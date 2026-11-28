@@ -351,6 +351,7 @@ export default class Ui extends EventEmitter {
       return this.render()
     }
     if (this.page === 'contact') this.page = this._history.pop() ?? this.tab
+    this._thread.opened()
     this.messenger.markRead(contact)
     this.open('thread')
   }
