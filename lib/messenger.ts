@@ -1,17 +1,12 @@
 import EventEmitter from 'bare-events'
 import Contacts, { type Address, type ContactEntry } from './contacts.ts'
 import Heard from './heard.ts'
+import AnyPath from './anypath/index.ts'
+import IrcCarrier from './anypath/irc.ts'
+import LoraCarrier from './anypath/lora.ts'
+import type { Peer, Sent } from './anypath/types.ts'
 import type Irc from './irc.ts'
-import type {
-  Command,
-  Contact,
-  IrcMessage,
-  Message,
-  Radio,
-  RadioAck,
-  RadioMessage,
-  Via
-} from './types.ts'
+import type { Command, Contact, IrcMessage, Message, Radio, RadioMessage, Via } from './types.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -82,6 +77,12 @@ export default class Messenger extends EventEmitter {
   _threads: Map<string, Message[]>
   _read: Map<string, number>
   _radioChannels: Map<string, number>
+  // The carriers, LoRa preferred: which one a message takes is theirs to
+  // say. The radio and IRC are handed to them as they connect.
+  paths: AnyPath
+  lora: LoraCarrier
+  ircCarrier: IrcCarrier
+
   _pending: Map<number, Message>
   _unradio: (() => void) | null
   _unirc: (() => void) | null
@@ -102,6 +103,19 @@ export default class Messenger extends EventEmitter {
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map([[ircChannel0(opts), 0]])
+    this.lora = new LoraCarrier(this.heard)
+    this.ircCarrier = new IrcCarrier({ now: this.now })
+    this.paths = new AnyPath([this.lora, this.ircCarrier], {
+      prefer: ['lora', 'irc'],
+      // A node or nick belongs to the contact that has it.
+      identify: (carrier, address) => {
+        const contact =
+          carrier === 'lora' ? this.contacts.byNode(address) : this.contacts.byNick(address)
+        return contact?.id ?? null
+      }
+    })
+    this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+
     this._pending = new Map()
     this._unradio = null
     this._unirc = null
@@ -127,11 +141,11 @@ export default class Messenger extends EventEmitter {
     if (this._unradio !== null) this._unradio()
 
     this.radio = radio
+    this.lora.attach(radio)
     this._unradio = listen(radio, {
       message: (m: RadioMessage) => this._onradio(m),
       position: (p: { from: string }) => this.heard.mark(p.from),
       telemetry: (t: { from: string }) => this.heard.mark(t.from),
-      ack: (a: RadioAck) => this._onack(a),
       close: () => {
         this.radio = null
         this._unradio!()
@@ -148,6 +162,7 @@ export default class Messenger extends EventEmitter {
     if (this._unirc !== null) this._unirc()
 
     this.irc = irc
+    this.ircCarrier.attach(irc)
     this._unirc = listen(irc, {
       message: (m: IrcMessage) => this._onirc(m),
       ready: () => this.emit('status'),
@@ -295,20 +310,35 @@ export default class Messenger extends EventEmitter {
   // The way to a contact: the routing rule, except that LoRa needs a way in.
   // A channel with no radio channel paired exists on IRC only, and a person
   // whose node the radio doesn't know goes by IRC if they have a nick.
+  //
+  // Here that's the carriers' say: the first that reaches them now, else one
+  // that might, else the route, where it fails with a reason. A linked device
+  // has no carriers of its own and goes by the route it was told.
   routeFor(contact: Contact): Via {
-    if (contact.channel) return this.radioChannel(contact) === null ? 'irc' : this.route()
-    const route = this.route()
-    if (route === 'lora' && this.relay === null && contact.nicks.length > 0) {
-      const node = this._bestNode(contact)
-      if (node === null || !this._knows(node)) return 'irc'
+    if (this.relay !== null) {
+      return contact.channel && this.radioChannel(contact) === null ? 'irc' : this.route()
     }
-    return route
+    const options = this.paths.options(this.peerOf(contact))
+    return (options[0]?.carrier ?? this.route()) as Via
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
   route(): Via {
     if (this.remote !== null) return this.remote.route
-    return this.radio !== null && this.heard.any() ? 'lora' : 'irc'
+    return this.paths.route() as Via
+  }
+
+  // A contact as the carriers address them: their nodes, or the radio
+  // channel paired with a channel, and their nicks.
+  peerOf(contact: Contact): Peer {
+    const index = contact.channel ? this.radioChannel(contact) : null
+    return {
+      channel: contact.channel,
+      addresses: {
+        lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
+        irc: contact.nicks
+      }
+    }
   }
 
   status(): Status {
@@ -456,65 +486,29 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
-    msg.state = 'sending'
-    msg.reason = null
+    const out =
+      msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
+    const sent = this.paths.get(msg.via)!.send(this.peerOf(contact), out)
 
-    if (msg.via === 'lora') this._sendLora(contact, msg)
-    else this._sendIrc(contact, msg)
+    // A carrier with acks gives the message its own id to match them by.
+    if (sent.id !== 0) {
+      msg.id = sent.id
+      this._pending.set(sent.id, msg)
+    }
+    msg.state = sent.state
+    msg.reason = sent.reason
+    msg.address = sent.address
 
     this.emit('update', msg)
   }
 
-  _sendLora(contact: Contact, msg: Message): void {
-    if (this.radio === null) return this._fail(msg, 'RADIO_OFFLINE')
-
-    if (contact.channel) {
-      const index = this.radioChannel(contact)
-      if (index === null) return this._fail(msg, 'NO_RADIO_CHANNEL')
-      // The radio counts another radio repeating it as the ack, and reports
-      // failure if none does after its retries.
-      msg.id = randomId()
-      msg.address = 'channel ' + index
-      this._pending.set(msg.id, msg)
-      this.radio.send(msg.text, { id: msg.id, channel: index })
-      return
-    }
-
-    // Only to a node the radio knows: heard this session, or in its node
-    // list. It can't reach one it has never heard of, so this fails now,
-    // offering IRC, rather than after the radio's retries.
-    const node = this._bestNode(contact)
-    if (node === null || !this._knows(node)) return this._fail(msg, 'NO_NODE')
-
-    msg.id = randomId()
-    msg.address = node
-    this._pending.set(msg.id, msg)
-    this.radio.send(msg.text, { to: nodeNum(node), id: msg.id })
-  }
-
-  _sendIrc(contact: Contact, msg: Message): void {
-    if (this.irc === null || !this.irc.ready) return this._fail(msg, 'IRC_OFFLINE')
-    if (contact.nicks.length === 0) return this._fail(msg, 'NO_NICK')
-
-    msg.address = contact.nicks[0]
-    if (msg.action !== undefined) this.irc.action(msg.address, msg.action)
-    else this.irc.privmsg(msg.address, msg.text)
-    msg.state = 'sent'
-  }
-
-  _fail(msg: Message, reason: string): void {
-    msg.state = 'failed'
-    msg.reason = reason
-  }
-
-  _onack({ id, delivered, reason }: RadioAck): void {
-    const msg = this._pending.get(id)
+  _onsent(sent: Sent): void {
+    const msg = this._pending.get(sent.id)
     if (msg === undefined) return
 
-    this._pending.delete(id)
-    const relayed = this.contacts.get(msg.contact)!.channel
-    msg.state = delivered ? (relayed ? 'relayed' : 'delivered') : 'failed'
-    msg.reason = delivered ? null : reason
+    this._pending.delete(sent.id)
+    msg.state = sent.state
+    msg.reason = sent.reason
 
     this.emit('update', msg)
   }
@@ -571,26 +565,12 @@ export default class Messenger extends EventEmitter {
     })
   }
 
-  _knows(node: string): boolean {
-    if (this.heard.since(node) !== Infinity) return true
-    return (this.radio!.nodes?.get(nodeNum(node))?.user ?? null) !== null
-  }
-
   // Who sent a received message, as a contact, if they're one: in a channel
   // by their node on LoRa or nick on IRC, otherwise the conversation's.
   _senderOf(contact: Contact, msg: Message): Contact | null {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
     return this.contacts.byNick(msg.from!)
-  }
-
-  // The node to send to: the one of theirs heard most recently.
-  _bestNode(contact: Contact): string | null {
-    let best: string | null = null
-    for (const node of contact.nodes) {
-      if (best === null || this.heard.since(node) < this.heard.since(best)) best = node
-    }
-    return best
   }
 
   _restore(state: SavedState): void {
@@ -666,10 +646,6 @@ function quote(text: string): string {
 // secret.
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
-}
-
-function nodeNum(id: string): number {
-  return parseInt(id.slice(1), 16)
 }
 
 // Until the radio says which channels it has, its primary one is the mesh

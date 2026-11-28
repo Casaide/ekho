@@ -522,3 +522,22 @@ test('a /me goes over IRC as an action, and reads as * nick does', (t) => {
   t.equal(msg.text, '* dom waves')
   t.equal(stream.lines.at(-1), 'PRIVMSG ivanp :\x01ACTION waves\x01')
 })
+
+test('peers: a contact’s node and nick are one entry, under their contact', (t) => {
+  const { radio, stream, messenger, ivan } = setup()
+  hearIvan(radio)
+  stream.serve(':irc.motaba.net 353 dom = #sofiamesh :dom ivanp mira\r\n')
+  stream.serve(':irc.motaba.net 366 dom #sofiamesh :End\r\n')
+
+  const peers = messenger.paths.peers()
+  const entry = peers.find((p) => p.id === ivan.id)!
+  t.deepStrictEqual(
+    entry.via.map((v) => v.carrier + ' ' + v.address),
+    ['lora ' + IVAN, 'irc ivanp']
+  )
+  t.equal(entry.best, 'lora')
+  t.ok(
+    peers.some((p) => p.id === 'irc:mira'),
+    'a stranger is listed by address'
+  )
+})
