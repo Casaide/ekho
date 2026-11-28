@@ -18,7 +18,8 @@
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
-    "test": "bare-native-test test.ts --out test/native"
+    "test": "bare-native-test test.ts --out test/native",
+    "test:anypath": "brittle-bare test/anypath/index.ts test/anypath/lora.ts test/anypath/irc.ts"
   },
   "repository": {
     "type": "git",
@@ -59,6 +60,7 @@
     "bare-build": "^1.7.0",
     "bare-native-test": "^0.1.8",
     "bare-tap": "^1.1.0",
+    "brittle": "^4.6.0",
     "hyperdht": "^6.37.0",
     "lunte": "^1.8.6",
     "prettier": "^3.10.1",

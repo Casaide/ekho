@@ -20,6 +20,12 @@ jobs:
     steps:
       - uses: holepunchto/actions/node-base@v1
       - run: npm run lint
+  anypath:
+    runs-on: ubuntu-latest
+    name: Test / anypath
+    steps:
+      - uses: holepunchto/actions/bare-base@v1
+      - run: npm run test:anypath
   test:
     strategy:
       fail-fast: false
