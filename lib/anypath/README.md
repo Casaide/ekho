@@ -2,7 +2,7 @@
 
 Every way a device can reach someone: which carriers are up, what each can carry, who each can reach now, and which to use for a message.
 
-Lives in ekho while its shape settles, and moves to its own repo once that's settled. The design, and what comes next (Hyperswarm, Bluetooth, sound, replication), is in the [design doc](https://claude.ai/artifact/NzQhg8EcLfeWXZP593HU8H).
+Lives in ekho while its shape settles, and moves to its own repo once that's settled. The design is in the [design doc](https://claude.ai/artifact/NzQhg8EcLfeWXZP593HU8H).
 
 ## Usage
 
@@ -76,6 +76,8 @@ A carrier implements `Carrier` in `types.ts`: `name`, `state`, `caps`, `live()`,
 - `IrcCarrier()`: IRC. Reaches anyone with a nick while logged in; sends end `sent`.
 - `HyperswarmCarrier(swarm, { modes })`: a Hyperswarm. Reaches whoever is connected, by public key (hex); carries anything.
 - `BleCarrier(bt, { modes, pipe, maxReplicate })`: a ble-swarm. The same, in the room. `pipe` sets the throughput it reports (gatt is slower), `maxReplicate` (1 MB) the largest thing worth replicating.
+
+- `WaveCarrier({ broadcast, morse, replicator }, { prefer })`: sound, through wave-replicator's `Broadcast`, `MorseBroadcast` and `WaveReplicator` on one `Air`, each optional. It reaches only a room (a channel), and only `maybe`: nobody knows who is listening. Text goes as a broadcast (about 1 KB, inaudible) or, with `prefer: 'morse'` or no broadcast, as Morse people can hear; it's `sent` once played. The replicator's connections take small cores (`conn.replicate(store)`), 4 KB at most.
 
 Both stream carriers are `StreamCarrier` (`stream.ts`) with their own caps. `modes` is `['text', 'replicate']` by default: messages go on their own protomux channel (`anypath/text`), each answered once it arrives (`delivered`), and every connection is also handed out for replication. Take `'text'` or `'replicate'` away to use a carrier for only one.
 

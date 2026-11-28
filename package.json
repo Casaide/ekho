@@ -19,7 +19,7 @@
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
     "test": "bare-native-test test.ts --out test/native",
-    "test:anypath": "brittle-bare test/anypath/index.ts test/anypath/lora.ts test/anypath/irc.ts test/anypath/stream.ts test/anypath/presets.ts"
+    "test:anypath": "brittle-bare test/anypath/index.ts test/anypath/lora.ts test/anypath/irc.ts test/anypath/stream.ts test/anypath/presets.ts test/anypath/wave.ts"
   },
   "repository": {
     "type": "git",
