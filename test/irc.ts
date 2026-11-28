@@ -294,3 +294,40 @@ test('an action goes out as one, and comes in as * nick does', (t) => {
   stream.serve(':mirco!m@h PRIVMSG #bulgaria :\x01ACTION waves back\x01\r\n')
   t.deepStrictEqual(got, ['* mirco waves back'])
 })
+
+test('a channel the server puts us in, and we never chose, is left at once', (t) => {
+  const { stream, irc } = client({ channels: ['#city'] })
+
+  const joins: string[] = []
+  irc.on('join', (e: { nick: string; channel: string }) => joins.push(e.channel))
+
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':dom!u@host JOIN #lobby\r\n')
+  stream.serve(':dom!u@host JOIN :#City\r\n')
+
+  t.equal(stream.lines.at(-1), 'PART #lobby', 'left the one the server chose')
+  t.notOk(stream.lines.includes('PART #City'), 'stayed in ours, whatever the case')
+  t.deepStrictEqual(joins, ['#City'], 'only ours are told')
+
+  // Someone else joining a channel is no business of ours to leave.
+  stream.serve(':ivan!u@host JOIN #lobby\r\n')
+  t.equal(stream.lines.at(-1), 'PART #lobby')
+  t.equal(stream.lines.filter((l) => l === 'PART #lobby').length, 1)
+  irc.quit()
+})
+
+test('channels joined and left later are kept as ours', (t) => {
+  const { stream, irc } = client()
+
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  irc.join('#city')
+  stream.serve(':dom!u@host JOIN #city\r\n')
+  t.deepStrictEqual(irc.channels, ['#city'])
+  t.notOk(stream.lines.includes('PART #city'))
+
+  irc.part('#city')
+  t.deepStrictEqual(irc.channels, [])
+  irc.quit()
+})

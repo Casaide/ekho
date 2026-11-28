@@ -148,12 +148,20 @@ export default class Irc extends EventEmitter {
     this.privmsg('NickServ', 'IDENTIFY ' + account + this.password)
   }
 
+  // The channels we're in are only the ones joined here: any other the
+  // server puts us in is left as soon as it does (see JOIN below).
   join(channel: string): void {
+    if (!this._ours(channel)) this.channels = [...this.channels, channel]
     this._send('JOIN ' + channel)
   }
 
   part(channel: string): void {
+    this.channels = this.channels.filter((c) => c.toLowerCase() !== channel.toLowerCase())
     this._send('PART ' + channel)
+  }
+
+  _ours(channel: string): boolean {
+    return this.channels.some((c) => c.toLowerCase() === channel.toLowerCase())
   }
 
   // Ask for the server's channels; they arrive as one `channels` event.
@@ -309,7 +317,7 @@ export default class Irc extends EventEmitter {
             this._send('NICK ' + this.account)
           }, 2000)
         }
-        for (const channel of this.channels) this.join(channel)
+        for (const channel of this.channels) this._send('JOIN ' + channel)
         this.emit('ready')
         return
 
@@ -373,6 +381,12 @@ export default class Irc extends EventEmitter {
       }
 
       case 'JOIN':
+        // Some servers put everyone in a channel of their choosing. Nothing
+        // public is joined unless the user chose it, so we leave.
+        if (msg.nick === this.nick && !this._ours(msg.params[0])) {
+          this._send('PART ' + msg.params[0])
+          return
+        }
         this.emit('join', { nick: msg.nick, channel: msg.params[0] })
         return
 
