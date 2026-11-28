@@ -65,6 +65,15 @@ export interface Sent {
   next: string[]
 }
 
+// A message that came in over a carrier.
+export interface Incoming {
+  via: string
+  // Who sent it, as that carrier addresses them.
+  from: string
+  text: string
+  action?: string
+}
+
 // Someone a carrier can see right now, or saw lately.
 export interface Seen {
   carrier: string
@@ -79,7 +88,8 @@ export interface Seen {
 }
 
 // One carrier: a way to reach people. Events: update (state, caps or peers
-// changed), sent (Sent).
+// changed), sent (Sent), message (Incoming), and for a carrier that
+// replicates, connection (conn, { via, caps }).
 export interface Carrier extends EventEmitter {
   readonly name: string
   readonly state: CarrierState

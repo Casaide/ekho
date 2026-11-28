@@ -322,3 +322,34 @@ test('with every carrier turned off there is no route, and a send fails', (t) =>
   t.is(sent.via, null)
   t.is(a.sends.length, 0)
 })
+
+test('messages from any carrier come through, with the carrier they came over', (t) => {
+  t.plan(1)
+  const { a, b } = three()
+  const paths = new AnyPath([a, b])
+
+  paths.on('message', (m) => t.alike(m, { via: 'b', from: 'x', text: 'hi' }))
+  b.emit('message', { via: 'b', from: 'x', text: 'hi' })
+})
+
+test('connections from carriers that replicate come through, with where from', (t) => {
+  t.plan(2)
+  const a = new FakeCarrier('a', { caps: { replicate: true } })
+  const paths = new AnyPath([a])
+  const conn = {}
+
+  paths.on('connection', (c, info) => {
+    t.is(c, conn)
+    t.alike(info, { via: 'a', caps: a.caps })
+  })
+  a.emit('connection', conn, { via: 'a', caps: a.caps })
+})
+
+test('a disabled carrier’s connections are not handed out', (t) => {
+  const a = new FakeCarrier('a', { caps: { replicate: true } })
+  const paths = new AnyPath([a], { disabled: ['a'] })
+
+  paths.on('connection', () => t.fail())
+  a.emit('connection', {}, { via: 'a', caps: a.caps })
+  t.pass()
+})

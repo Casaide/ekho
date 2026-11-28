@@ -2,7 +2,7 @@
 
 Every way a device can reach someone: which carriers are up, what each can carry, who each can reach now, and which to use for a message.
 
-Lives in ekho while its shape settles; it moves to its own repo once it has carried more than IRC and LoRa. The design, and what comes next (Hyperswarm, Bluetooth, sound, replication), is in the [design doc](https://claude.ai/artifact/NzQhg8EcLfeWXZP593HU8H).
+Lives in ekho while its shape settles, and moves to its own repo once that's settled. The design, and what comes next (Hyperswarm, Bluetooth, sound, replication), is in the [design doc](https://claude.ai/artifact/NzQhg8EcLfeWXZP593HU8H).
 
 ## Usage
 
@@ -63,7 +63,10 @@ Everyone any carrier sees: `{ id, name, best, reach, since, via }`, most recentl
 
 #### Events
 
-`update` when any carrier's state or peers change; `sent` when a send changes state.
+- `update`: any carrier's state or peers changed.
+- `sent`: a send changed state.
+- `message`: a message came in, `{ via, from, text, action }`.
+- `connection (conn, { via, caps })`: a connection to replicate over, from every enabled carrier that replicates. What goes over it is the app's choice (`store.replicate(conn)`, an Autobase, a drive); `caps` says how fast it is.
 
 ## Carriers
 
@@ -71,7 +74,13 @@ A carrier implements `Carrier` in `types.ts`: `name`, `state`, `caps`, `live()`,
 
 - `LoraCarrier(heard)`: Meshtastic. Reaches a node the radio knows while any node is heard in the window. Direct messages end `delivered`, channel ones `relayed`.
 - `IrcCarrier()`: IRC. Reaches anyone with a nick while logged in; sends end `sent`.
+- `HyperswarmCarrier(swarm, { modes })`: a Hyperswarm. Reaches whoever is connected, by public key (hex); carries anything.
+- `BleCarrier(bt, { modes, pipe, maxReplicate })`: a ble-swarm. The same, in the room. `pipe` sets the throughput it reports (gatt is slower), `maxReplicate` (1 MB) the largest thing worth replicating.
+
+Both stream carriers are `StreamCarrier` (`stream.ts`) with their own caps. `modes` is `['text', 'replicate']` by default: messages go on their own protomux channel (`anypath/text`), each answered once it arrives (`delivered`), and every connection is also handed out for replication. Take `'text'` or `'replicate'` away to use a carrier for only one.
+
+They aren't wired into ekho's Messenger yet: contacts don't have keys until the Phase 2 mailbox shares them.
 
 ## Tests
 
-`npm run test:anypath` runs them with brittle on Bare. They also run on Node 22.18+: `npx brittle-node test/anypath/index.ts test/anypath/lora.ts test/anypath/irc.ts`.
+`npm run test:anypath` runs them with brittle on Bare. They also run on Node 22.18+: `npx brittle-node test/anypath/*.ts`.
