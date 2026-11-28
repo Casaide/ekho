@@ -2,6 +2,8 @@
 
 ## Which way a message goes
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: the status line on top, an irc mark on IRC-only channels, unread counts">
+
 The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it for the **radio** tab, which lists every path in the order ekho tries them and marks the one **in use**.
 
 1. **A radio heard in the last 15 minutes:** over LoRa.
@@ -13,6 +15,8 @@ Above the message box, `via lora` or `via irc` says which way the next message i
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
 
 ## What the labels mean
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" align="right" alt="A conversation: a line where the path changes, and a failed message">
 
 ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
@@ -28,6 +32,8 @@ ekho marks only what differs from the status line, so a quiet conversation has n
 | `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                   |
 
 Tap a message for the rest: the path it took, how many hops, and why it failed.
+
+<br clear="right">
 
 ## Replies and reactions
 
