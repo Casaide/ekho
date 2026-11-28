@@ -183,6 +183,37 @@ test('translations are kept, and the next session needs no model run', async (t)
   t.deepStrictEqual(second, [], 'from what was kept')
 })
 
+test('a store that fails to read or keep a translation stops nothing', async (t) => {
+  const rejected: unknown[] = []
+  const onrejected = (err: unknown) => rejected.push(err)
+  Bare.on('unhandledRejection', onrejected)
+  t.teardown(() => Bare.off('unhandledRejection', onrejected))
+
+  const closed = () => Promise.reject(new Error('store closed'))
+  const kept = {
+    get: (k: string) => (k === 'Обиждам лесно' ? closed() : Promise.resolve(null)),
+    put: closed
+  }
+  const tr = new Translator(
+    async () => files,
+    async () => ({
+      runBatch: async (texts: string[]) => texts.map((x) => 'en:' + x),
+      unload: async () => {}
+    }),
+    { detect: bulgarian, kept }
+  )
+  await tr.start()
+  tr.want(['Обиждам лесно', 'Добро утро'])
+  await new Promise((r) => setTimeout(r, 100))
+  t.equal(tr.translation('Обиждам лесно'), 'en:Обиждам лесно', 'translated though unread')
+  t.equal(tr.translation('Добро утро'), 'en:Добро утро', 'translated though not kept')
+
+  tr.want(['Как си днес'])
+  await new Promise((r) => setTimeout(r, 100))
+  t.equal(tr.translation('Как си днес'), 'en:Как си днес', 'and the next one too')
+  t.equal(rejected.length, 0, 'nothing left unhandled')
+})
+
 test('the newest asked go first, and only so many wait', async (t) => {
   const batches: string[][] = []
   const tr = translator(batches)

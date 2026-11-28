@@ -137,7 +137,7 @@ export default class Translator extends EventEmitter {
     const texts = this._queue.splice(-BATCH).reverse()
     const fresh: string[] = []
     for (const text of texts) {
-      const kept = this.kept === null ? null : await this.kept.get(text)
+      const kept = this.kept === null ? null : await this._kept(text)
       if (kept === null) fresh.push(text)
       else this._known.set(text, kept)
     }
@@ -147,7 +147,8 @@ export default class Translator extends EventEmitter {
         fresh.forEach((text, i) => {
           const english = out[i].trim()
           this._known.set(text, english)
-          this.kept?.put(text, english)
+          // Not kept (the store closed, say): done again next session.
+          this.kept?.put(text, english).catch(() => {})
         })
       } catch {
         // A text the model can't take stays as written.
@@ -158,6 +159,15 @@ export default class Translator extends EventEmitter {
     await new Promise((resolve) => setTimeout(resolve, PAUSE))
     this._running = false
     this._run()
+  }
+
+  // What was kept from before; null if nothing was, or the store can't say.
+  async _kept(text: string): Promise<string | null> {
+    try {
+      return await this.kept!.get(text)
+    } catch {
+      return null
+    }
   }
 
   _set(state: TranslatorState): void {
