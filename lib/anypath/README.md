@@ -79,7 +79,9 @@ A carrier implements `Carrier` in `types.ts`: `name`, `state`, `caps`, `live()`,
 
 - `WaveCarrier({ broadcast, morse, replicator }, { prefer })`: sound, through wave-replicator's `Broadcast`, `MorseBroadcast` and `WaveReplicator` on one `Air`, each optional. It reaches only a room (a channel), and only `maybe`: nobody knows who is listening. Text goes as a broadcast (about 1 KB, inaudible) or, with `prefer: 'morse'` or no broadcast, as Morse people can hear; it's `sent` once played. The replicator's connections take small cores (`conn.replicate(store)`), 4 KB at most.
 
-Both stream carriers are `StreamCarrier` (`stream.ts`) with their own caps. `modes` is `['text', 'replicate']` by default: messages go on their own protomux channel (`anypath/text`), each answered once it arrives (`delivered`), and every connection is also handed out for replication. Take `'text'` or `'replicate'` away to use a carrier for only one.
+Both stream carriers are `StreamCarrier` (`stream.ts`) with their own caps, and take `timeout` (30 s): a message nobody answers in that time has `failed` with `TIMEOUT`. `modes` is `['text', 'replicate']` by default: messages go on their own protomux channel (`anypath/text`), each answered once it arrives (`delivered`), and every connection is also handed out for replication. Take `'text'` or `'replicate'` away to use a carrier for only one.
+
+What a peer sends is checked before it's read. A message longer than the carrier carries (`caps.text`, in bytes) fails at once with `TOO_LONG`, and one coming in is refused unread: the stream carriers hang up on that peer, as they do on anything that doesn't decode, and sound drops it. Hyperswarm and Bluetooth should each have their own key pair, so the one Bluetooth advertises is never the DHT's.
 
 They aren't wired into ekho's Messenger yet: contacts don't have keys until the Phase 2 mailbox shares them.
 

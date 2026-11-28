@@ -22,6 +22,8 @@ export interface Device {
   outbox: Remote
   // Its swarm key, hex: only it is replicated with.
   swarm: string
+  // Its Bluetooth key, hex, from devices that have one.
+  ble?: string
   // How far its outbox has been done.
   done: number
 }
@@ -40,7 +42,8 @@ export interface Saved {
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
   // `synced` once a whole state from it has been applied, since linking.
-  hub: (Remote & { applied: number; synced?: boolean }) | null
+  // `ble`: the hub's Bluetooth key, hex, from hubs that send it.
+  hub: (Remote & { applied: number; synced?: boolean; ble?: string }) | null
 }
 
 // 2: cores encrypted; 1 had them in the clear.
@@ -50,7 +53,8 @@ const VERSION = 2
 // it's parsed, as anyone holding the code can send one.
 const REQUEST_MAX = 1024
 
-// How long a linking code works for.
+// How long a linking code works for, and how long a device waits for an
+// answer to one.
 const OPEN = 10 * 60 * 1000
 
 // The P2P side of linking devices: a Corestore with this device's feed and
@@ -62,6 +66,10 @@ const OPEN = 10 * 60 * 1000
 // device in the answer's signed additional data, with its block encryption
 // key: the answer is sealed to the requester, so only it can read them.
 //
+// Each transport has its own key pair, all from the one seed: Bluetooth
+// advertises its key to anyone in the room, so it must never be the swarm's,
+// which is this device's address on the DHT. Linking swaps both.
+//
 // Every core is block encrypted: blocks are stored and sent encrypted, and a
 // peer, mirror or blind peer without the key sees only ciphertext. The keys
 // sit in the app's own storage, with the cores.
@@ -72,6 +80,8 @@ export default class Devices extends EventEmitter {
   saved: Saved
   store: any
   swarm: any
+  // For a ble-swarm: never the swarm's key pair.
+  bleKeyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
   pairing: any
   feed: Log<Entry> & { key: Uint8Array; discoveryKey: Uint8Array }
   outbox: Log<Command> & { key: Uint8Array }
@@ -87,8 +97,10 @@ export default class Devices extends EventEmitter {
     super()
     this.saved = saved !== null && saved.version === VERSION ? saved : fresh()
     this.store = new Corestore(dir)
+    const seed = b4a.from(this.saved.seed, 'hex')
+    this.bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), seed]))
     this.swarm = new Hyperswarm({
-      keyPair: crypto.keyPair(b4a.from(this.saved.seed, 'hex')),
+      keyPair: crypto.keyPair(seed),
       bootstrap: opts.bootstrap
     })
     // Poll often: someone is waiting, code in hand.
@@ -133,7 +145,11 @@ export default class Devices extends EventEmitter {
 
     const code = format(crypto.randomBytes(10))
     const { seed, key } = keys(parse(code)!)
-    const feed = { key: b4a.toString(this.feed.key, 'hex'), encryption: this.saved.feed }
+    const feed = {
+      key: b4a.toString(this.feed.key, 'hex'),
+      encryption: this.saved.feed,
+      ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
+    }
     const { publicKey, discoveryKey, additional } = BlindPairing.createInvite(key, {
       seed,
       data: b4a.from(JSON.stringify(feed))
@@ -176,27 +192,36 @@ export default class Devices extends EventEmitter {
     this.emit('closed')
   }
 
-  // As a linked device: use a hub's code. Resolves once linked.
-  // `code` as parse() gives it.
-  async join(code: string, name: string): Promise<void> {
+  // As a linked device: use a hub's code. Resolves once linked, rejects if
+  // no hub answers within `timeout`. `code` as parse() gives it.
+  async join(code: string, name: string, opts: { timeout?: number } = {}): Promise<void> {
+    const timeout = opts.timeout ?? OPEN
     const { seed, key } = keys(code)
     const { invite } = BlindPairing.createInvite(key, { seed })
     const userData = b4a.from(
       JSON.stringify({
         name: name.slice(0, 40),
         outbox: { key: b4a.toString(this.outbox.key, 'hex'), encryption: this.saved.outbox },
-        swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex')
+        swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
+        ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
       })
     )
 
-    const result = await new Promise<any>((resolve) => {
-      this.pairing.addCandidate({ invite, userData, onadd: resolve })
-    })
+    let candidate: any = null
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const result = await new Promise<any>((resolve, reject) => {
+      timer = setTimeout(() => {
+        candidate.close().catch(noop)
+        reject(new Error('no answer from the other device'))
+      }, timeout)
+      candidate = this.pairing.addCandidate({ invite, userData, onadd: resolve })
+    }).finally(() => clearTimeout(timer!))
     // Signed with the invite's key, which only the code gives: blind-pairing
     // checks that before this.
     const feed = JSON.parse(b4a.toString(result.data))
 
     this.saved.hub = { key: feed.key, encryption: feed.encryption, applied: 0 }
+    if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     this.emit('change')
     this._replicateAll()
     await this._follow()
@@ -252,6 +277,14 @@ export default class Devices extends EventEmitter {
     this.hubFeed = feed
   }
 
+  // Whether a connection's key is a device linked to this one, by its swarm
+  // or its Bluetooth key.
+  knows(key: Uint8Array): boolean {
+    const hex = b4a.toString(key, 'hex')
+    if (this.saved.hub?.ble === hex) return true
+    return this.saved.devices.some((d) => d.swarm === hex || d.ble === hex)
+  }
+
   _replicate(conn: any): void {
     if (this._replicating.has(conn) || !this._known(conn.remotePublicKey)) return
     this._replicating.add(conn)
@@ -264,11 +297,10 @@ export default class Devices extends EventEmitter {
   }
 
   _known(key: Uint8Array): boolean {
-    const hex = b4a.toString(key, 'hex')
     // A linked device connects to its hub without knowing the hub's swarm
     // key, so it replicates with whoever is on the hub's topic: they can only
     // read cores whose keys they hold.
-    return this.saved.hub !== null || this.saved.devices.some((d) => d.swarm === hex)
+    return this.saved.hub !== null || this.knows(key)
   }
 }
 
@@ -312,14 +344,23 @@ function request(data: Uint8Array): Omit<Device, 'done'> | null {
   } catch {
     return null
   }
-  const hex = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
   if (typeof asked?.name !== 'string' || asked.name.length > 40) return null
-  if (!hex(asked.swarm) || !hex(asked.outbox?.key) || !hex(asked.outbox?.encryption)) return null
-  return {
+  if (!isHex(asked.swarm) || !isHex(asked.outbox?.key) || !isHex(asked.outbox?.encryption)) {
+    return null
+  }
+  const device: Omit<Device, 'done'> = {
     name: asked.name,
     swarm: asked.swarm,
     outbox: { key: asked.outbox.key, encryption: asked.outbox.encryption }
   }
+  // Older versions send none; one that isn't a key is left out.
+  if (isHex(asked.ble) && asked.ble !== asked.swarm) device.ble = asked.ble
+  return device
+}
+
+// A 32-byte key, hex.
+function isHex(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }
 
 function noop() {}

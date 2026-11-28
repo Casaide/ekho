@@ -190,6 +190,43 @@ test('Morse heard comes in from the room, as Morse gives it', (t) => {
   morse.emit('message', 'SOS')
 })
 
+test('a broadcast heard that is longer than a broadcast carries is dropped', (t) => {
+  const broadcast = new FakeSender()
+  const carrier = new WaveCarrier({ broadcast })
+  carrier.on('message', () => t.fail('nothing comes in'))
+
+  broadcast.emit('message', b4a.alloc(carrier.caps.text + 1, 0x61), { id: 1 })
+  t.pass()
+})
+
+test('Morse heard that is longer than Morse carries is dropped', (t) => {
+  const morse = new FakeSender()
+  const carrier = new WaveCarrier({ morse })
+  carrier.on('message', () => t.fail('nothing comes in'))
+
+  morse.emit('message', 'E'.repeat(carrier.caps.text + 1))
+  t.pass()
+})
+
+test('a broadcast is heard even when text goes as Morse', (t) => {
+  t.plan(1)
+  const broadcast = new FakeSender()
+  const carrier = new WaveCarrier({ broadcast, morse: new FakeSender() }, { prefer: 'morse' })
+
+  carrier.on('message', (m) => t.is((m as Incoming).text.length, 500))
+  broadcast.emit('message', b4a.alloc(500, 0x61), { id: 1 })
+})
+
+test('text longer than the carrier carries fails at once, and nothing plays', (t) => {
+  const morse = new FakeSender()
+  const carrier = new WaveCarrier({ morse })
+
+  const sent = carrier.send(room, { text: 'x'.repeat(carrier.caps.text + 1) })
+  t.is(sent.state, 'failed')
+  t.is(sent.reason, 'TOO_LONG')
+  t.alike(morse.sent, [])
+})
+
 test('replication: off without a replicator', (t) => {
   const carrier = new WaveCarrier({ broadcast: new FakeSender() })
 
