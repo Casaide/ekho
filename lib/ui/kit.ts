@@ -371,20 +371,15 @@ export function spinner(): any {
   return wheel
 }
 
-// A link's state on a line: a spinner while it works, amber while waiting to
-// retry, red when it needs the user.
+// A link's state on a line: a spinner while it works, muted while waiting to
+// retry, red when it needs the user. Amber is IRC's colour, so never a state.
 export function status(label: any, wheel: any, link: Link, value: string): void {
   const busy = link.state === 'connecting'
   wheel.animating = busy
   wheel.style = { color: colors.accent, display: busy ? 'flex' : 'none' }
   label.text = value
   label.style = {
-    color:
-      link.state === 'failed'
-        ? colors.failed
-        : link.state === 'waiting'
-          ? colors.irc
-          : colors.muted,
+    color: link.state === 'failed' ? colors.failed : colors.muted,
     fontFamily: font,
     fontSize: 12,
     flex: 1

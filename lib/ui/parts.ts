@@ -22,6 +22,7 @@ export class DeviceCard {
 
   _dot: any
   _title: any
+  _role: any
   _state: any
   _wheel: any
   _details: any
@@ -32,6 +33,7 @@ export class DeviceCard {
 
     this._dot = view({})
     this._title = text('t1000-e', { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 })
+    this._role = text('', { color: colors.muted, fontSize: 12 })
     this._state = text('', { color: colors.muted, fontSize: 12 })
     this._wheel = spinner()
     this._details = view({ gap: 6 })
@@ -47,7 +49,12 @@ export class DeviceCard {
         backgroundColor: colors.panel
       },
       [
-        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [this._dot, this._title]),
+        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+          this._dot,
+          text('lora', { color: colors.lora, fontSize: 14, fontWeight: 'bold' }),
+          this._title,
+          this._role
+        ]),
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [this._wheel, this._state]),
         this._details,
         this._buttons
@@ -66,6 +73,7 @@ export class DeviceCard {
     clear(this._dot)
     this._dot.appendChild(dot(on))
     this._title.text = on && info.longName ? info.longName : 't1000-e'
+    this._roleIs(this.ui.role('lora'))
 
     const words: Record<string, string> = {
       off: 'not connected',
@@ -101,12 +109,19 @@ export class DeviceCard {
     )
   }
 
+  _roleIs(role: string): void {
+    this._role.text = role
+    this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 12 }
+  }
+
   // Linked to a phone: its radio, IRC and nodes heard, and nothing to press.
   _renderProxied(proxied: { on: boolean; state: string }): void {
     const status = this.ui.messenger.status()
     clear(this._dot)
     this._dot.appendChild(dot(proxied.on))
     this._title.text = 'via your phone'
+    const remote = this.ui.messenger.remote
+    this._roleIs(remote !== null && remote.route === 'lora' && remote.radio ? 'in use' : 'off')
     this._wheel.animating = false
     this._wheel.style = { ...this._wheel.style, display: 'none' }
     this._state.text = proxied.state

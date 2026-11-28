@@ -5,6 +5,8 @@ import type { Contact, Message } from '../types.ts'
 import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence from '../presence.ts'
+import { overview, linkedOverview } from '../overview.ts'
+import type { Overview } from '../overview.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
@@ -428,6 +430,29 @@ export default class Ui extends EventEmitter {
     }
   }
 
+  // How messages go out now, in one line: the phone's route when linked.
+  overview(): Overview {
+    if (this.linking.role === 'linked') {
+      return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
+    }
+    const paths = this.messenger.paths
+    return overview({
+      radio: this.radio.state,
+      irc: this.irc.state,
+      lora: paths.get('lora')!.live(),
+      ircLive: paths.get('irc')!.live(),
+      heard: this.messenger.heard.count()
+    })
+  }
+
+  // What a path is doing: `in use` for the route, `ready` if it could send,
+  // `off` otherwise.
+  role(name: string): 'in use' | 'ready' | 'off' {
+    const carrier = this.messenger.paths.get(name)
+    if (carrier === null || !carrier.live()) return 'off'
+    return this.messenger.route() === name ? 'in use' : 'ready'
+  }
+
   setLinking(state: LinkState): void {
     this.linking = state
     this.schedule()
@@ -492,30 +517,22 @@ export default class Ui extends EventEmitter {
 
   // Words shared by screens.
 
-  // Under a name: how they're reached. `!a7c3e91f · heard 2m ago · irc: ivanp`
+  // Under a name: whether they're around, in words. `heard 2m ago on lora ·
+  // on irc now`. Their node and nick are in their info.
   reachLine(contact: Contact): string {
     const { messenger } = this
     if (contact.channel) {
       const index = messenger.radioChannel(contact)
-      return contact.id + ' · ' + (index === null ? 'irc only' : 'radio channel ' + index)
+      return index === null ? 'irc only' : 'lora and irc'
     }
     const parts: string[] = []
-    for (const node of contact.nodes.slice(0, 1)) {
-      const heard = messenger.heard.since(node)
-      parts.push(node + (heard === Infinity ? ' · not heard' : ' · heard ' + ago(heard)))
+    if (contact.nodes.length > 0) {
+      const heard = Math.min(...contact.nodes.map((n) => messenger.heard.since(n)))
+      parts.push(heard === Infinity ? 'not heard on lora' : 'heard ' + ago(heard) + ' on lora')
     }
-    if (contact.nicks.length > 0) parts.push('irc: ' + contact.nicks[0])
+    if (contact.nicks.some((n) => this.online(n))) parts.push('on irc now')
+    else if (contact.nicks.length > 0 && contact.nodes.length === 0) parts.push('not on irc now')
     return parts.join(' · ')
-  }
-
-  // The tag under a chat: `lora · dm`, `lora · channel`, `irc · fallback`.
-  pathOf(contact: Contact, msg: Message | null): { label: string; color: string } {
-    const ircOnly = contact.channel && this.messenger.radioChannel(contact) === null
-    const via = ircOnly ? 'irc' : (msg?.via ?? this.messenger.route())
-    let kind = 'dm'
-    if (contact.channel) kind = ircOnly ? 'irc only' : 'channel'
-    else if (via === 'irc' && contact.nodes.length > 0) kind = 'fallback'
-    return { label: via + ' · ' + kind, color: via === 'irc' ? colors.irc : colors.lora }
   }
 
   // Channels to open: the server's list once logged in, busiest first, or

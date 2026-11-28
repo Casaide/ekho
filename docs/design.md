@@ -239,3 +239,9 @@ Most pieces exist; nobody has one phone app with one contact per person across n
 ## Mockups
 
 [Off-Grid Messenger Mockups](https://claude.ai/artifact/764MRSiCRXhoQuWgTLqC2b): dark, monospace, phosphor-green accent for LoRa and your own messages, amber for IRC, red for failures. Screens: chats, conversation (log style, route and state on every line, reactions, retry and send via IRC on failure), contact (linked node and nick), radio (T1000-E status, root key, LoRa and IRC paths), IRC setup (server, nick, password, NickServ log), and a three-pane desktop layout.
+
+## Status indicators
+
+How ekho is connected is said once, in the status line at the top of chats (`lib/overview.ts`, drawn from anypath's carriers and the radio and IRC links). Everything else takes it as read and marks only what differs from it: an `irc` mark on IRC-only channels, `failed ·` on a chat whose last message didn't go, a `── now over irc ──` line where a conversation's path changes, and a reason beside `via irc` above the box when this conversation goes another way than the status line. Path, hops and failure reasons live in a message's details; node IDs and nicks in a contact's info. Colour means one thing each: green LoRa, amber IRC, red failed, bright green yours or unread; connecting and waiting are grey. Unread is a count badge, so dots mean presence. The radio tab lists every carrier anypath has, in the order it tries them, each `in use`, `ready` or `off`, so Bluetooth, Hyperswarm and sound appear there once they carry messages.
+
+Before this, the route showed in four places on one screen (the chats card, a tag on every chat, a tag on every message, and the route line), which hid the labels that mattered.

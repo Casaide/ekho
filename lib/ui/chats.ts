@@ -13,12 +13,34 @@ import {
   clear,
   heading,
   avatar,
-  dot,
   when
 } from './kit.ts'
 
-// `~/chats`: the radio at a glance, a filter, and every conversation, the
-// most recent first, each with who, when, the last line and the path it took.
+// What colour each tone of the status line takes.
+// A small boxed word after a name: `irc` on a channel only IRC reaches.
+function mark(word: string, color: string): any {
+  return view({ borderWidth: 1, borderColor: color, borderRadius: 3, paddingHorizontal: 4 }, [
+    text(word, { color, fontSize: 10 })
+  ])
+}
+
+// How many are unread, on a chat's row.
+function badge(count: number): any {
+  return view(
+    { backgroundColor: colors.accent, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1 },
+    [text(String(count), { color: colors.ground, fontSize: 10, fontWeight: 'bold' })]
+  )
+}
+
+const TONES = {
+  lora: colors.lora,
+  irc: colors.irc,
+  busy: colors.muted,
+  off: colors.failed
+}
+
+// `~/chats`: how messages go out, a filter, and every conversation, the
+// most recent first, each with who, when and the last line.
 export default class Chats {
   ui: Ui
   root: any
@@ -64,21 +86,33 @@ export default class Chats {
     this._renderList()
   }
 
-  // `● t1000-e · ble        nodes heard 5`; opens the radio screen.
-  // Linked to the phone, it's the phone's: `● via your phone · radio`.
+  // How messages go out, once for the whole app: `● irc · radio off   connect ›`.
+  // Coloured by the path; opens the radio screen, or IRC setup when that's
+  // what's missing.
   _renderRadio(): void {
-    const { radio, messenger } = this.ui
+    const line = this.ui.overview()
     clear(this._radio)
-    const proxied = this.ui.proxied()
-    const on = proxied === null ? radio.state === 'on' : proxied.on
-    const state =
-      proxied !== null
-        ? proxied.state
-        : on
-          ? 'connected'
-          : radio.state === 'off'
-            ? 'not connected'
-            : radio.state
+    const color = TONES[line.tone]
+    const children = [
+      view({
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: line.tone === 'busy' ? colors.muted : color,
+        backgroundColor: line.tone === 'lora' || line.tone === 'irc' ? color : colors.panel
+      }),
+      text(line.head, { color, fontSize: 12 }),
+      text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 1)
+    ]
+    if (line.action !== null) {
+      children.push(
+        text(line.action === 'setup' ? 'set up irc ›' : 'connect ›', {
+          color: colors.text,
+          fontSize: 12
+        })
+      )
+    }
     this._radio.appendChild(
       press(
         view(
@@ -94,18 +128,9 @@ export default class Chats {
             borderRadius: 6,
             cursor: 'pointer'
           },
-          [
-            dot(on),
-            text((proxied === null ? 't1000-e · ' : 'via your phone · ') + state, {
-              color: colors.text,
-              fontSize: 12,
-              flex: 1
-            }),
-            text('nodes heard ', { color: colors.muted, fontSize: 12 }),
-            text(String(messenger.status().heard), { color: colors.accent, fontSize: 12 })
-          ]
+          children
         ),
-        () => this.ui.open('radio')
+        () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio')
       )
     )
   }
@@ -127,12 +152,17 @@ export default class Chats {
     const key = [
       filter,
       this.ui.selected?.id ?? '',
-      messenger.route(),
       Math.floor(messenger.now() / 60_000),
       Object.keys(this.ui.cleared).length,
       ...contacts.map((c) => {
         const msg = messenger.thread(c).at(-1)
-        return c.id + displayName(c) + (msg ? msg.id + msg.state : '') + messenger.unread(c)
+        return (
+          c.id +
+          displayName(c) +
+          (msg ? msg.id + msg.state : '') +
+          messenger.unread(c) +
+          messenger.radioChannel(c)
+        )
       })
     ].join('|')
     if (key === this._key) return
@@ -155,13 +185,16 @@ export default class Chats {
   _row(contact: Contact): any {
     const { messenger } = this.ui
     const msg = messenger.thread(contact).at(-1) ?? null
-    const unread = messenger.unread(contact) > 0
+    const unread = messenger.unread(contact)
     const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
     const name = displayName(contact)
 
     const preview =
       msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + msg.text
-    const path = this.ui.pathOf(contact, msg)
+    // Only what differs from the status line is marked: a channel the radio
+    // can't reach, and a last message that didn't go.
+    const ircOnly = contact.channel && messenger.radioChannel(contact) === null
+    const failed = msg !== null && msg.state === 'failed'
 
     return press(
       view(
@@ -178,15 +211,20 @@ export default class Chats {
           view({ flex: 1, gap: 4, paddingBottom: 12 }, [
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
               text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-              unread ? dot(true) : view({}),
+              ircOnly ? mark('irc', colors.irc) : view({}),
               view({ flex: 1 }),
               text(msg ? when(msg.time, messenger.now()) : '', {
                 color: colors.muted,
                 fontSize: 11
               })
             ]),
-            text(preview, { color: colors.soft, fontSize: 13 }, 1),
-            text('[' + path.label + ']', { color: path.color, fontSize: 11 }),
+            view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+              view({ flex: 1, flexDirection: 'row' }, [
+                failed ? text('failed · ', { color: colors.failed, fontSize: 13 }) : view({}),
+                text(preview, { color: colors.soft, fontSize: 13, flex: 1 }, 1)
+              ]),
+              unread > 0 ? badge(unread) : view({})
+            ]),
             view({ height: 1, backgroundColor: colors.faint, marginTop: 8 })
           ])
         ]

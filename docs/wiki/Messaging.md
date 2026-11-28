@@ -2,26 +2,32 @@
 
 ## Which way a message goes
 
-The route line above the message box says which way your next message will go, and why.
+The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it for the **radio** tab, which lists every path in the order ekho tries them and marks the one **in use**.
 
 1. **A radio heard in the last 15 minutes:** over LoRa.
 2. **None heard:** over IRC, which the bridge carries into the mesh.
 3. **Writing to one person whose node your radio doesn't know:** over IRC if they have a nick. The radio can't reach a node it has never heard of.
 
+Above the message box, `via lora` or `via irc` says which way the next message in this conversation goes. It adds why only when the conversation goes another way than the status line, for example `via irc · irc-only channel`.
+
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
 
 ## What the labels mean
 
-Each message shows how it travelled and where it got to.
+ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
-| Label                         | Meaning                                                                             |
-| ----------------------------- | ----------------------------------------------------------------------------------- |
-| `[lora · direct]` `delivered` | Their radio acknowledged it.                                                        |
-| `[lora]` `relayed`            | Another radio repeated your channel message. It says nothing about who read it.     |
-| `[irc]` `sent`                | IRC took it. IRC has no receipts.                                                   |
-| `[lora · 2 hops]`             | Received over the mesh, two hops away.                                              |
-| `[lora + irc]`                | The same message from someone you've joined across both paths (see [[People]]).     |
-| `failed`                      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
+| Label                                   | Meaning                                                                             |
+| --------------------------------------- | ----------------------------------------------------------------------------------- |
+| `── now over irc ──`                    | The messages below came or went over the other path.                                |
+| `delivered`                             | Their radio acknowledged it.                                                        |
+| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
+| `sent`                                  | IRC took it. IRC has no receipts.                                                   |
+| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).     |
+| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
+| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                          |
+| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                   |
+
+Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
