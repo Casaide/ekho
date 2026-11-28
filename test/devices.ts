@@ -22,7 +22,7 @@ test('Bluetooth has its own key pair, never the swarm one', (t) => {
   const swarm = hex(devices.swarm.keyPair.publicKey)
   const ble = hex(devices.bleKeyPair.publicKey)
 
-  t.not(ble, swarm)
+  t.notEqual(ble, swarm)
   t.equal(devices.bleKeyPair.secretKey.byteLength, 64)
 })
 
@@ -45,7 +45,7 @@ test('two installs have different Bluetooth keys', (t) => {
     await one.destroy()
   })
 
-  t.not(hex(one.bleKeyPair.publicKey), hex(two.bleKeyPair.publicKey))
+  t.notEqual(hex(one.bleKeyPair.publicKey), hex(two.bleKeyPair.publicKey))
 })
 
 test(
