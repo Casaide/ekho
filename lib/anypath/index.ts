@@ -45,7 +45,9 @@ const RANK: Record<Reach, number> = { now: 0, maybe: 1, no: 2 }
 // and which to use for a message. One message goes over one carrier; the
 // caller names it or takes the best, and chooses what to do if it fails.
 //
-// Events: update (any carrier's state or peers changed), sent (Sent).
+// Events: update (any carrier's state or peers changed), sent (Sent),
+// message (Incoming), connection (conn, { via, caps }) for replication:
+// what goes over it is the app's choice.
 export default class AnyPath extends EventEmitter {
   carriers: Carrier[]
   identify: (carrier: string, address: string) => string | null
@@ -69,6 +71,10 @@ export default class AnyPath extends EventEmitter {
     for (const carrier of this.carriers) {
       carrier.on('update', () => this.emit('update'))
       carrier.on('sent', (sent) => this.emit('sent', sent))
+      carrier.on('message', (msg) => this.emit('message', msg))
+      carrier.on('connection', (conn, info) => {
+        if (this.enabled(carrier.name)) this.emit('connection', conn, info)
+      })
     }
   }
 
