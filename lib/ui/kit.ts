@@ -199,6 +199,7 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
   const from = at.x
   let frame = 0
   const step = () => {
+    if (node.destroyed) return
     frame++
     const t = 1 - (1 - frame / FRAMES) ** 3
     shift(node, at, from + (to - from) * t)
@@ -240,60 +241,86 @@ function gesture(
     if (held !== null) clearTimeout(held)
     held = null
   }
+  // A view can go while a finger is on it: a busy list rebuilds under the
+  // touch. Android then cancels the touch on it as it's removed, in the
+  // middle of destroying it, and restyling a view in that state can crash
+  // the app; elsewhere a resting finger would still hold it. Once it's gone,
+  // the rest of the touch is ignored.
+  const live =
+    <T extends unknown[]>(fn: (...args: T) => void) =>
+    (...args: T) => {
+      if (node.destroyed) return unhold()
+      fn(...args)
+    }
 
-  node.on('pointerdown', (e: { x: number; y: number }) => {
-    start = { x: e.x, y: e.y }
-    moved = false
-    dragged = 0
-    on.down?.()
-    if (on.hold) {
-      held = setTimeout(() => {
-        held = null
-        start = null
-        on.hold!()
-      }, HOLD)
-    }
-  })
-  node.on('pointermove', (e: { x: number; y: number }) => {
-    if (start === null) return
-    const dx = where(e) - start.x
-    if (Math.abs(dx) > SLOP || Math.abs(e.y - start.y) > SLOP) {
-      if (!moved) on.cancel?.()
-      moved = true
-      unhold()
-    }
-    if (on.drag && dx < -SLOP && Math.abs(e.y - start.y) < -dx / 2) {
-      dragged = dx
-      on.drag(dx)
-    }
-  })
-  node.on('pointercancel', () => {
-    start = null
-    unhold()
-    on.cancel?.()
-    if (dragged !== 0) on.back?.()
-    dragged = 0
-  })
-  node.on('pointerup', (e: { x: number; y: number }) => {
-    unhold()
-    if (start === null) return
-    const dx = where(e) - start.x
-    const dy = e.y - start.y
-    start = null
-    if (dx > SWIPE && Math.abs(dy) < dx / 2) {
-      on.cancel?.()
-      setTimeout(swipeBack, 0)
-      return
-    }
-    if (on.left && -dx > SWIPE && Math.abs(dy) < -dx / 2) {
+  node.on(
+    'pointerdown',
+    live((e: { x: number; y: number }) => {
+      start = { x: e.x, y: e.y }
+      moved = false
       dragged = 0
-      on.left()
-      return
-    }
-    if (dragged !== 0) on.back?.()
-    dragged = 0
-    if (!moved) on.tap?.()
-  })
+      on.down?.()
+      if (on.hold) {
+        held = setTimeout(
+          live(() => {
+            held = null
+            start = null
+            on.hold!()
+          }),
+          HOLD
+        )
+      }
+    })
+  )
+  node.on(
+    'pointermove',
+    live((e: { x: number; y: number }) => {
+      if (start === null) return
+      const dx = where(e) - start.x
+      if (Math.abs(dx) > SLOP || Math.abs(e.y - start.y) > SLOP) {
+        if (!moved) on.cancel?.()
+        moved = true
+        unhold()
+      }
+      if (on.drag && dx < -SLOP && Math.abs(e.y - start.y) < -dx / 2) {
+        dragged = dx
+        on.drag(dx)
+      }
+    })
+  )
+  node.on(
+    'pointercancel',
+    live(() => {
+      start = null
+      unhold()
+      on.cancel?.()
+      if (dragged !== 0) on.back?.()
+      dragged = 0
+    })
+  )
+  node.on(
+    'pointerup',
+    live((e: { x: number; y: number }) => {
+      unhold()
+      if (start === null) return
+      const dx = where(e) - start.x
+      const dy = e.y - start.y
+      start = null
+      if (dx > SWIPE && Math.abs(dy) < dx / 2) {
+        on.cancel?.()
+        setTimeout(swipeBack, 0)
+        return
+      }
+      if (on.left && -dx > SWIPE && Math.abs(dy) < -dx / 2) {
+        dragged = 0
+        on.left()
+        return
+      }
+      if (dragged !== 0) on.back?.()
+      dragged = 0
+      if (!moved) on.tap?.()
+    })
+  )
 }
 
 // Destroying a child removes it from its parent, so walk a copy.

@@ -49,6 +49,10 @@ Hold a message for its details and actions: reply, react, copy, translate. IRC h
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. That's how to share a voice note: record it, upload it, send the link.
 - Previews are kept for a week, so they don't load again.
 
+## Long conversations
+
+A conversation opens on its latest 40 messages, so a busy channel opens quickly. Tap **show earlier messages** at the top for 40 more, as many times as you like. Previews load for the messages on show.
+
 ## Tidy up
 
 Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.

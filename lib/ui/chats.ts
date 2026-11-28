@@ -11,6 +11,7 @@ import {
   chip,
   press,
   clear,
+  detach,
   heading,
   avatar,
   when
@@ -48,7 +49,9 @@ export default class Chats {
   _radio: any
   _search: any
   _list: any
-  _key: string
+  // Each row by what it shows, to reuse; and what shows when there are none.
+  _rows: Map<string, any>
+  _empty: any
   _typing: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
@@ -65,7 +68,8 @@ export default class Chats {
         this.render()
       }, 250)
     })
-    this._key = ''
+    this._rows = new Map()
+    this._empty = text('', { color: colors.muted, fontSize: 12, padding: 18 })
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
@@ -148,38 +152,45 @@ export default class Chats {
       .filter((c) => filter === '' || displayName(c).toLowerCase().includes(filter))
       .sort((a, b) => last(b) - last(a))
 
-    // Rebuild only when a row would look different.
-    const key = [
-      filter,
-      this.ui.selected?.id ?? '',
-      Math.floor(messenger.now() / 60_000),
-      Object.keys(this.ui.cleared).length,
-      ...contacts.map((c) => {
-        const msg = messenger.thread(c).at(-1)
-        return (
-          c.id +
-          displayName(c) +
-          (msg ? msg.id + msg.state : '') +
-          messenger.unread(c) +
-          messenger.radioChannel(c)
-        )
-      })
-    ].join('|')
-    if (key === this._key) return
-    this._key = key
-
-    clear(this._list.content)
-    for (const contact of contacts) this._list.content.appendChild(this._row(contact))
-
+    // Each row is rebuilt only when it would look different, so a busy
+    // channel redraws its own row and not every other under a finger.
+    const rows = new Map<string, any>()
+    const wanted = contacts.map((c) => {
+      const key = this._rowKey(c)
+      const row = this._rows.get(key) ?? this._row(c)
+      rows.set(key, row)
+      return row
+    })
     if (contacts.length === 0) {
-      this._list.content.appendChild(
-        text(filter ? 'nothing matches' : 'no chats yet: start one from contacts', {
-          color: colors.muted,
-          fontSize: 12,
-          padding: 18
-        })
-      )
+      this._empty.text = filter ? 'nothing matches' : 'no chats yet: start one from contacts'
+      wanted.push(this._empty)
     }
+    this._rows = rows
+
+    const content = this._list.content
+    const keep = new Set(wanted)
+    for (const child of [...content.children]) {
+      if (keep.has(child)) continue
+      if (child === this._empty) detach(child)
+      else child.destroy()
+    }
+    wanted.forEach((node, i) => {
+      if (content.children[i] !== node) content.insertChild(node, i)
+    })
+  }
+
+  // Everything a row shows.
+  _rowKey(contact: Contact): string {
+    const { messenger } = this.ui
+    const msg = messenger.thread(contact).at(-1)
+    return [
+      contact.id,
+      displayName(contact),
+      msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
+      messenger.unread(contact),
+      this.ui.selected?.id === contact.id,
+      messenger.radioChannel(contact)
+    ].join('\u0000')
   }
 
   _row(contact: Contact): any {

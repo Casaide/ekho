@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { addPerson } from '../lib/ui/people.ts'
+import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
@@ -445,6 +446,150 @@ test('on a desktop, info opens a pane beside the conversation, and × closes it'
 
   ui.toggleInfo()
   t.equal(ui._right.style.display, 'none')
+})
+
+test('a view taken away mid-touch ignores the rest of the touch', async (t) => {
+  const window = new Window(380, 800)
+  const root = view({ flex: 1 })
+  window.content(root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  let pressed = 0
+  let held = 0
+  const row = press(
+    view({ height: 60 }),
+    () => pressed++,
+    () => held++
+  )
+  root.appendChild(row)
+
+  // A finger comes down, then a busy list rebuilds under it: Android cancels
+  // the touch on the view as it's removed, and the finger may rest on.
+  row.emit('pointerdown', { x: 10, y: 10 })
+  row.destroy()
+  row.emit('pointercancel', { x: 10, y: 10 })
+  row.emit('pointerup', { x: 10, y: 10 })
+
+  // Elsewhere the view just goes, with no cancel, while the finger rests.
+  const other = press(
+    view({ height: 60 }),
+    () => pressed++,
+    () => held++
+  )
+  root.appendChild(other)
+  other.emit('pointerdown', { x: 10, y: 10 })
+  other.destroy()
+  await new Promise((r) => setTimeout(r, 600))
+
+  t.equal(row.style.opacity, 0.5, 'not restyled once destroyed')
+  t.equal(pressed, 0, 'no tap')
+  t.equal(held, 0, 'no hold')
+})
+
+test('a sound link with a stray % opens its conversation', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'ivan',
+    text: 'listen https://example.com/100%.mp3',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  ui.select(ivan)
+  t.equal(ui.page, 'thread')
+})
+
+test('a long conversation opens on its latest, and shows earlier ones on asking', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  for (let i = 0; i < 120; i++) {
+    radio.emit('message', {
+      from: '!a1b2c3d4',
+      name: 'ivan',
+      text: 'message ' + i,
+      snr: 1,
+      rssi: -90,
+      hops: 0,
+      direct: true
+    })
+  }
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  const thread = ui._thread
+  const shown = () => messenger.thread(ivan).filter((m) => thread._built.has(thread._key(ivan, m)))
+
+  ui.select(ivan)
+  t.equal(shown().length, 40, 'the latest 40 on opening')
+  t.equal(shown()[0].text, 'message 80')
+
+  thread.earlier()
+  t.equal(shown().length, 80, '40 more on asking')
+  thread.earlier()
+  t.equal(shown().length, 120, 'then the rest')
+
+  // Another conversation, and back: the latest again.
+  ui.back()
+  ui.select(ivan)
+  t.equal(shown().length, 40)
+
+  // A message in keeps the ones built and builds one more.
+  const before = thread._built.get(thread._key(ivan, shown().at(-1)!))
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'ivan',
+    text: 'one more',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  ui.render()
+  t.equal(thread._built.get(thread._key(ivan, messenger.thread(ivan).at(-2)!)), before, 'reused')
+  t.equal(shown().at(-1)!.text, 'one more')
+})
+
+test('a message in rebuilds its own row on chats, not the others', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const from = (node: string, name: string, text: string) =>
+    radio.emit('message', { from: node, name, text, snr: 1, rssi: -90, hops: 0, direct: true })
+  from('!a1b2c3d4', 'ivan', 'hi')
+  from('!b1b2c3d4', 'maria', 'hello')
+  ui.render()
+  const rows = () => [...ui._chats._list.content.children]
+  const before = rows()
+
+  from('!a1b2c3d4', 'ivan', 'again')
+  ui.render()
+  const after = rows()
+  t.equal(after.length, before.length)
+  t.equal(after.filter((row) => before.includes(row)).length, before.length - 1, 'others kept')
+  t.equal(before.filter((row) => row.destroyed).length, 1, 'his rebuilt')
 })
 
 test('the status line follows the route, and paths say which is in use', (t) => {

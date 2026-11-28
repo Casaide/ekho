@@ -110,6 +110,11 @@ export default class Thread {
   // Each message's view, by what it shows: reused when the list is rebuilt,
   // so sending one builds one, not the whole conversation.
   _built: Map<string, any>
+  // How many of the latest are shown, and what's above and below them: a
+  // way to show earlier ones, and room under the last.
+  _page: number
+  _earlier: any
+  _pad: any
   _contentHeight: number
   _viewHeight: number
   // Until when scroll events are ours, from placing it, not the reader's.
@@ -164,6 +169,13 @@ export default class Thread {
     this._settling = 0
     this._stick = true
     this._built = new Map()
+    this._page = PAGE
+    this._earlier = link('show earlier messages', () => this.earlier(), {
+      color: colors.accent,
+      fontSize: 12,
+      textAlign: 'center'
+    })
+    this._pad = view({ height: 20 })
     this._contentHeight = 0
     this._viewHeight = 0
     this._quiet = 0
@@ -352,55 +364,61 @@ export default class Thread {
 
     // Where the reader was, to stay there after the rebuild.
     const was = this._list.contentOffset.y
-    // The latest SHOWN: older ones are in the history, but a phone builds
-    // hundreds of messages slowly.
-    const recent = thread.slice(-SHOWN)
+    // The latest few on opening, as a phone builds each message slowly;
+    // earlier ones a page at a time on asking (`earlier`).
+    const recent = thread.slice(-this._page)
+    // What the list holds, in order: each message's view, reused if it
+    // shows the same, with a day's heading before its first, and more room
+    // where it turns from theirs to ours, or back. Headings and gaps are
+    // reused too, so a message in moves nothing but itself.
     const built = new Map<string, any>()
-    for (const msg of recent) {
-      const key = this._key(contact, msg)
-      built.set(key, this._built.get(key) ?? this._message(contact, msg))
+    const reuse = (key: string, make: () => any) => {
+      const node = this._built.get(key) ?? make()
+      built.set(key, node)
+      return node
     }
-    const kept = new Set(built.values())
-    for (const child of [...this._list.content.children]) {
-      if (kept.has(child)) detach(child)
-      else child.destroy()
-    }
-    this._built = built
+    const wanted: any[] = []
+    if (thread.length > recent.length) wanted.push(this._earlier)
     let day = -1
     let side: boolean | null = null
     let via: string | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
-        this._list.content.appendChild(
-          text('── ' + dayLabel(msg.time, now) + ' ──', {
-            color: colors.muted,
-            fontSize: 11,
-            textAlign: 'center'
-          })
+        const heading = '── ' + dayLabel(msg.time, now) + ' ──'
+        wanted.push(
+          reuse('day\u0000' + day + heading, () =>
+            text(heading, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+          )
         )
       }
       // A line where the path changes: a conversation that stays on one
       // has none. The first message's path is the status line's to say.
       if (via !== null && msg.via !== via) {
-        this._list.content.appendChild(
-          text('── now over ' + msg.via + ' ──', {
-            color: msg.via === 'irc' ? colors.irc : colors.lora,
-            fontSize: 10,
-            textAlign: 'center'
-          })
+        const turn = '── now over ' + msg.via + ' ──'
+        wanted.push(
+          reuse('via\u0000' + msg.id + turn, () =>
+            text(turn, {
+              color: msg.via === 'irc' ? colors.irc : colors.lora,
+              fontSize: 10,
+              textAlign: 'center'
+            })
+          )
         )
       }
       via = msg.via
-      // More room where it turns from theirs to ours, or back.
       const mine = msg.state !== 'received'
-      if (side !== null && side !== mine) this._list.content.appendChild(view({ height: 10 }))
+      if (side !== null && side !== mine) {
+        wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
+      }
       side = mine
-      this._list.content.appendChild(built.get(this._key(contact, msg)))
+      wanted.push(reuse(this._key(contact, msg), () => this._message(contact, msg)))
     }
     // Room under the last message: scrolled to the end, Android stops at the
     // last child, leaving the content's bottom padding out of view.
-    this._list.content.appendChild(view({ height: 20 }))
+    wanted.push(this._pad)
+    this._built = built
+    this._fill(wanted)
     // To the end on opening a conversation and when a message is added;
     // otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
@@ -419,6 +437,38 @@ export default class Thread {
     if (at !== this._end || Date.now() < this._settling || this._stick) this.toEnd()
     else this._place(was)
     this._end = at
+  }
+
+  // The list's children made `wanted`, moving only what's out of place:
+  // what's no longer shown is destroyed, apart from the list's own pieces,
+  // which are kept for next time.
+  _fill(wanted: any[]): void {
+    const content = this._list.content
+    const keep = new Set(wanted)
+    for (const child of [...content.children]) {
+      if (keep.has(child)) continue
+      if (child === this._earlier || child === this._pad) detach(child)
+      else child.destroy()
+    }
+    wanted.forEach((node, i) => {
+      if (content.children[i] !== node) content.insertChild(node, i)
+    })
+  }
+
+  // A conversation opened anew: its latest page.
+  opened(): void {
+    this._page = PAGE
+    this._shown = ''
+  }
+
+  // A page of earlier messages above those shown, the reader kept where
+  // they were rather than taken to the end.
+  earlier(): void {
+    this._page += PAGE
+    this._shown = ''
+    this._stick = false
+    this._settling = 0
+    this.render()
   }
 
   // To the latest message, as on opening, or when the keyboard opens and the
@@ -833,12 +883,7 @@ export default class Thread {
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
   _media(url: string, kind: Media, mine: boolean): any {
-    const name = decodeURIComponent(
-      url
-        .replace(/[?#].*$/, '')
-        .split('/')
-        .pop()!
-    )
+    const name = fileName(url)
     const card = (children: any[]) =>
       view(
         {
@@ -1258,8 +1303,9 @@ export default class Thread {
 // A page's preview card's height: its place is kept while it's fetched.
 const CARD = 86
 
-// The most messages a conversation shows.
-const SHOWN = 200
+// How many messages a conversation shows on opening, and how many more
+// each ask for earlier ones adds.
+const PAGE = 40
 
 const INPUT_SIZE = 14
 const INPUT_LINE = 19
@@ -1290,6 +1336,20 @@ function fitOnApple(image: any): void {
     resized.call(this, width, height)
     this._box = { width, height }
     this._fitted()
+  }
+}
+
+// The file a link names, as written: `100%.mp3` is fine in a message, but
+// not as a URI escape, which would throw.
+function fileName(url: string): string {
+  const last = url
+    .replace(/[?#].*$/, '')
+    .split('/')
+    .pop()!
+  try {
+    return decodeURIComponent(last)
+  } catch {
+    return last
   }
 }
 
