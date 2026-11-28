@@ -18,6 +18,7 @@ function setup() {
     heard: new Heard({ window: 60_000, now: c.now }),
     now: c.now,
     node: '!e2f4a910',
+    mesh: true,
     ircChannel: '#sofiamesh'
   })
 
@@ -133,7 +134,7 @@ test("while LoRa is up, only the bridge's copies of Meshtastic channel lines are
   stream.serve(':sho|mc!u@host PRIVMSG #sofiamesh :from meshcore\r\n')
 
   t.deepStrictEqual(
-    messenger.thread(messenger.channel).map((m) => m.from + ': ' + m.text),
+    messenger.thread(messenger.channel!).map((m) => m.from + ': ' + m.text),
     ['georgi: from irc', 'sho|mc: from meshcore']
   )
 })
@@ -153,7 +154,7 @@ test('channel messages arrive over IRC when no nodes are heard', (t) => {
 
   stream.serve(':georgi!u@host PRIVMSG #sofiamesh :new node up\r\n')
 
-  const [msg] = messenger.thread(messenger.channel)
+  const [msg] = messenger.thread(messenger.channel!)
   t.equal(msg.from, 'georgi')
   t.equal(msg.via, 'irc')
 })
@@ -233,6 +234,7 @@ test('state survives a restart, and unanswered sends come back failed', (t) => {
   messenger.send(ivan, 'still waiting for an ack')
 
   const restarted = new Messenger({
+    mesh: true,
     ircChannel: '#sofiamesh',
     state: JSON.parse(JSON.stringify(messenger))
   })
@@ -241,7 +243,7 @@ test('state survives a restart, and unanswered sends come back failed', (t) => {
   t.equal(thread.length, 2)
   t.equal(thread[1].state, 'failed')
   t.equal(thread[1].reason, 'INTERRUPTED')
-  t.equal(restarted.channel.nicks[0], '#sofiamesh')
+  t.equal(restarted.channel!.nicks[0], '#sofiamesh')
 })
 
 test('a replaced radio is let go', (t) => {
@@ -302,10 +304,10 @@ test('a person with two nodes is sent to the one heard most recently', (t) => {
 })
 
 test('a channel saved under an old name is dropped for the current one', (t) => {
-  const before = new Messenger({ ircChannel: '#mesh' })
+  const before = new Messenger({ mesh: true, ircChannel: '#mesh' })
   const state = JSON.parse(JSON.stringify(before))
 
-  const after = new Messenger({ ircChannel: '#bulgaria', state })
+  const after = new Messenger({ mesh: true, ircChannel: '#bulgaria', state })
   const channels = after.contacts.all().filter((c) => c.channel)
 
   t.deepStrictEqual(
@@ -320,11 +322,18 @@ test('regional channels are kept across restarts and go over IRC', (t) => {
   const { now } = clock()
   const heard = new Heard({ now })
 
-  const before = new Messenger({ ircChannel: '#bulgaria', heard, now })
+  const before = new Messenger({ mesh: true, ircChannel: '#bulgaria', heard, now })
   before.addChannel('#sofia')
   const state = JSON.parse(JSON.stringify(before))
 
-  const m = new Messenger({ ircChannel: '#bulgaria', ircChannels: ['#sofia'], heard, now, state })
+  const m = new Messenger({
+    mesh: true,
+    ircChannel: '#bulgaria',
+    ircChannels: ['#sofia'],
+    heard,
+    now,
+    state
+  })
   m.setRadio(radio as never)
   radio.emit('position', { from: '!a1b2c3d4' })
   const irc = new Irc(stream as never, { nick: 'dom' })
@@ -374,6 +383,7 @@ test('a channel the radio also has goes over LoRa on that channel; others over I
   const time = clock()
   const heard = new Heard({ now: time.now })
   const m = new Messenger({
+    mesh: true,
     ircChannel: '#bulgaria',
     ircChannels: ['#sofia', '#varna'],
     heard,
@@ -392,7 +402,7 @@ test('a channel the radio also has goes over LoRa on that channel; others over I
 
   const sofia = m.contacts.get('#sofia')!
   const varna = m.contacts.get('#varna')!
-  t.equal(m.radioChannel(m.channel), 0)
+  t.equal(m.radioChannel(m.channel!), 0)
   t.equal(m.radioChannel(sofia), 1)
   t.equal(m.radioChannel(varna), null)
 
@@ -440,17 +450,17 @@ test('the bridge’s radio repeating IRC onto the mesh is skipped while on IRC',
   stream.serve(':BLAGOY!u@h PRIVMSG #sofiamesh :it is worse there\r\n')
   radio.emit('message', line)
   t.deepStrictEqual(
-    messenger.thread(messenger.channel).map((m) => m.from),
+    messenger.thread(messenger.channel!).map((m) => m.from),
     ['BLAGOY'],
     'once, with who said it'
   )
 
-  const alone = new Messenger({ ircChannel: '#sofiamesh' })
+  const alone = new Messenger({ mesh: true, ircChannel: '#sofiamesh' })
   const own = new FakeRadio()
   alone.setRadio(own as never)
   own.emit('message', line)
   t.deepStrictEqual(
-    alone.thread(alone.channel).map((m) => m.text),
+    alone.thread(alone.channel!).map((m) => m.text),
     ['it is worse there'],
     'without IRC, the radio’s copy is how the line arrives'
   )
@@ -473,7 +483,7 @@ test('the same line from someone joined across both paths shows once, marked bot
   stream.serve(':BLAGOY!u@h PRIVMSG #sofiamesh :it is worse there\r\n')
   stream.serve(':georgi!u@h PRIVMSG #sofiamesh :it is worse there\r\n')
 
-  const thread = messenger.thread(messenger.channel)
+  const thread = messenger.thread(messenger.channel!)
   t.deepStrictEqual(
     thread.map((m) => m.from + ':' + m.via + (m.also ? '+' + m.also : '')),
     ['BLAGOY:lora+irc', 'georgi:irc'],
@@ -493,7 +503,7 @@ test('the same line from someone not joined across paths shows twice', (t) => {
     direct: false
   })
   stream.serve(':BLAGOY!u@h PRIVMSG #sofiamesh :hi\r\n')
-  t.equal(messenger.thread(messenger.channel).length, 2)
+  t.equal(messenger.thread(messenger.channel!).length, 2)
 })
 
 test('someone whose node the radio doesn’t know is written to over IRC, if they have a nick', (t) => {
@@ -540,4 +550,120 @@ test('peers: a contact’s node and nick are one entry, under their contact', (t
     peers.some((p) => p.id === 'irc:mira'),
     'a stranger is listed by address'
   )
+})
+
+test('with the radio channels hidden, only direct radio messages arrive', (t) => {
+  const messenger = new Messenger({ mesh: false })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+
+  t.equal(messenger.channel, null, 'no mesh channel')
+
+  radio.emit('message', {
+    from: IVAN,
+    name: 'ivan',
+    text: 'anyone out there?',
+    snr: 5,
+    rssi: -90,
+    hops: 1,
+    direct: false
+  })
+  hearIvan(radio)
+
+  t.deepStrictEqual(
+    messenger.contacts.all().map((c) => c.name),
+    ['ivan'],
+    'the channel line made no conversation'
+  )
+  t.equal(messenger.thread(messenger.contacts.byNode(IVAN)!).length, 1)
+  t.ok(messenger.heard.count() > 0, 'still heard, for routing')
+})
+
+test('the radio channels shown with no IRC channel paired are radio only', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+
+  const channel = messenger.channel!
+  t.ok(channel.channel)
+  t.deepStrictEqual(channel.nicks, [], 'nothing to reach on IRC')
+  t.equal(messenger.radioChannel(channel), 0, 'the primary channel')
+
+  radio.emit('message', {
+    from: IVAN,
+    name: 'ivan',
+    text: 'anyone out there?',
+    snr: 5,
+    rssi: -90,
+    hops: 1,
+    direct: false
+  })
+  t.equal(messenger.thread(channel)[0].text, 'anyone out there?')
+})
+
+test('lines in an IRC channel not joined are dropped, not made a conversation', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#city'] })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+
+  stream.serve(':georgi!u@host PRIVMSG #lobby :hello lobby\r\n')
+  stream.serve(':georgi!u@host PRIVMSG #city :hello city\r\n')
+
+  t.deepStrictEqual(
+    messenger.contacts.all().map((c) => c.id),
+    ['#city'],
+    'no conversation for #lobby, nor any other'
+  )
+  t.equal(messenger.thread(messenger.contacts.get('#city')!)[0].text, 'hello city')
+  irc.quit()
+})
+
+test('nothing joined by default: no channel conversations at all', (t) => {
+  const messenger = new Messenger()
+  t.equal(messenger.channel, null)
+  t.deepStrictEqual(
+    messenger.contacts.all().filter((c) => c.channel),
+    []
+  )
+})
+
+test('the radio channels can be shown and hidden while running', (t) => {
+  const messenger = new Messenger({ ircChannel: '#general', ircChannels: ['#general'] })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const line = {
+    from: IVAN,
+    name: 'ivan',
+    text: 'anyone out there?',
+    snr: 5,
+    rssi: -90,
+    hops: 1,
+    direct: false
+  }
+
+  t.equal(messenger.channel, null)
+  t.equal(messenger.radioChannelOf('#general'), null, 'an IRC channel like any other')
+
+  messenger.setMesh(true)
+  t.equal(messenger.channel!.id, '#general', 'its IRC channel and the radio are one')
+  t.equal(messenger.radioChannelOf('#general'), 0)
+  radio.emit('message', line)
+  t.equal(messenger.thread(messenger.channel!).length, 1)
+
+  messenger.setMesh(false)
+  t.equal(messenger.channel, null)
+  t.ok(messenger.contacts.get('#general'), 'still joined on IRC')
+  t.equal(messenger.radioChannelOf('#general'), null)
+  radio.emit('message', line)
+  t.equal(messenger.thread(messenger.contacts.get('#general')!).length, 1, 'no more radio lines')
+})
+
+test('hiding radio channels with none paired on IRC closes the mesh conversation', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  messenger.setMesh(false)
+  t.equal(messenger.channel, null)
+  t.equal(messenger.contacts.get('mesh'), null)
 })

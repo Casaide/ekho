@@ -32,13 +32,13 @@ test(
     const { bootstrap } = testnet
 
     const stream = new FakeStream()
-    const phoneMessenger = new Messenger({ ircChannel: '#bulgaria' })
+    const phoneMessenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
     phoneMessenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
     stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
     stream.serve(':georgi!u@h PRIVMSG dom :are you up?\r\n')
 
     const phone = new Linker(phoneMessenger, dir('phone'), null, { name: 'phone', bootstrap })
-    const macMessenger = new Messenger({ ircChannel: '#bulgaria' })
+    const macMessenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
     const mac = new Linker(macMessenger, dir('mac'), null, { name: 'mac', bootstrap })
 
     t.teardown(async () => {

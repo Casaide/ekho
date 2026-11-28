@@ -8,7 +8,7 @@ const { test } = tap
 
 function setup() {
   const stream = new FakeStream()
-  const messenger = new Messenger({ ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
 

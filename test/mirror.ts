@@ -12,7 +12,7 @@ const { test } = tap
 // The phone, holding IRC, with a conversation from before it was linked.
 function phone() {
   const stream = new FakeStream()
-  const messenger = new Messenger({ ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
   stream.serve(':georgi!u@h PRIVMSG dom :are you up?\r\n')
@@ -28,7 +28,7 @@ async function linked() {
   await hub.ready()
   hub.follow(outbox, 'mac')
 
-  const mac = new Messenger({ ircChannel: '#bulgaria' })
+  const mac = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   const mirror = new Mirror(mac, feed, outbox)
   await mirror.update()
 
@@ -92,7 +92,7 @@ test('the phone restarting keeps numbering where it was, without a new snapshot'
   const { messenger, feed } = await linked()
   const before = feed.length
 
-  const again = new Messenger({ ircChannel: '#bulgaria', state: messenger.toJSON() })
+  const again = new Messenger({ mesh: true, ircChannel: '#bulgaria', state: messenger.toJSON() })
   await new Hub(again, feed).ready()
 
   t.equal(feed.length, before)
@@ -106,7 +106,11 @@ test('numbering carries on from the feed when the saved state is older', async (
   const last = messenger.thread(messenger.contacts.byNick('georgi')!).at(-1)!
 
   // Restarted before saving: the state on disk doesn't have the last message.
-  const again = new Messenger({ ircChannel: '#bulgaria', state: JSON.parse(JSON.stringify(stale)) })
+  const again = new Messenger({
+    mesh: true,
+    ircChannel: '#bulgaria',
+    state: JSON.parse(JSON.stringify(stale))
+  })
   const hub = new Hub(again, feed)
   await hub.ready()
   const georgi = again.contacts.byNick('georgi')!
@@ -155,7 +159,7 @@ test('a linked device that missed the whole state asks for it, and gets every co
   await settle()
 
   // A device that only follows from here on: the start of the feed is lost to it.
-  const late = new Messenger({ ircChannel: '#bulgaria' })
+  const late = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   const mirror = new Mirror(late, feed, outbox, { applied: feed.length })
   let synced = false
   mirror.on('synced', () => (synced = true))
