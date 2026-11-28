@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import { meshRow } from './onboarding.ts'
 import {
   colors,
   view,
@@ -6,7 +7,7 @@ import {
   scroll,
   button,
   chip,
-  press,
+  pathRow,
   clear,
   detach,
   heading,
@@ -45,36 +46,6 @@ export default class RadioScreen {
     // LoRa's. Linked to a phone, that card holds the phone's paths.
     content.appendChild(label('paths · tried in this order'))
     content.appendChild(this.ui.device.root)
-    const path = (
-      name: string,
-      detail: string,
-      role: string,
-      color: string,
-      onpress?: () => void
-    ) => {
-      const row = view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          padding: 12,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderRadius: 6,
-          cursor: onpress ? 'pointer' : 'auto'
-        },
-        [
-          text(name, { color, fontSize: 13, fontWeight: 'bold', width: 44 }),
-          text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 1),
-          text(role, {
-            color: role === 'in use' || role === 'on' ? colors.accent : colors.muted,
-            fontSize: 12
-          })
-        ]
-      )
-      return onpress ? press(row, onpress) : row
-    }
-
     if (this.ui.linking.role !== 'linked') {
       const nick = messenger.irc?.nick ?? ''
       const detail =
@@ -85,7 +56,7 @@ export default class RadioScreen {
             : irc.detail || irc.state
       const role = this.ui.role('irc')
       content.appendChild(
-        path('irc', detail, role === 'off' ? 'set up ›' : role, colors.irc, () =>
+        pathRow('irc', detail, role === 'off' ? 'set up ›' : role, colors.irc, () =>
           this.ui.open('setup')
         )
       )
@@ -93,7 +64,7 @@ export default class RadioScreen {
       for (const carrier of messenger.paths.list()) {
         if (carrier.name === 'lora' || carrier.name === 'irc') continue
         content.appendChild(
-          path(carrier.name, carrier.state, this.ui.role(carrier.name), colors.text)
+          pathRow(carrier.name, carrier.state, this.ui.role(carrier.name), colors.text)
         )
       }
     }
@@ -122,7 +93,7 @@ export default class RadioScreen {
               ? 'bulgarian → english · downloading the model'
               : 'bulgarian → english · on this device'
       content.appendChild(
-        path('bg→en', detail, states[translator.state], colors.accent, () =>
+        pathRow('bg→en', detail, states[translator.state], colors.accent, () =>
           this.ui.actions.toggleTranslate()
         )
       )
@@ -130,6 +101,7 @@ export default class RadioScreen {
 
     // The radio's channels and the IRC channel the bridge pairs with each.
     content.appendChild(label('channels on the radio'))
+    content.appendChild(meshRow(this.ui))
     if (info.channels.length === 0) {
       content.appendChild(
         text('connect the radio to see its channels', { color: colors.muted, fontSize: 12 })

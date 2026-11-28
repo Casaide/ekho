@@ -2,8 +2,8 @@
 
 The **channels** tab lists the channels you're in, and the rest of the server's channels to join.
 
-- **`#bulgaria`** is the mesh channel. Everyone is in it, and it can't be left.
-- **Regional channels** (`#sofia`, `#blagoevgrad`, `#varna` and others) are bridged too. Tap one to join; tap a joined one to leave.
+- **Nothing is joined for you.** You pick the server's channels to join, in setup or here; tap one to join, tap a joined one to leave. Some servers put everyone in a channel on connecting: ekho leaves it at once unless you joined it yourself.
+- **The mesh channel** holds what's said on your radio's channels, everyone in range included. It's hidden until you show it on the **radio** tab (the radio can't yet say which of its channels a message came on, so it's all of them or none). Direct messages always arrive.
 - **Radio channels:** a channel paired with one of your radio's channels shows "radio channel 2 and irc", and its messages go over LoRa when radios are around. One with no radio channel is IRC only.
 - **Who's here:** each channel shows how many people are in it now. Open its info for the list, and tap someone to message them.
 - **Rename:** open its info and tap **edit** to give it a name of your own.

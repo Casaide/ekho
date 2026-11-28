@@ -1,0 +1,84 @@
+// How the user set ekho up: which paths are on, the IRC server and login,
+// the channels joined, and whether the radio's channel messages show. Chosen
+// in onboarding and changed in setup; nothing public is joined unless it is
+// in here.
+
+export interface Server {
+  host: string
+  port: number
+  tls: boolean
+}
+
+export interface Setup {
+  // The paths the user turned on.
+  lora: boolean
+  irc: boolean
+  server: Server
+  nick: string
+  password: string
+  // Every IRC channel joined.
+  channels: string[]
+  // Whether messages on the radio's channels show. The radio says which
+  // channels it has but not which one a message came on, so it's all or
+  // none: hidden, only direct messages arrive.
+  mesh: boolean
+  // The IRC channel a bridge pairs with the radio's primary channel, if
+  // any: its lines and the radio's are one conversation.
+  meshChannel: string | null
+}
+
+export function fresh(): Setup {
+  return {
+    lora: true,
+    irc: true,
+    server: { host: '', port: 6697, tls: true },
+    nick: '',
+    password: '',
+    channels: [],
+    mesh: false,
+    meshChannel: null
+  }
+}
+
+// Before the user chose these, ekho came set up for the Bulgarian mesh. Those
+// who used it then keep what they had.
+const BEFORE: Partial<Setup> = {
+  server: { host: 'irc.motaba.net', port: 6697, tls: true },
+  mesh: true,
+  meshChannel: '#bulgaria'
+}
+
+// The setup from ekho's saved state, or a fresh one.
+export function load(saved: any): Setup {
+  if (saved?.setup) return { ...fresh(), ...saved.setup }
+
+  const before = saved?.onboarded === true || !!saved?.irc?.nick
+  if (!before) return fresh()
+
+  return {
+    ...fresh(),
+    ...BEFORE,
+    nick: saved.irc?.nick ?? '',
+    password: saved.irc?.password ?? '',
+    channels: [BEFORE.meshChannel!, ...(saved.channels ?? [])]
+  }
+}
+
+// IRC is tried only once there is somewhere to go and someone to be.
+export function canConnect(setup: Setup): boolean {
+  return setup.irc && setup.server.host !== '' && setup.nick !== ''
+}
+
+// A server as typed: a host, or host:port, and the port and TLS fields.
+// Null when it isn't one.
+export function server(typed: string, port: number, tls: boolean): Server | null {
+  let host = typed.trim()
+  const colon = /^(.*):(\d+)$/.exec(host)
+  if (colon !== null) {
+    host = colon[1]
+    port = Number(colon[2])
+  }
+  if (host === '' || /\s/.test(host)) return null
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+  return { host, port, tls }
+}

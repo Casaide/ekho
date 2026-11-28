@@ -1,9 +1,9 @@
 # ekho
 
-A messenger for the Bulgarian Meshtastic community. You message people, not networks: one conversation per person or channel, whichever way each message travelled.
+A messenger for Meshtastic radios. You message people, not networks: one conversation per person or channel, whichever way each message travelled.
 
 - **LoRa first:** ekho talks to your Meshtastic radio (a Seeed T1000-E) over Bluetooth, and sends over the mesh when other radios are around.
-- **IRC when they aren't:** it falls back to `irc.motaba.net`, whose bridge carries messages into the mesh and back.
+- **IRC when they aren't:** it falls back to an IRC server you choose. One with a mesh bridge carries messages into the mesh and back.
 - **Nobody else needs it:** people keep their Meshtastic apps or IRC clients.
 
 <p>
@@ -14,7 +14,7 @@ A messenger for the Bulgarian Meshtastic community. You message people, not netw
 
 ## Pages
 
-- [[Getting started]]: install, pair the radio, log in to IRC
+- [[Getting started]]: install, then choose your paths, server and channels
 - [[Messaging]]: how a message goes, what its labels mean, replies, links, voice notes
 - [[Channels]]: joining, the radio's channels, who's here
 - [[People]]: contacts, joining someone's radio and nick, whois

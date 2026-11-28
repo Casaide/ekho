@@ -31,9 +31,9 @@ Full guide with pictures: **[the wiki](https://github.com/Casaide/ekho/wiki)**.
 ekho is a messenger for people with a Meshtastic radio, such as the Seeed T1000-E. You talk to **people**, not networks: each person has one conversation, however the messages got there.
 
 - **Over the air first.** When your radio has heard other radios recently, messages go out over LoRa, with no internet and no phone signal needed. Private messages show when they've been **delivered**.
-- **Over the internet when you're out of range.** If no radio has been heard for a while, ekho sends over IRC on `irc.motaba.net`. The motaba bridge carries it onto the mesh for you, and brings replies back.
+- **Over the internet when you're out of range.** If no radio has been heard for a while, ekho sends over IRC, on a server you choose. A server with a mesh bridge carries it onto the mesh for you and brings replies back.
 - **Nobody else needs ekho.** The people you write to keep using the Meshtastic app, or any IRC app.
-- **Channels too.** `#bulgaria` and the regional channels (`#sofia`, `#varna`, `#burgas` and more) are a tap away. Channels your radio also has are marked as reaching the mesh; the rest are internet only.
+- **Channels when you want them.** ekho joins no public channel by itself: you pick the server's channels to join, if any. Channels your radio also has are marked as reaching the mesh; the rest are internet only.
 - **See who's around.** The contacts tab shows everyone heard on the radio and everyone online in your channels, one entry per person.
 - **Links come alive.** Pages show a preview with their picture, and a link to a sound or video plays right in the conversation: send a voice note as a link to the recording.
 - **Bulgarian in English, if you like.** Turn on translation in the radio tab and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on `→ bg` above the message box to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
@@ -64,26 +64,18 @@ New versions install over the old one; your conversations are kept.
 3. The first time, right-click ekho and choose **Open**, then **Open** again. macOS asks this once, because the app isn't from the App Store.
 4. Allow Bluetooth when asked.
 
-### 2. Connect your radio
+### 2. Set it up
 
 <img src="docs/screenshots/phone-onboarding.png" width="250" align="right" alt="The welcome screen">
 
-A Meshtastic radio pairs with **one device at a time**. Before connecting, close the Meshtastic app on your phone or turn off its Bluetooth connection, or ekho won't find the radio.
+The first time, ekho walks you through each choice. Nothing public is joined unless you pick it.
 
-1. Make sure the radio is on.
-2. On the welcome screen, tap **connect t1000-e**.
-3. Wait for **connected**. The first time can take half a minute while ekho reads the radio's list of nodes.
+1. **Paths:** turn on the radio, IRC, or both.
+2. **Radio:** close the Meshtastic app first (a radio pairs with **one device at a time**), then tap **connect t1000-e**. Choose whether to show the radio's channels, where everyone in range talks; direct messages always arrive.
+3. **IRC:** enter a server, a **nick** and a **password**, then **register** the first time or **log in**. No server is filled in for you.
+4. **Channels:** join any of the server's channels you want, or none.
 
-ekho reconnects by itself when the radio comes back in range. You can always see how it's doing on the **radio** tab.
-
-### 3. Set up the internet fallback (optional, recommended)
-
-So you can still reach the mesh when you're out of radio range:
-
-1. Choose a **nick** (your name on IRC) and a **password**.
-2. Tap **register** the first time, or **login** if you already have an account on `irc.motaba.net`.
-
-The password stays on your device. ekho logs in for you from then on, and joins `#bulgaria`.
+ekho reconnects by itself from then on. Change any of it on the **radio** tab. See [Getting started](https://github.com/Casaide/ekho/wiki/Getting-started).
 
 <br clear="right">
 
@@ -92,7 +84,7 @@ The password stays on your device. ekho logs in for you from then on, and joins 
 - **Start a conversation:** open **contacts**, pick someone heard on the radio or online on IRC, and write. Tap **lora** to list only people your radio knows, most recently heard first, or another chip for MeshCore, Bitchat or plain IRC users; the last chip switches between last seen and name order.
 - **How messages go out:** the status line at the top of chats says it once for the whole app, and a conversation marks only where the path changes. Tap a message for its path and hops. See [Messaging](https://github.com/Casaide/ekho/wiki/Messaging).
 - **Message details:** tap a message to see when and how it was sent, to copy it, to react with any emoji, or to retry a failed one.
-- **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **radio** › **irc**.
+- **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **radio** › **irc**. The radio's own channels show or hide on the **radio** tab.
 - **Go back** with the back gesture or the arrow at the top left.
 
 ### Use ekho on your Mac too
@@ -160,7 +152,9 @@ The screenshots above come from the real macOS app with demo data: run the **Scr
 ```js
 import { Messenger, Irc } from 'ekho'
 
-const messenger = new Messenger({ ircChannel: '#bulgaria' })
+// The radio's channels shown, as one conversation with the IRC channel a
+// bridge pairs with them.
+const messenger = new Messenger({ mesh: true, ircChannel: '#general' })
 
 messenger.setRadio(client) // a bare-meshtastic Client
 messenger.setIrc(irc) // an Irc over a TLS socket

@@ -1250,8 +1250,9 @@ export default class Thread {
           ? asked.channel
           : (asked.channel ?? (contact.channel ? contact.id : null))
       if (channel === null) return this._say('use it as /part #channel, or in the channel')
-      if (channel.toLowerCase() === messenger.channel.id.toLowerCase()) {
-        return this._say(channel + " is the mesh channel: it can't be left")
+      const mesh = messenger.channel
+      if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
+        return this._say(channel + ' is the mesh channel: hide it on the radio tab')
       }
       const joined = messenger.contacts.get(channel) !== null
       if (joined === (asked.name === 'join')) {

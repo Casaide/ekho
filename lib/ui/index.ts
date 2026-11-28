@@ -10,6 +10,8 @@ import type { Overview } from '../overview.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
+import { fresh } from '../setup.ts'
+import type { Setup as Choices, Server } from '../setup.ts'
 import {
   colors,
   view,
@@ -44,8 +46,11 @@ const { Keyboard } = native
 export interface UiActions {
   connectRadio(): void
   disconnectRadio(): void
-  connectIrc(opts: { nick: string; password: string; register: boolean }): void
+  connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }): void
   logOutIrc(): void
+  // The paths turned on in onboarding, and the radio's channels shown or not.
+  setPaths(paths: { lora: boolean; irc: boolean }): void
+  setMesh(on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
   // Linking devices (lib/ui/linking.ts).
@@ -114,6 +119,8 @@ export default class Ui extends EventEmitter {
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
   radioInfo: RadioInfo
+  // How the user set ekho up; changed through actions, read here.
+  setup: Choices
   compact: boolean
   // On screen: off while Android has the app paused.
   visible: boolean
@@ -159,8 +166,7 @@ export default class Ui extends EventEmitter {
     actions: UiActions,
     opts: {
       compact?: boolean
-      nick?: string
-      password?: string
+      setup?: Choices
       log?: Log
       onboarded?: boolean
       radio?: Link
@@ -186,6 +192,7 @@ export default class Ui extends EventEmitter {
     this.cleared = opts.cleared ?? {}
     this.toBulgarian = opts.toBulgarian ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
+    this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
     this.visible = true
     this.wide = false
@@ -195,7 +202,7 @@ export default class Ui extends EventEmitter {
     this.selected = null
 
     this.device = new DeviceCard(this)
-    this.form = new IrcForm(this, { nick: opts.nick, password: opts.password })
+    this.form = new IrcForm(this)
     this.linkCard = new LinkCard(this)
     this.linking = {
       role: 'alone',
@@ -326,10 +333,12 @@ export default class Ui extends EventEmitter {
   }
 
   // Back, from a swipe or Android's back gesture: from a screen on top to the
-  // one below, or to chats from another tab. False when there's nowhere to
-  // go back to (chats, onboarding), so Android can leave the app.
+  // one below, to the step before in onboarding, or to chats from another
+  // tab. False when there's nowhere to go back to (chats, the first step of
+  // onboarding), so Android can leave the app.
   goBack(): boolean {
-    if (this.page === 'onboarding' || this.page === 'chats') return false
+    if (this.page === 'onboarding') return this._onboarding.back()
+    if (this.page === 'chats') return false
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -375,6 +384,16 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'contact') this.back()
     else this.open('contact')
+  }
+
+  get onboarding(): Onboarding {
+    return this._onboarding
+  }
+
+  // The radio's channels: shown in the mesh channel, or hidden.
+  toggleMesh(): void {
+    this.actions.setMesh(!this.setup.mesh)
+    this.render()
   }
 
   finishOnboarding(): void {
@@ -489,11 +508,16 @@ export default class Ui extends EventEmitter {
     return this._setup.channels ?? []
   }
 
-  setChannels(list: Channel[] | null, joined: string[], main: string): void {
+  setChannels(list: Channel[] | null, joined: string[]): void {
     this._setup.channels = list
     this._setup.joined = joined
-    this._setup.main = main
     this.schedule()
+  }
+
+  // The server's channels as chips to join or leave, for setup and
+  // onboarding.
+  channelChips(): any {
+    return this._setup.chips()
   }
 
   setIrcNotice(value: string): void {

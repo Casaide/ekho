@@ -37,7 +37,7 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
-Hold a message for its details and actions: reply, react, copy, translate. IRC has no replies, so a reply goes as text, written the way people in `#bulgaria` asked for:
+Hold a message for its details and actions: reply, react, copy, translate. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
 
 ```
 ↩️ "mirco: and the…": 👍

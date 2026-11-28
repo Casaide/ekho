@@ -6,6 +6,8 @@ import Ui from '../lib/ui/index.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
+import { fresh } from '../lib/setup.ts'
+import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeRadio, FakeStream } from './helpers.ts'
@@ -20,6 +22,8 @@ function actions(own = {}) {
     disconnectRadio() {},
     connectIrc() {},
     logOutIrc() {},
+    setPaths() {},
+    setMesh() {},
     finishOnboarding() {},
     toggleChannel() {},
     openLink() {},
@@ -35,7 +39,7 @@ function actions(own = {}) {
 // Renders on the real bare-native, which throws on any style a node doesn't
 // accept, so this catches layout mistakes before they crash the app.
 test('every screen renders: chats, thread, contact info, join, compact', (t) => {
-  const messenger = new Messenger({ ircChannel: '#sofia' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#sofia' })
   const ui = new Ui(messenger, actions(), { compact: true })
 
   const window = new Window(380, 800)
@@ -103,8 +107,7 @@ test('errors show as a banner, NickServ notices show, and the log copies', (t) =
       { name: '#sofia', users: 12, topic: 'Sofia mesh' },
       { name: '#varna', users: 3, topic: '' }
     ],
-    ['#sofia'],
-    '#bulgaria'
+    ['#sofia']
   )
   ui.showError('Error: boom')
   ui.hideError()
@@ -276,7 +279,7 @@ test('swiping right goes back: to the list from a conversation, to chats from a 
 })
 
 test('a channel opens from contacts, joining it first if need be', (t) => {
-  const messenger = new Messenger({ ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   const joined: string[] = []
   const ui = new Ui(
     messenger,
@@ -298,8 +301,7 @@ test('a channel opens from contacts, joining it first if need be', (t) => {
       { name: '#bulgaria', users: 146, topic: '' },
       { name: '#sofia', users: 31, topic: '' }
     ],
-    [],
-    '#bulgaria'
+    []
   )
   t.deepStrictEqual(ui.channels(), [
     { name: '#bulgaria', users: 146, joined: true },
@@ -398,7 +400,7 @@ test('any emoji reacts to a received message, and the conversation can say which
 })
 
 test('linking: the phone shows a code, another device types one in', (t) => {
-  const messenger = new Messenger({ ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   const asked: string[] = []
   const ui = new Ui(
     messenger,
@@ -430,7 +432,7 @@ test('linking: the phone shows a code, another device types one in', (t) => {
 })
 
 test('on a desktop, info opens a pane beside the conversation, and × closes it', (t) => {
-  const messenger = new Messenger({ ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   const ui = new Ui(messenger, actions())
   const window = new Window(900, 700)
   window.content(ui.root)
@@ -641,4 +643,120 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   t.equal(ui.reachLine(ivan), 'heard just now on lora')
   ui.select(ivan)
   ui.open('chats')
+})
+
+test('onboarding: the paths chosen decide the steps, and nothing is joined unless chosen', (t) => {
+  const setup = fresh()
+  const asked: { server: Server; nick: string; password: string; register: boolean }[] = []
+  const toggled: string[] = []
+  let finished = false
+  const ui = new Ui(
+    new Messenger(),
+    actions({
+      setPaths(paths: { lora: boolean; irc: boolean }) {
+        setup.lora = paths.lora
+        setup.irc = paths.irc
+      },
+      connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }) {
+        asked.push(opts)
+      },
+      toggleChannel(name: string) {
+        toggled.push(name)
+      },
+      finishOnboarding() {
+        finished = true
+      }
+    }),
+    { onboarded: false, setup }
+  )
+  const onboarding = ui.onboarding
+
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  t.equal(onboarding.step, 'welcome')
+  t.equal(ui.goBack(), false, 'back on the first step leaves the app')
+  onboarding.next()
+  t.equal(onboarding.step, 'paths')
+
+  // Radio only: no IRC steps.
+  onboarding.togglePath('irc')
+  t.equal(setup.irc, false)
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'paths', 'radio', 'ready'])
+  onboarding.next()
+  onboarding.next()
+  t.equal(onboarding.step, 'ready')
+
+  // Back, and IRC on again: the server and channels follow the radio.
+  t.equal(ui.goBack(), true)
+  t.equal(ui.goBack(), true)
+  t.equal(onboarding.step, 'paths')
+  onboarding.togglePath('irc')
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'paths', 'radio', 'irc', 'channels', 'ready'])
+  onboarding.next()
+  onboarding.next()
+  t.equal(onboarding.step, 'irc')
+
+  // No server suggested: logging in without one says what's missing.
+  t.equal(ui.form.host.value, '', 'no server filled in')
+  ui.form.nick.value = 'ana'
+  ui.form.connect(false)
+  t.equal(asked.length, 0)
+  t.ok(ui.form.problem.length > 0, 'says a server is needed')
+
+  ui.form.host.value = 'irc.example.net'
+  ui.form.connect(false)
+  t.deepStrictEqual(asked[0], {
+    server: { host: 'irc.example.net', port: 6697, tls: true },
+    nick: 'ana',
+    password: '',
+    register: false
+  })
+
+  // The server's channels show, and none is joined on our behalf.
+  onboarding.next()
+  t.equal(onboarding.step, 'channels')
+  ui.setChannels(
+    [
+      { name: '#general', users: 214, topic: '' },
+      { name: '#city', users: 38, topic: '' }
+    ],
+    []
+  )
+  ui.render()
+  t.deepStrictEqual(toggled, [])
+
+  onboarding.next()
+  t.equal(onboarding.step, 'ready')
+  onboarding.next()
+  t.ok(finished)
+  t.equal(ui.page, 'chats')
+  t.deepStrictEqual(toggled, [], 'still nothing joined')
+})
+
+test('the radio tab shows or hides the radio channels', (t) => {
+  const setup = fresh()
+  const ui = new Ui(
+    new Messenger(),
+    actions({
+      setMesh(on: boolean) {
+        setup.mesh = on
+      }
+    }),
+    { setup }
+  )
+
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.show('radio')
+  ui.toggleMesh()
+  t.equal(setup.mesh, true)
+  ui.toggleMesh()
+  t.equal(setup.mesh, false)
+  ui.show('chats')
 })

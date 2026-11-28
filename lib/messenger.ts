@@ -15,9 +15,13 @@ export interface MessengerOptions {
   // Our own radio's node ID, once one is connected.
   node?: string | null
   channelName?: string
-  // The IRC channel the community bridge mirrors the mesh channel to.
-  ircChannel?: string
-  // Other bridged IRC channels joined, such as regional ones. IRC only.
+  // Whether messages on the radio's channels show, in one conversation:
+  // the mesh channel. Off by default: only direct messages arrive.
+  mesh?: boolean
+  // The IRC channel a bridge mirrors the radio's primary channel to, if
+  // any: then it and the mesh channel are one conversation.
+  ircChannel?: string | null
+  // Every other IRC channel joined.
   ircChannels?: string[]
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
@@ -52,6 +56,9 @@ function same(text: string): string {
 // the mesh.
 const BRIDGE = 'irc'
 
+// The mesh channel's id when no IRC channel is paired with it.
+const MESH = 'mesh'
+
 // The core of ekho: one thread per person, LoRa first, IRC when no LoRa node
 // has been heard. The radio is a bare-meshtastic Client and the IRC side an
 // Irc; either is attached when it connects.
@@ -67,7 +74,8 @@ export default class Messenger extends EventEmitter {
   node: string | null
   radio: Radio | null
   irc: Irc | null
-  channel: Contact
+  // The mesh channel, while the radio's channels show.
+  channel: Contact | null
   keep: number
   // On a linked device, the radio and IRC are another device's: sends go to
   // it through relay, and remote is its status, as its feed last said.
@@ -77,6 +85,9 @@ export default class Messenger extends EventEmitter {
   _threads: Map<string, Message[]>
   _read: Map<string, number>
   _radioChannels: Map<string, number>
+  // The IRC channel paired with the mesh channel, and the mesh channel's name.
+  _meshIrc: string | null
+  _channelName: string
   // The carriers, LoRa preferred: which one a message takes is theirs to
   // say. The radio and IRC are handed to them as they connect.
   paths: AnyPath
@@ -102,7 +113,7 @@ export default class Messenger extends EventEmitter {
 
     this._threads = new Map()
     this._read = new Map()
-    this._radioChannels = new Map([[ircChannel0(opts), 0]])
+    this._radioChannels = new Map()
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.paths = new AnyPath([this.lora, this.ircCarrier], {
@@ -122,18 +133,45 @@ export default class Messenger extends EventEmitter {
 
     if (opts.state) this._restore(opts.state)
 
-    const ircChannel = opts.ircChannel ?? '#bulgaria'
+    // The mesh channel goes by its IRC channel's name when it has one.
+    this._meshIrc = opts.ircChannel ?? null
+    this._channelName = opts.channelName ?? 'mesh'
+    const mesh = opts.mesh ?? false
+    const meshId = mesh ? (this._meshIrc ?? MESH) : null
 
     // A channel saved under an older name, or since left, is dropped.
-    const kept = new Set([ircChannel, ...(opts.ircChannels ?? [])])
+    const kept = new Set([...(meshId === null ? [] : [meshId]), ...(opts.ircChannels ?? [])])
     for (const c of this.contacts.all()) {
       if (c.channel && !kept.has(c.id)) this.contacts.remove(c)
     }
-    for (const name of kept) if (name !== ircChannel) this.addChannel(name)
+    for (const name of kept) if (name !== meshId) this.addChannel(name)
 
-    this.channel =
-      this.contacts.get(ircChannel) ??
-      this.contacts.add({ name: opts.channelName ?? 'mesh', nick: ircChannel, channel: true })
+    this.channel = null
+    if (mesh) this.setMesh(true)
+  }
+
+  // Show the radio's channels in the mesh channel, or hide them: then only
+  // direct messages arrive by radio. Its IRC channel, if one is paired,
+  // stays joined, as an IRC channel like any other.
+  setMesh(on: boolean): void {
+    if (on === (this.channel !== null)) return
+
+    const id = this._meshIrc ?? MESH
+    if (on) {
+      this.channel =
+        this.contacts.get(id) ??
+        (this._meshIrc === null
+          ? this.contacts.add({ id: MESH, name: this._channelName, channel: true })
+          : this.contacts.add({ name: this._channelName, nick: this._meshIrc, channel: true }))
+      // Until the radio says which channels it has, its primary one is the
+      // mesh channel.
+      this._radioChannels.set(id.toLowerCase(), 0)
+    } else {
+      if (this._meshIrc === null) this.contacts.remove(this.channel!)
+      this._radioChannels.delete(id.toLowerCase())
+      this.channel = null
+    }
+    this.emit('contacts')
   }
 
   // Attach a connected radio. A previous one, after a reconnect, is let go.
@@ -272,7 +310,11 @@ export default class Messenger extends EventEmitter {
     this._radioChannels = new Map()
     for (const c of channels) {
       if (c.role === 0) continue
-      const irc = c.name ? '#' + c.name.toLowerCase() : c.index === 0 ? this.channel.id : null
+      const irc = c.name
+        ? '#' + c.name.toLowerCase()
+        : c.index === 0 && this.channel !== null
+          ? this.channel.id.toLowerCase()
+          : null
       if (irc !== null) this._radioChannels.set(irc, c.index)
     }
     this.emit('contacts')
@@ -442,8 +484,14 @@ export default class Messenger extends EventEmitter {
     for (const contact of state.contacts) this.contacts.add(contact)
     for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
-    this.channel = this.contacts.get(this.channel.id) ?? this.contacts.add(this.channel)
+    this._keepChannel()
     this.emit('contacts')
+  }
+
+  // The mesh channel stays, whatever another device's list says.
+  _keepChannel(): void {
+    if (this.channel === null) return
+    this.channel = this.contacts.get(this.channel.id) ?? this.contacts.add(this.channel)
   }
 
   // A message, taking the place of our own copy of it if we sent it, or of
@@ -476,7 +524,7 @@ export default class Messenger extends EventEmitter {
   setContacts(contacts: Contact[]): void {
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     for (const contact of contacts) this.contacts.add(contact)
-    this.channel = this.contacts.get(this.channel.id) ?? this.contacts.add(this.channel)
+    this._keepChannel()
     this.emit('contacts')
   }
 
@@ -522,9 +570,12 @@ export default class Messenger extends EventEmitter {
     // to see them, and kept.
     if (!m.direct && m.name.toLowerCase() === BRIDGE && this.irc !== null && this.irc.ready) return
 
+    // The radio's channels, hidden: only direct messages come through.
+    if (!m.direct && this.channel === null) return
+
     const contact = m.direct
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
-      : this.channel
+      : this.channel!
 
     this._push(contact, {
       id: randomId(),
@@ -548,9 +599,12 @@ export default class Messenger extends EventEmitter {
     const mirror = /\|mt$/i.test(m.from) && this.radioChannelOf(m.to) !== null
     if (!m.direct && mirror && this.route() === 'lora') return
 
+    // A channel not joined, as one the server put us in before we left it,
+    // is no conversation of ours.
     const contact = m.direct
       ? (this.contacts.byNick(m.from) ?? this.contacts.add({ nick: m.from }))
-      : (this.contacts.byNick(m.to) ?? this.channel)
+      : this.contacts.byNick(m.to)
+    if (contact === null) return
 
     this._push(contact, {
       id: randomId(),
@@ -646,10 +700,4 @@ function quote(text: string): string {
 // secret.
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
-}
-
-// Until the radio says which channels it has, its primary one is the mesh
-// channel.
-function ircChannel0(opts: MessengerOptions): string {
-  return opts.ircChannel ?? '#bulgaria'
 }

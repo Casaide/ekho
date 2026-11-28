@@ -7,7 +7,8 @@ Read this before changing anything. It holds the decisions behind the code, so a
 A phone and desktop messenger for the Bulgarian Meshtastic community. You message people, not networks: one thread per person, whichever path carried each message.
 
 - **LoRa first.** The app talks to the user's Seeed T1000-E (stock Meshtastic firmware) over Bluetooth, or USB on desktop. The T1000-E holds the user's root identity: node ID and keys.
-- **IRC fallback.** When no LoRa node has been heard recently, messages go over IRC on `irc.motaba.net:6697` (TLS). The motaba bridge relays IRC into the mesh and mesh traffic onto IRC, both ways, including direct messages to a single node.
+- **IRC fallback.** When no LoRa node has been heard recently, messages go over IRC, on a server the user chooses. A server with a mesh bridge (irc.motaba.net, where ekho began, has one) relays IRC into the mesh and mesh traffic onto IRC, both ways, including direct messages to a single node.
+- **Nothing public until you choose.** No server, channel or radio channel is on by default: the first run asks for each (`lib/setup.ts`, `lib/ui/onboarding.ts`). The app is global; don't add a default server or channel.
 - **Drop-in.** Nobody else needs the app. Recipients keep stock Meshtastic apps or IRC clients.
 - **No MQTT and no rooftop hub in v1. P2P so far:** a Mac links to the phone by a code and mirrors it, sending through it (`lib/hub.ts`, `lib/mirror.ts`). A rooftop hub, MeshCore, Nostr and Holepunch hub-to-hub links are later.
 
@@ -28,7 +29,7 @@ The live design doc and the mockups are artifacts only the owner can open: [desi
  │ ui.ts ── Messenger ──┬── radio.ts ───┼─ BLE/USB ─ T1000-E ─ LoRa ─ mesh
  │          (route,     │  (bare-       │
  │           threads,   │   meshtastic) │
- │           states)    └── irc.ts ─────┼─ TLS ─ irc.motaba.net ─ bridge ─ mesh
+ │           states)    └── irc.ts ─────┼─ TLS ─ your IRC server ─ bridge ─ mesh
  │                                      │
  │          Phase 2: mailbox ───────────┼─ Hyperswarm (address) ─ other ekho
  └──────────────────────────────────────┘
@@ -59,6 +60,7 @@ Don't relitigate these without the user.
 | `lib/irc.ts`                                     | Minimal IRC client over any duplex stream: SASL or NickServ login, reclaiming a ghosted nick, PING and a silence check, LIST, join, part, privmsg.                                                                       |
 | `lib/link.ts`                                    | One connection kept up while wanted: a single state (off, connecting, on, waiting, failed), retries, pause and resume. See `docs/connections.md`.                                                                        |
 | `lib/heard.ts`                                   | Last-heard time per node, and the window.                                                                                                                                                                                |
+| `lib/setup.ts`                                   | How the user set ekho up: paths on, IRC server and login, channels joined, radio channels shown; older saves migrated.                                                                                                   |
 | `lib/contacts.ts`                                | People linking a node ID and an IRC nick; a channel contact for the mesh channel.                                                                                                                                        |
 | `lib/types.ts`                                   | Shared types, including `Radio`, the slice of a bare-meshtastic `Client` that ekho uses.                                                                                                                                 |
 | `lib/radio.ts`                                   | Bluetooth connect: bare-bluetooth plus bare-meshtastic `Mailbox` and `Client`. Device code, untested here.                                                                                                               |
@@ -161,7 +163,7 @@ From the server's welcome, MOTD and NickServ (seen on 2026-11-25):
 
 ## Open questions
 
-- Which channel maps to the default LongFast mesh channel? `#bulgaria` is the guess.
+- Which IRC channel pairs with the radio's primary channel? Nothing sets it for a new install; existing users keep `#bulgaria`. Choosing it in the app is open.
 - Can the T1000-E sign an arbitrary message with its key (XEdDSA), asked over Bluetooth? That would let app users verify each other on IRC.
 - Would motaba add a verified nick-to-node link?
 - What window should "recently heard" use? 15 minutes is a placeholder.
