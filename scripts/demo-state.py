@@ -72,10 +72,17 @@ state = {
         # Ivan's last message and Maria's are unread.
         'read': {georgi['id']: threads[georgi['id']][-1]['id'], mesh['id']: threads[mesh['id']][0]['id'], sofia['id']: threads[sofia['id']][-1]['id'], rila['id']: threads[rila['id']][-1]['id']},
     },
-    'irc': {'nick': 'dom', 'password': ''},
     'wanted': {'radio': False, 'irc': False},
     'onboarded': '--first-run' not in sys.argv,
-    'channels': ['#sofia', '#blagoevgrad'],
     'open': args[0] if args else None,
 }
+# A first run starts with nothing chosen.
+if '--first-run' not in sys.argv:
+    state['setup'] = {
+        'lora': True, 'irc': True,
+        'server': {'host': 'irc.example.net', 'port': 6697, 'tls': True},
+        'nick': 'maya', 'password': '',
+        'channels': ['#bulgaria', '#sofia', '#blagoevgrad'],
+        'mesh': True, 'meshChannel': '#bulgaria',
+    }
 json.dump(state, sys.stdout, ensure_ascii=False, indent=1)

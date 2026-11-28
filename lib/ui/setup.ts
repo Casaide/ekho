@@ -7,12 +7,10 @@ import {
   scroll,
   button,
   chip,
-  chipBox,
   clear,
   detach,
   rule,
   label,
-  box,
   back
 } from './kit.ts'
 
@@ -33,7 +31,6 @@ export default class Setup {
   root: any
   channels: Channel[] | null
   joined: string[]
-  main: string
 
   _back: any
   _body: any
@@ -42,7 +39,6 @@ export default class Setup {
     this.ui = ui
     this.channels = null
     this.joined = []
-    this.main = ''
 
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 14 })
@@ -81,14 +77,9 @@ export default class Setup {
     )
     content.appendChild(
       text(
-        'Used only when no LoRa nodes are heard. motaba bridges it to the mesh both ways. The server wants a registered nick: register once, and ekho logs you in after.',
+        'Any IRC server you choose. With the radio on too, used when no LoRa nodes are heard; a server that bridges to the mesh reaches radios from there. If it wants a registered nick, register once, and ekho logs you in after.',
         { color: colors.soft, fontSize: 13, lineHeight: 19 }
       )
-    )
-
-    content.appendChild(label('server'))
-    content.appendChild(
-      view(box(), [text('irc.motaba.net:6697 · tls', { color: colors.text, fontSize: 13 })])
     )
 
     content.appendChild(this.ui.form.root)
@@ -97,7 +88,7 @@ export default class Setup {
     content.appendChild(this._log())
 
     content.appendChild(label('channels · tap to join or leave'))
-    content.appendChild(this._channels())
+    content.appendChild(this.chips())
   }
 
   // The last few IRC lines, terminal style.
@@ -137,36 +128,30 @@ export default class Setup {
     return box
   }
 
-  _channels(): any {
+  // The server's channels to join or leave, each marked with whether the
+  // radio has it too or it's IRC only. None is joined unless tapped.
+  chips(): any {
     const wrap = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
     if (this.channels === null) {
       wrap.appendChild(text('log in to see them', { color: colors.muted, fontSize: 12 }))
       return wrap
     }
+    if (this.channels.length === 0) {
+      wrap.appendChild(text('the server lists none', { color: colors.muted, fontSize: 12 }))
+      return wrap
+    }
 
     const { messenger } = this.ui
     for (const channel of this.channels) {
-      const isMain = channel.name === this.main
-      const on = isMain || this.joined.includes(channel.name)
+      const on = this.joined.some((c) => c.toLowerCase() === channel.name.toLowerCase())
       const radio = messenger.radioChannelOf(channel.name) !== null
-      const label =
-        channel.name +
-        ' · ' +
-        channel.users +
-        ' · ' +
-        (radio ? 'radio' : 'irc only') +
-        (isMain ? ' · always' : '')
-
+      const label = channel.name + ' · ' + channel.users + ' · ' + (radio ? 'radio' : 'irc only')
       wrap.appendChild(
-        isMain
-          ? view({ ...chipBox(colors.accent), alignSelf: 'flex-start' }, [
-              text(label, { color: colors.accent, fontSize: 12 })
-            ])
-          : button(
-              label,
-              () => this.ui.actions.toggleChannel(channel.name),
-              chip(on ? colors.accent : colors.muted)
-            )
+        button(
+          label,
+          () => this.ui.actions.toggleChannel(channel.name),
+          chip(on ? colors.accent : colors.muted)
+        )
       )
     }
     return wrap

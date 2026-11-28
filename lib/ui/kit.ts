@@ -338,6 +338,36 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
+// One path or setting as a row: its name, what it is, and its state on the
+// right, green when on or in use. Tapping it does `onpress`, if given.
+export function pathRow(
+  name: string,
+  detail: string,
+  state: string,
+  color: string,
+  onpress?: () => void
+): any {
+  const on = state === 'in use' || state === 'on' || state === 'shown'
+  const row = view(
+    {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 6,
+      cursor: onpress ? 'pointer' : 'auto'
+    },
+    [
+      text(name, { color, fontSize: 13, fontWeight: 'bold', width: 44 }),
+      text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 2),
+      text(state, { color: on ? colors.accent : colors.muted, fontSize: 12 })
+    ]
+  )
+  return onpress ? press(row, onpress) : row
+}
+
 // `~/chats`: a path-like heading, the prefix muted.
 export function heading(prefix: string, name: string): any {
   return view({ flexDirection: 'row', alignItems: 'baseline' }, [

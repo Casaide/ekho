@@ -1,5 +1,6 @@
 import native from 'bare-native'
 import tls from 'bare-tls'
+import tcp from 'bare-tcp'
 import fs from 'bare-fs'
 import b4a from 'b4a'
 import os from 'bare-os'
@@ -7,6 +8,7 @@ import path from 'bare-path'
 import Messenger from './lib/messenger.ts'
 import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
+import { load as loadSetup, canConnect } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -50,13 +52,6 @@ function crash(err: unknown) {
 Bare.on('uncaughtException', crash)
 Bare.on('unhandledRejection', crash)
 
-// The community IRC server; it bridges IRC to the mesh both ways.
-const IRC_HOST = 'irc.motaba.net'
-const IRC_PORT = 6697
-// The country-wide channel motaba bridges to the mesh, and joins everyone to.
-// Regional ones are listed on the IRC setup screen to join.
-const IRC_CHANNEL = '#bulgaria'
-
 // Where state is kept: the app's private storage on Android, ~/.ekho elsewhere.
 const DATA =
   Bare.platform === 'android'
@@ -73,18 +68,19 @@ try {
   console.error('state:', (err as Error).message)
 }
 
-// The IRC login, and whether each link should be kept up: set by connecting
-// or logging in, cleared by disconnecting or logging out. On start, and on
-// coming back to the app, wanted links reconnect by themselves.
-const settings = { nick: '', password: '', ...saved?.irc }
+// How the user set ekho up: the paths on, the IRC server and login, the
+// channels joined, and whether the radio's channels show. Nothing is joined
+// that isn't in here (lib/setup.ts).
+const setup = loadSetup(saved)
+// Whether each link should be kept up: set by connecting or logging in,
+// cleared by disconnecting or logging out. On start, and on coming back to
+// the app, wanted links reconnect by themselves.
 let wanted: { radio: boolean; irc: boolean } = {
   radio: saved?.wanted?.radio ?? false,
-  irc: saved?.wanted?.irc ?? settings.nick !== ''
+  irc: saved?.wanted?.irc ?? canConnect(setup)
 }
 // Set once the first-run page is done; until then ekho opens on it.
 let onboarded: boolean = saved?.onboarded ?? false
-// Bridged channels joined beyond IRC_CHANNEL, such as regional ones.
-let channels: string[] = saved?.channels ?? []
 let serverChannels: { name: string; users: number; topic: string }[] | null = null
 // The radio's channels, as it last said.
 let radioChannels: { index: number; name: string | null; role: number }[] = []
@@ -92,12 +88,13 @@ let radioChannels: { index: number; name: string | null; role: number }[] = []
 // all the ones saved are kept, not only those this device joined itself.
 const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
 const messenger = new Messenger({
-  ircChannel: IRC_CHANNEL,
+  mesh: setup.mesh,
+  ircChannel: setup.meshChannel,
   ircChannels: linkedAtStart
     ? (saved?.messenger?.contacts ?? [])
         .filter((c: { channel: boolean }) => c.channel)
         .map((c: { id: string }) => c.id)
-    : channels,
+    : setup.channels,
   state: saved?.messenger ?? null
 })
 // Who's around on the radio and IRC, for the contacts screen.
@@ -186,10 +183,9 @@ function save() {
       const open = ui.selected?.id ?? null
       store.save({
         messenger,
-        irc: settings,
+        setup,
         wanted,
         onboarded,
-        channels,
         open,
         askedNotifications,
         translate,
@@ -216,15 +212,24 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
   const register = registering
   registering = false
 
-  const socket = tls.connect({ host: IRC_HOST, port: IRC_PORT })
-  const current = new Irc(socket, {
-    nick: settings.nick,
-    password: settings.password,
-    channels: [IRC_CHANNEL, ...channels]
+  const { host, port } = setup.server
+  const socket = setup.server.tls ? tls.connect({ host, port }) : tcp.createConnection(port, host)
+  const current = new Irc(socket as never, {
+    nick: setup.nick,
+    password: setup.password || null,
+    channels: setup.channels
   })
 
-  log.info('irc: connecting to ' + IRC_HOST + ':' + IRC_PORT + ' as ' + settings.nick)
-  detail('connecting as ' + settings.nick)
+  log.info(
+    'irc: connecting to ' +
+      host +
+      ':' +
+      port +
+      (setup.server.tls ? ' (tls)' : '') +
+      ' as ' +
+      setup.nick
+  )
+  detail('connecting to ' + host + ' as ' + setup.nick)
 
   // Every line the server sends, so the log reads like a terminal. Lines we
   // send aren't logged, as they carry the password.
@@ -253,7 +258,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
     serverChannels = list.sort((a, b) => b.users - a.users)
     log.info('irc: ' + list.length + ' channels on the server')
-    ui.setChannels(serverChannels, channels, IRC_CHANNEL)
+    ui.setChannels(serverChannels, setup.channels)
     tellLinked()
   })
   current.on('close', () => log.warn('irc: connection closed'))
@@ -271,7 +276,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
       if (current.ready) return
       if (err.code === 'LOGIN_FAILED') return give(new FatalError('wrong nick or password'))
       if (err.code === 'NICK_IN_USE') {
-        return give(new FatalError(settings.nick + ' is in use, and no password to reclaim it'))
+        return give(new FatalError(setup.nick + ' is in use, and no password to reclaim it'))
       }
       give(err)
     })
@@ -368,7 +373,7 @@ function want(link: 'radio' | 'irc', on: boolean) {
 
 // Android pauses the app when it leaves the screen. IRC stays connected
 // through it: the system keeps the connection and buffers what the server
-// sends, so a short pause loses nothing, and motaba has no history to fetch
+// sends, so a short pause loses nothing, and IRC has no history to fetch
 // it back from. On return a PING checks the server is still there; if it gave
 // up on us meanwhile, IRC reconnects at once, reclaiming the nick. The radio's
 // Bluetooth link outlives a pause too, and the radio queues what arrives.
@@ -414,19 +419,20 @@ const ui = new Ui(
         messenger.relay!({ type: 'channel', name, join: messenger.contacts.get(name) === null })
         return
       }
-      if (channels.includes(name)) {
-        channels = channels.filter((c) => c !== name)
+      if (setup.channels.includes(name)) {
+        setup.channels = setup.channels.filter((c) => c !== name)
         irc?.part(name)
-        messenger.removeChannel(name)
+        // The mesh channel stays while the radio's channels show.
+        if (messenger.channel?.id !== name) messenger.removeChannel(name)
         log.info('irc: left ' + name)
       } else {
-        channels = [...channels, name]
+        setup.channels = [...setup.channels, name]
         irc?.join(name)
         messenger.addChannel(name)
         log.info('irc: joined ' + name)
       }
       save()
-      ui.setChannels(serverChannels, channels, IRC_CHANNEL)
+      ui.setChannels(serverChannels, setup.channels)
     },
 
     openLink() {
@@ -470,9 +476,10 @@ const ui = new Ui(
       askToNotify()
     },
 
-    connectIrc({ nick, password, register }) {
-      settings.nick = nick
-      settings.password = password
+    connectIrc({ server, nick, password, register }) {
+      setup.server = server
+      setup.nick = nick
+      setup.password = password
       registering = register
       want('irc', true)
       // New details: close what's open and start over with them.
@@ -483,11 +490,31 @@ const ui = new Ui(
     logOutIrc() {
       want('irc', false)
       ircLink.stop()
+    },
+
+    setPaths(paths) {
+      setup.lora = paths.lora
+      setup.irc = paths.irc
+      // A path turned off lets go of its link.
+      if (!paths.lora) {
+        want('radio', false)
+        radioLink.stop()
+      }
+      if (!paths.irc) {
+        want('irc', false)
+        ircLink.stop()
+      }
+      save()
+    },
+
+    setMesh(on) {
+      setup.mesh = on
+      messenger.setMesh(on)
+      save()
     }
   },
   {
-    nick: settings.nick,
-    password: settings.password,
+    setup,
     log,
     onboarded,
     radio: radioLink,
@@ -535,7 +562,7 @@ if (reopen) ui.select(reopen)
 // and IRC for this one.
 function startLinks() {
   if (wanted.radio) radioLink.start()
-  if (wanted.irc && settings.nick) ircLink.start()
+  if (wanted.irc && canConnect(setup)) ircLink.start()
 }
 if (!linker.linked) startLinks()
 
@@ -567,19 +594,20 @@ linker.on('around', (around: Around) => {
   serverChannels = around.server
   const joined = messenger.contacts
     .all()
-    .filter((c) => c.channel && c.id !== IRC_CHANNEL)
+    .filter((c) => c.channel)
     .map((c) => c.id)
-  ui.setChannels(serverChannels, joined, IRC_CHANNEL)
+  ui.setChannels(serverChannels, joined)
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
 // As the phone: a linked Mac joined or left a channel.
 linker.on('channel', (name: string, join: boolean) => {
-  if (name.toLowerCase() === IRC_CHANNEL || channels.includes(name) === join) return
+  if (setup.channels.includes(name) === join) return
   ui.actions.toggleChannel(name)
 })
 // Linked: the radio and IRC are the hub's, and our own would fight it for
-// them (one connection per nick on motaba). Unlinked: ours come back.
+// them (servers often allow one connection per nick). Unlinked: ours come
+// back.
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
@@ -649,7 +677,7 @@ const notifier =
     ? null
     : new Notifier(messenger, notifications, {
         names: () => [
-          settings.nick,
+          setup.nick,
           ...radioNames,
           ...(messenger.node === null ? [] : [messenger.node])
         ]

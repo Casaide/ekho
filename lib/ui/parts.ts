@@ -10,8 +10,10 @@ import {
   dot,
   spinner,
   status,
-  label
+  label,
+  pathRow
 } from './kit.ts'
+import { server } from '../setup.ts'
 
 // The radio's card: state with a spinner while connecting, what we know of
 // the device once it's up, and the one button that fits. Shown on onboarding
@@ -142,29 +144,55 @@ export class DeviceCard {
   }
 }
 
-// The IRC login: nick and password while logged out, the state, and the
-// buttons that fit. Shown on onboarding and on the IRC setup screen.
+// The IRC login: server, nick and password while logged out, the state, and
+// the buttons that fit. Shown on onboarding and on the IRC setup screen. No
+// server is filled in until the user names one.
 export class IrcForm {
   ui: Ui
   root: any
+  host: any
+  port: any
+  tls: boolean
   nick: any
   password: any
+  // What's wrong with what was typed, until it's fixed; '' when nothing.
+  problem: string
 
   _fields: any
+  _tls: any
   _state: any
   _wheel: any
   _buttons: any
   _notice: any
 
-  constructor(ui: Ui, opts: { nick?: string; password?: string } = {}) {
+  constructor(ui: Ui) {
     this.ui = ui
+    const { server, nick, password } = ui.setup
 
-    this.nick = input('nick · from your node short name')
-    this.nick.value = opts.nick ?? ''
-    this.password = input('password · stored on this device', { secureTextEntry: true })
-    this.password.value = opts.password ?? ''
+    this.host = input('irc.example.net')
+    this.host.value = server.host
+    this.port = input('6697')
+    this.port.value = String(server.port)
+    this.port.style = { ...this.port.style, width: 96 }
+    this.tls = server.tls
+    this.nick = input('your nick')
+    this.nick.value = nick
+    this.password = input('kept on this device', {
+      secureTextEntry: true
+    })
+    this.password.value = password
+    this.problem = ''
 
-    this._fields = view({ gap: 8 }, [label('nick'), this.nick, label('password'), this.password])
+    this._tls = view({ flex: 1 })
+    this._fields = view({ gap: 8 }, [
+      label('server'),
+      this.host,
+      view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [this.port, this._tls]),
+      label('nick'),
+      this.nick,
+      label('password'),
+      this.password
+    ])
     this._state = text('', { color: colors.muted, fontSize: 12 })
     this._wheel = spinner()
     this._buttons = view({ flexDirection: 'row', gap: 8 })
@@ -189,19 +217,31 @@ export class IrcForm {
     const words: Record<string, string> = {
       off: irc.detail === 'paused' ? 'paused while ekho is in the background' : 'not logged in',
       connecting: irc.detail || 'connecting',
-      on: 'logged in as ' + nick,
+      on: 'logged in as ' + nick + ' on ' + this.ui.setup.server.host,
       waiting: irc.detail,
       failed: irc.detail
     }
     status(this._state, this._wheel, irc, words[irc.state])
+    if (this.problem !== '' && irc.state === 'off') {
+      this._state.text = this.problem
+      this._state.style = { ...this._state.style, color: colors.failed }
+    }
 
     const loggedOut = irc.state === 'off' || irc.state === 'failed'
     this._fields.style = { gap: 8, display: loggedOut ? 'flex' : 'none' }
 
+    clear(this._tls)
+    this._tls.appendChild(
+      pathRow('tls', 'encrypted', this.tls ? 'on' : 'off', colors.soft, () => {
+        this.tls = !this.tls
+        this.render()
+      })
+    )
+
     clear(this._buttons)
     if (loggedOut) {
-      this._buttons.appendChild(button('log in', () => this._connect(false), chip(colors.text)))
-      this._buttons.appendChild(button('register', () => this._connect(true), chip(colors.irc)))
+      this._buttons.appendChild(button('log in', () => this.connect(false), chip(colors.text)))
+      this._buttons.appendChild(button('register', () => this.connect(true), chip(colors.irc)))
     } else {
       this._buttons.appendChild(
         button(
@@ -213,9 +253,22 @@ export class IrcForm {
     }
   }
 
-  _connect(register: boolean): void {
+  // Log in, or register the nick first, with what's typed; or say what's
+  // missing.
+  connect(register: boolean): void {
+    const chosen = server(this.host.value, Number(this.port.value.trim()), this.tls)
+    const nick = this.nick.value.trim()
+    this.problem =
+      chosen === null
+        ? 'enter a server, such as irc.example.net, and its port'
+        : nick === ''
+          ? 'enter a nick'
+          : ''
+    if (this.problem !== '') return this.render()
+
     this.ui.actions.connectIrc({
-      nick: this.nick.value.trim(),
+      server: chosen!,
+      nick,
       password: this.password.value,
       register
     })
