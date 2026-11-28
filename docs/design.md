@@ -189,6 +189,16 @@ Privacy, as it stands:
 - A note carries no sender unless it signs itself.
 - **Presence:** receiving means joining the topic derived from your address, so anyone who has your address can see when your inbox is online. Only contacts you gave it to have it. The inbox could also be open only while ekho is in the foreground, and the address rotated if it leaks.
 
+Rules the mailbox must keep, since anyone with the address can write to it:
+
+- **The address isn't the inbox's topic seed.** The topic receivers announce on and the keys of the inbox's own cores are each derived from the secret under their own name, never from the public address, so knowing the address doesn't open or locate anything private.
+- **A note says who it's for and how it came.** The sealed note names the recipient's address and the path it was sent on, under the sender's seal, and the inbox refuses one that names someone else or arrived another way. Otherwise a note sent to one person can be passed on to another, or replayed over a different path.
+- **Strangers are capped.** Before any note is opened, an inbox takes only so many cores per sender key and so many unknown senders at once, and drops the rest without fetching them. Contacts aren't capped. Keeping the address to contacts helps, but an address can leak.
+- **"Delivered" is signed.** The receipt that says a note arrived names the note's core and is signed by the recipient's mailbox key. Nothing in an envelope is trusted on its own.
+- **Write first, then deliver.** A file to send goes into a durable outbox before any network work: each send has an id, survives a restart, is retried until it's delivered or fails, and sending it twice does no harm.
+- **Every wait ends.** Fetching a note or a drive has a timeout, after which the send or receive shows failed with a reason, never an endless "sending…".
+- **One key per transport.** Hyperswarm and Bluetooth each get their own key pair from the install's seed (the device link already does), and the mailbox key is a third one. Bluetooth advertises its key to anyone in the room, so it must never be the DHT key or the address.
+
 Not used, and why: LoRa broadcasts (noisy for everyone), topics derived from mesh keys (anyone can watch them), sending drive keys unsealed (anyone who sees them can read), and exporting the radio's private key (the root identity stays on the T1000-E).
 
 ## Building it on Bare

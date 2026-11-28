@@ -36,6 +36,8 @@ First step, built (not yet tried on devices):
 - [x] Link a Mac to the phone by a code; the phone's feed mirrors to it; it sends through the phone
 - [ ] Renames, joins and read markers from a linked device back to the phone
 - [ ] A blind peer for the feed, so a linked device catches up while the phone is away
+- [x] Each device has its own Bluetooth key pair, swapped when linking; a link gives up if the other device never answers
+- [ ] Link over Bluetooth too (ble-swarm, through anypath), so the phone and Mac stay in step offline
 
 Then, once more than one device writes:
 
@@ -47,12 +49,17 @@ Then, once more than one device writes:
 
 ## Phase 2b: big files between ekho users (mailbox pattern, MVP)
 
-- [ ] Mailbox secret per install; address derived from it
+- [ ] Mailbox secret per install; address derived from it, and the inbox's topic and core keys derived from the secret under their own names, never from the address
 - [ ] Share the address in a private-port LoRa direct message (accepted only if encrypted per contact), or by QR code
 - [ ] Store contacts' addresses; attach button greyed out until a contact's address is known
 - [ ] Send: encrypted Hyperdrive or Hypercore, plus a note with its keys sealed to the recipient's address, in a fresh core announced on the address topic
 - [ ] Receive: inbox on our own address topic, open notes, replicate the drive
 - [ ] Inbox open only while ekho is in the foreground
+- [ ] Notes name their recipient and path under the seal; the inbox refuses any other
+- [ ] Strangers capped per sender key and in total, before any note is opened
+- [ ] A durable outbox: written before sending, retried until delivered or failed, safe to send twice
+- [ ] Delivery receipts signed by the recipient's mailbox key
+- [ ] Timeouts on every fetch, ending in a failed state with a reason
 
 ## Experiment: over-the-air updates with Pear
 

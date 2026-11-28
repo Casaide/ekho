@@ -21,6 +21,8 @@ export interface StreamOptions {
   // Short messages, replication, or both (the default): one stream per peer
   // carries either.
   modes?: Mode[]
+  // How long a message waits for its answer before it has failed, in ms.
+  timeout?: number
 }
 
 interface Connection extends EventEmitter {
@@ -40,8 +42,30 @@ interface Wire {
   action: string
 }
 
+// Room in a message for its id, the two lengths and an action's name.
+const OVERHEAD = 128
+
+// A message nobody has answered in this long has failed: they may have
+// stopped reading without hanging up.
+const TIMEOUT = 30_000
+
 // A message: its id, for the answer that says it arrived, its text, and the
-// action it was, or ''.
+// action it was, or ''. `max` is the longest text, in bytes: a bigger one is
+// refused before it is read, and refusing it closes the connection, as does
+// anything that doesn't decode.
+function wire(max: number) {
+  return {
+    preencode: WIRE.preencode,
+    encode: WIRE.encode,
+    decode(state: State): Wire {
+      if (state.end - state.start > max + OVERHEAD) throw new Error('Message too big')
+      const m = WIRE.decode(state)
+      if (b4a.byteLength(m.text) > max) throw new Error('Message too big')
+      return m
+    }
+  }
+}
+
 const WIRE = {
   preencode(state: State, m: Wire) {
     c.uint.preencode(state, m.id)
@@ -88,9 +112,10 @@ export default class StreamCarrier extends EventEmitter {
   caps: Caps
   swarm: Swarm
   modes: Mode[]
+  timeout: number
 
   _links: Map<string, Link[]>
-  _pending: Map<number, { sent: Sent; link: Link }>
+  _pending: Map<number, { sent: Sent; link: Link; timer: ReturnType<typeof setTimeout> }>
 
   constructor(swarm: Swarm, opts: StreamOptions) {
     super()
@@ -98,6 +123,7 @@ export default class StreamCarrier extends EventEmitter {
     this.name = opts.name
     this.swarm = swarm
     this.modes = opts.modes ?? ['text', 'replicate']
+    this.timeout = opts.timeout ?? TIMEOUT
 
     const text = this.modes.includes('text')
     const replicate = this.modes.includes('replicate')
@@ -138,6 +164,12 @@ export default class StreamCarrier extends EventEmitter {
       next: []
     }
 
+    if (b4a.byteLength(out.text) > this.caps.text) {
+      sent.state = 'failed'
+      sent.reason = 'TOO_LONG'
+      return sent
+    }
+
     const found = this._link(peer)
     if (found === null) {
       sent.state = 'failed'
@@ -147,7 +179,8 @@ export default class StreamCarrier extends EventEmitter {
 
     sent.id = randomId()
     sent.address = found.key
-    this._pending.set(sent.id, { sent, link: found.link })
+    const timer = setTimeout(() => this._fail(sent.id, 'TIMEOUT'), this.timeout)
+    this._pending.set(sent.id, { sent, link: found.link, timer })
     found.link.text!.send({ id: sent.id, text: out.text, action: out.action ?? '' })
     return sent
   }
@@ -176,11 +209,14 @@ export default class StreamCarrier extends EventEmitter {
   _onconnection(conn: Connection): void {
     const key = b4a.toString(conn.remotePublicKey, 'hex')
     const link: Link = { conn, text: null }
+    // A peer sending what we refuse is hung up on, which errors the
+    // connection: that's theirs to lose, not ours to throw.
+    conn.on('error', noop)
 
     if (this.modes.includes('text')) {
       const channel = Protomux.from(conn).createChannel({ protocol: 'anypath/text' })
       link.text = channel.addMessage({
-        encoding: WIRE,
+        encoding: wire(this.caps.text),
         onmessage: (m: Wire) => {
           answer.send(m.id)
           const msg: Incoming = { via: this.name, from: key, text: m.text }
@@ -208,8 +244,18 @@ export default class StreamCarrier extends EventEmitter {
     const pending = this._pending.get(id)
     if (pending === undefined) return
 
+    clearTimeout(pending.timer)
     this._pending.delete(id)
     pending.sent.state = 'delivered'
+    this.emit('sent', pending.sent)
+  }
+
+  _fail(id: number, reason: string): void {
+    const pending = this._pending.get(id)!
+    clearTimeout(pending.timer)
+    this._pending.delete(id)
+    pending.sent.state = 'failed'
+    pending.sent.reason = reason
     this.emit('sent', pending.sent)
   }
 
@@ -219,11 +265,7 @@ export default class StreamCarrier extends EventEmitter {
     else this._links.delete(key)
 
     for (const [id, pending] of this._pending) {
-      if (pending.link !== link) continue
-      this._pending.delete(id)
-      pending.sent.state = 'failed'
-      pending.sent.reason = 'CLOSED'
-      this.emit('sent', pending.sent)
+      if (pending.link === link) this._fail(id, 'CLOSED')
     }
 
     this.emit('update')
@@ -234,3 +276,5 @@ export default class StreamCarrier extends EventEmitter {
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
 }
+
+function noop() {}

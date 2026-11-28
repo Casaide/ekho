@@ -1,4 +1,5 @@
 import './test/code.ts'
+import './test/devices.ts'
 import './test/heard.ts'
 import './test/irc.ts'
 import './test/link.ts'

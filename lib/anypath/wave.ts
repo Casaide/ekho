@@ -71,10 +71,15 @@ export default class WaveCarrier extends EventEmitter {
       private: false
     }
 
+    // Anyone in earshot can play anything: what's longer than the sound
+    // carries isn't one of ours, and is dropped before it's read.
     sound.broadcast?.on('message', (payload) => {
-      this._heard(b4a.toString(payload as Uint8Array))
+      const bytes = payload as Uint8Array
+      if (bytes.byteLength <= BROADCAST.text) this._heard(b4a.toString(bytes))
     })
-    sound.morse?.on('message', (text) => this._heard(text as string))
+    sound.morse?.on('message', (text) => {
+      if ((text as string).length <= MORSE.text) this._heard(text as string)
+    })
 
     if (replicate) {
       sound.replicator!.on('connection', (conn) => {
@@ -111,6 +116,12 @@ export default class WaveCarrier extends EventEmitter {
     if (this._text === null) {
       sent.state = 'failed'
       sent.reason = 'NO_SOUND'
+      return sent
+    }
+
+    if (b4a.byteLength(out.text) > this.caps.text) {
+      sent.state = 'failed'
+      sent.reason = 'TOO_LONG'
       return sent
     }
 

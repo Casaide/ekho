@@ -326,3 +326,147 @@ test('a peer reconnecting is one peer, on the newest connection', async (t) => {
   const [msg] = (await got) as [Incoming]
   t.is(msg.text, 'still here')
 })
+
+// Our carrier on one end; on the other, a peer speaking the message channel
+// by hand, so a test can send it anything and choose whether to answer.
+async function rogue(opts: { timeout?: number } = {}) {
+  const swarm = new FakeSwarm()
+  const us = new StreamCarrier(swarm, { name: 'swarm', caps, ...opts })
+  const [a, b] = await pair()
+  b.on('error', () => {})
+  swarm.add(a)
+
+  const received: Uint8Array[] = []
+  const channel = Protomux.from(b).createChannel({ protocol: 'anypath/text' })!
+  const text = channel.addMessage({
+    encoding: c.raw,
+    onmessage: (bytes: Uint8Array) => received.push(bytes)
+  })
+  const answer = channel.addMessage({ encoding: c.uint })
+  channel.open()
+  await settle()
+
+  return { us, a, b, text, answer, received, key: hex(b) }
+}
+
+// A message as it goes over the wire.
+function frame(id: number, text: string, action = ''): Uint8Array {
+  return b4a.concat([c.encode(c.uint, id), c.encode(c.string, text), c.encode(c.string, action)])
+}
+
+function closed(conn: NoiseSecretStream): Promise<void> {
+  return new Promise((resolve) => conn.once('close', () => resolve()))
+}
+
+test('a message as long as the carrier carries goes over', async (t) => {
+  const { us, them, key } = await linked()
+
+  const got = once(them, 'message')
+  us.send(peer({ swarm: [key] }), { text: 'x'.repeat(4096) })
+  const [msg] = (await got) as [Incoming]
+
+  t.is(msg.text.length, 4096)
+})
+
+test('a message longer than the carrier carries fails at once, and nothing goes', async (t) => {
+  const { us, received, key } = await rogue()
+
+  // 4098 bytes: the limit is in bytes, not characters.
+  const sent = us.send(peer({ swarm: [key] }), { text: 'я'.repeat(2049) })
+  await settle()
+
+  t.is(sent.state, 'failed')
+  t.is(sent.reason, 'TOO_LONG')
+  t.is(received.length, 0)
+})
+
+test('a message too big to carry closes that connection unread', async (t) => {
+  const { us, a, text } = await rogue()
+  us.on('message', () => t.fail('nothing comes in'))
+
+  const gone = closed(a)
+  text.send(frame(1, 'x'.repeat(5000)))
+  await gone
+  await settle()
+
+  t.alike(us.peers(), [], 'the peer is dropped')
+})
+
+test('a message that does not decode closes that connection, and nothing throws', async (t) => {
+  const { us, a, text } = await rogue()
+  us.on('message', () => t.fail('nothing comes in'))
+
+  const gone = closed(a)
+  // A length that runs past the end of the frame.
+  text.send(b4a.from([0x01, 0x7f, 0x61]))
+  await gone
+  await settle()
+
+  t.alike(us.peers(), [])
+})
+
+test('a carrier with a bad peer still talks to the others', async (t) => {
+  const left = new FakeSwarm()
+  const right = new FakeSwarm()
+  const us = new StreamCarrier(left, { name: 'swarm', caps })
+  const them = new StreamCarrier(right, { name: 'swarm', caps })
+
+  const [bad, rogueEnd] = await pair()
+  rogueEnd.on('error', () => {})
+  left.add(bad)
+  const channel = Protomux.from(rogueEnd).createChannel({ protocol: 'anypath/text' })!
+  const text = channel.addMessage({ encoding: c.raw })
+  channel.open()
+  await settle()
+  text.send(b4a.from([0xff]))
+  await closed(bad)
+
+  const [a, b] = await pair()
+  left.add(a)
+  right.add(b)
+  await settle()
+
+  const got = once(them, 'message')
+  us.send(peer({ swarm: [hex(b)] }), { text: 'still fine' })
+  const [msg] = (await got) as [Incoming]
+  t.is(msg.text, 'still fine')
+})
+
+test('a message nobody answers fails once the timeout passes', async (t) => {
+  const { us, received, key } = await rogue({ timeout: 50 })
+
+  const updated = once(us, 'sent')
+  const sent = us.send(peer({ swarm: [key] }), { text: 'anyone?' })
+  await updated
+
+  t.is(received.length, 1, 'it went over')
+  t.is(sent.state, 'failed')
+  t.is(sent.reason, 'TIMEOUT')
+})
+
+test('an answer after the timeout changes nothing', async (t) => {
+  const { us, answer, key } = await rogue({ timeout: 50 })
+
+  const updates: Sent[] = []
+  us.on('sent', (s) => updates.push(s as Sent))
+  const sent = us.send(peer({ swarm: [key] }), { text: 'late' })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  answer.send(sent.id)
+  await settle()
+
+  t.is(sent.state, 'failed')
+  t.is(updates.length, 1)
+})
+
+test('a message failed by a closed connection does not time out as well', async (t) => {
+  const { us, a, key } = await rogue({ timeout: 50 })
+
+  const updates: Sent[] = []
+  us.on('sent', (s) => updates.push(s as Sent))
+  const sent = us.send(peer({ swarm: [key] }), { text: 'hi' })
+  a.destroy()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+
+  t.is(sent.reason, 'CLOSED')
+  t.is(updates.length, 1)
+})
