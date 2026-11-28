@@ -20,8 +20,8 @@ It is a drop-in: nobody else needs the app. The people you message keep their st
       :
       : internet, only when no nodes are heard
       v
-  IRC server  <- - - IRC - - ->  motaba bridge  <---- LoRa ---->  mesh elsewhere
-  irc.motaba.net:6697            (IRC <-> mesh)
+  IRC server  <- - - IRC - - ->  mesh bridge   <---- LoRa ---->  mesh elsewhere
+  one you choose                 (IRC <-> mesh, if the server has one)
   your registered nick
 ```
 
@@ -35,7 +35,7 @@ The T1000-E is who you are. It holds your Meshtastic node ID and the key pair th
 - **On IRC,** you are a registered nick. ekho links it to your node in your profile.
 - **Contacts** are people, each with the addresses you link: their node, and their IRC nick if they have one. Links are yours, local and unsigned.
 
-**IRC registration.** irc.motaba.net asks new nicks to register with a password. ekho does it once at setup: pick a nick (suggested from your node's short name), register with NickServ, verify by email if asked, store the password on the device. After that it logs in on every connect.
+**IRC registration.** Many servers (irc.motaba.net among them) ask new nicks to register with a password. ekho does it once at setup: pick a nick (suggested from your node's short name), register with NickServ, verify by email if asked, store the password on the device. After that it logs in on every connect.
 
 **The bridge sees two people.** The motaba bridge doesn't know your nick and your node are the same person. A message you send over IRC reaches the mesh from the bridge under your nick, not from your node, so stock users see someone else, and their replies go to the bridge. ekho still threads both into one conversation on your side.
 
@@ -88,6 +88,19 @@ Channel messages have no per-person acknowledgement, but the radio still reports
 The rest is left to the user, who knows who's who: once they join someone's radio node and IRC nick into one contact, the same words from that person over the other path within two minutes fold into the first message, marked `lora + irc`. Nobody else's lines are touched, so two people saying "ok" stay two messages.
 
 **Offline:** with no nodes heard and no internet, messages wait on the phone and go out on whichever path returns first.
+
+## Setup: nothing public until you choose
+
+ekho comes with no server, no channel and no radio channel switched on. The first run walks through each choice, and the same choices stay on the radio tab and in IRC setup (`lib/setup.ts`, `lib/ui/onboarding.ts`):
+
+1. **Paths:** the radio, IRC, or both. The paths chosen decide the steps that follow. Internet, Bluetooth and sound show as coming later (anypath has them; messaging over them waits on Phase 2).
+2. **Radio:** pair it, and choose whether its channels show. Hidden by default: they're where everyone in range talks, strangers included. The radio can't yet say which of its channels a message came on (MeshPacket field 3, a bare-meshtastic gap), so it's all of them or none: one switch, **mesh**. Direct messages always arrive.
+3. **IRC:** any server, typed in (host, port, TLS), with no suggestion; then nick and password, registering if the server wants it.
+4. **Channels:** the server's list, none joined. Some servers join everyone to a channel on connecting (motaba does, to `#bulgaria`); ekho leaves any channel it didn't ask for at once (`lib/irc.ts`).
+
+Why: the app is global, not tied to one community's server, and a messenger that drops new users into public channels full of strangers rates as a social app for teens on Google Play. Where you join is your choice.
+
+The mesh channel and an IRC channel are one conversation only when a bridge pairs them: `meshChannel` in the setup. Nothing sets it for a new install; people who used ekho before this keep `#bulgaria` there, with `irc.motaba.net` and the channels they had. A way to choose the pairing in the app is open.
 
 ## Version 1 scope
 

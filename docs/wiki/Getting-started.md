@@ -5,24 +5,20 @@
 - **Android:** the APK from the [latest release](https://github.com/Casaide/ekho/releases/latest). Android 13 or later.
 - **Mac:** the zip from the same release. Apple Silicon Macs only. It's signed ad hoc, so macOS asks once before opening it.
 
-## Pair your radio
+## Set it up
 
-ekho replaces the Meshtastic app on your phone, as the radio pairs with one phone at a time. **Disconnect it from the Meshtastic app first.**
+![Each step of the first run](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/onboarding.png)
 
-1. Open ekho and tap **start messaging**. Allow Bluetooth and notifications when asked.
-2. ekho finds the radio and connects. The radio tab shows it, its channels, and the nodes it hears.
+The first time you open ekho, it walks you through each choice. **Nothing public is joined unless you pick it**, and you can change all of it later on the radio tab.
 
-If it doesn't connect, see [[Troubleshooting]].
+1. **Paths:** turn on the radio, IRC, or both. With both on, messages go over the radio while other radios are heard, and over IRC when none are. Internet, Bluetooth and sound paths are coming later.
+2. **Radio:** disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect t1000-e**. Allow Bluetooth when asked.
+   - **mesh** shows or hides your radio's channels, where everyone in range talks, strangers included. It starts hidden. Direct messages to you always arrive.
+3. **IRC:** enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. ekho logs in with SASL from then on.
+4. **Channels:** the server's channels, to join with a tap. None is joined for you. If the server puts everyone in a channel on connecting, ekho leaves it unless you join it here. You can message people directly without joining any.
+5. **Ready:** what ekho will use. Tap **start messaging**, and allow notifications when asked.
 
-## Log in to IRC
-
-IRC is the fallback when no radio is heard, and how you reach people who aren't on the mesh.
-
-1. Open the IRC setup (the `irc` row in the radio tab).
-2. Enter your nick and password. Only registered nicks may stay on `irc.motaba.net`: if yours isn't, register it with NickServ from any IRC client first.
-3. ekho logs in with SASL, joins `#bulgaria`, and lists the server's other channels to join.
-
-Your password stays on the device and is never logged.
+Your password stays on the device and is never logged. If the radio doesn't connect, see [[Troubleshooting]].
 
 ## Keep it running
 

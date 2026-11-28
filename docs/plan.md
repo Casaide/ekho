@@ -14,7 +14,10 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Android Bluetooth permissions in the manifest; APK built in CI, a release with the APK on every merge to `main`
 - [ ] Run on a phone over Bluetooth; fix what breaks
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
-- [ ] IRC setup flow, plus a self-test that sends a code from your nick to your own node through the bridge
+- [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
+- [ ] Choose which IRC channel pairs with the radio's primary channel, in the app
+- [ ] Show or hide each radio channel on its own, once bare-meshtastic says which channel a packet came on
+- [ ] IRC self-test that sends a code from your nick to your own node through the bridge
 - [x] Contacts UI: every known address on the contact page and on each message, join two contacts as one person, optional alias
 - [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
 - [ ] Mockup fidelity: radio screen, IRC setup screen, light mode
