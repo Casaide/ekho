@@ -381,6 +381,7 @@ export default class Thread {
     if (thread.length > recent.length) wanted.push(this._earlier)
     let day = -1
     let side: boolean | null = null
+    let via: string | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
@@ -391,6 +392,21 @@ export default class Thread {
           )
         )
       }
+      // A line where the path changes: a conversation that stays on one
+      // has none. The first message's path is the status line's to say.
+      if (via !== null && msg.via !== via) {
+        const turn = '── now over ' + msg.via + ' ──'
+        wanted.push(
+          reuse('via\u0000' + msg.id + turn, () =>
+            text(turn, {
+              color: msg.via === 'irc' ? colors.irc : colors.lora,
+              fontSize: 10,
+              textAlign: 'center'
+            })
+          )
+        )
+      }
+      via = msg.via
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
@@ -627,7 +643,6 @@ export default class Thread {
   _message(contact: Contact, msg: Message): any {
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
-    const pathColor = msg.via === 'irc' ? colors.irc : colors.lora
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
@@ -644,10 +659,16 @@ export default class Thread {
         contact.channel ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg)) : name
       )
     }
-    head.push(text('[' + this._path(msg) + ']', { color: pathColor, fontSize: 11 }))
+    // The path shows where it changes (a line between messages) and in the
+    // details; here only when one message came both ways.
+    if (msg.also !== undefined) {
+      head.push(text('[' + this._path(msg) + ']', { color: colors.lora, fontSize: 11 }))
+    }
     if (mine) {
+      // Failed says what to do; why is in the details.
+      const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
       head.push(
-        text(failed ? 'failed · ' + (REASONS[msg.reason ?? ''] ?? msg.reason) : msg.state, {
+        text(failed ? 'failed · ' + todo : msg.state, {
           color: failed
             ? colors.failed
             : msg.state === 'delivered' || msg.state === 'relayed'
@@ -696,18 +717,6 @@ export default class Thread {
         mine ? [body, bar] : [bar, body]
       )
     ]
-
-    // Only something that needs doing gets a line of its own.
-    if (failed) {
-      children.push(
-        text(msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap for retry or irc', {
-          color: colors.failed,
-          fontSize: 11,
-          paddingHorizontal: 12,
-          textAlign: mine ? 'right' : 'left'
-        })
-      )
-    }
 
     const selected = this._open !== null && this._open.id === msg.id
     const bubble = press(
@@ -1026,25 +1035,18 @@ export default class Thread {
     return 'lora · direct'
   }
 
-  // `route: auto · lora (ivan heard 2m ago)`
+  // `via lora`, coloured by the path. Why only when this conversation goes
+  // another way than the status line says: `via irc · irc-only channel`.
   _renderRoute(contact: Contact): void {
     const via = this._via(contact)
     const { messenger } = this.ui
-    let why: string
+    let why = ''
     if (contact.channel && messenger.radioChannel(contact) === null) {
-      why = 'irc only'
-    } else if (via === 'irc' && messenger.route() === 'lora') {
-      why = 'their node is unknown to the radio'
-    } else if (via === 'irc') {
-      why = messenger.radio === null ? 'radio not connected' : 'no nodes heard'
-    } else {
-      const heard = contact.nodes.map((n) => messenger.heard.since(n)).sort((a, b) => a - b)[0]
-      why =
-        heard !== undefined && heard !== Infinity
-          ? displayName(contact) + ' heard ' + ago(heard)
-          : messenger.heard.count() + ' nodes heard'
+      why = 'irc-only channel'
+    } else if (via !== messenger.route()) {
+      why = via === 'irc' ? "the radio doesn't know their node" : 'their node was heard'
     }
-    this._route.text = 'route: auto · ' + via + ' (' + why + ')'
+    this._route.text = 'via ' + via + (why === '' ? '' : ' · ' + why)
     this._route.style = { color: via === 'irc' ? colors.irc : colors.lora, fontSize: 11 }
   }
 
@@ -1143,7 +1145,8 @@ export default class Thread {
         (this._outgoing() ?? this._input.value)
     )
     const limit = this._limit()
-    this._count.text = used + '/' + limit
+    // Only once there's something typed: an empty counter is noise.
+    this._count.text = this._input.value === '' ? '' : used + '/' + limit
     this._count.style = { color: used > limit ? colors.failed : colors.muted, fontSize: 11 }
   }
 

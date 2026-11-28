@@ -591,3 +591,54 @@ test('a message in rebuilds its own row on chats, not the others', (t) => {
   t.equal(after.filter((row) => before.includes(row)).length, before.length - 1, 'others kept')
   t.equal(before.filter((row) => row.destroyed).length, 1, 'his rebuilt')
 })
+
+test('the status line follows the route, and paths say which is in use', (t) => {
+  const radio = new Link('radio', () => new Promise(() => {}))
+  const irc = new Link('irc', () => new Promise(() => {}))
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { radio, irc, compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  t.deepStrictEqual(ui.overview(), {
+    tone: 'off',
+    head: 'offline',
+    why: 'no radio, irc off',
+    action: 'radio'
+  })
+  t.equal(ui.role('lora'), 'off')
+
+  // Logged in to IRC, no radio: IRC is in use, and the radio is offered.
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
+  t.equal(ui.overview().why, 'radio off')
+  t.equal(ui.role('irc'), 'in use')
+  ui.open('radio')
+
+  // A node heard: LoRa takes over, IRC stands ready.
+  const fake = new FakeRadio()
+  messenger.setRadio(fake as never)
+  fake.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'ivan',
+    text: 'hello',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  t.equal(ui.overview().tone, 'lora')
+  t.equal(ui.overview().why, '1 node heard')
+  t.equal(ui.role('lora'), 'in use')
+  t.equal(ui.role('irc'), 'ready')
+  ui.render()
+
+  // Under a name: whether they're around, not their addresses.
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  t.equal(ui.reachLine(ivan), 'heard just now on lora')
+  ui.select(ivan)
+  ui.open('chats')
+})

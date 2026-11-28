@@ -13,8 +13,9 @@ import {
   label
 } from './kit.ts'
 
-// `~/radio`: the T1000-E, the two paths and which one messages take now, and
-// the radio's channels with the IRC channel each one is bridged to.
+// `~/radio`: every path in the order messages try them (the T1000-E is
+// LoRa's), which one is in use, and the radio's channels with the IRC
+// channel each one is bridged to.
 export default class RadioScreen {
   ui: Ui
   root: any
@@ -31,7 +32,7 @@ export default class RadioScreen {
   }
 
   render(): void {
-    const { messenger, radio, irc } = this.ui
+    const { messenger, irc } = this.ui
     const info = this.ui.radioInfo
     const content = this._body.content
 
@@ -40,15 +41,14 @@ export default class RadioScreen {
     detach(this.ui.linkCard.root)
     clear(content)
 
+    // Every path, in the order messages try them: the radio's card is
+    // LoRa's. Linked to a phone, that card holds the phone's paths.
+    content.appendChild(label('paths · tried in this order'))
     content.appendChild(this.ui.device.root)
-
-    // Which way the next message goes, by the routing rule.
-    content.appendChild(label('paths'))
-    const route = messenger.route()
     const path = (
       name: string,
       detail: string,
-      state: string,
+      role: string,
       color: string,
       onpress?: () => void
     ) => {
@@ -66,8 +66,8 @@ export default class RadioScreen {
         [
           text(name, { color, fontSize: 13, fontWeight: 'bold', width: 44 }),
           text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 1),
-          text(state, {
-            color: state === 'active' ? colors.accent : colors.muted,
+          text(role, {
+            color: role === 'in use' || role === 'on' ? colors.accent : colors.muted,
             fontSize: 12
           })
         ]
@@ -75,54 +75,27 @@ export default class RadioScreen {
       return onpress ? press(row, onpress) : row
     }
 
-    // Linked to a phone, the paths are the phone's.
-    const remote = this.ui.linking.role === 'linked' ? messenger.status() : null
-    if (remote !== null) {
-      const online = this.ui.linking.online
-      content.appendChild(
-        path(
-          'lora',
-          'via your phone · radio ' + (remote.radio ? 'connected' : 'not connected'),
-          online && remote.radio ? (route === 'lora' ? 'active' : 'no nodes heard') : 'off',
-          colors.lora
-        )
-      )
-      content.appendChild(
-        path(
-          'irc',
-          'via your phone · irc ' + (remote.irc ? 'connected' : 'not connected'),
-          online && remote.irc ? (route === 'irc' ? 'active' : 'standby') : 'off',
-          colors.irc
-        )
-      )
-    } else {
-      const loraDetail =
-        radio.state === 'on'
-          ? 'primary · ' + (info.region ? info.region + ' · ' + info.preset : 'LoRa')
-          : 'radio ' + (radio.state === 'off' ? 'not connected' : radio.state)
-      content.appendChild(
-        path(
-          'lora',
-          loraDetail,
-          radio.state === 'on' ? (route === 'lora' ? 'active' : 'no nodes heard') : 'off',
-          colors.lora
-        )
-      )
-
+    if (this.ui.linking.role !== 'linked') {
       const nick = messenger.irc?.nick ?? ''
-      const ircDetail =
+      const detail =
         irc.state === 'on'
-          ? 'fallback · logged in as ' + nick
-          : 'fallback · ' + (irc.state === 'off' ? 'not logged in' : irc.state)
+          ? 'logged in as ' + nick
+          : irc.state === 'off'
+            ? 'not logged in'
+            : irc.detail || irc.state
+      const role = this.ui.role('irc')
       content.appendChild(
-        path(
-          'irc',
-          ircDetail,
-          irc.state === 'on' ? (route === 'irc' ? 'active' : 'standby ›') : 'set up ›',
-          colors.irc,
-          () => this.ui.open('setup')
+        path('irc', detail, role === 'off' ? 'set up ›' : role, colors.irc, () =>
+          this.ui.open('setup')
         )
       )
+      // Paths still to come (Bluetooth, Hyperswarm, sound) show as they're added.
+      for (const carrier of messenger.paths.list()) {
+        if (carrier.name === 'lora' || carrier.name === 'irc') continue
+        content.appendChild(
+          path(carrier.name, carrier.state, this.ui.role(carrier.name), colors.text)
+        )
+      }
     }
 
     this.ui.linkCard.render()

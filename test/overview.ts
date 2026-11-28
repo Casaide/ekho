@@ -1,0 +1,77 @@
+import tap from 'bare-tap'
+import { overview, linkedOverview } from '../lib/overview.ts'
+import type { Local } from '../lib/overview.ts'
+
+const { test } = tap
+
+const quiet: Local = { radio: 'off', irc: 'off', lora: false, ircLive: false, heard: 0 }
+
+test('with nodes heard, the line says lora and how many', (t) => {
+  const line = overview({ ...quiet, radio: 'on', irc: 'on', lora: true, ircLive: true, heard: 5 })
+  t.deepStrictEqual(line, { tone: 'lora', head: 'lora', why: '5 nodes heard', action: null })
+  t.equal(overview({ ...quiet, radio: 'on', lora: true, heard: 1 }).why, '1 node heard')
+})
+
+test('on irc, the line says why the radio is not used, and offers it when off', (t) => {
+  const irc = { ...quiet, irc: 'on' as const, ircLive: true }
+  t.deepStrictEqual(overview({ ...irc, radio: 'on' }), {
+    tone: 'irc',
+    head: 'irc',
+    why: 'radio quiet, no nodes heard',
+    action: null
+  })
+  t.equal(overview({ ...irc, radio: 'connecting' }).why, 'connecting to the radio')
+  t.equal(overview({ ...irc, radio: 'waiting' }).why, 'connecting to the radio')
+  t.deepStrictEqual(overview({ ...irc, radio: 'failed' }), {
+    tone: 'irc',
+    head: 'irc',
+    why: 'radio off',
+    action: 'radio'
+  })
+})
+
+test('with no path yet, a connection under way is shown as busy, not as irc', (t) => {
+  t.deepStrictEqual(overview({ ...quiet, radio: 'connecting', irc: 'waiting' }), {
+    tone: 'busy',
+    head: 'connecting',
+    why: 'radio',
+    action: null
+  })
+  t.equal(overview({ ...quiet, irc: 'connecting' }).why, 'irc')
+})
+
+test('with no path at all, the line says so and where to fix it', (t) => {
+  t.deepStrictEqual(overview(quiet), {
+    tone: 'off',
+    head: 'offline',
+    why: 'no radio, irc off',
+    action: 'radio'
+  })
+  t.deepStrictEqual(overview({ ...quiet, radio: 'on', irc: 'failed' }), {
+    tone: 'off',
+    head: 'no path',
+    why: 'no nodes heard, irc off',
+    action: 'setup'
+  })
+})
+
+test("a linked device shows the phone's route", (t) => {
+  t.equal(linkedOverview({ online: false, remote: null }).why, 'phone not reachable')
+  t.equal(linkedOverview({ online: true, remote: null }).tone, 'busy')
+  const remote = { radio: true, irc: true, heard: 3, route: 'lora' as const }
+  t.deepStrictEqual(linkedOverview({ online: true, remote }), {
+    tone: 'lora',
+    head: 'lora',
+    why: 'via your phone · 3 nodes heard',
+    action: null
+  })
+  t.equal(
+    linkedOverview({ online: true, remote: { ...remote, radio: false, route: 'irc' } }).why,
+    'via your phone · radio off'
+  )
+  t.equal(
+    linkedOverview({ online: true, remote: { ...remote, irc: false, route: 'irc', heard: 0 } })
+      .tone,
+    'off'
+  )
+})
