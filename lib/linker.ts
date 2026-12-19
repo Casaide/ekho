@@ -214,7 +214,9 @@ export default class Linker extends EventEmitter {
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
     const history = await this.devices.remoteLog<Record>(device.history)
     const asks = await this.devices.remoteLog<Ask>(device.asks)
-    const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
+    // Linked devices know the phone by its feed's key: that's who their
+    // answers to its asks are for.
+    const self = b4a.toString(this.devices.feed.key, 'hex')
     const remote = new RemoteCarrier(remoteName(device), 'irc', history, this.devices.asks, {
       self,
       caps: this.messenger.ircCarrier.caps,

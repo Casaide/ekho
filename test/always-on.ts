@@ -54,13 +54,14 @@ function welcome(stream: FakeStream) {
   stream.serve(':irc.example.net 001 kai :Welcome\r\n')
 }
 
-async function linked(t: any) {
+// `keep`: hand the always-on device the IRC login as soon as it links.
+async function linked(t: any, keep = true) {
   const testnet = await createTestnet(3)
   const { bootstrap } = testnet
   const messenger = new Messenger({ mesh: true, ircChannel: '#mesh' })
   messenger.addChannel('#mesh')
   const linker = new Linker(messenger, dir('phone'), null, { name: 'phone', bootstrap })
-  linker.on('runner', () => linker.keep(SETUP))
+  if (keep) linker.on('runner', () => linker.keep(SETUP))
   await linker.ready()
 
   const irc = server()
@@ -142,7 +143,7 @@ test(
   'while the phone holds the nick, the always-on device waits its turn',
   { timeout: 120_000 },
   async (t) => {
-    const { messenger, linker, pi, irc } = await linked(t)
+    const { messenger, linker, pi, irc } = await linked(t, false)
 
     // The phone on IRC itself before the always-on device has the login.
     const own = new FakeStream()
