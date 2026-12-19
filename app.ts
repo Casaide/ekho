@@ -696,8 +696,10 @@ if (notifications !== null && notifier !== null) {
   notifications.on('open', (id: number) => {
     const contact = notifier.contact(id)
     if (contact !== null) ui.select(contact)
+    else if (notifier.isRequests(id)) ui.showRequests(true)
     window.show()
   })
+  ui.on('requests', () => notifier.clearRequests())
 
   askToNotify = () => {
     if (askedNotifications || notifications.granted) return

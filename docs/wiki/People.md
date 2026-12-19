@@ -6,6 +6,10 @@ The **contacts** tab lists the people you saved first, seen or not, then everyon
 
 Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They move to the top of the contacts tab. **remove from contacts** takes them out again; your conversation stays either way.
 
+## Message requests
+
+When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
+
 ## Tap a name
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.

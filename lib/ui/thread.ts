@@ -80,6 +80,9 @@ export default class Thread {
   _back: any
   _title: any
   _sub: any
+  // Above the messages, in a message request: what can be done with it.
+  _request: any
+  _requestKey: string
   _list: any
   _route: any
   _input: any
@@ -145,6 +148,8 @@ export default class Thread {
     this._back = back(() => this.ui.back())
     this._title = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold' }, 1)
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._request = view({})
+    this._requestKey = ''
     this._list = scroll({ padding: 16, gap: 14 })
     this._width = 390
     this._list.on('layout', (frame: { width: number; height: number }) => {
@@ -295,6 +300,7 @@ export default class Thread {
         ]
       ),
       rule(),
+      this._request,
       this._list,
       this._detail,
       rule(),
@@ -326,6 +332,38 @@ export default class Thread {
     ])
   }
 
+  // A message request: replying accepts it; saving makes them a contact;
+  // deleting drops them and what they sent.
+  _renderRequest(contact: Contact): void {
+    const { messenger } = this.ui
+    const request = messenger.isRequest(contact)
+    const key = request ? contact.id : ''
+    if (key === this._requestKey) return
+    this._requestKey = key
+    clear(this._request)
+    if (!request) return
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text('message request · not in your contacts · reply to accept', {
+            color: colors.muted,
+            fontSize: 11
+          }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('save to contacts', () => messenger.save(contact, true), chip(colors.accent)),
+            button('delete', () => messenger.forget(contact), chip(colors.failed))
+          ])
+        ]
+      )
+    )
+  }
+
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -333,6 +371,7 @@ export default class Thread {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     this._sub.text = this.ui.reachLine(contact)
+    this._renderRequest(contact)
 
     const thread = this.ui.messenger.thread(contact)
     const now = this.ui.messenger.now()
