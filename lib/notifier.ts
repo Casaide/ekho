@@ -2,16 +2,21 @@ import type Messenger from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 import { displayName } from './contacts.ts'
 
+// The one notification all message requests share.
+const REQUESTS = 1
+
 // Where notifications go: the system's, on Android.
 export interface Sink {
-  show(id: number, opts: { title: string; body: string }): void
+  // `quiet`: shown without sound or vibration.
+  show(id: number, opts: { title: string; body: string; quiet?: boolean }): void
   cancel(id: number): void
 }
 
 // What to tell the user while ekho is off screen: a notification per
 // conversation for messages to you, and for channel lines that name you.
-// Busy channels otherwise stay quiet. A conversation's notification goes
-// once it's read.
+// Busy channels otherwise stay quiet. Message requests, from people not saved
+// who wrote first, share one quiet notification. A conversation's
+// notification goes once it's read.
 export default class Notifier {
   messenger: Messenger
   sink: Sink
@@ -24,6 +29,8 @@ export default class Notifier {
   _contacts: Map<number, string>
   _counts: Map<string, number>
   _next: number
+  // Messages in the requests notification, since it was last cleared.
+  _requests: number
 
   constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
     this.messenger = messenger
@@ -34,10 +41,16 @@ export default class Notifier {
     this._ids = new Map()
     this._contacts = new Map()
     this._counts = new Map()
-    this._next = 1
+    this._next = REQUESTS + 1
+    this._requests = 0
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('read', (contact: Contact) => this.clear(contact))
+  }
+
+  // Whether a notification is the one for message requests.
+  isRequests(id: number): boolean {
+    return id === REQUESTS
   }
 
   // The conversation a notification is for, once it's tapped.
@@ -56,6 +69,7 @@ export default class Notifier {
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received') return
     if (contact.channel && !this._mentions(msg.text)) return
+    if (this.messenger.isRequest(contact)) return this._request(msg, contact)
 
     let id = this._ids.get(contact.id)
     if (id === undefined) {
@@ -71,6 +85,20 @@ export default class Notifier {
     const title =
       (contact.channel ? msg.from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
     this.sink.show(id, { title, body: msg.text })
+  }
+
+  _request(msg: Message, contact: Contact): void {
+    this._requests++
+    const people = this.messenger.requests().length
+    const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
+    this.sink.show(REQUESTS, { title, body: displayName(contact) + ': ' + msg.text, quiet: true })
+  }
+
+  // Seen: the requests were opened.
+  clearRequests(): void {
+    if (this._requests === 0) return
+    this._requests = 0
+    this.sink.cancel(REQUESTS)
   }
 
   _mentions(text: string): boolean {

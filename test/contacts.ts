@@ -24,10 +24,12 @@ test('saved contacts not seen leaves out everyone around, however many there are
 
   const contacts = new Contacts()
   // Last by name in a busy channel, alone in a quiet one, and on the radio.
-  contacts.add({ nicks: ['user119'] })
-  contacts.add({ nicks: ['zora'] })
-  contacts.add({ name: 'Ivan', nodes: ['!a7c3e91f'] })
-  const gone = contacts.add({ nicks: ['away'] })
+  contacts.add({ nicks: ['user119'], saved: true })
+  contacts.add({ nicks: ['zora'], saved: true })
+  contacts.add({ name: 'Ivan', nodes: ['!a7c3e91f'], saved: true })
+  const gone = contacts.add({ nicks: ['away'], saved: true })
+  // Someone with a conversation, not saved, and a channel: not contacts.
+  contacts.add({ nicks: ['passing'] })
   contacts.add({ name: '#bulgaria', nick: '#bulgaria', channel: true })
 
   t.deepStrictEqual(notSeen(contacts, presence.people()), [gone])

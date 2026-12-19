@@ -19,6 +19,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Show or hide each radio channel on its own, once bare-meshtastic says which channel a packet came on
 - [ ] IRC self-test that sends a code from your nick to your own node through the bridge
 - [x] Contacts UI: every known address on the contact page and on each message, join two contacts as one person, optional alias
+- [x] Contacts are only people you save (save to contacts on their page); everyone else heard is around now, one search
+- [x] Requests: direct messages from anyone not saved, on any network, wait apart from chats with one quiet notification
+- [ ] Saved contacts as Android conversation notifications, so marking one priority lets them through Do Not Disturb
 - [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
 - [ ] Mockup fidelity: radio screen, IRC setup screen, light mode
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone

@@ -1,10 +1,11 @@
 import type { Contact } from './types.ts'
 import type { Person } from './presence.ts'
 
-// People, not addresses. A contact holds every Meshtastic node ID
+// People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910') and IRC nick known to belong to one person, whether or not
-// they run ekho, plus an optional alias the user gave them. Links are the
-// user's own: local and unsigned.
+// they run ekho, plus an optional alias the user gave them. Everyone with a
+// conversation has one; only those the user saved are their contacts. Links
+// are the user's own: local and unsigned.
 export default class Contacts {
   _byId: Map<string, Contact>
   _byNode: Map<string, Contact>
@@ -29,7 +30,8 @@ export default class Contacts {
       alias: entry.alias ?? null,
       nodes,
       nicks,
-      channel
+      channel,
+      saved: entry.saved ?? false
     }
 
     this._byId.set(contact.id, contact)
@@ -109,6 +111,7 @@ export interface ContactEntry extends Address {
   nodes?: string[]
   nicks?: string[]
   channel?: boolean
+  saved?: boolean
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -117,15 +120,15 @@ export interface Seen {
   nicks: { nick: string }[]
 }
 
-// Saved people, not channels, that nobody around now is: whoever's listed,
-// on whichever transport, counts, not only those a filter or a page shows.
+// Saved contacts that nobody around now is: whoever's listed, on whichever
+// transport, counts, not only those a filter or a page shows.
 export function notSeen(contacts: Contacts, people: Person[]): Contact[] {
   const seen = new Set<Contact>()
   for (const person of people) {
     const contact = contacts.of(person)
     if (contact !== null) seen.add(contact)
   }
-  return contacts.all().filter((c) => !c.channel && !seen.has(c))
+  return contacts.all().filter((c) => c.saved && !seen.has(c))
 }
 
 // The name to show: the user's alias, else the name the network gave.

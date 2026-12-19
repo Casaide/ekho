@@ -133,7 +133,8 @@ export default class ContactScreen {
               ? (contact.alias === null ? '' : contact.id + ' · ') +
                   'channel · ' +
                   (messenger.radioChannel(contact) === null ? 'irc only' : 'radio and irc')
-              : 'linked by you · stock apps · unverified',
+              : (contact.saved ? 'in your contacts' : 'not in your contacts') +
+                  ' · linked by you · unverified',
             { color: colors.muted, fontSize: 11 }
           )
         ])
@@ -262,6 +263,13 @@ export default class ContactScreen {
     }
 
     content.appendChild(button('message', () => this.ui.select(contact), primary()))
+    if (!contact.channel) {
+      content.appendChild(
+        contact.saved
+          ? button('remove from contacts', () => this._save(false), chip(colors.muted))
+          : button('save to contacts', () => this._save(true), chip(colors.accent))
+      )
+    }
   }
 
   // Edit, or done: done saves the alias as typed.
@@ -271,6 +279,12 @@ export default class ContactScreen {
       this.ui.messenger.rename(this.ui.selected!, alias === '' ? null : alias)
     }
     this._editing = !this._editing
+    this.render()
+  }
+
+  // Into the user's contacts, or out: the conversation stays.
+  _save(saved: boolean): void {
+    this.ui.messenger.save(this.ui.selected!, saved)
     this.render()
   }
 

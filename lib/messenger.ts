@@ -258,10 +258,18 @@ export default class Messenger extends EventEmitter {
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     if (contact.alias === null) contact.alias = other.alias
+    contact.saved = contact.saved || other.saved
 
     this.emit('contacts')
 
     return contact
+  }
+
+  // Save someone to the user's contacts, or take them out: their
+  // conversation stays either way.
+  save(contact: Contact, saved: boolean): void {
+    contact.saved = saved
+    this.emit('contacts')
   }
 
   // Give a contact a name of the user's choosing, or null to clear it.
@@ -328,6 +336,28 @@ export default class Messenger extends EventEmitter {
   // The same, by IRC channel name, for channels not joined.
   radioChannelOf(name: string): number | null {
     return this._radioChannels.get(name.toLowerCase()) ?? null
+  }
+
+  // A message request: someone not saved who wrote first, not answered yet.
+  // It waits apart from chats until the user replies, saves them or deletes
+  // it.
+  isRequest(contact: Contact): boolean {
+    if (contact.channel || contact.saved) return false
+    const thread = this.thread(contact)
+    return thread.length > 0 && thread.every((m) => m.state === 'received')
+  }
+
+  requests(): Contact[] {
+    return this.contacts.all().filter((c) => this.isRequest(c))
+  }
+
+  // Someone and their conversation, gone: a request deleted. If they write
+  // again, it's a new request.
+  forget(contact: Contact): void {
+    this.contacts.remove(contact)
+    this._threads.delete(contact.id)
+    this._read.delete(contact.id)
+    this.emit('contacts')
   }
 
   // Messages received in a conversation since it was last read.
