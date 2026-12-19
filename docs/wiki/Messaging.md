@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: the status line on top, an irc mark on IRC-only channels, unread counts">
 
-The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it for the **radio** tab, which lists every path in the order ekho tries them and marks the one **in use**.
+The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
 
 1. **A radio heard in the last 15 minutes:** over LoRa.
 2. **None heard:** over IRC, which the bridge carries into the mesh.
@@ -15,7 +15,7 @@ The status line at the top of **chats** says how messages go out right now, and 
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
-- On the **radio** tab, under **nostr**, you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it.
+- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 

@@ -23,7 +23,7 @@ export interface Channel {
 // How many lines of the IRC log the screen shows.
 const LOG_LINES = 8
 
-// `~/setup/irc`: what IRC is for here, the login, what the server and
+// `~/settings/irc`: what IRC is for here, the always-on device keeping it, the login, what the server and
 // NickServ said, and the channels to join, each marked with whether the
 // radio has it too or it's IRC only.
 export default class Setup {
@@ -55,7 +55,7 @@ export default class Setup {
         [
           this._back,
           view({ flexDirection: 'row', flex: 1 }, [
-            text('~/setup/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' }),
+            text('~/settings/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' }),
             text('irc', { color: colors.text, fontSize: 15, fontWeight: 'bold' })
           ])
         ]
@@ -82,6 +82,20 @@ export default class Setup {
       )
     )
 
+    const keeper = this.ui.linking.keeper
+    if (keeper !== null) {
+      content.appendChild(
+        text(
+          'kept by ' + keeper + ': it stays on irc while this phone sleeps, so no line is missed.',
+          {
+            color: colors.irc,
+            fontSize: 12,
+            lineHeight: 18
+          }
+        )
+      )
+    }
+
     content.appendChild(this.ui.form.root)
 
     content.appendChild(label('log'))
@@ -89,6 +103,12 @@ export default class Setup {
 
     content.appendChild(label('channels · tap to join or leave'))
     content.appendChild(this.chips())
+    content.appendChild(
+      text(
+        '"radio": your radio has a public channel of that name, so the two are one conversation. private radio channels never show here.',
+        { color: colors.muted, fontSize: 11, lineHeight: 16 }
+      )
+    )
   }
 
   // The last few IRC lines, terminal style.

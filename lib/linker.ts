@@ -83,6 +83,7 @@ export default class Linker extends EventEmitter {
       role: this.linked ? 'linked' : this.devices.saved.devices.length > 0 ? 'hub' : 'alone',
       code: this.code,
       devices: this.devices.saved.devices.map((d) => d.name),
+      keeper: this.keeper()?.name ?? null,
       joining: this.joining,
       online: this.online,
       error: this.error

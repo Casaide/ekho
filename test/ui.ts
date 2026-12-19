@@ -10,7 +10,7 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeRadio, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -80,8 +80,12 @@ test('every screen renders: chats, thread, contact info, join, compact', (t) => 
 
   // Every tab, then side by side, then with the contact beside.
   ui.open('contacts')
+  ui.open('settings')
   ui.open('radio')
+  ui.back()
   ui.open('setup')
+  ui.back()
+  ui.open('devices')
   ui.back()
   ui.open('chats')
   ui.setWidth(900)
@@ -116,7 +120,7 @@ test('errors show as a banner, NickServ notices show, and the log copies', (t) =
   ui.showError('Error: again')
 
   ui.log.warn('something odd')
-  ui.show('radio')
+  ui.show('settings')
   ui.show('log')
   ui.log.error('while the log is open')
   ui.copyLog()
@@ -131,7 +135,7 @@ test('the crash screen renders an error', (t) => {
   t.ok(window.contentView)
 })
 
-test('first run opens on onboarding, then chats; the radio tab and setup follow', (t) => {
+test('first run opens on onboarding, then chats; settings and its screens follow', (t) => {
   let finished = false
   const ui = new Ui(
     new Messenger(),
@@ -155,11 +159,14 @@ test('first run opens on onboarding, then chats; the radio tab and setup follow'
   ui.finishOnboarding()
   t.ok(finished)
   t.equal(ui.page, 'chats')
-  ui.show('radio')
-  t.equal(ui.page, 'radio')
+  ui.show('settings')
+  t.equal(ui.page, 'settings')
   ui.open('setup')
   ui.back()
-  t.equal(ui.page, 'radio', 'setup goes back to the radio tab')
+  t.equal(ui.page, 'settings', 'IRC goes back to settings')
+  ui.open('radio')
+  ui.back()
+  t.equal(ui.page, 'settings', 'the radio goes back to settings')
   ui.show('chats')
 })
 
@@ -185,7 +192,7 @@ test('the radio and IRC sections follow their links through every state', async 
     irc.stop()
     window.hide()
   })
-  ui.show('radio')
+  ui.show('settings')
 
   radio.start()
   pending[0].detail('syncing: 37 nodes so far')
@@ -356,10 +363,10 @@ test('swiping right goes back: to the list from a conversation, to chats from a 
   window.show()
   t.teardown(() => window.hide())
 
+  ui.open('settings')
   ui.open('radio')
-  ui.open('setup')
   ui.swipeBack()
-  t.equal(ui.page, 'radio')
+  t.equal(ui.page, 'settings')
   ui.swipeBack()
   t.equal(ui.page, 'chats')
 
@@ -448,10 +455,10 @@ test('back goes to the screen below, or to chats, and says when there is nowhere
   window.show()
   t.teardown(() => window.hide())
 
-  ui.open('radio')
+  ui.open('settings')
   ui.open('log')
   t.ok(ui.goBack())
-  t.equal(ui.page, 'radio')
+  t.equal(ui.page, 'settings')
   t.ok(ui.goBack())
   t.equal(ui.page, 'chats')
   t.notOk(ui.goBack(), 'from chats, Android may leave the app')
@@ -502,7 +509,8 @@ test('linking: the phone shows a code, another device types one in', (t) => {
   )
   const window = new Window(380, 800)
   window.content(ui.root)
-  ui.open('radio')
+  ui.open('settings')
+  ui.open('devices')
 
   ui.setLinking({ ...ui.linking, role: 'hub', code: 'abcde-fghjk', devices: ['mac'] })
   ui.render()
@@ -711,7 +719,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
   t.equal(ui.overview().why, 'radio off')
   t.equal(ui.role('irc'), 'in use')
-  ui.open('radio')
+  ui.open('settings')
 
   // A node heard: LoRa takes over, IRC stands ready.
   const fake = new FakeRadio()
@@ -829,7 +837,7 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   t.deepStrictEqual(toggled, [], 'still nothing joined')
 })
 
-test('the radio tab shows or hides the radio channels', (t) => {
+test('the radio screen shows or hides the radio channels', (t) => {
   const setup = fresh()
   const ui = new Ui(
     new Messenger(),
@@ -846,12 +854,161 @@ test('the radio tab shows or hides the radio channels', (t) => {
   window.show()
   t.teardown(() => window.hide())
 
-  ui.show('radio')
+  ui.show('settings')
+  ui.open('radio')
   ui.toggleMesh()
   t.equal(setup.mesh, true)
   ui.toggleMesh()
   t.equal(setup.mesh, false)
   ui.show('chats')
+})
+
+test('settings lists every path in the order tried, then devices, messages and help', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  t.equal(ui.tab, 'settings', 'settings is a tab')
+  t.ok(ui._tabs.some((tab) => tab.label.text === 'settings'))
+  t.notOk(
+    ui._tabs.some((tab) => tab.label.text === 'radio'),
+    'radio is no longer a tab'
+  )
+
+  const shown = texts(ui.root)
+  const order = ['radio', 'irc', 'nostr', 'bluetooth'].map((name) => shown.indexOf(name))
+  t.ok(
+    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
+    'radio, irc, nostr and bluetooth, in the order tried'
+  )
+  t.equal(shown.filter((value) => value === 'coming').length, 2, 'nostr and bluetooth are coming')
+  for (const section of ['your devices', 'messages', 'help']) {
+    t.ok(shown.includes('// ' + section), section)
+  }
+  t.ok(shown.includes('connection log'))
+  t.ok(shown.includes('radio channel messages'))
+
+  // Each path's own screen, back to settings.
+  for (const page of ['radio', 'setup', 'devices'] as const) {
+    ui.open(page)
+    t.equal(ui.page, page)
+    t.ok(ui.goBack())
+    t.equal(ui.page, 'settings', page + ' goes back to settings')
+  }
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'chats')
+})
+
+test('an always-on device keeping IRC shows on the IRC path and under devices', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  t.notOk(
+    texts(ui.root).some((value) => value.includes('via ')),
+    'no keeper, no via'
+  )
+
+  ui.setLinking({ ...ui.linking, role: 'hub', devices: ['laptop', 'pi'], keeper: 'pi' })
+  ui.render()
+  const settings = texts(ui.root)
+  t.ok(
+    settings.some((value) => value.startsWith('via pi')),
+    'the IRC path goes via the always-on device'
+  )
+  t.notOk(settings.includes('pi'), 'not a path of its own')
+
+  ui.open('devices')
+  const devices = texts(ui.root)
+  t.ok(
+    devices.some((value) => value.includes('always-on')),
+    'devices says it is always on'
+  )
+  t.ok(devices.some((value) => value.includes('keeps irc while this phone sleeps')))
+
+  ui.open('setup')
+  t.ok(texts(ui.root).some((value) => value.includes('kept by pi')))
+})
+
+test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  ui.open('radio')
+  ui.setRadioInfo({
+    longName: 'Hilltop',
+    shortName: 'HILL',
+    region: 'EU_868',
+    preset: 'LONG_FAST',
+    channels: [
+      { index: 0, name: 'LongFast', role: 1, private: false },
+      { index: 1, name: 'Home', role: 2, private: true },
+      { index: 2, name: '', role: 0, private: false }
+    ]
+  })
+  const shown = texts(ui.root)
+  t.ok(shown.includes('show radio channel messages'), 'the mesh switch in plain words')
+  t.ok(shown.includes('private · only on the radio'))
+  t.notOk(
+    shown.some((value) => value.includes('#home')),
+    'a private channel never offers IRC'
+  )
+  t.ok(shown.includes('not on irc yet · #longfast'))
+  t.ok(shown.includes('EU_868'), 'the radio details')
+  t.notOk(shown.includes('irc setup ›'), 'IRC has its own screen')
+})
+
+test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never })
+  const setup = fresh()
+  setup.relays = ['wss://relay.example.net']
+  const added: string[] = []
+  const ui = new Ui(messenger, actions({ addRelay: (url: string) => added.push(url) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const shown = texts(ui.root)
+  const order = ['radio', 'nostr', 'irc', 'bluetooth'].map((name) => shown.indexOf(name))
+  t.ok(
+    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
+    'radio, nostr, irc, then bluetooth to come'
+  )
+  t.ok(shown.includes('1 relay'))
+  t.equal(shown.filter((value) => value === 'coming').length, 1, 'only bluetooth is coming')
+
+  ui.open('nostr')
+  const screen = texts(ui.root)
+  t.ok(
+    screen.some((value) => value.startsWith('npub1')),
+    'the key to share'
+  )
+  t.ok(screen.includes('wss://relay.example.net'))
+  ui._nostr._relay.value = 'relay.other.net'
+  ui._nostr._addRelay()
+  t.deepStrictEqual(added, ['wss://relay.other.net'])
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
 })
 
 // Every piece of text under a node, in order.

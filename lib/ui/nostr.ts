@@ -1,0 +1,84 @@
+import native from 'bare-native'
+import type Ui from './index.ts'
+import { npub } from '../npub.ts'
+import { relay } from '../setup.ts'
+import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
+import { titleBar } from './radio.ts'
+
+const { Clipboard } = native
+
+// `~/settings/nostr`: your key to share, and the relays you chose. None is
+// added for you.
+export default class NostrScreen {
+  ui: Ui
+  root: any
+
+  _back: any
+  _body: any
+  _relay: any
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._back = back(() => this.ui.back())
+    this._relay = input('+ add a relay (wss://…)')
+    this._relay.returnKeyType = 'done'
+    this._relay.on('submit', () => this._addRelay())
+    this._body = scroll({ padding: 18, gap: 10 })
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'nostr'), rule(), this._body])
+  }
+
+  render(): void {
+    const content = this._body.content
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+
+    // Built once, so typing survives a redraw.
+    detach(this._relay)
+    clear(content)
+
+    content.appendChild(
+      text(
+        'private messages through relays. used for contacts with a nostr key when no radio node is heard, before irc.',
+        { color: colors.soft, fontSize: 12, lineHeight: 18 }
+      )
+    )
+
+    const nostr = this.ui.messenger.nostr as unknown as { publicKey: string } | null
+    if (nostr === null) return
+
+    const key = npub(nostr.publicKey)
+    content.appendChild(label('your key · share it with contacts'))
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+        text(key, { color: colors.nostr, fontSize: 11, flex: 1 }, 1),
+        link('copy', () => Clipboard.setString(key))
+      ])
+    )
+
+    const relays = this.ui.setup.relays
+    content.appendChild(label('relays'))
+    if (relays.length === 0) {
+      content.appendChild(
+        text(
+          'add a relay to send and receive; your contacts need one of yours or theirs in common',
+          { color: colors.muted, fontSize: 12, lineHeight: 18 }
+        )
+      )
+    }
+    for (const url of relays) {
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+          text(url, { color: colors.text, fontSize: 12, flex: 1 }, 1),
+          link('remove', () => this.ui.actions.removeRelay(url))
+        ])
+      )
+    }
+    content.appendChild(this._relay)
+  }
+
+  _addRelay(): void {
+    const url = relay(this._relay.value)
+    if (url === null) return
+    this._relay.value = ''
+    this.ui.actions.addRelay(url)
+  }
+}

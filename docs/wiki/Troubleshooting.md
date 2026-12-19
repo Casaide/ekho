@@ -13,7 +13,7 @@ The bridge's own radio (named `irc`) repeats IRC lines onto the mesh. While you'
 Their node isn't known to your radio, and they have no IRC nick to fall back on. Add their nick to their contact, or wait until your radio hears them.
 
 **Translation says failed.**
-The model download needs the internet once. Tap `bg→en` again to retry. The radio tab shows the error.
+The model download needs the internet once. Tap **translate** in **settings** again to retry; it shows the error.
 
 **Where's the log?**
-The radio tab's **view log ›** shows what ekho did, with times. Send it with any bug report: [open an issue](https://github.com/Casaide/ekho/issues).
+**settings** › **connection log** shows what ekho did, with times. Send it with any bug report: [open an issue](https://github.com/Casaide/ekho/issues).

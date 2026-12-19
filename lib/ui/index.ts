@@ -32,6 +32,9 @@ import ContactScreen from './contact.ts'
 import People from './people.ts'
 import Channels from './channels.ts'
 import RadioScreen from './radio.ts'
+import Settings from './settings.ts'
+import Devices from './devices.ts'
+import NostrScreen from './nostr.ts'
 import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
@@ -73,7 +76,10 @@ const PAGES = [
   'chats',
   'channels',
   'contacts',
+  'settings',
   'radio',
+  'devices',
+  'nostr',
   'thread',
   'contact',
   'setup',
@@ -82,7 +88,7 @@ const PAGES = [
 
 export type Page = (typeof PAGES)[number]
 
-const TABS: Page[] = ['chats', 'channels', 'contacts', 'radio']
+const TABS: Page[] = ['chats', 'channels', 'contacts', 'settings']
 
 // What the radio told us about itself, for the radio screen.
 export interface RadioInfo {
@@ -104,8 +110,8 @@ const THREE_PANES = 1100
 // requests are opened.
 //
 // The whole app view, after the mockups. On a phone: one screen at a time,
-// with chats, contacts and radio as tabs, and conversation, contact, IRC setup
-// and the log on top of them. On a desktop: the tab's list on the left, the
+// with chats, channels, contacts and settings as tabs, and conversation,
+// contact, each path's screen and the log on top of them. On a desktop: the tab's list on the left, the
 // open screen in the middle, and the contact on the right when there's room.
 export default class Ui extends EventEmitter {
   messenger: Messenger
@@ -160,7 +166,10 @@ export default class Ui extends EventEmitter {
   _side: ContactScreen
   _people: People
   _channels: Channels
+  _settings: Settings
   _radio: RadioScreen
+  _devices: Devices
+  _nostr: NostrScreen
   _setup: Setup
   _log: LogScreen
   _onboarding: Onboarding
@@ -212,6 +221,7 @@ export default class Ui extends EventEmitter {
       role: 'alone',
       code: null,
       devices: [],
+      keeper: null,
       joining: false,
       online: false,
       error: null
@@ -224,7 +234,10 @@ export default class Ui extends EventEmitter {
     this._side = new ContactScreen(this, { side: true })
     this._people = new People(this)
     this._channels = new Channels(this)
+    this._settings = new Settings(this)
     this._radio = new RadioScreen(this)
+    this._devices = new Devices(this)
+    this._nostr = new NostrScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._onboarding = new Onboarding(this)
@@ -691,7 +704,10 @@ export default class Ui extends EventEmitter {
       this._side,
       this._people,
       this._channels,
+      this._settings,
       this._radio,
+      this._devices,
+      this._nostr,
       this._setup,
       this._log,
       this._onboarding
@@ -704,7 +720,10 @@ export default class Ui extends EventEmitter {
       chats: this._chats,
       channels: this._channels,
       contacts: this._people,
+      settings: this._settings,
       radio: this._radio,
+      devices: this._devices,
+      nostr: this._nostr,
       thread: this._thread,
       contact: this._contact,
       setup: this._setup,
@@ -713,7 +732,7 @@ export default class Ui extends EventEmitter {
     return screens[page]
   }
 
-  // chats · channels · contacts · radio, the current one lit, with unread on chats.
+  // chats · channels · contacts · settings, the current one lit, with unread on chats.
   _renderTabbar(): void {
     // Requests don't count: they wait quietly behind their own row.
     const unread = this.messenger.contacts
