@@ -1,6 +1,10 @@
 # People
 
-The **contacts** tab lists everyone ekho knows: radio nodes it has heard, and IRC nicks in your channels. Filter by `lora`, `irc`, or the network a bridge marks on someone's nick (`|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr), and sort by when they were last seen.
+The **contacts** tab lists the people you saved first, seen or not, then everyone else **around now**: radio nodes ekho has heard, and IRC nicks in your channels. One search covers both. Filter by `lora`, `irc`, or the network a bridge marks on someone's nick (`|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr), and sort by when they were last seen.
+
+## Save to contacts
+
+Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They move to the top of the contacts tab. **remove from contacts** takes them out again; your conversation stays either way.
 
 ## Tap a name
 

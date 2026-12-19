@@ -289,6 +289,29 @@ test('two contacts joined as one person keep every address, with an alias', (t) 
   )
 })
 
+test('nobody is a saved contact until the user saves them, and saving survives a restart', (t) => {
+  const { radio, stream, messenger } = setup()
+
+  hearIvan(radio)
+  stream.serve(':ivan_irc!u@host PRIVMSG dom :hi from irc\r\n')
+  const lora = messenger.contacts.byNode(IVAN)!
+  const irc = messenger.contacts.byNick('ivan_irc')!
+  t.equal(lora.saved, false)
+  t.equal(irc.saved, false)
+
+  messenger.save(irc, true)
+  // One person: saved if either half was.
+  messenger.join(lora, irc)
+  t.equal(lora.saved, true)
+
+  const restored = new Messenger({ state: JSON.parse(JSON.stringify(messenger)) })
+  t.equal(restored.contacts.byNode(IVAN)!.saved, true)
+
+  restored.save(restored.contacts.byNode(IVAN)!, false)
+  t.equal(restored.contacts.byNode(IVAN)!.saved, false)
+  t.equal(restored.thread(restored.contacts.byNode(IVAN)!).length, 2)
+})
+
 test('a person with two nodes is sent to the one heard most recently', (t) => {
   const { c, radio, messenger, ivan } = setup()
 
