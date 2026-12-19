@@ -276,8 +276,10 @@ export default class Onboarding {
 export function meshRow(ui: Ui): any {
   return pathRow(
     'mesh',
-    'everyone in range on the radio channels, strangers too',
-    ui.setup.mesh ? 'shown' : 'hidden',
+    ui.setup.mesh
+      ? "what anyone in range says on the radio's channels shows in one conversation, mesh"
+      : "the radio's channels are hidden: only messages sent to you arrive",
+    ui.setup.mesh ? 'shown · tap to hide' : 'hidden · tap to show',
     colors.lora,
     () => ui.toggleMesh()
   )

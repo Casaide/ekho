@@ -94,6 +94,8 @@ export default class Messenger extends EventEmitter {
   _threads: Map<string, Message[]>
   _read: Map<string, number>
   _radioChannels: Map<string, number>
+  // What the radio last said its channels are.
+  _channels: RadioChannel[]
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -123,6 +125,7 @@ export default class Messenger extends EventEmitter {
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
+    this._channels = []
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.paths = new AnyPath([this.lora, this.ircCarrier], {
@@ -172,14 +175,13 @@ export default class Messenger extends EventEmitter {
         (this._meshIrc === null
           ? this.contacts.add({ id: MESH, name: this._channelName, channel: true })
           : this.contacts.add({ name: this._channelName, nick: this._meshIrc, channel: true }))
-      // Until the radio says which channels it has, its primary one is the
-      // mesh channel.
-      this._radioChannels.set(id.toLowerCase(), 0)
     } else {
       if (this._meshIrc === null) this.contacts.remove(this.channel!)
-      this._radioChannels.delete(id.toLowerCase())
       this.channel = null
     }
+    // Only an unnamed public primary pairs with the mesh channel, so the
+    // pairing is worked out again from what the radio said.
+    this._pair()
     this.emit('contacts')
   }
 
@@ -327,9 +329,18 @@ export default class Messenger extends EventEmitter {
   // A private channel, one with its own key, is never paired: a public IRC
   // channel that happens to share its name would put it in the open. One
   // whose privacy isn't known is taken as private.
+  //
+  // Until the radio has said, nothing is paired: its primary channel may be
+  // private.
   setRadioChannels(channels: RadioChannel[]): void {
+    this._channels = channels
+    this._pair()
+    this.emit('contacts')
+  }
+
+  _pair(): void {
     this._radioChannels = new Map()
-    for (const c of channels) {
+    for (const c of this._channels) {
       if (c.role === 0 || c.private !== false) continue
       const irc = c.name
         ? '#' + c.name.toLowerCase()
@@ -338,7 +349,6 @@ export default class Messenger extends EventEmitter {
           : null
       if (irc !== null) this._radioChannels.set(irc, c.index)
     }
-    this.emit('contacts')
   }
 
   // The radio channel paired with a channel contact, or null: IRC only.
