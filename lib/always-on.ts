@@ -117,7 +117,11 @@ export default class AlwaysOn extends EventEmitter {
     await keeping.update()
   }
 
+  // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
+    this.keeping?.removeAllListeners()
+    this.keeping = null
+    this.phone?.removeAllListeners('update')
     this.irc.stop()
     this.recorder?.close()
     await this.recorder?.flushed()
