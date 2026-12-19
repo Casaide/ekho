@@ -37,8 +37,9 @@ try {
   await keeper.ready(typed === null ? null : parse(typed))
 } catch (err) {
   console.error((err as Error).message)
-  if (!keeper.linked)
+  if (!keeper.linked) {
     console.error('On the phone, tap link a device, then run: bare keeper.ts <code>')
+  }
   Bare.exit(1)
 }
 
