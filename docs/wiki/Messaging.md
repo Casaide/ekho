@@ -19,7 +19,7 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
-- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it.
+- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it, or tap **add** beside one of the suggested public relays (the ones Bitchat uses), or **add all**.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 

@@ -90,6 +90,15 @@ export function server(typed: string, port: number, tls: boolean): Server | null
   return { host, port, tls }
 }
 
+// Well-known public relays, the ones Bitchat ships with: suggested on the
+// Nostr screen, never added without a tap.
+export const SUGGESTED_RELAYS = [
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://offchain.pub'
+]
+
 // A relay as typed: a wss:// URL, or a bare host taken as one. Null when it
 // isn't one. Plain ws:// is refused: a relay sees who asks for what.
 export function relay(typed: string): string | null {

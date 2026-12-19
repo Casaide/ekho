@@ -108,7 +108,7 @@ A radio channel with a key of its own (16 or 32 bytes, not the published default
 
 **ntfy.** Topics the user follows on any ntfy server (anypath's `NtfyCarrier`) are channel conversations, known by their URL. Every message on one notifies while ekho is off screen, since ntfy messages are notifications by nature, and writing in one publishes to it. None is followed by default. A linked device follows none of its own.
 
-**Nostr.** Private direct messages go over Nostr (NIP-17 gift wraps, through anypath's `NostrCarrier`), to relays the user adds; none is added by default, as with IRC servers. A contact can hold Nostr keys beside nodes and nicks. Routing tries LoRa, then Nostr, then IRC: a radio heard still wins, and where both the internet paths reach someone, the private one goes first. Strangers' messages are rate limited by the carrier and wait in requests. The install's key is random, made once and kept in the app's saved state; a linked device has no Nostr of its own, as with the radio and IRC.
+**Nostr.** Private direct messages go over Nostr (NIP-17 gift wraps, through anypath's `NostrCarrier`), to relays the user adds; none is added by default, as with IRC servers. The Nostr screen suggests the four public relays Bitchat ships with (relays are global, unlike servers and channels), each added with one tap. A contact can hold Nostr keys beside nodes and nicks. Routing tries LoRa, then Nostr, then IRC: a radio heard still wins, and where both the internet paths reach someone, the private one goes first. Strangers' messages are rate limited by the carrier and wait in requests. The install's key is random, made once and kept in the app's saved state; a linked device has no Nostr of its own, as with the radio and IRC.
 
 ## Version 1 scope
 

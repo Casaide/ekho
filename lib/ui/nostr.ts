@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import { npub } from '../npub.ts'
-import { relay } from '../setup.ts'
+import { relay, SUGGESTED_RELAYS } from '../setup.ts'
 import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
 
@@ -73,6 +73,33 @@ export default class NostrScreen {
       )
     }
     content.appendChild(this._relay)
+
+    const suggested = this._suggested()
+    if (suggested.length === 0) return
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+        label('suggested · well-known public relays'),
+        view({ flex: 1 }),
+        link('add all', () => this._addAll())
+      ])
+    )
+    for (const url of suggested) {
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+          text(url, { color: colors.soft, fontSize: 12, flex: 1 }, 1),
+          link('add', () => this.ui.actions.addRelay(url))
+        ])
+      )
+    }
+  }
+
+  // The suggested relays not added yet.
+  _suggested(): string[] {
+    return SUGGESTED_RELAYS.filter((url) => !this.ui.setup.relays.includes(url))
+  }
+
+  _addAll(): void {
+    for (const url of this._suggested()) this.ui.actions.addRelay(url)
   }
 
   _addRelay(): void {
