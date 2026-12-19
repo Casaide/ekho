@@ -1,6 +1,6 @@
 # People
 
-The **contacts** tab lists everyone ekho knows: radio nodes it has heard, and IRC nicks in your channels. Filter by `lora` or `irc` and sort by when they were last seen.
+The **contacts** tab lists everyone ekho knows: radio nodes it has heard, and IRC nicks in your channels. Filter by `lora`, `irc`, or the network a bridge marks on someone's nick (`|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr), and sort by when they were last seen.
 
 ## Tap a name
 

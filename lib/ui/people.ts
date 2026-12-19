@@ -28,7 +28,8 @@ const PAGE = 40
 const BRIDGED: Record<string, string> = {
   meshtastic: 'meshtastic via irc',
   meshcore: 'meshcore via irc',
-  bitchat: 'bitchat via irc'
+  bitchat: 'bitchat via irc',
+  nostr: 'nostr via irc'
 }
 
 // The transports to list people by, as the filter chips name them.
@@ -38,6 +39,7 @@ const KINDS: [Kind, string][] = [
   ['meshtastic', 'meshtastic'],
   ['meshcore', 'meshcore'],
   ['bitchat', 'bitchat'],
+  ['nostr', 'nostr'],
   ['irc', 'irc']
 ]
 

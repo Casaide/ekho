@@ -92,7 +92,7 @@ test('list only those on one transport, and sort by last seen or name', (t) => {
   heard.mark('!5b0d2c44')
   time.tick(60_000)
   heard.mark('!a7c3e91f')
-  presence.names('#bulgaria', ['Asen|mt', 'georgi', 'sho|mc'])
+  presence.names('#bulgaria', ['Asen|mt', 'georgi', 'sho|mc', 'bitbot|ns'])
 
   const people = presence.people()
   const names = (list: Person[]) => list.map((p) => p.name)
@@ -109,8 +109,10 @@ test('list only those on one transport, and sort by last seen or name', (t) => {
     'Vitosha relay'
   ])
   t.deepStrictEqual(names(people.filter((p) => reachedBy(p, 'meshcore'))), ['sho'])
+  t.deepStrictEqual(names(people.filter((p) => reachedBy(p, 'nostr'))), ['bitbot'])
   t.deepStrictEqual(names(people.filter((p) => reachedBy(p, 'irc'))), ['georgi'])
   t.equal(networkOf('Asen|mt'), 'meshtastic')
+  t.equal(networkOf('bitbot|ns'), 'nostr')
 })
 
 test('a linked device loads who the phone sees, as the phone sees them', (t) => {
