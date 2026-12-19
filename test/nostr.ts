@@ -1,0 +1,170 @@
+import tap from 'bare-tap'
+import Irc from '../lib/irc.ts'
+import Heard from '../lib/heard.ts'
+import Contacts from '../lib/contacts.ts'
+import Messenger from '../lib/messenger.ts'
+import { FakeNostr, FakeRadio, FakeStream, clock } from './helpers.ts'
+
+const { test } = tap
+
+const ANA = 'a'.repeat(64)
+const IVAN = '!a7c3e91f'
+
+function setup() {
+  const c = clock()
+  const radio = new FakeRadio()
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  const nostr = new FakeNostr()
+
+  const messenger = new Messenger({
+    heard: new Heard({ window: 60_000, now: c.now }),
+    now: c.now,
+    nostr: nostr as never
+  })
+  messenger.setRadio(radio as never)
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.lines.length = 0
+
+  return { c, radio, stream, nostr, messenger }
+}
+
+function hearIvan(radio: FakeRadio) {
+  radio.emit('message', {
+    from: IVAN,
+    name: 'ivan',
+    text: 'up',
+    snr: 5,
+    rssi: -90,
+    hops: 1,
+    direct: true
+  })
+}
+
+test('contacts: a Nostr key is an address like a node or a nick', (t) => {
+  const contacts = new Contacts()
+  const ana = contacts.add({ name: 'Ana', nostr: ANA })
+
+  t.deepStrictEqual(ana.nostr, [ANA])
+  t.equal(ana.id, 'nostr:' + ANA)
+  t.equal(contacts.byNostr(ANA), ana)
+
+  const ivan = contacts.add({ name: 'Ivan', node: IVAN })
+  t.deepStrictEqual(ivan.nostr, [], 'none unless given')
+  contacts.link(ivan, { nostr: 'b'.repeat(64) })
+  t.equal(contacts.byNostr('b'.repeat(64)), ivan)
+
+  contacts.remove(ana)
+  t.equal(contacts.byNostr(ANA), null)
+})
+
+test('contacts saved before Nostr come back with no keys', (t) => {
+  const contacts = new Contacts([
+    { id: IVAN, name: 'ivan', nodes: [IVAN], nicks: [], channel: false, saved: true } as never
+  ])
+  t.deepStrictEqual(contacts.get(IVAN)!.nostr, [])
+})
+
+test('a contact with a key goes over Nostr while a relay is on and no node is heard', (t) => {
+  const { nostr, stream, messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, nick: 'ana' })
+
+  t.equal(messenger.routeFor(ana), 'irc', 'no relay on yet')
+
+  nostr.relay(true)
+  t.equal(messenger.routeFor(ana), 'nostr', 'private before IRC')
+
+  const msg = messenger.send(ana, 'see you at the hut')
+  t.equal(msg.via, 'nostr')
+  t.equal(msg.state, 'sent')
+  t.equal(msg.address, ANA)
+  t.deepStrictEqual(nostr.sends[0].peer.addresses.nostr, [ANA])
+  t.equal(stream.lines.length, 0, 'never both ways')
+})
+
+test('LoRa still comes first when their node is heard', (t) => {
+  const { nostr, radio, messenger } = setup()
+  nostr.relay(true)
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  messenger.link(ivan, { nostr: ANA })
+
+  t.equal(messenger.routeFor(ivan), 'lora')
+})
+
+test('without a key, nobody goes over Nostr', (t) => {
+  const { nostr, messenger } = setup()
+  nostr.relay(true)
+  const georgi = messenger.addContact({ nick: 'georgi' })
+
+  t.equal(messenger.routeFor(georgi), 'irc')
+})
+
+test('a Nostr message lands in the thread of whoever has that key', (t) => {
+  const { nostr, messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+
+  nostr.hear(ANA, 'on my way')
+
+  const [msg] = messenger.thread(ana)
+  t.equal(msg.text, 'on my way')
+  t.equal(msg.via, 'nostr')
+  t.equal(msg.state, 'received')
+  t.equal(msg.address, ANA)
+})
+
+test('a Nostr message from a stranger starts an unsaved conversation', (t) => {
+  const { nostr, messenger } = setup()
+
+  nostr.hear(ANA, 'hello?')
+
+  const stranger = messenger.contacts.byNostr(ANA)!
+  t.equal(stranger.saved, false)
+  t.equal(messenger.thread(stranger).length, 1)
+})
+
+test('the carrier is told who the saved contacts are', (t) => {
+  const { nostr, messenger } = setup()
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  messenger.addContact({ nostr: 'c'.repeat(64) })
+
+  t.equal(nostr.known(ANA), true)
+  t.equal(nostr.known('c'.repeat(64)), false)
+  t.equal(nostr.known('d'.repeat(64)), false)
+})
+
+test('joining two contacts keeps both sets of keys', (t) => {
+  const { messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nick: 'ana' })
+  const other = messenger.addContact({ nostr: ANA })
+
+  messenger.join(ana, other)
+  t.deepStrictEqual(ana.nostr, [ANA])
+  t.equal(messenger.contacts.byNostr(ANA), ana)
+})
+
+test('linking a key someone else holds joins them', (t) => {
+  const { nostr, messenger } = setup()
+  nostr.hear(ANA, 'it is me, ana')
+  const ana = messenger.addContact({ name: 'Ana', nick: 'ana', saved: true })
+
+  messenger.link(ana, { nostr: ANA })
+
+  t.equal(messenger.contacts.byNostr(ANA), ana)
+  t.equal(messenger.thread(ana).length, 1)
+})
+
+test('keys are typed as npub or hex and kept as hex', async (t) => {
+  const { toKey, npub, shortNpub } = await import('../lib/npub.ts')
+  const hex = '3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d'
+  const shared = 'npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6'
+
+  t.equal(npub(hex), shared)
+  t.equal(toKey(shared), hex)
+  t.equal(toKey(hex.toUpperCase()), hex)
+  t.equal(toKey('npub1notakey'), null)
+  t.equal(toKey('!a7c3e91f'), null)
+  t.ok(shortNpub(hex).startsWith('npub180cvv07') && shortNpub(hex).endsWith('yjh6w6'))
+})

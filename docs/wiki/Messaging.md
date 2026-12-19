@@ -9,6 +9,15 @@ The status line at the top of **chats** says how messages go out right now, and 
 1. **A radio heard in the last 15 minutes:** over LoRa.
 2. **None heard:** over IRC, which the bridge carries into the mesh.
 3. **Writing to one person whose node your radio doesn't know:** over IRC if they have a nick. The radio can't reach a node it has never heard of.
+4. **Someone with a Nostr key, while one of your relays is connected:** over Nostr, before IRC, since only they can read it. Their radio still comes first when it's heard.
+
+### Nostr
+
+Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
+
+- On the **radio** tab, under **nostr**, you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it.
+- To write to someone over Nostr, open their contact and paste their npub in the link field.
+- A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
 Above the message box, `via lora` or `via irc` says which way the next message in this conversation goes. It adds why only when the conversation goes another way than the status line, for example `via irc · irc-only channel`.
 
@@ -25,7 +34,7 @@ ekho marks only what differs from the status line, so a quiet conversation has n
 | `── now over irc ──`                    | The messages below came or went over the other path.                                |
 | `delivered`                             | Their radio acknowledged it.                                                        |
 | `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
-| `sent`                                  | IRC took it. IRC has no receipts.                                                   |
+| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                            |
 | `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).     |
 | `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
 | `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                          |

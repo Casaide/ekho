@@ -1,6 +1,9 @@
+import native from 'bare-native'
 import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
 import { meshRow } from './onboarding.ts'
+import { npub } from '../npub.ts'
+import { relay } from '../setup.ts'
 import {
   colors,
   view,
@@ -12,8 +15,12 @@ import {
   clear,
   detach,
   heading,
-  label
+  input,
+  label,
+  link
 } from './kit.ts'
+
+const { Clipboard } = native
 
 // `~/radio`: every path in the order messages try them (the T1000-E is
 // LoRa's), which one is in use, and the radio's channels with the IRC
@@ -23,9 +30,13 @@ export default class RadioScreen {
   root: any
 
   _body: any
+  _relay: any
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._relay = input('+ add a relay (wss://…)')
+    this._relay.returnKeyType = 'done'
+    this._relay.on('submit', () => this._addRelay())
     this._body = scroll({ padding: 18, gap: 14 })
     this.root = view({ flex: 1 }, [
       view({ paddingHorizontal: 18, paddingTop: 16 }, [heading('~/', 'radio')]),
@@ -41,6 +52,7 @@ export default class RadioScreen {
     // Built once and kept: out before the rest is cleared away.
     detach(this.ui.device.root)
     detach(this.ui.linkCard.root)
+    detach(this._relay)
     clear(content)
 
     // Every path, in the order messages try them: the radio's card is
@@ -69,6 +81,8 @@ export default class RadioScreen {
         )
       }
     }
+
+    if (messenger.nostr !== null && this.ui.linking.role !== 'linked') this._nostr(content)
 
     this.ui.linkCard.render()
     content.appendChild(this.ui.linkCard.root)
@@ -132,6 +146,46 @@ export default class RadioScreen {
         button('view log ›', () => this.ui.open('log'), chip(colors.muted))
       ])
     )
+  }
+
+  // Nostr: your key to share, and the relays you chose. None is added for you.
+  _nostr(content: any): void {
+    const key = npub((this.ui.messenger.nostr as unknown as { publicKey: string }).publicKey)
+    const relays = this.ui.setup.relays
+    content.appendChild(label('nostr · private messages over relays'))
+    content.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+        text(key, { color: colors.nostr, fontSize: 11, flex: 1 }, 1),
+        link('copy', () => Clipboard.setString(key))
+      ])
+    )
+    if (relays.length === 0) {
+      content.appendChild(
+        text(
+          'add a relay to send and receive; your contacts need one of yours or theirs in common',
+          {
+            color: colors.muted,
+            fontSize: 12
+          }
+        )
+      )
+    }
+    for (const url of relays) {
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+          text(url, { color: colors.text, fontSize: 12, flex: 1 }, 1),
+          link('remove', () => this.ui.actions.removeRelay(url))
+        ])
+      )
+    }
+    content.appendChild(this._relay)
+  }
+
+  _addRelay(): void {
+    const url = relay(this._relay.value)
+    if (url === null) return
+    this._relay.value = ''
+    this.ui.actions.addRelay(url)
   }
 }
 

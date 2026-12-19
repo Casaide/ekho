@@ -6,6 +6,9 @@ import b4a from 'b4a'
 import os from 'bare-os'
 import path from 'bare-path'
 import Messenger from './lib/messenger.ts'
+import NostrCarrier from 'anypath/nostr'
+import ws from 'bare-ws'
+import crypto from 'hypercore-crypto'
 import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
 import { load as loadSetup, canConnect } from './lib/setup.ts'
@@ -13,6 +16,7 @@ import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import type { RadioConnection } from './lib/radio.ts'
 import Link, { FatalError } from './lib/link.ts'
+import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
@@ -91,7 +95,12 @@ let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
 const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
+// Nostr: this install's own key, made once, and a carrier for the relays
+// the user adds. A linked device has none: the phone's paths are its own.
+const nostrSecret: Uint8Array = saved?.nostr ? b4a.from(saved.nostr, 'hex') : crypto.randomBytes(32)
+const nostr = linkedAtStart ? null : new NostrCarrier(nostrSecret)
 const messenger = new Messenger({
+  ...(nostr === null ? {} : { nostr }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
   ircChannels: linkedAtStart
@@ -197,7 +206,8 @@ function save() {
         askedUnrestricted,
         translate,
         cleared: ui.cleared,
-        link: linker.devices.saved
+        link: linker.devices.saved,
+        nostr: b4a.toString(nostrSecret, 'hex')
       })
     } catch (err) {
       console.error('save:', (err as Error).message)
@@ -545,6 +555,21 @@ const ui = new Ui(
       ircLink.start()
     },
 
+    addRelay(url: string) {
+      if (setup.relays.includes(url)) return
+      setup.relays = [...setup.relays, url]
+      syncRelays()
+      save()
+      ui.render()
+    },
+
+    removeRelay(url: string) {
+      setup.relays = setup.relays.filter((r) => r !== url)
+      syncRelays()
+      save()
+      ui.render()
+    },
+
     logOutIrc() {
       want('irc', false)
       ircLink.stop()
@@ -619,11 +644,51 @@ ui.on('clear', save)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
+// One link per relay the user added, each retried on its own. The carrier
+// answers the relay's auth and subscribes; a relay closing lets it retry.
+const relayLinks = new Map<string, Link>()
+
+function openRelay(url: string): Promise<Connection> {
+  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
+  nostr!.attach(url, socket)
+  return Promise.resolve({
+    close: () => nostr!.detach(url),
+    on: (event: 'close', fn: () => void) => socket.on(event, fn)
+  })
+}
+
+// The relay links match the setup: new ones started, removed ones stopped.
+function syncRelays() {
+  if (nostr === null) return
+  for (const url of setup.relays) {
+    if (relayLinks.has(url)) continue
+    const link = new Link('nostr', () => openRelay(url), { retry: [0, 5_000, 15_000, 60_000] })
+    link.on('change', () => {
+      log.info('nostr: ' + url + ' ' + link.state)
+      ui.render()
+    })
+    relayLinks.set(url, link)
+    link.start()
+  }
+  for (const [url, link] of relayLinks) {
+    if (setup.relays.includes(url)) continue
+    link.stop()
+    relayLinks.delete(url)
+  }
+}
+
+function stopRelays() {
+  for (const link of relayLinks.values()) link.stop()
+  relayLinks.clear()
+}
+
 // Bring back what was up last time, unless another device holds the radio
 // and IRC for this one.
 function startLinks() {
   if (wanted.radio) radioLink.start()
   if (wanted.irc && canConnect(setup)) ircLink.start()
+  syncRelays()
 }
 if (!linker.linked) startLinks()
 
@@ -682,6 +747,7 @@ linker.on('role', (role: string) => {
   if (role === 'linked') {
     radioLink.stop()
     ircLink.stop()
+    stopRelays()
   } else {
     presence.clearIrc()
     startLinks()

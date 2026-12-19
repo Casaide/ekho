@@ -53,6 +53,9 @@ export interface UiActions {
   setMesh(on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
+  // Nostr relays, as wss:// URLs.
+  addRelay(url: string): void
+  removeRelay(url: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void

@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import type { Contact, Message } from '../types.ts'
+import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
@@ -45,7 +45,9 @@ const REASONS: Record<string, string> = {
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
-  INTERRUPTED: 'interrupted'
+  INTERRUPTED: 'interrupted',
+  NOSTR_OFFLINE: 'no nostr relay connected',
+  NO_KEY: 'no nostr key for them'
 }
 
 const { Clipboard, TextFragment, Image, WebView } = native
@@ -66,6 +68,9 @@ function meaning(msg: Message): string {
   if (msg.state === 'failed') return 'not delivered: ' + (REASONS[msg.reason ?? ''] ?? msg.reason)
   if (msg.via === 'irc') {
     return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
+  }
+  if (msg.via === 'nostr') {
+    return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
   }
   return 'sent on the channel'
 }
@@ -436,7 +441,7 @@ export default class Thread {
         wanted.push(
           reuse('via\u0000' + msg.id + turn, () =>
             text(turn, {
-              color: msg.via === 'irc' ? colors.irc : colors.lora,
+              color: pathColor(msg.via),
               fontSize: 10,
               textAlign: 'center'
             })
@@ -582,11 +587,7 @@ export default class Thread {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     }
     this._detail.appendChild(
-      row(
-        'path',
-        this._path(msg) + (msg.address ? ' · ' + msg.address : ''),
-        msg.via === 'irc' ? colors.irc : colors.lora
-      )
+      row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
     this._detail.appendChild(
       row(
@@ -1069,7 +1070,7 @@ export default class Thread {
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
     if (msg.also !== undefined) return msg.via + ' + ' + msg.also
-    if (msg.via === 'irc') return 'irc'
+    if (msg.via === 'irc' || msg.via === 'nostr') return msg.via
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
     return 'lora · direct'
@@ -1084,13 +1085,18 @@ export default class Thread {
     if (contact.channel && messenger.radioChannel(contact) === null) {
       why = 'irc-only channel'
     } else if (via !== messenger.route()) {
-      why = via === 'irc' ? "the radio doesn't know their node" : 'their node was heard'
+      why =
+        via === 'irc'
+          ? "the radio doesn't know their node"
+          : via === 'nostr'
+            ? 'private, over a relay'
+            : 'their node was heard'
     }
     this._route.text = 'via ' + via + (why === '' ? '' : ' · ' + why)
-    this._route.style = { color: via === 'irc' ? colors.irc : colors.lora, fontSize: 11 }
+    this._route.style = { color: pathColor(via), fontSize: 11 }
   }
 
-  _via(contact: Contact): 'lora' | 'irc' {
+  _via(contact: Contact): Via {
     return this.ui.messenger.routeFor(contact)
   }
 
@@ -1411,4 +1417,9 @@ function page(url: string, kind: Media): string {
     kind +
     '>'
   return Bare.platform === 'android' ? encodeURIComponent(html) : html
+}
+
+// The colour a path is tagged with.
+function pathColor(via: Via): string {
+  return via === 'irc' ? colors.irc : via === 'nostr' ? colors.nostr : colors.lora
 }
