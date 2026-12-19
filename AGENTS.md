@@ -10,7 +10,7 @@ A phone and desktop messenger for the Bulgarian Meshtastic community. You messag
 - **IRC fallback.** When no LoRa node has been heard recently, messages go over IRC, on a server the user chooses. A server with a mesh bridge (irc.motaba.net, where ekho began, has one) relays IRC into the mesh and mesh traffic onto IRC, both ways, including direct messages to a single node.
 - **Nothing public until you choose.** No server, channel or radio channel is on by default: the first run asks for each (`lib/setup.ts`, `lib/ui/onboarding.ts`). The app is global; don't add a default server or channel.
 - **Drop-in.** Nobody else needs the app. Recipients keep stock Meshtastic apps or IRC clients.
-- **No MQTT and no rooftop hub in v1. P2P so far:** a Mac links to the phone by a code and mirrors it, sending through it (`lib/hub.ts`, `lib/mirror.ts`). A rooftop hub, MeshCore, Nostr and Holepunch hub-to-hub links are later.
+- **No MQTT and no rooftop hub in v1. P2P so far:** a Mac links to the phone by a code and mirrors it, sending through it (`lib/hub.ts`, `lib/mirror.ts`). An always-on device keeps IRC so nothing is missed (`keeper.ts`, `lib/keeping.ts`). A rooftop hub, MeshCore, Nostr and Holepunch hub-to-hub links are later.
 
 ## Read these first
 
@@ -50,6 +50,7 @@ Don't relitigate these without the user.
 7. **"Heard" means any packet** (message, position, telemetry), not node info, which radios broadcast only every 3 hours by default.
 8. **The motaba bridge doesn't know a nick and a node are the same person.** ekho no longer tags IRC messages with our node ID: it confused people and proved nothing, as anyone can type it. Real protection needs motaba to verify a nick-to-node link (code sent over LoRa, confirmed on IRC).
 9. **Delivery states:** LoRa direct `sending -> delivered | failed`; LoRa channel `sending -> relayed | failed` (the radio's implicit ack: it heard another radio repeat the message, which says nothing about who read it); IRC goes to `sent` (no receipts); incoming messages are `received`.
+10. **Missed IRC lines come from your own always-on device,** peer to peer, not a bouncer or server history: it keeps IRC and the phone replays what it saw (`keeper.ts`). The phone keeps the radio.
 
 ## Layout
 
@@ -70,6 +71,7 @@ Don't relitigate these without the user.
 | `lib/notifier.ts`                                | What to notify while off screen: messages to you, and channel lines naming you.                                                                                                                                                                                                                                          |
 | `lib/hub.ts`, `lib/mirror.ts`                    | Linking devices: the phone's feed of everything its Messenger does, and a linked device applying it and sending through the phone's outbox reader.                                                                                                                                                                       |
 | `lib/devices.ts`, `lib/linker.ts`, `lib/code.ts` | The P2P side: Corestore, Hyperswarm, blind-pairing by a ten-character code; and the app's use of it. See docs/design.md.                                                                                                                                                                                                 |
+| `keeper.ts`, `lib/keeping.ts`                    | An always-on device (a Pi) keeping IRC for the phone, headless: it holds the connection, and the phone replays its outbox from where it stopped, so nothing is missed. See docs/design.md (Always-on device).                                                                                                            |
 | `lib/links.ts`, `lib/previews.ts`                | Links in messages, and their previews from each page's Open Graph tags, fetched once per session. They open through `packages/bare-open-url-*`.                                                                                                                                                                          |
 | `lib/translator.ts`, `lib/bergamot.ts`           | Bulgarian messages in English: Mozilla's model fetched once, run by `@qvac/translation-nmtcpp`.                                                                                                                                                                                                                          |
 | `lib/presence.ts`                                | Who's around: radio nodes heard and IRC nicks in our channels, one entry per person (bridged `name\|mt` nicks matched to radio nodes).                                                                                                                                                                                   |

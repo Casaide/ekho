@@ -99,6 +99,8 @@ export default class Mirror extends EventEmitter {
       this.emit('around', entry.around)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
+    } else if (entry.type === 'keep' || entry.type === 'call') {
+      // For the device that keeps IRC, not for this one.
     } else {
       messenger.setRemote(entry.status)
     }
