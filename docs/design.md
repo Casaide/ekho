@@ -106,6 +106,8 @@ The mesh channel and an IRC channel are one conversation only when a bridge pair
 
 A radio channel with a key of its own (16 or 32 bytes, not the published default or a "simple" one) is private and is never paired with an IRC channel, whatever its name: a private channel called Home must not meet a public `#home`. ekho keeps only whether a channel is private, never its key, and takes a channel whose privacy it doesn't know (an older linked phone's feed) as private. Linking a private channel to other private paths (Nostr, P2P) for the same group is planned, with their keys derived one way from the channel's own key, so everyone who has the channel has them and nothing else is shared.
 
+**ntfy.** Topics the user follows on any ntfy server (anypath's `NtfyCarrier`) are channel conversations, known by their URL. Every message on one notifies while ekho is off screen, since ntfy messages are notifications by nature, and writing in one publishes to it. None is followed by default. A linked device follows none of its own.
+
 **Nostr.** Private direct messages go over Nostr (NIP-17 gift wraps, through anypath's `NostrCarrier`), to relays the user adds; none is added by default, as with IRC servers. A contact can hold Nostr keys beside nodes and nicks. Routing tries LoRa, then Nostr, then IRC: a radio heard still wins, and where both the internet paths reach someone, the private one goes first. Strangers' messages are rate limited by the carrier and wait in requests. The install's key is random, made once and kept in the app's saved state; a linked device has no Nostr of its own, as with the radio and IRC.
 
 ## Version 1 scope

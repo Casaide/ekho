@@ -7,6 +7,7 @@ import os from 'bare-os'
 import path from 'bare-path'
 import Messenger from './lib/messenger.ts'
 import NostrCarrier from 'anypath/nostr'
+import NtfyCarrier from 'anypath/ntfy'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc from './lib/irc.ts'
@@ -99,17 +100,45 @@ const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
 // the user adds. A linked device has none: the phone's paths are its own.
 const nostrSecret: Uint8Array = saved?.nostr ? b4a.from(saved.nostr, 'hex') : crypto.randomBytes(32)
 const nostr = linkedAtStart ? null : new NostrCarrier(nostrSecret)
+// ntfy: topics the user follows, subscribed over WebSocket and published
+// to over HTTPS. A linked device has none of its own either.
+const ntfy = linkedAtStart
+  ? null
+  : new NtfyCarrier({
+      open(url: string) {
+        const socket = new ws.Socket(url, { maxPayload: 65536 })
+        socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+        return socket
+      },
+      async publish(url: string, text: string) {
+        const res = await fetch(url, { method: 'POST', body: text })
+        let id: string | null = null
+        try {
+          id = (await res.json()).id ?? null
+        } catch {}
+        return { status: res.status, id }
+      }
+    })
+// Linked to a phone, the channels and topics are the phone's.
+const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
+  .filter((c: { channel: boolean }) => c.channel)
+  .map((c: { id: string }) => c.id)
+const isUrl = (id: string) => /^https?:\/\//.test(id)
 const messenger = new Messenger({
   ...(nostr === null ? {} : { nostr }),
+  ...(ntfy === null ? {} : { ntfy }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
-  ircChannels: linkedAtStart
-    ? (saved?.messenger?.contacts ?? [])
-        .filter((c: { channel: boolean }) => c.channel)
-        .map((c: { id: string }) => c.id)
-    : setup.channels,
+  ircChannels: linkedAtStart ? savedChannels.filter((id) => !isUrl(id)) : setup.channels,
+  topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   state: saved?.messenger ?? null
 })
+// A dropped ntfy subscription is taken up again, asking for what it missed.
+if (ntfy !== null) {
+  setInterval(() => {
+    for (const url of setup.ntfy) ntfy.reconnect(url)
+  }, 30_000)
+}
 // Who's around on the radio and IRC, for the contacts screen.
 const presence = new Presence(messenger.heard)
 // Our radio's names, to notice channel lines meant for us.
@@ -555,6 +584,21 @@ const ui = new Ui(
       ircLink.start()
     },
 
+    followTopic(url: string) {
+      if (setup.ntfy.includes(url)) return
+      setup.ntfy = [...setup.ntfy, url]
+      messenger.followTopic(url)
+      save()
+      ui.render()
+    },
+
+    unfollowTopic(url: string) {
+      setup.ntfy = setup.ntfy.filter((t) => t !== url)
+      messenger.unfollowTopic(url)
+      save()
+      ui.render()
+    },
+
     addRelay(url: string) {
       if (setup.relays.includes(url)) return
       setup.relays = [...setup.relays, url]
@@ -748,9 +792,11 @@ linker.on('role', (role: string) => {
     radioLink.stop()
     ircLink.stop()
     stopRelays()
+    for (const url of setup.ntfy) ntfy?.unfollow(url)
   } else {
     presence.clearIrc()
     startLinks()
+    for (const url of setup.ntfy) ntfy?.follow(url)
   }
 })
 linker.ready().then(

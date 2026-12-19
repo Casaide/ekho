@@ -3,7 +3,7 @@ import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
 import { meshRow } from './onboarding.ts'
 import { npub } from '../npub.ts'
-import { relay } from '../setup.ts'
+import { relay, topic } from '../setup.ts'
 import {
   colors,
   view,
@@ -31,12 +31,16 @@ export default class RadioScreen {
 
   _body: any
   _relay: any
+  _topic: any
 
   constructor(ui: Ui) {
     this.ui = ui
     this._relay = input('+ add a relay (wss://…)')
     this._relay.returnKeyType = 'done'
     this._relay.on('submit', () => this._addRelay())
+    this._topic = input('+ follow an ntfy topic (https://…/topic)')
+    this._topic.returnKeyType = 'done'
+    this._topic.on('submit', () => this._addTopic())
     this._body = scroll({ padding: 18, gap: 14 })
     this.root = view({ flex: 1 }, [
       view({ paddingHorizontal: 18, paddingTop: 16 }, [heading('~/', 'radio')]),
@@ -53,6 +57,7 @@ export default class RadioScreen {
     detach(this.ui.device.root)
     detach(this.ui.linkCard.root)
     detach(this._relay)
+    detach(this._topic)
     clear(content)
 
     // Every path, in the order messages try them: the radio's card is
@@ -83,6 +88,7 @@ export default class RadioScreen {
     }
 
     if (messenger.nostr !== null && this.ui.linking.role !== 'linked') this._nostr(content)
+    if (messenger.ntfy !== null && this.ui.linking.role !== 'linked') this._ntfy(content)
 
     this.ui.linkCard.render()
     content.appendChild(this.ui.linkCard.root)
@@ -179,6 +185,36 @@ export default class RadioScreen {
       )
     }
     content.appendChild(this._relay)
+  }
+
+  // ntfy: the topics followed, each a channel conversation.
+  _ntfy(content: any): void {
+    const topics = this.ui.setup.ntfy
+    content.appendChild(label('ntfy · topics you follow, as channels'))
+    if (topics.length === 0) {
+      content.appendChild(
+        text('follow a topic on your own ntfy server or ntfy.sh to get it here, off screen too', {
+          color: colors.muted,
+          fontSize: 12
+        })
+      )
+    }
+    for (const url of topics) {
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+          text(url, { color: colors.ntfy, fontSize: 12, flex: 1 }, 1),
+          link('unfollow', () => this.ui.actions.unfollowTopic(url))
+        ])
+      )
+    }
+    content.appendChild(this._topic)
+  }
+
+  _addTopic(): void {
+    const url = topic(this._topic.value)
+    if (url === null) return
+    this._topic.value = ''
+    this.ui.actions.followTopic(url)
   }
 
   _addRelay(): void {

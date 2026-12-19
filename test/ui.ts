@@ -28,6 +28,8 @@ function actions(own = {}) {
     toggleChannel() {},
     addRelay() {},
     removeRelay() {},
+    followTopic() {},
+    unfollowTopic() {},
     openLink() {},
     closeLink() {},
     joinLink() {},

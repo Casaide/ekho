@@ -47,7 +47,11 @@ const REASONS: Record<string, string> = {
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
   NOSTR_OFFLINE: 'no nostr relay connected',
-  NO_KEY: 'no nostr key for them'
+  NO_KEY: 'no nostr key for them',
+  NTFY_OFFLINE: 'ntfy server not connected',
+  NTFY_UNREACHABLE: 'ntfy server unreachable',
+  NTFY_403: 'the ntfy server refused it',
+  NO_TOPIC: 'not an ntfy topic'
 }
 
 const { Clipboard, TextFragment, Image, WebView } = native
@@ -69,6 +73,7 @@ function meaning(msg: Message): string {
   if (msg.via === 'irc') {
     return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
   }
+  if (msg.via === 'ntfy') return 'the ntfy server took it; it has no delivery receipts'
   if (msg.via === 'nostr') {
     return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
   }
@@ -1070,7 +1075,7 @@ export default class Thread {
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
     if (msg.also !== undefined) return msg.via + ' + ' + msg.also
-    if (msg.via === 'irc' || msg.via === 'nostr') return msg.via
+    if (msg.via === 'irc' || msg.via === 'nostr' || msg.via === 'ntfy') return msg.via
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
     return 'lora · direct'
@@ -1421,5 +1426,8 @@ function page(url: string, kind: Media): string {
 
 // The colour a path is tagged with.
 function pathColor(via: Via): string {
-  return via === 'irc' ? colors.irc : via === 'nostr' ? colors.nostr : colors.lora
+  if (via === 'irc') return colors.irc
+  if (via === 'nostr') return colors.nostr
+  if (via === 'ntfy') return colors.ntfy
+  return colors.lora
 }

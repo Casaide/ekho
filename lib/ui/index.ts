@@ -56,6 +56,9 @@ export interface UiActions {
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
   removeRelay(url: string): void
+  // ntfy topics, as URLs.
+  followTopic(url: string): void
+  unfollowTopic(url: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void

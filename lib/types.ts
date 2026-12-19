@@ -80,7 +80,7 @@ export interface RadioChannel {
   private: boolean
 }
 
-export type Via = 'lora' | 'irc' | 'nostr'
+export type Via = 'lora' | 'irc' | 'nostr' | 'ntfy'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
