@@ -12,7 +12,8 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 
 1. Open one of them, and under **same person as…** tap the other.
 2. They're now one contact, reached on both paths, in one conversation.
-3. From then on, the same message from them over both paths within two minutes shows once, labelled `[lora + irc]`.
+3. In channels, their lines from either nick or node show under one name: the name you gave them, or the first one's.
+4. From then on, the same message from them over both paths within two minutes shows once, labelled `[lora + irc]`.
 
 ## Who is this nick?
 

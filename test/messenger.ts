@@ -667,3 +667,30 @@ test('hiding radio channels with none paired on IRC closes the mesh conversation
   t.equal(messenger.channel, null)
   t.equal(messenger.contacts.get('mesh'), null)
 })
+
+test('channel lines from two contacts joined as one person have one sender', (t) => {
+  const { radio, stream, messenger } = setup()
+
+  stream.serve(':Mir0!u@h PRIVMSG #sofiamesh :here\r\n')
+  radio.emit('message', {
+    from: '!0b1a6000',
+    name: 'MirOo',
+    text: 'aha',
+    snr: 5,
+    rssi: -90,
+    hops: 1,
+    direct: false
+  })
+
+  const [irc, lora] = messenger.thread(messenger.channel!)
+  t.equal(messenger.sender(irc), null, 'not a contact yet')
+
+  const nick = messenger.addContact({ nicks: ['Mir0'] })
+  const node = messenger.addContact({ name: 'MirOo', nodes: ['!0b1a6000'] })
+  messenger.join(nick, node)
+  messenger.rename(nick, 'Miro')
+
+  t.equal(messenger.sender(irc), nick)
+  t.equal(messenger.sender(lora), nick)
+  t.equal(messenger.sender(messenger.thread(messenger.channel!)[0]), nick)
+})
