@@ -4,7 +4,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
-import type { Carrier, Peer, Sent } from 'anypath'
+import type { Carrier, Incoming, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
   Command,
@@ -148,6 +148,7 @@ export default class Messenger extends EventEmitter {
       ],
       {
         prefer: ['lora', 'nostr', 'irc', 'ntfy'],
+        now: this.now,
         // A node, nick or key belongs to the contact that has it.
         identify: (carrier, address) => {
           const contact =
@@ -161,6 +162,12 @@ export default class Messenger extends EventEmitter {
       }
     )
     this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+    // IRC lines come through anypath: from our own connection, or from a
+    // linked device's history (dated when said), once each.
+    this.paths.on('message', (msg) => {
+      const m = msg as Incoming
+      if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
+    })
     if (this.nostr !== null) {
       // Saved contacts write freely; anyone else is a stranger, and limited.
       this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
@@ -248,7 +255,6 @@ export default class Messenger extends EventEmitter {
     this.irc = irc
     this.ircCarrier.attach(irc)
     this._unirc = listen(irc, {
-      message: (m: IrcMessage) => this._onirc(m),
       ready: () => this.emit('status'),
       close: () => {
         this.irc = null
@@ -451,13 +457,15 @@ export default class Messenger extends EventEmitter {
       return contact.channel && this.radioChannel(contact) === null ? 'irc' : this.route()
     }
     const options = this.paths.options(this.peerOf(contact))
-    return (options[0]?.carrier ?? this.route()) as Via
+    const best = options[0]?.carrier
+    return best === undefined ? this.route() : (networkOf(this.paths.get(best)!) as Via)
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
   route(): Via {
     if (this.remote !== null) return this.remote.route
-    return this.paths.route() as Via
+    const name = this.paths.route()
+    return (name === null ? null : networkOf(this.paths.get(name)!)) as Via
   }
 
   // A contact as the carriers address them: their nodes, or the radio
@@ -479,10 +487,16 @@ export default class Messenger extends EventEmitter {
     if (this.remote !== null) return this.remote
     return {
       radio: this.radio !== null,
-      irc: this.irc !== null && this.irc.ready,
+      irc: this.ircUp(),
       heard: this.heard.count(),
       route: this.route()
     }
+  }
+
+  // Whether any way onto IRC is up: our own connection, or a linked
+  // device's.
+  ircUp(): boolean {
+    return this.paths.carriers.some((c) => networkOf(c) === 'irc' && c.live())
   }
 
   thread(contact: Contact): Message[] {
@@ -645,7 +659,7 @@ export default class Messenger extends EventEmitter {
   _dispatch(contact: Contact, msg: Message): void {
     const out =
       msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
-    const sent = this.paths.get(msg.via)!.send(this.peerOf(contact), out)
+    const sent = this._carrierFor(msg.via).send(this.peerOf(contact), out)
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -679,7 +693,7 @@ export default class Messenger extends EventEmitter {
     // named "irc". While we're on IRC we have each line already, with who
     // said it, so the radio's copy is skipped; without IRC it's the only way
     // to see them, and kept.
-    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.irc !== null && this.irc.ready) return
+    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return
 
     // The radio's channels, hidden: only direct messages come through.
     if (!m.direct && this.channel === null) return
@@ -702,7 +716,15 @@ export default class Messenger extends EventEmitter {
     })
   }
 
-  _onirc(m: IrcMessage): void {
+  // The carrier for a path: our own if it's up, else a linked device's that
+  // is, else our own, to fail with a reason.
+  _carrierFor(via: Via): Carrier {
+    const up = this.paths.carriers.find((c) => networkOf(c) === via && c.live())
+    return up ?? this.paths.get(via)!
+  }
+
+  // `at`: when it was said, for a line from a linked device's history.
+  _onirc(m: IrcMessage, at?: number): void {
     // The bridge mirrors Meshtastic channel traffic onto IRC as `Name|mt`.
     // While LoRa is up our radio hears that itself, so the IRC copy is
     // skipped, but only that: plain IRC users, MeshCore and Bitchat users never
@@ -726,8 +748,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.direct ? m.from : m.to,
-      // A line replayed from a kept connection is dated when it was said.
-      time: this.irc?.at ?? this.now()
+      time: at ?? this.now()
     })
   }
 
@@ -830,7 +851,7 @@ export default class Messenger extends EventEmitter {
       }
     }
 
-    // In the order they arrive, even a line replayed from a kept connection
+    // In the order they arrive, even a line from a linked device's history
     // that's older than the last: unread counts from the end, so a missed
     // line put back in time order would count as read.
     thread.push(msg)
@@ -841,6 +862,12 @@ export default class Messenger extends EventEmitter {
 // An ntfy topic's conversation: a channel known by its URL.
 export function isTopic(contact: Contact): boolean {
   return contact.channel && /^https?:\/\//.test(contact.id)
+}
+
+// The network a carrier is on: its own name, or for a linked device's
+// carrier (anypath's RemoteCarrier), the one it stands for.
+function networkOf(carrier: Carrier): string {
+  return (carrier as Carrier & { network?: string }).network ?? carrier.name
 }
 
 // Subscribe to several events; returns a function that unsubscribes them all.

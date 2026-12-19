@@ -8,6 +8,7 @@ import { format, parse } from './code.ts'
 import type { Entry } from './hub.ts'
 import type { Log } from './mirror.ts'
 import type { Command } from './types.ts'
+import type { Ask, Record } from 'anypath/history'
 
 // A core someone else writes, as this device reads it: its key and its
 // block encryption key, hex.
@@ -24,8 +25,14 @@ export interface Device {
   swarm: string
   // Its Bluetooth key, hex, from devices that have one.
   ble?: string
-  // Paths it keeps for the others, always on: `irc` (lib/keeping.ts).
+  // Paths it runs itself: `irc`, for a device that's given the IRC login
+  // (lib/keeping.ts), such as an always-on one.
   keeps?: string[]
+  // Its history core (what its own paths did, lib/linker.ts) and how far
+  // it's been read; its asks core (sends it wants done here) and how far
+  // they're done. From devices that have them.
+  history?: Remote & { read: number }
+  asks?: Remote & { done: number }
   // How far its outbox has been done.
   done: number
 }
@@ -37,15 +44,27 @@ export interface Saved {
   version: number
   // This device's swarm key pair comes from this.
   seed: string
-  // Block encryption keys for this device's own feed and outbox.
+  // Block encryption keys for this device's own feed and outbox, and its
+  // history and asks cores (missing from saves made before them).
   feed: string
   outbox: string
+  history?: string
+  asks?: string
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
   // `synced` once a whole state from it has been applied, since linking.
   // `ble`: the hub's Bluetooth key, hex, from hubs that send it.
-  hub: (Remote & { applied: number; synced?: boolean; ble?: string }) | null
+  // `history`, `asks`: the hub's, as on a Device.
+  hub:
+    | (Remote & {
+        applied: number
+        synced?: boolean
+        ble?: string
+        history?: Remote & { read: number }
+        asks?: Remote & { done: number }
+      })
+    | null
 }
 
 // 2: cores encrypted; 1 had them in the clear.
@@ -53,7 +72,7 @@ const VERSION = 2
 
 // What a linking request may carry: names, keys, nothing big. Checked before
 // it's parsed, as anyone holding the code can send one.
-const REQUEST_MAX = 1024
+const REQUEST_MAX = 2048
 
 // How long a linking code works for, and how long a device waits for an
 // answer to one.
@@ -87,6 +106,10 @@ export default class Devices extends EventEmitter {
   pairing: any
   feed: Log<Entry> & { key: Uint8Array; discoveryKey: Uint8Array }
   outbox: Log<Command> & { key: Uint8Array }
+  // What this device's own paths did, and the sends it asks other devices
+  // to do (anypath's history).
+  history: Log<Record> & { key: Uint8Array }
+  asks: Log<Ask> & { key: Uint8Array }
   // The hub's feed, once linked to one and ready.
   hubFeed: Log<Entry> | null
 
@@ -98,6 +121,8 @@ export default class Devices extends EventEmitter {
   constructor(dir: string, saved: Saved | null = null, opts: { bootstrap?: unknown[] } = {}) {
     super()
     this.saved = saved !== null && saved.version === VERSION ? saved : fresh()
+    this.saved.history ??= random()
+    this.saved.asks ??= random()
     this.store = new Corestore(dir)
     const seed = b4a.from(this.saved.seed, 'hex')
     this.bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), seed]))
@@ -118,6 +143,16 @@ export default class Devices extends EventEmitter {
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.outbox, 'hex') }
     })
+    this.history = this.store.get({
+      name: 'history-' + VERSION,
+      valueEncoding: 'json',
+      encryption: { key: b4a.from(this.saved.history, 'hex') }
+    })
+    this.asks = this.store.get({
+      name: 'asks-' + VERSION,
+      valueEncoding: 'json',
+      encryption: { key: b4a.from(this.saved.asks, 'hex') }
+    })
 
     this.hubFeed = null
     this._member = null
@@ -137,6 +172,8 @@ export default class Devices extends EventEmitter {
   async ready(): Promise<void> {
     await this.feed.ready()
     await this.outbox.ready()
+    await this.history.ready()
+    await this.asks.ready()
     if (this.saved.devices.length > 0) this.swarm.join(this.feed.discoveryKey)
     if (this.saved.hub !== null) await this._follow()
   }
@@ -150,7 +187,8 @@ export default class Devices extends EventEmitter {
     const feed = {
       key: b4a.toString(this.feed.key, 'hex'),
       encryption: this.saved.feed,
-      ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
+      ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
+      ...this._mine()
     }
     const { publicKey, discoveryKey, additional } = BlindPairing.createInvite(key, {
       seed,
@@ -211,6 +249,7 @@ export default class Devices extends EventEmitter {
         outbox: { key: b4a.toString(this.outbox.key, 'hex'), encryption: this.saved.outbox },
         swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
+        ...this._mine(),
         ...(opts.keeps === undefined ? {} : { keeps: opts.keeps })
       })
     )
@@ -230,9 +269,27 @@ export default class Devices extends EventEmitter {
 
     this.saved.hub = { key: feed.key, encryption: feed.encryption, applied: 0 }
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
+    if (isRemote(feed.history)) this.saved.hub.history = { ...pick(feed.history), read: 0 }
+    if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this.emit('change')
     this._replicateAll()
     await this._follow()
+  }
+
+  // Another device's core, as this one reads it: its history or its asks.
+  async remoteLog<T>(remote: Remote): Promise<Log<T> & { peers: unknown[] }> {
+    const core = this.store.get(open(remote))
+    await core.ready()
+    core.download({ start: 0, end: -1 })
+    return core
+  }
+
+  // This device's history and asks cores, as another device opens them.
+  _mine(): { history: Remote; asks: Remote } {
+    return {
+      history: { key: b4a.toString(this.history.key, 'hex'), encryption: this.saved.history! },
+      asks: { key: b4a.toString(this.asks.key, 'hex'), encryption: this.saved.asks! }
+    }
   }
 
   // A linked device's outbox, as the hub reads it.
@@ -365,7 +422,22 @@ function request(data: Uint8Array): Omit<Device, 'done'> | null {
   if (isHex(asked.ble) && asked.ble !== asked.swarm) device.ble = asked.ble
   // Only paths a device can keep; anything else is left out.
   if (Array.isArray(asked.keeps) && asked.keeps.includes('irc')) device.keeps = ['irc']
+  if (isRemote(asked.history)) device.history = { ...pick(asked.history), read: 0 }
+  if (isRemote(asked.asks)) device.asks = { ...pick(asked.asks), done: 0 }
   return device
+}
+
+// A core's key and its encryption key, as another device sends them.
+function isRemote(value: any): value is Remote {
+  return isHex(value?.key) && isHex(value?.encryption)
+}
+
+function pick(remote: Remote): Remote {
+  return { key: remote.key, encryption: remote.encryption }
+}
+
+function random(): string {
+  return b4a.toString(crypto.randomBytes(32), 'hex')
 }
 
 // A 32-byte key, hex.

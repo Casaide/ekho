@@ -103,6 +103,11 @@ test('an always-on device says it keeps IRC when linking', { timeout: 120_000 },
 
   t.deepStrictEqual(phone.saved.devices[0].keeps, ['irc'])
   t.equal(phone.saved.devices[0].swarm, hex(pi.swarm.keyPair.publicKey))
+  // Each has the other's history and asks cores, to read and to do.
+  t.equal(phone.saved.devices[0].history?.key, hex(pi.history.key))
+  t.equal(phone.saved.devices[0].asks?.key, hex(pi.asks.key))
+  t.equal(pi.saved.hub!.history?.key, hex(phone.history.key))
+  t.equal(pi.saved.hub!.asks?.key, hex(phone.asks.key))
 })
 
 test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) => {

@@ -71,3 +71,22 @@ test(
     t.ok(sent, 'sent out the phone’s IRC')
   }
 )
+
+// A closed phone writes nothing more: what its carriers do after that is not
+// recorded, rather than appended to a closed core.
+test('once closed, the phone records nothing more', { timeout: 60_000 }, async (t) => {
+  const testnet = await createTestnet(3)
+  const { bootstrap } = testnet
+  t.teardown(() => testnet.destroy())
+
+  const messenger = new Messenger({ mesh: true, ircChannel: '#mesh' })
+  const phone = new Linker(messenger, dir('phone'), null, { name: 'phone', bootstrap })
+  await phone.ready()
+  await phone.destroy()
+
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'kai' }))
+  stream.serve(':irc.example.net 001 kai :Welcome\r\n')
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  t.pass('no write to the closed core')
+})
