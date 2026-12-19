@@ -5,15 +5,13 @@ import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
-import type { Call } from 'anypath/keep'
 import type { KeepSetup } from './keeping.ts'
-import { valid as validKept } from './keeping.ts'
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
 // 2 added `around`, which a device reading format 1 would take for a status.
 // 3 added `whois`.
-// 4 added `keep` and `call`, for a device that keeps IRC.
+// 4 added `keep`, the IRC login for a linked device that runs IRC itself.
 export const FORMAT = 4
 
 // What the phone sees around it, beyond the conversations: its radio's
@@ -36,10 +34,9 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
-  // For the device that keeps IRC (`to`, its swarm key): what to connect
-  // with, and what to do on the connection.
+  // For a linked device that runs IRC itself (`to`, its swarm key): what to
+  // connect with.
   | { type: 'keep'; to: string; setup: KeepSetup }
-  | { type: 'call'; to: string; call: Call }
 )
 
 // On the device holding the radio and IRC: everything the Messenger does goes
@@ -48,8 +45,7 @@ export type Entry = { format?: number; next?: number } & (
 // `ref`, by which both sides name it.
 //
 // Events: done (key, index), once a device's outbox has been read that far;
-// channel (name, join), when a linked device joins or leaves an IRC channel;
-// kept (key, entry), what the IRC kept on a device did (lib/keeping.ts).
+// channel (name, join), when a linked device joins or leaves an IRC channel.
 export default class Hub extends EventEmitter {
   messenger: Messenger
   feed: Log<Entry>
@@ -172,7 +168,7 @@ export default class Hub extends EventEmitter {
       while (done < outbox.length) {
         const command = await outbox.get(done)
         done++
-        this.run(command, key)
+        this.run(command)
         this.emit('done', key, done)
       }
       reading = false
@@ -181,23 +177,14 @@ export default class Hub extends EventEmitter {
     read()
   }
 
-  // Tell the device that keeps IRC what to connect with.
+  // Tell a linked device that runs IRC itself what to connect with.
   keep(to: string, setup: KeepSetup): void {
     this._append({ type: 'keep', to, setup })
   }
 
-  // Ask the device that keeps IRC to do something on its connection.
-  call(to: string, call: Call): void {
-    this._append({ type: 'call', to, call })
-  }
-
-  // A linked device's request, from the device `key`. From another device's
-  // core, so checked: anything that isn't one is skipped.
-  run(command: Command, key = ''): void {
-    if (command?.type === 'kept') {
-      if (validKept(command.entry)) this.emit('kept', key, command.entry)
-      return
-    }
+  // A linked device's request. From another device's core, so checked:
+  // anything that isn't one is skipped.
+  run(command: Command): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
     if (command.type === 'channel') {

@@ -174,19 +174,19 @@ The smallest step toward shared history, chosen with the user: the phone stays t
 
 Not yet: renames, joins and read markers made on a linked device stay there; the phone must be online for the other device to catch up (a blind peer later); keys aren't in the system keystore yet. The per-device bee2 design below is where this goes when more than one device writes.
 
-## Always-on device: IRC kept, so nothing is missed
+## History in each device's core, so nothing is missed
 
-motaba keeps no history, so a line said while the phone sleeps or loses signal used to be gone for good. Rather than a bouncer or server history, ekho fixes it peer to peer: a device of the user's that stays on (a Raspberry Pi, a spare phone, a desktop) keeps the IRC connection, and the phone reads what it saw from where it stopped. It's anypath's `Keeper` and `Kept` (`anypath/keep`), whose design, including history from trusted contacts later, is in anypath's `docs/history.md`.
+motaba keeps no history, so a line said while the phone sleeps or loses signal used to be gone for good. Rather than a bouncer or server history, ekho fixes it peer to peer, with anypath's history (`anypath/history`, design in anypath's `docs/history.md`): each device writes what its own carriers do into its own core, and its linked devices replicate that core and read it from where they stopped. A device of the user's that stays on (a Raspberry Pi, a spare phone, a desktop) is just one more linked device that happens to be on when the phone isn't.
 
-- **Linked like a Mac,** by code, with `bare keeper.ts <code>` (headless, no UI). Its linking request says it keeps IRC (`keeps: ['irc']`); the phone takes only `irc` from that list.
-- **It owns the connection.** The phone sends it the IRC setup (`keep` in the feed, addressed to its swarm key) and closes its own connection, so the nick has one session. The password goes with it, in the encrypted feed: every linked device can read the feed, and they're all the user's own.
-- **The phone stands in.** `lib/keeping.ts` gives the phone a stand-in for the keeper's IRC client. The keeper writes everything its client does into its outbox (`kept` entries, dated); the phone's hub reads that outbox from where it stopped, as it does every linked device's, and applies each entry to the stand-in, which emits the client's events. The Messenger, presence and the app listen to it as to their own client. What the phone calls on it (privmsg, join, whois) goes into the feed as `call`, for the keeper to run; it runs only the methods kept, never `quit`.
-- **Dated as said.** A replayed line takes the time the keeper saw it (`irc.at`). Threads stay in arrival order, since unread counts from the end: a missed line put back in time order would count as read.
-- **Radio stays on the phone,** so LoRa works with no internet. Only IRC is kept.
-- **Trade-off:** with the keeper off, IRC is off. Forgetting it gives the phone its own connection back.
-- **Only the keeper's outbox** can drive the stand-in: `kept` entries from any other device are ignored, and each is checked before it's applied.
+- **One core per device.** Every device has a `history` core (its carriers' messages, sends and states, recorded by anypath's `Recorder`) and an `asks` core (what it wants another device's carrier to send). Linking swaps both keys, so each device knows its peers' cores from the start, and history is accepted only from a core linked by code.
+- **Whichever device holds the nick records IRC.** The nick has one connection. Each linked device's IRC shows on the others as a path of its own (`RemoteCarrier`, named `irc via pi`, network `irc`), live while that device's IRC is on and its core can be reached. Sending to IRC uses a live IRC carrier on this device or one via a linked device; the holder runs the ask and records the result, which comes back as the message's state.
+- **No device has a special role.** The phone starts its own IRC only when no linked device's IRC is live, and stops it when one is. The always-on device (`bare keeper.ts <code>`, headless, `lib/always-on.ts`) does the same the other way: it connects only while the phone's IRC isn't live. Neither ever ghosts or reclaims the nick from the other (`reclaim` on `lib/irc.ts`), so they never kick each other off.
+- **Once, not twice.** A line both heard here and read from another core is shown once (anypath folds the same line on the same network within two minutes).
+- **Dated as said.** A line read from a core takes the time it was recorded. Threads stay in arrival order, since unread counts from the end: a missed line put back in time order would count as read.
+- **The login goes to devices that run IRC.** The phone sends the IRC setup (`keep` in the feed, addressed to the device's swarm key) to a linked device that says it runs IRC (`keeps: ['irc']` in its linking request). The password goes with it, in the encrypted feed: every linked device can read the feed, and they're all the user's own.
+- **Radio stays on the phone,** so LoRa works with no internet.
 
-Not yet: a linked Mac still gets IRC only through the phone's feed, so it catches up once the phone does; with the keeper holding IRC the phone could drop its wake lock for IRC; a call is run once, so one made while the keeper's connection is down is lost.
+Not yet: contacts, read markers and joins made on a linked device stay there (beedrive next); history from trusted contacts for conversations shared with them (anypath `docs/history.md`, step 2); a linked Mac still gets IRC through the phone's feed.
 
 ## Later P2P step: your devices share one history
 

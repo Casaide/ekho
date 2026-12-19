@@ -6,7 +6,9 @@ import type { Around } from './hub.ts'
 import Mirror from './mirror.ts'
 import type Messenger from './messenger.ts'
 import type { LinkState } from './ui/linking.ts'
-import type { Call, KeptEntry } from 'anypath/keep'
+import { Recorder, RemoteCarrier } from 'anypath/history'
+import type { Ask, Record } from 'anypath/history'
+import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
@@ -16,15 +18,21 @@ import type { KeepSetup } from './keeping.ts'
 // Events: change, when the state shown or what's saved changed; role (role),
 // when this device becomes linked or stops being; around (around), as linked,
 // with what the hub sees; channel (name, join), as the hub, when a linked
-// device joins or leaves an IRC channel; keeper (device | null), as the hub,
-// when a device that keeps IRC links or is forgotten; kept (entry), what
-// that device's IRC did.
+// device joins or leaves an IRC channel; runner (device), as the hub, when a
+// device that runs IRC itself links.
+//
+// History (anypath's): as the hub, this device records what its own paths do
+// into its history core, and each linked device that has one is a path of
+// its own here (`irc via pi`), read from its history core as replication
+// brings it, and sending through it by this device's asks core.
 export default class Linker extends EventEmitter {
   messenger: Messenger
   devices: Devices
   name: string
   hub: Hub | null
   mirror: Mirror | null
+  // As the hub: what this device's own paths do, into its history core.
+  recorder: Recorder | null
   code: string | null
   joining: boolean
   // As a linked device: connected to the phone right now.
@@ -44,6 +52,7 @@ export default class Linker extends EventEmitter {
     this.name = opts.name ?? 'device'
     this.hub = null
     this.mirror = null
+    this.recorder = null
     this.code = null
     this.joining = false
     this.online = false
@@ -60,7 +69,8 @@ export default class Linker extends EventEmitter {
     this.devices.on('linked', (device: Device) => {
       this.hub?.snapshot()
       this._follow(device)
-      if (device.keeps?.includes('irc')) this.emit('keeper', device)
+      this._remote(device)
+      if (device.keeps?.includes('irc')) this.emit('runner', device)
     })
   }
 
@@ -103,6 +113,11 @@ export default class Linker extends EventEmitter {
       await this.devices.join(code, this.name)
       this.hub?.close()
       this.hub = null
+      this.recorder?.close()
+      this.recorder = null
+      for (const device of this.devices.saved.devices) {
+        this.messenger.paths.remove(remoteName(device))
+      }
       await this._mirror()
       this.emit('role', 'linked')
     } catch (err) {
@@ -124,29 +139,28 @@ export default class Linker extends EventEmitter {
   forget(name: string): void {
     const device = this.devices.saved.devices.find((d) => d.name === name)
     if (device === undefined) return
-    const keeper = device === this.keeper()
     this.devices.forget(device)
-    if (keeper) this.emit('keeper', this.keeper())
+    this.messenger.paths.remove(remoteName(device))
   }
 
-  // As the hub: the linked device that keeps IRC, if one does. The latest
-  // linked, if more than one.
-  keeper(): Device | null {
-    if (this.linked) return null
-    const keepers = this.devices.saved.devices.filter((d) => d.keeps?.includes('irc') === true)
-    return keepers.at(-1) ?? null
-  }
-
-  // Tell the keeper what to connect with.
+  // As the hub: give every linked device that runs IRC itself the login.
   keep(setup: KeepSetup): void {
-    const keeper = this.keeper()
-    if (keeper !== null) this.hub?.keep(keeper.swarm, setup)
+    for (const device of this.devices.saved.devices) {
+      if (device.keeps?.includes('irc')) this.hub?.keep(device.swarm, setup)
+    }
   }
 
-  // Ask the keeper to do something on its IRC connection.
-  call(call: Call): void {
-    const keeper = this.keeper()
-    if (keeper !== null) this.hub?.call(keeper.swarm, call)
+  // Whether a linked device runs IRC itself. Then a session holding our nick
+  // may well be its, so ours never takes it over: it waits its turn.
+  runsIrc(): boolean {
+    return this.devices.saved.devices.some((d) => d.keeps?.includes('irc') === true)
+  }
+
+  // Whether a linked device has IRC up for us, so ours needn't be.
+  remoteIrc(): boolean {
+    return this.messenger.paths.carriers.some(
+      (c) => c instanceof RemoteCarrier && c.network === 'irc' && c.live()
+    )
   }
 
   // Suspends and resumes run one after the other, never two at once.
@@ -174,12 +188,45 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
-    // Only the keeper's: another device's outbox saying so is ignored.
-    hub.on('kept', (key: string, entry: KeptEntry) => {
-      if (key === this.keeper()?.swarm) this.emit('kept', entry)
+    this.recorder = new Recorder(this.messenger.paths, this.devices.history)
+    this.recorder.on('done', (key: string, done: number) => {
+      const device = this.devices.saved.devices.find((d) => d.swarm === key)
+      if (device?.asks === undefined) return
+      device.asks.done = done
+      this.emit('change')
     })
     await hub.ready()
-    for (const device of this.devices.saved.devices) await this._follow(device)
+    for (const device of this.devices.saved.devices) {
+      await this._follow(device)
+      await this._remote(device)
+    }
+  }
+
+  // A linked device's own paths, as paths of this one: its history read from
+  // where it was left, and its asks done here.
+  async _remote(device: Device): Promise<void> {
+    if (device.history === undefined || device.asks === undefined) return
+    if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
+    const history = await this.devices.remoteLog<Record>(device.history)
+    const asks = await this.devices.remoteLog<Ask>(device.asks)
+    const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
+    const remote = new RemoteCarrier(remoteName(device), 'irc', history, this.devices.asks, {
+      self,
+      caps: this.messenger.ircCarrier.caps,
+      start: device.history.read,
+      // Replicating with it now: what it last said of its IRC is current.
+      reachable: () => history.peers.length > 0
+    })
+    const reach = () => remote.emit('update')
+    ;(history as any).on('peer-add', reach)
+    ;(history as any).on('peer-remove', reach)
+    remote.on('read', (read: number) => {
+      device.history!.read = read
+      this.emit('change')
+    })
+    this.messenger.paths.add(remote)
+    this.recorder.follow(asks, device.swarm, device.asks.done)
+    await remote.update()
   }
 
   async _follow(device: Device): Promise<void> {
@@ -222,4 +269,9 @@ export default class Linker extends EventEmitter {
     // linking: ask for it once.
     if (catchUp && !link.synced) mirror.sync()
   }
+}
+
+// The path a linked device's IRC is, here.
+function remoteName(device: Device): string {
+  return 'irc via ' + device.name
 }

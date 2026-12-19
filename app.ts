@@ -28,7 +28,6 @@ import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import Log from './lib/log.ts'
 import { background } from './lib/background.ts'
-import { standIn, apply as applyKept } from './lib/keeping.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
 const { Window, Clipboard } = native
@@ -213,19 +212,7 @@ let irc: Irc | null = null
 // Set by the register button, for the next IRC attempt only.
 let registering = false
 
-// IRC kept on an always-on device, when one is linked (lib/keeping.ts): it
-// holds the connection, and this stands in for it, fed from its outbox, so
-// what was said while this phone slept arrives once it's back.
-let keptIrc: Irc | null = null
-
-function keeperIrc(): Irc {
-  if (keptIrc === null) {
-    keptIrc = standIn((call) => linker.call(call))
-    wireIrc(keptIrc)
-  }
-  return keptIrc
-}
-
+// The IRC login, for a linked device that runs IRC itself (lib/keeping.ts).
 function keepSetup(): KeepSetup {
   return {
     on: wanted.irc && canConnect(setup),
@@ -236,27 +223,7 @@ function keepSetup(): KeepSetup {
   }
 }
 
-// The IRC link through the keeper: on once its connection is.
-function openKept(detail: (text: string) => void): Promise<Irc> {
-  const keeper = linker.keeper()!
-  const current = keeperIrc()
-  linker.keep(keepSetup())
-  log.info('irc: kept by ' + keeper.name)
-  detail('through ' + keeper.name)
-  if (current.ready) {
-    irc = current
-    return Promise.resolve(current)
-  }
-  return new Promise((resolve) => {
-    current.once('ready', () => {
-      irc = current
-      current.list()
-      resolve(current)
-    })
-  })
-}
-
-// What the app does with an IRC client's events, its own or the keeper's.
+// What the app does with an IRC client's events.
 function wireIrc(current: Irc): void {
   current.on('login', (account: string) => log.info('irc: logged in to account ' + account))
   current.on('nick', (nick: string) => {
@@ -287,8 +254,6 @@ function wireIrc(current: Irc): void {
 // Open one IRC connection, for the IRC link: resolves once the server has
 // let us in, rejects with a FatalError for what only the user can fix.
 function openIrc(detail: (text: string) => void): Promise<Irc> {
-  if (linker.keeper() !== null) return openKept(detail)
-
   const register = registering
   registering = false
 
@@ -297,7 +262,9 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
   const current = new Irc(socket as never, {
     nick: setup.nick,
     password: setup.password || null,
-    channels: setup.channels
+    channels: setup.channels,
+    // A linked device holding the nick holds it for us all: never kick it.
+    reclaim: () => !linker.runsIrc()
   })
 
   log.info(
@@ -333,6 +300,8 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
       if (current.ready) return
       if (err.code === 'LOGIN_FAILED') return give(new FatalError('wrong nick or password'))
       if (err.code === 'NICK_IN_USE') {
+        // Held by a linked device, most likely: wait and try again.
+        if (linker.runsIrc()) return give(new Error(setup.nick + ' is held elsewhere'))
         return give(new FatalError(setup.nick + ' is in use, and no password to reclaim it'))
       }
       give(err)
@@ -659,14 +628,19 @@ linker.on('around', (around: Around) => {
     .map((c) => c.id)
   ui.setChannels(serverChannels, joined)
 })
-// As the phone: a device that keeps IRC linked, or was forgotten. IRC
-// starts over, through it or on our own again; ours closing first lets the
-// keeper have the nick.
-linker.on('keeper', () => {
-  ircLink.stop()
-  if (wanted.irc && canConnect(setup)) ircLink.start()
+// As the phone: a device that runs IRC itself linked; it gets the login.
+linker.on('runner', () => linker.keep(keepSetup()))
+// One connection per nick, held by whichever device has it, for all of
+// them. While a linked device has IRC up, ours doesn't try (and sends go
+// through it); once none has, ours connects again.
+messenger.paths.on('update', () => {
+  if (linker.linked || !wanted.irc || !canConnect(setup)) return
+  if (linker.remoteIrc()) {
+    if (ircLink.state !== 'on' && ircLink.state !== 'off') ircLink.stop()
+  } else if (ircLink.state === 'off') {
+    ircLink.start()
+  }
 })
-linker.on('kept', (entry) => applyKept(messenger, keeperIrc(), entry))
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
 // As the phone: a linked Mac joined or left a channel.
@@ -691,8 +665,8 @@ linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
-    // Said again now the feed is open: an IRC link started before it was.
-    if (linker.keeper() !== null) linker.keep(keepSetup())
+    // Said again now the feed is open, for linked devices that run IRC.
+    linker.keep(keepSetup())
   },
   (err: Error) => log.error('link:', err)
 )

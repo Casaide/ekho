@@ -46,8 +46,10 @@ First step, built (not yet tried on devices):
 - [x] Link a Mac to the phone by a code; the phone's feed mirrors to it; it sends through the phone
 - [ ] Renames, joins and read markers from a linked device back to the phone
 - [ ] A blind peer for the feed, so a linked device catches up while the phone is away
-- [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw: nothing said while the phone sleeps is lost (`keeper.ts`, `lib/keeping.ts`)
-- [ ] Try the keeper on a Raspberry Pi
+- [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
+- [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
+- [ ] Try the always-on device on a Raspberry Pi
+- [ ] Contacts, read markers and joins shared between devices (beedrive)
 - [ ] History from trusted contacts, for conversations you shared (anypath `docs/history.md`)
 - [x] Each device has its own Bluetooth key pair, swapped when linking; a link gives up if the other device never answers
 - [ ] Link over Bluetooth too (ble-swarm, through anypath), so the phone and Mac stay in step offline
