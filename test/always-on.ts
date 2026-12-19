@@ -131,7 +131,7 @@ test(
       'dated when it was said, not when it arrived'
     )
     t.equal(messenger.unread(bo), 1)
-    t.deepEqual(
+    t.deepStrictEqual(
       messenger.thread(messenger.contacts.byNick('#mesh')!).map((m) => m.text),
       ['anyone on the ridge?']
     )
