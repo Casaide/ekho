@@ -8,8 +8,8 @@ project(bare_open_url_android C CXX)
 
 use_java()
 
-fetch_package("github:holepunchto/libjstl")
-fetch_package("github:holepunchto/libjnitl")
+fetch_package("github:holepunchto/libjstl#37ceb9aa34c2592bbcd29d400a953f774dd45f12")
+fetch_package("github:holepunchto/libjnitl#cff5285164e76b19aa572a5caabdfccbf9cbbfb2")
 
 add_bare_module(bare_open_url_android)
 
