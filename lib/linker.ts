@@ -6,6 +6,8 @@ import type { Around } from './hub.ts'
 import Mirror from './mirror.ts'
 import type Messenger from './messenger.ts'
 import type { LinkState } from './ui/linking.ts'
+import type { Call, KeptEntry } from 'anypath/keep'
+import type { KeepSetup } from './keeping.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
 // device either the hub, writing its feed and doing what linked devices ask,
@@ -14,7 +16,9 @@ import type { LinkState } from './ui/linking.ts'
 // Events: change, when the state shown or what's saved changed; role (role),
 // when this device becomes linked or stops being; around (around), as linked,
 // with what the hub sees; channel (name, join), as the hub, when a linked
-// device joins or leaves an IRC channel.
+// device joins or leaves an IRC channel; keeper (device | null), as the hub,
+// when a device that keeps IRC links or is forgotten; kept (entry), what
+// that device's IRC did.
 export default class Linker extends EventEmitter {
   messenger: Messenger
   devices: Devices
@@ -56,6 +60,7 @@ export default class Linker extends EventEmitter {
     this.devices.on('linked', (device: Device) => {
       this.hub?.snapshot()
       this._follow(device)
+      if (device.keeps?.includes('irc')) this.emit('keeper', device)
     })
   }
 
@@ -118,7 +123,30 @@ export default class Linker extends EventEmitter {
 
   forget(name: string): void {
     const device = this.devices.saved.devices.find((d) => d.name === name)
-    if (device !== undefined) this.devices.forget(device)
+    if (device === undefined) return
+    const keeper = device === this.keeper()
+    this.devices.forget(device)
+    if (keeper) this.emit('keeper', this.keeper())
+  }
+
+  // As the hub: the linked device that keeps IRC, if one does. The latest
+  // linked, if more than one.
+  keeper(): Device | null {
+    if (this.linked) return null
+    const keepers = this.devices.saved.devices.filter((d) => d.keeps?.includes('irc') === true)
+    return keepers.at(-1) ?? null
+  }
+
+  // Tell the keeper what to connect with.
+  keep(setup: KeepSetup): void {
+    const keeper = this.keeper()
+    if (keeper !== null) this.hub?.keep(keeper.swarm, setup)
+  }
+
+  // Ask the keeper to do something on its IRC connection.
+  call(call: Call): void {
+    const keeper = this.keeper()
+    if (keeper !== null) this.hub?.call(keeper.swarm, call)
   }
 
   // Suspends and resumes run one after the other, never two at once.
@@ -146,6 +174,10 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    // Only the keeper's: another device's outbox saying so is ignored.
+    hub.on('kept', (key: string, entry: KeptEntry) => {
+      if (key === this.keeper()?.swarm) this.emit('kept', entry)
+    })
     await hub.ready()
     for (const device of this.devices.saved.devices) await this._follow(device)
   }

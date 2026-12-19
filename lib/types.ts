@@ -1,3 +1,4 @@
+import type { KeptEntry } from 'anypath/keep'
 import type EventEmitter from 'bare-events'
 
 // The slice of a bare-meshtastic Client that ekho uses.
@@ -114,3 +115,5 @@ export type Command =
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.
   | { type: 'whois'; nick: string }
+  // From a device that keeps IRC: what its connection did (lib/keeping.ts).
+  | { type: 'kept'; entry: KeptEntry }

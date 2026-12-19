@@ -170,6 +170,20 @@ The smallest step toward shared history, chosen with the user: the phone stays t
 
 Not yet: renames, joins and read markers made on a linked device stay there; the phone must be online for the other device to catch up (a blind peer later); keys aren't in the system keystore yet. The per-device bee2 design below is where this goes when more than one device writes.
 
+## Always-on device: IRC kept, so nothing is missed
+
+motaba keeps no history, so a line said while the phone sleeps or loses signal used to be gone for good. Rather than a bouncer or server history, ekho fixes it peer to peer: a device of the user's that stays on (a Raspberry Pi, a spare phone, a desktop) keeps the IRC connection, and the phone reads what it saw from where it stopped. It's anypath's `Keeper` and `Kept` (`anypath/keep`), whose design, including history from trusted contacts later, is in anypath's `docs/history.md`.
+
+- **Linked like a Mac,** by code, with `bare keeper.ts <code>` (headless, no UI). Its linking request says it keeps IRC (`keeps: ['irc']`); the phone takes only `irc` from that list.
+- **It owns the connection.** The phone sends it the IRC setup (`keep` in the feed, addressed to its swarm key) and closes its own connection, so the nick has one session. The password goes with it, in the encrypted feed: every linked device can read the feed, and they're all the user's own.
+- **The phone stands in.** `lib/keeping.ts` gives the phone a stand-in for the keeper's IRC client. The keeper writes everything its client does into its outbox (`kept` entries, dated); the phone's hub reads that outbox from where it stopped, as it does every linked device's, and applies each entry to the stand-in, which emits the client's events. The Messenger, presence and the app listen to it as to their own client. What the phone calls on it (privmsg, join, whois) goes into the feed as `call`, for the keeper to run; it runs only the methods kept, never `quit`.
+- **Dated as said.** A replayed line takes the time the keeper saw it (`irc.at`). Threads stay in arrival order, since unread counts from the end: a missed line put back in time order would count as read.
+- **Radio stays on the phone,** so LoRa works with no internet. Only IRC is kept.
+- **Trade-off:** with the keeper off, IRC is off. Forgetting it gives the phone its own connection back.
+- **Only the keeper's outbox** can drive the stand-in: `kept` entries from any other device are ignored, and each is checked before it's applied.
+
+Not yet: a linked Mac still gets IRC only through the phone's feed, so it catches up once the phone does; with the keeper holding IRC the phone could drop its wake lock for IRC; a call is run once, so one made while the keeper's connection is down is lost.
+
 ## Later P2P step: your devices share one history
 
 Phone and laptop can't both hold the T1000-E, and motaba has no IRC history, so whatever one device sees the other misses. The first P2P piece syncs one person's own devices: the laptop records IRC while the phone sleeps, and the phone's LoRa traffic shows on the laptop.

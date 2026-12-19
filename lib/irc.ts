@@ -45,6 +45,9 @@ export default class Irc extends EventEmitter {
   quitting: boolean
   loggedIn: boolean
   quiet: number
+  // When the event being emitted happened, if not just now: set by a stand-in
+  // replaying a kept connection (lib/keeping.ts), always null here.
+  at: number | null
 
   _buffer: string
   _reclaiming: boolean
@@ -78,6 +81,7 @@ export default class Irc extends EventEmitter {
     this.quitting = false
     this.loggedIn = false
     this.quiet = opts.quiet ?? 120_000
+    this.at = null
 
     this._buffer = ''
     this._reclaiming = false
