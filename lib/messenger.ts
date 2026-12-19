@@ -619,6 +619,12 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // Who sent a received message, as a contact, if they're one, so the
+  // addresses of someone joined into one person show under one name.
+  sender(msg: Message): Contact | null {
+    return this._senderOf(this.contacts.get(msg.contact)!, msg)
+  }
+
   // Who sent a received message, as a contact, if they're one: in a channel
   // by their node on LoRa or nick on IRC, otherwise the conversation's.
   _senderOf(contact: Contact, msg: Message): Contact | null {

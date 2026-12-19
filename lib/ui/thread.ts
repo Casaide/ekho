@@ -646,7 +646,10 @@ export default class Thread {
     // it is shows by the side, so only theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
     if (!mine) {
-      const name = text(msg.from ?? displayName(contact), {
+      // By the person, where they're one: a nick and a node joined into one
+      // contact show under one name, the one they were given.
+      const sender = this.ui.messenger.sender(msg)
+      const name = text(sender === null ? msg.from! : displayName(sender), {
         color: colors.text,
         fontSize: 11,
         fontWeight: 'bold'
