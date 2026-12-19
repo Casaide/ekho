@@ -312,6 +312,45 @@ test('nobody is a saved contact until the user saves them, and saving survives a
   t.equal(restored.thread(restored.contacts.byNode(IVAN)!).length, 2)
 })
 
+test('someone not saved who writes first is a request until answered, saved or deleted', (t) => {
+  const { radio, stream, messenger } = setup()
+
+  hearIvan(radio)
+  stream.serve(':georgi!u@host PRIVMSG dom :hi from irc\r\n')
+  stream.serve(':maria|mt!u@host PRIVMSG dom :bridged\r\n')
+  const ivan = messenger.contacts.byNode(IVAN)!
+  const georgi = messenger.contacts.byNick('georgi')!
+  const maria = messenger.contacts.byNick('maria|mt')!
+  // Any network, bridged too; never a channel.
+  t.deepStrictEqual(messenger.requests(), [ivan, georgi, maria])
+  t.equal(messenger.isRequest(messenger.channel!), false)
+
+  messenger.send(ivan, 'hello back')
+  messenger.save(georgi, true)
+  t.deepStrictEqual(messenger.requests(), [maria])
+
+  messenger.forget(maria)
+  t.equal(messenger.contacts.byNick('maria|mt'), null)
+  t.deepStrictEqual(messenger.requests(), [])
+
+  // Writing again after a delete is a new request, with only the new line.
+  stream.serve(':maria|mt!u@host PRIVMSG dom :again\r\n')
+  const again = messenger.contacts.byNick('maria|mt')!
+  t.deepStrictEqual(messenger.requests(), [again])
+  t.deepStrictEqual(
+    messenger.thread(again).map((m) => m.text),
+    ['again']
+  )
+})
+
+test('a conversation the user starts is never a request', (t) => {
+  const { messenger } = setup()
+  const someone = messenger.addContact({ nicks: ['kestrel'] })
+  t.equal(messenger.isRequest(someone), false, 'empty')
+  messenger.send(someone, 'hi')
+  t.equal(messenger.isRequest(someone), false)
+})
+
 test('a person with two nodes is sent to the one heard most recently', (t) => {
   const { c, radio, messenger, ivan } = setup()
 

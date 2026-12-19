@@ -298,6 +298,54 @@ test('contacts lists only people saved, then everyone around; saving is on their
   t.ok(shown.indexOf('georgi') > around, 'georgi around')
 })
 
+test('a stranger writing first waits in requests: back returns, reply accepts, delete drops', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  let opened = 0
+  ui.on('requests', () => opened++)
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const from = (node: string, name: string, text: string) =>
+    radio.emit('message', { from: node, name, text, snr: 1, rssi: -90, hops: 0, direct: true })
+  from('!a1b2c3d4', 'kestrel', 'is this the repeater owner?')
+  from('!b1b2c3d4', 'sparrow', 'hello')
+  ui.render()
+  const chats = () => texts(ui._chats._list.content)
+
+  t.deepStrictEqual(chats(), ['message requests · 2', '›', 'no chats yet: start one from contacts'])
+  t.equal(ui._tabs[0].label.text, 'chats', 'requests are not unread chats')
+
+  ui.showRequests(true)
+  t.equal(opened, 1)
+  t.ok(chats().includes('kestrel') && chats().includes('sparrow'))
+
+  // Opening one shows what can be done with it.
+  const kestrel = messenger.contacts.byNode('!a1b2c3d4')!
+  ui.select(kestrel)
+  t.ok(texts(ui._thread.root).includes('save to contacts'))
+  messenger.send(kestrel, 'yes, it is')
+  ui.render()
+  t.equal(texts(ui._thread.root).includes('save to contacts'), false, 'replying accepts')
+
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  t.ok(ui._chats.requests, 'back to the requests it came from')
+  t.deepStrictEqual(chats().slice(0, 2), ['‹ chats', '· message requests · 1'])
+
+  messenger.forget(messenger.contacts.byNode('!b1b2c3d4')!)
+  ui.render()
+  t.ok(chats().includes('no message requests'))
+  t.equal(ui.goBack(), true)
+  t.equal(ui._chats.requests, false)
+  t.ok(chats().includes('kestrel'))
+  t.equal(ui.goBack(), false, 'chats is the bottom')
+})
+
 test('swiping right goes back: to the list from a conversation, to chats from a tab', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -620,6 +668,9 @@ test('a message in rebuilds its own row on chats, not the others', (t) => {
   messenger.setRadio(radio as never)
   const from = (node: string, name: string, text: string) =>
     radio.emit('message', { from: node, name, text, snr: 1, rssi: -90, hops: 0, direct: true })
+  // Saved, so their chats show rather than a requests row.
+  messenger.addContact({ name: 'ivan', node: '!a1b2c3d4', saved: true })
+  messenger.addContact({ name: 'maria', node: '!b1b2c3d4', saved: true })
   from('!a1b2c3d4', 'ivan', 'hi')
   from('!b1b2c3d4', 'maria', 'hello')
   ui.render()
