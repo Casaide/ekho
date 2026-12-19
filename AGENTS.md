@@ -123,7 +123,7 @@ Roughly in order:
 1. **Run it on a phone** over Bluetooth with the v0.1.0 APK, and on a desktop with a T1000-E over USB; fix what breaks. Expect `lib/radio.ts`, `lib/ui.ts` and `app.ts` to need fixes.
 2. **IRC setup self-test:** send a code from the user's nick to their own node via the bridge and confirm it arrives. Needs the bridge's addressing for a DM to a node (see open questions).
 3. **Over-the-air updates with Pear** (experiment, see `docs/plan.md`).
-4. **Mockup fidelity:** radio screen, IRC setup screen, light mode.
+4. **Navigation:** settings with paths is done; next one search on chats in place of the contacts and channels tabs, then adding someone in person over Bluetooth (`docs/plan.md`). Light mode after.
 5. **bare-meshtastic gaps** (better fixed upstream, in holepunchto/bare-meshtastic):
    - reactions and replies: `Data` needs the reply-to ID and emoji flag fields;
    - an event for every packet received, on any port, so `Heard` sees all traffic and ekho can receive private-port packets (dropped today);

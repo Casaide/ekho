@@ -917,6 +917,12 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'no keeper, no via'
   )
 
+  // The always-on device's IRC, as the linker adds it.
+  const pi = new FakeNostr() as FakeNostr & { network: string }
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.relay(true)
+  messenger.paths.add(pi as never)
   ui.setLinking({ ...ui.linking, role: 'hub', devices: ['laptop', 'pi'], keeper: 'pi' })
   ui.render()
   const settings = texts(ui.root)
@@ -925,6 +931,8 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
     'the IRC path goes via the always-on device'
   )
   t.notOk(settings.includes('pi'), 'not a path of its own')
+  t.notOk(settings.includes('irc via pi'), 'its carrier is not listed apart')
+  t.equal(settings.indexOf('irc'), settings.lastIndexOf('irc'), 'one irc row')
 
   ui.open('devices')
   const devices = texts(ui.root)

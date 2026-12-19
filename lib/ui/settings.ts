@@ -78,7 +78,13 @@ export default class Settings {
     // In the order anypath tries them, each opening its own screen.
     const rows: any[] = []
     const have = new Set<string>()
+    // A linked device's IRC (`irc via pi`) is not a path of its own: its
+    // messages still go over IRC, so it shows on the IRC row.
+    const remote = messenger.paths.carriers.filter(
+      (c) => (c as { network?: string }).network === 'irc'
+    )
     for (const carrier of messenger.paths.list()) {
+      if (remote.some((c) => c.name === carrier.name)) continue
       have.add(carrier.name)
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
@@ -122,7 +128,7 @@ export default class Settings {
   _irc(keeper: string | null): string {
     const { irc, messenger, setup } = this.ui
     const via = keeper === null ? '' : 'via ' + keeper + ' · '
-    if (irc.state === 'on') {
+    if (irc.state === 'on' || keeper !== null) {
       return via + setup.server.host + ' · as ' + (messenger.irc?.nick ?? setup.nick)
     }
     if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
@@ -130,8 +136,12 @@ export default class Settings {
     return via + (irc.detail || irc.state)
   }
 
+  // In use or ready through this device's IRC or a linked device's.
   _ircRole(): string {
-    const role = this.ui.role('irc')
+    const roles = this.ui.messenger.paths.carriers
+      .filter((c) => c.name === 'irc' || (c as { network?: string }).network === 'irc')
+      .map((c) => this.ui.role(c.name))
+    const role = roles.includes('in use') ? 'in use' : roles.includes('ready') ? 'ready' : 'off'
     return role === 'off' && this.ui.setup.server.host === '' ? 'set up ›' : role
   }
 
