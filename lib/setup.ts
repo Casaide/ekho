@@ -28,6 +28,8 @@ export interface Setup {
   // Nostr relays, as wss:// URLs: none until the user adds one, and Nostr
   // is off while there are none.
   relays: string[]
+  // ntfy topics followed, as URLs: none until the user adds one.
+  ntfy: string[]
 }
 
 export function fresh(): Setup {
@@ -40,7 +42,8 @@ export function fresh(): Setup {
     channels: [],
     mesh: false,
     meshChannel: null,
-    relays: []
+    relays: [],
+    ntfy: []
   }
 }
 
@@ -101,4 +104,22 @@ export function relay(typed: string): string | null {
   }
   if (url.protocol !== 'wss:' || url.hostname === '') return null
   return url.href.replace(/\/$/, '')
+}
+
+// An ntfy topic as typed: its URL, with https:// if none was given and extra
+// slashes ignored. Null when it isn't one or names no topic.
+export function topic(typed: string): string | null {
+  let value = typed.trim()
+  if (value === '' || /\s/.test(value)) return null
+  if (!/^[a-z]+:\/\//i.test(value)) value = 'https://' + value
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.hostname === '') return null
+  const parts = url.pathname.split('/').filter((p) => p !== '')
+  if (parts.length !== 1) return null
+  return url.origin + '/' + parts[0]
 }

@@ -34,6 +34,9 @@ export interface MessengerOptions {
   ircChannels?: string[]
   // Nostr direct messages, through anypath's NostrCarrier with its relays.
   nostr?: Carrier & { known: (pub: string) => boolean }
+  // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
+  ntfy?: Carrier & { follow(url: string): void; unfollow(url: string): void }
+  topics?: string[]
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Messages kept per thread when saving.
@@ -107,6 +110,7 @@ export default class Messenger extends EventEmitter {
   lora: LoraCarrier
   ircCarrier: IrcCarrier
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
+  ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -133,11 +137,17 @@ export default class Messenger extends EventEmitter {
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.nostr = opts.nostr ?? null
+    this.ntfy = opts.ntfy ?? null
     // Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
-      [this.lora, ...(this.nostr === null ? [] : [this.nostr]), this.ircCarrier],
+      [
+        this.lora,
+        ...(this.nostr === null ? [] : [this.nostr]),
+        this.ircCarrier,
+        ...(this.ntfy === null ? [] : [this.ntfy])
+      ],
       {
-        prefer: ['lora', 'nostr', 'irc'],
+        prefer: ['lora', 'nostr', 'irc', 'ntfy'],
         now: this.now,
         // A node, nick or key belongs to the contact that has it.
         identify: (carrier, address) => {
@@ -163,6 +173,7 @@ export default class Messenger extends EventEmitter {
       this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
       this.nostr.on('message', (m: any) => this._onnostr(m))
     }
+    if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
 
     this._pending = new Map()
     this._unradio = null
@@ -177,11 +188,17 @@ export default class Messenger extends EventEmitter {
     const meshId = mesh ? (this._meshIrc ?? MESH) : null
 
     // A channel saved under an older name, or since left, is dropped.
-    const kept = new Set([...(meshId === null ? [] : [meshId]), ...(opts.ircChannels ?? [])])
+    const topics = opts.topics ?? []
+    const kept = new Set([
+      ...(meshId === null ? [] : [meshId]),
+      ...(opts.ircChannels ?? []),
+      ...topics
+    ])
     for (const c of this.contacts.all()) {
       if (c.channel && !kept.has(c.id)) this.contacts.remove(c)
     }
-    for (const name of kept) if (name !== meshId) this.addChannel(name)
+    for (const name of kept) if (name !== meshId && !topics.includes(name)) this.addChannel(name)
+    for (const url of topics) this.followTopic(url)
 
     this.channel = null
     if (mesh) this.setMesh(true)
@@ -460,7 +477,8 @@ export default class Messenger extends EventEmitter {
       addresses: {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
-        nostr: contact.channel ? [] : contact.nostr
+        nostr: contact.channel ? [] : contact.nostr,
+        ntfy: isTopic(contact) ? [contact.id] : []
       }
     }
   }
@@ -531,6 +549,23 @@ export default class Messenger extends EventEmitter {
       this.contacts.get(name) ?? this.contacts.add({ name, nick: name, channel: true })
     this.emit('contacts')
     return contact
+  }
+
+  // An ntfy topic, by its URL: a channel conversation named for the topic.
+  followTopic(url: string): Contact {
+    const contact =
+      this.contacts.get(url) ??
+      this.contacts.add({ id: url, name: url.slice(url.lastIndexOf('/') + 1), channel: true })
+    this.ntfy?.follow(url)
+    this.emit('contacts')
+    return contact
+  }
+
+  unfollowTopic(url: string): void {
+    this.ntfy?.unfollow(url)
+    const contact = this.contacts.get(url)
+    if (contact !== null) this.contacts.remove(contact)
+    this.emit('contacts')
   }
 
   removeChannel(name: string): void {
@@ -735,6 +770,24 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // A message on a topic followed; any other is dropped.
+  _onntfy(m: { to: string; text: string }): void {
+    const contact = this.contacts.get(m.to)
+    if (contact === null || !isTopic(contact)) return
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'ntfy',
+      state: 'received',
+      reason: null,
+      address: m.to,
+      time: this.now()
+    })
+  }
+
   // Who sent a received message, as a contact, if they're one, so the
   // addresses of someone joined into one person show under one name.
   sender(msg: Message): Contact | null {
@@ -746,7 +799,7 @@ export default class Messenger extends EventEmitter {
   _senderOf(contact: Contact, msg: Message): Contact | null {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
-    return this.contacts.byNick(msg.from!)
+    return msg.from === null ? null : this.contacts.byNick(msg.from)
   }
 
   _restore(state: SavedState): void {
@@ -804,6 +857,11 @@ export default class Messenger extends EventEmitter {
     thread.push(msg)
     this.emit('message', msg, contact)
   }
+}
+
+// An ntfy topic's conversation: a channel known by its URL.
+export function isTopic(contact: Contact): boolean {
+  return contact.channel && /^https?:\/\//.test(contact.id)
 }
 
 // The network a carrier is on: its own name, or for a linked device's

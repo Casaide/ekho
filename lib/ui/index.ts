@@ -32,6 +32,7 @@ import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
 import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
+import NtfyScreen from './ntfy.ts'
 import MeetScreen from './meet.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -59,6 +60,9 @@ export interface UiActions {
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
   removeRelay(url: string): void
+  // ntfy topics, as URLs.
+  followTopic(url: string): void
+  unfollowTopic(url: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void
@@ -78,6 +82,7 @@ const PAGES = [
   'radio',
   'devices',
   'nostr',
+  'ntfy',
   'meet',
   'thread',
   'contact',
@@ -168,6 +173,7 @@ export default class Ui extends EventEmitter {
   _radio: RadioScreen
   _devices: Devices
   _nostr: NostrScreen
+  _ntfy: NtfyScreen
   _meet: MeetScreen
   _setup: Setup
   _log: LogScreen
@@ -236,6 +242,7 @@ export default class Ui extends EventEmitter {
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._nostr = new NostrScreen(this)
+    this._ntfy = new NtfyScreen(this)
     this._meet = new MeetScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
@@ -729,6 +736,7 @@ export default class Ui extends EventEmitter {
       this._radio,
       this._devices,
       this._nostr,
+      this._ntfy,
       this._meet,
       this._setup,
       this._log,
@@ -744,6 +752,7 @@ export default class Ui extends EventEmitter {
       radio: this._radio,
       devices: this._devices,
       nostr: this._nostr,
+      ntfy: this._ntfy,
       meet: this._meet,
       thread: this._thread,
       contact: this._contact,

@@ -11,6 +11,10 @@ The status line at the top of **chats** says how messages go out right now, and 
 3. **Writing to one person whose node your radio doesn't know:** over IRC if they have a nick. The radio can't reach a node it has never heard of.
 4. **Someone with a Nostr key, while one of your relays is connected:** over Nostr, before IRC, since only they can read it. Their radio still comes first when it's heard.
 
+### ntfy
+
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background, and writing in it publishes to the topic. ekho follows no topic for you. ntfy isn't private: the server reads every message.
+
 ### Nostr
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.

@@ -73,7 +73,8 @@ export default class Notifier {
 
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received') return
-    if (contact.channel && !this._mentions(msg.text)) return
+    // ntfy topics are notifications by nature; other channels only when they name you.
+    if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
 
     let id = this._ids.get(contact.id)

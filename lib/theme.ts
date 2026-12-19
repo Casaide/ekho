@@ -17,6 +17,8 @@ const colors = {
   irc: '#E8B04B',
   // Nostr: private, over the internet.
   nostr: '#B79CFF',
+  // ntfy topics: notifications from your own services.
+  ntfy: '#7FC8F8',
   failed: '#F07178'
 }
 

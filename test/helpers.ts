@@ -145,3 +145,60 @@ export function noisePair(): { a: any; b: any } {
   a.rawStream.pipe(b.rawStream).pipe(a.rawStream)
   return { a, b }
 }
+
+// An ntfy carrier a test drives: followed topics are recorded, sends are
+// taken at once, and messages are emitted as the real one does.
+export class FakeNtfy extends EventEmitter {
+  name: string
+  state: string
+  caps: Record<string, unknown>
+  topics: string[]
+  sends: { peer: { addresses: Record<string, string[]> }; out: { text: string } }[]
+
+  constructor() {
+    super()
+    this.name = 'ntfy'
+    this.state = 'on'
+    this.caps = { text: 4096, direct: false, broadcast: true, private: false, receipts: null }
+    this.topics = []
+    this.sends = []
+  }
+
+  follow(url: string): void {
+    if (!this.topics.includes(url)) this.topics.push(url)
+  }
+
+  unfollow(url: string): void {
+    this.topics = this.topics.filter((t) => t !== url)
+  }
+
+  live(): boolean {
+    return this.state === 'on'
+  }
+
+  reaches(peer: { addresses: Record<string, string[]> }): string {
+    if ((peer.addresses.ntfy ?? []).length === 0) return 'no'
+    return this.live() ? 'now' : 'maybe'
+  }
+
+  send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {
+    this.sends.push({ peer, out })
+    return {
+      id: this.sends.length,
+      via: 'ntfy',
+      state: 'sent',
+      reason: null,
+      address: peer.addresses.ntfy?.[0] ?? null,
+      as: 'native',
+      next: []
+    }
+  }
+
+  peers(): unknown[] {
+    return []
+  }
+
+  hear(topic: string, text: string): void {
+    this.emit('message', { via: 'ntfy', from: topic, to: topic, text })
+  }
+}

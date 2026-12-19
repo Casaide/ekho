@@ -10,7 +10,7 @@ A phone and desktop messenger for the Bulgarian Meshtastic community. You messag
 - **IRC fallback.** When no LoRa node has been heard recently, messages go over IRC, on a server the user chooses. A server with a mesh bridge (irc.motaba.net, where ekho began, has one) relays IRC into the mesh and mesh traffic onto IRC, both ways, including direct messages to a single node.
 - **Nothing public until you choose.** No server, channel or radio channel is on by default: the first run asks for each (`lib/setup.ts`, `lib/ui/onboarding.ts`). The app is global; don't add a default server or channel.
 - **Drop-in.** Nobody else needs the app. Recipients keep stock Meshtastic apps or IRC clients.
-- **Nostr** carries private direct messages (anypath's `NostrCarrier`, NIP-17) over relays the user adds on the radio tab; no relay is added by default. The install's Nostr key is made once and saved with the app's state.
+- **Nostr** carries private direct messages (anypath's `NostrCarrier`, NIP-17) over relays the user adds in settings; no relay is added by default. The install's Nostr key is made once and saved with the app's state.
 - **No MQTT and no rooftop hub in v1. P2P so far:** a Mac links to the phone by a code and mirrors it, sending through it (`lib/hub.ts`, `lib/mirror.ts`). Each device records its carriers into its own history core and linked devices replicate it, so an always-on device holding IRC means nothing is missed (`keeper.ts`, anypath `history`). A rooftop hub, MeshCore, Nostr and Holepunch hub-to-hub links are later.
 
 ## Read these first

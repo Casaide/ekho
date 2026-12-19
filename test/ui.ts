@@ -10,7 +10,7 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeNostr, FakeRadio, FakeStream, noisePair } from './helpers.ts'
+import { FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 
 const { test } = tap
@@ -29,6 +29,8 @@ function actions(own = {}) {
     toggleChannel() {},
     addRelay() {},
     removeRelay() {},
+    followTopic() {},
+    unfollowTopic() {},
     openLink() {},
     closeLink() {},
     joinLink() {},
@@ -1136,6 +1138,37 @@ test('back while adding someone in person ends it, with nothing saved', async (t
   await closed
   t.equal(theirs.state, 'closed', 'their phone sees it end')
   t.equal(messenger.contacts.all().filter((c) => !c.channel).length, 0, 'nothing saved')
+})
+
+test('ntfy is a path in settings, last, with its own screen for the topics followed', (t) => {
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never })
+  const setup = fresh()
+  setup.ntfy = ['https://ntfy.example.org/alerts']
+  const followed: string[] = []
+  const ui = new Ui(messenger, actions({ followTopic: (url: string) => followed.push(url) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const shown = texts(ui.root)
+  t.ok(shown.indexOf('ntfy') > shown.indexOf('irc'), 'after irc')
+  t.ok(shown.includes('1 topic'))
+
+  ui.open('ntfy')
+  t.ok(texts(ui.root).includes('https://ntfy.example.org/alerts'))
+  ui._ntfy._topic.value = 'ntfy.example.org/builds'
+  ui._ntfy._addTopic()
+  ui._ntfy._topic.value = 'not a topic'
+  ui._ntfy._addTopic()
+  t.deepStrictEqual(followed, ['https://ntfy.example.org/builds'], 'a typed topic, made a URL')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
 })
 
 // Every piece of text under a node, in order.

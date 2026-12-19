@@ -1,0 +1,105 @@
+import tap from 'bare-tap'
+import Irc from '../lib/irc.ts'
+import Messenger from '../lib/messenger.ts'
+import Notifier from '../lib/notifier.ts'
+import { topic } from '../lib/setup.ts'
+import { FakeNtfy, FakeStream } from './helpers.ts'
+
+const { test } = tap
+
+const ALERTS = 'https://ntfy.example.org/alerts'
+
+function setup(topics: string[] = [ALERTS]) {
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never, topics })
+  return { ntfy, messenger }
+}
+
+test('a followed topic is a channel conversation, named for the topic', (t) => {
+  const { ntfy, messenger } = setup()
+  const alerts = messenger.contacts.get(ALERTS)!
+
+  t.ok(alerts.channel)
+  t.equal(alerts.name, 'alerts')
+  t.deepStrictEqual(ntfy.topics, [ALERTS], 'and the carrier follows it')
+})
+
+test('topics followed and unfollowed while running', (t) => {
+  const { ntfy, messenger } = setup([])
+  const pi = 'https://ntfy.example.org/pi'
+
+  messenger.followTopic(pi)
+  t.ok(messenger.contacts.get(pi))
+  t.deepStrictEqual(ntfy.topics, [pi])
+
+  messenger.unfollowTopic(pi)
+  t.equal(messenger.contacts.get(pi), null)
+  t.deepStrictEqual(ntfy.topics, [])
+})
+
+test('a topic saved last run stays, and is followed again', (t) => {
+  const first = setup()
+  const state = first.messenger.toJSON()
+
+  const ntfy = new FakeNtfy()
+  const again = new Messenger({ ntfy: ntfy as never, topics: [ALERTS], state })
+  t.ok(again.contacts.get(ALERTS))
+  t.deepStrictEqual(ntfy.topics, [ALERTS])
+})
+
+test('a message on a topic lands in its conversation', (t) => {
+  const { ntfy, messenger } = setup()
+  ntfy.hear(ALERTS, 'front door: opened')
+
+  const [msg] = messenger.thread(messenger.contacts.get(ALERTS)!)
+  t.equal(msg.text, 'front door: opened')
+  t.equal(msg.via, 'ntfy')
+  t.equal(msg.state, 'received')
+})
+
+test('a message on a topic not followed is dropped', (t) => {
+  const { ntfy, messenger } = setup()
+  ntfy.hear('https://ntfy.example.org/other', 'not ours')
+  t.equal(messenger.contacts.get('https://ntfy.example.org/other'), null)
+})
+
+test('writing in a topic publishes to it, and never goes over IRC', (t) => {
+  const { ntfy, messenger } = setup()
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.lines.length = 0
+
+  const alerts = messenger.contacts.get(ALERTS)!
+  t.equal(messenger.routeFor(alerts), 'ntfy')
+  const msg = messenger.send(alerts, 'reboot done')
+  t.equal(msg.via, 'ntfy')
+  t.equal(msg.state, 'sent')
+  t.deepStrictEqual(ntfy.sends[0].peer.addresses.ntfy, [ALERTS])
+  t.equal(stream.lines.length, 0)
+})
+
+test('off screen, every topic message is a notification, unlike busy channels', (t) => {
+  const { ntfy, messenger } = setup()
+  const shown: { title: string; body: string }[] = []
+  const notifier = new Notifier(messenger, {
+    show: (id, opts) => shown.push(opts),
+    cancel() {}
+  })
+  notifier.foreground = false
+
+  ntfy.hear(ALERTS, 'front door: opened')
+  t.equal(shown.length, 1)
+  t.equal(shown[0].body, 'front door: opened')
+})
+
+test('topics are typed as URLs, extra slashes ignored', (t) => {
+  t.equal(topic('https://ntfy.example.org//alerts'), ALERTS)
+  t.equal(topic('https://ntfy.example.org/alerts/'), ALERTS)
+  t.equal(topic('ntfy.example.org/alerts'), ALERTS)
+  t.equal(topic('http://ntfy.home.example/alerts'), 'http://ntfy.home.example/alerts')
+  t.equal(topic('https://ntfy.example.org/'), null, 'no topic')
+  t.equal(topic('two words'), null)
+})

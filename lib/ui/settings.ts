@@ -121,6 +121,12 @@ export default class Settings {
         relays === 0 ? 'add a relay to start' : relays + (relays === 1 ? ' relay' : ' relays')
       return pathRow('nostr', detail, role, colors.nostr, () => this.ui.open('nostr'))
     }
+    if (name === 'ntfy') {
+      const topics = this.ui.setup.ntfy.length
+      const detail =
+        topics === 0 ? 'follow a topic to start' : topics + (topics === 1 ? ' topic' : ' topics')
+      return pathRow('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
+    }
     return pathRow(name, state, role, colors.text)
   }
 
