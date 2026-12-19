@@ -36,7 +36,7 @@ ekho is a messenger for people with a Meshtastic radio, such as the Seeed T1000-
 - **Channels when you want them.** ekho joins no public channel by itself: you pick the server's channels to join, if any. Channels your radio also has are marked as reaching the mesh; the rest are internet only.
 - **See who's around.** The contacts tab shows everyone heard on the radio and everyone online in your channels, one entry per person.
 - **Links come alive.** Pages show a preview with their picture, and a link to a sound or video plays right in the conversation: send a voice note as a link to the recording.
-- **Bulgarian in English, if you like.** Turn on translation in the radio tab and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on `→ bg` above the message box to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
+- **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on `→ bg` above the message box to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
 - **You decide on failures.** If a radio message isn't delivered, ekho never resends it behind your back. Tap it to try the radio again or send it over the internet instead.
 
 <p align="center">
@@ -75,7 +75,7 @@ The first time, ekho walks you through each choice. Nothing public is joined unl
 3. **IRC:** enter a server, a **nick** and a **password**, then **register** the first time or **log in**. No server is filled in for you.
 4. **Channels:** join any of the server's channels you want, or none.
 
-ekho reconnects by itself from then on. Change any of it on the **radio** tab. See [Getting started](https://github.com/Casaide/ekho/wiki/Getting-started).
+ekho reconnects by itself from then on. Change any of it in **settings**. See [Getting started](https://github.com/Casaide/ekho/wiki/Getting-started).
 
 <br clear="right">
 
@@ -84,15 +84,15 @@ ekho reconnects by itself from then on. Change any of it on the **radio** tab. S
 - **Start a conversation:** open **contacts**, pick someone heard on the radio or online on IRC, and write. Tap **lora** to list only people your radio knows, most recently heard first, or another chip for MeshCore, Bitchat, Nostr or plain IRC users; the last chip switches between last seen and name order.
 - **How messages go out:** the status line at the top of chats says it once for the whole app, and a conversation marks only where the path changes. Tap a message for its path and hops. See [Messaging](https://github.com/Casaide/ekho/wiki/Messaging).
 - **Message details:** tap a message to see when and how it was sent, to copy it, to react with any emoji, or to retry a failed one.
-- **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **radio** › **irc**. The radio's own channels show or hide on the **radio** tab.
+- **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **settings** › **irc**. The radio's own channels show or hide in **settings** › **radio**.
 - **Go back** with the back gesture or the arrow at the top left.
 
 ### Use ekho on your Mac too
 
 Your radio can only be connected to one device, so the phone keeps it, along with the internet connection, and the Mac links to the phone:
 
-1. On the phone, go to **radio** › **link a device**. A code like `k7m2x-9qp4t` appears.
-2. On the Mac, go to **radio**, type the code under **or link this device to your phone**, and tap **link**.
+1. On the phone, go to **settings** › **devices** › **link a device**. A code like `k7m2x-9qp4t` appears.
+2. On the Mac, go to **settings** › **devices**, type the code under **or link this device to your phone**, and tap **link**.
 
 The Mac then shows all your conversations and sends through the phone. Keep ekho running on the phone. **Unlink** on the Mac makes it a device of its own again.
 
@@ -121,7 +121,7 @@ Yes, while it's running in the background: you'll see an ongoing "ekho is listen
 Radio messages, yes, from your radio's queue. IRC has no history, so internet messages sent while you were offline are missed.
 
 **Why didn't my radio connect?**
-Most often the Meshtastic app is still connected to it. Close it, then try again. Otherwise open **radio** › **view log**: it lists every step and what went wrong. Turning the radio off and on also helps.
+Most often the Meshtastic app is still connected to it. Close it, then try again. Otherwise open **settings** › **connection log**: it lists every step and what went wrong. Turning the radio off and on also helps.
 
 **Why do some people's names end in `|mt`?**
 That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for MeshCore, `|bc` for Bitchat, `|ns` for Nostr.
@@ -130,7 +130,7 @@ That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for M
 Private messages over the radio are encrypted between the two radios. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.
 
 **Something's wrong.**
-Open **radio** › **view log**, copy it, and [open an issue](https://github.com/Casaide/ekho/issues) with it.
+Open **settings** › **connection log**, copy it, and [open an issue](https://github.com/Casaide/ekho/issues) with it.
 
 ## For developers
 

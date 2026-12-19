@@ -6,7 +6,7 @@ Messages in Bulgarian can show in English, and you can write in English and send
 
 ## Turn it on
 
-In the **radio** tab, under **translation**, tap `bg→en`. Mozilla's Bulgarian→English model (from Firefox Translations, about 30 MB) downloads once.
+In **settings**, under **messages**, tap **translate**. Mozilla's Bulgarian→English model (from Firefox Translations, about 30 MB) downloads once.
 
 ## Reading
 

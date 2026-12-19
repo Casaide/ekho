@@ -23,6 +23,8 @@ export interface LinkState {
   code: string | null
   // Devices linked to this one, by name.
   devices: string[]
+  // The linked device that keeps IRC while this one sleeps, by name.
+  keeper: string | null
   // Typing a code in: sent and waiting.
   joining: boolean
   // As a linked device: connected to the phone right now.
@@ -31,8 +33,8 @@ export interface LinkState {
 }
 
 // Linking another device, such as a Mac, to the phone that holds the radio
-// and IRC: the phone shows a code, the other device types it. On the radio
-// screen. The code field is built once, so typing survives a redraw.
+// and IRC: the phone shows a code, the other device types it. On the
+// devices screen. The code field is built once, so typing survives a redraw.
 export class LinkCard {
   ui: Ui
   root: any

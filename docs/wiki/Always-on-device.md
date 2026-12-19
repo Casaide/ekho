@@ -14,7 +14,7 @@ cd ekho
 npm install
 ```
 
-1. On the phone, in the **radio** tab, tap **link a device ›** to get a code.
+1. On the phone, go to **settings** › **devices** and tap **link a device ›** to get a code.
 2. On the always-on device, run `bare keeper.ts <code>`. Add `--name pi` to choose how the phone lists it.
 3. That's it. The phone hands it your IRC login. Whichever of the two is connected keeps the nick, and the other goes through it.
 

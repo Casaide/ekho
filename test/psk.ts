@@ -18,14 +18,15 @@ test('the key itself is never kept', (t) => {
   t.deepStrictEqual(kept, { index: 0, name: 'Home', role: 1, private: true })
 })
 
-test('the radio page says a private channel stays off IRC, and leaves out disabled slots', async (t) => {
+test('the radio page says a private channel stays on the radio, and leaves out disabled slots', async (t) => {
   const { pairing, channelName } = await import('../lib/ui/radio.ts')
   const home = { index: 0, name: 'Home', role: 1, private: true }
   const bansko = { index: 1, name: 'Bansko', role: 2, private: false }
 
-  t.equal(pairing(home, null), 'private · stays off irc')
-  t.equal(pairing(bansko, '#bansko'), '↔ #bansko')
-  t.equal(pairing(bansko, null), '↔ #bansko (not joined)')
+  t.equal(pairing(home, null), 'private · only on the radio')
+  t.equal(pairing(home, '#home'), 'private · only on the radio', 'whatever is paired')
+  t.equal(pairing(bansko, '#bansko'), 'also on irc · #bansko')
+  t.equal(pairing(bansko, null), 'not on irc yet · #bansko')
   t.equal(pairing({ index: 0, name: '', role: 1, private: false }, null), '')
   t.equal(channelName({ index: 0, name: '', role: 1, private: false }), 'primary')
 })
