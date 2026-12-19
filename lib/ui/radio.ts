@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import type { RadioChannel } from '../types.ts'
 import { meshRow } from './onboarding.ts'
 import {
   colors,
@@ -107,23 +108,20 @@ export default class RadioScreen {
         text('connect the radio to see its channels', { color: colors.muted, fontSize: 12 })
       )
     }
-    for (const channel of info.channels) {
+    // Disabled slots are left out. A private channel (its own key) says it
+    // stays off IRC, rather than offering a public channel of the same name.
+    for (const channel of info.channels.filter((c) => c.role !== 0)) {
       const contact = messenger.contacts
         .all()
         .find((c) => c.channel && messenger.radioChannel(c) === channel.index)
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(String(channel.index), { color: colors.muted, fontSize: 12, width: 16 }),
-          text(channel.name || 'LongFast (primary)', { color: colors.text, fontSize: 12, flex: 1 }),
-          text(
-            contact
-              ? '↔ ' + contact.id
-              : '↔ #' + (channel.name || '').toLowerCase() + ' (not joined)',
-            {
-              color: contact ? colors.irc : colors.muted,
-              fontSize: 12
-            }
-          )
+          text(channelName(channel), { color: colors.text, fontSize: 12, flex: 1 }),
+          text(pairing(channel, contact?.id ?? null), {
+            color: contact ? colors.irc : colors.muted,
+            fontSize: 12
+          })
         ])
       )
     }
@@ -135,4 +133,18 @@ export default class RadioScreen {
       ])
     )
   }
+}
+
+// A channel as the radio names it: the primary one may have no name.
+export function channelName(channel: RadioChannel): string {
+  return channel.name || (channel.role === 1 ? 'primary' : 'unnamed')
+}
+
+// What a radio channel is linked to: its IRC channel, the one it would be
+// if joined, or that it stays private.
+export function pairing(channel: RadioChannel, paired: string | null): string {
+  if (channel.private !== false) return 'private · stays off irc'
+  if (paired !== null) return '↔ ' + paired
+  if (!channel.name) return ''
+  return '↔ #' + channel.name.toLowerCase() + ' (not joined)'
 }

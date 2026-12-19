@@ -23,7 +23,8 @@ import Kept from './lib/kept.ts'
 import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles } from './lib/bergamot.ts'
 import fetch from 'bare-fetch'
-import type { RadioState } from './lib/types.ts'
+import type { RadioChannel, RadioState } from './lib/types.ts'
+import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import Log from './lib/log.ts'
 import { background } from './lib/background.ts'
@@ -86,7 +87,7 @@ let wanted: { radio: boolean; irc: boolean } = {
 let onboarded: boolean = saved?.onboarded ?? false
 let serverChannels: { name: string; users: number; topic: string }[] | null = null
 // The radio's channels, as it last said.
-let radioChannels: { index: number; name: string | null; role: number }[] = []
+let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
 const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
@@ -378,7 +379,7 @@ function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
 
     // What the radio knows: its channels, paired with IRC ones by name;
     // the nodes it has heard of, by name, for contacts; and itself.
-    radioChannels = [...state.channels.values()]
+    radioChannels = [...state.channels.values()].map(radioChannel)
     messenger.setRadioChannels(radioChannels)
     presence.self.node = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))

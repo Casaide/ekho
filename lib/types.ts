@@ -20,7 +20,10 @@ export interface RadioState {
     number,
     { num: number; user: { longName: string | null; shortName: string | null } | null }
   >
-  channels: Map<number, { index: number; name: string | null; role: number }>
+  channels: Map<
+    number,
+    { index: number; name: string | null; role: number; psk: Uint8Array | null }
+  >
   config: { region: string; preset: string } | null
   nodeNum: number
 }
@@ -63,6 +66,16 @@ export interface Contact {
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+}
+
+// One of the radio's channels, as ekho keeps it: never its key, only
+// whether it has its own (private) or a published default one.
+export interface RadioChannel {
+  index: number
+  name: string | null
+  // 0 disabled, 1 primary, 2 secondary.
+  role: number
+  private: boolean
 }
 
 export type Via = 'lora' | 'irc'

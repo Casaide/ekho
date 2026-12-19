@@ -179,7 +179,7 @@ test('a linked device that missed the whole state asks for it, and gets every co
 
 function around(irc: Record<string, string[]>) {
   return {
-    radioChannels: [{ index: 3, name: 'Bulgaria', role: 2 }],
+    radioChannels: [{ index: 3, name: 'Bulgaria', role: 2, private: false }],
     server: [{ name: '#sofia', users: 41, topic: '' }],
     self: { node: '!0e8666a6', nick: 'dom' },
     nodes: [{ id: '!a7c3e91f', longName: 'Ivan', shortName: 'IV' }],
