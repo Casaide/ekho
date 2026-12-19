@@ -96,14 +96,22 @@ undefined(js_env_t *env) {
   return result;
 }
 
-// start(channelName, title, body)
+// start(channelName, title, body, awake, stopped)
 static js_value_t *
 bare_foreground_service_android_start(js_env_t *env, js_callback_info_t *info) {
   int err;
 
-  size_t argc = 3;
-  js_value_t *argv[3];
+  size_t argc = 5;
+  js_value_t *argv[5];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  bool awake;
+  err = js_get_value_bool(env, argv[3], &awake);
+  assert(err == 0);
+
+  js_value_type_t type;
+  err = js_typeof(env, argv[4], &type);
   assert(err == 0);
 
   WITH_JNI
@@ -111,11 +119,13 @@ bare_foreground_service_android_start(js_env_t *env, js_callback_info_t *info) {
   jstring channel = to_jstring(env, jni, argv[0]);
   jstring title = to_jstring(env, jni, argv[1]);
   jstring body = to_jstring(env, jni, argv[2]);
-  jmethodID start = jni->GetStaticMethodID(bridge_class_ref, "start", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
-  jni->CallStaticVoidMethod(bridge_class_ref, start, channel, title, body);
+  jstring stopped = type == js_string ? to_jstring(env, jni, argv[4]) : NULL;
+  jmethodID start = jni->GetStaticMethodID(bridge_class_ref, "start", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, start, channel, title, body, (jboolean) awake, stopped);
   jni->DeleteLocalRef(channel);
   jni->DeleteLocalRef(title);
   jni->DeleteLocalRef(body);
+  if (stopped != NULL) jni->DeleteLocalRef(stopped);
   rethrow(env, jni);
 
   return undefined(env);
@@ -127,6 +137,45 @@ bare_foreground_service_android_stop(js_env_t *env, js_callback_info_t *info) {
 
   jmethodID stop = jni->GetStaticMethodID(bridge_class_ref, "stop", "()V");
   jni->CallStaticVoidMethod(bridge_class_ref, stop);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+static js_value_t *
+bare_foreground_service_android_background(js_env_t *env, js_callback_info_t *info) {
+  WITH_JNI
+
+  jmethodID background = jni->GetStaticMethodID(bridge_class_ref, "background", "()V");
+  jni->CallStaticVoidMethod(bridge_class_ref, background);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+static js_value_t *
+bare_foreground_service_android_unrestricted(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID unrestricted = jni->GetStaticMethodID(bridge_class_ref, "unrestricted", "()Z");
+  jboolean value = jni->CallStaticBooleanMethod(bridge_class_ref, unrestricted);
+  rethrow(env, jni);
+
+  js_value_t *result;
+  err = js_get_boolean(env, value, &result);
+  assert(err == 0);
+
+  return result;
+}
+
+static js_value_t *
+bare_foreground_service_android_ask_unrestricted(js_env_t *env, js_callback_info_t *info) {
+  WITH_JNI
+
+  jmethodID ask = jni->GetStaticMethodID(bridge_class_ref, "askUnrestricted", "()V");
+  jni->CallStaticVoidMethod(bridge_class_ref, ask);
   rethrow(env, jni);
 
   return undefined(env);
@@ -159,6 +208,9 @@ bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("start", bare_foreground_service_android_start)
   V("stop", bare_foreground_service_android_stop)
+  V("background", bare_foreground_service_android_background)
+  V("unrestricted", bare_foreground_service_android_unrestricted)
+  V("askUnrestricted", bare_foreground_service_android_ask_unrestricted)
 #undef V
 
   return exports;

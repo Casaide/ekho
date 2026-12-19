@@ -26,6 +26,7 @@ import fetch from 'bare-fetch'
 import type { RadioState } from './lib/types.ts'
 import showCrash from './lib/crash.ts'
 import Log from './lib/log.ts'
+import { background } from './lib/background.ts'
 
 const { Window, Clipboard } = native
 
@@ -103,6 +104,8 @@ const presence = new Presence(messenger.heard)
 let radioNames: string[] = []
 // Asked once for permission to notify; Android won't show the dialog often.
 let askedNotifications: boolean = saved?.askedNotifications ?? false
+// Asked once to run unrestricted by battery optimisation, on Android.
+let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -188,6 +191,7 @@ function save() {
         onboarded,
         open,
         askedNotifications,
+        askedUnrestricted,
         translate,
         cleared: ui.cleared,
         link: linker.devices.saved
@@ -632,6 +636,8 @@ Bare.on('exit', () => linker.destroy())
 // stays up, so a linked Mac still gets the phone's messages while it's in
 // a pocket.
 let keptRunning = () => false
+// Leave the app from chats: set on Android, where it stays running if kept.
+let leave = () => {}
 let asleep = false
 Bare.on('suspend', () => {
   if (keptRunning()) return
@@ -649,8 +655,11 @@ Bare.on('resume', () => {
 // it (scripts/build-macos.sh).
 if (Bare.platform === 'android') {
   const { default: back } = await import('bare-navigation-android')
+  // Closing the activity ends the process, and Bare with it, so while ekho
+  // is kept running, leaving only sends it to the background, as home does.
+  leave = () => back.close()
   back.on('back', () => {
-    if (!ui.goBack()) back.close()
+    if (!ui.goBack()) leave()
   })
 }
 
@@ -713,33 +722,33 @@ if (Bare.platform === 'darwin' && notifier !== null) {
 if (Bare.platform === 'android') {
   const service = await import('bare-foreground-service-android')
 
-  // What the service's notification says, or null to stop it: running only
-  // while a link is wanted.
-  const running = () => {
-    if (!wanted.radio && !wanted.irc) return null
-    const parts = []
-    const state = (link: Link) => (link.state === 'on' ? 'connected' : link.state)
-    if (wanted.radio) parts.push('radio ' + state(radioLink))
-    if (wanted.irc) parts.push('irc ' + state(ircLink))
-    return parts.join(' · ')
-  }
   let shown: string | null = null
   let onScreen = true
   // Android lets only an app on screen start or change the service, so it
   // catches up on coming back.
   const keepRunning = () => {
     if (!onScreen) return
-    const text = running()
+    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state })
+    const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
-      if (text === null) service.stop()
-      else service.start({ title: 'ekho is listening for messages', body: text })
+      if (kept === null) service.stop()
+      else service.start(kept)
       shown = text
     } catch (err) {
       log.warn('app: background service: ' + (err as Error).message)
     }
+    // Battery optimisation, Doze and vendors' app killers end a backgrounded
+    // app even with a foreground service, so ask once to be left alone.
+    if (kept !== null && onboarded && !askedUnrestricted && !service.unrestricted()) {
+      askedUnrestricted = true
+      save()
+      service.askUnrestricted()
+    }
   }
   keptRunning = () => shown !== null
+  const close = leave
+  leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
   keepRunning()
@@ -753,5 +762,6 @@ if (Bare.platform === 'android') {
     if (notifier !== null) notifier.foreground = true
     keepRunning()
   })
-  Bare.on('exit', () => service.stop())
+  // No stop on exit: the system restarts a service whose process died, and
+  // it then says ekho stopped and how to start it again.
 }

@@ -5,19 +5,25 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 // Keeps the app's process running, and so its Bare runtime, while its
 // activity is off screen. Android shows its notification for as long.
 public class KeepAliveService extends Service {
   static final String CHANNEL = "service";
   static final int ID = 0x656b686f;
+  static final int STOPPED_ID = 0x656b6870;
 
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE and, API 34,
   // FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING.
   static final int CONNECTED_DEVICE = 16;
   static final int REMOTE_MESSAGING = 512;
+
+  private PowerManager.WakeLock lock;
 
   @Override
   public IBinder onBind(Intent intent) {
@@ -27,19 +33,14 @@ public class KeepAliveService extends Service {
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
     // Restarted by the system after the process died: there is no runtime
-    // left to keep running.
+    // left to keep running, so say it stopped and how to start it again.
     if (intent == null) {
+      stopped(this);
       stopSelf();
       return START_NOT_STICKY;
     }
 
-    NotificationManager manager = getSystemService(NotificationManager.class);
-    manager.createNotificationChannel(
-        new NotificationChannel(
-            CHANNEL, intent.getStringExtra("channel"), NotificationManager.IMPORTANCE_LOW));
-
-    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    channel(this, intent.getStringExtra("channel"));
 
     Notification notification =
         new Notification.Builder(this, CHANNEL)
@@ -47,8 +48,7 @@ public class KeepAliveService extends Service {
             .setContentTitle(intent.getStringExtra("title"))
             .setContentText(intent.getStringExtra("body"))
             .setOngoing(true)
-            .setContentIntent(
-                PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(launch(this))
             .build();
 
     // Connected device needs a Bluetooth permission granted; without it, run
@@ -59,12 +59,80 @@ public class KeepAliveService extends Service {
       startForeground(ID, notification, REMOTE_MESSAGING);
     }
 
-    return START_NOT_STICKY;
+    // Awake: the CPU keeps running with the screen off, so timers fire and
+    // the app answers a server's pings. Without it the phone sleeps between
+    // packets, and a server that pings may give up on it.
+    awake(intent.getBooleanExtra("awake", false));
+
+    // What to say if the process dies while wanted, kept where a restarted
+    // service or the boot receiver can read it.
+    prefs(this).edit().putString("stopped", intent.getStringExtra("stopped")).apply();
+    getSystemService(NotificationManager.class).cancel(STOPPED_ID);
+
+    // Sticky: if the process dies (memory, swiped away, updated) the system
+    // starts the service again, with no intent, which says so above.
+    return START_STICKY;
   }
 
-  // Swiped away from recents: the app is closing.
+  private void awake(boolean on) {
+    if (on && lock == null) {
+      lock =
+          getSystemService(PowerManager.class)
+              .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":awake");
+      lock.acquire();
+    } else if (!on && lock != null) {
+      lock.release();
+      lock = null;
+    }
+  }
+
+  @Override
+  public void onDestroy() {
+    awake(false);
+    super.onDestroy();
+  }
+
+  // Swiped away from recents: the app is closing, and its runtime with it.
   @Override
   public void onTaskRemoved(Intent intent) {
+    stopped(this);
     stopSelf();
+  }
+
+  static SharedPreferences prefs(Context context) {
+    return context.getSharedPreferences("bare.foreground.service", Context.MODE_PRIVATE);
+  }
+
+  static void channel(Context context, String name) {
+    if (name == null) name = "Running in the background";
+    context
+        .getSystemService(NotificationManager.class)
+        .createNotificationChannel(
+            new NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_LOW));
+  }
+
+  static PendingIntent launch(Context context) {
+    Intent launch =
+        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    return PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  // The service was wanted and the app is gone: a notification saying so,
+  // which opens the app again. Nothing if the app stopped the service itself.
+  static void stopped(Context context) {
+    String text = prefs(context).getString("stopped", null);
+    if (text == null) return;
+
+    channel(context, null);
+    Notification notification =
+        new Notification.Builder(context, CHANNEL)
+            .setSmallIcon(ServiceBridge.icon(context))
+            .setContentTitle(context.getApplicationInfo().loadLabel(context.getPackageManager()))
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(launch(context))
+            .build();
+    context.getSystemService(NotificationManager.class).notify(STOPPED_ID, notification);
   }
 }
