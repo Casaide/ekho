@@ -101,3 +101,20 @@ test('message requests share one quiet notification, cleared once they are opene
   stream.serve(':kestrel!u@h PRIVMSG dom :great\r\n')
   t.deepStrictEqual(shown.at(-1)!.title, 'kestrel')
 })
+
+test('a saved contact notifies as their own conversation; others and channels do not', (t) => {
+  const { stream, messenger, notifier } = setup()
+  const people: unknown[] = []
+  notifier.sink = { show: (_id, opts) => people.push(opts.person ?? null), cancel: () => {} }
+  notifier.foreground = false
+
+  const georgi = messenger.contacts.byNick('georgi')!
+  messenger.rename(georgi, 'Georgi K')
+  stream.serve(':georgi!u@h PRIVMSG dom :saved\r\n')
+  const kestrel = messenger.addContact({ nicks: ['kestrel'] })
+  messenger.send(kestrel, 'hi')
+  stream.serve(':kestrel!u@h PRIVMSG dom :not saved\r\n')
+  stream.serve(':maria!u@h PRIVMSG #bulgaria :dom, a channel\r\n')
+
+  t.deepStrictEqual(people, [{ key: georgi.id, name: 'Georgi K' }, null, null])
+})

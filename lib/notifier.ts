@@ -7,8 +7,13 @@ const REQUESTS = 1
 
 // Where notifications go: the system's, on Android.
 export interface Sink {
-  // `quiet`: shown without sound or vibration.
-  show(id: number, opts: { title: string; body: string; quiet?: boolean }): void
+  // `quiet`: shown without sound or vibration. `person`: a saved contact it's
+  // from, so the system shows it as their conversation, one the user can
+  // make a priority to get through Do Not Disturb.
+  show(
+    id: number,
+    opts: { title: string; body: string; quiet?: boolean; person?: { key: string; name: string } }
+  ): void
   cancel(id: number): void
 }
 
@@ -84,7 +89,8 @@ export default class Notifier {
     const name = displayName(contact)
     const title =
       (contact.channel ? msg.from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
-    this.sink.show(id, { title, body: msg.text })
+    const person = contact.saved ? { person: { key: contact.id, name } } : {}
+    this.sink.show(id, { title, body: msg.text, ...person })
   }
 
   _request(msg: Message, contact: Contact): void {

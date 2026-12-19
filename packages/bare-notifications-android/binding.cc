@@ -198,13 +198,14 @@ bare_notifications_android_request(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
-// show(id, title, body)
+// show(id, title, body, quiet, key, name): `key` and `name` are the person
+// it's from, or empty for none.
 static js_value_t *
 bare_notifications_android_show(js_env_t *env, js_callback_info_t *info) {
   int err;
 
-  size_t argc = 3;
-  js_value_t *argv[3];
+  size_t argc = 6;
+  js_value_t *argv[6];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
 
@@ -214,12 +215,20 @@ bare_notifications_android_show(js_env_t *env, js_callback_info_t *info) {
 
   WITH_JNI
 
+  bool quiet;
+  err = js_get_value_bool(env, argv[3], &quiet);
+  assert(err == 0);
+
   jstring title = to_jstring(env, jni, argv[1]);
   jstring body = to_jstring(env, jni, argv[2]);
-  jmethodID show = jni->GetStaticMethodID(bridge_class_ref, "show", "(ILjava/lang/String;Ljava/lang/String;)V");
-  jni->CallStaticVoidMethod(bridge_class_ref, show, (jint) id, title, body);
+  jstring key = to_jstring(env, jni, argv[4]);
+  jstring name = to_jstring(env, jni, argv[5]);
+  jmethodID show = jni->GetStaticMethodID(bridge_class_ref, "show", "(ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, show, (jint) id, title, body, (jboolean) quiet, key, name);
   jni->DeleteLocalRef(title);
   jni->DeleteLocalRef(body);
+  jni->DeleteLocalRef(key);
+  jni->DeleteLocalRef(name);
   rethrow(env, jni);
 
   return undefined(env);

@@ -6,6 +6,15 @@ The **contacts** tab lists the people you saved first, seen or not, then everyon
 
 Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They move to the top of the contacts tab. **remove from contacts** takes them out again; your conversation stays either way.
 
+## Let someone through Do Not Disturb (Android)
+
+Messages from people in your contacts arrive as their own conversation, listed under **Conversations** in the notification shade. To let one person through Do Not Disturb:
+
+1. When a message from them arrives, long-press the notification and choose **Priority**.
+2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
+
+Nobody else, and no channel, gets through. ekho doesn't need access to your phone's contacts for this.
+
 ## Message requests
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
