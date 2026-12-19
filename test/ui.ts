@@ -79,7 +79,8 @@ test('every screen renders: chats, thread, contact info, join, compact', (t) => 
   ui.toggleInfo()
 
   // Every tab, then side by side, then with the contact beside.
-  ui.open('contacts')
+  ui._chats.search(true)
+  ui._chats.search(false)
   ui.open('settings')
   ui.open('radio')
   ui.back()
@@ -243,7 +244,7 @@ test('a conversation is read once open, and the chats tab counts what is not', (
   t.equal(messenger.unread(ivan), 1)
 })
 
-test('contacts shows who is around on every transport, and tapping makes a contact', (t) => {
+test('tapping search on chats shows who is close by first; tapping someone opens a chat', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -253,8 +254,15 @@ test('contacts shows who is around on every transport, and tapping makes a conta
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
-  ui.presence.names('#bulgaria', ['Ivan_Petrov|mt', 'georgi'])
-  ui.open('contacts')
+  ui.presence.names('#general', ['Ivan_Petrov|mt', 'georgi'])
+  const results = () => texts(ui._chats._find.root.content)
+
+  ui._chats.search(true)
+  t.equal(ui._chats.searching, true)
+  const shown = results()
+  t.equal(shown[0], '// close by now')
+  t.ok(shown.indexOf('Ivan Petrov') > 0, 'heard on the radio: close by')
+  t.notOk(shown.includes('georgi'), 'only on IRC: found by typing, not close by')
 
   const people = ui.presence.people()
   t.deepStrictEqual(
@@ -264,10 +272,70 @@ test('contacts shows who is around on every transport, and tapping makes a conta
   ui.select(addPerson(ui, people[1]))
   const ivan = messenger.contacts.byNode('!a7c3e91f')!
   t.deepStrictEqual(ivan.nicks, ['Ivan_Petrov|mt'])
+  t.equal(ivan.saved, false, 'opening a chat does not save them')
   t.equal(ui.page, 'thread')
 })
 
-test('contacts lists only people saved, then everyone around; saving is on their page', (t) => {
+test('typing searches rooms and people on every path; back leaves search', (t) => {
+  const messenger = new Messenger()
+  const joined: string[] = []
+  const ui = new Ui(
+    messenger,
+    actions({
+      toggleChannel(name: string) {
+        joined.push(name)
+        messenger.addChannel(name)
+      }
+    }),
+    { compact: true }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.presence.names('#general', ['georgi'])
+  ui.setChannels(
+    [
+      { name: '#general', users: 140, topic: '' },
+      { name: '#geology', users: 9, topic: '' }
+    ],
+    []
+  )
+  const results = () => texts(ui._chats._find.root.content)
+  const type = (query: string) => {
+    ui._chats._search.value = query
+    ui.render()
+  }
+
+  ui._chats.search(true)
+  type('ge')
+  const shown = results()
+  t.equal(shown[0], '// rooms')
+  t.ok(shown.includes('#general') && shown.includes('#geology'))
+  t.ok(shown.indexOf('// people') > shown.indexOf('#geology'), 'rooms, then people')
+  t.ok(shown.includes('georgi'))
+
+  type('zzz')
+  t.ok(results().includes('nothing matches on any path'))
+
+  // A room you're not in is joined on opening.
+  type('geol')
+  t.ok(results().includes('join'))
+  ui.openChannel('#geology')
+  t.deepStrictEqual(joined, ['#geology'])
+  t.equal(ui.page, 'thread')
+
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  t.equal(ui._chats.searching, true, 'back from the room returns to the search')
+  t.ok(ui.goBack())
+  t.equal(ui._chats.searching, false, 'back leaves search')
+  t.equal(ui._chats._search.value, '')
+  t.notOk(ui.goBack(), 'chats is the bottom')
+})
+
+test('saved contacts show in search, before typing and by name, seen or not', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -277,34 +345,18 @@ test('contacts lists only people saved, then everyone around; saving is on their
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
-  ui.presence.names('#general', ['georgi'])
-  ui.open('contacts')
-  const list = () => texts(ui._people._list.content)
+  const ana = messenger.addContact({ name: 'ana', nick: 'ana_b' })
+  messenger.save(ana, true)
+  const results = () => texts(ui._chats._find.root.content)
 
-  t.deepStrictEqual(list().slice(0, 3), [
-    '// saved · 0',
-    'nobody saved yet: open someone and tap save to contacts',
-    '// around now · 2'
-  ])
+  ui._chats.search(true)
+  const shown = results()
+  t.ok(shown.indexOf('// saved contacts') > shown.indexOf('Ivan Petrov'), 'close by first')
+  t.ok(shown.indexOf('ana') > shown.indexOf('// saved contacts'), 'then saved, not seen')
 
-  // Opening a chat with someone doesn't save them.
-  ui.select(addPerson(ui, ui.presence.people()[1]))
-  const ivan = messenger.contacts.byNode('!a7c3e91f')!
-  t.equal(ivan.saved, false)
-  ui.toggleInfo()
-  t.ok(texts(ui._contact.root).includes('save to contacts'))
-
-  messenger.save(ivan, true)
+  ui._chats._search.value = 'an'
   ui.render()
-  t.ok(texts(ui._contact.root).includes('remove from contacts'))
-
-  ui.open('contacts')
-  ui.render()
-  const shown = list()
-  const around = shown.indexOf('// around now · 1')
-  t.equal(shown[0], '// saved · 1')
-  t.ok(shown.indexOf('Ivan Petrov') > 0 && shown.indexOf('Ivan Petrov') < around, 'Ivan saved')
-  t.ok(shown.indexOf('georgi') > around, 'georgi around')
+  t.ok(results().includes('ana'), 'found by name though nobody sees them now')
 })
 
 test('a stranger writing first waits in requests: back returns, reply accepts, delete drops', (t) => {
@@ -326,8 +378,11 @@ test('a stranger writing first waits in requests: back returns, reply accepts, d
   ui.render()
   const chats = () => texts(ui._chats._list.content)
 
-  t.deepStrictEqual(chats(), ['message requests · 2', '›', 'no chats yet: start one from contacts'])
-  t.equal(ui._tabs[0].label.text, 'chats', 'requests are not unread chats')
+  t.deepStrictEqual(chats(), [
+    'message requests · 2',
+    '›',
+    'no chats yet: search for someone to start one'
+  ])
 
   ui.showRequests(true)
   t.equal(opened, 1)
@@ -871,13 +926,12 @@ test('settings lists every path in the order tried, then devices, messages and h
   window.show()
   t.teardown(() => window.hide())
 
+  const home = texts(ui.root)
+  t.ok(home.includes('settings'), 'settings opens from chats')
+  for (const tab of ['channels', 'contacts', 'radio']) {
+    t.notOk(home.includes(tab), 'no ' + tab + ' tab')
+  }
   ui.open('settings')
-  t.equal(ui.tab, 'settings', 'settings is a tab')
-  t.ok(ui._tabs.some((tab) => tab.label.text === 'settings'))
-  t.notOk(
-    ui._tabs.some((tab) => tab.label.text === 'radio'),
-    'radio is no longer a tab'
-  )
 
   const shown = texts(ui.root)
   const order = ['radio', 'irc', 'nostr', 'bluetooth'].map((name) => shown.indexOf(name))

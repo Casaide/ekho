@@ -1,6 +1,6 @@
 # Settings
 
-The **settings** tab is where every choice from the first run lives, and where you see how ekho reaches people.
+**settings**, from the button at the top of chats, is where every choice from the first run lives, and where you see how ekho reaches people.
 
 ## Paths
 

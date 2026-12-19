@@ -1,5 +1,4 @@
 import type { Contact } from './types.ts'
-import type { Person } from './presence.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick and Nostr key (hex) known to belong to one person, whether or not
@@ -135,17 +134,6 @@ export interface ContactEntry extends Omit<Address, 'nostr'> {
 export interface Seen {
   nodes: { id: string }[]
   nicks: { nick: string }[]
-}
-
-// Saved contacts that nobody around now is: whoever's listed, on whichever
-// transport, counts, not only those a filter or a page shows.
-export function notSeen(contacts: Contacts, people: Person[]): Contact[] {
-  const seen = new Set<Contact>()
-  for (const person of people) {
-    const contact = contacts.of(person)
-    if (contact !== null) seen.add(contact)
-  }
-  return contacts.all().filter((c) => c.saved && !seen.has(c))
 }
 
 // The name to show: the user's alias, else the name the network gave.

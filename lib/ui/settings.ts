@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import { colors, view, text, scroll, pathRow, clear, heading, label } from './kit.ts'
+import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
 
 // Paths still to come, shown so people see what's planned, each with what
 // it's for. A path ekho has gets its own row instead.
@@ -8,7 +8,7 @@ const COMING: [string, string][] = [
   ['bluetooth', 'phones nearby, no radio needed']
 ]
 
-// `~/settings`: every path in the order messages try them, each opening its
+// `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
 export default class Settings {
   ui: Ui
@@ -19,8 +19,18 @@ export default class Settings {
   constructor(ui: Ui) {
     this.ui = ui
     this._body = scroll({ padding: 18, gap: 10 })
+    // Back to chats, the home screen.
     this.root = view({ flex: 1 }, [
-      view({ paddingHorizontal: 18, paddingTop: 16 }, [heading('~/', 'settings')]),
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 14,
+          paddingTop: 8
+        },
+        [back(() => this.ui.goBack()), heading('~/', 'settings')]
+      ),
       this._body
     ])
   }
