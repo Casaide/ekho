@@ -32,6 +32,9 @@ import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
 import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
+import MeetScreen from './meet.ts'
+import type Meeting from '../meet.ts'
+import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
@@ -75,6 +78,7 @@ const PAGES = [
   'radio',
   'devices',
   'nostr',
+  'meet',
   'thread',
   'contact',
   'setup',
@@ -137,6 +141,8 @@ export default class Ui extends EventEmitter {
   page: Page
   tab: Page
   selected: Contact | null
+  // Adding someone in person, while it lasts.
+  meeting: Meeting | null
   root: any
 
   device: DeviceCard
@@ -162,6 +168,7 @@ export default class Ui extends EventEmitter {
   _radio: RadioScreen
   _devices: Devices
   _nostr: NostrScreen
+  _meet: MeetScreen
   _setup: Setup
   _log: LogScreen
   _onboarding: Onboarding
@@ -205,6 +212,7 @@ export default class Ui extends EventEmitter {
     this.page = opts.onboarded === false ? 'onboarding' : 'chats'
     this.tab = 'chats'
     this.selected = null
+    this.meeting = null
 
     this.device = new DeviceCard(this)
     this.form = new IrcForm(this)
@@ -228,6 +236,7 @@ export default class Ui extends EventEmitter {
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._nostr = new NostrScreen(this)
+    this._meet = new MeetScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._onboarding = new Onboarding(this)
@@ -336,6 +345,10 @@ export default class Ui extends EventEmitter {
   // onboarding), so Android can leave the app.
   goBack(): boolean {
     if (this.page === 'onboarding') return this._onboarding.back()
+    if (this.page === 'meet') {
+      this.meeting?.close()
+      this.meeting = null
+    }
     if (this.page === 'chats' && this._chats.searching) {
       this._chats.search(false)
       return true
@@ -371,6 +384,47 @@ export default class Ui extends EventEmitter {
     this._thread.opened()
     this.messenger.markRead(contact)
     this.open('thread')
+  }
+
+  // Someone next to you, met over Bluetooth or a typed code: their name and
+  // the words show, and once both confirm they're saved and their
+  // conversation opens. Back ends it, with nothing saved.
+  meet(meeting: Meeting): void {
+    this.meeting?.close()
+    this.meeting = meeting
+    meeting.on('words', () => this.schedule())
+    meeting.on('card', () => this.schedule())
+    meeting.on('update', () => this.schedule())
+    meeting.on('refused', () => this.schedule())
+    meeting.on('close', () => this.schedule())
+    meeting.on('met', (card: Card) => {
+      if (this.meeting !== meeting) return
+      this.meeting = null
+      this.select(this.saveMet(card))
+    })
+    this.open('meet')
+  }
+
+  // Saved from their card: added to whoever already has one of its
+  // addresses, so a radio node heard before becomes the same contact.
+  saveMet(card: Card): Contact {
+    const { messenger } = this
+    const { contacts } = messenger
+    const known =
+      (card.node === null ? null : contacts.byNode(card.node)) ??
+      (card.nick === null ? null : contacts.byNick(card.nick)) ??
+      (card.nostr === null ? null : contacts.byNostr(card.nostr))
+    const contact =
+      known === null
+        ? messenger.addContact({
+            name: card.name,
+            nodes: card.node === null ? [] : [card.node],
+            nicks: card.nick === null ? [] : [card.nick],
+            nostr: card.nostr === null ? [] : [card.nostr]
+          })
+        : messenger.link(known, card)
+    messenger.save(contact, true)
+    return contact
   }
 
   // Swiped off the chats list until a newer message. Saved (`clear`).
@@ -675,6 +729,7 @@ export default class Ui extends EventEmitter {
       this._radio,
       this._devices,
       this._nostr,
+      this._meet,
       this._setup,
       this._log,
       this._onboarding
@@ -689,6 +744,7 @@ export default class Ui extends EventEmitter {
       radio: this._radio,
       devices: this._devices,
       nostr: this._nostr,
+      meet: this._meet,
       thread: this._thread,
       contact: this._contact,
       setup: this._setup,

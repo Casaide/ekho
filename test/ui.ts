@@ -10,7 +10,8 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream, noisePair } from './helpers.ts'
+import Meeting from '../lib/meet.ts'
 
 const { test } = tap
 const { Window } = native
@@ -1071,6 +1072,70 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   t.deepStrictEqual(added, ['wss://relay.other.net'])
   t.ok(ui.goBack())
   t.equal(ui.page, 'settings')
+})
+
+test('adding someone in person: both see the words, both confirm, and they are saved', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  // Their radio was heard already: meeting them makes that the same contact.
+  messenger.addContact({ name: 'MO01', node: '!a1b2c3d4' })
+
+  const { a, b } = noisePair()
+  const me = { name: 'Sam', node: null, nick: 'sam', nostr: null }
+  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: null }
+  const theirs = new Meeting(b, mo)
+  const meeting = new Meeting(a, me)
+  ui.meet(meeting)
+  t.equal(ui.page, 'meet')
+
+  await new Promise((resolve) => meeting.once('card', resolve))
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('Mo'), 'their name')
+  for (const word of meeting.words!) t.ok(shown.includes(word), 'the word ' + word)
+  t.ok(shown.includes('they match') && shown.includes("they don't"))
+
+  ui._meet.confirm(meeting)
+  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for Mo')))
+  const met = new Promise((resolve) => meeting.once('met', resolve))
+  theirs.confirm()
+  await met
+
+  const contact = messenger.contacts.byNode('!a1b2c3d4')!
+  t.equal(contact.saved, true, 'saved')
+  t.ok(contact.nicks.includes('mo'), 'with every address on their card')
+  t.equal(messenger.contacts.all().filter((c) => c.nodes.includes('!a1b2c3d4')).length, 1)
+  t.equal(ui.page, 'thread', 'their conversation opens')
+  t.equal(ui.meeting, null)
+  meeting.close()
+  theirs.close()
+})
+
+test('back while adding someone in person ends it, with nothing saved', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const { a, b } = noisePair()
+  const theirs = new Meeting(b, { name: 'Mo', node: '!a1b2c3d4', nick: null, nostr: null })
+  const meeting = new Meeting(a, { name: 'Sam', node: null, nick: 'sam', nostr: null })
+  ui.meet(meeting)
+  await new Promise((resolve) => meeting.once('card', resolve))
+
+  const closed = new Promise((resolve) => theirs.once('close', resolve))
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'chats')
+  await closed
+  t.equal(theirs.state, 'closed', 'their phone sees it end')
+  t.equal(messenger.contacts.all().filter((c) => !c.channel).length, 0, 'nothing saved')
 })
 
 // Every piece of text under a node, in order.

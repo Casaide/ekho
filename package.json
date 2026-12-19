@@ -62,6 +62,7 @@
     "nostr-tools": "^2.26.1"
   },
   "devDependencies": {
+    "@hyperswarm/secret-stream": "^6.9.2",
     "bare-build": "^1.7.0",
     "bare-native-test": "^0.1.8",
     "bare-tap": "^1.1.0",
