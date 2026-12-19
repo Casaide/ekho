@@ -174,7 +174,12 @@ export default class Linker extends EventEmitter {
     return this._sleep
   }
 
-  destroy(): Promise<void> {
+  async destroy(): Promise<void> {
+    this.hub?.close()
+    this.hub = null
+    this.recorder?.close()
+    await this.recorder?.flushed()
+    this.recorder = null
     return this.devices.destroy()
   }
 
