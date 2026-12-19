@@ -1,0 +1,77 @@
+import tap from 'bare-tap'
+import b4a from 'b4a'
+import Meeting, { words } from '../lib/meet.ts'
+import type { Card } from '../lib/meet.ts'
+import { noisePair } from './helpers.ts'
+
+const { test } = tap
+
+const MO: Card = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: 'b'.repeat(64) }
+const SAM: Card = { name: 'Sam', node: null, nick: 'sam', nostr: null }
+
+function pair() {
+  return noisePair()
+}
+
+function once(emitter: any, name: string): Promise<any> {
+  return new Promise((resolve) => emitter.once(name, resolve))
+}
+
+test('both phones see the same three words, and only they can', (t) => {
+  const hash = b4a.alloc(64, 7)
+  const said = words(hash)
+  t.equal(said.length, 3)
+  t.deepStrictEqual(words(hash), said, 'the same handshake, the same words')
+  t.ok(words(b4a.alloc(64, 8)).join() !== said.join(), 'another handshake, other words')
+})
+
+test('confirmed on both phones, each gets the other card', async (t) => {
+  const { a, b } = pair()
+  const mine = new Meeting(a, SAM)
+  const theirs = new Meeting(b, MO)
+
+  const [wordsA, wordsB] = await Promise.all([once(mine, 'words'), once(theirs, 'words')])
+  t.deepStrictEqual(wordsA, wordsB, 'the same words on both')
+  await Promise.all([once(mine, 'card'), once(theirs, 'card')])
+  t.equal(mine.card!.name, 'Mo', 'their name shows while comparing')
+
+  const met = once(mine, 'met')
+  const metToo = once(theirs, 'met')
+  mine.confirm()
+  t.equal(mine.state, 'waiting', 'waits for the other to confirm too')
+  theirs.confirm()
+  t.deepStrictEqual(await met, MO)
+  t.deepStrictEqual(await metToo, SAM)
+  t.equal(mine.state, 'met')
+  mine.close()
+  theirs.close()
+})
+
+test('either phone saying the words differ ends it, with nothing saved', async (t) => {
+  const { a, b } = pair()
+  const mine = new Meeting(a, SAM)
+  const theirs = new Meeting(b, MO)
+  await Promise.all([once(mine, 'card'), once(theirs, 'card')])
+
+  let met = false
+  mine.on('met', () => (met = true))
+  theirs.on('met', () => (met = true))
+  const refused = once(mine, 'refused')
+  mine.confirm()
+  theirs.refuse()
+  await refused
+  t.equal(mine.state, 'refused')
+  t.equal(theirs.state, 'refused')
+  t.notOk(met)
+})
+
+test('a card that is too long or not a card ends the meeting', async (t) => {
+  const { a, b } = pair()
+  const mine = new Meeting(a, SAM)
+  await once(b, 'open')
+  const closed = once(mine, 'close')
+  b.write(b4a.from('{"type":"card","card":{"name":"' + 'x'.repeat(5000) + '"}}\n'))
+  await closed
+  t.equal(mine.card, null)
+  t.equal(mine.state, 'closed')
+})

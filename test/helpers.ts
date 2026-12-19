@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
+import NoiseSecretStream from '@hyperswarm/secret-stream'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
 // test play the server's side with `serve()`.
@@ -133,6 +134,16 @@ export class FakeNostr extends EventEmitter {
   hear(from: string, text: string): void {
     this.emit('message', { via: 'nostr', from, text })
   }
+}
+
+// Two phones next to each other: two Noise streams joined end to end, as
+// Bluetooth or a swarm would join them. Either closing ends both quietly.
+export function noisePair(): { a: any; b: any } {
+  const a = new NoiseSecretStream(true)
+  const b = new NoiseSecretStream(false)
+  for (const stream of [a, b, a.rawStream, b.rawStream]) stream.on('error', () => {})
+  a.rawStream.pipe(b.rawStream).pipe(a.rawStream)
+  return { a, b }
 }
 
 // An ntfy carrier a test drives: followed topics are recorded, sends are
