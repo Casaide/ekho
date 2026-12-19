@@ -52,7 +52,15 @@ What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connectin
 
 ## Staying alive in the background
 
-Bare doesn't stop when suspended: `suspend` is an event, and the loop carries on while it has work, such as an open socket or a Bluetooth connection. It blocks only once it's idle. What stops ekho on Android is the system freezing or killing a backgrounded app. A foreground service prevents that, so `packages/bare-foreground-service-android` runs one while the radio or IRC is wanted. Its ongoing notification reads "ekho is listening for messages" and shows each link's state. Android lets only an app on screen start or change the service, so the notification catches up when ekho comes back. Swiping ekho away from recents stops the service, and ekho with it.
+Bare doesn't stop when suspended: `suspend` is an event, and the loop carries on while it has work, such as an open socket or a Bluetooth connection. It blocks only once it's idle. What stops ekho on Android is the system freezing or killing a backgrounded app, or ekho's own activity closing. `packages/bare-foreground-service-android` handles each, while the radio or IRC is wanted (`lib/background.ts` says what it shows):
+
+- **A foreground service** keeps the process alive. Its ongoing notification reads "ekho is listening for messages" and shows each link's state. Android lets only an app on screen start or change the service, so the notification catches up when ekho comes back.
+- **Back doesn't close ekho.** bare-ndk's activity calls `System.exit(0)` in `onDestroy` (V8 can't start twice in one process), so finishing the activity ends the process. Back from chats used to do that. While the service runs, back now sends ekho to the background, as home does.
+- **Awake while IRC is wanted.** With the screen off the CPU sleeps between packets, timers stop, and a server's PING can go unanswered until it drops ekho, losing what's said meanwhile (motaba keeps no history). The service holds a partial wake lock while IRC is wanted. Radio alone needs none: the T1000-E queues for the phone.
+- **Unrestricted battery.** Battery optimisation, Doze and vendors' app killers (Samsung, Xiaomi, OnePlus and others) end backgrounded apps even with a foreground service. ekho asks once, with the system's dialog, to be left alone (`askedUnrestricted` in `state.json`). Changeable later in the app's battery settings.
+- **Saying when it stopped.** If the process dies while a link is wanted (swiped away from recents, killed for memory, updated, the phone restarted), Bare can't come back by itself: its runtime lives in the activity, and Android won't open an activity from the background. The service is sticky, so the system restarts it, and it and a boot and update receiver post "Stopped listening for messages. Tap to start again." Turning every link off clears it, so nothing is said then.
+
+Swiping ekho away from recents still ends it, as the activity is destroyed. Keeping the runtime through that needs bare-ndk to let the runtime outlive its activity (upstream).
 
 Messages to you, and channel lines that name you, then show as notifications (`lib/notifier.ts`, through `packages/bare-notifications-android`). Tapping one opens its conversation. Reading a conversation removes its notification.
 

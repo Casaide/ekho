@@ -1,3 +1,4 @@
+import './test/background.ts'
 import './test/code.ts'
 import './test/devices.ts'
 import './test/heard.ts'

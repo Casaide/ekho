@@ -47,6 +47,7 @@ add_dex(
   SOURCES
     android/ServiceBridge.java
     android/KeepAliveService.java
+    android/RestartReceiver.java
   INCLUDE_JARS
     ${android_jar}
 )

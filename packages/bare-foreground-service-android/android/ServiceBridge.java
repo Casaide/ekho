@@ -1,29 +1,100 @@
 package bare.foreground.service.android;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
 
 public class ServiceBridge {
+  private static final Handler main = new Handler(Looper.getMainLooper());
+
   private static Application app;
+  private static volatile Activity current;
 
   public static void init(Application a) {
     app = a;
+    app.registerActivityLifecycleCallbacks(
+        new Application.ActivityLifecycleCallbacks() {
+          @Override
+          public void onActivityCreated(Activity a, Bundle b) {}
+
+          @Override
+          public void onActivityStarted(Activity a) {}
+
+          @Override
+          public void onActivityResumed(Activity a) {
+            current = a;
+          }
+
+          @Override
+          public void onActivityPaused(Activity a) {}
+
+          @Override
+          public void onActivityStopped(Activity a) {}
+
+          @Override
+          public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+
+          @Override
+          public void onActivityDestroyed(Activity a) {
+            if (current == a) current = null;
+          }
+        });
   }
 
   // Start, or update the notification of the running service. Throws if the
   // app is in the background: Android lets only apps on screen start one.
-  public static void start(String channel, String title, String body) {
+  public static void start(
+      String channel, String title, String body, boolean awake, String stopped) {
     Intent intent =
         new Intent(app, KeepAliveService.class)
             .putExtra("channel", channel)
             .putExtra("title", title)
-            .putExtra("body", body);
+            .putExtra("body", body)
+            .putExtra("awake", awake)
+            .putExtra("stopped", stopped);
     app.startForegroundService(intent);
   }
 
+  // Stopped on purpose: nothing to say if the app goes away now.
   public static void stop() {
+    KeepAliveService.prefs(app).edit().remove("stopped").apply();
     app.stopService(new Intent(app, KeepAliveService.class));
+  }
+
+  // Leave the app as the home button does, still running. Finishing the
+  // activity would end the process, and Bare with it.
+  public static void background() {
+    main.post(
+        () -> {
+          Activity a = current;
+          if (a != null) a.moveTaskToBack(true);
+        });
+  }
+
+  // Whether the system leaves the app alone in the background: not put to
+  // sleep by battery optimisation, Doze or a vendor's app killer.
+  public static boolean unrestricted() {
+    return app.getSystemService(PowerManager.class)
+        .isIgnoringBatteryOptimizations(app.getPackageName());
+  }
+
+  // Ask the person to let it run unrestricted, with the system's dialog.
+  public static void askUnrestricted() {
+    main.post(
+        () -> {
+          Activity a = current;
+          if (a == null) return;
+          a.startActivity(
+              new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                  .setData(Uri.parse("package:" + app.getPackageName())));
+        });
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

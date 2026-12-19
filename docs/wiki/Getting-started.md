@@ -23,3 +23,7 @@ Your password stays on the device and is never logged. If the radio doesn't conn
 ## Keep it running
 
 On Android, ekho keeps a small notification while it runs in the background, so messages still arrive and notify you. See [[Messaging]] for what notifies.
+
+- The first time, ekho asks to run without battery restrictions. Allow it: otherwise Android, and some phone makers' battery savers, stop ekho after a while. You can change it later in Settings, Apps, ekho, Battery (choose Unrestricted).
+- Back from chats and home both leave ekho running. Swiping it away from recent apps closes it.
+- If ekho stops anyway (swiped away, the phone restarted, or after an update), a notification says so. Tap it to start listening again.
