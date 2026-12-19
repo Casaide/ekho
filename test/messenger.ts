@@ -8,6 +8,9 @@ const { test } = tap
 
 const IVAN = '!a7c3e91f'
 
+// What a radio on the default channel says it has: one unnamed, public primary.
+const DEFAULT = [{ index: 0, name: '', role: 1, private: false }]
+
 function setup() {
   const c = clock()
   const radio = new FakeRadio()
@@ -23,6 +26,7 @@ function setup() {
   })
 
   messenger.setRadio(radio as never)
+  messenger.setRadioChannels(DEFAULT)
   messenger.setIrc(irc)
 
   irc.connect()
@@ -645,6 +649,7 @@ test('the radio channels shown with no IRC channel paired are radio only', (t) =
   const messenger = new Messenger({ mesh: true })
   const radio = new FakeRadio()
   messenger.setRadio(radio as never)
+  messenger.setRadioChannels(DEFAULT)
 
   const channel = messenger.channel!
   t.ok(channel.channel)
@@ -696,6 +701,7 @@ test('the radio channels can be shown and hidden while running', (t) => {
   const messenger = new Messenger({ ircChannel: '#general', ircChannels: ['#general'] })
   const radio = new FakeRadio()
   messenger.setRadio(radio as never)
+  messenger.setRadioChannels(DEFAULT)
   const line = {
     from: IVAN,
     name: 'ivan',
@@ -809,4 +815,40 @@ test('a channel whose privacy is unknown is taken as private', (t) => {
   const m = new Messenger({ ircChannels: ['#home'] })
   m.setRadioChannels([{ index: 0, name: 'Home', role: 1 } as never])
   t.equal(m.radioChannelOf('#home'), null)
+})
+
+test('showing or hiding the radio channels never changes which radio channel each is paired with', (t) => {
+  const radio = new FakeRadio()
+  const time = clock()
+  const m = new Messenger({
+    mesh: false,
+    ircChannel: '#bulgaria',
+    ircChannels: ['#bulgaria'],
+    heard: new Heard({ now: time.now }),
+    now: time.now
+  })
+  m.setRadio(radio as never)
+  m.setRadioChannels([
+    { index: 0, name: 'Home', role: 1, private: true },
+    { index: 3, name: 'Bulgaria', role: 2, private: false }
+  ])
+  t.equal(m.radioChannelOf('#bulgaria'), 3)
+
+  m.setMesh(true)
+  t.equal(m.radioChannelOf('#bulgaria'), 3, 'shown: still Bulgaria, never Home')
+  t.equal(m.radioChannel(m.channel!), 3)
+
+  m.setMesh(false)
+  t.equal(m.radioChannelOf('#bulgaria'), 3, 'hidden: Bulgaria keeps its IRC channel')
+
+  m.setMesh(true)
+  radio.emit('position', { from: '!a1b2c3d4' })
+  const msg = m.send(m.channel!, 'hi')
+  t.equal(radio.sent.at(-1)!.opts.channel, 3, 'and a message goes out on Bulgaria, not Home')
+  t.equal(msg.via, 'lora')
+})
+
+test('before the radio says its channels, the mesh channel is paired with none', (t) => {
+  const m = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  t.equal(m.radioChannel(m.channel!), null, 'not assumed to be the primary, which may be private')
 })
