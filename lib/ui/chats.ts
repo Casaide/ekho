@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import Find from './find.ts'
 import {
   colors,
   view,
@@ -14,6 +15,7 @@ import {
   detach,
   heading,
   avatar,
+  box,
   when
 } from './kit.ts'
 
@@ -40,15 +42,24 @@ const TONES = {
   off: colors.failed
 }
 
-// `~/chats`: how messages go out, a filter, and every conversation, the
-// most recent first, each with who, when and the last line.
+// `~/chats`, the home screen: how messages go out, one search over every
+// path, and every conversation, the most recent first, each with who, when
+// and the last line. Settings opens from the header.
 export default class Chats {
   ui: Ui
   root: any
 
   _radio: any
   _search: any
+  // Until search is tapped, a button that looks like the field: a real
+  // field would take the window's first focus and open search by itself.
+  _tap: any
+  _cancel: any
   _list: any
+  _find: Find
+  // Showing search results instead of conversations: the search field was
+  // tapped, until cancelled.
+  searching: boolean
   // Each row by what it shows, to reuse; and what shows when there are none.
   _rows: Map<string, any>
   _empty: any
@@ -63,16 +74,27 @@ export default class Chats {
     this.ui = ui
 
     this._radio = view({})
-    this._search = input('/ filter')
-    // Filter once typing pauses, not on every key.
+    this._search = input('/ search people and rooms')
+    this.searching = false
+    this._find = new Find(ui)
+    // Tapping the field shows who's close by; typing searches once it pauses.
     this._typing = null
     this._search.on('change', () => {
       if (this._typing !== null) clearTimeout(this._typing)
       this._typing = setTimeout(() => {
         this._typing = null
+        this._find.reset()
+        this.searching = true
         this.render()
       }, 250)
     })
+    this._cancel = button('cancel', () => this.search(false), chip(colors.muted))
+    this._tap = press(
+      view({ ...box(), cursor: 'pointer' }, [
+        text('/ search people and rooms', { color: colors.muted, fontSize: 13 })
+      ]),
+      () => this.search(true)
+    )
     this._rows = new Map()
     this.requests = false
     this._requestsRow = view({})
@@ -84,18 +106,44 @@ export default class Chats {
       view({ paddingHorizontal: 18, paddingTop: 16, gap: 14 }, [
         view({ flexDirection: 'row', alignItems: 'center' }, [
           view({ flex: 1 }, [heading('~/', 'chats')]),
-          button('+ new', () => this.ui.open('contacts'), chip(colors.muted))
+          button('settings', () => this.ui.open('settings'), chip(colors.muted))
         ]),
         this._radio,
-        this._search
+        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+          view({ flex: 1 }, [this._tap, this._search]),
+          this._cancel
+        ])
       ]),
-      this._list
+      this._list,
+      this._find.root
     ])
   }
 
   render(): void {
     this._renderRadio()
-    this._renderList()
+    this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
+    this._search.style = { ...this._search.style, display: this.searching ? 'flex' : 'none' }
+    this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
+    this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
+    this._find.root.style = {
+      ...this._find.root.style,
+      display: this.searching ? 'flex' : 'none'
+    }
+    if (this.searching) this._find.render(this._search.value)
+    else this._renderList()
+  }
+
+  // Into search, showing who's close by; or out of it, cleared, back to
+  // the conversations.
+  search(on: boolean): void {
+    this.searching = on
+    this._find.reset()
+    if (!on) {
+      this._search.value = ''
+      this._search.blur()
+    }
+    this.render()
+    if (on) this._search.focus()
   }
 
   // How messages go out, once for the whole app: `● irc · radio off   connect ›`.
@@ -149,7 +197,6 @@ export default class Chats {
 
   _renderList(): void {
     const { messenger } = this.ui
-    const filter = this._search.value.trim().toLowerCase()
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
     // Swiped away: gone until a newer message comes in.
@@ -160,7 +207,6 @@ export default class Chats {
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !cleared(c))
-      .filter((c) => filter === '' || displayName(c).toLowerCase().includes(filter))
       .sort((a, b) => last(b) - last(a))
 
     // Each row is rebuilt only when it would look different, so a busy
@@ -177,11 +223,9 @@ export default class Chats {
       wanted.unshift(this._requestsRow)
     }
     if (contacts.length === 0) {
-      this._empty.text = filter
-        ? 'nothing matches'
-        : this.requests
-          ? 'no message requests'
-          : 'no chats yet: start one from contacts'
+      this._empty.text = this.requests
+        ? 'no message requests'
+        : 'no chats yet: search for someone to start one'
       wanted.push(this._empty)
     }
     this._rows = rows

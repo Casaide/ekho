@@ -34,7 +34,7 @@ ekho is a messenger for people with a Meshtastic radio, such as the Seeed T1000-
 - **Over the internet when you're out of range.** If no radio has been heard for a while, ekho sends over IRC, on a server you choose. A server with a mesh bridge carries it onto the mesh for you and brings replies back.
 - **Nobody else needs ekho.** The people you write to keep using the Meshtastic app, or any IRC app.
 - **Channels when you want them.** ekho joins no public channel by itself: you pick the server's channels to join, if any. Channels your radio also has are marked as reaching the mesh; the rest are internet only.
-- **See who's around.** The contacts tab shows everyone heard on the radio and everyone online in your channels, one entry per person.
+- **See who's around.** The search on chats finds everyone heard on the radio and everyone online in your channels, one entry per person, the closest first.
 - **Links come alive.** Pages show a preview with their picture, and a link to a sound or video plays right in the conversation: send a voice note as a link to the recording.
 - **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on `→ bg` above the message box to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
 - **You decide on failures.** If a radio message isn't delivered, ekho never resends it behind your back. Tap it to try the radio again or send it over the internet instead.
@@ -84,7 +84,7 @@ ekho reconnects by itself from then on. Change any of it in **settings**. See [G
 - **Start a conversation:** open **contacts**, pick someone heard on the radio or online on IRC, and write. Tap **lora** to list only people your radio knows, most recently heard first, or another chip for MeshCore, Bitchat, Nostr or plain IRC users; the last chip switches between last seen and name order.
 - **How messages go out:** the status line at the top of chats says it once for the whole app, and a conversation marks only where the path changes. Tap a message for its path and hops. See [Messaging](https://github.com/Casaide/ekho/wiki/Messaging).
 - **Message details:** tap a message to see when and how it was sent, to copy it, to react with any emoji, or to retry a failed one.
-- **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **settings** › **irc**. The radio's own channels show or hide in **settings** › **radio**.
+- **Channels:** the search on **chats** lists the ones you're in, then finds any of the server's channels as you type, with how many people are there and whether they reach the radio. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **settings** › **irc**. The radio's own channels show or hide in **settings** › **radio**.
 - **Go back** with the back gesture or the arrow at the top left.
 
 ### Use ekho on your Mac too

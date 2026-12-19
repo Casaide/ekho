@@ -26,7 +26,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] macOS Focus: communication notifications, once the Mac build is signed with a developer account
 - [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
 - [x] Settings tab in place of the radio tab: paths in the order tried (radio, nostr, irc, bluetooth to come), each with its own screen; devices with the always-on device; translate, radio channel messages and the log
-- [ ] One search on chats in place of the contacts and channels tabs: close by first (Bluetooth, radio heard, saved), then people and rooms on every path; no tab bar, settings from a gear
+- [x] One search on chats in place of the contacts and channels tabs: close by first (Bluetooth, radio heard, saved), then people and rooms on every path; no tab bar, settings from a gear
 - [ ] Add someone in person over Bluetooth (both phones show the same three words, both confirm), QR as the fallback; also the last onboarding step
 - [ ] Mockup fidelity: light mode
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone

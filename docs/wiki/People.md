@@ -1,10 +1,10 @@
 # People
 
-The **contacts** tab lists the people you saved first, seen or not, then everyone else **around now**: radio nodes ekho has heard, and IRC nicks in your channels. One search covers both. Filter by `lora`, `irc`, or the network a bridge marks on someone's nick (`|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr), and sort by when they were last seen.
+Find anyone from the search at the top of **chats**. Tap it before typing and it shows who's **close by now** (radios heard lately, the most recent first), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person with every path that reaches them (radio, IRC, and the network a bridge marks on a nick: `|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr). Tap someone to open your conversation with them. **cancel** or back leaves search.
 
 ## Save to contacts
 
-Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They move to the top of the contacts tab. **remove from contacts** takes them out again; your conversation stays either way.
+Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
 
 ## Let someone through Do Not Disturb (Android)
 
