@@ -18,8 +18,7 @@
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
-    "test": "bare-native-test test.ts --out test/native",
-    "test:anypath": "brittle-bare test/anypath/index.ts test/anypath/lora.ts test/anypath/irc.ts test/anypath/stream.ts test/anypath/presets.ts test/anypath/wave.ts"
+    "test": "bare-native-test test.ts --out test/native"
   },
   "repository": {
     "type": "git",
@@ -33,6 +32,7 @@
   "homepage": "https://github.com/Casaide/ekho#readme",
   "dependencies": {
     "@qvac/translation-nmtcpp": "^0.28.0",
+    "anypath": "github:Drache93/anypath#97c7644f054afc780e4e3752d3a4dff8b9757e92",
     "b4a": "^1.9.0",
     "bare-bluetooth": "^0.6.8",
     "bare-events": "^2.9.2",
@@ -52,19 +52,15 @@
     "bare-tcp": "^2.6.1",
     "bare-tls": "^4.2.0",
     "blind-pairing": "^2.3.1",
-    "compact-encoding": "^3.7.1",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
     "hypercore-crypto": "^3.7.0",
-    "hyperswarm": "^4.17.2",
-    "protomux": "^3.13.1"
+    "hyperswarm": "^4.17.2"
   },
   "devDependencies": {
-    "@hyperswarm/secret-stream": "^6.9.2",
     "bare-build": "^1.7.0",
     "bare-native-test": "^0.1.8",
     "bare-tap": "^1.1.0",
-    "brittle": "^4.6.0",
     "hyperdht": "^6.37.0",
     "lunte": "^1.8.6",
     "prettier": "^3.10.1",
