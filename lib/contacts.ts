@@ -1,4 +1,5 @@
 import type { Contact } from './types.ts'
+import type { Person } from './presence.ts'
 
 // People, not addresses. A contact holds every Meshtastic node ID
 // ('!e2f4a910') and IRC nick known to belong to one person, whether or not
@@ -68,6 +69,19 @@ export default class Contacts {
     return this._byNick.get(nick.toLowerCase()) ?? null
   }
 
+  // The contact someone seen is, by any of their nodes or nicks.
+  of(person: Seen): Contact | null {
+    for (const node of person.nodes) {
+      const contact = this.byNode(node.id)
+      if (contact !== null) return contact
+    }
+    for (const nick of person.nicks) {
+      const contact = this.byNick(nick.nick)
+      if (contact !== null) return contact
+    }
+    return null
+  }
+
   all(): Contact[] {
     return [...this._byId.values()]
   }
@@ -95,6 +109,23 @@ export interface ContactEntry extends Address {
   nodes?: string[]
   nicks?: string[]
   channel?: boolean
+}
+
+// Someone seen, as far as matching them to a contact goes.
+export interface Seen {
+  nodes: { id: string }[]
+  nicks: { nick: string }[]
+}
+
+// Saved people, not channels, that nobody around now is: whoever's listed,
+// on whichever transport, counts, not only those a filter or a page shows.
+export function notSeen(contacts: Contacts, people: Person[]): Contact[] {
+  const seen = new Set<Contact>()
+  for (const person of people) {
+    const contact = contacts.of(person)
+    if (contact !== null) seen.add(contact)
+  }
+  return contacts.all().filter((c) => !c.channel && !seen.has(c))
 }
 
 // The name to show: the user's alias, else the name the network gave.
