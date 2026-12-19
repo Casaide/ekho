@@ -18,7 +18,6 @@ import {
   text,
   button,
   chip,
-  press,
   swipeable,
   setSwipeBack,
   clear,
@@ -29,9 +28,11 @@ import { DeviceCard, IrcForm } from './parts.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
-import People from './people.ts'
-import Channels from './channels.ts'
 import RadioScreen from './radio.ts'
+import Settings from './settings.ts'
+import Devices from './devices.ts'
+import NostrScreen from './nostr.ts'
+import NtfyScreen from './ntfy.ts'
 import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
@@ -74,9 +75,11 @@ export interface UiActions {
 const PAGES = [
   'onboarding',
   'chats',
-  'channels',
-  'contacts',
+  'settings',
   'radio',
+  'devices',
+  'nostr',
+  'ntfy',
   'thread',
   'contact',
   'setup',
@@ -85,7 +88,8 @@ const PAGES = [
 
 export type Page = (typeof PAGES)[number]
 
-const TABS: Page[] = ['chats', 'channels', 'contacts', 'radio']
+// The two screens at the bottom of the stack: chats, the home, and settings.
+const TABS: Page[] = ['chats', 'settings']
 
 // What the radio told us about itself, for the radio screen.
 export interface RadioInfo {
@@ -96,7 +100,7 @@ export interface RadioInfo {
   channels: RadioChannel[]
 }
 
-// Below this width, one screen at a time with tabs; above, panes side by side.
+// Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
 const THREE_PANES = 1100
@@ -107,8 +111,8 @@ const THREE_PANES = 1100
 // requests are opened.
 //
 // The whole app view, after the mockups. On a phone: one screen at a time,
-// with chats, contacts and radio as tabs, and conversation, contact, IRC setup
-// and the log on top of them. On a desktop: the tab's list on the left, the
+// chats at the bottom, with settings, conversation, contact, each path's
+// screen and the log on top of it. No tab bar: settings opens from chats. On a desktop: the tab's list on the left, the
 // open screen in the middle, and the contact on the right when there's room.
 export default class Ui extends EventEmitter {
   messenger: Messenger
@@ -152,18 +156,18 @@ export default class Ui extends EventEmitter {
   _center: any
   _right: any
   _panes: any
-  _tabbar: any
   _hint: any
-  _tabs: { tab: Page; bar: any; label: any }[]
   _pending: ReturnType<typeof setTimeout> | null
 
   _chats: Chats
   _thread: Thread
   _contact: ContactScreen
   _side: ContactScreen
-  _people: People
-  _channels: Channels
+  _settings: Settings
   _radio: RadioScreen
+  _devices: Devices
+  _nostr: NostrScreen
+  _ntfy: NtfyScreen
   _setup: Setup
   _log: LogScreen
   _onboarding: Onboarding
@@ -215,6 +219,7 @@ export default class Ui extends EventEmitter {
       role: 'alone',
       code: null,
       devices: [],
+      keeper: null,
       joining: false,
       online: false,
       error: null
@@ -225,33 +230,17 @@ export default class Ui extends EventEmitter {
     this._thread = new Thread(this)
     this._contact = new ContactScreen(this)
     this._side = new ContactScreen(this, { side: true })
-    this._people = new People(this)
-    this._channels = new Channels(this)
+    this._settings = new Settings(this)
     this._radio = new RadioScreen(this)
+    this._devices = new Devices(this)
+    this._nostr = new NostrScreen(this)
+    this._ntfy = new NtfyScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._onboarding = new Onboarding(this)
 
     // Errors show here, above an app that keeps working.
     this._banner = view({ display: 'none' })
-    // Built once, so a tab being touched is never replaced mid-tap; only its
-    // colours and label change.
-    this._tabbar = view({ flexDirection: 'row', height: 56 })
-    this._tabs = []
-    for (const tab of TABS) {
-      const bar = view({ height: 2, backgroundColor: colors.line })
-      const label = text(tab, { color: colors.muted, fontSize: 12 })
-      this._tabbar.appendChild(
-        press(
-          view({ flex: 1, cursor: 'pointer' }, [
-            bar,
-            view({ flex: 1, alignItems: 'center', justifyContent: 'center' }, [label])
-          ]),
-          () => this.open(tab)
-        )
-      )
-      this._tabs.push({ tab, bar, label })
-    }
     this._pending = null
     // Swiping right on empty space goes back, as on any pressable thing.
     this._stage = swipeable(view({ flex: 1 }))
@@ -354,6 +343,10 @@ export default class Ui extends EventEmitter {
   // onboarding), so Android can leave the app.
   goBack(): boolean {
     if (this.page === 'onboarding') return this._onboarding.back()
+    if (this.page === 'chats' && this._chats.searching) {
+      this._chats.search(false)
+      return true
+    }
     if (this.page === 'chats' && this._chats.requests) {
       this.showRequests(false)
       return true
@@ -641,21 +634,15 @@ export default class Ui extends EventEmitter {
     const side =
       split && (this.info ?? this.wide) && this.page === 'thread' && this.selected !== null
     const detail = TABS.includes(this.page) ? null : this._screenFor(this.page)
-    const tabs = TABS.includes(this.page) || split
     const layout: [any, any[]][] = split
       ? [
-          [this._left, [this._screenFor(this.tab).root, this._tabbar]],
+          [this._left, [this._screenFor(this.tab).root]],
           [this._center, [detail === null ? this._hint : detail.root]],
           [this._right, side ? [this._side.root] : []],
           [this._stage, []]
         ]
       : [
-          [
-            this._stage,
-            tabs
-              ? [this._screenFor(this.page).root, this._tabbar]
-              : [this._screenFor(this.page).root]
-          ],
+          [this._stage, [this._screenFor(this.page).root]],
           [this._left, []],
           [this._center, []],
           [this._right, []]
@@ -663,7 +650,6 @@ export default class Ui extends EventEmitter {
     this._place(layout)
     this._right.style = { width: 320, display: side ? 'flex' : 'none' }
 
-    if (tabs) this._renderTabbar()
     if (split) this._screenFor(this.tab).render()
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
@@ -692,9 +678,11 @@ export default class Ui extends EventEmitter {
       this._thread,
       this._contact,
       this._side,
-      this._people,
-      this._channels,
+      this._settings,
       this._radio,
+      this._devices,
+      this._nostr,
+      this._ntfy,
       this._setup,
       this._log,
       this._onboarding
@@ -705,35 +693,16 @@ export default class Ui extends EventEmitter {
     const screens: Record<Page, { root: any; render(): void }> = {
       onboarding: this._onboarding,
       chats: this._chats,
-      channels: this._channels,
-      contacts: this._people,
+      settings: this._settings,
       radio: this._radio,
+      devices: this._devices,
+      nostr: this._nostr,
+      ntfy: this._ntfy,
       thread: this._thread,
       contact: this._contact,
       setup: this._setup,
       log: this._log
     }
     return screens[page]
-  }
-
-  // chats · channels · contacts · radio, the current one lit, with unread on chats.
-  _renderTabbar(): void {
-    // Requests don't count: they wait quietly behind their own row.
-    const unread = this.messenger.contacts
-      .all()
-      .filter((c) => !this.messenger.isRequest(c))
-      .reduce((n, c) => n + this.messenger.unread(c), 0)
-
-    for (const { tab, bar, label } of this._tabs) {
-      const on = this.tab === tab && (TABS.includes(this.page) || !this.compact)
-      bar.style = { height: 2, backgroundColor: on ? colors.accent : colors.line }
-      label.text = tab === 'chats' && unread > 0 ? 'chats · ' + unread : tab
-      label.style = {
-        fontFamily: label.style.fontFamily,
-        color: on ? colors.accent : colors.muted,
-        fontSize: 12,
-        fontWeight: on ? 'bold' : 'normal'
-      }
-    }
   }
 }

@@ -1,0 +1,201 @@
+import type Ui from './index.ts'
+import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+
+// Paths still to come, shown so people see what's planned, each with what
+// it's for. A path ekho has gets its own row instead.
+const COMING: [string, string][] = [
+  ['nostr', 'private messages through relays'],
+  ['bluetooth', 'phones nearby, no radio needed']
+]
+
+// `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
+// own screen; then your devices, what to do with messages, and help.
+export default class Settings {
+  ui: Ui
+  root: any
+
+  _body: any
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._body = scroll({ padding: 18, gap: 10 })
+    // Back to chats, the home screen.
+    this.root = view({ flex: 1 }, [
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingHorizontal: 14,
+          paddingTop: 8
+        },
+        [back(() => this.ui.goBack()), heading('~/', 'settings')]
+      ),
+      this._body
+    ])
+  }
+
+  render(): void {
+    const content = this._body.content
+    clear(content)
+
+    content.appendChild(label('paths · tried in this order'))
+    for (const row of this._paths()) content.appendChild(row)
+    content.appendChild(
+      note("messages go the first way that's up. if one fails, you choose whether to try another.")
+    )
+
+    content.appendChild(label('your devices'))
+    content.appendChild(
+      pathRow('devices', this._devices(), '›', colors.text, () => this.ui.open('devices'))
+    )
+
+    content.appendChild(label('messages'))
+    const translate = this._translate()
+    if (translate !== null) content.appendChild(translate)
+    content.appendChild(
+      pathRow(
+        'mesh',
+        'radio channel messages',
+        this.ui.setup.mesh ? 'shown' : 'hidden',
+        colors.lora,
+        () => this.ui.open('radio')
+      )
+    )
+
+    content.appendChild(label('help'))
+    content.appendChild(
+      pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
+    )
+  }
+
+  // Linked to a phone, one path: the phone, which holds the rest.
+  _paths(): any[] {
+    const { messenger, linking } = this.ui
+    const proxied = this.ui.proxied()
+    if (proxied !== null) {
+      return [
+        pathRow(
+          'phone',
+          'messages go through your phone · ' + proxied.state,
+          proxied.on ? 'on' : 'off',
+          colors.accent,
+          () => this.ui.open('devices')
+        )
+      ]
+    }
+
+    // In the order anypath tries them, each opening its own screen.
+    const rows: any[] = []
+    const have = new Set<string>()
+    // A linked device's IRC (`irc via pi`) is not a path of its own: its
+    // messages still go over IRC, so it shows on the IRC row.
+    const remote = messenger.paths.carriers.filter(
+      (c) => (c as { network?: string }).network === 'irc'
+    )
+    for (const carrier of messenger.paths.list()) {
+      if (remote.some((c) => c.name === carrier.name)) continue
+      have.add(carrier.name)
+      rows.push(this._path(carrier.name, carrier.state, linking.keeper))
+    }
+    for (const [name, what] of COMING) {
+      if (have.has(name)) continue
+      rows.push(pathRow(name, what, 'coming', colors.muted))
+    }
+    return rows
+  }
+
+  _path(name: string, state: string, keeper: string | null): any {
+    const role = this.ui.role(name)
+    if (name === 'lora') {
+      return pathRow('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'))
+    }
+    if (name === 'irc') {
+      return pathRow('irc', this._irc(keeper), this._ircRole(), colors.irc, () =>
+        this.ui.open('setup')
+      )
+    }
+    if (name === 'nostr') {
+      const relays = this.ui.setup.relays.length
+      const detail =
+        relays === 0 ? 'add a relay to start' : relays + (relays === 1 ? ' relay' : ' relays')
+      return pathRow('nostr', detail, role, colors.nostr, () => this.ui.open('nostr'))
+    }
+    if (name === 'ntfy') {
+      const topics = this.ui.setup.ntfy.length
+      const detail =
+        topics === 0 ? 'follow a topic to start' : topics + (topics === 1 ? ' topic' : ' topics')
+      return pathRow('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
+    }
+    return pathRow(name, state, role, colors.text)
+  }
+
+  // The radio by its name once connected, with how many it hears.
+  _radio(): string {
+    const { radio, messenger } = this.ui
+    if (radio.state === 'off') return 'not connected'
+    if (radio.state !== 'on') return radio.detail || radio.state
+    const name = this.ui.radioInfo.longName ?? 'connected'
+    return name + ' · ' + messenger.heard.count() + ' heard'
+  }
+
+  // The server and nick, and the always-on device it goes through, if one
+  // keeps it.
+  _irc(keeper: string | null): string {
+    const { irc, messenger, setup } = this.ui
+    const via = keeper === null ? '' : 'via ' + keeper + ' · '
+    if (irc.state === 'on' || keeper !== null) {
+      return via + setup.server.host + ' · as ' + (messenger.irc?.nick ?? setup.nick)
+    }
+    if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
+    if (irc.state === 'off') return via + 'not logged in'
+    return via + (irc.detail || irc.state)
+  }
+
+  // In use or ready through this device's IRC or a linked device's.
+  _ircRole(): string {
+    const roles = this.ui.messenger.paths.carriers
+      .filter((c) => c.name === 'irc' || (c as { network?: string }).network === 'irc')
+      .map((c) => this.ui.role(c.name))
+    const role = roles.includes('in use') ? 'in use' : roles.includes('ready') ? 'ready' : 'off'
+    return role === 'off' && this.ui.setup.server.host === '' ? 'set up ›' : role
+  }
+
+  _devices(): string {
+    const { linking } = this.ui
+    if (linking.role === 'linked') return 'linked to your phone'
+    if (linking.devices.length === 0) return 'link a laptop, or an always-on device'
+    return linking.devices
+      .map((name) => (name === linking.keeper ? 'always-on ' + name : name))
+      .join(' · ')
+  }
+
+  // Translating messages, on this device: tap to turn on, which fetches the
+  // model once, or off.
+  _translate(): any {
+    const translator = this.ui.translator
+    if (translator === null) return null
+    const states: Record<string, string> = {
+      off: 'off',
+      downloading: Math.round(translator.progress * 100) + '%',
+      loading: 'loading',
+      on: 'on',
+      failed: 'failed'
+    }
+    const detail =
+      translator.state === 'failed'
+        ? 'failed: ' + translator.error + ' · tap to retry'
+        : translator.state === 'off'
+          ? 'translate messages · downloads ~30 MB once'
+          : translator.state === 'downloading'
+            ? 'translate messages · downloading the model'
+            : 'translate messages · on this device'
+    return pathRow('translate', detail, states[translator.state], colors.accent, () =>
+      this.ui.actions.toggleTranslate()
+    )
+  }
+}
+
+function note(value: string): any {
+  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+}

@@ -360,7 +360,7 @@ export function pathRow(
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
-      text(name, { color, fontSize: 13, fontWeight: 'bold', width: 44 }),
+      text(name, { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
       text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 2),
       text(state, { color: on ? colors.accent : colors.muted, fontSize: 12 })
     ]

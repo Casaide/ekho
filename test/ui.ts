@@ -10,7 +10,7 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeRadio, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeNtfy, FakeRadio, FakeStream } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -81,9 +81,14 @@ test('every screen renders: chats, thread, contact info, join, compact', (t) => 
   ui.toggleInfo()
 
   // Every tab, then side by side, then with the contact beside.
-  ui.open('contacts')
+  ui._chats.search(true)
+  ui._chats.search(false)
+  ui.open('settings')
   ui.open('radio')
+  ui.back()
   ui.open('setup')
+  ui.back()
+  ui.open('devices')
   ui.back()
   ui.open('chats')
   ui.setWidth(900)
@@ -118,7 +123,7 @@ test('errors show as a banner, NickServ notices show, and the log copies', (t) =
   ui.showError('Error: again')
 
   ui.log.warn('something odd')
-  ui.show('radio')
+  ui.show('settings')
   ui.show('log')
   ui.log.error('while the log is open')
   ui.copyLog()
@@ -133,7 +138,7 @@ test('the crash screen renders an error', (t) => {
   t.ok(window.contentView)
 })
 
-test('first run opens on onboarding, then chats; the radio tab and setup follow', (t) => {
+test('first run opens on onboarding, then chats; settings and its screens follow', (t) => {
   let finished = false
   const ui = new Ui(
     new Messenger(),
@@ -157,11 +162,14 @@ test('first run opens on onboarding, then chats; the radio tab and setup follow'
   ui.finishOnboarding()
   t.ok(finished)
   t.equal(ui.page, 'chats')
-  ui.show('radio')
-  t.equal(ui.page, 'radio')
+  ui.show('settings')
+  t.equal(ui.page, 'settings')
   ui.open('setup')
   ui.back()
-  t.equal(ui.page, 'radio', 'setup goes back to the radio tab')
+  t.equal(ui.page, 'settings', 'IRC goes back to settings')
+  ui.open('radio')
+  ui.back()
+  t.equal(ui.page, 'settings', 'the radio goes back to settings')
   ui.show('chats')
 })
 
@@ -187,7 +195,7 @@ test('the radio and IRC sections follow their links through every state', async 
     irc.stop()
     window.hide()
   })
-  ui.show('radio')
+  ui.show('settings')
 
   radio.start()
   pending[0].detail('syncing: 37 nodes so far')
@@ -238,7 +246,7 @@ test('a conversation is read once open, and the chats tab counts what is not', (
   t.equal(messenger.unread(ivan), 1)
 })
 
-test('contacts shows who is around on every transport, and tapping makes a contact', (t) => {
+test('tapping search on chats shows who is close by first; tapping someone opens a chat', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -248,8 +256,15 @@ test('contacts shows who is around on every transport, and tapping makes a conta
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
-  ui.presence.names('#bulgaria', ['Ivan_Petrov|mt', 'georgi'])
-  ui.open('contacts')
+  ui.presence.names('#general', ['Ivan_Petrov|mt', 'georgi'])
+  const results = () => texts(ui._chats._find.root.content)
+
+  ui._chats.search(true)
+  t.equal(ui._chats.searching, true)
+  const shown = results()
+  t.equal(shown[0], '// close by now')
+  t.ok(shown.indexOf('Ivan Petrov') > 0, 'heard on the radio: close by')
+  t.notOk(shown.includes('georgi'), 'only on IRC: found by typing, not close by')
 
   const people = ui.presence.people()
   t.deepStrictEqual(
@@ -259,10 +274,70 @@ test('contacts shows who is around on every transport, and tapping makes a conta
   ui.select(addPerson(ui, people[1]))
   const ivan = messenger.contacts.byNode('!a7c3e91f')!
   t.deepStrictEqual(ivan.nicks, ['Ivan_Petrov|mt'])
+  t.equal(ivan.saved, false, 'opening a chat does not save them')
   t.equal(ui.page, 'thread')
 })
 
-test('contacts lists only people saved, then everyone around; saving is on their page', (t) => {
+test('typing searches rooms and people on every path; back leaves search', (t) => {
+  const messenger = new Messenger()
+  const joined: string[] = []
+  const ui = new Ui(
+    messenger,
+    actions({
+      toggleChannel(name: string) {
+        joined.push(name)
+        messenger.addChannel(name)
+      }
+    }),
+    { compact: true }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.presence.names('#general', ['georgi'])
+  ui.setChannels(
+    [
+      { name: '#general', users: 140, topic: '' },
+      { name: '#geology', users: 9, topic: '' }
+    ],
+    []
+  )
+  const results = () => texts(ui._chats._find.root.content)
+  const type = (query: string) => {
+    ui._chats._search.value = query
+    ui.render()
+  }
+
+  ui._chats.search(true)
+  type('ge')
+  const shown = results()
+  t.equal(shown[0], '// rooms')
+  t.ok(shown.includes('#general') && shown.includes('#geology'))
+  t.ok(shown.indexOf('// people') > shown.indexOf('#geology'), 'rooms, then people')
+  t.ok(shown.includes('georgi'))
+
+  type('zzz')
+  t.ok(results().includes('nothing matches on any path'))
+
+  // A room you're not in is joined on opening.
+  type('geol')
+  t.ok(results().includes('join'))
+  ui.openChannel('#geology')
+  t.deepStrictEqual(joined, ['#geology'])
+  t.equal(ui.page, 'thread')
+
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  t.equal(ui._chats.searching, true, 'back from the room returns to the search')
+  t.ok(ui.goBack())
+  t.equal(ui._chats.searching, false, 'back leaves search')
+  t.equal(ui._chats._search.value, '')
+  t.notOk(ui.goBack(), 'chats is the bottom')
+})
+
+test('saved contacts show in search, before typing and by name, seen or not', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -272,34 +347,18 @@ test('contacts lists only people saved, then everyone around; saving is on their
 
   ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
   messenger.heard.mark('!a7c3e91f')
-  ui.presence.names('#general', ['georgi'])
-  ui.open('contacts')
-  const list = () => texts(ui._people._list.content)
+  const ana = messenger.addContact({ name: 'ana', nick: 'ana_b' })
+  messenger.save(ana, true)
+  const results = () => texts(ui._chats._find.root.content)
 
-  t.deepStrictEqual(list().slice(0, 3), [
-    '// saved · 0',
-    'nobody saved yet: open someone and tap save to contacts',
-    '// around now · 2'
-  ])
+  ui._chats.search(true)
+  const shown = results()
+  t.ok(shown.indexOf('// saved contacts') > shown.indexOf('Ivan Petrov'), 'close by first')
+  t.ok(shown.indexOf('ana') > shown.indexOf('// saved contacts'), 'then saved, not seen')
 
-  // Opening a chat with someone doesn't save them.
-  ui.select(addPerson(ui, ui.presence.people()[1]))
-  const ivan = messenger.contacts.byNode('!a7c3e91f')!
-  t.equal(ivan.saved, false)
-  ui.toggleInfo()
-  t.ok(texts(ui._contact.root).includes('save to contacts'))
-
-  messenger.save(ivan, true)
+  ui._chats._search.value = 'an'
   ui.render()
-  t.ok(texts(ui._contact.root).includes('remove from contacts'))
-
-  ui.open('contacts')
-  ui.render()
-  const shown = list()
-  const around = shown.indexOf('// around now · 1')
-  t.equal(shown[0], '// saved · 1')
-  t.ok(shown.indexOf('Ivan Petrov') > 0 && shown.indexOf('Ivan Petrov') < around, 'Ivan saved')
-  t.ok(shown.indexOf('georgi') > around, 'georgi around')
+  t.ok(results().includes('ana'), 'found by name though nobody sees them now')
 })
 
 test('a stranger writing first waits in requests: back returns, reply accepts, delete drops', (t) => {
@@ -321,8 +380,11 @@ test('a stranger writing first waits in requests: back returns, reply accepts, d
   ui.render()
   const chats = () => texts(ui._chats._list.content)
 
-  t.deepStrictEqual(chats(), ['message requests · 2', '›', 'no chats yet: start one from contacts'])
-  t.equal(ui._tabs[0].label.text, 'chats', 'requests are not unread chats')
+  t.deepStrictEqual(chats(), [
+    'message requests · 2',
+    '›',
+    'no chats yet: search for someone to start one'
+  ])
 
   ui.showRequests(true)
   t.equal(opened, 1)
@@ -358,10 +420,10 @@ test('swiping right goes back: to the list from a conversation, to chats from a 
   window.show()
   t.teardown(() => window.hide())
 
+  ui.open('settings')
   ui.open('radio')
-  ui.open('setup')
   ui.swipeBack()
-  t.equal(ui.page, 'radio')
+  t.equal(ui.page, 'settings')
   ui.swipeBack()
   t.equal(ui.page, 'chats')
 
@@ -450,10 +512,10 @@ test('back goes to the screen below, or to chats, and says when there is nowhere
   window.show()
   t.teardown(() => window.hide())
 
-  ui.open('radio')
+  ui.open('settings')
   ui.open('log')
   t.ok(ui.goBack())
-  t.equal(ui.page, 'radio')
+  t.equal(ui.page, 'settings')
   t.ok(ui.goBack())
   t.equal(ui.page, 'chats')
   t.notOk(ui.goBack(), 'from chats, Android may leave the app')
@@ -504,7 +566,8 @@ test('linking: the phone shows a code, another device types one in', (t) => {
   )
   const window = new Window(380, 800)
   window.content(ui.root)
-  ui.open('radio')
+  ui.open('settings')
+  ui.open('devices')
 
   ui.setLinking({ ...ui.linking, role: 'hub', code: 'abcde-fghjk', devices: ['mac'] })
   ui.render()
@@ -713,7 +776,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
   t.equal(ui.overview().why, 'radio off')
   t.equal(ui.role('irc'), 'in use')
-  ui.open('radio')
+  ui.open('settings')
 
   // A node heard: LoRa takes over, IRC stands ready.
   const fake = new FakeRadio()
@@ -831,7 +894,7 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   t.deepStrictEqual(toggled, [], 'still nothing joined')
 })
 
-test('the radio tab shows or hides the radio channels', (t) => {
+test('the radio screen shows or hides the radio channels', (t) => {
   const setup = fresh()
   const ui = new Ui(
     new Messenger(),
@@ -848,12 +911,199 @@ test('the radio tab shows or hides the radio channels', (t) => {
   window.show()
   t.teardown(() => window.hide())
 
-  ui.show('radio')
+  ui.show('settings')
+  ui.open('radio')
   ui.toggleMesh()
   t.equal(setup.mesh, true)
   ui.toggleMesh()
   t.equal(setup.mesh, false)
   ui.show('chats')
+})
+
+test('settings lists every path in the order tried, then devices, messages and help', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const home = texts(ui.root)
+  t.ok(home.includes('settings'), 'settings opens from chats')
+  for (const tab of ['channels', 'contacts', 'radio']) {
+    t.notOk(home.includes(tab), 'no ' + tab + ' tab')
+  }
+  ui.open('settings')
+
+  const shown = texts(ui.root)
+  const order = ['radio', 'irc', 'nostr', 'bluetooth'].map((name) => shown.indexOf(name))
+  t.ok(
+    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
+    'radio, irc, nostr and bluetooth, in the order tried'
+  )
+  t.equal(shown.filter((value) => value === 'coming').length, 2, 'nostr and bluetooth are coming')
+  for (const section of ['your devices', 'messages', 'help']) {
+    t.ok(shown.includes('// ' + section), section)
+  }
+  t.ok(shown.includes('connection log'))
+  t.ok(shown.includes('radio channel messages'))
+
+  // Each path's own screen, back to settings.
+  for (const page of ['radio', 'setup', 'devices'] as const) {
+    ui.open(page)
+    t.equal(ui.page, page)
+    t.ok(ui.goBack())
+    t.equal(ui.page, 'settings', page + ' goes back to settings')
+  }
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'chats')
+})
+
+test('an always-on device keeping IRC shows on the IRC path and under devices', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  t.notOk(
+    texts(ui.root).some((value) => value.includes('via ')),
+    'no keeper, no via'
+  )
+
+  // The always-on device's IRC, as the linker adds it.
+  const pi = new FakeNostr() as FakeNostr & { network: string }
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.relay(true)
+  messenger.paths.add(pi as never)
+  ui.setLinking({ ...ui.linking, role: 'hub', devices: ['laptop', 'pi'], keeper: 'pi' })
+  ui.render()
+  const settings = texts(ui.root)
+  t.ok(
+    settings.some((value) => value.startsWith('via pi')),
+    'the IRC path goes via the always-on device'
+  )
+  t.notOk(settings.includes('pi'), 'not a path of its own')
+  t.notOk(settings.includes('irc via pi'), 'its carrier is not listed apart')
+  t.equal(settings.indexOf('irc'), settings.lastIndexOf('irc'), 'one irc row')
+
+  ui.open('devices')
+  const devices = texts(ui.root)
+  t.ok(
+    devices.some((value) => value.includes('always-on')),
+    'devices says it is always on'
+  )
+  t.ok(devices.some((value) => value.includes('keeps irc while this phone sleeps')))
+
+  ui.open('setup')
+  t.ok(texts(ui.root).some((value) => value.includes('kept by pi')))
+})
+
+test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  ui.open('radio')
+  ui.setRadioInfo({
+    longName: 'Hilltop',
+    shortName: 'HILL',
+    region: 'EU_868',
+    preset: 'LONG_FAST',
+    channels: [
+      { index: 0, name: 'LongFast', role: 1, private: false },
+      { index: 1, name: 'Home', role: 2, private: true },
+      { index: 2, name: '', role: 0, private: false }
+    ]
+  })
+  const shown = texts(ui.root)
+  t.ok(shown.includes('show radio channel messages'), 'the mesh switch in plain words')
+  t.ok(shown.includes('private · only on the radio'))
+  t.notOk(
+    shown.some((value) => value.includes('#home')),
+    'a private channel never offers IRC'
+  )
+  t.ok(shown.includes('not on irc yet · #longfast'))
+  t.ok(shown.includes('EU_868'), 'the radio details')
+  t.notOk(shown.includes('irc setup ›'), 'IRC has its own screen')
+})
+
+test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never })
+  const setup = fresh()
+  setup.relays = ['wss://relay.example.net']
+  const added: string[] = []
+  const ui = new Ui(messenger, actions({ addRelay: (url: string) => added.push(url) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const shown = texts(ui.root)
+  const order = ['radio', 'nostr', 'irc', 'bluetooth'].map((name) => shown.indexOf(name))
+  t.ok(
+    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
+    'radio, nostr, irc, then bluetooth to come'
+  )
+  t.ok(shown.includes('1 relay'))
+  t.equal(shown.filter((value) => value === 'coming').length, 1, 'only bluetooth is coming')
+
+  ui.open('nostr')
+  const screen = texts(ui.root)
+  t.ok(
+    screen.some((value) => value.startsWith('npub1')),
+    'the key to share'
+  )
+  t.ok(screen.includes('wss://relay.example.net'))
+  ui._nostr._relay.value = 'relay.other.net'
+  ui._nostr._addRelay()
+  t.deepStrictEqual(added, ['wss://relay.other.net'])
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
+})
+
+test('ntfy is a path in settings, last, with its own screen for the topics followed', (t) => {
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never })
+  const setup = fresh()
+  setup.ntfy = ['https://ntfy.example.org/alerts']
+  const followed: string[] = []
+  const ui = new Ui(messenger, actions({ followTopic: (url: string) => followed.push(url) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const shown = texts(ui.root)
+  t.ok(shown.indexOf('ntfy') > shown.indexOf('irc'), 'after irc')
+  t.ok(shown.includes('1 topic'))
+
+  ui.open('ntfy')
+  t.ok(texts(ui.root).includes('https://ntfy.example.org/alerts'))
+  ui._ntfy._topic.value = 'ntfy.example.org/builds'
+  ui._ntfy._addTopic()
+  ui._ntfy._topic.value = 'not a topic'
+  ui._ntfy._addTopic()
+  t.deepStrictEqual(followed, ['https://ntfy.example.org/builds'], 'a typed topic, made a URL')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
 })
 
 // Every piece of text under a node, in order.

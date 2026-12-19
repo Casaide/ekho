@@ -9,7 +9,7 @@
 
 ![Each step of the first run](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/onboarding.png)
 
-The first time you open ekho, it walks you through each choice. **Nothing public is joined unless you pick it**, and you can change all of it later on the radio tab.
+The first time you open ekho, it walks you through each choice. **Nothing public is joined unless you pick it**, and you can change all of it later in **settings**.
 
 1. **Paths:** turn on the radio, IRC, or both. With both on, messages go over the radio while other radios are heard, and over IRC when none are. Internet, Bluetooth and sound paths are coming later.
 2. **Radio:** disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect t1000-e**. Allow Bluetooth when asked.

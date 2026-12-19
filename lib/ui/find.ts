@@ -1,0 +1,159 @@
+import type Ui from './index.ts'
+import type { Person } from '../presence.ts'
+import type { Contact } from '../types.ts'
+import search from '../search.ts'
+import type { Found, Room } from '../search.ts'
+import { displayName } from '../contacts.ts'
+import { personRow, contactOf } from './people.ts'
+import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
+
+// Rows of people shown at first, and added by each "show more": the bridge
+// alone can put well over a hundred people on screen.
+const PAGE = 40
+
+// The results of the search on chats, in place of the conversations while
+// searching: close by first before typing, then rooms and people on every
+// path. Tapping someone opens their conversation; a room opens, joining it
+// first if need be.
+export default class Find {
+  ui: Ui
+  root: any
+
+  _limit: number
+  _key: string
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._limit = PAGE
+    this._key = ''
+    this.root = scroll({ paddingHorizontal: 18, paddingVertical: 10, gap: 10 })
+  }
+
+  // A new query starts from the first page again.
+  reset(): void {
+    this._limit = PAGE
+    this._key = ''
+  }
+
+  found(query: string): Found {
+    const { messenger, presence } = this.ui
+    return search(query, {
+      people: presence.people(),
+      saved: messenger.contacts.all().filter((c) => c.saved && !c.channel),
+      rooms: this.rooms(),
+      window: messenger.heard.window,
+      contactOf: (p) => contactOf(this.ui, p),
+      nameOf: (p) => {
+        const contact = contactOf(this.ui, p)
+        return contact !== null ? displayName(contact) : p.name
+      }
+    })
+  }
+
+  // The rooms there are: the server's channels and the ones you're in, each
+  // marked if your radio shares it.
+  rooms(): Room[] {
+    const { messenger } = this.ui
+    return this.ui.channels().map((c) => ({
+      ...c,
+      radio: messenger.radioChannelOf(c.name) !== null
+    }))
+  }
+
+  render(query: string): void {
+    const found = this.found(query)
+    const typed = query.trim() !== ''
+
+    // Rebuild only when what's listed changed, not for every event.
+    const person = (p: Person) =>
+      p.name + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.length
+    const key = [
+      query,
+      this._limit,
+      found.close.map(person).join(),
+      found.people.slice(0, this._limit).map(person).join(),
+      found.saved.map((c) => c.id + displayName(c)).join(),
+      found.rooms.map((r) => r.name + r.users + r.joined).join()
+    ].join('|')
+    if (key === this._key) return
+    this._key = key
+
+    const content = this.root.content
+    clear(content)
+
+    if (!typed) {
+      content.appendChild(label('close by now'))
+      for (const p of found.close) content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
+      if (found.close.length === 0) content.appendChild(note('nobody heard on the radio lately'))
+      if (found.saved.length > 0) content.appendChild(label('saved contacts'))
+      for (const c of found.saved) content.appendChild(this._saved(c))
+      if (found.rooms.length > 0) content.appendChild(label('your rooms'))
+      for (const room of found.rooms) content.appendChild(this._room(room))
+      content.appendChild(note('type to search everyone and every room on all your paths.'))
+      return
+    }
+
+    if (found.rooms.length > 0) content.appendChild(label('rooms'))
+    for (const room of found.rooms) content.appendChild(this._room(room))
+
+    if (found.people.length + found.saved.length > 0) content.appendChild(label('people'))
+    for (const p of found.people.slice(0, this._limit)) {
+      content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
+    }
+    if (found.people.length > this._limit) {
+      const more = Math.min(PAGE, found.people.length - this._limit)
+      content.appendChild(
+        button(
+          'show ' + more + ' more',
+          () => {
+            this._limit += PAGE
+            this.render(query)
+          },
+          chip(colors.muted)
+        )
+      )
+    }
+    for (const c of found.saved) content.appendChild(this._saved(c))
+
+    if (found.rooms.length + found.people.length + found.saved.length === 0) {
+      content.appendChild(note('nothing matches on any path'))
+    }
+  }
+
+  // A saved contact as seen now, on IRC say, or not seen.
+  _saved(contact: Contact): any {
+    const seen = this.ui.presence.people().find((p) => contactOf(this.ui, p)?.id === contact.id)
+    return personRow(this.ui, seen ?? { name: displayName(contact), nodes: [], nicks: [] }, contact)
+  }
+
+  // `# #hikers · 4 here · radio`, or `join` for one you're not in.
+  _room(room: Room): any {
+    const where = [room.users > 0 ? room.users + ' here' : '', room.radio ? 'radio and irc' : 'irc']
+      .filter(Boolean)
+      .join(' · ')
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingVertical: 8,
+          cursor: 'pointer'
+        },
+        [
+          avatar('#'),
+          view({ flex: 1, gap: 3 }, [
+            text(room.name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+            text(where, { color: room.radio ? colors.lora : colors.irc, fontSize: 11 }, 1)
+          ]),
+          text(room.joined ? '' : 'join', { color: colors.irc, fontSize: 12 })
+        ]
+      ),
+      () => this.ui.openChannel(room.name)
+    )
+  }
+}
+
+function note(value: string): any {
+  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 18 })
+}
