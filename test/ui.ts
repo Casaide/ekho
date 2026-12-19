@@ -10,7 +10,7 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
+import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 
 const { test } = tap
@@ -31,6 +31,8 @@ function actions(own = {}) {
     removeRelay() {},
     followTopic() {},
     unfollowTopic() {},
+    followPlace() {},
+    unfollowPlace() {},
     openLink() {},
     closeLink() {},
     joinLink() {},
@@ -1140,6 +1142,41 @@ test('back while adding someone in person ends it, with nothing saved', async (t
   t.equal(messenger.contacts.all().filter((c) => !c.channel).length, 0, 'nothing saved')
 })
 
+test('the nostr screen suggests well-known public relays, each added with one tap', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never })
+  const setup = fresh()
+  setup.relays = ['wss://nos.lol']
+  const added: string[] = []
+  const ui = new Ui(messenger, actions({ addRelay: (url: string) => added.push(url) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('nostr')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('wss://relay.damus.io'), 'suggested')
+  t.equal(
+    shown.filter((value) => value === 'wss://nos.lol').length,
+    1,
+    'one added is not suggested'
+  )
+  t.ok(shown.includes('add all'))
+
+  t.deepStrictEqual(
+    ui._nostr._suggested(),
+    ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://offchain.pub'],
+    'those not added yet'
+  )
+  ui._nostr._addAll()
+  t.deepStrictEqual(added, ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://offchain.pub'])
+})
+
 test('ntfy is a path in settings, last, with its own screen for the topics followed', (t) => {
   const ntfy = new FakeNtfy()
   const messenger = new Messenger({ ntfy: ntfy as never })
@@ -1167,6 +1204,39 @@ test('ntfy is a path in settings, last, with its own screen for the topics follo
   ui._ntfy._topic.value = 'not a topic'
   ui._ntfy._addTopic()
   t.deepStrictEqual(followed, ['https://ntfy.example.org/builds'], 'a typed topic, made a URL')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
+})
+
+test('places are a path in settings, last, with a screen for the places followed', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
+  const setup = fresh()
+  setup.places = ['sx8dc']
+  const followed: string[] = []
+  const ui = new Ui(messenger, actions({ followPlace: (cell: string) => followed.push(cell) }), {
+    compact: true,
+    setup
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('places'))
+  t.ok(shown.includes('1 place'))
+
+  ui.open('places')
+  const screen = texts(ui.root)
+  t.ok(screen.includes('#sx8dc'))
+  t.ok(screen.includes('city'), 'its size, as Bitchat names it')
+  ui._places._cell.value = 'https://geohash.org/sx8d'
+  ui._places._add()
+  ui._places._cell.value = 'sofia'
+  ui._places._add()
+  t.deepStrictEqual(followed, ['sx8d'])
   t.ok(ui.goBack())
   t.equal(ui.page, 'settings')
 })

@@ -33,6 +33,7 @@ import Settings from './settings.ts'
 import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
+import PlacesScreen from './places.ts'
 import MeetScreen from './meet.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -63,6 +64,9 @@ export interface UiActions {
   // ntfy topics, as URLs.
   followTopic(url: string): void
   unfollowTopic(url: string): void
+  // Bitchat location channels, as geohash cells.
+  followPlace(cell: string): void
+  unfollowPlace(cell: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void
@@ -83,6 +87,7 @@ const PAGES = [
   'devices',
   'nostr',
   'ntfy',
+  'places',
   'meet',
   'thread',
   'contact',
@@ -174,6 +179,7 @@ export default class Ui extends EventEmitter {
   _devices: Devices
   _nostr: NostrScreen
   _ntfy: NtfyScreen
+  _places: PlacesScreen
   _meet: MeetScreen
   _setup: Setup
   _log: LogScreen
@@ -243,6 +249,7 @@ export default class Ui extends EventEmitter {
     this._devices = new Devices(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
+    this._places = new PlacesScreen(this)
     this._meet = new MeetScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
@@ -737,6 +744,7 @@ export default class Ui extends EventEmitter {
       this._devices,
       this._nostr,
       this._ntfy,
+      this._places,
       this._meet,
       this._setup,
       this._log,
@@ -753,6 +761,7 @@ export default class Ui extends EventEmitter {
       devices: this._devices,
       nostr: this._nostr,
       ntfy: this._ntfy,
+      places: this._places,
       meet: this._meet,
       thread: this._thread,
       contact: this._contact,

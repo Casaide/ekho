@@ -8,6 +8,9 @@ import path from 'bare-path'
 import Messenger from './lib/messenger.ts'
 import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
+import GeoCarrier from 'anypath/geo'
+import { closest, georelays } from 'anypath/geohash'
+import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc from './lib/irc.ts'
@@ -118,18 +121,27 @@ const ntfy = linkedAtStart
         return { status: res.status, id }
       }
     })
+// Bitchat location channels: a key per place from this install's own seed,
+// made once, shown under the IRC nick. A linked device has none of its own.
+const geoSeed: Uint8Array = saved?.geo ? b4a.from(saved.geo, 'hex') : crypto.randomBytes(32)
+const geo = linkedAtStart ? null : new GeoCarrier(geoSeed, { nick: setup.nick || null })
 // Linked to a phone, the channels and topics are the phone's.
 const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
   .filter((c: { channel: boolean }) => c.channel)
   .map((c: { id: string }) => c.id)
 const isUrl = (id: string) => /^https?:\/\//.test(id)
+const isCell = (id: string) => id.startsWith('geo:')
 const messenger = new Messenger({
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
+  ...(geo === null ? {} : { geo }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
-  ircChannels: linkedAtStart ? savedChannels.filter((id) => !isUrl(id)) : setup.channels,
+  ircChannels: linkedAtStart
+    ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
+    : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
+  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
   state: saved?.messenger ?? null
 })
 // A dropped ntfy subscription is taken up again, asking for what it missed.
@@ -235,7 +247,8 @@ function save() {
         translate,
         cleared: ui.cleared,
         link: linker.devices.saved,
-        nostr: b4a.toString(nostrSecret, 'hex')
+        nostr: b4a.toString(nostrSecret, 'hex'),
+        geo: b4a.toString(geoSeed, 'hex')
       })
     } catch (err) {
       console.error('save:', (err as Error).message)
@@ -545,6 +558,7 @@ const ui = new Ui(
     connectIrc({ server, nick, password, register }) {
       setup.server = server
       setup.nick = nick
+      if (geo !== null) geo.nick = nick || null
       setup.password = password
       registering = register
       want('irc', true)
@@ -561,6 +575,23 @@ const ui = new Ui(
       ui.render()
     },
 
+    followPlace(cell: string) {
+      if (setup.places.includes(cell)) return
+      setup.places = [...setup.places, cell]
+      messenger.followPlace(cell)
+      syncGeo()
+      save()
+      ui.render()
+    },
+
+    unfollowPlace(cell: string) {
+      setup.places = setup.places.filter((c) => c !== cell)
+      messenger.unfollowPlace(cell)
+      syncGeo()
+      save()
+      ui.render()
+    },
+
     unfollowTopic(url: string) {
       setup.ntfy = setup.ntfy.filter((t) => t !== url)
       messenger.unfollowTopic(url)
@@ -572,6 +603,7 @@ const ui = new Ui(
       if (setup.relays.includes(url)) return
       setup.relays = [...setup.relays, url]
       syncRelays()
+      syncGeo()
       save()
       ui.render()
     },
@@ -579,6 +611,7 @@ const ui = new Ui(
     removeRelay(url: string) {
       setup.relays = setup.relays.filter((r) => r !== url)
       syncRelays()
+      syncGeo()
       save()
       ui.render()
     },
@@ -694,7 +727,76 @@ function syncRelays() {
 function stopRelays() {
   for (const link of relayLinks.values()) link.stop()
   relayLinks.clear()
+  for (const link of geoLinks.values()) link.stop()
+  geoLinks.clear()
 }
+
+// Places: Bitchat listens on the relays nearest each place, from the list
+// it publishes, so we do too. Fetched once, when a place is first followed;
+// until then, or if it can't be had, the user's own relays.
+const GEORELAYS =
+  'https://raw.githubusercontent.com/permissionlesstech/bitchat/refs/heads/main/relays/online_relays_gps.csv'
+let georelayList: Georelay[] | null = null
+let fetchingGeorelays = false
+const geoLinks = new Map<string, Link>()
+
+function geoRelays(): string[] {
+  if (georelayList === null || georelayList.length === 0) return setup.relays
+  return [...new Set(setup.places.flatMap((cell) => closest(georelayList!, cell)))]
+}
+
+function fetchGeorelays() {
+  if (fetchingGeorelays || georelayList !== null) return
+  fetchingGeorelays = true
+  fetch(GEORELAYS)
+    .then((res: any) => (res.ok ? res.text() : ''))
+    .then((csv: string) => {
+      georelayList = georelays(csv)
+      log.info('places: ' + georelayList.length + ' relays listed')
+    })
+    .catch((err: Error) => log.info('places: no relay list: ' + err.message))
+    .finally(() => {
+      fetchingGeorelays = false
+      syncGeo()
+    })
+}
+
+function openGeoRelay(url: string): Promise<Connection> {
+  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  socket.on('error', (err: Error) => log.info('places: ' + url + ': ' + err.message))
+  geo!.attach(url, socket)
+  return Promise.resolve({
+    close: () => geo!.detach(url),
+    on: (event: 'close', fn: () => void) => socket.on(event, fn)
+  })
+}
+
+// The place relays match the places followed: none while there are none.
+function syncGeo() {
+  if (geo === null || linker.linked) return
+  if (setup.places.length > 0) fetchGeorelays()
+  const wanted = setup.places.length === 0 ? [] : geoRelays()
+  for (const url of wanted) {
+    if (geoLinks.has(url)) continue
+    const link = new Link('places', () => openGeoRelay(url), {
+      retry: [0, 5_000, 15_000, 60_000]
+    })
+    link.on('change', () => {
+      log.info('places: ' + url + ' ' + link.state)
+      ui.render()
+    })
+    geoLinks.set(url, link)
+    link.start()
+  }
+  for (const [url, link] of geoLinks) {
+    if (wanted.includes(url)) continue
+    link.stop()
+    geoLinks.delete(url)
+  }
+}
+
+// Presence in the places followed, about once a minute, as Bitchat does.
+if (geo !== null) setInterval(() => geo.announce(), 60_000)
 
 // Bring back what was up last time, unless another device holds the radio
 // and IRC for this one.
@@ -702,6 +804,7 @@ function startLinks() {
   if (wanted.radio) radioLink.start()
   if (wanted.irc && canConnect(setup)) ircLink.start()
   syncRelays()
+  syncGeo()
 }
 if (!linker.linked) startLinks()
 
@@ -767,10 +870,12 @@ linker.on('role', (role: string) => {
     ircLink.stop()
     stopRelays()
     for (const url of setup.ntfy) ntfy?.unfollow(url)
+    for (const cell of setup.places) geo?.unfollow(cell)
   } else {
     presence.clearIrc()
     startLinks()
     for (const url of setup.ntfy) ntfy?.follow(url)
+    for (const cell of setup.places) geo?.follow(cell)
   }
 })
 linker.ready().then(

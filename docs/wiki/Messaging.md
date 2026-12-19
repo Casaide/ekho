@@ -15,11 +15,15 @@ The status line at the top of **chats** says how messages go out right now, and 
 
 If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background, and writing in it publishes to the topic. ekho follows no topic for you. ntfy isn't private: the server reads every message.
 
+### Places (Bitchat location channels)
+
+A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a [geohash](https://geohash.org): 4 letters is about a province, 5 a city, 6 a neighbourhood. Each place becomes a channel conversation called `#` and its geohash. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
+
 ### Nostr
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
-- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it.
+- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. ekho adds no relay for you: type one (`wss://…`) to add it, or tap **add** beside one of the suggested public relays (the ones Bitchat uses), or **add all**.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 

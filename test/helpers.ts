@@ -202,3 +202,56 @@ export class FakeNtfy extends EventEmitter {
     this.emit('message', { via: 'ntfy', from: topic, to: topic, text })
   }
 }
+
+// A Bitchat location channel carrier a test drives: followed cells are
+// recorded, sends taken at once, messages emitted as the real one does.
+export class FakeGeo extends FakeNtfy {
+  cells: string[]
+  announced: number
+
+  constructor() {
+    super()
+    this.name = 'geo'
+    this.caps = { text: 2000, direct: false, broadcast: true, private: false, receipts: null }
+    this.cells = []
+    this.announced = 0
+  }
+
+  follow(cell: string): void {
+    if (!this.cells.includes(cell)) this.cells.push(cell)
+  }
+
+  unfollow(cell: string): void {
+    this.cells = this.cells.filter((c) => c !== cell)
+  }
+
+  followed(): string[] {
+    return [...this.cells]
+  }
+
+  announce(): void {
+    this.announced++
+  }
+
+  reaches(peer: { addresses: Record<string, string[]> }): string {
+    if ((peer.addresses.geo ?? []).length === 0) return 'no'
+    return this.live() ? 'now' : 'maybe'
+  }
+
+  send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {
+    this.sends.push({ peer, out })
+    return {
+      id: this.sends.length,
+      via: 'geo',
+      state: 'sent',
+      reason: null,
+      address: peer.addresses.geo?.[0] ?? null,
+      as: 'native',
+      next: []
+    }
+  }
+
+  say(cell: string, from: string, text: string, name?: string): void {
+    this.emit('message', { via: 'geo', from, to: cell, text, ...(name ? { name } : {}) })
+  }
+}

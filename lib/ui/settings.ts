@@ -127,6 +127,12 @@ export default class Settings {
         topics === 0 ? 'follow a topic to start' : topics + (topics === 1 ? ' topic' : ' topics')
       return pathRow('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
     }
+    if (name === 'geo') {
+      const places = this.ui.setup.places.length
+      const detail =
+        places === 0 ? 'bitchat location channels' : places + (places === 1 ? ' place' : ' places')
+      return pathRow('places', detail, role, colors.geo, () => this.ui.open('places'))
+    }
     return pathRow(name, state, role, colors.text)
   }
 
