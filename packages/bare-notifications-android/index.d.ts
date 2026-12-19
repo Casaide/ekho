@@ -4,7 +4,15 @@ interface Notifications extends EventEmitter {
   readonly granted: boolean
   ready(channel?: string): void
   request(): Promise<boolean>
-  show(id: number, opts: { title: string; body?: string }): void
+  show(
+    id: number,
+    opts: {
+      title: string
+      body?: string
+      quiet?: boolean
+      person?: { key: string; name: string } | null
+    }
+  ): void
   cancel(id?: number): void
   on(event: 'open', listener: (id: number) => void): this
   on(event: 'permission', listener: (granted: boolean) => void): this

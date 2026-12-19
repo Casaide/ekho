@@ -21,7 +21,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Contacts UI: every known address on the contact page and on each message, join two contacts as one person, optional alias
 - [x] Contacts are only people you save (save to contacts on their page); everyone else heard is around now, one search
 - [x] Requests: direct messages from anyone not saved, on any network, wait apart from chats with one quiet notification
-- [ ] Saved contacts as Android conversation notifications, so marking one priority lets them through Do Not Disturb
+- [x] Saved contacts as Android conversation notifications, so marking one priority lets them through Do Not Disturb (`packages/bare-notifications-android`), untested on a phone
+- [ ] Link a saved contact to a phone contact (system picker), so starred contacts get through too
+- [ ] macOS Focus: communication notifications, once the Mac build is signed with a developer account
 - [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
 - [ ] Mockup fidelity: radio screen, IRC setup screen, light mode
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone

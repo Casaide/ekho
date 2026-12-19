@@ -6,11 +6,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +25,8 @@ import java.util.Set;
 
 public class NotificationsBridge {
   private static final String CHANNEL = "messages";
+  // Quiet ones, as message requests: no sound, no vibration, no pop-up.
+  private static final String QUIET = "quiet";
   private static final String PERMISSION = "android.permission.POST_NOTIFICATIONS";
   // Context.RECEIVER_NOT_EXPORTED, API 33.
   private static final int RECEIVER_NOT_EXPORTED = 4;
@@ -50,6 +55,8 @@ public class NotificationsBridge {
     manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
     manager.createNotificationChannel(
         new NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_HIGH));
+    manager.createNotificationChannel(
+        new NotificationChannel(QUIET, "Quiet", NotificationManager.IMPORTANCE_LOW));
 
     dismissAction = app.getPackageName() + ".bare.notifications.DISMISS";
     app.registerReceiver(
@@ -126,7 +133,12 @@ public class NotificationsBridge {
     a.requestPermissions(new String[] {PERMISSION}, 0x6e6f);
   }
 
-  public static void show(int id, String title, String body) {
+  // With a person (`key` not empty), a conversation notification: Android
+  // lists it under Conversations, and the user can make it a priority one,
+  // which Do Not Disturb can let through. That needs a long-lived shortcut
+  // for the conversation, with the person on it.
+  public static void show(
+      int id, String title, String body, boolean quiet, String key, String name) {
     Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     PendingIntent open =
@@ -138,17 +150,30 @@ public class NotificationsBridge {
         PendingIntent.getBroadcast(
             app, id, dismiss, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-    Notification notification =
-        new Notification.Builder(app, CHANNEL)
+    Notification.Builder builder =
+        new Notification.Builder(app, quiet ? QUIET : CHANNEL)
             .setSmallIcon(icon(app))
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(new Notification.BigTextStyle().bigText(body))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(quiet)
             .setContentIntent(open)
-            .setDeleteIntent(gone)
-            .build();
+            .setDeleteIntent(gone);
+
+    if (key.isEmpty()) {
+      builder.setStyle(new Notification.BigTextStyle().bigText(body));
+    } else {
+      Person person = new Person.Builder().setKey(key).setName(name).build();
+      conversation(key, name, person, launch);
+      Person me = new Person.Builder().setName("you").build();
+      builder
+          .setStyle(
+              new Notification.MessagingStyle(me)
+                  .addMessage(body, System.currentTimeMillis(), person))
+          .setShortcutId(key);
+    }
+    Notification notification = builder.build();
 
     synchronized (shown) {
       shown.remove(Integer.valueOf(id));
@@ -156,6 +181,21 @@ public class NotificationsBridge {
       dismissed.remove(id);
     }
     manager.notify(id, notification);
+  }
+
+  // The conversation's shortcut, pushed again with each message so Android
+  // ranks it by how recent it is.
+  private static void conversation(String key, String name, Person person, Intent launch) {
+    ShortcutManager shortcuts = app.getSystemService(ShortcutManager.class);
+    Intent intent = new Intent(launch).setAction(Intent.ACTION_VIEW);
+    ShortcutInfo info =
+        new ShortcutInfo.Builder(app, key)
+            .setShortLabel(name)
+            .setLongLived(true)
+            .setPerson(person)
+            .setIntent(intent)
+            .build();
+    shortcuts.pushDynamicShortcut(info);
   }
 
   public static void cancel(int id) {
