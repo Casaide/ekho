@@ -25,6 +25,8 @@ import java.util.Set;
 
 public class NotificationsBridge {
   private static final String CHANNEL = "messages";
+  // Quiet ones, as message requests: no sound, no vibration, no pop-up.
+  private static final String QUIET = "quiet";
   private static final String PERMISSION = "android.permission.POST_NOTIFICATIONS";
   // Context.RECEIVER_NOT_EXPORTED, API 33.
   private static final int RECEIVER_NOT_EXPORTED = 4;
@@ -53,6 +55,8 @@ public class NotificationsBridge {
     manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
     manager.createNotificationChannel(
         new NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_HIGH));
+    manager.createNotificationChannel(
+        new NotificationChannel(QUIET, "Quiet", NotificationManager.IMPORTANCE_LOW));
 
     dismissAction = app.getPackageName() + ".bare.notifications.DISMISS";
     app.registerReceiver(
@@ -147,14 +151,13 @@ public class NotificationsBridge {
             app, id, dismiss, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
     Notification.Builder builder =
-        new Notification.Builder(app, CHANNEL)
+        new Notification.Builder(app, quiet ? QUIET : CHANNEL)
             .setSmallIcon(icon(app))
             .setContentTitle(title)
             .setContentText(body)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setOnlyAlertOnce(quiet)
-            .setSilent(quiet)
             .setContentIntent(open)
             .setDeleteIntent(gone);
 

@@ -48,7 +48,7 @@ Ask for the permission. If no activity is on screen yet, asks when one is. Resol
 
 Show a notification, replacing any with the same `id`. Tapping it brings the app to the front.
 
-- `quiet`: no sound or vibration, and no alert when it's replaced (default `false`).
+- `quiet`: no sound or vibration, and no alert when it's replaced (default `false`). Quiet ones go to a second, low-importance channel named `Quiet`.
 - `person` (`{ key, name }`): who the message is from. The notification becomes a conversation (MessagingStyle, with a long-lived shortcut keyed by `key`), so Android lists it under Conversations and the user can long-press it and mark it **Priority**. Do Not Disturb set to allow priority conversations then lets it through. No contacts permission is needed.
 
 #### `notifications.cancel([id])`
