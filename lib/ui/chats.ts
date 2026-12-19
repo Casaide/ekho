@@ -52,6 +52,11 @@ export default class Chats {
   // Each row by what it shows, to reuse; and what shows when there are none.
   _rows: Map<string, any>
   _empty: any
+  // Showing message requests instead of chats.
+  requests: boolean
+  // The row leading to requests, or back from them, and what it shows.
+  _requestsRow: any
+  _requestsKey: string
   _typing: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
@@ -69,6 +74,9 @@ export default class Chats {
       }, 250)
     })
     this._rows = new Map()
+    this.requests = false
+    this._requestsRow = view({})
+    this._requestsKey = ''
     this._empty = text('', { color: colors.muted, fontSize: 12, padding: 18 })
     this._list = scroll({ paddingTop: 6 })
 
@@ -146,8 +154,11 @@ export default class Chats {
 
     // Swiped away: gone until a newer message comes in.
     const cleared = (c: Contact) => (this.ui.cleared[c.id] ?? -1) >= last(c)
+    // Requests wait apart, behind one row; chats are everyone else.
+    const asked = messenger.requests()
     const contacts = messenger.contacts
       .all()
+      .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !cleared(c))
       .filter((c) => filter === '' || displayName(c).toLowerCase().includes(filter))
       .sort((a, b) => last(b) - last(a))
@@ -161,8 +172,16 @@ export default class Chats {
       rows.set(key, row)
       return row
     })
+    if (this.requests || asked.length > 0) {
+      this._renderRequestsRow(asked.length)
+      wanted.unshift(this._requestsRow)
+    }
     if (contacts.length === 0) {
-      this._empty.text = filter ? 'nothing matches' : 'no chats yet: start one from contacts'
+      this._empty.text = filter
+        ? 'nothing matches'
+        : this.requests
+          ? 'no message requests'
+          : 'no chats yet: start one from contacts'
       wanted.push(this._empty)
     }
     this._rows = rows
@@ -171,12 +190,45 @@ export default class Chats {
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._empty) detach(child)
+      if (child === this._empty || child === this._requestsRow) detach(child)
       else child.destroy()
     }
     wanted.forEach((node, i) => {
       if (content.children[i] !== node) content.insertChild(node, i)
     })
+  }
+
+  // In chats, `requests · 2 >`; in requests, `< chats` to go back.
+  _renderRequestsRow(count: number): void {
+    const key = this.requests + ':' + count
+    if (key === this._requestsKey) return
+    this._requestsKey = key
+    clear(this._requestsRow)
+    this._requestsRow.appendChild(
+      press(
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 12,
+            cursor: 'pointer'
+          },
+          this.requests
+            ? [
+                text('‹ chats', { color: colors.text, fontSize: 13 }),
+                text('· message requests · ' + count, { color: colors.muted, fontSize: 13 })
+              ]
+            : [
+                text('message requests · ' + count, { color: colors.text, fontSize: 13, flex: 1 }),
+                text('›', { color: colors.muted, fontSize: 13 })
+              ]
+        ),
+        () => this.ui.showRequests(!this.requests)
+      )
+    )
+    this._requestsRow.appendChild(view({ height: 1, backgroundColor: colors.faint }))
   }
 
   // Everything a row shows.

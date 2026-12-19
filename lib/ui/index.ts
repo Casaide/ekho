@@ -97,7 +97,8 @@ const THREE_PANES = 1100
 
 // Events: select (contact | null), when the open conversation changes; whois
 // (nick, info), a linked device's answer from the phone; clear
-// (contact), when one is swiped off the chats list.
+// (contact), when one is swiped off the chats list; requests, when message
+// requests are opened.
 //
 // The whole app view, after the mockups. On a phone: one screen at a time,
 // with chats, contacts and radio as tabs, and conversation, contact, IRC setup
@@ -327,6 +328,15 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // Message requests in place of chats, or chats again. Opening them counts
+  // as seeing them: `requests` tells whoever notified of them.
+  showRequests(on: boolean): void {
+    this._chats.requests = on
+    if (on) this.emit('requests')
+    if (this.page !== 'chats') this.open('chats')
+    else this.render()
+  }
+
   // Same as open, by the name the tests and app used before.
   show(page: Page): void {
     this.open(page)
@@ -338,6 +348,10 @@ export default class Ui extends EventEmitter {
   // onboarding), so Android can leave the app.
   goBack(): boolean {
     if (this.page === 'onboarding') return this._onboarding.back()
+    if (this.page === 'chats' && this._chats.requests) {
+      this.showRequests(false)
+      return true
+    }
     if (this.page === 'chats') return false
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
@@ -698,7 +712,11 @@ export default class Ui extends EventEmitter {
 
   // chats · channels · contacts · radio, the current one lit, with unread on chats.
   _renderTabbar(): void {
-    const unread = this.messenger.contacts.all().reduce((n, c) => n + this.messenger.unread(c), 0)
+    // Requests don't count: they wait quietly behind their own row.
+    const unread = this.messenger.contacts
+      .all()
+      .filter((c) => !this.messenger.isRequest(c))
+      .reduce((n, c) => n + this.messenger.unread(c), 0)
 
     for (const { tab, bar, label } of this._tabs) {
       const on = this.tab === tab && (TABS.includes(this.page) || !this.compact)

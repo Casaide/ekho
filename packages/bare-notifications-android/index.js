@@ -36,9 +36,11 @@ class Notifications extends EventEmitter {
     })
   }
 
-  show(id, { title, body = '' }) {
+  // `person` ({ key, name }): who it's from, shown as a conversation the user
+  // can make a priority one. `quiet`: no sound or vibration.
+  show(id, { title, body = '', quiet = false, person = null }) {
     this.ready()
-    binding.show(id, title, body)
+    binding.show(id, title, body, quiet, person ? person.key : '', person ? person.name : '')
   }
 
   cancel(id) {
