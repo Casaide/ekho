@@ -19,6 +19,8 @@ const colors = {
   nostr: '#B79CFF',
   // ntfy topics: notifications from your own services.
   ntfy: '#7FC8F8',
+  // Bitchat location channels: public chat in a place.
+  geo: '#F5A97F',
   failed: '#F07178'
 }
 

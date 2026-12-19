@@ -36,6 +36,10 @@ export interface MessengerOptions {
   nostr?: Carrier & { known: (pub: string) => boolean }
   // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
   ntfy?: Carrier & { follow(url: string): void; unfollow(url: string): void }
+  // Bitchat location channels, through anypath's GeoCarrier, and the
+  // places (geohash cells) followed.
+  geo?: Carrier & { follow(cell: string): void; unfollow(cell: string): void }
+  places?: string[]
   topics?: string[]
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
@@ -111,6 +115,7 @@ export default class Messenger extends EventEmitter {
   ircCarrier: IrcCarrier
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
   ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
+  geo: (Carrier & { follow(cell: string): void; unfollow(cell: string): void }) | null
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -138,16 +143,18 @@ export default class Messenger extends EventEmitter {
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.nostr = opts.nostr ?? null
     this.ntfy = opts.ntfy ?? null
+    this.geo = opts.geo ?? null
     // Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
       [
         this.lora,
         ...(this.nostr === null ? [] : [this.nostr]),
         this.ircCarrier,
-        ...(this.ntfy === null ? [] : [this.ntfy])
+        ...(this.ntfy === null ? [] : [this.ntfy]),
+        ...(this.geo === null ? [] : [this.geo])
       ],
       {
-        prefer: ['lora', 'nostr', 'irc', 'ntfy'],
+        prefer: ['lora', 'nostr', 'irc', 'ntfy', 'geo'],
         now: this.now,
         // A node, nick or key belongs to the contact that has it.
         identify: (carrier, address) => {
@@ -174,6 +181,7 @@ export default class Messenger extends EventEmitter {
       this.nostr.on('message', (m: any) => this._onnostr(m))
     }
     if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
+    if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
     this._unradio = null
@@ -189,16 +197,19 @@ export default class Messenger extends EventEmitter {
 
     // A channel saved under an older name, or since left, is dropped.
     const topics = opts.topics ?? []
+    const places = opts.places ?? []
     const kept = new Set([
       ...(meshId === null ? [] : [meshId]),
       ...(opts.ircChannels ?? []),
-      ...topics
+      ...topics,
+      ...places.map((cell) => PLACE + cell)
     ])
     for (const c of this.contacts.all()) {
       if (c.channel && !kept.has(c.id)) this.contacts.remove(c)
     }
-    for (const name of kept) if (name !== meshId && !topics.includes(name)) this.addChannel(name)
+    for (const name of opts.ircChannels ?? []) if (name !== meshId) this.addChannel(name)
     for (const url of topics) this.followTopic(url)
+    for (const cell of places) this.followPlace(cell)
 
     this.channel = null
     if (mesh) this.setMesh(true)
@@ -478,7 +489,8 @@ export default class Messenger extends EventEmitter {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
-        ntfy: isTopic(contact) ? [contact.id] : []
+        ntfy: isTopic(contact) ? [contact.id] : [],
+        geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
     }
   }
@@ -559,6 +571,24 @@ export default class Messenger extends EventEmitter {
     this.ntfy?.follow(url)
     this.emit('contacts')
     return contact
+  }
+
+  // A place (a geohash cell): Bitchat's public chat there, named as Bitchat
+  // names it, `#sx8dc`.
+  followPlace(cell: string): Contact {
+    const id = PLACE + cell
+    const contact =
+      this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+    this.geo?.follow(cell)
+    this.emit('contacts')
+    return contact
+  }
+
+  unfollowPlace(cell: string): void {
+    this.geo?.unfollow(cell)
+    const contact = this.contacts.get(PLACE + cell)
+    if (contact !== null) this.contacts.remove(contact)
+    this.emit('contacts')
   }
 
   unfollowTopic(url: string): void {
@@ -788,6 +818,26 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // A message in a place followed, from `nick#beef` as Bitchat shows them:
+  // the name they gave (anon if none) and the end of their key for that
+  // place, since anyone can give any name. Any other place is dropped.
+  _ongeo(m: { from: string; to: string; text: string; name?: string }): void {
+    const contact = this.contacts.get(PLACE + m.to)
+    if (contact === null || !isPlace(contact)) return
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: (m.name ?? 'anon') + '#' + m.from.slice(-4),
+      text: m.text,
+      via: 'geo',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      time: this.now()
+    })
+  }
+
   // Who sent a received message, as a contact, if they're one, so the
   // addresses of someone joined into one person show under one name.
   sender(msg: Message): Contact | null {
@@ -857,6 +907,13 @@ export default class Messenger extends EventEmitter {
     thread.push(msg)
     this.emit('message', msg, contact)
   }
+}
+
+// A place's conversation: a channel known by `geo:` and its cell.
+const PLACE = 'geo:'
+
+export function isPlace(contact: Contact): boolean {
+  return contact.channel && contact.id.startsWith(PLACE)
 }
 
 // An ntfy topic's conversation: a channel known by its URL.

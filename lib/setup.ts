@@ -1,3 +1,5 @@
+import { valid } from 'anypath/geohash'
+
 // How the user set ekho up: which paths are on, the IRC server and login,
 // the channels joined, and whether the radio's channel messages show. Chosen
 // in onboarding and changed in setup; nothing public is joined unless it is
@@ -30,6 +32,9 @@ export interface Setup {
   relays: string[]
   // ntfy topics followed, as URLs: none until the user adds one.
   ntfy: string[]
+  // Bitchat location channels followed, as geohash cells: none until the
+  // user adds one.
+  places: string[]
 }
 
 export function fresh(): Setup {
@@ -43,7 +48,8 @@ export function fresh(): Setup {
     mesh: false,
     meshChannel: null,
     relays: [],
-    ntfy: []
+    ntfy: [],
+    places: []
   }
 }
 
@@ -113,6 +119,19 @@ export function relay(typed: string): string | null {
   }
   if (url.protocol !== 'wss:' || url.hostname === '') return null
   return url.href.replace(/\/$/, '')
+}
+
+// A place as typed: a geohash cell (`sx8dc`), with or without `#`, or a
+// geohash.org link. Null when it isn't one, or is smaller than a building,
+// which would say exactly where you are.
+export function place(typed: string): string | null {
+  const value = typed
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(www\.)?geohash\.org\//, '')
+    .replace(/^#/, '')
+  if (value.length > 8 || !valid(value)) return null
+  return value
 }
 
 // An ntfy topic as typed: its URL, with https:// if none was given and extra
