@@ -59,6 +59,9 @@ export interface Contact {
   // contact.
   nicks: string[]
   channel: boolean
+  // In the user's contacts: they chose to save this person. Anyone else
+  // here is someone with a conversation, not a contact.
+  saved: boolean
 }
 
 export type Via = 'lora' | 'irc'

@@ -258,10 +258,18 @@ export default class Messenger extends EventEmitter {
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     if (contact.alias === null) contact.alias = other.alias
+    contact.saved = contact.saved || other.saved
 
     this.emit('contacts')
 
     return contact
+  }
+
+  // Save someone to the user's contacts, or take them out: their
+  // conversation stays either way.
+  save(contact: Contact, saved: boolean): void {
+    contact.saved = saved
+    this.emit('contacts')
   }
 
   // Give a contact a name of the user's choosing, or null to clear it.

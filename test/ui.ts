@@ -258,6 +258,46 @@ test('contacts shows who is around on every transport, and tapping makes a conta
   t.equal(ui.page, 'thread')
 })
 
+test('contacts lists only people saved, then everyone around; saving is on their page', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.presence.node({ id: '!a7c3e91f', longName: 'Ivan Petrov', shortName: 'IP' })
+  messenger.heard.mark('!a7c3e91f')
+  ui.presence.names('#general', ['georgi'])
+  ui.open('contacts')
+  const list = () => texts(ui._people._list.content)
+
+  t.deepStrictEqual(list().slice(0, 3), [
+    '// saved · 0',
+    'nobody saved yet: open someone and tap save to contacts',
+    '// around now · 2'
+  ])
+
+  // Opening a chat with someone doesn't save them.
+  ui.select(addPerson(ui, ui.presence.people()[1]))
+  const ivan = messenger.contacts.byNode('!a7c3e91f')!
+  t.equal(ivan.saved, false)
+  ui.toggleInfo()
+  t.ok(texts(ui._contact.root).includes('save to contacts'))
+
+  messenger.save(ivan, true)
+  ui.render()
+  t.ok(texts(ui._contact.root).includes('remove from contacts'))
+
+  ui.open('contacts')
+  ui.render()
+  const shown = list()
+  const around = shown.indexOf('// around now · 1')
+  t.equal(shown[0], '// saved · 1')
+  t.ok(shown.indexOf('Ivan Petrov') > 0 && shown.indexOf('Ivan Petrov') < around, 'Ivan saved')
+  t.ok(shown.indexOf('georgi') > around, 'georgi around')
+})
+
 test('swiping right goes back: to the list from a conversation, to chats from a tab', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -760,3 +800,11 @@ test('the radio tab shows or hides the radio channels', (t) => {
   t.equal(setup.mesh, false)
   ui.show('chats')
 })
+
+// Every piece of text under a node, in order.
+function texts(node: any): string[] {
+  const found: string[] = []
+  if (typeof node.text === 'string') found.push(node.text)
+  for (const child of node.children ?? []) found.push(...texts(child))
+  return found
+}

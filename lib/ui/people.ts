@@ -43,9 +43,9 @@ const KINDS: [Kind, string][] = [
   ['irc', 'irc']
 ]
 
-// `~/contacts`: who's around right now on every transport, then saved
-// contacts not seen. Tapping someone opens their conversation, making them a
-// contact if they weren't one.
+// `~/contacts`: the people the user saved, seen or not, then everyone else
+// around right now on every transport, one search over both. Tapping someone
+// opens their conversation; saving them is on their page.
 export default class People {
   ui: Ui
   root: any
@@ -64,7 +64,7 @@ export default class People {
     this.ui = ui
 
     this._summary = text('', { color: colors.muted, fontSize: 12 })
-    this._search = input('/ filter')
+    this._search = input('/ search people and nodes')
     // Filter once typing pauses, not on every key.
     this._typing = null
     this._search.on('change', () => {
@@ -106,28 +106,33 @@ export default class People {
     this._summary.text = onLora + ' heard on lora · ' + onIrc + ' on irc'
 
     const kind = this._kind
-    const online = sortPeople(
+    const listed = sortPeople(
       people.filter((p) => reachedBy(p, kind) && matches(nameOf(this.ui, p))),
       this._order,
       kind
     )
+    // Saved contacts first, seen or not; everyone else heard is around, to
+    // find, message or save.
+    const isSaved = (p: Person) => contactOf(this.ui, p)?.saved === true
+    const seenSaved = listed.filter(isSaved)
+    const online = listed.filter((p) => !isSaved(p))
     // Saved contacts nobody around is, wherever they were seen: not those
     // past "show more" or on a transport the filter hides.
-    const saved = notSeen(messenger.contacts, people).filter(
+    const unseen = notSeen(messenger.contacts, people).filter(
       (c) => savedBy(c, kind) && matches(displayName(c))
     )
 
     // Rebuild only when what's listed changed, not for every event.
+    const row = (p: Person) =>
+      nameOf(this.ui, p) + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.length
     const key = [
       filter,
       kind,
       this._order,
       this._limit,
-      online
-        .slice(0, this._limit)
-        .map((p) => p.name + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.length)
-        .join(),
-      saved.map((c) => c.id + displayName(c)).join()
+      seenSaved.map(row).join(),
+      online.slice(0, this._limit).map(row).join(),
+      unseen.map((c) => c.id + displayName(c)).join()
     ].join('|')
     if (key === this._key) return
     this._key = key
@@ -137,7 +142,27 @@ export default class People {
     const content = this._list.content
     clear(content)
 
-    // People seen, under their contact name where they are one.
+    content.appendChild(label('saved · ' + (seenSaved.length + unseen.length)))
+    for (const person of seenSaved) {
+      content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
+    }
+    for (const contact of unseen) {
+      content.appendChild(
+        personRow(this.ui, { name: displayName(contact), nodes: [], nicks: [] }, contact)
+      )
+    }
+    if (seenSaved.length + unseen.length === 0) {
+      content.appendChild(
+        text(
+          filter === ''
+            ? 'nobody saved yet: open someone and tap save to contacts'
+            : 'no saved contact matches',
+          { color: colors.muted, fontSize: 12 }
+        )
+      )
+    }
+
+    // People seen who aren't saved, under the name they have here.
     content.appendChild(label('around now · ' + online.length))
     for (const person of online.slice(0, this._limit)) {
       content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
@@ -155,16 +180,8 @@ export default class People {
         )
       )
     }
-
-    if (saved.length > 0) {
-      content.appendChild(label('saved, not seen'))
-      for (const contact of saved) {
-        content.appendChild(
-          personRow(this.ui, { name: displayName(contact), nodes: [], nicks: [] }, contact)
-        )
-      }
-    }
   }
+
   _renderChips(): void {
     clear(this._chips)
     for (const [kind, name] of KINDS) {
@@ -198,8 +215,8 @@ function savedBy(contact: Contact, kind: Kind): boolean {
   return contact.nicks.some((nick) => networkOf(nick) === kind)
 }
 
-// Someone seen, with where: tapping opens their conversation, making them a
-// contact if they weren't one.
+// Someone seen, with where: tapping opens their conversation, starting one
+// if there wasn't one.
 export function personRow(ui: Ui, person: Person, contact: Contact | null): any {
   const { messenger } = ui
   const name = contact !== null ? displayName(contact) : person.name
@@ -267,8 +284,8 @@ export function contactOf(ui: Ui, person: Person): Contact | null {
   return ui.messenger.contacts.of(person)
 }
 
-// Someone tapped who isn't a contact yet: make them one, with every address
-// we've seen them on.
+// Someone tapped with no conversation yet: start one, with every address
+// we've seen them on. It doesn't save them to contacts.
 export function addPerson(ui: Ui, person: Person): Contact {
   return ui.messenger.addContact({
     name: person.name,
