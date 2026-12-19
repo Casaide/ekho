@@ -1,0 +1,215 @@
+import EventEmitter from 'bare-events'
+import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
+
+// What two people swap on meeting: how to reach each other on each path.
+export interface Card {
+  name: string
+  // Meshtastic node ID, like '!a1b2c3d4'.
+  node: string | null
+  nick: string | null
+  // Nostr public key, hex.
+  nostr: string | null
+}
+
+export type MeetState = 'opening' | 'comparing' | 'waiting' | 'met' | 'refused' | 'closed'
+
+// 64 words, short and unlike each other when said aloud: three of them are
+// 18 bits, so someone in the middle is caught all but once in 262,144.
+const WORDS = [
+  'amber',
+  'anchor',
+  'apple',
+  'arrow',
+  'aspen',
+  'badge',
+  'banjo',
+  'basil',
+  'beach',
+  'birch',
+  'bison',
+  'bloom',
+  'brook',
+  'cabin',
+  'camel',
+  'candle',
+  'canoe',
+  'cedar',
+  'cherry',
+  'cliff',
+  'clover',
+  'comet',
+  'coral',
+  'crane',
+  'delta',
+  'dune',
+  'eagle',
+  'ember',
+  'fable',
+  'falcon',
+  'fern',
+  'fjord',
+  'flame',
+  'forest',
+  'frost',
+  'garnet',
+  'glacier',
+  'harbor',
+  'hazel',
+  'heron',
+  'honey',
+  'island',
+  'jasper',
+  'juniper',
+  'kayak',
+  'lagoon',
+  'lemon',
+  'lily',
+  'lotus',
+  'maple',
+  'meadow',
+  'mesa',
+  'moss',
+  'nectar',
+  'orbit',
+  'otter',
+  'pebble',
+  'pine',
+  'plum',
+  'quartz',
+  'raven',
+  'river',
+  'saffron',
+  'walnut'
+]
+
+// The most a message may be: a card is far less.
+const MAX = 2048
+
+// Three words from the Noise handshake: both ends have the same hash only if
+// nobody sits between them, so matching words say the link is theirs.
+export function words(handshakeHash: Uint8Array): string[] {
+  const digest = crypto.hash([b4a.from('ekho meet words'), handshakeHash])
+  return [0, 1, 2].map((i) => WORDS[digest[i] % WORDS.length])
+}
+
+// Meeting someone in person, over a Noise stream between two phones next to
+// each other (Bluetooth, or a code typed in). Each sends its card at once;
+// both people check the three words match and confirm, and only then does
+// each get the other's card to save. Either saying they differ ends it.
+//
+// Events: words (string[]), card (Card) when theirs arrives, to show their
+// name, met (Card) once both confirmed, refused, close.
+export default class Meeting extends EventEmitter {
+  stream: any
+  state: MeetState
+  words: string[] | null
+  // Theirs, once it arrives: shown, not saved, until both confirm.
+  card: Card | null
+
+  _mine: Card
+  _yes: boolean
+  _theirYes: boolean
+
+  constructor(stream: any, card: Card) {
+    super()
+    this.stream = stream
+    this.state = 'opening'
+    this.words = null
+    this.card = null
+    this._mine = card
+    this._yes = false
+    this._theirYes = false
+
+    stream.on('open', () => this._onopen())
+    stream.on('data', (data: Uint8Array) => this._ondata(data))
+    stream.on('error', () => {})
+    stream.on('close', () => this._onclose())
+  }
+
+  // The words match: say so, and meet once they say so too.
+  confirm(): void {
+    if (this.state !== 'comparing') return
+    this._yes = true
+    this.state = 'waiting'
+    this._send({ type: 'yes' })
+    this._check()
+    this.emit('update')
+  }
+
+  // The words differ, or the user changed their mind.
+  refuse(): void {
+    this._send({ type: 'no' })
+    this._refused()
+  }
+
+  close(): void {
+    this.stream.destroy()
+  }
+
+  _onopen(): void {
+    this.words = words(this.stream.handshakeHash)
+    this.state = 'comparing'
+    this.emit('words', this.words)
+    this._send({ type: 'card', card: this._mine })
+  }
+
+  _ondata(data: Uint8Array): void {
+    if (data.byteLength > MAX) return this.close()
+    let msg: any
+    try {
+      msg = JSON.parse(b4a.toString(data))
+    } catch {
+      return this.close()
+    }
+    if (msg?.type === 'card' && this.card === null && isCard(msg.card)) {
+      this.card = msg.card
+      this.emit('card', this.card)
+    } else if (msg?.type === 'yes') {
+      this._theirYes = true
+    } else if (msg?.type === 'no') {
+      return this._refused()
+    } else {
+      return this.close()
+    }
+    this._check()
+  }
+
+  _check(): void {
+    if (!this._yes || !this._theirYes || this.card === null || this.state === 'met') return
+    this.state = 'met'
+    this.emit('met', this.card)
+  }
+
+  _refused(): void {
+    if (this.state === 'refused' || this.state === 'met') return
+    this.state = 'refused'
+    this.emit('refused')
+    // Ended, not destroyed, so the no reaches them first.
+    this.stream.end()
+  }
+
+  _onclose(): void {
+    if (this.state !== 'met' && this.state !== 'refused') this.state = 'closed'
+    this.emit('close')
+  }
+
+  _send(msg: object): void {
+    if (!this.stream.destroyed) this.stream.write(b4a.from(JSON.stringify(msg)))
+  }
+}
+
+function isCard(card: any): card is Card {
+  return (
+    typeof card === 'object' &&
+    card !== null &&
+    typeof card.name === 'string' &&
+    card.name.length > 0 &&
+    card.name.length <= 64 &&
+    (card.node === null || (typeof card.node === 'string' && /^![0-9a-f]{8}$/.test(card.node))) &&
+    (card.nick === null || (typeof card.nick === 'string' && /^[^\s]{1,30}$/.test(card.nick))) &&
+    (card.nostr === null ||
+      (typeof card.nostr === 'string' && /^[0-9a-f]{64}$/.test(card.nostr))) &&
+    (card.node !== null || card.nick !== null || card.nostr !== null)
+  )
+}
