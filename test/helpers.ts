@@ -78,3 +78,59 @@ export class FakeLog<T> extends EventEmitter {
 export function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 10))
 }
+
+// A Nostr carrier a test drives: whether a relay is on is set by hand,
+// sends are recorded and taken by the relay at once, and messages are
+// emitted as the real one does.
+export class FakeNostr extends EventEmitter {
+  name: string
+  state: string
+  caps: Record<string, unknown>
+  known: (pub: string) => boolean
+  sends: { peer: { addresses: Record<string, string[]> }; out: { text: string } }[]
+
+  constructor() {
+    super()
+    this.name = 'nostr'
+    this.state = 'off'
+    this.caps = { text: 16384, direct: true, broadcast: false, private: true, receipts: null }
+    this.known = () => false
+    this.sends = []
+  }
+
+  relay(on: boolean): void {
+    this.state = on ? 'on' : 'off'
+    this.emit('update')
+  }
+
+  live(): boolean {
+    return this.state === 'on'
+  }
+
+  reaches(peer: { addresses: Record<string, string[]> }): string {
+    if ((peer.addresses.nostr ?? []).length === 0) return 'no'
+    return this.live() ? 'now' : 'maybe'
+  }
+
+  send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {
+    this.sends.push({ peer, out })
+    const live = this.live()
+    return {
+      id: this.sends.length,
+      via: 'nostr',
+      state: live ? 'sent' : 'failed',
+      reason: live ? null : 'NOSTR_OFFLINE',
+      address: peer.addresses.nostr?.[0] ?? null,
+      as: 'native',
+      next: []
+    }
+  }
+
+  peers(): unknown[] {
+    return []
+  }
+
+  hear(from: string, text: string): void {
+    this.emit('message', { via: 'nostr', from, text })
+  }
+}

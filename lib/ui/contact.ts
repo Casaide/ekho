@@ -3,6 +3,7 @@ import { displayName } from '../contacts.ts'
 import type { Contact } from '../types.ts'
 import { personRow, contactOf } from './people.ts'
 import { whoisText } from './whois.ts'
+import { toKey, shortNpub } from '../npub.ts'
 import {
   colors,
   view,
@@ -62,7 +63,7 @@ export default class ContactScreen {
     this._alias.returnKeyType = 'done'
     this._alias.on('submit', () => this._edit())
 
-    this._link = input('+ link another node (!a7c3e91f) or nick')
+    this._link = input('+ link a node (!a7c3e91f), nick or nostr key (npub1…)')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._linkAddress())
 
@@ -194,6 +195,9 @@ export default class ContactScreen {
       for (const node of contact.nodes) {
         content.appendChild(row('lora', node, ago(messenger.heard.since(node)), colors.lora))
       }
+      for (const key of contact.nostr) {
+        content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
+      }
       for (const nick of contact.nicks) {
         content.appendChild(row('irc', nick, this.ui.online(nick) ? 'online' : '', colors.irc))
       }
@@ -291,7 +295,13 @@ export default class ContactScreen {
   _linkAddress(): void {
     const value = this._link.value.trim()
     if (value === '' || this.ui.selected === null) return
-    const address = value.startsWith('!') ? { node: value.toLowerCase() } : { nick: value }
+    const key = toKey(value)
+    const address =
+      key !== null
+        ? { nostr: key }
+        : value.startsWith('!')
+          ? { node: value.toLowerCase() }
+          : { nick: value }
     // Linking an address someone else holds joins the two into this one.
     const contact = this.ui.messenger.link(this.ui.selected, address)
     this._link.value = ''

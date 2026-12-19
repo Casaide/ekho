@@ -26,6 +26,8 @@ function actions(own = {}) {
     setMesh() {},
     finishOnboarding() {},
     toggleChannel() {},
+    addRelay() {},
+    removeRelay() {},
     openLink() {},
     closeLink() {},
     joinLink() {},

@@ -61,6 +61,8 @@ export interface Contact {
   // Every IRC nick known to be this person, or the IRC channel for a channel
   // contact.
   nicks: string[]
+  // Every Nostr public key (hex) known to be this person.
+  nostr: string[]
   channel: boolean
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
@@ -77,7 +79,7 @@ export interface RadioChannel {
   private: boolean
 }
 
-export type Via = 'lora' | 'irc'
+export type Via = 'lora' | 'irc' | 'nostr'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 

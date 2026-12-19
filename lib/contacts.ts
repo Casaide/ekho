@@ -2,7 +2,7 @@ import type { Contact } from './types.ts'
 import type { Person } from './presence.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
-// ('!e2f4a910') and IRC nick known to belong to one person, whether or not
+// ('!e2f4a910'), IRC nick and Nostr key (hex) known to belong to one person, whether or not
 // they run ekho, plus an optional alias the user gave them. Everyone with a
 // conversation has one; only those the user saved are their contacts. Links
 // are the user's own: local and unsigned.
@@ -10,11 +10,13 @@ export default class Contacts {
   _byId: Map<string, Contact>
   _byNode: Map<string, Contact>
   _byNick: Map<string, Contact>
+  _byNostr: Map<string, Contact>
 
   constructor(entries: ContactEntry[] = []) {
     this._byId = new Map()
     this._byNode = new Map()
     this._byNick = new Map()
+    this._byNostr = new Map()
 
     for (const entry of entries) this.add(entry)
   }
@@ -22,14 +24,16 @@ export default class Contacts {
   add(entry: ContactEntry): Contact {
     const nodes = entry.nodes ?? (entry.node ? [entry.node] : [])
     const nicks = entry.nicks ?? (entry.nick ? [entry.nick] : [])
+    const nostr = Array.isArray(entry.nostr) ? entry.nostr : entry.nostr ? [entry.nostr] : []
     const channel = entry.channel ?? false
 
     const contact: Contact = {
-      id: entry.id ?? nodes[0] ?? (channel ? nicks[0] : 'irc:' + nicks[0].toLowerCase()),
-      name: entry.name ?? nodes[0] ?? nicks[0],
+      id: entry.id ?? nodes[0] ?? idOf(nicks[0], nostr[0], channel),
+      name: entry.name ?? nodes[0] ?? nicks[0] ?? npubish(nostr[0]),
       alias: entry.alias ?? null,
       nodes,
       nicks,
+      nostr,
       channel,
       saved: entry.saved ?? false
     }
@@ -40,11 +44,12 @@ export default class Contacts {
     return contact
   }
 
-  // Add a node or a nick to a contact. Joining two contacts that turn out to
+  // Add a node, a nick or a Nostr key to a contact. Joining two contacts that turn out to
   // be one person is the Messenger's job, as it owns their threads.
-  link(contact: Contact, { node = null, nick = null }: Address): Contact {
+  link(contact: Contact, { node = null, nick = null, nostr = null }: Address): Contact {
     if (node && !contact.nodes.includes(node)) contact.nodes.push(node)
     if (nick && !contact.nicks.some((n) => same(n, nick))) contact.nicks.push(nick)
+    if (nostr && !contact.nostr.includes(nostr)) contact.nostr.push(nostr)
     this._index(contact)
     return contact
   }
@@ -56,6 +61,9 @@ export default class Contacts {
     }
     for (const nick of contact.nicks) {
       if (this._byNick.get(nick.toLowerCase()) === contact) this._byNick.delete(nick.toLowerCase())
+    }
+    for (const key of contact.nostr) {
+      if (this._byNostr.get(key) === contact) this._byNostr.delete(key)
     }
   }
 
@@ -69,6 +77,10 @@ export default class Contacts {
 
   byNick(nick: string): Contact | null {
     return this._byNick.get(nick.toLowerCase()) ?? null
+  }
+
+  byNostr(key: string): Contact | null {
+    return this._byNostr.get(key) ?? null
   }
 
   // The contact someone seen is, by any of their nodes or nicks.
@@ -95,21 +107,26 @@ export default class Contacts {
   _index(contact: Contact): void {
     for (const node of contact.nodes) this._byNode.set(node, contact)
     for (const nick of contact.nicks) this._byNick.set(nick.toLowerCase(), contact)
+    for (const key of contact.nostr) this._byNostr.set(key, contact)
   }
 }
 
 export interface Address {
   node?: string | null
   nick?: string | null
+  // A Nostr public key, as hex.
+  nostr?: string | null
 }
 
 // What `add` takes: a saved contact, or a new one with one node and nick.
-export interface ContactEntry extends Address {
+export interface ContactEntry extends Omit<Address, 'nostr'> {
   id?: string
   name?: string | null
   alias?: string | null
   nodes?: string[]
   nicks?: string[]
+  // One key, or a saved contact's list; saved before Nostr, none.
+  nostr?: string | string[] | null
   channel?: boolean
   saved?: boolean
 }
@@ -134,6 +151,17 @@ export function notSeen(contacts: Contacts, people: Person[]): Contact[] {
 // The name to show: the user's alias, else the name the network gave.
 export function displayName(contact: Contact): string {
   return contact.alias ?? contact.name
+}
+
+// A contact's id from a nick or, for someone known only on Nostr, a key.
+function idOf(nick: string | undefined, key: string | undefined, channel: boolean): string {
+  if (nick === undefined) return 'nostr:' + key
+  return channel ? nick : 'irc:' + nick.toLowerCase()
+}
+
+// A Nostr key, short enough to read as a name until they're given one.
+function npubish(key: string): string {
+  return key.slice(0, 8) + '…'
 }
 
 function same(a: string, b: string): boolean {

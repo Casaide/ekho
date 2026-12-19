@@ -25,6 +25,9 @@ export interface Setup {
   // The IRC channel a bridge pairs with the radio's primary channel, if
   // any: its lines and the radio's are one conversation.
   meshChannel: string | null
+  // Nostr relays, as wss:// URLs: none until the user adds one, and Nostr
+  // is off while there are none.
+  relays: string[]
 }
 
 export function fresh(): Setup {
@@ -36,7 +39,8 @@ export function fresh(): Setup {
     password: '',
     channels: [],
     mesh: false,
-    meshChannel: null
+    meshChannel: null,
+    relays: []
   }
 }
 
@@ -81,4 +85,20 @@ export function server(typed: string, port: number, tls: boolean): Server | null
   if (host === '' || /\s/.test(host)) return null
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null
   return { host, port, tls }
+}
+
+// A relay as typed: a wss:// URL, or a bare host taken as one. Null when it
+// isn't one. Plain ws:// is refused: a relay sees who asks for what.
+export function relay(typed: string): string | null {
+  let value = typed.trim()
+  if (value === '' || /\s/.test(value)) return null
+  if (!/^[a-z]+:\/\//i.test(value)) value = 'wss://' + value
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'wss:' || url.hostname === '') return null
+  return url.href.replace(/\/$/, '')
 }

@@ -32,6 +32,8 @@ export interface MessengerOptions {
   ircChannel?: string | null
   // Every other IRC channel joined.
   ircChannels?: string[]
+  // Nostr direct messages, through anypath's NostrCarrier with its relays.
+  nostr?: Carrier & { known: (pub: string) => boolean }
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Messages kept per thread when saving.
@@ -94,6 +96,8 @@ export default class Messenger extends EventEmitter {
   _threads: Map<string, Message[]>
   _read: Map<string, number>
   _radioChannels: Map<string, number>
+  // What the radio last said its channels are.
+  _channels: RadioChannel[]
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -102,8 +106,10 @@ export default class Messenger extends EventEmitter {
   paths: AnyPath
   lora: LoraCarrier
   ircCarrier: IrcCarrier
+  nostr: (Carrier & { known: (pub: string) => boolean }) | null
 
-  _pending: Map<number, Message>
+  // Messages awaiting their carrier's word, by carrier and its id for them.
+  _pending: Map<string, Message>
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -123,18 +129,28 @@ export default class Messenger extends EventEmitter {
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
+    this._channels = []
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
-    this.paths = new AnyPath([this.lora, this.ircCarrier], {
-      prefer: ['lora', 'irc'],
-      now: this.now,
-      // A node or nick belongs to the contact that has it.
-      identify: (carrier, address) => {
-        const contact =
-          carrier === 'lora' ? this.contacts.byNode(address) : this.contacts.byNick(address)
-        return contact?.id ?? null
+    this.nostr = opts.nostr ?? null
+    // Nostr before IRC: private, where both reach someone.
+    this.paths = new AnyPath(
+      [this.lora, ...(this.nostr === null ? [] : [this.nostr]), this.ircCarrier],
+      {
+        prefer: ['lora', 'nostr', 'irc'],
+        now: this.now,
+        // A node, nick or key belongs to the contact that has it.
+        identify: (carrier, address) => {
+          const contact =
+            carrier === 'lora'
+              ? this.contacts.byNode(address)
+              : carrier === 'nostr'
+                ? this.contacts.byNostr(address)
+                : this.contacts.byNick(address)
+          return contact?.id ?? null
+        }
       }
-    })
+    )
     this.paths.on('sent', (sent) => this._onsent(sent as Sent))
     // IRC lines come through anypath: from our own connection, or from a
     // linked device's history (dated when said), once each.
@@ -142,6 +158,11 @@ export default class Messenger extends EventEmitter {
       const m = msg as Incoming
       if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
     })
+    if (this.nostr !== null) {
+      // Saved contacts write freely; anyone else is a stranger, and limited.
+      this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+      this.nostr.on('message', (m: any) => this._onnostr(m))
+    }
 
     this._pending = new Map()
     this._unradio = null
@@ -179,14 +200,13 @@ export default class Messenger extends EventEmitter {
         (this._meshIrc === null
           ? this.contacts.add({ id: MESH, name: this._channelName, channel: true })
           : this.contacts.add({ name: this._channelName, nick: this._meshIrc, channel: true }))
-      // Until the radio says which channels it has, its primary one is the
-      // mesh channel.
-      this._radioChannels.set(id.toLowerCase(), 0)
     } else {
       if (this._meshIrc === null) this.contacts.remove(this.channel!)
-      this._radioChannels.delete(id.toLowerCase())
       this.channel = null
     }
+    // Only an unnamed public primary pairs with the mesh channel, so the
+    // pairing is worked out again from what the radio said.
+    this._pair()
     this.emit('contacts')
   }
 
@@ -243,7 +263,8 @@ export default class Messenger extends EventEmitter {
   link(contact: Contact, address: Address): Contact {
     const others = [
       address.node ? this.contacts.byNode(address.node) : null,
-      address.nick ? this.contacts.byNick(address.nick) : null
+      address.nick ? this.contacts.byNick(address.nick) : null,
+      address.nostr ? this.contacts.byNostr(address.nostr) : null
     ]
 
     for (const other of others) {
@@ -272,6 +293,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.remove(other)
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
+    for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
 
@@ -333,9 +355,18 @@ export default class Messenger extends EventEmitter {
   // A private channel, one with its own key, is never paired: a public IRC
   // channel that happens to share its name would put it in the open. One
   // whose privacy isn't known is taken as private.
+  //
+  // Until the radio has said, nothing is paired: its primary channel may be
+  // private.
   setRadioChannels(channels: RadioChannel[]): void {
+    this._channels = channels
+    this._pair()
+    this.emit('contacts')
+  }
+
+  _pair(): void {
     this._radioChannels = new Map()
-    for (const c of channels) {
+    for (const c of this._channels) {
       if (c.role === 0 || c.private !== false) continue
       const irc = c.name
         ? '#' + c.name.toLowerCase()
@@ -344,7 +375,6 @@ export default class Messenger extends EventEmitter {
           : null
       if (irc !== null) this._radioChannels.set(irc, c.index)
     }
-    this.emit('contacts')
   }
 
   // The radio channel paired with a channel contact, or null: IRC only.
@@ -429,7 +459,8 @@ export default class Messenger extends EventEmitter {
       channel: contact.channel,
       addresses: {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
-        irc: contact.nicks
+        irc: contact.nicks,
+        nostr: contact.channel ? [] : contact.nostr
       }
     }
   }
@@ -595,10 +626,11 @@ export default class Messenger extends EventEmitter {
       msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
     const sent = this._carrierFor(msg.via).send(this.peerOf(contact), out)
 
-    // A carrier with acks gives the message its own id to match them by.
+    // A carrier with acks gives the message its own id to match them by:
+    // on LoRa, the packet ID becomes the message's.
     if (sent.id !== 0) {
-      msg.id = sent.id
-      this._pending.set(sent.id, msg)
+      if (sent.via === 'lora') msg.id = sent.id
+      this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
     msg.reason = sent.reason
@@ -608,10 +640,11 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
-    const msg = this._pending.get(sent.id)
+    const key = sent.via + ':' + sent.id
+    const msg = this._pending.get(key)
     if (msg === undefined) return
 
-    this._pending.delete(sent.id)
+    this._pending.delete(key)
     msg.state = sent.state
     msg.reason = sent.reason
 
@@ -681,6 +714,24 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.direct ? m.from : m.to,
       time: at ?? this.now()
+    })
+  }
+
+  // A Nostr direct message: from whoever holds that key, or someone new,
+  // unsaved, whose conversation waits with the other requests.
+  _onnostr(m: { from: string; text: string }): void {
+    const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'nostr',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      time: this.now()
     })
   }
 
