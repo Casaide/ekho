@@ -24,6 +24,8 @@ export interface Device {
   swarm: string
   // Its Bluetooth key, hex, from devices that have one.
   ble?: string
+  // Paths it keeps for the others, always on: `irc` (lib/keeping.ts).
+  keeps?: string[]
   // How far its outbox has been done.
   done: number
 }
@@ -194,7 +196,12 @@ export default class Devices extends EventEmitter {
 
   // As a linked device: use a hub's code. Resolves once linked, rejects if
   // no hub answers within `timeout`. `code` as parse() gives it.
-  async join(code: string, name: string, opts: { timeout?: number } = {}): Promise<void> {
+  // `keeps`: the paths this device keeps for the others, as an always-on one.
+  async join(
+    code: string,
+    name: string,
+    opts: { timeout?: number; keeps?: string[] } = {}
+  ): Promise<void> {
     const timeout = opts.timeout ?? OPEN
     const { seed, key } = keys(code)
     const { invite } = BlindPairing.createInvite(key, { seed })
@@ -203,7 +210,8 @@ export default class Devices extends EventEmitter {
         name: name.slice(0, 40),
         outbox: { key: b4a.toString(this.outbox.key, 'hex'), encryption: this.saved.outbox },
         swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
-        ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
+        ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
+        ...(opts.keeps === undefined ? {} : { keeps: opts.keeps })
       })
     )
 
@@ -355,6 +363,8 @@ function request(data: Uint8Array): Omit<Device, 'done'> | null {
   }
   // Older versions send none; one that isn't a key is left out.
   if (isHex(asked.ble) && asked.ble !== asked.swarm) device.ble = asked.ble
+  // Only paths a device can keep; anything else is left out.
+  if (Array.isArray(asked.keeps) && asked.keeps.includes('irc')) device.keeps = ['irc']
   return device
 }
 

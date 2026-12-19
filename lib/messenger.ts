@@ -645,7 +645,8 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.direct ? m.from : m.to,
-      time: this.now()
+      // A line replayed from a kept connection is dated when it was said.
+      time: this.irc?.at ?? this.now()
     })
   }
 
@@ -701,7 +702,7 @@ export default class Messenger extends EventEmitter {
           m.state === 'received' &&
           m.via !== msg.via &&
           m.also === undefined &&
-          msg.time - m.time <= TWIN_WINDOW &&
+          Math.abs(msg.time - m.time) <= TWIN_WINDOW &&
           same(m.text) === words &&
           this._senderOf(contact, m) === sender
       )
@@ -712,6 +713,9 @@ export default class Messenger extends EventEmitter {
       }
     }
 
+    // In the order they arrive, even a line replayed from a kept connection
+    // that's older than the last: unread counts from the end, so a missed
+    // line put back in time order would count as read.
     thread.push(msg)
     this.emit('message', msg, contact)
   }

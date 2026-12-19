@@ -82,6 +82,29 @@ test(
   }
 )
 
+test('an always-on device says it keeps IRC when linking', { timeout: 120_000 }, async (t) => {
+  const testnet = await createTestnet(3)
+  const { bootstrap } = testnet
+  const phone = new Devices(dir('phone'), null, { bootstrap })
+  const pi = new Devices(dir('pi'), null, { bootstrap })
+  t.teardown(async () => {
+    await pi.destroy()
+    await phone.destroy()
+    await testnet.destroy()
+  })
+
+  await phone.ready()
+  await pi.ready()
+
+  const code = phone.open()
+  await phone.announced()
+  // Only paths a device can keep are taken from what it asks.
+  await pi.join(code.replace('-', ''), 'pi', { keeps: ['irc', 'everything'] })
+
+  t.deepStrictEqual(phone.saved.devices[0].keeps, ['irc'])
+  t.equal(phone.saved.devices[0].swarm, hex(pi.swarm.keyPair.publicKey))
+})
+
 test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) => {
   const testnet = await createTestnet(3)
   const { bootstrap } = testnet

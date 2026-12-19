@@ -29,6 +29,8 @@ Connection state lived in three places (the app, the UI and the Messenger), noth
 
 motaba has no history (`CAP LS` offers only `sasl=PLAIN`, and `005` has no `CHATHISTORY`), so anything said while ekho isn't connected is lost for good. An earlier version quit IRC on every pause and logged back in on return; on a phone that's a gap every time the shade comes down or another app opens.
 
+With an always-on device linked, it holds IRC instead and the phone replays what it missed (see docs/design.md, Always-on device). Without one:
+
 Now IRC stays connected through a pause. The system keeps the socket and buffers what the server sends, so a pause shorter than the server's ping timeout (a couple of minutes) loses nothing. On return, `Irc.probe()` sends a PING: any line back, buffered ones included, means it's alive. No answer within 5 s destroys the socket, and the IRC link's first retry is immediate, so it's back in about a second, reclaiming the nick from the dead session if need be. QUIT is sent only on `exit`.
 
 - A connect function rejects with `FatalError` for what only the user can fix; anything else is retried.
