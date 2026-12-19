@@ -81,7 +81,7 @@ ekho reconnects by itself from then on. Change any of it on the **radio** tab. S
 
 ## Using ekho
 
-- **Start a conversation:** open **contacts**, pick someone heard on the radio or online on IRC, and write. Tap **lora** to list only people your radio knows, most recently heard first, or another chip for MeshCore, Bitchat or plain IRC users; the last chip switches between last seen and name order.
+- **Start a conversation:** open **contacts**, pick someone heard on the radio or online on IRC, and write. Tap **lora** to list only people your radio knows, most recently heard first, or another chip for MeshCore, Bitchat, Nostr or plain IRC users; the last chip switches between last seen and name order.
 - **How messages go out:** the status line at the top of chats says it once for the whole app, and a conversation marks only where the path changes. Tap a message for its path and hops. See [Messaging](https://github.com/Casaide/ekho/wiki/Messaging).
 - **Message details:** tap a message to see when and how it was sent, to copy it, to react with any emoji, or to retry a failed one.
 - **Channels:** the **channels** tab lists the ones you're in, with how many people are there now and whether they reach the radio, then the rest of the server's channels to join. Open a channel's **info** to see who's in it, or **edit** to give it your own name. To leave one, go to **radio** › **irc**. The radio's own channels show or hide on the **radio** tab.
@@ -124,7 +124,7 @@ Radio messages, yes, from your radio's queue. IRC has no history, so internet me
 Most often the Meshtastic app is still connected to it. Close it, then try again. Otherwise open **radio** › **view log**: it lists every step and what went wrong. Turning the radio off and on also helps.
 
 **Why do some people's names end in `|mt`?**
-That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for MeshCore, `|bc` for Bitchat.
+That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for MeshCore, `|bc` for Bitchat, `|ns` for Nostr.
 
 **Are my messages private?**
 Private messages over the radio are encrypted between the two radios. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.

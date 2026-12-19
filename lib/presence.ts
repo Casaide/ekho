@@ -1,7 +1,7 @@
 import EventEmitter from 'bare-events'
 import type Heard from './heard.ts'
 
-export type Network = 'irc' | 'meshtastic' | 'meshcore' | 'bitchat'
+export type Network = 'irc' | 'meshtastic' | 'meshcore' | 'bitchat' | 'nostr'
 
 export interface Node {
   id: string
@@ -25,7 +25,12 @@ export interface Seen {
 }
 
 // motaba shows mesh users on IRC with a suffix for their network.
-const SUFFIX: Record<string, Network> = { mt: 'meshtastic', mc: 'meshcore', bc: 'bitchat' }
+const SUFFIX: Record<string, Network> = {
+  mt: 'meshtastic',
+  mc: 'meshcore',
+  bc: 'bitchat',
+  ns: 'nostr'
+}
 
 // Who's around, on the radio and on IRC.
 //
