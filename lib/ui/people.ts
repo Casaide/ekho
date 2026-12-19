@@ -2,7 +2,7 @@ import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Person, Kind, Order } from '../presence.ts'
 import { reachedBy, sortPeople, networkOf } from '../presence.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, notSeen } from '../contacts.ts'
 import {
   colors,
   view,
@@ -111,9 +111,11 @@ export default class People {
       this._order,
       kind
     )
-    const saved = messenger.contacts
-      .all()
-      .filter((c) => !c.channel && savedBy(c, kind) && matches(displayName(c)))
+    // Saved contacts nobody around is, wherever they were seen: not those
+    // past "show more" or on a transport the filter hides.
+    const saved = notSeen(messenger.contacts, people).filter(
+      (c) => savedBy(c, kind) && matches(displayName(c))
+    )
 
     // Rebuild only when what's listed changed, not for every event.
     const key = [
@@ -136,12 +138,9 @@ export default class People {
     clear(content)
 
     // People seen, under their contact name where they are one.
-    const shown = new Set<string>()
     content.appendChild(label('around now · ' + online.length))
     for (const person of online.slice(0, this._limit)) {
-      const contact = contactOf(this.ui, person)
-      if (contact !== null) shown.add(contact.id)
-      content.appendChild(personRow(this.ui, person, contact))
+      content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
     }
     if (online.length > this._limit) {
       const more = Math.min(PAGE, online.length - this._limit)
@@ -157,10 +156,9 @@ export default class People {
       )
     }
 
-    const unseen = saved.filter((c) => !shown.has(c.id))
-    if (unseen.length > 0) {
+    if (saved.length > 0) {
       content.appendChild(label('saved, not seen'))
-      for (const contact of unseen) {
+      for (const contact of saved) {
         content.appendChild(
           personRow(this.ui, { name: displayName(contact), nodes: [], nicks: [] }, contact)
         )
@@ -266,16 +264,7 @@ function nameOf(ui: Ui, person: Person): string {
 }
 
 export function contactOf(ui: Ui, person: Person): Contact | null {
-  const { contacts } = ui.messenger
-  for (const node of person.nodes) {
-    const contact = contacts.byNode(node.id)
-    if (contact !== null) return contact
-  }
-  for (const nick of person.nicks) {
-    const contact = contacts.byNick(nick.nick)
-    if (contact !== null) return contact
-  }
-  return null
+  return ui.messenger.contacts.of(person)
 }
 
 // Someone tapped who isn't a contact yet: make them one, with every address
