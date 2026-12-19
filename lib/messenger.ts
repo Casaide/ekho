@@ -4,7 +4,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
-import type { Peer, Sent } from 'anypath'
+import type { Carrier, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
   Command,
@@ -32,6 +32,8 @@ export interface MessengerOptions {
   ircChannel?: string | null
   // Every other IRC channel joined.
   ircChannels?: string[]
+  // Nostr direct messages, through anypath's NostrCarrier with its relays.
+  nostr?: Carrier & { known: (pub: string) => boolean }
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Messages kept per thread when saving.
@@ -104,8 +106,10 @@ export default class Messenger extends EventEmitter {
   paths: AnyPath
   lora: LoraCarrier
   ircCarrier: IrcCarrier
+  nostr: (Carrier & { known: (pub: string) => boolean }) | null
 
-  _pending: Map<number, Message>
+  // Messages awaiting their carrier's word, by carrier and its id for them.
+  _pending: Map<string, Message>
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -128,16 +132,30 @@ export default class Messenger extends EventEmitter {
     this._channels = []
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
-    this.paths = new AnyPath([this.lora, this.ircCarrier], {
-      prefer: ['lora', 'irc'],
-      // A node or nick belongs to the contact that has it.
-      identify: (carrier, address) => {
-        const contact =
-          carrier === 'lora' ? this.contacts.byNode(address) : this.contacts.byNick(address)
-        return contact?.id ?? null
+    this.nostr = opts.nostr ?? null
+    // Nostr before IRC: private, where both reach someone.
+    this.paths = new AnyPath(
+      [this.lora, ...(this.nostr === null ? [] : [this.nostr]), this.ircCarrier],
+      {
+        prefer: ['lora', 'nostr', 'irc'],
+        // A node, nick or key belongs to the contact that has it.
+        identify: (carrier, address) => {
+          const contact =
+            carrier === 'lora'
+              ? this.contacts.byNode(address)
+              : carrier === 'nostr'
+                ? this.contacts.byNostr(address)
+                : this.contacts.byNick(address)
+          return contact?.id ?? null
+        }
       }
-    })
+    )
     this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+    if (this.nostr !== null) {
+      // Saved contacts write freely; anyone else is a stranger, and limited.
+      this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+      this.nostr.on('message', (m: any) => this._onnostr(m))
+    }
 
     this._pending = new Map()
     this._unradio = null
@@ -239,7 +257,8 @@ export default class Messenger extends EventEmitter {
   link(contact: Contact, address: Address): Contact {
     const others = [
       address.node ? this.contacts.byNode(address.node) : null,
-      address.nick ? this.contacts.byNick(address.nick) : null
+      address.nick ? this.contacts.byNick(address.nick) : null,
+      address.nostr ? this.contacts.byNostr(address.nostr) : null
     ]
 
     for (const other of others) {
@@ -268,6 +287,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.remove(other)
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
+    for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
 
@@ -431,7 +451,8 @@ export default class Messenger extends EventEmitter {
       channel: contact.channel,
       addresses: {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
-        irc: contact.nicks
+        irc: contact.nicks,
+        nostr: contact.channel ? [] : contact.nostr
       }
     }
   }
@@ -591,10 +612,11 @@ export default class Messenger extends EventEmitter {
       msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
     const sent = this.paths.get(msg.via)!.send(this.peerOf(contact), out)
 
-    // A carrier with acks gives the message its own id to match them by.
+    // A carrier with acks gives the message its own id to match them by:
+    // on LoRa, the packet ID becomes the message's.
     if (sent.id !== 0) {
-      msg.id = sent.id
-      this._pending.set(sent.id, msg)
+      if (sent.via === 'lora') msg.id = sent.id
+      this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
     msg.reason = sent.reason
@@ -604,10 +626,11 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
-    const msg = this._pending.get(sent.id)
+    const key = sent.via + ':' + sent.id
+    const msg = this._pending.get(key)
     if (msg === undefined) return
 
-    this._pending.delete(sent.id)
+    this._pending.delete(key)
     msg.state = sent.state
     msg.reason = sent.reason
 
@@ -670,6 +693,24 @@ export default class Messenger extends EventEmitter {
       address: m.direct ? m.from : m.to,
       // A line replayed from a kept connection is dated when it was said.
       time: this.irc?.at ?? this.now()
+    })
+  }
+
+  // A Nostr direct message: from whoever holds that key, or someone new,
+  // unsaved, whose conversation waits with the other requests.
+  _onnostr(m: { from: string; text: string }): void {
+    const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'nostr',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      time: this.now()
     })
   }
 

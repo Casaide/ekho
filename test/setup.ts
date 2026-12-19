@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import { fresh, load, canConnect, server } from '../lib/setup.ts'
+import { fresh, load, canConnect, server, relay } from '../lib/setup.ts'
 
 const { test } = tap
 
@@ -83,4 +83,17 @@ test('a server typed as host, host:port or with spaces reads the same', (t) => {
   t.equal(server('irc.example.net', 0, true), null, 'no port')
   t.equal(server('irc.example.net', 70000, true), null, 'past the last port')
   t.equal(server('irc example net', 6697, true), null, 'spaces inside')
+})
+
+test('relays are none until added, and only wss:// ones are taken', (t) => {
+  t.deepStrictEqual(fresh().relays, [])
+  t.deepStrictEqual(load({ setup: { lora: true } }).relays, [], 'a setup saved before Nostr')
+
+  t.equal(relay('wss://relay.example.org'), 'wss://relay.example.org')
+  t.equal(relay(' relay.example.org/ '), 'wss://relay.example.org')
+  t.equal(relay('wss://relay.example.org/inbox'), 'wss://relay.example.org/inbox')
+  t.equal(relay('ws://relay.example.org'), null, 'not in the clear')
+  t.equal(relay('https://relay.example.org'), null)
+  t.equal(relay('two words'), null)
+  t.equal(relay(''), null)
 })

@@ -280,7 +280,7 @@ function valid(command: any): boolean {
       typeof command.contact === 'string' &&
       typeof command.text === 'string' &&
       command.text.length <= 1000 &&
-      (command.via === null || command.via === 'lora' || command.via === 'irc') &&
+      (command.via === null || ['lora', 'irc', 'nostr'].includes(command.via)) &&
       (command.action === undefined || typeof command.action === 'boolean')
     )
   }
