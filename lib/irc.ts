@@ -45,9 +45,7 @@ export default class Irc extends EventEmitter {
   quitting: boolean
   loggedIn: boolean
   quiet: number
-  // When the event being emitted happened, if not just now: set by a stand-in
-  // replaying a kept connection (lib/keeping.ts), always null here.
-  at: number | null
+  reclaim: () => boolean
 
   _buffer: string
   _reclaiming: boolean
@@ -67,6 +65,9 @@ export default class Irc extends EventEmitter {
       realname?: string
       channels?: string[]
       quiet?: number
+      // Whether a session holding the nick may be taken over: not when it's
+      // one of our own linked devices, which holds it for us all.
+      reclaim?: () => boolean
     }
   ) {
     super()
@@ -81,7 +82,7 @@ export default class Irc extends EventEmitter {
     this.quitting = false
     this.loggedIn = false
     this.quiet = opts.quiet ?? 120_000
-    this.at = null
+    this.reclaim = opts.reclaim ?? (() => true)
 
     this._buffer = ''
     this._reclaiming = false
@@ -328,7 +329,7 @@ export default class Irc extends EventEmitter {
       case '433': {
         // Taken while logging in, and we can prove it's ours: log in under
         // another nick for now, and reclaim it once in.
-        if (!this.ready && this.password && !this._reclaiming) {
+        if (!this.ready && this.password && !this._reclaiming && this.reclaim()) {
           this._reclaiming = true
           this.nick = this.account + '_'
           this._send('NICK ' + this.nick)

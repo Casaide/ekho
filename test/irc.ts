@@ -116,6 +116,19 @@ test('reclaims a nick left behind by a dropped connection', async (t) => {
   t.deepStrictEqual(nicks, ['dom'])
 })
 
+test('a nick held by one of our own linked devices is never taken over', (t) => {
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom', password: 'secret', reclaim: () => false })
+  let code = null
+  irc.on('error', (err: Error & { code: string }) => (code = err.code))
+
+  irc.connect()
+  stream.serve(':irc.motaba.net 433 * dom :Nickname is already in use\r\n')
+
+  t.equal(code, 'NICK_IN_USE', 'it waits its turn instead')
+  t.notOk(stream.lines.some((l) => l.includes('GHOST') || l === 'NICK dom_'))
+})
+
 test('without a password, a nick in use is an error', (t) => {
   const { stream, irc } = client()
   let code = null

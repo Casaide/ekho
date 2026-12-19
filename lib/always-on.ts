@@ -8,6 +8,10 @@ import Devices from './devices.ts'
 import type { Saved } from './devices.ts'
 import Keeping from './keeping.ts'
 import type { KeepSetup } from './keeping.ts'
+import AnyPath from 'anypath'
+import IrcCarrier from 'anypath/irc'
+import { Recorder, RemoteCarrier } from 'anypath/history'
+import type { Ask, Record } from 'anypath/history'
 
 // What's kept between runs, in `keeper.json`.
 interface State {
@@ -20,9 +24,12 @@ interface State {
 // tests.
 export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void }
 
-// ekho as an always-on device (keeper.ts): linked to the phone, it keeps IRC
-// with the login the phone sends, reconnecting as needed, and writes what the
-// connection does for the phone to replay. No screen, no Messenger.
+// ekho as an always-on device (keeper.ts): linked to the phone like any
+// other device, it runs IRC with the login the phone sends, and records what
+// its paths do into its own history core, which the phone replicates. No
+// device is special: whichever holds the nick hears IRC, so this one only
+// connects while the phone's own IRC isn't up, never takes the nick from it,
+// and sends what the phone asks while it holds it. No screen, no Messenger.
 //
 // Events: log (text), for a terminal; irc (state), as the IRC link changes.
 export default class AlwaysOn extends EventEmitter {
@@ -31,6 +38,11 @@ export default class AlwaysOn extends EventEmitter {
   devices: Devices
   keeping: Keeping | null
   irc: Link<Irc>
+  paths: AnyPath
+  carrier: IrcCarrier
+  recorder: Recorder | null
+  // The phone's IRC, from its history core.
+  phone: RemoteCarrier | null
   // The client of the attempt under way or connected, for tests.
   client: Irc | null
 
@@ -58,6 +70,10 @@ export default class AlwaysOn extends EventEmitter {
     })
     this.keeping = null
     this.client = null
+    this.carrier = new IrcCarrier()
+    this.paths = new AnyPath([this.carrier])
+    this.recorder = null
+    this.phone = null
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
@@ -86,7 +102,8 @@ export default class AlwaysOn extends EventEmitter {
     }
 
     const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
-    const keeping = new Keeping(this.devices.hubFeed!, this.devices.outbox, self, {
+    await this._history(self)
+    const keeping = new Keeping(this.devices.hubFeed!, self, {
       applied: this._state.applied,
       setup: this._state.setup
     })
@@ -100,10 +117,57 @@ export default class AlwaysOn extends EventEmitter {
     await keeping.update()
   }
 
+  // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
+    this.keeping?.removeAllListeners()
+    this.keeping = null
+    this.phone?.removeAllListeners('update')
     this.irc.stop()
-    await this.keeping?.flushed()
+    this.recorder?.close()
+    await this.recorder?.flushed()
     await this.devices.destroy()
+  }
+
+  // What this device's IRC does, into its history core; the phone's, from
+  // its; and the sends the phone asks, done here.
+  async _history(self: string): Promise<void> {
+    const hub = this.devices.saved.hub!
+    this.recorder = new Recorder(this.paths, this.devices.history)
+    if (hub.history === undefined || hub.asks === undefined) return
+    const history = await this.devices.remoteLog<Record>(hub.history)
+    const asks = await this.devices.remoteLog<Ask>(hub.asks)
+    const phone = new RemoteCarrier('irc via phone', 'irc', history, this.devices.asks, {
+      self,
+      caps: this.carrier.caps,
+      start: hub.history.read,
+      reachable: () => history.peers.length > 0
+    })
+    this.phone = phone
+    const reach = () => phone.emit('update')
+    ;(history as any).on('peer-add', reach)
+    ;(history as any).on('peer-remove', reach)
+    phone.on('read', (read: number) => {
+      hub.history!.read = read
+      this._save()
+    })
+    phone.on('update', () => this._turn())
+    this.recorder.on('done', (_key: string, done: number) => {
+      hub.asks!.done = done
+      this._save()
+    })
+    this.recorder.follow(asks, hub.key, hub.asks.done)
+    await phone.update()
+  }
+
+  // One connection per nick: while the phone's IRC is up, this one waits;
+  // once it isn't, this one connects.
+  _turn(): void {
+    if (this.keeping?.setup?.on !== true) return
+    if (this.phone?.live() === true) {
+      if (this.irc.state !== 'on' && this.irc.state !== 'off') this.irc.stop()
+    } else if (this.irc.state === 'off') {
+      this.irc.start()
+    }
   }
 
   // What the phone said to connect with: start over with it, or stop.
@@ -111,7 +175,7 @@ export default class AlwaysOn extends EventEmitter {
     this._state.setup = setup
     this._save()
     this.irc.stop()
-    if (setup?.on === true) this.irc.start()
+    if (setup?.on === true) this._turn()
     else this.emit('log', 'irc: off until the phone turns it on')
   }
 
@@ -121,13 +185,14 @@ export default class AlwaysOn extends EventEmitter {
     const current = new Irc(socket.stream as never, {
       nick: setup.nick,
       password: setup.password || null,
-      channels: setup.channels
+      channels: setup.channels,
+      // The nick held is most likely the phone's: never take it over.
+      reclaim: () => false
     })
     this.client = current
     this.emit('log', 'irc: connecting to ' + setup.server.host + ' as ' + setup.nick)
     detail('connecting to ' + setup.server.host)
-    current.on('reclaim', (account: string) => this.emit('log', 'irc: reclaiming ' + account))
-    this.keeping!.attach(current)
+    this.carrier.attach(current)
 
     return new Promise((resolve, reject) => {
       const give = (err: Error) => {
