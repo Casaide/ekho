@@ -418,9 +418,9 @@ test('a channel the radio also has goes over LoRa on that channel; others over I
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
 
   m.setRadioChannels([
-    { index: 0, name: '', role: 1 },
-    { index: 1, name: 'Sofia', role: 2 },
-    { index: 2, name: null, role: 0 }
+    { index: 0, name: '', role: 1, private: false },
+    { index: 1, name: 'Sofia', role: 2, private: false },
+    { index: 2, name: null, role: 0, private: false }
   ])
 
   const sofia = m.contacts.get('#sofia')!
@@ -716,4 +716,58 @@ test('channel lines from two contacts joined as one person have one sender', (t)
   t.equal(messenger.sender(irc), nick)
   t.equal(messenger.sender(lora), nick)
   t.equal(messenger.sender(messenger.thread(messenger.channel!)[0]), nick)
+})
+
+test('a private radio channel is never paired with an IRC channel, whatever its name', (t) => {
+  const radio = new FakeRadio()
+  const stream = new FakeStream()
+  const time = clock()
+  const m = new Messenger({
+    mesh: true,
+    ircChannel: '#bulgaria',
+    ircChannels: ['#home', '#sofia'],
+    heard: new Heard({ now: time.now }),
+    now: time.now
+  })
+  m.setRadio(radio as never)
+  radio.emit('position', { from: '!a1b2c3d4' })
+  m.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+
+  m.setRadioChannels([
+    // Its own key: private, even though #home exists on IRC.
+    { index: 0, name: 'Home', role: 1, private: true },
+    { index: 1, name: 'Sofia', role: 2, private: false }
+  ])
+
+  const home = m.contacts.get('#home')!
+  t.equal(m.radioChannel(home), null, 'not paired by name')
+  t.equal(m.radioChannelOf('#home'), null)
+  t.equal(m.radioChannel(m.contacts.get('#sofia')!), 1, 'a public one still is')
+
+  const msg = m.send(home, 'hello')
+  t.equal(msg.via, 'irc', 'the IRC channel goes on IRC only')
+  t.equal(radio.sent.length, 0, 'and nothing reaches the private channel')
+})
+
+test('a private unnamed primary is not the mesh channel either', (t) => {
+  const radio = new FakeRadio()
+  const time = clock()
+  const m = new Messenger({
+    mesh: true,
+    ircChannel: '#bulgaria',
+    heard: new Heard({ now: time.now }),
+    now: time.now
+  })
+  m.setRadio(radio as never)
+
+  m.setRadioChannels([{ index: 0, name: '', role: 1, private: true }])
+
+  t.equal(m.radioChannel(m.channel!), null)
+})
+
+test('a channel whose privacy is unknown is taken as private', (t) => {
+  const m = new Messenger({ ircChannels: ['#home'] })
+  m.setRadioChannels([{ index: 0, name: 'Home', role: 1 } as never])
+  t.equal(m.radioChannelOf('#home'), null)
 })

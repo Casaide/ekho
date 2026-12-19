@@ -102,6 +102,8 @@ Why: the app is global, not tied to one community's server, and a messenger that
 
 The mesh channel and an IRC channel are one conversation only when a bridge pairs them: `meshChannel` in the setup. Nothing sets it for a new install; people who used ekho before this keep `#bulgaria` there, with `irc.motaba.net` and the channels they had. A way to choose the pairing in the app is open.
 
+A radio channel with a key of its own (16 or 32 bytes, not the published default or a "simple" one) is private and is never paired with an IRC channel, whatever its name: a private channel called Home must not meet a public `#home`. ekho keeps only whether a channel is private, never its key, and takes a channel whose privacy it doesn't know (an older linked phone's feed) as private. Linking a private channel to other private paths (Nostr, P2P) for the same group is planned.
+
 ## Version 1 scope
 
 In:

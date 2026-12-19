@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import EventEmitter from 'bare-events'
 import type Messenger from '../messenger.ts'
-import type { Contact, Message } from '../types.ts'
+import type { Contact, Message, RadioChannel } from '../types.ts'
 import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence from '../presence.ts'
@@ -87,7 +87,7 @@ export interface RadioInfo {
   shortName: string | null
   region: string | null
   preset: string | null
-  channels: { index: number; name: string | null; role: number }[]
+  channels: RadioChannel[]
 }
 
 // Below this width, one screen at a time with tabs; above, panes side by side.

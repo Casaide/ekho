@@ -6,7 +6,16 @@ import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
 import type { Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
-import type { Command, Contact, IrcMessage, Message, Radio, RadioMessage, Via } from './types.ts'
+import type {
+  Command,
+  Contact,
+  IrcMessage,
+  Message,
+  Radio,
+  RadioChannel,
+  RadioMessage,
+  Via
+} from './types.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -314,10 +323,14 @@ export default class Messenger extends EventEmitter {
   // The radio's channels, as its index for each IRC channel the bridge pairs
   // it with: a channel named "Sofia" is #sofia, and the unnamed primary one
   // (LongFast) is the mesh channel. Channels without a radio one are IRC only.
-  setRadioChannels(channels: { index: number; name: string | null; role: number }[]): void {
+  //
+  // A private channel, one with its own key, is never paired: a public IRC
+  // channel that happens to share its name would put it in the open. One
+  // whose privacy isn't known is taken as private.
+  setRadioChannels(channels: RadioChannel[]): void {
     this._radioChannels = new Map()
     for (const c of channels) {
-      if (c.role === 0) continue
+      if (c.role === 0 || c.private !== false) continue
       const irc = c.name
         ? '#' + c.name.toLowerCase()
         : c.index === 0 && this.channel !== null

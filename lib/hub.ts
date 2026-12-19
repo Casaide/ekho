@@ -1,7 +1,7 @@
 import EventEmitter from 'bare-events'
 import type Messenger from './messenger.ts'
 import type { Status } from './messenger.ts'
-import type { Command, Contact, Message } from './types.ts'
+import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
@@ -20,7 +20,7 @@ export const FORMAT = 4
 // channels, the server's channel list, who it is, the nodes it knows with
 // when each was last heard, and who's in each IRC channel.
 export interface Around extends Seen {
-  radioChannels: { index: number; name: string | null; role: number }[]
+  radioChannels: RadioChannel[]
   server: { name: string; users: number; topic: string }[] | null
   heard: Record<string, number>
 }
