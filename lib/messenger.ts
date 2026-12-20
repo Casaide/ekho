@@ -991,6 +991,10 @@ export default class Messenger extends EventEmitter {
       time: at ?? this.now(),
       ...proofOf(m, 'irc', at === undefined ? this.ircServer : null)
     }
+    // Only live: a linked device's history doesn't say whether its server
+    // labelled accounts.
+    const labels = at === undefined && this.irc !== null && this.irc.accounts
+    if (labels && m.proof === undefined && this.ircServer !== null) msg.unnamed = this.ircServer
     if (!m.direct && this._copied(contact, msg)) return
     this._push(contact, msg)
   }
