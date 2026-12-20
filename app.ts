@@ -995,7 +995,14 @@ try {
   })
   ui.setProfiles(profiling)
 } catch (err) {
-  log.warn('profiles: ' + (err as Error).message)
+  // Said in the banner like any feature that didn't start.
+  starts.run(
+    'profiles',
+    () => {
+      throw err
+    },
+    undefined
+  )
   // Damaged: set aside, so the next start begins fresh; contacts' profiles
   // come back over the next link, and yours keeps going up by the clock.
   // Saved by a newer ekho: kept as it is, for when that one's back.
