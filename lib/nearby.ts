@@ -33,6 +33,12 @@ export interface NearbyOptions {
   nostr?: Uint8Array | null
 }
 
+// ble-swarm as this uses it: links, and how its radio stands
+// (`on`, `waiting` while the phone's Bluetooth is off, `unauthorized`...).
+export interface Swarm extends EventEmitter {
+  state?: string
+}
+
 interface Connection extends EventEmitter {
   remotePublicKey: Uint8Array
   handshakeHash: Uint8Array
@@ -71,9 +77,9 @@ export function sessionKeyPair(): KeyPair {
 // conversations (anypath's LogCarrier) that phone is in.
 //
 // Events: meeting (Meeting), link (conn, key) once a link proved whose it
-// is, update.
+// is, unlink (conn, key) when it goes, update.
 export default class Nearby extends EventEmitter {
-  bt: EventEmitter
+  bt: Swarm
   logs: Logs
   key: string
   looking: boolean
@@ -87,7 +93,7 @@ export default class Nearby extends EventEmitter {
   _links: Map<Connection, string>
   _unproven: Set<Connection>
 
-  constructor(bt: EventEmitter, logs: Logs, identity: KeyPair, opts: NearbyOptions = {}) {
+  constructor(bt: Swarm, logs: Logs, identity: KeyPair, opts: NearbyOptions = {}) {
     super()
     this.bt = bt
     this.logs = logs
@@ -103,6 +109,13 @@ export default class Nearby extends EventEmitter {
     this._unproven = new Set()
 
     bt.on('connection', (conn) => this._onconnection(conn as Connection))
+  }
+
+  // The phone's own Bluetooth, as ble-swarm says: `on`, `waiting` while
+  // it's switched off, `unauthorized` without the permission, or `off`
+  // while ekho's isn't started.
+  get radio(): string {
+    return (this.bt as EventEmitter & { state?: string }).state ?? 'off'
   }
 
   // For ble-swarm's own check, before the handshake: the key it sees says
@@ -140,6 +153,11 @@ export default class Nearby extends EventEmitter {
     return [...this._links.values()]
   }
 
+  // Each link proved now, with whose it is, for whatever starts after it.
+  links(): [unknown, string][] {
+    return [...this._links]
+  }
+
   _onconnection(conn: Connection): void {
     this._unproven.add(conn)
     conn.on('error', noop)
@@ -147,7 +165,9 @@ export default class Nearby extends EventEmitter {
     conn.on('close', () => {
       clearTimeout(timer)
       this._unproven.delete(conn)
+      const key = this._links.get(conn)
       this._links.delete(conn)
+      if (key !== undefined) this.emit('unlink', conn, key)
       this.emit('update')
     })
 

@@ -33,6 +33,15 @@ export default class BluetoothScreen {
         () => this.ui.actions.setBluetooth(!on)
       )
     )
+    const problem = this.ui.bluetoothProblem()
+    if (problem !== null) {
+      content.appendChild(
+        text(problem + " · turn it on in your phone's settings", {
+          color: colors.failed,
+          fontSize: 12
+        })
+      )
+    }
     content.appendChild(
       note(
         'messages wait on your phone and go when one of their devices is close. any device in the conversation passes on what it has, so a room, or your own devices, all catch up.'

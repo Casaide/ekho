@@ -218,6 +218,39 @@ test('pings a quiet server, and gives up on a silent one', async (t) => {
   irc.quit()
 })
 
+test('gives up on a silent server even when its socket never says it closed', async (t) => {
+  // A TLS socket over a dead link can wait a long time to close once
+  // destroyed: the client mustn't wait with it, still saying it's on.
+  const { stream, irc } = client({ quiet: 20, giveUp: 20 })
+  let destroyed: Error | null = null
+  ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  const said: string[] = []
+  irc.on('error', (err: Error) => said.push('error: ' + err.message))
+  irc.on('close', () => said.push('close'))
+
+  irc.connect()
+  stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
+  t.equal(irc.ready, true)
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  t.equal(destroyed!.message, 'the server stopped answering')
+  t.deepStrictEqual(said, ['error: the server stopped answering', 'close'])
+  t.equal(irc.ready, false)
+
+  // The socket's own close, whenever it comes, says nothing more.
+  stream.emit('close')
+  t.deepStrictEqual(said, ['error: the server stopped answering', 'close'])
+})
+
+test('a probe with no answer closes at once too', async (t) => {
+  const { stream, irc } = client()
+  ;(stream as any).destroy = () => {}
+  let closed = 0
+  irc.on('error', () => {})
+  irc.on('close', () => closed++)
+  t.equal(await irc.probe(20), false)
+  t.equal(closed, 1)
+})
+
 test('reports who is in each channel, and who comes and goes', (t) => {
   const { stream, irc } = client()
   const seen: unknown[] = []
@@ -247,6 +280,8 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
   const { stream, irc } = client()
   let destroyed: Error | null = null
   ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  const errors: string[] = []
+  irc.on('error', (err: Error) => errors.push(err.message))
 
   const alive = irc.probe(50)
   t.equal(stream.lines.at(-1), 'PING :ekho')
@@ -256,6 +291,7 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
 
   t.equal(await irc.probe(20), false)
   t.equal(destroyed!.message, 'the server stopped answering')
+  t.deepStrictEqual(errors, ['the server stopped answering'])
   irc.quit()
 })
 

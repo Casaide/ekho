@@ -11,7 +11,8 @@ const quiet: Local = {
   ircLive: false,
   via: null,
   others: [],
-  heard: 0
+  heard: 0,
+  near: 0
 }
 
 test('with radios heard, the line says lora and how many', (t) => {
@@ -103,4 +104,31 @@ test("a linked device shows the phone's route", (t) => {
       .tone,
     'off'
   )
+  t.deepStrictEqual(
+    linkedOverview({
+      online: true,
+      remote: { ...remote, radio: false, irc: false, route: 'nostr', live: ['nostr', 'geo'] }
+    }),
+    {
+      tone: 'other',
+      head: 'nostr · places',
+      why: 'via your phone · no radio or irc',
+      action: null
+    },
+    'other paths the phone has'
+  )
+})
+
+test('contacts close by over bluetooth are said beside the route', (t) => {
+  const line = overview({ ...quiet, radio: 'on', lora: true, heard: 2, near: 1 })
+  t.equal(line.tone, 'lora', 'bluetooth never sets the route')
+  t.equal(line.head, 'lora · bluetooth')
+  t.equal(line.why, '2 radios heard · 1 contact close by')
+  t.equal(
+    overview({ ...quiet, irc: 'on', ircLive: true, radio: 'on', near: 2 }).why,
+    'no other radios heard · 2 contacts close by'
+  )
+  const others = overview({ ...quiet, others: ['bluetooth', 'nostr'], near: 1 })
+  t.equal(others.head, 'bluetooth · nostr', 'not said twice when bluetooth is up already')
+  t.equal(others.why, 'no radio, irc off')
 })

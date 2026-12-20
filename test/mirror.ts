@@ -4,8 +4,9 @@ import Messenger from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
+import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
-import { FakeLog, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
 
@@ -245,4 +246,433 @@ test('a linked device asks the phone who a nick is, and hears back', async (t) =
   await settle()
   await mirror.update()
   t.deepStrictEqual(answers, [['mirco', 'Mirco R']])
+})
+
+test('contacts saved, renamed or deleted on a linked device stay so on the phone', async (t) => {
+  const { stream, messenger, mac } = await linked()
+  stream.serve(':maria!u@h PRIVMSG dom :new here\r\n')
+  await settle()
+
+  const georgi = mac.contacts.byNick('georgi')!
+  mac.save(georgi, true)
+  mac.rename(georgi, 'Georgi from the hut')
+  mac.forget(mac.contacts.byNick('maria')!)
+  await settle()
+
+  const there = messenger.contacts.byNick('georgi')!
+  t.equal(there.saved, true, 'saved on the phone')
+  t.equal(there.alias, 'Georgi from the hut', 'renamed on the phone')
+  t.equal(messenger.contacts.byNick('maria'), null, 'the request is gone from the phone')
+
+  // The phone's next word on its contacts keeps them so.
+  stream.serve(':ivan!u@h PRIVMSG dom :hi\r\n')
+  await settle()
+  t.equal(mac.contacts.byNick('georgi')!.alias, 'Georgi from the hut')
+  t.equal(mac.contacts.byNick('maria'), null)
+})
+
+test('reading on one linked device reads it on the other', async (t) => {
+  const { stream, messenger, mac } = await linked()
+  const there = messenger.contacts.byNick('georgi')!
+  const here = mac.contacts.byNick('georgi')!
+  t.equal(messenger.unread(there), 1)
+  t.equal(mac.unread(here), 1)
+
+  mac.markRead(here)
+  await settle()
+  t.equal(messenger.unread(there), 0, 'read on the phone too')
+
+  stream.serve(':georgi!u@h PRIVMSG dom :and now?\r\n')
+  await settle()
+  t.equal(mac.unread(here), 1)
+  messenger.markRead(there)
+  await settle()
+  t.equal(mac.unread(here), 0, 'read on the Mac too')
+})
+
+test('a read can only move on, and only to a message the phone has', async (t) => {
+  const { stream, messenger, mac, outbox } = await linked()
+  stream.serve(':georgi!u@h PRIVMSG dom :two\r\n')
+  await settle()
+  const there = messenger.contacts.byNick('georgi')!
+  messenger.markRead(there)
+  await settle()
+
+  const first = messenger.thread(there)[0].id
+  await outbox.append({ type: 'read', contact: there.id, id: first })
+  await outbox.append({ type: 'read', contact: there.id, id: 12345 })
+  await settle()
+  t.equal(messenger.unread(there), 0, 'not back to an earlier message')
+  t.equal(mac.unread(mac.contacts.get(there.id)!), 0)
+})
+
+test('muting or always showing someone on a linked device does it on the phone', async (t) => {
+  const { stream, messenger, mac } = await linked()
+  stream.serve(':spammer!u@h PRIVMSG #bulgaria :buy now\r\n')
+  stream.serve(':kuku!u@h PRIVMSG #bulgaria :hello all\r\n')
+  await settle()
+  const channel = mac.contacts.get('#bulgaria')!
+
+  mac.mute(mac.thread(channel).find((m) => m.from === 'spammer')!)
+  mac.always(
+    mac.thread(channel).find((m) => m.from === 'kuku')!,
+    true
+  )
+  await settle()
+  t.deepStrictEqual(
+    messenger.muted().map((s) => s.name),
+    ['spammer'],
+    'muted on the phone'
+  )
+  t.deepStrictEqual(
+    messenger.alwaysShown().map((s) => s.name),
+    ['kuku']
+  )
+  t.deepStrictEqual(
+    mac.thread(channel).map((m) => m.text),
+    ['hello all'],
+    'hidden on the Mac'
+  )
+  t.deepStrictEqual(
+    mac.hidden(channel).map((m) => m.text),
+    ['buy now'],
+    'and shown as hidden there'
+  )
+
+  mac.unmute(messenger.muted()[0].key)
+  mac.stopAlways(messenger.alwaysShown()[0].key)
+  await settle()
+  t.equal(messenger.muted().length, 0)
+  t.equal(messenger.alwaysShown().length, 0)
+  t.equal(mac.thread(channel).length, 2, 'back on the Mac')
+})
+
+test('lines the phone hides in a public chat show as hidden on a linked device', async (t) => {
+  const { stream, mac, hub } = await linked()
+  for (let i = 0; i < 7; i++) stream.serve(':bot!u@h PRIVMSG #bulgaria :line ' + i + '\r\n')
+  await settle()
+  const channel = mac.contacts.get('#bulgaria')!
+  t.equal(mac.thread(channel).length, 5)
+  t.deepStrictEqual(
+    mac.hidden(channel).map((m) => m.text),
+    ['line 5'],
+    'the first at once, the rest a while later'
+  )
+  hub.snapshot()
+  await settle()
+  t.deepStrictEqual(
+    mac.hidden(channel).map((m) => m.text),
+    ['line 5', 'line 6']
+  )
+
+  // A device linking later gets them with the whole state.
+  const late = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  hub.snapshot()
+  await settle()
+  const feed = hub.feed
+  const mirror = new Mirror(late, feed, new FakeLog<Command>(), { applied: feed.length - 1 })
+  await mirror.update()
+  t.equal(late.hidden(late.contacts.get('#bulgaria')!).length, 2)
+  hub.close()
+})
+
+test('a linked device follows places and topics, and links places, through the phone', async (t) => {
+  const { hub, outbox } = await linked()
+  const asked: unknown[] = []
+  hub.on('place', (...args: unknown[]) => asked.push(['place', ...args]))
+  hub.on('topic', (...args: unknown[]) => asked.push(['topic', ...args]))
+  hub.on('link', (...args: unknown[]) => asked.push(['link', ...args]))
+
+  await outbox.append({ type: 'place', cell: 'sx8dc', follow: true, name: 'Sofia' })
+  await outbox.append({ type: 'place', cell: 'SX8DC!', follow: true, name: null } as never)
+  await outbox.append({ type: 'topic', url: 'https://ntfy.sh/hut', follow: false })
+  await outbox.append({ type: 'topic', url: 'file:///etc', follow: true } as never)
+  await outbox.append({ type: 'link', channel: '#bansko', cell: 'sx2ty', link: true })
+  await settle()
+
+  t.deepStrictEqual(asked, [
+    ['place', 'sx8dc', true, 'Sofia'],
+    ['topic', 'https://ntfy.sh/hut', false],
+    ['link', '#bansko', 'sx2ty', true]
+  ])
+})
+
+test('what was typed before translating reaches the phone with the message', async (t) => {
+  const { messenger, mac } = await linked()
+  const georgi = mac.contacts.byNick('georgi')!
+
+  mac.send(georgi, 'тръгвам сега', { wrote: 'leaving now' })
+  await settle()
+
+  const sent = messenger.thread(messenger.contacts.byNick('georgi')!).at(-1)!
+  t.equal(sent.text, 'тръгвам сега')
+  t.equal(sent.wrote, 'leaving now')
+})
+
+test('a linked device names the path the phone will take, from what it can send on', async (t) => {
+  const { mac } = await linked()
+  const maria = mac.addContact({ name: 'maria', nick: 'maria' })
+  maria.nostr = ['ab'.repeat(32)]
+
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['nostr', 'irc'] })
+  t.equal(mac.send(maria, 'hi').via, 'nostr', 'nostr first while a relay is on')
+
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['irc'] })
+  t.equal(mac.send(maria, 'hi').via, 'irc')
+})
+
+test('the phone tells a linked device which paths can send', async (t) => {
+  const { messenger } = await linked()
+  t.deepStrictEqual(messenger.status().live, ['irc'])
+})
+
+test('a linked device sees places to link and who is close by', async (t) => {
+  const { hub, mac } = await linked()
+  hub.around({
+    ...around({ '#bulgaria': ['dom'] }),
+    bridges: { sx2ty: '#bulgaria' },
+    near: ['irc:georgi']
+  })
+  await settle()
+
+  t.equal(mac.bridgedTo('sx2ty'), '#bulgaria')
+  t.ok(mac.near.has('irc:georgi'))
+  hub.close()
+})
+
+test('unlinked, a device has paths of its own again, without a restart', async (t) => {
+  const { mac, mirror } = await linked()
+  t.ok(mac.mirrored)
+
+  mirror.close()
+  t.equal(mac.mirrored, false, 'its own again')
+  t.equal(mac.relay, null)
+
+  const nostr = new FakeNostr()
+  mac.addPaths({ nostr: nostr as never })
+  const maria = mac.addContact({ name: 'maria', nick: 'maria' })
+  maria.nostr = ['ab'.repeat(32)]
+  nostr.relay(true)
+  t.deepStrictEqual(mac.status().live, ['nostr'], 'a path it had none of at start')
+  const sent = mac.send(maria, 'hi')
+  t.equal(sent.via, 'nostr')
+  t.equal(nostr.sends.length, 1, 'sent from here, not through the phone')
+})
+
+test('someone new on a linked device is made on the phone, and messages reach them', async (t) => {
+  const { stream, messenger, mac } = await linked()
+  const mirco = mac.addContact({ nicks: ['mirco'] })
+  const sent = mac.send(mirco, 'hello')
+  await settle()
+
+  t.ok(messenger.contacts.get(mirco.id) !== null, 'made on the phone, under the same id')
+  t.deepStrictEqual(stream.lines, ['PRIVMSG mirco :hello'])
+  t.equal(sent.state, 'sent')
+})
+
+test('joining two people as one, or adding a nick, on a linked device does it on the phone', async (t) => {
+  const { messenger, mac } = await linked()
+  const ivan = mac.addContact({ name: 'ivan', nodes: ['!a7c3e91f'] })
+  await settle()
+
+  mac.link(ivan, { nick: 'georgi' })
+  await settle()
+  const there = messenger.contacts.get(ivan.id)!
+  t.deepStrictEqual(there.nicks, ['georgi'], 'the nick joined them')
+  t.equal(messenger.contacts.byNick('georgi'), there)
+  t.deepStrictEqual(
+    messenger.thread(there).map((m) => m.text),
+    ['are you up?'],
+    'with what georgi said'
+  )
+  t.equal(mac.contacts.byNick('georgi')!.id, ivan.id, 'and stays so on the Mac')
+})
+
+test('a linked device deletes only a request, and only as it saw it', async (t) => {
+  const { stream, messenger, mac, outbox } = await linked()
+  const georgi = messenger.contacts.byNick('georgi')!
+  messenger.save(georgi, true)
+  await outbox.append({ type: 'forget', contact: georgi.id, last: null })
+  await settle()
+  t.ok(messenger.contacts.get(georgi.id) !== null, 'someone saved is never deleted')
+
+  stream.serve(':maria!u@h PRIVMSG dom :hi\r\n')
+  await settle()
+  const maria = mac.contacts.byNick('maria')!
+  const seen = mac.thread(maria).at(-1)!.id
+  stream.serve(':maria!u@h PRIVMSG dom :are you there?\r\n')
+  await settle()
+  await outbox.append({ type: 'forget', contact: maria.id, last: seen })
+  await settle()
+  t.ok(messenger.contacts.byNick('maria') !== null, 'not with something newer since')
+
+  mac.forget(mac.contacts.byNick('maria')!)
+  await settle()
+  t.equal(messenger.contacts.byNick('maria'), null, 'deleted as it was seen')
+})
+
+test('a phone on an older ekho is told to update, rather than changes being undone', async (t) => {
+  const { feed, mac, mirror } = await linked()
+  let older = 0
+  mirror.on('older', () => older++)
+  await feed.append({ format: 5, type: 'status', status: mac.status() } as never)
+  await settle()
+
+  mac.save(mac.contacts.byNick('georgi')!, true)
+  t.equal(older, 1)
+  const before = mirror.outbox.length
+  mac.send(mac.contacts.byNick('georgi')!, 'still sent')
+  await settle()
+  t.equal(mirror.outbox.length, before + 1, 'sending still goes')
+})
+
+test('a phone flooded in a public chat sends a linked device only its newest hidden lines', async (t) => {
+  const { stream, mac } = await linked()
+  for (let i = 0; i < 40; i++) stream.serve(':bot' + i + '!u@h PRIVMSG #bulgaria :' + i + '\r\n')
+  await settle()
+  t.ok(mac.hidden(mac.contacts.get('#bulgaria')!).length <= 20)
+})
+
+// A small JPEG, as far as profiles check: it starts FF D8 FF.
+function jpeg(fill: number) {
+  const data = new Uint8Array(64).fill(fill)
+  data.set([0xff, 0xd8, 0xff])
+  return data
+}
+
+async function withProfiles() {
+  const { messenger } = phone()
+  const feed = new FakeLog<Entry>()
+  const outbox = new FakeLog<Command>()
+  const phoneProfiles = new Profiles()
+  phoneProfiles.set({ name: 'Dom', about: 'on the hill', picture: jpeg(1) })
+  phoneProfiles.accept('ana-key', { v: 5, name: 'Ana', about: '', picture: jpeg(2) })
+  const hub = new Hub(messenger, feed, { profiles: phoneProfiles })
+  await hub.ready()
+
+  const mac = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  const macProfiles = new Profiles()
+  const mirror = new Mirror(mac, feed, outbox)
+  // As the linker does.
+  mirror.on('profile', (key: string | null, p: any) => macProfiles.mirror(key, p))
+  await mirror.update()
+  return { messenger, feed, outbox, hub, phoneProfiles, mac, macProfiles, mirror }
+}
+
+function profileEntries(feed: FakeLog<Entry>) {
+  return feed.values.map((v) => JSON.parse(v)).filter((e) => e.type === 'profile')
+}
+
+test('a linked device shows your profile and your contacts’ pictures, as the phone has them', async (t) => {
+  const { macProfiles, feed } = await withProfiles()
+  t.equal(macProfiles.mine!.name, 'Dom')
+  t.equal(macProfiles.mine!.about, 'on the hill')
+  t.deepStrictEqual(Array.from(macProfiles.mine!.picture!), Array.from(jpeg(1)))
+  t.equal(macProfiles.get('ana-key')!.name, 'Ana')
+  t.deepStrictEqual(Array.from(macProfiles.get('ana-key')!.picture!), Array.from(jpeg(2)))
+  t.equal(profileEntries(feed).length, 2)
+})
+
+test('each version goes to linked devices once, and a newer one follows', async (t) => {
+  const { messenger, feed, phoneProfiles, macProfiles, outbox, hub } = await withProfiles()
+
+  // The phone starting again writes nothing it wrote before.
+  hub.close()
+  const again = new Hub(messenger, feed, { profiles: phoneProfiles })
+  await again.ready()
+  t.equal(profileEntries(feed).length, 2, 'not written again')
+
+  phoneProfiles.accept('ana-key', { v: 6, name: 'Ana P', about: 'new', picture: null })
+  phoneProfiles.set({ name: 'Dom', about: 'down the hill', picture: jpeg(1) })
+  await again.flushed()
+  await settle()
+  t.equal(profileEntries(feed).length, 4)
+  t.equal(macProfiles.get('ana-key')!.name, 'Ana P')
+  t.equal(macProfiles.get('ana-key')!.picture, null, 'her picture removed')
+  t.equal(macProfiles.mine!.about, 'down the hill')
+
+  // Applying the whole feed again, as a device linking later does, ends
+  // with the newest.
+  const late = new Profiles()
+  const mirror = new Mirror(new Messenger({ mesh: true, ircChannel: '#bulgaria' }), feed, outbox)
+  mirror.on('profile', (key: string | null, p: any) => late.mirror(key, p))
+  await mirror.update()
+  t.equal(late.get('ana-key')!.name, 'Ana P')
+  t.equal(late.mine!.about, 'down the hill')
+})
+
+test('a profile entry that breaks a limit is skipped, and the feed goes on', async (t) => {
+  const { feed, macProfiles, messenger } = await withProfiles()
+  const big = 'x'.repeat(65)
+  await feed.append({
+    format: 7,
+    type: 'profile',
+    key: 'bo-key',
+    profile: { v: 3, name: big, about: '', picture: null }
+  } as Entry)
+  await feed.append({ format: 7, type: 'profile', key: 7, profile: null } as any)
+  await feed.append({
+    format: 7,
+    type: 'profile',
+    key: 'bo-key',
+    profile: { v: 4, name: 'Bo', about: '', picture: 'bm90IGEganBlZw==' }
+  } as Entry)
+  messenger.emit('status')
+  await settle()
+  t.equal(macProfiles.get('bo-key'), null)
+  t.ok(macProfiles.mine, 'what came before is still there')
+})
+
+test('a new feed gets every profile, and a whole state carries them again', async (t) => {
+  const { messenger, phoneProfiles, feed, hub: first } = await withProfiles()
+  first.close()
+  // The same profiles, written to a feed that isn't the one before.
+  const fresh = new FakeLog<Entry>()
+  const hub = new Hub(messenger, fresh, { profiles: phoneProfiles, feedKey: 'other' })
+  await hub.ready()
+  t.equal(profileEntries(fresh).length, 2, 'all of them, though the old feed has them')
+  // Back to the first: it's taken as new too, so nothing is ever missed.
+  const before = profileEntries(feed).length
+  hub.close()
+  const again = new Hub(messenger, feed, { profiles: phoneProfiles, feedKey: 'first' })
+  await again.ready()
+  t.equal(profileEntries(feed).length, before + 2)
+
+  // A whole state asked for (a device that dropped one) has them all again.
+  again.snapshot()
+  await again.flushed()
+  t.equal(profileEntries(feed).length, before + 4)
+  // And nothing is left owed.
+  t.deepStrictEqual(phoneProfiles.unfed(), [])
+})
+
+test('messages moved between conversations write the state again, not every picture', async (t) => {
+  const { messenger, feed, hub } = await withProfiles()
+  await hub.flushed()
+  const before = profileEntries(feed).length
+  messenger.emit('linked')
+  await hub.flushed()
+  t.equal(profileEntries(feed).length, before, 'no picture written again')
+  t.ok(
+    feed.values.map((v) => JSON.parse(v)).some((e) => e.type === 'state'),
+    'the state is'
+  )
+})
+
+test('a contact made on a linked device takes only addresses nobody on the phone has', async (t) => {
+  const { messenger } = phone()
+  const hub = new Hub(messenger, new FakeLog<Entry>())
+  await hub.ready()
+  // georgi wrote at the start, so the phone has a contact with that nick.
+  hub.run({
+    type: 'contact',
+    id: 'mac-1',
+    name: 'G',
+    nodes: ['!0000beef'],
+    nicks: ['georgi']
+  } as any)
+  const made = messenger.contacts.get('mac-1')!
+  t.deepStrictEqual(made.nicks, [], 'the nick stays with who has it')
+  t.deepStrictEqual(made.nodes, ['!0000beef'], 'a free node is taken')
+  t.equal(messenger.contacts.byNick('georgi')!.id !== 'mac-1', true)
 })

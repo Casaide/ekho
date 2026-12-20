@@ -39,8 +39,20 @@ export function input(
   i.autoCapitalize = 'none'
   i.autoCorrect = false
   i.style = field()
+  // The system's focus ring is another colour and shape on every platform:
+  // the field's own border lights in the accent instead.
+  i.focusRing = false
+  i.on('focus', () => (i.style = { ...i.style, borderColor: colors.accent }))
+  i.on('blur', () => (i.style = { ...i.style, borderColor: colors.edge }))
   return i
 }
+
+// A text field of `lines` lines: a multiline input has no height of its own.
+export function lines(count: number): object {
+  return { ...field(), height: count * FIELD_LINE + 20 }
+}
+
+const FIELD_LINE = 18
 
 // A text field's look; `box` is the same for a view holding text.
 export function field(): object {
@@ -652,6 +664,35 @@ function gesture(
   )
 }
 
+// A finger or the mouse dragging on a view that doesn't move itself: each
+// move as how far from where it went down, and `end` once it lifts. Redraws
+// wait while it's down, so the view stays under it.
+export function drag(
+  node: any,
+  on: { move: (dx: number, dy: number) => void; end?: () => void }
+): any {
+  let start: { x: number; y: number } | null = null
+  const end = () => {
+    if (start === null) return
+    start = null
+    touchEnd()
+    // Gone under the finger: restyling it now can crash Android.
+    if (!node.destroyed) on.end?.()
+  }
+  node.on('pointerdown', (e: { x: number; y: number }) => {
+    if (node.destroyed) return
+    start = { x: e.x, y: e.y }
+    touchStart()
+  })
+  node.on('pointermove', (e: { x: number; y: number }) => {
+    if (start === null || node.destroyed) return
+    on.move(e.x - start.x, e.y - start.y)
+  })
+  node.on('pointerup', end)
+  node.on('pointercancel', end)
+  return node
+}
+
 // Destroying a child removes it from its parent, so walk a copy.
 export function clear(node: any): void {
   for (const child of [...node.children]) child.destroy()
@@ -677,7 +718,7 @@ export function pathRow(
   onpress?: () => void,
   lead: any = null
 ): any {
-  const on = state === 'in use' || state === 'on' || state.startsWith('shown')
+  const on = state === 'in use' || state === 'ready' || state === 'on' || state.startsWith('shown')
   const row = view(
     {
       flexDirection: 'row',
@@ -953,4 +994,14 @@ export function dayIndex(ms: number): number {
 
 export function bytes(value: string): number {
   return b4a.byteLength(value)
+}
+
+// Two phones side by side, drawn as outlines: adding someone in person.
+export function phones(): any {
+  const phone = (color: string) =>
+    view({ width: 50, height: 86, borderWidth: 2, borderColor: color, borderRadius: 8 })
+  return view({ flexDirection: 'row', justifyContent: 'center', gap: 28 }, [
+    phone(colors.accent),
+    phone(colors.ble)
+  ])
 }

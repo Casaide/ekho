@@ -50,33 +50,14 @@ done(NSData *jpeg) {
   }
 }
 
-// The middle square of the picture, `size` across, as a JPEG of at most
-// `max` bytes, lowering the quality until it fits; nil if it never does.
-// Image I/O makes a small copy turned the way the camera was held, without
-// decoding the whole photo; drawn from pixels, the photo's metadata stays
-// behind.
+// `image` drawn at `w` by `h`, as a JPEG of at most `max` bytes, lowering
+// the quality until it fits; nil if it never does. Drawn from pixels, the
+// photo's metadata (where and when it was taken) stays behind.
 static NSData *
-shrink(NSURL *url, int size, int max) {
-  CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef) url, NULL);
-  if (source == NULL) return nil;
-  NSDictionary *opts = @{
-    (id) kCGImageSourceCreateThumbnailFromImageAlways : @YES,
-    (id) kCGImageSourceCreateThumbnailWithTransform : @YES,
-    (id) kCGImageSourceThumbnailMaxPixelSize : @(size * 4)
-  };
-  CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef) opts);
-  CFRelease(source);
-  if (thumb == NULL) return nil;
-
-  size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
-  size_t side = MIN(w, h);
-  CGImageRef square = CGImageCreateWithImageInRect(thumb, CGRectMake((w - side) / 2, (h - side) / 2, side, side));
-  CGImageRelease(thumb);
-  if (square == NULL) return nil;
-
+jpeg(CGImageRef image, size_t w, size_t h, int max) {
   NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
-                                                                  pixelsWide:size
-                                                                  pixelsHigh:size
+                                                                  pixelsWide:w
+                                                                  pixelsHigh:h
                                                                bitsPerSample:8
                                                              samplesPerPixel:4
                                                                     hasAlpha:YES
@@ -88,17 +69,57 @@ shrink(NSURL *url, int size, int max) {
   CGContextRef cg = context.CGContext;
   CGContextSetInterpolationQuality(cg, kCGInterpolationHigh);
   CGContextSetRGBFillColor(cg, 1, 1, 1, 1);
-  CGContextFillRect(cg, CGRectMake(0, 0, size, size));
-  CGContextDrawImage(cg, CGRectMake(0, 0, size, size), square);
+  CGContextFillRect(cg, CGRectMake(0, 0, w, h));
+  CGContextDrawImage(cg, CGRectMake(0, 0, w, h), image);
   CGContextFlush(cg);
-  CGImageRelease(square);
 
   for (int quality = 85; quality >= 20; quality -= 10) {
-    NSData *jpeg = [rep representationUsingType:NSBitmapImageFileTypeJPEG
+    NSData *data = [rep representationUsingType:NSBitmapImageFileTypeJPEG
                                      properties:@{NSImageCompressionFactor : @(quality / 100.0)}];
-    if (jpeg != nil && (int) jpeg.length <= max) return jpeg;
+    if (data != nil && (int) data.length <= max) return data;
   }
   return nil;
+}
+
+// The whole picture, fitted within `size` by `size`, as a JPEG of at most
+// `max` bytes; nil if it never fits. Image I/O makes a small copy turned the
+// way the camera was held, without decoding the whole photo.
+static NSData *
+shrink(NSURL *url, int size, int max) {
+  CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef) url, NULL);
+  if (source == NULL) return nil;
+  NSDictionary *opts = @{
+    (id) kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+    (id) kCGImageSourceCreateThumbnailWithTransform : @YES,
+    (id) kCGImageSourceThumbnailMaxPixelSize : @(size)
+  };
+  CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef) opts);
+  CFRelease(source);
+  if (thumb == NULL) return nil;
+
+  NSData *data = jpeg(thumb, CGImageGetWidth(thumb), CGImageGetHeight(thumb), max);
+  CGImageRelease(thumb);
+  return data;
+}
+
+// The square at `x`, `y`, `side` pixels across, of a picture `shrink` made,
+// at `size` across, as a JPEG of at most `max` bytes; nil if it never fits
+// or the picture doesn't decode.
+static NSData *
+crop(NSData *picture, int x, int y, int side, int size, int max) {
+  CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef) picture, NULL);
+  if (source == NULL) return nil;
+  CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
+  CFRelease(source);
+  if (image == NULL) return nil;
+
+  CGImageRef square = CGImageCreateWithImageInRect(image, CGRectMake(x, y, side, side));
+  CGImageRelease(image);
+  if (square == NULL) return nil;
+
+  NSData *data = jpeg(square, size, size, max);
+  CGImageRelease(square);
+  return data;
 }
 
 // init(onpicked)
@@ -159,6 +180,46 @@ bare_pick_image_darwin_pick(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// crop(picture, x, y, side, size, max): the JPEG, or null.
+static js_value_t *
+bare_pick_image_darwin_crop(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 6;
+  js_value_t *argv[6];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  void *bytes;
+  size_t len;
+  err = js_get_typedarray_info(env, argv[0], NULL, &bytes, &len, NULL, NULL);
+  assert(err == 0);
+
+  int32_t n[5];
+  for (int i = 0; i < 5; i++) {
+    err = js_get_value_int32(env, argv[i + 1], &n[i]);
+    assert(err == 0);
+  }
+
+  // On the JS thread, which drains no pool of its own.
+  js_value_t *result;
+  @autoreleasepool {
+    NSData *picture = [NSData dataWithBytesNoCopy:bytes length:len freeWhenDone:NO];
+    NSData *data = crop(picture, n[0], n[1], n[2], n[3], n[4]);
+
+    if (data == nil) {
+      err = js_get_null(env, &result);
+      assert(err == 0);
+    } else {
+      void *out;
+      err = js_create_arraybuffer(env, data.length, &out, &result);
+      assert(err == 0);
+      memcpy(out, data.bytes, data.length);
+    }
+  }
+  return result;
+}
+
 static js_value_t *
 bare_pick_image_darwin_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -174,6 +235,7 @@ bare_pick_image_darwin_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_pick_image_darwin_init)
   V("pick", bare_pick_image_darwin_pick)
+  V("crop", bare_pick_image_darwin_crop)
 #undef V
 
   return exports;

@@ -4,13 +4,13 @@ Talk to your contacts when you're in the same room, bus or plane, with no radio 
 
 ## Turn it on
 
-**settings › paths › bluetooth**, or the **bluetooth** path in the first run. It's off until you turn it on, because while it's on, phones near you can tell that an ekho phone is here. Only your saved contacts' phones stay linked with yours. Each phone proves who it is inside the link, and anyone who isn't a saved contact is dropped before any messages move. The name your phone uses over the air changes every time, so nobody listening can follow your phone from day to day.
+**settings › paths › bluetooth**, or the **bluetooth** path in the first run. It's on from the start, so you can add people in person; turn it off if you'd rather not, since while it's on, phones near you can tell that an ekho phone is here. Only your saved contacts' phones stay linked with yours. Each phone proves who it is inside the link, and anyone who isn't a saved contact is dropped before any messages move. The name your phone uses over the air changes every time, so nobody listening can follow your phone from day to day.
 
 ## Add someone in person
 
 Bluetooth reaches only the people you've added in person:
 
-1. Both of you open **add in person**: from search on chats (**+ add someone in person**), from the bluetooth screen, or at the end of the first run.
+1. Both of you open **add in person**: from chats when you have none yet, from search on chats (**+ add someone in person**), from the bluetooth screen, or at the end of the first run. Once you're added, your chat with them opens.
 2. Keep the phones near each other. Each shows the other's name and three words.
 3. If both phones show the same three words, both tap **they match**. If they don't, tap **they don't**, and nothing is saved.
 
@@ -24,6 +24,8 @@ Each conversation is kept as a log on every device in it: one written by each ph
 
 ## Close by now
 
-Search on chats lists saved contacts whose phone is in range first, under **close by now**, before radios heard lately. The bluetooth screen lists them too.
+Search on chats lists saved contacts whose phone is in range first, under **close by now**, before radios heard lately. The bluetooth screen lists them too. While someone is close, they show **online**, the bluetooth path in settings says who and shows **in use**, and the status line adds **bluetooth** (for example **irc · bluetooth**). With nobody close it says **looking for your contacts**, or what's stopping it, such as your phone's own Bluetooth being off.
+
+While Bluetooth is on, ekho keeps running when you leave it, with a notification, as it does for the radio and IRC. Otherwise Android pauses ekho and your contacts close by would see you go offline.
 
 Range is roughly 10 to 30 metres, phone to phone. Nothing hops through a phone that isn't part of the conversation.

@@ -20,6 +20,9 @@ test('IRC connects only with the path on, a server and a nick', (t) => {
   t.equal(canConnect(setup), false, 'no nick')
 
   setup.nick = 'ana'
+  t.equal(canConnect(setup), false, 'the IRC path is off on a new install')
+
+  setup.irc = true
   t.equal(canConnect(setup), true)
 
   setup.irc = false

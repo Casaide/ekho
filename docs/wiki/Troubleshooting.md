@@ -15,5 +15,5 @@ Their node isn't known to your radio, and they have no IRC nick to fall back on.
 **Translation says failed.**
 The model download needs the internet once. Tap **translate** in **settings** again to retry; it shows the error.
 
-**Where's the log?**
-**settings** › **connection log** shows what ekho did, with times. Send it with any bug report: [open an issue](https://github.com/Casaide/ekho/issues).
+**Something else went wrong?**
+[Open an issue](https://github.com/Casaide/ekho/issues) saying what you did and what happened.

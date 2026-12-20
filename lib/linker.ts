@@ -10,7 +10,10 @@ import { Recorder, RemoteCarrier } from 'anypath/history'
 import type { Ask, Record } from 'anypath/history'
 import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
+import type { Command } from './types.ts'
 import type { PushSetup, PushState } from './wakes.ts'
+import type Profiles from './profiles.ts'
+import type { Profile } from './profiles.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
 // device either the hub, writing its feed and doing what linked devices ask,
@@ -19,8 +22,10 @@ import type { PushSetup, PushState } from './wakes.ts'
 // Events: change, when the state shown or what's saved changed; role (role),
 // when this device becomes linked or stops being; around (around), as linked,
 // with what the hub sees; channel (name, join), as the hub, when a linked
-// device joins or leaves an IRC channel; runner (device), as the hub, when a
-// device that runs IRC itself links.
+// device joins or leaves an IRC channel; place (cell, follow, name), topic
+// (url, follow) and link (channel, cell, link), as the hub, when a linked
+// device follows a place or topic or links a place into a channel; runner
+// (device), as the hub, when a device that runs IRC itself links.
 //
 // History (anypath's): as the hub, this device records what its own paths do
 // into its history core, and each linked device that has one is a path of
@@ -42,8 +47,14 @@ export default class Linker extends EventEmitter {
   // As the hub: how each device that stays on says waking this phone goes,
   // read from its history (its `push` carrier).
   pushes: Map<string, RemoteCarrier>
+  // Yours and your contacts': as the hub, written to the feed as they
+  // change; as linked, taken from it. Set before `ready`, once loaded.
+  profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  // As a linked device, before its outbox is open: what was done here, to
+  // ask of the phone once it is.
+  _waiting: Command[]
 
   constructor(
     messenger: Messenger,
@@ -63,8 +74,11 @@ export default class Linker extends EventEmitter {
     this.online = false
     this.error = null
     this.pushes = new Map()
+    this.profiles = null
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this._waiting = []
+    if (this.linked) this._hold()
 
     this.devices.on('change', () => this.emit('change'))
     this.devices.on('closed', () => {
@@ -119,6 +133,7 @@ export default class Linker extends EventEmitter {
     this.emit('change')
     try {
       await this.devices.join(code, this.name)
+      this._hold()
       this.hub?.close()
       this.hub = null
       this.recorder?.close()
@@ -139,6 +154,9 @@ export default class Linker extends EventEmitter {
     this.online = false
     this.mirror?.close()
     this.mirror = null
+    // Unlinked before the outbox opened: nothing waits for it any more.
+    this.messenger.relay = null
+    this._waiting = []
     this.devices.unlink()
     await this._hub()
     this.emit('role', 'alone')
@@ -220,7 +238,10 @@ export default class Linker extends EventEmitter {
   }
 
   async _hub(): Promise<void> {
-    const hub = new Hub(this.messenger, this.devices.feed)
+    const hub = new Hub(this.messenger, this.devices.feed, {
+      profiles: this.profiles,
+      feedKey: b4a.toString(this.devices.feed.key, 'hex')
+    })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
@@ -229,6 +250,9 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
+    hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
+    hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
     this.recorder = new Recorder(this.messenger.paths, this.devices.history)
     this.recorder.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
@@ -288,6 +312,13 @@ export default class Linker extends EventEmitter {
 
   // `catchUp`: on starting up already linked, rather than just linked, when
   // the hub has only now written its whole state.
+  // Linked, with the outbox not open yet: what's done here waits for it.
+  _hold(): void {
+    this.messenger.relay = (command: Command) => {
+      this._waiting.push(command)
+    }
+  }
+
   async _mirror(catchUp = false): Promise<void> {
     const link = this.devices.saved.hub!
     // Whether the phone is reachable: it's the only peer with its feed.
@@ -302,8 +333,13 @@ export default class Linker extends EventEmitter {
       applied: link.applied
     })
     this.mirror = mirror
+    for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
     mirror.on('newer', () => {
       this.error = 'your phone runs a newer ekho: update this one'
+      this.emit('change')
+    })
+    mirror.on('older', () => {
+      this.error = 'your phone runs an older ekho: update it, so what you change here reaches it'
       this.emit('change')
     })
     mirror.on('synced', () => {
@@ -312,6 +348,9 @@ export default class Linker extends EventEmitter {
     })
     mirror.on('around', (around: Around) => this.emit('around', around))
     mirror.on('whois', (nick: string, info: unknown) => this.emit('whois', nick, info))
+    mirror.on('profile', (key: string | null, profile: Profile) =>
+      this.profiles?.mirror(key, profile)
+    )
     mirror.on('applied', (applied: number) => {
       link.applied = applied
       this.emit('change')

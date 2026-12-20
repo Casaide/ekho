@@ -8,6 +8,14 @@ import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
 import { seal } from './seal.ts'
+import { lastKnown } from './messenger.ts'
+import { toJSON } from './profiles.ts'
+import type Profiles from './profiles.ts'
+import type { Profile, SavedProfile } from './profiles.ts'
+
+// Hidden lines sent for a chat at most: enough to see what was hidden,
+// never a flood's worth, since the feed keeps everything written to it.
+export const HIDDEN_SENT = 20
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
@@ -17,7 +25,11 @@ import { seal } from './seal.ts'
 // 5 added `sealed`: what only one linked device may read, the IRC login and
 // where to push to, sealed to it (lib/seal.ts), so others reading the feed
 // can't.
-export const FORMAT = 5
+// 6 added `read` and `hidden`, and hidden lines in `state`: a device reading
+// format 5 would take either for a status.
+// 7 added `profile`: yours (key null) or a contact's, newest per key, so a
+// linked device shows the pictures the phone has.
+export const FORMAT = 7
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with
@@ -26,24 +38,43 @@ export interface Around extends Seen {
   radioChannels: RadioChannel[]
   server: { name: string; users: number; topic: string }[] | null
   heard: Record<string, number>
+  // Places a bridge copies onto a channel, by the channel's id, not yet
+  // linked: offered on every device.
+  bridges?: Record<string, string>
+  // Saved contacts whose phone is linked over Bluetooth now, by id.
+  near?: string[]
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
 // Each carries the next message number, so numbering carries on from the
 // feed after a restart, even if the state saved on disk is older.
 export type Entry = { format?: number; next?: number } & (
-  | { type: 'state'; state: ReturnType<Messenger['toJSON']>; status: Status }
+  | {
+      type: 'state'
+      state: ReturnType<Messenger['toJSON']>
+      status: Status
+      // Lines hidden in public chats, by chat: never in the saved state.
+      hidden?: Record<string, Message[]>
+    }
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
   | { type: 'contacts'; contacts: Contact[] }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
+  // Read up to a message, by its id.
+  | { type: 'read'; contact: string; id: number }
+  // A public chat's hidden lines, all of them.
+  | { type: 'hidden'; contact: string; lines: Message[] }
   // For a linked device that runs IRC itself (`to`, its swarm key): what to
   // connect with.
   | { type: 'keep'; to: string; setup: KeepSetup }
   // The same, sealed to `to`: a Sealed inside (lib/keeping.ts).
   | { type: 'sealed'; to: string; box: string }
+  // Yours (key null) or a saved contact's, by the key it came from. Each
+  // version is written once; a device linking later reads them from the
+  // start of the feed like everything else.
+  | { type: 'profile'; key: string | null; profile: SavedProfile }
 )
 
 // What a sealed entry holds: the IRC login, or how to wake this phone
@@ -56,13 +87,17 @@ export type Sealed = { type: 'keep'; setup: KeepSetup } | { type: 'push'; setup:
 // `ref`, by which both sides name it.
 //
 // Events: done (key, index), once a device's outbox has been read that far;
-// channel (name, join), when a linked device joins or leaves an IRC channel.
+// channel (name, join), when a linked device joins or leaves an IRC channel;
+// place (cell, follow, name), topic (url, follow) and link (channel, cell,
+// link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
   messenger: Messenger
   feed: Log<Entry>
   // At most one `around` per this many milliseconds: IRC joins and parts in
   // a busy channel would otherwise fill the feed.
   every: number
+  // Yours and your contacts', written as each changes.
+  profiles: Profiles | null
 
   _next: number
   // The linked device's own number for the message being sent for it.
@@ -74,12 +109,27 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  // Chats whose hidden lines changed, written at most once per `every`.
+  _hidden: Set<string>
+  _hiddenAt: number
+  _hiddenTimer: ReturnType<typeof setTimeout> | null
+  _onprofile: () => void
+  // Profiles on their way into the feed, by key ('' for yours): written,
+  // they count as fed.
+  _writing: Map<string, number>
 
-  constructor(messenger: Messenger, feed: Log<Entry>, opts: { every?: number } = {}) {
+  constructor(
+    messenger: Messenger,
+    feed: Log<Entry>,
+    // `feedKey`: the feed's key, hex, for which profiles it has.
+    opts: { every?: number; profiles?: Profiles | null; feedKey?: string } = {}
+  ) {
     super()
     this.messenger = messenger
     this.feed = feed
     this.every = opts.every ?? 15_000
+    this.profiles = opts.profiles ?? null
+    if (opts.feedKey !== undefined) this.profiles?.feed(opts.feedKey)
 
     this._next = 1
     this._local = null
@@ -89,6 +139,10 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._hidden = new Set()
+    this._hiddenAt = 0
+    this._hiddenTimer = null
+    this._writing = new Map()
 
     this._listeners = [
       [
@@ -111,17 +165,32 @@ export default class Hub extends EventEmitter {
         }
       ],
       ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
-      // Messages moved between conversations: the whole state again.
-      ['linked', () => this.snapshot()],
-      ['status', () => this._appendStatus()]
+      // Messages moved between conversations: the whole state again, with
+      // only the profiles the feed doesn't have yet (each holds a picture).
+      ['linked', () => this.snapshot({ profiles: false })],
+      ['status', () => this._appendStatus()],
+      [
+        'read',
+        (contact: Contact) => {
+          const id = messenger.lastRead(contact)
+          if (id !== null) this._append({ type: 'read', contact: contact.id, id })
+        }
+      ],
+      ['hidden', (contact: Contact) => this._hiddenChanged(contact)]
     ]
     for (const [name, fn] of this._listeners) messenger.on(name, fn)
+    this._onprofile = () => this._appendProfiles()
+    this.profiles?.on('mine', this._onprofile)
+    this.profiles?.on('update', this._onprofile)
   }
 
   // Stop writing the feed: this device is linking to another instead.
   close(): void {
     for (const [name, fn] of this._listeners) this.messenger.off(name, fn)
+    this.profiles?.off('mine', this._onprofile)
+    this.profiles?.off('update', this._onprofile)
     if (this._aroundTimer !== null) clearTimeout(this._aroundTimer)
+    if (this._hiddenTimer !== null) clearTimeout(this._hiddenTimer)
   }
 
   // What's around changed: written now, or once `every` has passed since the
@@ -153,20 +222,33 @@ export default class Hub extends EventEmitter {
     }
     // Lines found at start to be our own echoes change what devices have.
     if (this.feed.length === 0 || unnumbered || this.messenger.rechecked > 0) this.snapshot()
+    // Changed while no feed was being written, as before this ekho wrote
+    // them at all.
+    this._appendProfiles()
     return this.flushed()
   }
 
   // The whole state, as it is now: a linked device applying it has every
   // conversation, whatever it missed. Written when the feed starts, when a
   // device links, and when one asks.
-  snapshot(): void {
+  snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
     for (const contact of this.messenger.contacts.all()) {
       for (const msg of this.messenger.thread(contact)) this._number(msg)
     }
     const status = this.messenger.status()
     this._status = JSON.stringify(status)
-    this._append({ type: 'state', state: this.messenger.toJSON(), status })
+    const hidden: Record<string, Message[]> = {}
+    for (const contact of this.messenger.contacts.all()) {
+      const lines = this.messenger.hidden(contact)
+      if (lines.length > 0) hidden[contact.id] = lines.slice(-HIDDEN_SENT)
+    }
+    this._hidden.clear()
+    this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
     if (this._around !== null) this._append({ type: 'around', around: this._around })
+    // Every profile again: a device that dropped one, as with profiles off
+    // that run, has them back from the whole state.
+    if (!profiles) return this._appendProfiles()
+    for (const entry of this.profiles?.all() ?? []) this._appendProfile(entry.key, entry.profile)
   }
 
   flushed(): Promise<unknown> {
@@ -204,7 +286,8 @@ export default class Hub extends EventEmitter {
   }
 
   seal(to: string, value: Sealed): void {
-    this._append({ type: 'sealed', to, box: seal(to, value) })
+    const box = seal(to, value)
+    if (box !== null) this._append({ type: 'sealed', to, box })
   }
 
   // A linked device's request. From another device's core, so checked:
@@ -216,15 +299,83 @@ export default class Hub extends EventEmitter {
       this.emit('channel', command.name, command.join)
       return
     }
+    if (command.type === 'place') {
+      this.emit('place', command.cell, command.follow, command.name)
+      return
+    }
+    if (command.type === 'topic') {
+      this.emit('topic', command.url, command.follow)
+      return
+    }
+    if (command.type === 'link') {
+      this.emit('link', command.channel, command.cell, command.link)
+      return
+    }
     if (command.type === 'whois') return this._whois(command.nick)
     const { messenger } = this
+    if (command.type === 'mute') return messenger.muteSender(command.key, command.name)
+    if (command.type === 'unmute') return messenger.unmute(command.key)
+    if (command.type === 'always') {
+      return messenger.alwaysSender(command.key, command.name, command.on)
+    }
+    if (command.type === 'contact') {
+      const { contacts } = messenger
+      if (contacts.get(command.id) !== null) return
+      // Only addresses nobody here has: a second holder of a nick or node
+      // would make who's who ambiguous. "Same person as" joins the rest.
+      messenger.addContact({
+        id: command.id,
+        name: command.name,
+        nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
+        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null)
+      })
+      return
+    }
+    if (command.type === 'join') {
+      const contact = messenger.contacts.get(command.contact)
+      const other = messenger.contacts.get(command.other)
+      if (contact === null || other === null || contact === other) return
+      if (contact.channel || other.channel) return
+      messenger.join(contact, other)
+      return
+    }
+    if (
+      command.type === 'save' ||
+      command.type === 'rename' ||
+      command.type === 'forget' ||
+      command.type === 'read' ||
+      command.type === 'address'
+    ) {
+      const contact = messenger.contacts.get(command.contact)
+      if (contact === null) return
+      if (command.type === 'save') messenger.save(contact, command.saved)
+      else if (command.type === 'rename') messenger.rename(contact, command.alias)
+      else if (command.type === 'read') messenger.readTo(contact, command.id)
+      else if (command.type === 'address') {
+        if (contact.channel) return
+        messenger.link(contact, {
+          ...(command.node === null ? {} : { node: command.node }),
+          ...(command.nick === null ? {} : { nick: command.nick })
+        })
+      } else if (
+        // A request deleted, as it was when deleted: never someone saved
+        // since, nor a newer request under the same id (as when the same
+        // command is read again after a restart).
+        messenger.isRequest(contact) &&
+        lastKnown(messenger.thread(contact)) === command.last
+      ) {
+        messenger.forget(contact)
+      }
+      return
+    }
     if (command.type === 'send') {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
       this._local = command.local
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
-        ...(command.action === true ? { action: true } : {})
+        ...(command.action === true ? { action: true } : {}),
+        ...(command.wrote === undefined ? {} : { wrote: command.wrote })
       })
       this._local = null
       return
@@ -269,12 +420,50 @@ export default class Hub extends EventEmitter {
     irc.whois(nick)
   }
 
+  // A chat's hidden lines changed: written now, or once `every` has passed
+  // since the last, so a flood of hidden lines isn't a flood of entries.
+  _hiddenChanged(contact: Contact): void {
+    this._hidden.add(contact.id)
+    if (this._hiddenTimer !== null) return
+    const wait = this._hiddenAt + this.every - Date.now()
+    if (wait <= 0) return this._appendHidden()
+    this._hiddenTimer = setTimeout(() => {
+      this._hiddenTimer = null
+      this._appendHidden()
+    }, wait)
+  }
+
+  _appendHidden(): void {
+    this._hiddenAt = Date.now()
+    for (const id of this._hidden) {
+      const contact = this.messenger.contacts.get(id)
+      const lines = contact === null ? [] : this.messenger.hidden(contact)
+      this._append({ type: 'hidden', contact: id, lines: lines.slice(-HIDDEN_SENT) })
+    }
+    this._hidden.clear()
+  }
+
   _appendAround(): void {
     const json = JSON.stringify(this._around)
     if (json === this._aroundJson) return
     this._aroundJson = json
     this._aroundAt = Date.now()
     this._append({ type: 'around', around: this._around! })
+  }
+
+  // Each profile newer than the feed has, once.
+  _appendProfiles(): void {
+    for (const { key, profile } of this.profiles?.unfed() ?? []) {
+      if ((this._writing.get(key ?? '') ?? 0) >= profile.v) continue
+      this._appendProfile(key, profile)
+    }
+  }
+
+  // Counted as fed only once it's in the feed.
+  _appendProfile(key: string | null, profile: Profile): void {
+    this._writing.set(key ?? '', Math.max(this._writing.get(key ?? '') ?? 0, profile.v))
+    this._append({ type: 'profile', key, profile: toJSON(profile) })
+    this._tail = this._tail.then(() => this.profiles!.fed(key, profile.v))
   }
 
   // In order: each append waits for the one before.
@@ -294,7 +483,82 @@ function valid(command: any): boolean {
       command.text.length <= 1000 &&
       (command.via === null ||
         ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
-      (command.action === undefined || typeof command.action === 'boolean')
+      (command.action === undefined || typeof command.action === 'boolean') &&
+      (command.wrote === undefined ||
+        (typeof command.wrote === 'string' && command.wrote.length <= 1000))
+    )
+  }
+  if (command?.type === 'save') {
+    return typeof command.contact === 'string' && typeof command.saved === 'boolean'
+  }
+  if (command?.type === 'rename') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
+    )
+  }
+  if (command?.type === 'forget') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.last === null || Number.isInteger(command.last))
+    )
+  }
+  if (command?.type === 'contact') {
+    return (
+      short(command.id) &&
+      !command.id.startsWith('#') &&
+      (command.name === null || short(command.name)) &&
+      addresses(command.nodes) &&
+      addresses(command.nicks) &&
+      command.nodes.length + command.nicks.length > 0
+    )
+  }
+  if (command?.type === 'address') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.node === null || short(command.node)) &&
+      (command.nick === null || /^[^\s,#]{1,30}$/.test(command.nick)) &&
+      (command.node !== null || command.nick !== null)
+    )
+  }
+  if (command?.type === 'join') {
+    return typeof command.contact === 'string' && typeof command.other === 'string'
+  }
+  if (command?.type === 'read') {
+    return typeof command.contact === 'string' && Number.isInteger(command.id)
+  }
+  if (command?.type === 'mute') {
+    return short(command.key) && short(command.name)
+  }
+  if (command?.type === 'unmute') return short(command.key)
+  if (command?.type === 'always') {
+    return (
+      short(command.key) &&
+      (command.name === null || short(command.name)) &&
+      typeof command.on === 'boolean'
+    )
+  }
+  if (command?.type === 'place') {
+    return (
+      typeof command.cell === 'string' &&
+      /^[0-9b-hjkmnp-z]{1,12}$/.test(command.cell) &&
+      typeof command.follow === 'boolean' &&
+      (command.name === null || short(command.name))
+    )
+  }
+  if (command?.type === 'topic') {
+    return (
+      typeof command.url === 'string' &&
+      /^https?:\/\/\S{1,500}$/.test(command.url) &&
+      typeof command.follow === 'boolean'
+    )
+  }
+  if (command?.type === 'link') {
+    return (
+      typeof command.channel === 'string' &&
+      typeof command.cell === 'string' &&
+      /^[0-9b-hjkmnp-z]{1,12}$/.test(command.cell) &&
+      typeof command.link === 'boolean'
     )
   }
   if (command?.type === 'whois') {
@@ -310,4 +574,12 @@ function valid(command: any): boolean {
     )
   }
   return false
+}
+
+function short(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200
+}
+
+function addresses(value: unknown): boolean {
+  return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
 }

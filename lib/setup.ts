@@ -12,7 +12,7 @@ export interface Server {
 }
 
 export interface Setup {
-  // The paths the user turned on.
+  // The paths the user turned on: the radio and IRC are off until set up.
   lora: boolean
   irc: boolean
   server: Server
@@ -38,15 +38,15 @@ export interface Setup {
   // Bitchat location channels followed, as geohash cells: none until the
   // user adds one.
   places: string[]
-  // Phones close by: off until the user turns it on, as it says to anyone
-  // near that an ekho phone is here.
+  // Phones close by: on from the start, so people can add each other in
+  // person; a phone near you can tell an ekho phone is here, never whose.
   bluetooth: boolean
 }
 
 export function fresh(): Setup {
   return {
-    lora: true,
-    irc: true,
+    lora: false,
+    irc: false,
     server: { host: '', port: 6697, tls: true },
     nick: '',
     password: '',
@@ -57,13 +57,15 @@ export function fresh(): Setup {
     relays: [...SUGGESTED_RELAYS],
     ntfy: [],
     places: [],
-    bluetooth: false
+    bluetooth: true
   }
 }
 
 // Before the user chose these, ekho came set up for the Bulgarian mesh. Those
 // who used it then keep what they had.
 const BEFORE: Partial<Setup> = {
+  lora: true,
+  irc: true,
   server: { host: 'irc.motaba.net', port: 6697, tls: true },
   mesh: true,
   meshChannel: '#bulgaria'

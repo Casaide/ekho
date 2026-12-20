@@ -1,3 +1,4 @@
+import { displayName } from '../contacts.ts'
 import type Ui from './index.ts'
 import {
   colors,
@@ -134,9 +135,24 @@ export default class Settings {
       )
     }
 
-    content.appendChild(label('help'))
+    if (this.ui.developer) {
+      content.appendChild(label('developer'))
+      content.appendChild(
+        pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
+      )
+    }
+
+    // Tapped seven times, it shows or hides developer options.
     content.appendChild(
-      pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
+      press(
+        view({ alignItems: 'center', paddingVertical: 16 }, [
+          text('ekho' + (this.ui.developer ? ' · developer options on' : ''), {
+            color: colors.muted,
+            fontSize: 11
+          })
+        ]),
+        () => this.ui.tapName()
+      )
     )
   }
 
@@ -145,6 +161,9 @@ export default class Settings {
     const { messenger, linking } = this.ui
     const proxied = this.ui.proxied()
     if (proxied !== null) {
+      // What to follow is chosen here as well; the phone follows it.
+      const { places, ntfy } = this.ui.setup
+      const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
       return [
         pathRow(
           'phone',
@@ -152,6 +171,22 @@ export default class Settings {
           proxied.on ? 'on' : 'off',
           colors.accent,
           () => this.ui.open('devices')
+        ),
+        pathRow(
+          'places',
+          places.length === 0
+            ? 'public chat by area, with bitchat'
+            : count(places.length, 'place', 'places'),
+          '›',
+          colors.geo,
+          () => this.ui.open('places')
+        ),
+        pathRow(
+          'ntfy',
+          ntfy.length === 0 ? 'follow a topic' : count(ntfy.length, 'topic', 'topics'),
+          '›',
+          colors.ntfy,
+          () => this.ui.open('ntfy')
         )
       ]
     }
@@ -194,15 +229,7 @@ export default class Settings {
       )
     }
     if (name === 'ble') {
-      const near = this.ui.closeBy().length
-      const detail = !this.ui.setup.bluetooth
-        ? 'phones close by, no radio or internet'
-        : near === 0
-          ? 'on · no contacts in range'
-          : 'on · ' + near + ' close by'
-      return way('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
-        this.ui.open('bluetooth')
-      )
+      return way('bluetooth', this._bluetooth(), role, colors.ble, () => this.ui.open('bluetooth'))
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length
@@ -241,6 +268,22 @@ export default class Settings {
     if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
     if (irc.state === 'off') return via + 'not logged in'
     return via + (irc.detail || irc.state)
+  }
+
+  // Who's close by, or why nobody can be: the phone's Bluetooth off, or
+  // ekho not allowed it.
+  _bluetooth(): string {
+    if (!this.ui.setup.bluetooth) return 'phones close by, no radio or internet'
+    const near = this.ui.closeBy()
+    if (near.length === 1) return displayName(near[0]) + ' close by'
+    if (near.length > 1) return near.length + ' contacts close by'
+    const state = this.ui.nearby?.bt.state ?? 'on'
+    // Also while the phone's radio is starting up or resetting.
+    if (state === 'waiting') return "is your phone's bluetooth on?"
+    if (state === 'unauthorized') return 'not allowed in android settings'
+    if (state === 'unsupported') return "this device can't"
+    if (state === 'starting' || state === 'off') return 'starting'
+    return 'looking for your contacts'
   }
 
   // In use or ready through this device's IRC or a linked device's.

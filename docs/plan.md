@@ -10,7 +10,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] IRC client with NickServ register and identify (`lib/irc.ts`)
 - [x] Last-heard tracking and contacts (`lib/heard.ts`, `lib/contacts.ts`)
 - [x] First bare-native UI and app wiring (written, not yet run)
-- [ ] Run on desktop with a T1000-E over USB; fix what breaks
+- [ ] Run on desktop with a T1000-E over USB; fix what breaks (ekho connects over USB when the radio is plugged in, else Bluetooth: `lib/serial.ts`, bare-serialport)
 - [x] Android Bluetooth permissions in the manifest; APK built in CI, a release with the APK on every merge to `main`
 - [ ] Run on a phone over Bluetooth; fix what breaks
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
@@ -51,7 +51,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
 - [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
 - [x] Signals: a picture drawn from each person's key or nick and each room's name for anyone without one (`lib/sigil.ts`)
-- [ ] Profiles next: drag-and-zoom crop, mirrored to a linked Mac, a chat line when a picture changes, a public Nostr profile
+- [x] Profiles: drag-and-zoom crop, and mirrored to a linked Mac (feed format 7); untested on a phone
+- [ ] Profiles next: a chat line when a picture changes, a public Nostr profile
 - [ ] Hyperswarm links to contacts: few topics so finding each other is implicit, `hyperjoin`
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
@@ -68,14 +69,15 @@ Upstream, in bare-meshtastic (see `docs/design.md` for detail):
 - [ ] An event when a packet is sent over the air
 - [ ] Whether a packet was encrypted per contact
 
-- [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every release boots on an emulator with old, damaged and wrong-typed state first
+- [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every PR boots the Linux build with old, damaged and wrong-typed state (an Android emulator does the same by hand before a store release)
 
 ## Phase 2a: your devices share one history (design in docs/design.md)
 
 First step, built (not yet tried on devices):
 
 - [x] Link a Mac to the phone by a code; the phone's feed mirrors to it; it sends through the phone
-- [ ] Renames, joins and read markers from a linked device back to the phone
+- [x] Contacts, requests, mutes, reads, joins, places and topics from a linked device back to the phone; reads both ways; hidden lines, bridged places and phones close by mirrored
+- [x] Link a device from the first run, and link or unlink without a restart
 - [ ] A blind peer for the feed, so a linked device catches up while the phone is away
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)

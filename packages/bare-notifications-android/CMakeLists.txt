@@ -46,6 +46,7 @@ add_dex(
   bare_notifications_android_classes
   SOURCES
     android/NotificationsBridge.java
+    android/AskActivity.java
   INCLUDE_JARS
     ${android_jar}
 )

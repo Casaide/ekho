@@ -24,7 +24,9 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   theme: string,
+  developer: boolean,
   cleared: object,
+  pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),

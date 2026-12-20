@@ -41,7 +41,7 @@ What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connectin
 
 - **SASL PLAIN during the handshake** when the server offers it (motaba does): `CAP LS 302`, `CAP REQ :sasl`, `AUTHENTICATE PLAIN`, then the credentials; `900` means logged in. A wrong password is `904`, reported as `LOGIN_FAILED` and treated as fatal. Without SASL, ekho falls back to NickServ `IDENTIFY` after `001`.
 - **Reclaiming a ghosted nick:** on `433` with a password, ekho logs in as `nick_`, asks NickServ to `GHOST` the old session, then takes the nick back.
-- **Dead connections:** a server silent for 2 minutes is pinged; silent 30 s more, the socket is destroyed and the link retries.
+- **Dead connections:** a server silent for 2 minutes is pinged; silent 30 s more, the connection counts as closed at once and the link retries, while the socket is destroyed in the background. Waiting for the socket's own close isn't enough: a TLS socket over a dead link (a VPN dropping, say) can take hours to close once destroyed, and meanwhile the always-on device stayed "on", heard nothing, and marked sends as sent (seen on the Pi on 2026-12-20, four hours lost).
 - The link counts IRC as `on` at `001`. `messenger.irc.nick` is the nick in use.
 
 ## Radio
@@ -54,7 +54,7 @@ What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connectin
 
 ## Staying alive in the background
 
-Bare doesn't stop when suspended: `suspend` is an event, and the loop carries on while it has work, such as an open socket or a Bluetooth connection. It blocks only once it's idle. What stops ekho on Android is the system freezing or killing a backgrounded app, or ekho's own activity closing. `packages/bare-foreground-service-android` handles each, while the radio or IRC is wanted (`lib/background.ts` says what it shows):
+Bare doesn't stop when suspended: `suspend` is an event, and the loop carries on while it has work, such as an open socket or a Bluetooth connection. It blocks only once it's idle. What stops ekho on Android is the system freezing or killing a backgrounded app, or ekho's own activity closing. `packages/bare-foreground-service-android` handles each, while the radio or IRC is wanted or Bluetooth is on (`lib/background.ts` says what it shows). Bluetooth counts once ble-swarm has started, so a refused permission keeps nothing running; its links keep themselves alive, so it holds no wake lock:
 
 - **A foreground service** keeps the process alive. Its ongoing notification reads "ekho is listening for messages" and shows the radio's state (not IRC's, which is in the app). Android lets only an app on screen start or change the service, so the notification catches up when ekho comes back.
 - **Back doesn't close ekho.** bare-ndk's activity calls `System.exit(0)` in `onDestroy` (V8 can't start twice in one process), so finishing the activity ends the process. Back from chats used to do that. While the service runs, back now sends ekho to the background, as home does.

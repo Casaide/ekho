@@ -84,7 +84,10 @@ jobs:
         run: unzip -l bundle/ekho.aab | grep -E 'AndroidManifest|\.so$|\.dex$|resources.pb'
   boot:
     # ekho must never die on start: the APK, started on an emulator with
-    # old, damaged and wrong-typed saved state (test/boot/).
+    # old, damaged and wrong-typed saved state (test/boot/). It takes about
+    # 15 minutes, so it runs only when asked (Actions > APK > Run workflow),
+    # before a release goes to the store; PRs boot the Linux build instead.
+    if: github.event_name == 'workflow_dispatch'
     needs: apk
     runs-on: ubuntu-latest
     name: Boot the APK

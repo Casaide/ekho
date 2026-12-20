@@ -17,10 +17,12 @@ import {
   heading,
   when,
   topBar,
-  drop
+  drop,
+  primary,
+  phones
 } from './kit.ts'
 import { Echo } from './echo.ts'
-import { icon } from './icons.ts'
+import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 
@@ -38,6 +40,8 @@ export default class Chats {
   _line: any
   _why: boolean
   _search: any
+  // The field on its line, shown while searching.
+  _searching: any
   // Until search is tapped, a button that looks like the field: a real
   // field would take the window's first focus and open search by itself.
   _tap: any
@@ -50,6 +54,7 @@ export default class Chats {
   // Each row by what it shows, to reuse; and what shows when there are none.
   _rows: Map<string, any>
   _empty: any
+  _start: any
   // Showing message requests instead of chats.
   requests: boolean
   // The row leading to requests, or back from them, and what it shows.
@@ -77,7 +82,10 @@ export default class Chats {
         if (this._why) drop(this._radio)
       }
     )
-    this._search = input('/ search people and rooms')
+    this._search = input('search people and rooms')
+    // Typed into on the same line the tap showed, not in a box.
+    this._search.style = style.search().field
+    this._search.focusRing = false
     this.searching = false
     this._find = new Find(ui)
     // Tapping the field shows who's close by; typing searches once it pauses.
@@ -91,8 +99,12 @@ export default class Chats {
         this.render()
       }, 250)
     })
-    this._cancel = button('cancel', () => this.search(false), chip(colors.muted))
+    this._cancel = button('cancel', () => this.search(false), style.search().cancel)
     const look = style.search()
+    this._searching = view({}, [
+      view(look.box, [text('/', look.slash), view({ flex: 1 }, [this._search])]),
+      view(look.line)
+    ])
     this._tap = press(
       view({ cursor: 'pointer' }, [
         view(look.box, [text('/', look.slash), text('search people and rooms', look.hint)]),
@@ -105,6 +117,22 @@ export default class Chats {
     this._requestsRow = view({})
     this._requestsKey = ''
     this._empty = text('', { color: colors.muted, fontSize: 12, padding: 18 })
+    // No chats at all: adding someone in person, big, since it's the first
+    // thing anyone does.
+    this._start = view({ alignItems: 'center', gap: 18, paddingTop: 48, paddingHorizontal: 18 }, [
+      phones(),
+      text('no chats yet', { color: colors.text, fontSize: 18, fontWeight: 'bold' }),
+      button('add someone in person', () => this.ui.lookNearby(), {
+        ...primary(),
+        alignSelf: 'center',
+        fontSize: 15,
+        paddingVertical: 14,
+        paddingHorizontal: 24
+      }),
+      press(text('or search for someone', { color: colors.muted, fontSize: 13, padding: 6 }), () =>
+        this.search(true)
+      )
+    ])
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
@@ -112,7 +140,7 @@ export default class Chats {
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          view({ flex: 1 }, [this._tap, this._search]),
+          view({ flex: 1 }, [this._tap, this._searching]),
           this._cancel
         ])
       ]),
@@ -124,7 +152,7 @@ export default class Chats {
   render(): void {
     this._renderRadio()
     this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
-    this._search.style = { ...this._search.style, display: this.searching ? 'flex' : 'none' }
+    this._searching.style = { ...this._searching.style, display: this.searching ? 'flex' : 'none' }
     this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
     this._find.root.style = {
@@ -192,6 +220,7 @@ export default class Chats {
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
     // Swiped away: gone until a newer message comes in.
+    const pinned = (c: Contact) => this.ui.isPinned(c)
     const cleared = (c: Contact) => (this.ui.cleared[c.id] ?? -1) >= last(c)
     // Requests wait apart, behind one row; chats are everyone else.
     const asked = messenger.requests()
@@ -199,7 +228,8 @@ export default class Chats {
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !cleared(c))
-      .sort((a, b) => last(b) - last(a))
+      // Pinned first, then by their last message.
+      .sort((a, b) => Number(pinned(b)) - Number(pinned(a)) || last(b) - last(a))
 
     // Each row is rebuilt only when it would look different, so a busy
     // channel redraws its own row and not every other under a finger.
@@ -214,20 +244,19 @@ export default class Chats {
       this._renderRequestsRow(asked.length)
       wanted.unshift(this._requestsRow)
     }
-    if (contacts.length === 0) {
-      this._empty.text = this.requests
-        ? 'no message requests'
-        : 'no chats yet: search for someone to start one'
+    if (contacts.length === 0 && this.requests) {
+      this._empty.text = 'no message requests'
       wanted.push(this._empty)
-    }
+    } else if (contacts.length === 0) wanted.push(this._start)
     this._rows = rows
 
     const content = this._list.content
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._empty || child === this._requestsRow) detach(child)
-      else child.destroy()
+      if (child === this._empty || child === this._start || child === this._requestsRow) {
+        detach(child)
+      } else child.destroy()
     }
     wanted.forEach((node, i) => {
       if (content.children[i] !== node) content.insertChild(node, i)
@@ -277,7 +306,9 @@ export default class Chats {
       msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
-      messenger.radioChannel(contact)
+      messenger.radioChannel(contact),
+      this.ui.isPinned(contact),
+      this.ui.isHere(contact)
     ].join('\u0000')
   }
 
@@ -309,7 +340,11 @@ export default class Chats {
       view({ backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' }, [
         view(look.bar),
         view({ ...look.box, paddingVertical: 12 }, [
-          this.ui.face(contact, 42),
+          // Online, or a live room: a lit dot on the corner of its face.
+          view({}, [
+            this.ui.face(contact, 42),
+            this.ui.isHere(contact) ? view(look.here) : view({})
+          ]),
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
               text(name, look.name, 1),
@@ -320,6 +355,9 @@ export default class Chats {
                     text(tag.name, { color: tag.color, fontSize: 11 })
                   ]),
               view({ flex: 1 }),
+              this.ui.isPinned(contact)
+                ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
+                : view({}),
               text(msg ? when(msg.time, messenger.now()) : '', look.time)
             ]),
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
