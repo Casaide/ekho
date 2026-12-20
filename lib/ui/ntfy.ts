@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import { topic } from '../setup.ts'
-import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
+import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
 
 // `~/settings/ntfy`: the ntfy topics you follow, each a channel. None is
@@ -20,7 +20,7 @@ export default class NtfyScreen {
     this._topic.returnKeyType = 'done'
     this._topic.on('submit', () => this._addTopic())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'ntfy'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'ntfy'), this._body])
   }
 
   render(): void {

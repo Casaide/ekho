@@ -166,7 +166,7 @@ export default class Hub extends EventEmitter {
   }
 
   // Number what isn't yet, and start the feed with the whole state if it's
-  // new or messages came from before it.
+  // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
     if (this.feed.length > 0) {
       const last = await this.feed.get(this.feed.length - 1)
@@ -179,7 +179,8 @@ export default class Hub extends EventEmitter {
         else this._next = Math.max(this._next, msg.ref + 1)
       }
     }
-    if (this.feed.length === 0 || unnumbered) this.snapshot()
+    // Lines found at start to be our own echoes change what devices have.
+    if (this.feed.length === 0 || unnumbered || this.messenger.rechecked > 0) this.snapshot()
     // Changed while no feed was being written, as before this ekho wrote
     // them at all.
     this._appendProfiles()

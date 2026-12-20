@@ -3,7 +3,8 @@ import EventEmitter from 'bare-events'
 interface Notifications extends EventEmitter {
   readonly granted: boolean
   ready(channel?: string): void
-  request(): Promise<boolean>
+  allowed(names: string[]): boolean
+  request(names?: string[]): Promise<boolean>
   show(
     id: number,
     opts: {

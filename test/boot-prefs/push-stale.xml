@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- A key said to be in the Keystore that isn't there any more (the
+     Keystore was reset): a new one is made rather than failing for good. -->
+<map>
+    <string name="distributor">org.example.nopushapp</string>
+    <string name="token">00000000-0000-4000-8000-000000000000</string>
+    <string name="status">on</string>
+    <string name="endpoint">https://push.example.net/up/stale</string>
+    <string name="key">keystore</string>
+    <string name="auth">AAAAAAAAAAAAAAAAAAAAAA</string>
+</map>

@@ -1,6 +1,34 @@
 import type Ui from './index.ts'
-import { colors, view, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+import {
+  colors,
+  view,
+  scroll,
+  pathRow,
+  clear,
+  heading,
+  label,
+  back,
+  topBar,
+  titled,
+  text,
+  press
+} from './kit.ts'
 import { themes } from '../theme.ts'
+import { Echo } from './echo.ts'
+import style from './style.ts'
+import { statusEcho, toneColor, isLive } from './status.ts'
+
+// A way to send as a row, led by the logo: all three arcs lit in use, two
+// ready, none and faded when off.
+function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
+  const echo = new Echo(24)
+  const lit = state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : 0
+  echo.paint(lit === 0 ? colors.muted : color, lit, {
+    dim: lit === 0 ? 0.6 : 1,
+    glow: state === 'in use'
+  })
+  return pathRow(name, detail, state, color, onpress, echo)
+}
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
@@ -15,16 +43,7 @@ export default class Settings {
     this._body = scroll({ padding: 18, gap: 10 })
     // Back to chats, the home screen.
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          paddingHorizontal: 14,
-          paddingTop: 8
-        },
-        [back(() => this.ui.goBack()), heading('~/', 'settings')]
-      ),
+      topBar([back(() => this.ui.goBack()), titled(heading('~/', 'settings'))]),
       this._body
     ])
   }
@@ -32,6 +51,30 @@ export default class Settings {
   render(): void {
     const content = this._body.content
     clear(content)
+
+    // How messages go out now, said once at the top; a tap does the one
+    // thing to do about it, if there is one.
+    const line = this.ui.overview()
+    const tone = toneColor(line)
+    const live = isLive(line)
+    const echo = statusEcho(line, this.ui.pathsUp(), 44)
+    const tile = view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, [
+      echo,
+      view({ flex: 1, gap: 4 }, [
+        text(live ? 'sending over ' + line.head : line.head, {
+          color: tone,
+          fontSize: 15,
+          fontWeight: 'bold'
+        }),
+        text(line.why, { color: colors.soft, fontSize: 12 }, 2)
+      ]),
+      ...(line.action === null ? [] : [text('›', { color: colors.accent, fontSize: 16 })])
+    ])
+    content.appendChild(
+      line.action === null
+        ? tile
+        : press(tile, () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio'))
+    )
 
     // What your contacts see of you.
     const mine = this.ui.profiling?.profiles.mine ?? null
@@ -80,8 +123,8 @@ export default class Settings {
       )
     )
 
-    // Each theme's name in its own accent, so the list shows what you'd get.
-    content.appendChild(label('look'))
+    // Each colour's name in itself, so the list shows what you'd get.
+    content.appendChild(label('colour'))
     for (const theme of themes) {
       const on = theme.name === this.ui.theme
       content.appendChild(
@@ -134,18 +177,21 @@ export default class Settings {
   _path(name: string, state: string, keeper: string | null): any {
     const role = this.ui.role(name)
     if (name === 'lora') {
-      return pathRow('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'))
+      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'))
     }
     if (name === 'irc') {
-      return pathRow('irc', this._irc(keeper), this._ircRole(), colors.irc, () =>
-        this.ui.open('setup')
-      )
+      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, () => this.ui.open('setup'))
     }
     if (name === 'nostr') {
       const relays = this.ui.setup.relays.length
-      const detail =
-        relays === 0 ? 'add a relay to start' : relays + (relays === 1 ? ' relay' : ' relays')
-      return pathRow('nostr', detail, role, colors.nostr, () => this.ui.open('nostr'))
+      const detail = !this.ui.setup.nostr
+        ? 'private messages over the internet'
+        : relays === 0
+          ? 'add a relay to start'
+          : relays + (relays === 1 ? ' relay' : ' relays')
+      return way('nostr', detail, this.ui.setup.nostr ? role : 'off', colors.nostr, () =>
+        this.ui.open('nostr')
+      )
     }
     if (name === 'ble') {
       const near = this.ui.closeBy().length
@@ -154,7 +200,7 @@ export default class Settings {
         : near === 0
           ? 'on · no contacts in range'
           : 'on · ' + near + ' close by'
-      return pathRow('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
+      return way('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
         this.ui.open('bluetooth')
       )
     }
@@ -162,7 +208,7 @@ export default class Settings {
       const topics = this.ui.setup.ntfy.length
       const detail =
         topics === 0 ? 'follow a topic to start' : topics + (topics === 1 ? ' topic' : ' topics')
-      return pathRow('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
+      return way('ntfy', detail, role, colors.ntfy, () => this.ui.open('ntfy'))
     }
     if (name === 'geo') {
       const places = this.ui.setup.places.length
@@ -170,7 +216,7 @@ export default class Settings {
         places === 0
           ? 'public chat by area, with bitchat'
           : places + (places === 1 ? ' place' : ' places')
-      return pathRow('places', detail, role, colors.geo, () => this.ui.open('places'))
+      return way('places', detail, role, colors.geo, () => this.ui.open('places'))
     }
     return pathRow(name, state, role, colors.text)
   }

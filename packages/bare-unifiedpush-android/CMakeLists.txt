@@ -45,6 +45,7 @@ bare_module_target("." _module NAME _name)
 add_dex(
   bare_unifiedpush_android_classes
   SOURCES
+    android/Keys.java
     android/PushBridge.java
     android/PushReceiver.java
     android/RaiseService.java

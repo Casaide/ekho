@@ -13,6 +13,8 @@ import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
+import Composer, { tool } from './composer.ts'
+import { icon, glyph } from './icons.ts'
 import {
   colors,
   view,
@@ -27,14 +29,15 @@ import {
   clear,
   detach,
   label,
-  rule,
   clock,
   dayLabel,
   dayIndex,
   bytes,
   back,
-  fitOnApple,
-  lock as padlock
+  lock as padlock,
+  topBar,
+  titled,
+  fitOnApple
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -118,6 +121,8 @@ export default class Thread {
   _back: any
   _title: any
   _sub: any
+  _face: any
+  _faceKey: string
   // Above the messages, in a message request: what can be done with it.
   _request: any
   _requestKey: string
@@ -131,10 +136,10 @@ export default class Thread {
   _privacy: any
   _explained: string | null
   _input: any
-  _count: any
+  _composer: any
+  _toolsKey: string
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
-  _box: any
   _perLine: number
   // The list's width, to break links to fit it.
   _width: number
@@ -180,10 +185,7 @@ export default class Thread {
   // Sending what's typed in Bulgarian: the switch, the translation shown
   // above the box, the send button, and the wait before translating.
   _inBulgarian: boolean
-  _toBg: any
   _preview: any
-  _sendBox: any
-  _sendLabel: any
   _typing: ReturnType<typeof setTimeout> | null
   // While a command is typed: what could complete it, above the box.
   _complete: any
@@ -195,8 +197,10 @@ export default class Thread {
     this.ui = ui
 
     this._back = back(() => this.ui.back())
-    this._title = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold' }, 1)
+    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._face = view({})
+    this._faceKey = ''
     this._request = view({})
     this._requestKey = ''
     this._list = scroll({ padding: 16, gap: 14 })
@@ -214,7 +218,6 @@ export default class Thread {
     this._route = text('', { color: colors.muted, fontSize: 11 })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
     this._explained = null
-    this._count = text('', { color: colors.muted, fontSize: 11 })
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
@@ -250,7 +253,6 @@ export default class Thread {
     this._unlocked = new Set()
     this._unhidden = new Set()
     this._inBulgarian = false
-    this._toBg = view({})
     this._preview = text('', { color: colors.text, fontSize: 13, display: 'none' })
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
@@ -268,8 +270,6 @@ export default class Thread {
       ),
       () => this._say(null)
     )
-    this._sendLabel = text('➤', { color: colors.ground, fontSize: 16, fontWeight: 'bold' })
-    this._sendBox = view({}, [this._sendLabel])
     this._typing = null
     // Lives across redraws, so a message arriving doesn't wipe what's typed.
     this._emoji = input('or type any emoji')
@@ -290,7 +290,7 @@ export default class Thread {
     this._input.autoCorrect = true
     this._input.autoCapitalize = 'sentences'
     this._input.returnKeyType = 'send'
-    // The box is lit instead, all of it, not just the text inside.
+    // The composer's top line lights instead.
     this._input.focusRing = false
     this._perLine = 0
     this._input.on('submit', () => this._send())
@@ -306,97 +306,47 @@ export default class Thread {
       this._translateSoon()
     })
     this._input.on('layout', (frame: { width: number }) => {
-      const perLine = Math.max(1, Math.floor((frame.width - 2 * INPUT_PAD) / (INPUT_SIZE * 0.6)))
+      const perLine = Math.max(1, Math.floor((frame.width - 36) / (INPUT_SIZE * 0.6)))
       if (perLine === this._perLine) return
       this._perLine = perLine
       this._grow()
     })
-    this._box = view(
-      {
-        flex: 1,
-        flexDirection: 'row',
-        // The prompt stays on the first line as the box grows.
-        alignItems: 'flex-start',
-        borderWidth: 1,
-        borderColor: colors.line,
-        borderRadius: 8,
-        backgroundColor: colors.panel,
-        paddingLeft: 12
-      },
-      [
-        text('>', {
-          color: colors.accent,
-          fontSize: INPUT_SIZE,
-          lineHeight: INPUT_LINE,
-          paddingTop: INPUT_PAD
-        }),
-        this._input
-      ]
+    this._toolsKey = ''
+    this._composer = new Composer(this._input, () => this._send())
+    this._composer.route.appendChild(
+      press(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 6, cursor: 'pointer' }, [
+          this._lock,
+          this._word,
+          this._route,
+          more()
+        ]),
+        () => this._explainRoute()
+      )
     )
-    const lit = (on: boolean) =>
-      (this._box.style = { ...this._box.style, borderColor: on ? colors.accent : colors.line })
-    this._input.on('focus', () => lit(true))
-    this._input.on('blur', () => lit(false))
+    for (const node of [this._privacy, this._replying, this._complete, this._note, this._preview]) {
+      this._composer.above.appendChild(node)
+    }
     this._grow()
 
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          this._back,
-          // Their name and whether they're online: a tap shows how they're
-          // reached, in their info.
-          press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
-            this.ui.toggleInfo()
-          ),
-          button('info', () => this.ui.toggleInfo(), chip(colors.text))
-        ]
-      ),
-      rule(),
+      topBar([
+        this._back,
+        // Their name and whether they're online: a tap shows how they're
+        // reached, in their info.
+        press(
+          view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+            this._face,
+            titled(this._title, this._sub)
+          ]),
+          () => this.ui.toggleInfo()
+        ),
+        icon('info', () => this.ui.toggleInfo())
+      ]),
       this._request,
       this._list,
       this._detail,
-      rule(),
-      view({ paddingHorizontal: 14, paddingTop: 8, gap: 6 }, [
-        view({ flexDirection: 'row', alignItems: 'center', gap: 6 }, [
-          press(
-            view({ flexDirection: 'row', alignItems: 'center', gap: 6, cursor: 'pointer' }, [
-              this._lock,
-              this._word,
-              this._route,
-              more()
-            ]),
-            () => this._explainRoute()
-          ),
-          view({ flex: 1 }),
-          this._toBg,
-          this._count
-        ]),
-        this._privacy,
-        this._replying,
-        this._complete,
-        this._note,
-        this._preview,
-        view(
-          {
-            flexDirection: 'row',
-            alignItems: 'flex-end',
-            gap: 8,
-            paddingBottom: 14
-          },
-          [
-            // A tap anywhere on the box, the `>` too, is a tap on the input.
-            press(this._box, () => this._input.focus()),
-            press(this._sendBox, () => this._send())
-          ]
-        )
-      ])
+      this._composer.root
     ])
   }
 
@@ -485,6 +435,13 @@ export default class Thread {
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
+    // Their picture or initials beside their name, redrawn only when it changes.
+    const faceKey = contact.id + (this.ui.profiling?.picture(contact) ?? '')
+    if (this._faceKey !== faceKey) {
+      this._faceKey = faceKey
+      clear(this._face)
+      this._face.appendChild(this.ui.face(contact, 36))
+    }
     this._sub.text = this.ui.reachLine(contact)
     this._sub.style = {
       ...this._sub.style,
@@ -1449,17 +1406,6 @@ export default class Thread {
     this._grow()
     this._renderCompletions()
     const tr = this.ui.toBulgarian
-    clear(this._toBg)
-    if (tr !== null) {
-      this._toBg.appendChild(
-        button('→ bg', () => this._switchBulgarian(), {
-          ...chip(this._inBulgarian ? colors.irc : colors.muted),
-          fontSize: 11,
-          paddingVertical: 3,
-          paddingHorizontal: 8
-        })
-      )
-    }
     const on = tr !== null && this._inBulgarian
     const value = this._input.value.trim()
     let shown = ''
@@ -1474,22 +1420,46 @@ export default class Thread {
       fontSize: 13,
       display: on ? 'flex' : 'none'
     }
-    const color = on ? colors.irc : colors.accent
-    this._sendLabel.text = on ? 'bg ➤' : '➤'
-    this._sendBox.style = {
-      backgroundColor: color,
-      borderColor: color,
-      borderWidth: 1,
-      alignSelf: 'flex-end',
-      justifyContent: 'center',
-      alignItems: 'center',
-      minHeight: INPUT_LINE + 2 * INPUT_PAD + 2,
-      minWidth: INPUT_LINE + 2 * INPUT_PAD + 2,
-      paddingHorizontal: 10,
-      borderRadius: 8,
-      cursor: 'pointer'
-    }
+    this._renderTools()
     this._renderCount()
+  }
+
+  // The composer's tools: `бг` to send in Bulgarian, where the model is
+  // there, and clear, while there's something to clear. Rebuilt only when
+  // that changes.
+  _renderTools(): void {
+    const tr = this.ui.toBulgarian
+    const clearable = this._input.value !== '' || this._replyTo !== null
+    const key = [tr !== null, this._inBulgarian, clearable].join()
+    if (key === this._toolsKey) return
+    this._toolsKey = key
+    const tools = []
+    if (tr !== null) {
+      tools.push(
+        tool(
+          (color) => text('бг', { color, fontSize: 14, fontWeight: 'bold' }),
+          () => this._switchBulgarian(),
+          this._inBulgarian,
+          colors.irc
+        )
+      )
+    }
+    if (clearable) {
+      tools.push(
+        tool(
+          (color) => glyph('clear', color),
+          () => this._clearDraft()
+        )
+      )
+    }
+    this._composer.setTools(tools)
+  }
+
+  // What's typed and what it answers, gone.
+  _clearDraft(): void {
+    this._input.value = ''
+    this._reply(null)
+    this.renderCompose()
   }
 
   _switchBulgarian(): void {
@@ -1526,13 +1496,32 @@ export default class Thread {
         (this._outgoing() ?? this._input.value)
     )
     const limit = this._limit()
+    const over = used > limit
     // Only once there's something typed: an empty counter is noise.
-    this._count.text = this._input.value === '' ? '' : used + '/' + limit
-    this._count.style = { color: used > limit ? colors.failed : colors.muted, fontSize: 11 }
+    this._composer.setCount(this._input.value === '' ? '' : used + '/' + limit, over)
+    const contact = this.ui.selected
+    const color = over
+      ? colors.failed
+      : contact === null
+        ? colors.accent
+        : pathColor(this._via(contact))
+    this._composer.setMeter(this._input.value === '' ? 0 : used, limit, color)
+    this._renderTools()
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
   // many characters of the monospace font fit across.
+  // Send, inside the box: quiet while there's nothing to send, then lit in
+  // the accent (amber when it goes out in Bulgarian), glowing where the
+  // theme glows.
+  // Send: lit once there's something to send, amber when it goes out in
+  // Bulgarian.
+  _styleSend(): void {
+    const ready = this._input.value.trim() !== ''
+    const bg = this._inBulgarian && this.ui.toBulgarian !== null
+    this._composer.setSend(ready, bg ? colors.irc : colors.accent)
+  }
+
   _grow(): void {
     const value = this._input.value
     const lines =
@@ -1546,11 +1535,11 @@ export default class Thread {
       fontFamily: font,
       color: asCommand ? colors.irc : colors.text,
       fontSize: INPUT_SIZE,
-      flex: 1,
-      paddingHorizontal: INPUT_PAD,
+      paddingHorizontal: 18,
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
+    this._styleSend()
   }
 
   // Chips that complete the command being typed: tap one to take it.
@@ -1689,8 +1678,8 @@ const CARD = 86
 // each ask for earlier ones adds.
 const PAGE = 40
 
-const INPUT_SIZE = 14
-const INPUT_LINE = 19
+const INPUT_SIZE = 15
+const INPUT_LINE = 20
 const INPUT_PAD = 7
 const MAX_LINES = 3
 

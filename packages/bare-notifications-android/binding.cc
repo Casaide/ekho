@@ -176,10 +176,21 @@ static js_value_t *
 bare_notifications_android_granted(js_env_t *env, js_callback_info_t *info) {
   int err;
 
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
   WITH_JNI
 
-  jmethodID granted = jni->GetStaticMethodID(bridge_class_ref, "granted", "()Z");
-  jboolean value = jni->CallStaticBooleanMethod(bridge_class_ref, granted);
+  jstring names = to_jstring(env, jni, argv[0]);
+  jmethodID granted = jni->GetStaticMethodID(bridge_class_ref, "granted", "(Ljava/lang/String;)Z");
+  jboolean value = jni->CallStaticBooleanMethod(bridge_class_ref, granted, names);
+  jni->DeleteLocalRef(names);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return undefined(env);
+  }
 
   js_value_t *result;
   err = js_get_boolean(env, value, &result);
@@ -189,10 +200,19 @@ bare_notifications_android_granted(js_env_t *env, js_callback_info_t *info) {
 
 static js_value_t *
 bare_notifications_android_request(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
   WITH_JNI
 
-  jmethodID request = jni->GetStaticMethodID(bridge_class_ref, "request", "()V");
-  jni->CallStaticVoidMethod(bridge_class_ref, request);
+  jstring names = to_jstring(env, jni, argv[0]);
+  jmethodID request = jni->GetStaticMethodID(bridge_class_ref, "request", "(Ljava/lang/String;)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, request, names);
+  jni->DeleteLocalRef(names);
   rethrow(env, jni);
 
   return undefined(env);

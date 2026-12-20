@@ -19,16 +19,17 @@ import {
   colors,
   view,
   text,
-  button,
-  chip,
+  link,
   swipeable,
   setSwipeBack,
   clear,
   detach,
-  whenUntouched
+  whenUntouched,
+  enter
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
+import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
@@ -75,6 +76,8 @@ export interface UiActions {
   setMesh(on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
+  // Private messages over the internet, on or off; off keeps the relays.
+  setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
   removeRelay(url: string): void
@@ -100,6 +103,7 @@ export interface UiActions {
   openUrl(url: string): void
   // Being woken while ekho is closed (lib/waking.ts): the push app to use,
   // or off.
+  pushOn(): void
   usePushApp(id: string): void
   pushOff(): void
   // Translating Bulgarian messages into English, on or off.
@@ -141,6 +145,8 @@ export interface Waking {
   status: WakingStatus
   app: string | null
   apps: { id: string; name: string }[]
+  // Why the push addon failed, when it did.
+  error?: string | null
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -213,6 +219,8 @@ export default class Ui extends EventEmitter {
   waking: Waking | null
 
   _history: Page[]
+  // How deep the screen last shown was, to slide the next one the right way.
+  _depth: number
   _banner: any
   _stage: any
   _left: any
@@ -300,6 +308,7 @@ export default class Ui extends EventEmitter {
     this.waking = null
 
     this._history = []
+    this._depth = 0
     this._pending = null
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
@@ -469,8 +478,8 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
-    if (this.page === 'profile' && this._profile.cropping) {
-      this._profile.cancelCrop()
+    if (this.page === 'profile' && this._profile.form.cropping) {
+      this._profile.form.cancelCrop()
       return true
     }
     if (TABS.includes(this.page)) this.open('chats')
@@ -694,6 +703,16 @@ export default class Ui extends EventEmitter {
     })
   }
 
+  // How many paths can send now, for the mark beside the title. A linked
+  // device has one, its phone, while that's reachable and has a path.
+  pathsUp(): number {
+    if (this.linking.role === 'linked') {
+      const tone = this.overview().tone
+      return tone === 'lora' || tone === 'irc' ? 1 : 0
+    }
+    return this.messenger.paths.carriers.filter((c) => c.live()).length
+  }
+
   // The linked device whose IRC is up for us (`pi`), or null.
   ircVia(): string | null {
     const remote = this.messenger.paths.carriers.find((c) => this._remote(c) && c.live())
@@ -727,13 +746,23 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Who a nick is, asked of IRC: this device's, or the phone's when linked.
-  // False when there's no IRC to ask; `done` gets the answer.
+  // Who a nick is, asked of IRC: this device's, the phone's when linked, or
+  // that of the device holding the nick (a Pi). False when there's no IRC
+  // to ask; `done` gets the answer, null when there was none.
   whois(nick: string, done: (info: Whois | null) => void): boolean {
     const { messenger } = this
     const irc = messenger.irc
     const linked = messenger.relay !== null
-    if (!linked && (irc === null || !irc.ready)) return false
+    if (!linked && (irc === null || !irc.ready)) {
+      const remote: any = messenger.paths.carriers.find((c) => this._remote(c) && c.live())
+      if (remote === undefined) return false
+      remote
+        .query('whois', nick)
+        .then((answer: { ok: boolean; value?: unknown }) =>
+          done(answer.ok ? (answer.value as Whois | null) : null)
+        )
+      return true
+    }
     const from: any = linked ? this : irc
     const wanted = nick.toLowerCase()
     const answer = (got: string, info: Whois | null) => {
@@ -768,11 +797,22 @@ export default class Ui extends EventEmitter {
     this.form.notice(value)
   }
 
+  // A short plain line over the working app, never a stack: what went
+  // wrong in a few words, dismissed with a tap. The details are in the log.
   showError(message: string): void {
     clear(this._banner)
-    this._banner.style = { padding: 14, gap: 8, backgroundColor: colors.panel }
-    this._banner.appendChild(text(message, { color: colors.failed, fontSize: 12 }))
-    this._banner.appendChild(button('dismiss', () => this.hideError(), chip(colors.failed)))
+    this._banner.style = {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: colors.panel
+    }
+    this._banner.appendChild(
+      text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
+    )
+    this._banner.appendChild(link('ok', () => this.hideError(), { color: colors.accent }))
   }
 
   hideError(): void {
@@ -803,14 +843,21 @@ export default class Ui extends EventEmitter {
   }
 
   // Someone's square: their picture if they're saved and sent one, else
-  // their radio's short name when known, else their initials.
-  face(contact: Contact, name: string, size = 38): any {
-    if (contact.channel) return avatar('#', size)
-    const short = contact.nodes.map((n) => this.presence.shortName(n)).find((s) => s) ?? null
-    return avatar(name, size, {
-      picture: this.profiling?.picture(contact) ?? null,
-      letters: short
-    })
+  // their signal, drawn from their key or nick. A channel's in its path's
+  // colour: a place's, a topic's, irc's when the radio can't reach it.
+  face(contact: Contact, size = 38): any {
+    if (contact.channel) {
+      const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
+      return avatar(seedOf(contact), size, { color })
+    }
+    return avatar(seedOf(contact), size, { picture: this.profiling?.picture(contact) ?? null })
+  }
+
+  // Your own signal, as the people you meet see it: drawn from your phone's
+  // key. Your picture until you pick one, and if you never do.
+  ownSeed(): string {
+    const { ble, nostr, irc } = this.messenger.mine
+    return keysSeed({ ble, nostr, nick: irc?.nick || this.setup.nick || null })
   }
 
   // Around now on any path: their radio heard lately, a nick of theirs in
@@ -906,7 +953,16 @@ export default class Ui extends EventEmitter {
           [this._center, []],
           [this._right, []]
         ]
+    // What comes into view slides in: from the right going deeper, from the
+    // left coming back.
+    const showing = split ? this._center : this._stage
+    const before = showing.children[0] ?? null
     this._place(layout)
+    const after = showing.children[0] ?? null
+    if (after !== null && before !== null && after !== before && after !== this._hint) {
+      enter(after, this._history.length >= this._depth ? 1 : -1)
+    }
+    this._depth = this._history.length
     this._right.style = { width: 320, display: side ? 'flex' : 'none' }
 
     if (split) this._screenFor(this.tab).render()

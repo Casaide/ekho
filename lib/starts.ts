@@ -31,9 +31,12 @@ export default class Starts extends EventEmitter {
     }
   }
 
-  // What didn't start, one line each, for the banner.
+  // What didn't start, one line each, for the banner; the whole error is
+  // in `failed` and the log.
   message(): string {
-    return this.failed.map((f) => f.name + " didn't start: " + f.error).join('\n')
+    return this.failed
+      .map((f) => f.name + " didn't start: " + f.error.split('\n')[0].slice(0, 100))
+      .join('\n')
   }
 
   _fail(name: string, err: unknown): void {

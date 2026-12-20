@@ -25,7 +25,7 @@ test('applying a theme changes the one set of colours every screen reads', (t) =
 
   apply('phosphor')
   t.equal(colors.ground, '#0A0D0C', 'back to the first look')
-  t.equal(theme.current.theme.glow, false)
+  t.equal(theme.current.theme.glow, true, 'phosphor glows too')
 })
 
 test('the scrollbar is as long as the share shown, and follows the offset', (t) => {

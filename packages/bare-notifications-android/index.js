@@ -3,10 +3,13 @@ const binding = require('./binding')
 
 // Notifications on Android: show, cancel, ask for the permission, and hear
 // when one is tapped. One instance per app.
+const NOTIFY = 'android.permission.POST_NOTIFICATIONS'
+
 class Notifications extends EventEmitter {
   constructor() {
     super()
     this._ready = false
+    this._asking = Promise.resolve()
   }
 
   // Set up the channel, named as the user sees it in the app's settings.
@@ -22,18 +25,29 @@ class Notifications extends EventEmitter {
   }
 
   get granted() {
-    this.ready()
-    return binding.granted()
+    return this.allowed([NOTIFY])
   }
 
-  // Ask for the permission, once an activity is on screen; resolves with the
-  // answer.
-  request() {
+  // Whether every runtime permission named is granted.
+  allowed(names) {
     this.ready()
-    return new Promise((resolve) => {
-      this.once('permission', resolve)
-      binding.request()
-    })
+    return binding.granted(names.join(','))
+  }
+
+  // Ask for runtime permissions (notifications by default), once an activity
+  // is on screen; resolves with true if all were granted. One dialog at a
+  // time: a request made while another is open waits for it.
+  request(names = [NOTIFY]) {
+    this.ready()
+    const asked = this._asking.then(
+      () =>
+        new Promise((resolve) => {
+          this.once('permission', resolve)
+          binding.request(names.join(','))
+        })
+    )
+    this._asking = asked
+    return asked
   }
 
   // `person` ({ key, name }): who it's from, shown as a conversation the user

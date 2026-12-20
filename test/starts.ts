@@ -77,3 +77,20 @@ test('a listener that throws on a failure does not undo the isolation', (t) => {
   )
   t.equal(made, 'off')
 })
+
+test('the banner says each failure in a line, never a stack', (t) => {
+  const starts = new Starts()
+  starts.run(
+    'bluetooth',
+    () => {
+      throw new Error('no adapter\n    at x (file:///a.js:1:1)')
+    },
+    null
+  )
+  t.equal(starts.message(), "bluetooth didn't start: no adapter")
+  t.equal(
+    starts.failed[0].error,
+    'no adapter\n    at x (file:///a.js:1:1)',
+    'all of it for the log'
+  )
+})
