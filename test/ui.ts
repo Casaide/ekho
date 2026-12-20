@@ -1391,6 +1391,23 @@ test('onboarding: skip setup goes straight to chats; skip moves past a step', (t
   t.equal(ui.page, 'chats')
 })
 
+test('onboarding: past the welcome, the steps keep their header: back, which step, skip', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, onboarded: false, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.onboarding.next()
+  const header = ui.onboarding._header
+  t.equal(header.style.display, 'flex')
+  t.equal(header.style.flexDirection, 'row', 'back, the count and skip on one line')
+  t.ok(
+    texts(ui.root).some((s) => / of \d$/.test(s)),
+    'which step of how many'
+  )
+})
+
 test('bluetooth off on the phone, or not allowed, is said where bluetooth is', (t) => {
   const nearby = { radio: 'waiting', linked: () => [], look() {}, stop() {} }
   const ui = new Ui(new Messenger(), actions(), {
