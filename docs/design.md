@@ -213,6 +213,8 @@ Not yet: contacts, read markers and joins made on a linked device stay there (be
 
 ## Notifications when ekho is closed
 
+Off in the app for now: 0.54 crashed on start on a phone with it, so the phone side (the addon) isn't loaded or built in until it starts in isolation and is proven on a device. The always-on device's side is unchanged.
+
 When Android kills ekho, nothing of ekho runs: its code lives in its activity, and an activity can't be started from the background. So the wake-up comes from outside, from the always-on device, through UnifiedPush and the push app the user already has (ntfy, Sunup, or gCompat-UP for those who want Google's delivery). ekho names no push server: the push app chooses.
 
 - **The phone registers** with the push app (`packages/bare-unifiedpush-android`, the UnifiedPush AND_3 app side written for ekho, as the official connector needs Gradle and bare-build has none). Its Web Push key is in the Android Keystore. One push app is used without asking; several, the user picks in **settings › devices** (`lib/waking.ts`, `lib/ui/devices.ts`).

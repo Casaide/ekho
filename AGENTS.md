@@ -13,7 +13,7 @@ A phone and desktop messenger for the Bulgarian Meshtastic community. You messag
 - **Nostr** carries private direct messages (anypath's `NostrCarrier`, NIP-17) over relays the user adds in settings; no relay is added by default. The install's Nostr key is made once and saved with the app's state.
 - **Bluetooth** reaches saved contacts' phones close by, off until the user turns it on: each conversation met in person is a set of replicated logs, one per device (anypath's `LogCarrier`), carried over ble-swarm links (`lib/nearby.ts`).
 - **Places** are Bitchat's public location channels (anypath's `GeoCarrier`), followed by geohash in settings; none by default.
-- **Notifications while closed** come from the always-on device through UnifiedPush (`lib/wakes.ts`, `packages/bare-unifiedpush-android`): see docs/design.md.
+- **Notifications while closed** come from the always-on device through UnifiedPush (`lib/wakes.ts`, `packages/bare-unifiedpush-android`): see docs/design.md. Off in the app for now: 0.54 crashed on start on a phone with it, so the addon isn't loaded or built in until it starts in isolation and is proven on a device.
 - **No MQTT and no rooftop hub in v1. P2P so far:** a Mac links to the phone by a code and mirrors it, sending through it (`lib/hub.ts`, `lib/mirror.ts`). Each device records its carriers into its own history core and linked devices replicate it, so an always-on device holding IRC means nothing is missed (`keeper.ts`, anypath `history`). A rooftop hub, MeshCore, Nostr and Holepunch hub-to-hub links are later.
 
 ## Read these first
