@@ -7,6 +7,7 @@ import {
   text,
   scroll,
   input,
+  lines,
   clear,
   detach,
   rule,
@@ -43,6 +44,7 @@ export class ProfileForm {
     this._name.autoCapitalize = 'words'
     this._about = input('a line about you', { multiline: true })
     this._about.autoCapitalize = 'sentences'
+    this._about.style = lines(3)
     this._picture = undefined
     this._preview = null
     this._loaded = false
