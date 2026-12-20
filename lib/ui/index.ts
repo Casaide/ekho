@@ -65,7 +65,7 @@ export interface UiActions {
   followTopic(url: string): void
   unfollowTopic(url: string): void
   // Bitchat location channels, as geohash cells.
-  followPlace(cell: string): void
+  followPlace(cell: string, name?: string): void
   unfollowPlace(cell: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void

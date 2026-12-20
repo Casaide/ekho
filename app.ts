@@ -576,10 +576,10 @@ const ui = new Ui(
       ui.render()
     },
 
-    followPlace(cell: string) {
+    followPlace(cell: string, name?: string) {
       if (setup.places.includes(cell)) return
+      messenger.followPlace(cell, name)
       setup.places = [...setup.places, cell]
-      messenger.followPlace(cell)
       syncGeo()
       save()
       ui.render()
