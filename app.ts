@@ -303,6 +303,9 @@ let theme: string | null = saved?.theme ?? null
 let developer: boolean = saved?.developer ?? false
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
+// What keeps ekho running in the background, checked again whenever the
+// setup is saved: set on Android, by the foreground service below.
+let setupChanged = () => {}
 // Open a link in the browser: set where an addon for it exists.
 let openUrl: ((url: string) => void) | null = null
 
@@ -551,6 +554,7 @@ function save() {
 function saveNow() {
   if (timer !== null) clearTimeout(timer)
   timer = null
+  setupChanged()
   try {
     // The open conversation too, to reopen on start.
     const open = ui.selected?.id ?? null
@@ -1741,10 +1745,14 @@ if (service !== null) {
     const woken = waking?.status() === 'on' && linker.remoteIrc()
     // Started, not just wanted: refused or unsupported, nothing runs.
     const bluetooth = bt !== null && bt.supported && bt.started
+    // Nostr and ntfy deliver to you too: without the service Android
+    // freezes ekho off screen, and nothing arrives until it's opened.
+    const relays =
+      !linker.linked && ((setup.nostr && setup.relays.length > 0) || setup.ntfy.length > 0)
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },
-      { woken, bluetooth }
+      { woken, bluetooth, relays }
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
@@ -1764,6 +1772,8 @@ if (service !== null) {
     }
   }
   keptRunning = () => shown !== null
+  // Relays and topics turned on or off are saved, so checked then.
+  setupChanged = keepRunning
   const close = leave
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)

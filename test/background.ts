@@ -50,3 +50,12 @@ test('kept running for bluetooth alone, so contacts close by stay linked', (t) =
   t.equal(kept?.awake, false, 'no staying awake for bluetooth')
   t.equal(background(none, { radio: 'off', irc: 'off' }, { bluetooth: false }), null)
 })
+
+test('kept running for Nostr or ntfy alone, so their messages still arrive', (t) => {
+  const none = { radio: false, irc: false }
+  const kept = background(none, { radio: 'off', irc: 'off' }, { relays: true })
+  t.ok(kept !== null, 'without it Android freezes ekho and nothing arrives')
+  t.equal(kept?.body, '')
+  t.equal(kept?.awake, true, 'awake, so the relays still reach a sleeping phone')
+  t.equal(background(none, { radio: 'off', irc: 'off' }, { relays: false }), null)
+})
