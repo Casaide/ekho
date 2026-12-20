@@ -1,5 +1,5 @@
 import EventEmitter from 'bare-events'
-import Contacts, { type Address, type ContactEntry } from './contacts.ts'
+import Contacts, { migrate, type Address, type ContactEntry } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
@@ -11,12 +11,15 @@ import type {
   Command,
   Contact,
   IrcMessage,
+  Login,
   Message,
   Radio,
   RadioChannel,
   RadioMessage,
+  SenderProof,
   Via
 } from './types.ts'
+import { proves, trust, type Trust } from './trust.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -31,6 +34,8 @@ export interface MessengerOptions {
   // The IRC channel a bridge mirrors the radio's primary channel to, if
   // any: then it and the mesh channel are one conversation.
   ircChannel?: string | null
+  // The IRC server's host: an account it names is that server's.
+  ircServer?: string | null
   // Every other IRC channel joined.
   ircChannels?: string[]
   // Conversations as replicated logs (anypath's LogCarrier), carried over
@@ -118,6 +123,8 @@ export default class Messenger extends EventEmitter {
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
+  // The IRC server's host, for the accounts it names.
+  ircServer: string | null
   // The carriers, LoRa preferred: which one a message takes is theirs to
   // say. The radio and IRC are handed to them as they connect.
   paths: AnyPath
@@ -221,6 +228,7 @@ export default class Messenger extends EventEmitter {
 
     // The mesh channel goes by its IRC channel's name when it has one.
     this._meshIrc = opts.ircChannel ?? null
+    this.ircServer = opts.ircServer?.toLowerCase() || null
     this._channelName = opts.channelName ?? 'mesh'
     const mesh = opts.mesh ?? false
     const meshId = mesh ? (this._meshIrc ?? MESH) : null
@@ -362,6 +370,17 @@ export default class Messenger extends EventEmitter {
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
+    // Met in person as either: met, the first time, with every key either had.
+    if (other.verified !== null) {
+      contact.verified =
+        contact.verified === null ? other.verified : Math.min(contact.verified, other.verified)
+    }
+    for (const proof of other.proofs) {
+      if (!contact.proofs.some((p) => p.path === proof.path && p.key === proof.key)) {
+        contact.proofs.push(proof)
+      }
+    }
+    for (const login of other.logins) addLogin(contact, login)
 
     this.emit('contacts')
 
@@ -385,6 +404,40 @@ export default class Messenger extends EventEmitter {
     mergeLog(contact, id, log)
     this.contacts.link(contact, {})
     this.emit('contacts')
+  }
+
+  // Met in person, the words matched: they're verified, and the keys their
+  // card carried prove from now on which messages are theirs.
+  met(
+    contact: Contact,
+    keys: {
+      nostr?: string | null
+      ble?: string | null
+      log?: string | null
+      // The IRC account they gave, and on which server: what the server
+      // names isn't proof, but someone else's account under their nick is
+      // a warning.
+      irc?: { server: string; account: string; nick?: string } | null
+    }
+  ) {
+    const since = this.now()
+    contact.verified = since
+    for (const path of ['nostr', 'ble', 'log'] as const) {
+      const key = keys[path] ?? null
+      if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
+      contact.proofs.push({ path, key, how: 'met', since })
+    }
+    const irc = keys.irc ?? null
+    if (irc !== null) {
+      const { server, account } = irc
+      addLogin(contact, { server, account, nick: irc.nick ?? account, since })
+    }
+    this.emit('contacts')
+  }
+
+  // How far a received message is proven to come from who it names.
+  trust(msg: Message): Trust {
+    return trust(this.sender(msg), msg)
   }
 
   // Save someone to the user's contacts, or take them out: their
@@ -788,7 +841,7 @@ export default class Messenger extends EventEmitter {
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
-    for (const contact of state.contacts) this.contacts.add(contact)
+    for (const contact of state.contacts) this.contacts.add(migrate(contact))
     for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._keepChannel()
@@ -831,7 +884,7 @@ export default class Messenger extends EventEmitter {
   setContacts(contacts: Contact[]): void {
     this.mirrored = true
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
-    for (const contact of contacts) this.contacts.add(contact)
+    for (const contact of contacts) this.contacts.add(migrate(contact))
     this._keepChannel()
     this.emit('contacts')
   }
@@ -911,7 +964,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // `at`: when it was said, for a line from a linked device's history.
-  _onirc(m: IrcMessage, at?: number): void {
+  _onirc(m: IrcMessage & { proof?: Incoming['proof'] }, at?: number): void {
     // The bridge mirrors Meshtastic channel traffic onto IRC as `Name|mt`.
     // While LoRa is up our radio hears that itself, so the IRC copy is
     // skipped, but only that: plain IRC users, MeshCore and Bitchat users never
@@ -935,7 +988,8 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.direct ? m.from : m.to,
-      time: at ?? this.now()
+      time: at ?? this.now(),
+      ...proofOf(m, 'irc', at === undefined ? this.ircServer : null)
     }
     if (!m.direct && this._copied(contact, msg)) return
     this._push(contact, msg)
@@ -958,7 +1012,8 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       time: m.at ?? this.now(),
-      ...(m.id === undefined ? {} : { origin: m.id })
+      ...(m.id === undefined ? {} : { origin: m.id }),
+      ...proofOf(m, 'ble')
     })
   }
 
@@ -990,7 +1045,7 @@ export default class Messenger extends EventEmitter {
 
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
-  _onnostr(m: { from: string; text: string }): void {
+  _onnostr(m: { from: string; text: string; proof?: Incoming['proof'] }): void {
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
@@ -1002,7 +1057,8 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      time: this.now()
+      time: this.now(),
+      ...proofOf(m, 'nostr')
     })
   }
 
@@ -1127,7 +1183,7 @@ export default class Messenger extends EventEmitter {
   }
 
   _restore(state: SavedState): void {
-    for (const contact of state.contacts) this.contacts.add(contact)
+    for (const contact of state.contacts) this.contacts.add(migrate(contact))
     for (const [id, last] of Object.entries(state.read ?? {})) {
       // v0.5 saved a time here, which matches no message: all count as unread.
       this._read.set(id, last)
@@ -1160,8 +1216,14 @@ export default class Messenger extends EventEmitter {
     // The same words from the same person over the other path, just now:
     // one message, marked as having come both ways. Only for people you've
     // joined across both paths, so it's never a guess.
+    // Never a line that may not be them: its warning would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
-    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) {
+    if (
+      sender !== null &&
+      sender.nodes.length > 0 &&
+      sender.nicks.length > 0 &&
+      trust(sender, msg) !== 'suspect'
+    ) {
       const words = same(msg.text)
       const twin = thread.findLast(
         (m) =>
@@ -1174,6 +1236,8 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        // The same words, proven over the other path: proven.
+        if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
         this.emit('update', twin)
         return
       }
@@ -1268,6 +1332,30 @@ function mergeLog(contact: Contact, id: string, log: LogKeys | null): void {
     contact.conversations.push(conversation)
   }
   if (log !== null && !conversation.logs.some((l) => l.key === log.key)) conversation.logs.push(log)
+}
+
+// A received message's proof, as its carrier gave it, kept with the path it
+// came over: a folded message may have come both ways.
+// An account is only the server's word, so it's kept with which server.
+function proofOf(
+  m: { proof?: { kind: 'key' | 'server'; key: string } },
+  via: Via,
+  server: string | null = null
+): { proof?: SenderProof } {
+  if (m.proof === undefined) return {}
+  const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
+  if (m.proof.kind === 'server' && server !== null) proof.server = server
+  return { proof }
+}
+
+// A login once, whatever the case of its account.
+function addLogin(contact: Contact, login: Login): void {
+  const server = login.server.toLowerCase()
+  const account = login.account.toLowerCase()
+  const known = contact.logins.some(
+    (l) => l.server === server && l.account.toLowerCase() === account
+  )
+  if (!known) contact.logins.push({ ...login, server })
 }
 
 function noop() {}

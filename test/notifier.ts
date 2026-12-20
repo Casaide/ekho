@@ -102,7 +102,7 @@ test('message requests share one quiet notification, cleared once they are opene
   t.deepStrictEqual(shown.at(-1)!.title, 'kestrel')
 })
 
-test('a saved contact notifies as their own conversation; others and channels do not', (t) => {
+test('a saved contact never met in person is no priority conversation, as anyone can use a nick', (t) => {
   const { stream, messenger, notifier } = setup()
   const people: unknown[] = []
   notifier.sink = { show: (_id, opts) => people.push(opts.person ?? null), cancel: () => {} }
@@ -116,5 +116,5 @@ test('a saved contact notifies as their own conversation; others and channels do
   stream.serve(':kestrel!u@h PRIVMSG dom :not saved\r\n')
   stream.serve(':maria!u@h PRIVMSG #bulgaria :dom, a channel\r\n')
 
-  t.deepStrictEqual(people, [{ key: georgi.id, name: 'Georgi K' }, null, null])
+  t.deepStrictEqual(people, [null, null, null])
 })

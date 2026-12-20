@@ -7,6 +7,8 @@ import type { Duplex } from 'bare-stream'
 const MAX_TEXT = 400
 
 interface Parsed {
+  // IRCv3 message tags, unescaped. A key starting with + is a client's.
+  tags: Record<string, string>
   nick: string | null
   command: string
   params: string[]
@@ -51,6 +53,10 @@ export default class Irc extends EventEmitter {
   _reclaiming: boolean
   _sasl: 'none' | 'asking' | 'done'
   _caps: string[]
+  // CAP REQs not yet answered, and whether the server tags messages with
+  // the sender's account.
+  _asked: number
+  _accountTag: boolean
   _watchdog: ReturnType<typeof setTimeout> | null
   _listing: { name: string; users: number; topic: string }[]
   _names: Map<string, string[]>
@@ -89,6 +95,8 @@ export default class Irc extends EventEmitter {
     this._reclaimTimer = null
     this._sasl = 'none'
     this._caps = []
+    this._asked = 0
+    this._accountTag = false
     this._watchdog = null
     this._listing = []
     this._names = new Map()
@@ -108,9 +116,9 @@ export default class Irc extends EventEmitter {
   // Send the login. The server answers with 001 when it has accepted the
   // nick, which emits `ready`.
   connect(): void {
-    // Ask what the server offers first, for SASL; one that doesn't know CAP
-    // ignores it.
-    if (this.password) this._send('CAP LS 302')
+    // Ask what the server offers first, for SASL and account tags; one that
+    // doesn't know CAP ignores it.
+    this._send('CAP LS 302')
     this._send('NICK ' + this.nick)
     this._send('USER ' + this.nick + ' 0 * :' + this.realname)
     this._listen()
@@ -219,22 +227,38 @@ export default class Irc extends EventEmitter {
       this._caps.push(...last.split(' '))
       // `*` before the list means more lines follow.
       if (msg.params[2] === '*') return
-      const sasl = this._caps.some((c) => c === 'sasl' || c.startsWith('sasl='))
-      if (sasl) {
-        this._sasl = 'asking'
-        this._send('CAP REQ :sasl')
-      } else {
-        this._send('CAP END')
+      const offered = (cap: string) => this._caps.some((c) => c === cap || c.startsWith(cap + '='))
+      const want: string[] = []
+      if (offered('account-tag')) want.push('account-tag')
+      if (this.password && offered('sasl')) want.push('sasl')
+      this._asked = want.length
+      for (const cap of want) {
+        if (cap === 'sasl') this._sasl = 'asking'
+        this._send('CAP REQ :' + cap)
       }
-      return
+      return this._endCaps()
     }
 
-    if (sub === 'ACK' && last.trim() === 'sasl') return this._send('AUTHENTICATE PLAIN')
+    // One answer per request, naming what it asked for.
+    const caps = last.trim().split(' ')
+    if (sub === 'ACK') {
+      this._asked--
+      if (caps.includes('account-tag')) this._accountTag = true
+      if (caps.includes('sasl')) return this._send('AUTHENTICATE PLAIN')
+      return this._endCaps()
+    }
 
     if (sub === 'NAK') {
-      this._sasl = 'none'
-      this._send('CAP END')
+      this._asked--
+      if (caps.includes('sasl')) this._sasl = 'none'
+      this._endCaps()
     }
+  }
+
+  // Negotiation ends once every request is answered and SASL, if asked,
+  // is through.
+  _endCaps(): void {
+    if (this._asked === 0 && this._sasl !== 'asking') this._send('CAP END')
   }
 
   // Reset the silence timer: ping after `quiet`, give up 30 s after that.
@@ -289,19 +313,28 @@ export default class Irc extends EventEmitter {
         return
 
       case '900':
+        // The account the server logged us in to: a grouped nick's is
+        // its group's.
         this.loggedIn = true
-        this.emit('login', this.account)
+        this.emit('login', msg.params[2] ?? this.account)
         return
 
       case '903':
         this._sasl = 'done'
-        this._send('CAP END')
-        return
+        return this._endCaps()
+
+      // SASL aborted, or already done: no login this way, but don't hang.
+      case '906':
+      case '907':
+        if (this._sasl !== 'asking') return
+        this._sasl = 'none'
+        return this._endCaps()
 
       case '902':
       case '904':
       case '905': {
-        this._send('CAP END')
+        this._sasl = 'none'
+        this._endCaps()
         const err = new Error(
           'Login failed for ' + this.account + ': wrong nick or password'
         ) as Error & { code: string }
@@ -412,11 +445,15 @@ export default class Irc extends EventEmitter {
         let text = msg.params[1] ?? ''
         const action = /^\x01ACTION (.*?)\x01?$/.exec(text)
         if (action !== null) text = '* ' + msg.nick + ' ' + action[1]
+        // The account is the server's word, and only when we asked for it:
+        // a nick alone says nothing about who's typing.
+        const account = this._accountTag ? msg.tags.account : undefined
         this.emit('message', {
           from: msg.nick,
           to,
           text,
-          direct: to.toLowerCase() === this.nick.toLowerCase()
+          direct: to.toLowerCase() === this.nick.toLowerCase(),
+          ...(account ? { account } : {})
         })
         return
       }
@@ -472,9 +509,17 @@ export interface Whois {
 }
 
 function parse(line: string): Parsed {
-  // IRCv3 message tags come first when the server sends them; ekho does not
-  // use them.
-  if (line[0] === '@') line = line.slice(line.indexOf(' ') + 1)
+  // IRCv3 message tags come first when the server sends them.
+  const tags: Record<string, string> = {}
+  if (line[0] === '@') {
+    const i = line.indexOf(' ')
+    for (const tag of line.slice(1, i).split(';')) {
+      const eq = tag.indexOf('=')
+      if (eq === -1) tags[tag] = ''
+      else tags[tag.slice(0, eq)] = untag(tag.slice(eq + 1))
+    }
+    line = line.slice(i + 1)
+  }
 
   let prefix: string | null = null
   if (line[0] === ':') {
@@ -488,7 +533,14 @@ function parse(line: string): Parsed {
   const command = params.shift()!
   if (t !== -1) params.push(line.slice(t + 2))
 
-  return { nick: prefix === null ? null : prefix.split('!')[0], command, params }
+  return { tags, nick: prefix === null ? null : prefix.split('!')[0], command, params }
+}
+
+const ESCAPES: Record<string, string> = { ':': ';', s: ' ', r: '\r', n: '\n' }
+
+// A tag value as sent: `\:` is `;`, `\s` a space, any other `\x` is x.
+function untag(value: string): string {
+  return value.replace(/\\(.?)/g, (_, c: string) => ESCAPES[c] ?? c)
 }
 
 function split(text: string): string[] {

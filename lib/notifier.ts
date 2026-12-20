@@ -7,9 +7,10 @@ const REQUESTS = 1
 
 // Where notifications go: the system's, on Android.
 export interface Sink {
-  // `quiet`: shown without sound or vibration. `person`: a saved contact it's
-  // from, so the system shows it as their conversation, one the user can
-  // make a priority to get through Do Not Disturb.
+  // `quiet`: shown without sound or vibration. `person`: someone you met,
+  // proven to be who it's from, so the system shows it as their
+  // conversation, one the user can make a priority to get through Do Not
+  // Disturb.
   show(
     id: number,
     opts: { title: string; body: string; quiet?: boolean; person?: { key: string; name: string } }
@@ -90,7 +91,10 @@ export default class Notifier {
     const name = displayName(contact)
     const title =
       (contact.channel ? msg.from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
-    const person = contact.saved ? { person: { key: contact.id, name } } : {}
+    // Through Do Not Disturb only when it's proven to be from someone you
+    // met: anyone can use their nick.
+    const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
+    const person = proven ? { person: { key: contact.id, name } } : {}
     this.sink.show(id, { title, body: msg.text, ...person })
   }
 
