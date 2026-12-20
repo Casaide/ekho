@@ -614,7 +614,8 @@ export default class Ui extends EventEmitter {
       this.nearby?.stop()
       // Their chat, with chats behind it, whatever led here; met on the
       // first run, that's done too.
-      if (this.page === 'meet' && this._history.includes('onboarding')) {
+      if (!this.onboarded) {
+        this.onboarded = true
         this.actions.finishOnboarding()
       }
       this.tab = 'chats'

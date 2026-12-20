@@ -645,3 +645,34 @@ test('a new feed gets every profile, and a whole state carries them again', asyn
   // And nothing is left owed.
   t.deepStrictEqual(phoneProfiles.unfed(), [])
 })
+
+test('messages moved between conversations write the state again, not every picture', async (t) => {
+  const { messenger, feed, hub } = await withProfiles()
+  await hub.flushed()
+  const before = profileEntries(feed).length
+  messenger.emit('linked')
+  await hub.flushed()
+  t.equal(profileEntries(feed).length, before, 'no picture written again')
+  t.ok(
+    feed.values.map((v) => JSON.parse(v)).some((e) => e.type === 'state'),
+    'the state is'
+  )
+})
+
+test('a contact made on a linked device takes only addresses nobody on the phone has', async (t) => {
+  const { messenger } = phone()
+  const hub = new Hub(messenger, new FakeLog<Entry>())
+  await hub.ready()
+  // georgi wrote at the start, so the phone has a contact with that nick.
+  hub.run({
+    type: 'contact',
+    id: 'mac-1',
+    name: 'G',
+    nodes: ['!0000beef'],
+    nicks: ['georgi']
+  } as any)
+  const made = messenger.contacts.get('mac-1')!
+  t.deepStrictEqual(made.nicks, [], 'the nick stays with who has it')
+  t.deepStrictEqual(made.nodes, ['!0000beef'], 'a free node is taken')
+  t.equal(messenger.contacts.byNick('georgi')!.id !== 'mac-1', true)
+})

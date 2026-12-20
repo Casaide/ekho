@@ -1610,11 +1610,16 @@ if (notifications !== null && notifier !== null) {
   })
   ui.on('requests', () => notifier.clearRequests())
 
+  // One ask at a time: a second while the first is open would show the
+  // dialog again, and two refusals make it permanent on Android.
+  let asking = false
   askToNotify = () => {
-    if (askedNotifications || notifications.granted) return
+    if (asking || askedNotifications || notifications.granted) return
+    asking = true
     // Counted as asked only once answered, so a dialog that never showed is
     // asked again next time.
     notifications.request().then((granted: boolean) => {
+      asking = false
       log.info('app: notifications ' + (granted ? 'on' : 'off'))
       askedNotifications = true
       save()

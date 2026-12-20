@@ -165,8 +165,9 @@ export default class Hub extends EventEmitter {
         }
       ],
       ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
-      // Messages moved between conversations: the whole state again.
-      ['linked', () => this.snapshot()],
+      // Messages moved between conversations: the whole state again, with
+      // only the profiles the feed doesn't have yet (each holds a picture).
+      ['linked', () => this.snapshot({ profiles: false })],
       ['status', () => this._appendStatus()],
       [
         'read',
@@ -230,7 +231,7 @@ export default class Hub extends EventEmitter {
   // The whole state, as it is now: a linked device applying it has every
   // conversation, whatever it missed. Written when the feed starts, when a
   // device links, and when one asks.
-  snapshot(): void {
+  snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
     for (const contact of this.messenger.contacts.all()) {
       for (const msg of this.messenger.thread(contact)) this._number(msg)
     }
@@ -246,6 +247,7 @@ export default class Hub extends EventEmitter {
     if (this._around !== null) this._append({ type: 'around', around: this._around })
     // Every profile again: a device that dropped one, as with profiles off
     // that run, has them back from the whole state.
+    if (!profiles) return this._appendProfiles()
     for (const entry of this.profiles?.all() ?? []) this._appendProfile(entry.key, entry.profile)
   }
 
@@ -317,12 +319,15 @@ export default class Hub extends EventEmitter {
       return messenger.alwaysSender(command.key, command.name, command.on)
     }
     if (command.type === 'contact') {
-      if (messenger.contacts.get(command.id) !== null) return
+      const { contacts } = messenger
+      if (contacts.get(command.id) !== null) return
+      // Only addresses nobody here has: a second holder of a nick or node
+      // would make who's who ambiguous. "Same person as" joins the rest.
       messenger.addContact({
         id: command.id,
         name: command.name,
-        nodes: command.nodes,
-        nicks: command.nicks
+        nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
+        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null)
       })
       return
     }
