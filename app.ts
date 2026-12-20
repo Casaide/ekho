@@ -106,7 +106,7 @@ starts.on('failed', (name: string, error: string) => {
 function part<T>(name: string, start: () => T, fallback: () => T): T {
   const made = starts.run(name, start, null)
   if (made !== null) return made
-  store.keep(name.replace(/\W+/g, '-'))
+  starts.run('keeping ' + name + ' aside', () => store.keep(name.replace(/\W+/g, '-')), undefined)
   return fallback()
 }
 
@@ -280,15 +280,22 @@ const bleSeed: Uint8Array = part(
   () => (saved?.ble ? key(saved.ble) : crypto.randomBytes(32)),
   () => crypto.randomBytes(32)
 )
+function logCarrier(state: unknown) {
+  return new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
+    name: 'ble',
+    state: state as never
+  })
+}
 const logs = linkedAtStart
   ? null
   : starts.run(
       'bluetooth chats',
       () =>
-        new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
-          name: 'ble',
-          state: saved?.logs
-        }),
+        part(
+          'bluetooth chats',
+          () => logCarrier(saved?.logs),
+          () => logCarrier(undefined)
+        ),
       null
     )
 if (logs !== null) {

@@ -12,10 +12,20 @@ set -e
 apk=$1
 app=casa.cassidy.ekho
 files=/data/data/$app/files
-wait=${BOOT_WAIT:-30}
+wait=${BOOT_WAIT:-45}
 
 adb root > /dev/null
-adb wait-for-device
+# adbd restarts as root: wait until it answers as root.
+for _ in $(seq 30); do
+  [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
+  sleep 1
+done
+abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+echo "emulator ABIs: $abis"
+case $abis in
+  *arm64-v8a*) ;;
+  *) echo "FAIL: this emulator can't run arm64 apps" && exit 1 ;;
+esac
 adb install -r "$apk"
 
 states=$(mktemp -d)
@@ -35,11 +45,19 @@ for state in "$states"/*; do
   adb shell chown -R "$uid:$uid" "$files"
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb logcat -c
+  adb logcat -b crash -c
   adb shell monkey -p $app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  sleep 5
+  pid=$(adb shell pidof $app | tr -d '\r')
   sleep "$wait"
-  errors=$(adb shell cat "$files/errors.log" 2> /dev/null | tr -d '\r' || true)
-  if [ -z "$(adb shell pidof $app | tr -d '\r')" ]; then
-    echo "FAIL $name: ekho died on start"
+  # The background service restarts a process that died, so a new pid, or
+  # anything in the crash buffer, is a death too.
+  now=$(adb shell pidof $app | tr -d '\r')
+  crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
+  # A restart moves the first run's errors to errors.previous.log.
+  errors=$(adb shell cat "$files/errors.previous.log" "$files/errors.log" 2> /dev/null | tr -d '\r' || true)
+  if [ -z "$pid" ] || [ "$now" != "$pid" ] || [ "$crashes" != 0 ]; then
+    echo "FAIL $name: ekho died on start (pid '$pid' then '$now', $crashes crash lines)"
     adb logcat -d -b crash | tail -40
     adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime' | tail -40 || true
     failed=1

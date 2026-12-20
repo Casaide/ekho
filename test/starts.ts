@@ -62,3 +62,18 @@ test('several failures are said together', (t) => {
   )
   t.equal(starts.message(), "nostr didn't start: bad key\nplaces didn't start: odd")
 })
+
+test('a listener that throws on a failure does not undo the isolation', (t) => {
+  const starts = new Starts()
+  starts.on('failed', () => {
+    throw new Error('no banner yet')
+  })
+  const made = starts.run(
+    'places',
+    () => {
+      throw new Error('bad cell')
+    },
+    'off'
+  )
+  t.equal(made, 'off')
+})

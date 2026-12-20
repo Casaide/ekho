@@ -39,6 +39,9 @@ export default class Starts extends EventEmitter {
   _fail(name: string, err: unknown): void {
     const error = err instanceof Error ? err.message : String(err)
     this.failed.push({ name, error })
-    this.emit('failed', name, error)
+    // Saying so must not undo the isolation.
+    try {
+      this.emit('failed', name, error)
+    } catch {}
   }
 }
