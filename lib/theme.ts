@@ -13,6 +13,8 @@ export interface Colors {
   // Row dividers, a shade fainter than section lines.
   faint: string
   edge: string
+  // Behind someone's initials.
+  well: string
   text: string
   soft: string
   muted: string
@@ -45,13 +47,14 @@ export interface Theme {
 const phosphor: Theme = {
   name: 'phosphor',
   about: 'green on black',
-  glow: false,
+  glow: true,
   colors: {
     ground: '#0A0D0C',
-    panel: '#111614',
-    line: '#1E2522',
-    faint: '#161C1A',
-    edge: '#2A332F',
+    panel: '#101714',
+    line: '#1D3328',
+    faint: '#152019',
+    edge: '#2C5A43',
+    well: '#13281D',
     text: '#D8E2DD',
     soft: '#A9B5B0',
     muted: '#7C8A84',
@@ -66,7 +69,7 @@ const phosphor: Theme = {
   }
 }
 
-// Near black with electric blue light: thin luminous borders and a
+// Black with electric blue light: thin luminous borders and a
 // glowing accent, like lines lit in the dark. ntfy moves to teal, as its
 // light blue would read as LoRa here; the other paths keep their colours.
 const lumen: Theme = {
@@ -74,22 +77,23 @@ const lumen: Theme = {
   about: 'electric blue on black',
   glow: true,
   colors: {
-    ground: '#05070A',
-    panel: '#0A0F16',
-    line: '#174560',
-    faint: '#0D1C28',
-    edge: '#1F6F9A',
-    text: '#DDF4FF',
-    soft: '#A7C4D6',
-    muted: '#6F8CA0',
-    accent: '#2FD8FF',
-    lora: '#8CCBE8',
-    irc: '#E8B04B',
-    nostr: '#B79CFF',
-    ntfy: '#6FDCC8',
-    geo: '#F5A97F',
-    ble: '#E58BD0',
-    failed: '#F07178'
+    ground: '#060708',
+    panel: '#0C0F11',
+    line: '#123038',
+    faint: '#0C1A1E',
+    edge: '#1E5866',
+    well: '#0B1B20',
+    text: '#E6F6FF',
+    soft: '#B3CCE0',
+    muted: '#7F9AB2',
+    accent: '#3FE0FF',
+    lora: '#93D3F2',
+    irc: '#F2BC57',
+    nostr: '#C2A8FF',
+    ntfy: '#74E6D2',
+    geo: '#FFB48A',
+    ble: '#F096DB',
+    failed: '#FF7A82'
   }
 }
 

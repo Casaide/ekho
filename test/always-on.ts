@@ -139,6 +139,17 @@ test('the phone sends through it while it holds the nick', { timeout: 120_000 },
   t.ok(await until(() => msg.state === 'sent'), 'and the phone hears how it went')
 })
 
+test('the phone asks whois through it while it holds the nick', { timeout: 120_000 }, async (t) => {
+  const { messenger, irc } = await holding(t)
+  const pi: any = messenger.paths.carriers.find((c) => c.name === 'irc via pi')
+  const answer = pi.query('whois', 'ana')
+  t.ok(await until(() => irc.last().lines.includes('WHOIS ana')), 'asked by it')
+  irc.last().serve(':srv 311 kai ana u x.irc * :Ana\r\n:srv 318 kai ana :End\r\n')
+  const got = await answer
+  t.equal(got.ok, true)
+  t.equal(got.value.host, 'x.irc', 'and the phone hears the answer')
+})
+
 test(
   'while the phone holds the nick, the always-on device waits its turn',
   { timeout: 120_000 },

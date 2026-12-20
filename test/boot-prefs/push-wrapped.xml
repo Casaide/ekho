@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- As push-on, with the key made the way a phone whose Keystore refuses
+     key agreement makes it: in software, wrapped by a Keystore AES key. -->
+<map>
+    <string name="distributor">org.example.nopushapp</string>
+    <string name="token">00000000-0000-4000-8000-000000000000</string>
+    <string name="status">none</string>
+    <string name="force">wrapped</string>
+</map>

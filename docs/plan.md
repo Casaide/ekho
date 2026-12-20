@@ -15,6 +15,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Run on a phone over Bluetooth; fix what breaks
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
 - [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
+- [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both
 - [ ] Choose which IRC channel pairs with the radio's primary channel, in the app
 - [ ] Show or hide each radio channel on its own, once bare-meshtastic says which channel a packet came on
 - [ ] IRC self-test that sends a code from your nick to your own node through the bridge
@@ -49,6 +50,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
 - [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
+- [x] Signals: a picture drawn from each person's key or nick and each room's name for anyone without one (`lib/sigil.ts`)
 - [ ] Profiles next: drag-and-zoom crop, mirrored to a linked Mac, a chat line when a picture changes, a public Nostr profile
 - [ ] Hyperswarm links to contacts: few topics so finding each other is implicit, `hyperjoin`
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
@@ -78,7 +80,7 @@ First step, built (not yet tried on devices):
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
 - [ ] Try the always-on device on a Raspberry Pi
-- [ ] The always-on device wakes a closed ekho on Android through UnifiedPush (off in the app since 0.54 crashed on start with it; back once it starts in isolation and is proven on a phone): encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
+- [x] The always-on device wakes a closed ekho on Android through UnifiedPush: encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
 - [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person

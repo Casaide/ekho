@@ -16,11 +16,13 @@ import {
   primary,
   clear,
   detach,
-  rule,
   label,
   ago,
   back,
   link,
+  topBar,
+  titled,
+  barButton,
   dayLabel
 } from './kit.ts'
 
@@ -52,12 +54,12 @@ export default class ContactScreen {
     this._whois = new Map()
 
     this._back = opts.side ? back(() => this.ui.toggleInfo(), '×') : back(() => this.ui.back())
-    this._where = text('~/contacts/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' })
+    this._where = text('~/contacts/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' })
     // Narrow beside a conversation: the name alone, cut short to fit.
     if (opts.side) this._where.style = { display: 'none' }
     this._crumb = text(
       '',
-      { color: colors.text, fontSize: 15, fontWeight: 'bold', flexShrink: 1 },
+      { color: colors.text, fontSize: 18, fontWeight: 'bold', flexShrink: 1 },
       1
     )
 
@@ -73,21 +75,11 @@ export default class ContactScreen {
     this._editButton = view({})
 
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          this._back,
-          view({ flexDirection: 'row', flex: 1 }, [this._where, this._crumb]),
-          this._editButton
-        ]
-      ),
-      rule(),
+      topBar([
+        this._back,
+        titled(view({ flexDirection: 'row' }, [this._where, this._crumb])),
+        this._editButton
+      ]),
       this._body
     ])
   }
@@ -197,9 +189,7 @@ export default class ContactScreen {
     this._where.text = contact.channel ? '~/channels/' : '~/contacts/'
 
     clear(this._editButton)
-    this._editButton.appendChild(
-      button(this._editing ? 'done' : 'edit', () => this._edit(), chip(colors.text))
-    )
+    this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
 
     detach(this._alias)
     detach(this._link)
@@ -208,7 +198,7 @@ export default class ContactScreen {
 
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        this.ui.face(contact, name, 52),
+        this.ui.face(contact, 52),
         view({ flex: 1, gap: 4 }, [
           text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }),
           text(

@@ -27,8 +27,11 @@ export interface Setup {
   // The IRC channel a bridge pairs with the radio's primary channel, if
   // any: its lines and the radio's are one conversation.
   meshChannel: string | null
-  // Nostr relays, as wss:// URLs: none until the user adds one, and Nostr
-  // is off while there are none.
+  // Private messages over the internet: on unless the user turns it off.
+  // Off keeps the relays chosen, to come back to.
+  nostr: boolean
+  // Nostr relays, as wss:// URLs: well-known public ones to begin with.
+  // Nostr is off while there are none.
   relays: string[]
   // ntfy topics followed, as URLs: none until the user adds one.
   ntfy: string[]
@@ -50,7 +53,8 @@ export function fresh(): Setup {
     channels: [],
     mesh: false,
     meshChannel: null,
-    relays: [],
+    nostr: true,
+    relays: [...SUGGESTED_RELAYS],
     ntfy: [],
     places: [],
     bluetooth: false
@@ -69,6 +73,11 @@ const BEFORE: Partial<Setup> = {
 export function load(saved: any): Setup {
   if (saved?.setup) {
     const setup = fit(saved.setup)
+    // Saved before Nostr was on by default: with no relays chosen, it gets
+    // the well-known ones, once.
+    if (saved.setup.nostr === undefined && setup.relays.length === 0) {
+      setup.relays = [...SUGGESTED_RELAYS]
+    }
     // An earlier version saved topics without their server on runtimes whose
     // URL has no origin (`undefined/alerts`): those are dropped.
     setup.ntfy = setup.ntfy.filter((url: string) => topic(url) === url)
@@ -137,8 +146,8 @@ export function server(typed: string, port: number, tls: boolean): Server | null
   return { host, port, tls }
 }
 
-// Well-known public relays, the ones Bitchat ships with: suggested on the
-// Nostr screen, never added without a tap.
+// Well-known public relays, the ones Bitchat ships with: a new setup starts
+// with them, and the Nostr screen offers again any taken away.
 export const SUGGESTED_RELAYS = [
   'wss://relay.damus.io',
   'wss://nos.lol',

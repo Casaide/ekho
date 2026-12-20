@@ -10,7 +10,7 @@ Every way ekho can send a message, in the order it tries them. The one sending n
 
 - **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on, from this row. Desktops without Bluetooth don't show it. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, switch **show radio channel messages** on or off, and see the radio's channels. A public channel says which IRC channel it shares (`also on irc · #name`, or `not on irc yet`). A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
-- **nostr**: your key to share with contacts, and your relays. ekho adds no relay for you.
+- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with.
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
 - **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
@@ -25,12 +25,16 @@ On: everything said on your radio's channels shows, strangers included. Off: onl
 
 Link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
 
-## Look
+## How messages go out
 
-How ekho looks on this device. Each theme's name is shown in its own colour; tap one to switch, and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
+The panel at the top says how messages go out now, led by the ekho logo: its dot lights while something can send, and one more arc lights for each other way that's up. When there's something to do (connect the radio, set up IRC), tap it. Under it, each way to send has the logo too: all three arcs lit when it's in use, two when it's ready, none when it's off.
+
+## Colour
+
+ekho's colour on this device. Each name is shown in its own colour; tap one to switch, and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
 
 - **phosphor**: green on black, the first look and the default.
-- **lumen**: electric blue on black, with thin lit borders and a glowing scrollbar.
+- **lumen**: electric blue on black.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="A conversation in the lumen theme: electric blue on black">
 

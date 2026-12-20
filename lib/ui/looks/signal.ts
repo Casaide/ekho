@@ -1,0 +1,185 @@
+import theme from '../../theme.ts'
+
+const { colors } = theme
+
+// Signal: ekho's look. The logo's dot and fading arcs mark what's live,
+// the accent lights only what needs you (unread, focus, send), boxes keep a
+// thin border and a tinted ground. Only sizes, spacing and how each piece is
+// drawn live here; colours come from the theme, read when a screen builds.
+// Another look is another module of this shape, chosen in `../style.ts`.
+
+const glow = (color: string, radius: number) =>
+  theme.current.theme.glow
+    ? {
+        shadowColor: color,
+        shadowOpacity: 0.9,
+        shadowRadius: radius,
+        shadowOffset: { width: 0, height: 0 }
+      }
+    : { shadowOpacity: 0 }
+
+export default {
+  name: 'signal',
+
+  space: { edge: 18, row: 12, gap: 12, tight: 6 },
+  size: { title: 22, heading: 18, name: 14, body: 14, small: 12, tiny: 11, input: 15 },
+
+  // A screen's title, `~/chats`: the prompt in the accent.
+  title(size = 22) {
+    return {
+      prompt: { color: colors.accent, fontSize: size, fontWeight: 'bold' },
+      name: { color: colors.text, fontSize: size, fontWeight: 'bold' }
+    }
+  },
+
+  // Under a top bar: a lit hairline, so the bar reads as a horizon.
+  horizon() {
+    return { height: 1, backgroundColor: colors.accent, opacity: 0.4, ...glow(colors.accent, 8) }
+  },
+
+  // Initials or a picture in a rounded square: a thin border, a tinted ground.
+  avatar(size: number) {
+    return {
+      box: {
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.22),
+        borderWidth: 1,
+        borderColor: colors.edge,
+        backgroundColor: colors.well,
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden'
+      },
+      letters: { color: colors.accent, fontWeight: 'bold' }
+    }
+  },
+
+  // One chat in the list. Unread: a lit bar on its left edge, its name in
+  // the accent; otherwise plain, a divider under it.
+  row(unread: boolean) {
+    return {
+      box: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18 },
+      bar: {
+        position: 'absolute',
+        left: 0,
+        top: 14,
+        bottom: 14,
+        width: 3,
+        borderRadius: 2,
+        backgroundColor: colors.accent,
+        display: unread ? 'flex' : 'none',
+        ...glow(colors.accent, 6)
+      },
+      name: { color: unread ? colors.accent : colors.text, fontSize: 14, fontWeight: 'bold' },
+      preview: { color: colors.soft, fontSize: 12 },
+      time: { color: colors.muted, fontSize: 11 },
+      count: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
+      divider: { height: 1, backgroundColor: colors.line, marginLeft: 18 }
+    }
+  },
+
+  // Search before it's tapped: a line to write on, not a box.
+  search() {
+    return {
+      box: { flexDirection: 'row', gap: 8, paddingVertical: 10 },
+      // Painted borders are all round, so the line is a view of its own.
+      line: { height: 1, backgroundColor: colors.line },
+      slash: { color: colors.accent, fontSize: 13, fontWeight: 'bold' },
+      hint: { color: colors.muted, fontSize: 13 }
+    }
+  },
+
+  // A panel that says something about the app: how messages go out.
+  panel() {
+    return {
+      backgroundColor: colors.well,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      borderRadius: 12,
+      padding: 16
+    }
+  },
+
+  // The message area: edge to edge along the bottom, the route on top, the
+  // text, a row of tools with send at its right, and how much of the limit
+  // is used along the bottom edge.
+  composer: {
+    frame() {
+      return { backgroundColor: colors.panel }
+    },
+    // Along its top edge, brighter while you type.
+    rule(focused: boolean) {
+      return { height: 1, backgroundColor: focused ? colors.edge : colors.line }
+    },
+    top() {
+      return {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingLeft: 18,
+        paddingRight: 14,
+        paddingTop: 10
+      }
+    },
+    count(over: boolean) {
+      return { color: over ? colors.failed : colors.muted, fontSize: 11 }
+    },
+    text(color: string) {
+      return { color, fontSize: 15, paddingHorizontal: 18 }
+    },
+    tools() {
+      return {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingLeft: 6,
+        paddingRight: 12,
+        paddingTop: 2,
+        paddingBottom: 14,
+        gap: 2
+      }
+    },
+    tool(on: boolean, color: string) {
+      return {
+        box: {
+          minWidth: 44,
+          height: 40,
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer'
+        },
+        color: on ? color : colors.soft
+      }
+    },
+    send(ready: boolean, color: string) {
+      return {
+        box: {
+          height: 40,
+          paddingHorizontal: 22,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: ready ? color : colors.faint,
+          cursor: 'pointer',
+          ...(ready ? glow(color, 10) : { shadowOpacity: 0 })
+        },
+        label: {
+          color: ready ? colors.ground : colors.muted,
+          fontSize: 12,
+          fontWeight: 'bold',
+          letterSpacing: 2
+        }
+      }
+    },
+    meter(color: string) {
+      return {
+        track: { flexDirection: 'row', height: 2, backgroundColor: colors.line },
+        used: { backgroundColor: color, ...glow(color, 6) }
+      }
+    }
+  },
+
+  // A top bar's drawn icon.
+  icon() {
+    return { color: colors.soft, target: 40 }
+  }
+}

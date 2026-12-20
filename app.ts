@@ -32,6 +32,7 @@ import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
+import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -42,6 +43,7 @@ import fetch from 'bare-fetch'
 import type { RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
+import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
 import Towns from './lib/towns.ts'
@@ -61,15 +63,20 @@ log.info('ekho starting on ' + Bare.platform + '-' + Bare.arch)
 let shownUi: Ui | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
+// The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
 function crash(err: unknown) {
   const message = err instanceof Error ? (err.stack ?? err.message) : String(err)
   log.error('uncaught:', message)
   try {
-    shownUi!.showError(message)
+    shownUi!.showError(plain(err))
   } catch {
     showCrash(message, shownWindow)
   }
 }
+
+// Whole stacks in the log and errors.log: the default ten frames stop
+// short of the app's own code behind a library's.
+Error.stackTraceLimit = 50
 
 Bare.on('uncaughtException', crash)
 Bare.on('unhandledRejection', crash)
@@ -112,6 +119,16 @@ function part<T>(name: string, start: () => T, fallback: () => T): T {
   if (made !== null) return made
   starts.run('keeping ' + name + ' aside', () => store.keep(name.replace(/\W+/g, '-')), undefined)
   return fallback()
+}
+
+// A feature's handler that must not take the app down with it: what it
+// throws is logged, and only that feature misses the event.
+function guard(name: string, fn: () => void): void {
+  try {
+    fn()
+  } catch (err) {
+    log.warn(name + ': ' + (err instanceof Error ? err.message : String(err)))
+  }
 }
 
 // A key saved as hex: 32 bytes, or it won't load.
@@ -255,6 +272,8 @@ let radioNames: string[] = []
 let askedNotifications: boolean = saved?.askedNotifications ?? false
 // Asked once to run unrestricted by battery optimisation, on Android.
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
+// Woken while ekho is closed, on Android (set up below).
+let waking: Waking | null = null
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -376,9 +395,45 @@ const nearby =
           }),
         null
       )
+// Android asks the user before an app may find, link to or be found by
+// phones close by (one "nearby devices" permission, three names). Asked
+// before Bluetooth starts: started without it, the first advertise throws.
+const NEARBY = [
+  'android.permission.BLUETOOTH_SCAN',
+  'android.permission.BLUETOOTH_CONNECT',
+  'android.permission.BLUETOOTH_ADVERTISE'
+]
+
+async function allowNearby(): Promise<boolean> {
+  if (Bare.platform !== 'android') return true
+  try {
+    const permissions = (await import('bare-notifications-android')).default
+    return permissions.allowed(NEARBY) || (await permissions.request(NEARBY))
+  } catch (err) {
+    log.warn('bluetooth: ' + (err as Error).message)
+    return false
+  }
+}
+
+// Started once allowed; refused, Bluetooth goes off and says why, in a line.
+async function startBluetooth(): Promise<void> {
+  if (bt === null) return
+  if (!(await allowNearby())) {
+    log.warn('bluetooth: nearby devices not allowed')
+    setup.bluetooth = false
+    save()
+    shownUi?.showError(
+      "bluetooth is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
+    )
+    shownUi?.render()
+    return
+  }
+  if (setup.bluetooth) await bt.start()
+}
+
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
-  if (setup.bluetooth) bt.start().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
 }
 
 // One model per direction, each downloaded when first wanted.
@@ -465,8 +520,7 @@ function saveNow() {
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
-      // Kept for when waking a closed ekho comes back.
-      waking: saved?.waking ?? null
+      wakeups: waking?.state ?? saved?.wakeups ?? null
     })
   } catch (err) {
     console.error('save:', (err as Error).message)
@@ -617,45 +671,50 @@ ircLink.on('change', () => {
 // Open the radio, for the radio link.
 function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
   detail('looking for your radio: keep it close and on')
-  return connectRadio({
-    onstatus: (status) => {
-      log.info('radio:', status)
-      detail(status)
-    },
-    onlog: (line) => log.info('radio:', line)
-  }).then((connection) => {
-    const client = connection.client
-    const state = client as unknown as RadioState
-    messenger.node = client.id
-    messenger.setRadio(client)
-    log.info('radio: connected as', client.id)
-
-    // What the radio knows: its channels, paired with IRC ones by name;
-    // the nodes it has heard of, by name, for contacts; and itself.
-    radioChannels = [...state.channels.values()].map(radioChannel)
-    messenger.setRadioChannels(radioChannels)
-    presence.self.node = client.id
-    for (const node of state.nodes.values()) presence.node(nodeOf(node))
-    client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
-
-    const self = state.nodes.get(state.nodeNum)?.user ?? null
-    radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
-    ui.setRadioInfo({
-      longName: self?.longName ?? null,
-      shortName: self?.shortName ?? null,
-      region: state.config?.region ?? null,
-      preset: state.config?.preset ?? null,
-      channels: radioChannels
-    })
-    log.info(
-      'radio: channels ' +
-        radioChannels
-          .filter((c) => c.role !== 0)
-          .map((c) => c.index + ':' + (c.name || 'primary'))
-          .join(', ')
+  // Asked first; refused, connecting fails and says how to allow it.
+  return allowNearby()
+    .then(() =>
+      connectRadio({
+        onstatus: (status) => {
+          log.info('radio:', status)
+          detail(status)
+        },
+        onlog: (line) => log.info('radio:', line)
+      })
     )
-    return connection
-  })
+    .then((connection) => {
+      const client = connection.client
+      const state = client as unknown as RadioState
+      messenger.node = client.id
+      messenger.setRadio(client)
+      log.info('radio: connected as', client.id)
+
+      // What the radio knows: its channels, paired with IRC ones by name;
+      // the nodes it has heard of, by name, for contacts; and itself.
+      radioChannels = [...state.channels.values()].map(radioChannel)
+      messenger.setRadioChannels(radioChannels)
+      presence.self.node = client.id
+      for (const node of state.nodes.values()) presence.node(nodeOf(node))
+      client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
+
+      const self = state.nodes.get(state.nodeNum)?.user ?? null
+      radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
+      ui.setRadioInfo({
+        longName: self?.longName ?? null,
+        shortName: self?.shortName ?? null,
+        region: state.config?.region ?? null,
+        preset: state.config?.preset ?? null,
+        channels: radioChannels
+      })
+      log.info(
+        'radio: channels ' +
+          radioChannels
+            .filter((c) => c.role !== 0)
+            .map((c) => c.index + ':' + (c.name || 'primary'))
+            .join(', ')
+      )
+      return connection
+    })
 }
 
 // A node from the radio's list, with its names, as presence keeps it.
@@ -774,8 +833,15 @@ const ui = new Ui(
       linker.forget(name)
     },
 
-    usePushApp() {},
-    pushOff() {},
+    pushOn() {
+      void waking?.turnOn()
+    },
+    usePushApp(id: string) {
+      void waking?.use(id)
+    },
+    pushOff() {
+      waking?.turnOff()
+    },
     // The picker is our own addon per platform (packages/), loaded only
     // when asked, so a broken one can never stop ekho starting.
     async pickPicture() {
@@ -912,6 +978,13 @@ const ui = new Ui(
       save()
     },
 
+    setNostr(on) {
+      setup.nostr = on
+      syncRelays()
+      save()
+      ui.render()
+    },
+
     setMesh(on) {
       setup.mesh = on
       messenger.setMesh(on)
@@ -922,7 +995,7 @@ const ui = new Ui(
       setup.bluetooth = on
       save()
       if (bt !== null) {
-        const done = on ? bt.start() : bt.stop()
+        const done = on ? startBluetooth() : bt.stop()
         done.catch((err: Error) => log.warn('bluetooth: ' + err.message))
       }
       ui.render()
@@ -1052,8 +1125,10 @@ function openRelay(url: string): Promise<Connection> {
 
 // The relay links match the setup: new ones started, removed ones stopped.
 function syncRelays() {
-  if (nostr === null) return
-  for (const url of setup.relays) {
+  // A linked device sends through the phone: no relays of its own.
+  if (nostr === null || linker.linked) return
+  const wanted = setup.nostr ? setup.relays : []
+  for (const url of wanted) {
     if (relayLinks.has(url)) continue
     const link = new Link('nostr', () => openRelay(url), { retry: [0, 5_000, 15_000, 60_000] })
     link.on('change', () => {
@@ -1064,7 +1139,7 @@ function syncRelays() {
     link.start()
   }
   for (const [url, link] of relayLinks) {
-    if (setup.relays.includes(url)) continue
+    if (wanted.includes(url)) continue
     link.stop()
     relayLinks.delete(url)
   }
@@ -1192,7 +1267,14 @@ linker.on('runner', () => linker.keep(keepSetup()))
 // them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
 // sends go through it; once none has, ours connects.
 messenger.paths.on('update', () => {
-  if (!linker.linked) ircTurn.update()
+  if (linker.linked) return
+  ircTurn.update()
+  // Who's in our channels, from the device holding the nick for us.
+  if (messenger.irc?.ready === true) return
+  const remote = messenger.paths.carriers.find(
+    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
+  )
+  presence.carried(remote === undefined ? [] : remote.peers())
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
@@ -1219,7 +1301,7 @@ linker.on('role', (role: string) => {
     for (const cell of setup.places) geo?.follow(cell)
   }
 })
-linker.ready().then(
+const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
@@ -1331,9 +1413,91 @@ if (notifications !== null && notifier !== null) {
   if (onboarded) askToNotify()
 }
 
-// Woken while ekho is closed (lib/waking.ts, bare-unifiedpush-android) is
-// off: 0.54 crashed on start on a phone with it, and it stays out of the app
-// until it's isolated and proven on a device.
+// Woken while ekho is closed: a linked device that stays on pushes a
+// wake-up through the user's push app (UnifiedPush) when a message comes,
+// and the push addon shows it even if ekho isn't running. Android only.
+// Off until the user turns it on: the addon isn't even loaded before then,
+// and whatever it does wrong shows on the devices screen, never more
+// (lib/waking.ts). The 0.54 setting (`waking`) isn't taken: it started on
+// its own.
+if (Bare.platform === 'android' && notifier !== null) {
+  starts.run(
+    'notifications when ekho is closed',
+    () => {
+      let push: any = null
+      const current = new Waking(
+        async () => {
+          const loaded = (await import('bare-unifiedpush-android')).default
+          loaded.on('wake', (wake: any) => guard('push: wake', () => notifier.wake(wake)))
+          push = loaded
+          contacts()
+          return loaded
+        },
+        (s) => linker.push(s),
+        {
+          state: saved?.wakeups ?? null,
+          rules: () => ({
+            names: [
+              setup.nick,
+              ...radioNames,
+              ...(messenger.node === null ? [] : [messenger.node])
+            ],
+            saved: messenger.contacts
+              .all()
+              .filter((c) => c.saved && !c.channel)
+              .flatMap((c) => c.nicks)
+          }),
+          keeper: () => !linker.linked && linker.runsIrc(),
+          remote: () => linker.pushState()
+        }
+      )
+      waking = current
+      const show = () =>
+        guard('push: show', () => {
+          const state = push === null ? null : push.state()
+          ui.setWaking({
+            status: current.status(),
+            app: state?.distributor ?? null,
+            apps: push === null ? [] : push.distributors(),
+            error: current.error ?? state?.reason ?? null
+          })
+        })
+      // Names and notification ids for wake-ups shown while ekho is closed,
+      // and who counts as saved, kept up to date.
+      const contacts = () =>
+        guard('push: contacts', () => {
+          if (push === null) return
+          push.conversations(notifier.directory())
+          current.update()
+        })
+      let said: string | null = null
+      current.on('change', () => {
+        // Said once per reason, so the boot test and errors.log see it.
+        if (current.error !== null && current.error !== said) log.warn('push: ' + current.error)
+        said = current.error
+        guard('push: save', save)
+        show()
+      })
+      messenger.on('contacts', contacts)
+      linker.on('runner', () => void current.start())
+      linker.on('change', show)
+      // Back from installing a push app, or its settings.
+      Bare.on('resume', () => {
+        void current.start()
+        show()
+      })
+      const begin = () => {
+        // 0.54 handed the always-on device where to push without asking:
+        // told to stop, until the user turns it on here.
+        if (saved?.waking && !saved?.wakeups) guard('push: 0.54', () => linker.push(null))
+        show()
+        void current.start()
+      }
+      linked.then(begin, begin)
+    },
+    undefined
+  )
+}
 
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
@@ -1359,7 +1523,8 @@ if (service !== null) {
   // catches up on coming back.
   const keepRunning = () => {
     if (!onScreen) return
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state })
+    const woken = waking?.status() === 'on' && linker.remoteIrc()
+    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1382,6 +1547,7 @@ if (service !== null) {
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
+  waking?.on('change', keepRunning)
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)

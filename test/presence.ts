@@ -133,3 +133,24 @@ test('a linked device loads who the phone sees, as the phone sees them', (t) => 
   t.deepStrictEqual(mac.people(), phone.people())
   t.equal(mac.inChannel('#bulgaria').length, 2)
 })
+
+test('who another device’s IRC sees in our channels, while it holds the nick for us', (t) => {
+  const presence = new Presence(new Heard())
+  let changes = 0
+  presence.on('change', () => changes++)
+  const seen = [
+    { address: 'ana', detail: { channels: ['#mesh', '#sofia'] } },
+    { address: 'bo', detail: { channels: [] } },
+    { address: 'Ivo|mt', detail: { channels: ['#mesh'] } }
+  ]
+  presence.carried(seen)
+  t.deepStrictEqual(presence.toJSON().irc, { '#mesh': ['ana', 'Ivo|mt'], '#sofia': ['ana'] })
+  t.equal(changes, 1)
+
+  presence.carried(seen)
+  t.equal(changes, 1, 'the same again changes nothing')
+
+  presence.carried([])
+  t.deepStrictEqual(presence.toJSON().irc, {})
+  t.equal(changes, 2)
+})

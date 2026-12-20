@@ -8,6 +8,7 @@ import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view, scroll } from '../lib/ui/kit.ts'
+import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
@@ -46,6 +47,7 @@ function actions(own = {}) {
     setMesh() {},
     finishOnboarding() {},
     toggleChannel() {},
+    setNostr() {},
     addRelay() {},
     removeRelay() {},
     followTopic() {},
@@ -129,7 +131,7 @@ test('every screen renders: chats, thread, contact info, join, compact', (t) => 
   t.equal(messenger.contacts.get(georgi.id), null)
 })
 
-test('errors show as a banner, NickServ notices show, and the log copies', (t) => {
+test('errors show as a banner, NickServ notices show, and the log copies', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions())
 
@@ -150,6 +152,12 @@ test('errors show as a banner, NickServ notices show, and the log copies', (t) =
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
+  t.deepStrictEqual(texts(ui._banner), ['Error: again', 'ok'], 'one line and a way to dismiss it')
+  const ok = ui._banner.children[1]
+  ok.emit('pointerdown', { x: 2, y: 2 })
+  ok.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui._banner.style.display, 'none', 'ok hides it')
 
   ui.log.warn('something odd')
   ui.show('settings')
@@ -710,7 +718,7 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'phosphor', 'the first look unless chosen')
   ui.open('settings')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// look'), 'a section for it')
+  t.ok(shown.includes('// colour'), 'a section for it')
   t.ok(shown.includes('electric blue on black'), 'each theme says what it looks like')
 
   const row = pressable(ui.root, 'lumen')!
@@ -721,7 +729,7 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'lumen')
   t.deepStrictEqual(saved, ['lumen'], 'told, to be saved')
   t.equal(ui.page, 'settings', 'still in settings')
-  t.equal(ui.root.style.backgroundColor, '#05070A', 'in its colours')
+  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground, 'in its colours')
   t.ok(row.destroyed, 'the old screen is gone')
   const rows = texts(ui.root)
   t.equal(rows[rows.indexOf('lumen') + 2], 'on', 'and it says which is on')
@@ -734,7 +742,7 @@ test('a theme chosen before shows from the start', (t) => {
   const ui = new Ui(new Messenger(), actions(), { compact: true, theme: 'lumen' })
   t.teardown(() => ui.setTheme('phosphor'))
   t.equal(ui.theme, 'lumen')
-  t.equal(ui.root.style.backgroundColor, '#05070A')
+  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground)
 })
 
 test('a long list has a bar to show where you are, and a mouse can drag it', async (t) => {
@@ -763,6 +771,32 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.equal(bar.style.display, 'none', 'gone once it all fits')
 })
 
+test('the bar lights when the reader scrolls, not when a chat is put at its end', async (t) => {
+  const list = scroll({ gap: 0 })
+  const window = new Window(380, 400)
+  window.content(view({ flex: 1 }, [list]))
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (let i = 0; i < 12; i++) list.content.appendChild(view({ height: 40 }))
+  await new Promise((r) => setTimeout(r, 100))
+  const [, rail] = list.children
+  const [bar] = rail.children
+  const resting = bar.style.opacity
+
+  list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(list.contentOffset.y > 0, 'at the end')
+  t.equal(bar.style.opacity, resting, 'unlit: a long bar there reads as a line down the chat')
+
+  await new Promise((r) => setTimeout(r, 300))
+  const [inner] = list.children
+  inner.emit('scroll', list.contentOffset)
+  t.equal(bar.style.opacity, resting, 'a late scroll landing where it was put is still unlit')
+  inner.emit('scroll', { x: 0, y: 10 })
+  t.ok(bar.style.opacity > resting, 'lit once the reader scrolls')
+})
+
 // Whether the text saying `label` is put away.
 function hidden(node: any, label: string): boolean {
   if (typeof node.text === 'string' && node.text.includes(label)) {
@@ -772,6 +806,15 @@ function hidden(node: any, label: string): boolean {
 }
 
 // The innermost view that reacts to touch with `label` in it.
+function withIcon(node: any, kind: string): any {
+  if (node.icon === kind) return node
+  for (const child of node.children ?? []) {
+    const found = withIcon(child, kind)
+    if (found !== null) return found
+  }
+  return null
+}
+
 function pressable(node: any, label: string): any {
   for (const child of node.children ?? []) {
     const found = pressable(child, label)
@@ -1141,6 +1184,85 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   t.deepStrictEqual(toggled, [], 'still nothing joined')
 })
 
+test('onboarding: nostr is on from the start, and turning it off says what is lost', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const setup = fresh()
+  let ui: Ui | null = null
+  ui = new Ui(
+    new Messenger({ nostr: nostr as never }),
+    actions({
+      setNostr(on: boolean) {
+        setup.nostr = on
+        ui!.render()
+      }
+    }),
+    { onboarded: false, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const onboarding = ui.onboarding
+  ui.render()
+  t.ok(texts(ui.root).includes('// private messages are on'), 'the welcome says so')
+  onboarding.next()
+  t.equal(onboarding.step, 'paths')
+  let shown = texts(ui.root)
+  t.ok(shown.includes('private messages over the internet · 4 relays'))
+  t.ok(shown.includes('on'))
+  t.notOk(shown.includes('without nostr'))
+
+  ui.actions.setNostr(false)
+  shown = texts(ui.root)
+  t.ok(shown.includes('without nostr'))
+  t.ok(
+    shown.some((s) => s.includes('only over IRC')),
+    'far from the radio, only IRC, which is not private'
+  )
+  t.ok(shown.some((s) => s.includes('picture and name')))
+  t.ok(
+    shown.some((s) => s.includes('wait until you turn it back on')),
+    'messages to you wait'
+  )
+  t.deepStrictEqual(setup.relays.length, 4, 'the relays are kept, to turn back on')
+
+  ui.actions.setNostr(true)
+  t.notOk(texts(ui.root).includes('without nostr'))
+
+  onboarding.goTo('ready')
+  t.ok(texts(ui.root).includes('private · 4 relays'))
+})
+
+test('settings: nostr turned off shows off, and its screen turns it back on', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const setup = fresh()
+  setup.nostr = false
+  const turned: boolean[] = []
+  const ui = new Ui(
+    new Messenger({ nostr: nostr as never, ble: logs(t) as never }),
+    actions({ setNostr: (on: boolean) => turned.push(on) }),
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('nostr')
+  t.ok(texts(ui.root).includes('tap to turn on'))
+  t.ok(
+    texts(ui.root).some((s) => s.startsWith("while it's off")),
+    'says what waits'
+  )
+  t.deepStrictEqual(turned, [])
+
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('private messages over the internet'), 'off, with what it is')
+})
+
 test('the radio screen shows or hides the radio channels', (t) => {
   const setup = fresh()
   const ui = new Ui(
@@ -1195,7 +1317,7 @@ test('settings lists every path in the order tried, then devices, messages and h
   t.teardown(() => window.hide())
 
   const home = texts(ui.root)
-  t.ok(home.includes('settings'), 'settings opens from chats')
+  t.ok(withIcon(ui.root, 'settings'), 'settings opens from chats')
   for (const tab of ['channels', 'contacts', 'radio']) {
     t.notOk(home.includes(tab), 'no ' + tab + ' tab')
   }
@@ -1319,6 +1441,20 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
     'says it stopped, and how to fix it'
   )
   t.ok(texts(ui.root).includes('ntfy'))
+
+  ui.setWaking({ status: 'off', app: null, apps: [] })
+  ui.render()
+  t.ok(texts(ui.root).includes('turn on'), 'off until the user turns it on')
+
+  ui.setWaking({ status: 'broken', app: null, apps: [], error: 'no key store' })
+  ui.render()
+  t.ok(
+    texts(ui.root).some(
+      (value) => value.includes('no key store') && value.includes('everything else in ekho works')
+    ),
+    'a broken push app is said, and only it'
+  )
+  t.ok(texts(ui.root).includes('try again'))
 })
 
 test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {
@@ -1644,7 +1780,8 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
 
   ui.open('chats')
   const shown = texts(ui.root)
-  const after = (name: string) => shown[shown.indexOf(name) + 1]
+  // A row's mark follows its name, after a `·`.
+  const after = (name: string) => shown[shown.indexOf(name) + 2]
   t.equal(after('#sofia'), 'irc')
   t.equal(after('#sx2ty'), 'bitchat')
   t.equal(after('alerts'), 'ntfy')
@@ -1671,7 +1808,7 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
 
   ui.open('chats')
   const shown = texts(ui.root)
-  t.equal(shown[shown.indexOf('near Bansko') + 1], 'bitchat', 'in chats, by its town')
+  t.equal(shown[shown.indexOf('near Bansko') + 2], 'bitchat', 'in chats, by its town')
   t.notOk(shown.includes('#sx2ty'), 'not by its code')
 
   const place = messenger.contacts.get('geo:sx2ty')!
@@ -1792,7 +1929,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    t.equal(rows[rows.indexOf(name) + 1], tag, id + ': its mark in chats')
+    t.equal(rows[rows.indexOf(name) + 2], tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -2169,4 +2306,79 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   messenger.unmute(messenger.muted()[0].key)
   ui.render()
   t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
+})
+
+test('whois goes through the always-on device while it holds the nick', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  t.notOk(
+    ui.whois('ana', () => {}),
+    'no IRC anywhere, nothing to ask'
+  )
+
+  const asked: string[] = []
+  const pi = new FakeNostr() as FakeNostr & { network: string; query: any }
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.query = async (name: string, arg: string) => {
+    asked.push(name + ' ' + arg)
+    return { ok: true, value: { nick: 'ana', host: 'x.irc' } }
+  }
+  pi.relay(true)
+  messenger.paths.add(pi as never)
+
+  const info = await new Promise((resolve) => t.ok(ui.whois('ana', resolve)))
+  t.deepStrictEqual(asked, ['whois ana'])
+  t.deepStrictEqual(info, { nick: 'ana', host: 'x.irc' })
+
+  pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
+  t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')
+})
+
+test('the message box: send lights once there is something to send, the cross clears it, the line fills', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'kestrel',
+    text: 'hello',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  ui.select(messenger.contacts.byNode('!a1b2c3d4')!)
+  const thread = ui._thread
+  const composer = thread._composer
+  const lit = () => composer._send.style.backgroundColor
+
+  t.equal(composer._tools.children.length, 0, 'nothing to clear yet')
+  const empty = lit()
+  t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
+
+  thread._input.value = 'on my way'
+  thread._input.emit('change', 'on my way')
+  t.ok(lit() !== empty, 'send lights with something to send')
+  t.ok(composer._used.style.flex > 0, 'the line along the bottom fills')
+  t.ok(
+    texts(composer.root).some((v: string) => /^\d+\/\d+$/.test(v)),
+    'and the count shows'
+  )
+
+  // The cross is a drawn glyph, so its tool is the one without words.
+  const tools = composer._tools.children
+  const cross = tools[tools.length - 1]
+  cross.emit('pointerdown', { x: 5, y: 5 })
+  cross.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(thread._input.value, '', 'the cross clears what was typed')
+  t.equal(lit(), empty, 'and send goes quiet')
+  t.equal(composer._tools.children.length, 0, 'nothing left to clear')
 })

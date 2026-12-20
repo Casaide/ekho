@@ -113,6 +113,24 @@ export default class Presence extends EventEmitter {
     this.emit('change')
   }
 
+  // Who's in our channels as another device's IRC carrier sees them (its
+  // peers, read from its history), while it holds the nick for us.
+  carried(seen: { address: string; detail: Record<string, unknown> }[]): void {
+    const channels = new Map<string, Set<string>>()
+    for (const s of seen) {
+      for (const channel of (s.detail.channels as string[] | undefined) ?? []) {
+        const members = channels.get(channel) ?? new Set()
+        members.add(s.address)
+        channels.set(channel, members)
+      }
+    }
+    const json = (m: Map<string, Set<string>>) =>
+      JSON.stringify([...m].map(([c, n]) => [c, [...n]]))
+    if (json(channels) === json(this._channels)) return
+    this._channels = channels
+    this.emit('change')
+  }
+
   // IRC went away: nobody is known to be there any more.
   clearIrc(): void {
     this._channels.clear()

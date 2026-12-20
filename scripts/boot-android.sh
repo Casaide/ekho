@@ -12,6 +12,7 @@ set -e
 apk=$1
 app=casa.cassidy.ekho
 files=/data/data/$app/files
+prefs=/data/data/$app/shared_prefs
 wait=${BOOT_WAIT:-45}
 
 adb root > /dev/null
@@ -52,8 +53,14 @@ for state in "$states"/*; do
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   [ "$name" = none ] || adb push "$state" "$files/state.json" > /dev/null
-  adb shell chown -R "$uid:$uid" "$files"
-  adb shell restorecon -R "$files" 2> /dev/null || true
+  # Addons' own settings for this state, if it has any (test/boot-prefs/):
+  # the push addon's, so its registering runs here too.
+  adb shell rm -rf "$prefs"
+  adb shell mkdir -p "$prefs"
+  extra="test/boot-prefs/${name%.json}.xml"
+  [ -f "$extra" ] && adb push "$extra" "$prefs/bare.unifiedpush.xml" > /dev/null
+  adb shell chown -R "$uid:$uid" "$files" "$prefs"
+  adb shell restorecon -R "$files" "$prefs" 2> /dev/null || true
   adb logcat -c
   adb logcat -b crash -c
   # Started as the launcher does, waiting until it's drawn, and saying so.
@@ -76,9 +83,17 @@ for state in "$states"/*; do
     adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime|ActivityManager|ekho|bare' | tail -60 || true
     printf '%s\n' "$errors" | tail -30
     failed=1
-  elif printf '%s\n' "$errors" | grep -q 'uncaught:'; then
+  # The emulator's ARM translation has no file locks, so the linking store
+  # can't open there ("function not implemented" from fd-lock); on a phone
+  # it does. That one is the emulator's, not ekho's.
+  elif printf '%s\n' "$errors" | grep 'uncaught:' | grep -qv 'uncaught: Error: function not implemented'; then
     echo "FAIL $name: an error got past the feature that threw it"
     printf '%s\n' "$errors" | tail -30
+    failed=1
+  elif [ -f "test/boot-prefs/${name%.json}.xml" ] && printf '%s\n' "$errors" | grep -q 'push: '; then
+    # Push is set up in these: it must start, not just fail quietly.
+    echo "FAIL $name: notifications when closed didn't start"
+    printf '%s\n' "$errors" | grep 'push: ' | tail -10
     failed=1
   else
     echo "ok   $name"
