@@ -2290,3 +2290,30 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui.render()
   t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
 })
+
+test('whois goes through the always-on device while it holds the nick', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  t.notOk(
+    ui.whois('ana', () => {}),
+    'no IRC anywhere, nothing to ask'
+  )
+
+  const asked: string[] = []
+  const pi = new FakeNostr() as FakeNostr & { network: string; query: any }
+  pi.name = 'irc via pi'
+  pi.network = 'irc'
+  pi.query = async (name: string, arg: string) => {
+    asked.push(name + ' ' + arg)
+    return { ok: true, value: { nick: 'ana', host: 'x.irc' } }
+  }
+  pi.relay(true)
+  messenger.paths.add(pi as never)
+
+  const info = await new Promise((resolve) => t.ok(ui.whois('ana', resolve)))
+  t.deepStrictEqual(asked, ['whois ana'])
+  t.deepStrictEqual(info, { nick: 'ana', host: 'x.irc' })
+
+  pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
+  t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')
+})

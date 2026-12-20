@@ -1224,7 +1224,14 @@ linker.on('runner', () => linker.keep(keepSetup()))
 // them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
 // sends go through it; once none has, ours connects.
 messenger.paths.on('update', () => {
-  if (!linker.linked) ircTurn.update()
+  if (linker.linked) return
+  ircTurn.update()
+  // Who's in our channels, from the device holding the nick for us.
+  if (messenger.irc?.ready === true) return
+  const remote = messenger.paths.carriers.find(
+    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
+  )
+  presence.carried(remote === undefined ? [] : remote.peers())
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
