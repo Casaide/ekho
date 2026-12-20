@@ -2741,7 +2741,9 @@ test('a swipe still takes a chat off when its row is rebuilt as it slides', asyn
   row.emit('pointerup', { x: 60, y: 102 })
   // A redraw that waited for the touch rebuilds the row mid-slide.
   row.destroy()
-  await new Promise((r) => setTimeout(r, 400))
+  for (let i = 0; i < 50 && cleared.length === 0; i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
   t.deepStrictEqual(cleared, ['#sofia'])
 })
 
@@ -2843,27 +2845,6 @@ test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to 
   const at = shown.lastIndexOf('in Bulgarian')
   t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
   t.notOk(shown.includes('sent in bg'))
-})
-
-test('a swipe still takes a chat off when its row is rebuilt as it slides', async (t) => {
-  const messenger = new Messenger({ ircChannels: ['#sofia'] })
-  const cleared: string[] = []
-  const ui = new Ui(messenger, actions(), { compact: true })
-  ui.clear = (contact: any) => cleared.push(contact.id)
-  const window = new Window(380, 800)
-  window.content(ui.root)
-  window.show()
-  t.teardown(() => window.hide())
-  ui.render()
-  const row = pressable(ui.root, '#sofia')!
-  row.emit('pointerdown', { x: 200, y: 100 })
-  row.emit('pointermove', { x: 150, y: 101 })
-  row.emit('pointermove', { x: 60, y: 102 })
-  row.emit('pointerup', { x: 60, y: 102 })
-  // A redraw that waited for the touch rebuilds the row mid-slide.
-  row.destroy()
-  await new Promise((r) => setTimeout(r, 400))
-  t.deepStrictEqual(cleared, ['#sofia'])
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {

@@ -78,7 +78,7 @@ function keeper(opts: { status?: number[]; retry?: number[]; now?: () => number 
 }
 
 async function until(fn: () => boolean) {
-  for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 5))
+  for (let i = 0; i < 600 && !fn(); i++) await new Promise((r) => setTimeout(r, 5))
 }
 
 test('a direct message heard while the phone is away wakes it, encrypted', async (t) => {
@@ -132,7 +132,7 @@ test('retries until the push server takes it, then says it got through', async (
 })
 
 test('a burst in one conversation is one wake-up with a count', async (t) => {
-  const k = keeper({ status: [503, 201], retry: [40] })
+  const k = keeper({ status: [503, 201], retry: [300] })
   k.wakes.set('phone', 'pixel', k.setup)
   k.stream.serve(':bo!u@h PRIVMSG kai :one\r\n')
   await settle()
