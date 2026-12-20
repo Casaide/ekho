@@ -20,13 +20,14 @@ export function trust(sender: Contact | null, msg: Message): Trust {
 }
 
 // The IRC accounts they gave you for the server that named this message's
-// sender. None when no server named one.
+// sender, with the nick it came from. None when no server named one.
 function accounts(sender: Contact, msg: Message): string[] {
   const proof = msg.proof
   if (proof === undefined || proof.kind !== 'server' || proof.server === undefined) return []
-  return sender.proofs
-    .filter((p) => p.path === 'irc' && p.server === proof.server)
-    .map((p) => p.key)
+  const nick = msg.from ?? msg.address ?? ''
+  return sender.logins
+    .filter((l) => l.server === proof.server && same(l.nick, nick))
+    .map((l) => l.account)
 }
 
 // IRC accounts don't care about case.

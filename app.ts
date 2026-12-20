@@ -195,6 +195,16 @@ if (logs !== null) {
   // A meeting cut short last run, or a contact deleted, leaves no logs.
   logs.prune(messenger.conversations()).catch(noop)
 }
+// The IRC account to put on the card: the one the server last logged us in
+// to, else the nick, when there's a password. Without one the nick is
+// anyone's.
+let loggedIn: { server: string; account: string } | null = null
+function login() {
+  if (!setup.password || !setup.nick || !setup.server.host) return null
+  const server = setup.server.host.toLowerCase()
+  const account = loggedIn?.server === server ? loggedIn.account : setup.nick
+  return { server, account, nick: setup.nick }
+}
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? new BluetoothSwarm({
@@ -216,10 +226,7 @@ const nearby =
           nostr: nostr?.publicKey ?? null,
           // Logged in, the nick is the account; without a password it's
           // anyone's.
-          irc:
-            setup.password && setup.nick && setup.server.host
-              ? { server: setup.server.host, account: setup.nick }
-              : null
+          irc: login()
         })
       })
 if (bt !== null) {
@@ -341,7 +348,10 @@ function keepSetup(): KeepSetup {
 
 // What the app does with an IRC client's events.
 function wireIrc(current: Irc): void {
-  current.on('login', (account: string) => log.info('irc: logged in to account ' + account))
+  current.on('login', (account: string) => {
+    log.info('irc: logged in to account ' + account)
+    loggedIn = { server: setup.server.host.toLowerCase(), account }
+  })
   current.on('nick', (nick: string) => {
     log.info('irc: now ' + nick)
     ui.render()
@@ -621,7 +631,7 @@ const ui = new Ui(
 
     connectIrc({ server, nick, password, register }) {
       setup.server = server
-      messenger.ircServer = server.host || null
+      messenger.ircServer = server.host.toLowerCase() || null
       setup.nick = nick
       if (geo !== null) geo.nick = nick || null
       setup.password = password

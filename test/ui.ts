@@ -1240,7 +1240,7 @@ test('their IRC login from the card is kept to warn of someone else under their 
   }
   const met = ui.saveMet(card)
   t.deepStrictEqual(
-    met.proofs.filter((p) => p.path === 'irc').map((p) => [p.key, p.server]),
+    met.logins.map((l) => [l.account, l.server]),
     [['maya', 'irc.example.net']]
   )
 })

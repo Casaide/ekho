@@ -148,7 +148,11 @@ test('a card carries their IRC login, and a malformed one ends the meeting', asy
   {
     const { a, b } = pair()
     const mine = new Meeting(a, SAM)
-    const theirs = new Meeting(b, { ...MO, irc: { server: 'a b', account: 'mo' } })
+    // A direction override would make the account read as something else.
+    const theirs = new Meeting(b, {
+      ...MO,
+      irc: { server: 'irc.example.net', account: 'mo\u202e' }
+    })
     await once(mine, 'close')
     t.equal(mine.card, null)
     theirs.close()

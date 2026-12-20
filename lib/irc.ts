@@ -313,12 +313,21 @@ export default class Irc extends EventEmitter {
         return
 
       case '900':
+        // The account the server logged us in to: a grouped nick's is
+        // its group's.
         this.loggedIn = true
-        this.emit('login', this.account)
+        this.emit('login', msg.params[2] ?? this.account)
         return
 
       case '903':
         this._sasl = 'done'
+        return this._endCaps()
+
+      // SASL aborted, or already done: no login this way, but don't hang.
+      case '906':
+      case '907':
+        if (this._sasl !== 'asking') return
+        this._sasl = 'none'
         return this._endCaps()
 
       case '902':

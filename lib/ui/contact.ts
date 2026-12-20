@@ -120,8 +120,7 @@ export default class ContactScreen {
       return
     }
     content.appendChild(label("what proves it's " + name))
-    const keys = contact.proofs.filter((p) => p.path !== 'irc')
-    for (const proof of keys) {
+    for (const proof of contact.proofs) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
@@ -147,12 +146,12 @@ export default class ContactScreen {
       )
     )
     // Their IRC login: no check, only a warning when it's someone else's.
-    for (const proof of contact.proofs.filter((p) => p.path === 'irc')) {
+    for (const login of contact.logins) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
           view({ flex: 1, gap: 2 }, [
-            text(proof.key + ' on ' + proof.server, { color: colors.text, fontSize: 12 }),
+            text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
             text(
               "the server's word, not a check: warns if someone else's account uses their nick",
               {

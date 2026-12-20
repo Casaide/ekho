@@ -1,4 +1,4 @@
-import type { Contact, ContactLog, Proof } from './types.ts'
+import type { Contact, ContactLog, Login, Proof } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -46,7 +46,8 @@ export default class Contacts {
       placeNames: entry.placeNames ?? {},
       saved: entry.saved ?? false,
       verified: entry.verified ?? null,
-      proofs: entry.proofs ?? []
+      proofs: entry.proofs ?? [],
+      logins: entry.logins ?? []
     }
 
     this._byId.set(contact.id, contact)
@@ -169,6 +170,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   // Saved before proofs, none: see `migrate`.
   verified?: number | null
   proofs?: Proof[]
+  logins?: Login[]
 }
 
 // Someone seen, as far as matching them to a contact goes.

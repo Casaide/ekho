@@ -374,6 +374,26 @@ test('account tags and SASL together end negotiation once both are done', (t) =>
   irc.quit()
 })
 
+test('login names the account the server logged us in to', (t) => {
+  const { stream, irc } = client({ password: 'secret' })
+  const logins: string[] = []
+  irc.on('login', (account: string) => logins.push(account))
+  irc.connect()
+  stream.serve(':irc.example.net 900 dom dom!~dom@host domgroup :You are now logged in\r\n')
+  t.deepStrictEqual(logins, ['domgroup'])
+  irc.quit()
+})
+
+test('an aborted SASL still ends negotiation', (t) => {
+  const { stream, irc } = client({ password: 'secret' })
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :sasl\r\n')
+  stream.serve(':irc.example.net CAP * ACK :sasl\r\n')
+  stream.serve(':irc.example.net 906 dom :SASL authentication aborted\r\n')
+  t.equal(stream.lines.at(-1), 'CAP END')
+  irc.quit()
+})
+
 test('a refused account tag still ends negotiation', (t) => {
   const { stream, irc } = client()
   irc.connect()

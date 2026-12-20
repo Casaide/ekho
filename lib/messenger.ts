@@ -11,8 +11,8 @@ import type {
   Command,
   Contact,
   IrcMessage,
+  Login,
   Message,
-  Proof,
   Radio,
   RadioChannel,
   RadioMessage,
@@ -228,7 +228,7 @@ export default class Messenger extends EventEmitter {
 
     // The mesh channel goes by its IRC channel's name when it has one.
     this._meshIrc = opts.ircChannel ?? null
-    this.ircServer = opts.ircServer ?? null
+    this.ircServer = opts.ircServer?.toLowerCase() || null
     this._channelName = opts.channelName ?? 'mesh'
     const mesh = opts.mesh ?? false
     const meshId = mesh ? (this._meshIrc ?? MESH) : null
@@ -376,12 +376,11 @@ export default class Messenger extends EventEmitter {
         contact.verified === null ? other.verified : Math.min(contact.verified, other.verified)
     }
     for (const proof of other.proofs) {
-      const same = (p: Proof) =>
-        p.path === proof.path && p.key === proof.key && p.server === proof.server
-      if (!contact.proofs.some(same)) {
+      if (!contact.proofs.some((p) => p.path === proof.path && p.key === proof.key)) {
         contact.proofs.push(proof)
       }
     }
+    for (const login of other.logins) addLogin(contact, login)
 
     this.emit('contacts')
 
@@ -418,7 +417,7 @@ export default class Messenger extends EventEmitter {
       // The IRC account they gave, and on which server: what the server
       // names isn't proof, but someone else's account under their nick is
       // a warning.
-      irc?: { server: string; account: string } | null
+      irc?: { server: string; account: string; nick?: string } | null
     }
   ) {
     const since = this.now()
@@ -429,10 +428,9 @@ export default class Messenger extends EventEmitter {
       contact.proofs.push({ path, key, how: 'met', since })
     }
     const irc = keys.irc ?? null
-    const known = (p: Proof) =>
-      p.path === 'irc' && p.server === irc!.server && p.key === irc!.account
-    if (irc !== null && !contact.proofs.some(known)) {
-      contact.proofs.push({ path: 'irc', key: irc.account, server: irc.server, how: 'met', since })
+    if (irc !== null) {
+      const { server, account } = irc
+      addLogin(contact, { server, account, nick: irc.nick ?? account, since })
     }
     this.emit('contacts')
   }
@@ -991,7 +989,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.direct ? m.from : m.to,
       time: at ?? this.now(),
-      ...proofOf(m, 'irc', this.ircServer)
+      ...proofOf(m, 'irc', at === undefined ? this.ircServer : null)
     }
     if (!m.direct && this._copied(contact, msg)) return
     this._push(contact, msg)
@@ -1218,8 +1216,14 @@ export default class Messenger extends EventEmitter {
     // The same words from the same person over the other path, just now:
     // one message, marked as having come both ways. Only for people you've
     // joined across both paths, so it's never a guess.
+    // Never a line that may not be them: its warning would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
-    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) {
+    if (
+      sender !== null &&
+      sender.nodes.length > 0 &&
+      sender.nicks.length > 0 &&
+      trust(sender, msg) !== 'suspect'
+    ) {
       const words = same(msg.text)
       const twin = thread.findLast(
         (m) =>
@@ -1342,6 +1346,16 @@ function proofOf(
   const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
   if (m.proof.kind === 'server' && server !== null) proof.server = server
   return { proof }
+}
+
+// A login once, whatever the case of its account.
+function addLogin(contact: Contact, login: Login): void {
+  const server = login.server.toLowerCase()
+  const account = login.account.toLowerCase()
+  const known = contact.logins.some(
+    (l) => l.server === server && l.account.toLowerCase() === account
+  )
+  if (!known) contact.logins.push({ ...login, server })
 }
 
 function noop() {}
