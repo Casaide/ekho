@@ -1733,6 +1733,13 @@ const INPUT_CHAR = 0.62
 // The lines `value` takes at `perLine` characters a line, wrapped at spaces
 // as the input wraps it: a word that doesn't fit starts the next line.
 export function wrapped(value: string, perLine: number): number {
+  // Each typed line wraps on its own.
+  let lines = 0
+  for (const line of value.split('\n')) lines += wrappedLine(line, perLine)
+  return lines
+}
+
+function wrappedLine(value: string, perLine: number): number {
   let lines = 1
   let used = 0
   for (const word of value.split(' ')) {

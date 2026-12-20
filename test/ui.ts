@@ -2743,6 +2743,8 @@ test('the message box counts a line as soon as a word wraps onto it', (t) => {
   t.equal(wrapped('on my way to', 10), 2, 'the word that does not fit starts line two')
   t.equal(wrapped('see you at the hut', 10), 2)
   t.equal(wrapped('see you at the hut at 9', 10), 3)
+  t.equal(wrapped('on my\nway', 10), 2, 'a new line is a line')
+  t.equal(wrapped('on my way to\nthe hut', 10), 3)
   t.equal(wrapped('a'.repeat(25), 10), 3, 'a word longer than a line breaks across lines')
   t.equal(wrapped('hi ' + 'a'.repeat(25), 10), 4)
 })
