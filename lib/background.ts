@@ -34,13 +34,12 @@ export function background(
   opts: { woken?: boolean } = {}
 ): Kept | null {
   if (!wanted.radio && !wanted.irc) return null
-  const parts = []
-  if (wanted.radio) parts.push('radio ' + said(states.radio))
-  if (wanted.irc) parts.push('irc ' + said(states.irc))
   const woken = opts.woken === true && states.irc === 'off'
   return {
     title: 'ekho is listening for messages',
-    body: parts.join(' · '),
+    // The radio's state only: IRC's is in the app, and here it read as
+    // something wrong while another device holds the nick.
+    body: wanted.radio ? 'radio ' + said(states.radio) : '',
     awake: wanted.irc && !woken,
     stopped:
       woken && wanted.radio
