@@ -569,8 +569,9 @@ const ui = new Ui(
 
     followTopic(url: string) {
       if (setup.ntfy.includes(url)) return
-      setup.ntfy = [...setup.ntfy, url]
+      // Followed first: if it can't be, it isn't saved either.
       messenger.followTopic(url)
+      setup.ntfy = [...setup.ntfy, url]
       save()
       ui.render()
     },
