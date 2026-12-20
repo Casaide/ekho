@@ -147,6 +147,10 @@ export class FakeNostr extends EventEmitter {
   hear(from: string, text: string): void {
     this.emit('message', { via: 'nostr', from, text })
   }
+
+  hearData(from: string, data: { type: string; body: string }): void {
+    this.emit('message', { via: 'nostr', from, text: '', data, proof: { kind: 'key', key: from } })
+  }
 }
 
 // Two phones next to each other: two Noise streams joined end to end, as

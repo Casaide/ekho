@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import theme from '../theme.ts'
 import type Link from '../link.ts'
 
-const { View, Text, TextInput, ScrollView, ActivityIndicator } = native
+const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors, font } = theme
 
 // Whether the theme on now makes lit things glow.
@@ -702,27 +702,57 @@ export function label(value: string): any {
   return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
 }
 
-// A square with initials, or `#` for a channel.
-export function avatar(name: string, size = 38): any {
-  return view(
-    {
-      width: size,
-      height: size,
-      borderRadius: 6,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      backgroundColor: colors.panel,
-      alignItems: 'center',
-      justifyContent: 'center'
-    },
-    [
-      text(initials(name), {
-        color: colors.text,
-        fontSize: size > 40 ? 16 : 12,
-        fontWeight: 'bold'
-      })
-    ]
-  )
+// bare-native 0.3.8's image view on macOS and iOS doesn't record its own
+// size, so a picture filling it is drawn at no size, leaving a blank box.
+// Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
+export function fitOnApple(image: any): void {
+  if (Bare.platform !== 'darwin' && Bare.platform !== 'ios') return
+  const resized = image._resized
+  image._resized = function (width: number, height: number) {
+    resized.call(this, width, height)
+    this._box = { width, height }
+    this._fitted()
+  }
+}
+
+// A square with initials, or `#` for a channel, or someone's picture when
+// there is one. `letters` in place of the initials, as a radio's short name.
+export function avatar(
+  name: string,
+  size = 38,
+  opts: { picture?: string | null; letters?: string | null } = {}
+): any {
+  const box = {
+    width: size,
+    height: size,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.edge,
+    backgroundColor: colors.panel,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden'
+  }
+  const letters = opts.letters ?? initials(name)
+  const face = text(letters, {
+    color: colors.text,
+    fontSize: letters.length > 2 ? Math.round(size / 4) : size > 40 ? 16 : 12,
+    fontWeight: 'bold'
+  })
+  if (!opts.picture) return view(box, [face])
+
+  // bare-native doesn't clip children, so the picture is sized to the box
+  // inside its border. One that won't decode leaves the letters.
+  const image = new Image()
+  image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
+  image.source = opts.picture
+  fitOnApple(image)
+  const node = view(box, [image])
+  image.on('error', () => {
+    clear(node)
+    node.appendChild(face)
+  })
+  return node
 }
 
 export function initials(name: string): string {

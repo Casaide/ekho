@@ -129,7 +129,8 @@ const MESH = 'mesh'
 // States: sending -> delivered | failed for LoRa direct messages. LoRa
 // channel messages and IRC messages go to sent, as neither has receipts.
 //
-// Events: message (msg, contact), update (msg), contacts, status.
+// Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
+// for data from a saved contact.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
   heard: Heard
@@ -268,12 +269,15 @@ export default class Messenger extends EventEmitter {
     this.paths.on('message', (msg) => {
       const m = msg as Incoming
       if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
+      else if (m.via === 'ble' && m.data !== undefined) this._ondata(m)
       else if (m.via === 'ble') this._onble(m)
     })
     if (this.nostr !== null) {
       // Saved contacts write freely; anyone else is a stranger, and limited.
       this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
-      this.nostr.on('message', (m: any) => this._onnostr(m))
+      this.nostr.on('message', (m: any) =>
+        m.data === undefined ? this._onnostr(m) : this._ondata(m)
+      )
     }
     if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
@@ -1390,7 +1394,6 @@ export default class Messenger extends EventEmitter {
   _onble(m: Incoming): void {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
-    if (m.data !== undefined) return this._onkeys(contact, m, 'ble')
     if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
 
     this._push(contact, {
@@ -1434,11 +1437,29 @@ export default class Messenger extends EventEmitter {
     return this.contacts.all().flatMap((contact) => contact.conversations.map((c) => c.id))
   }
 
+  // Data for the app (anypath's `Outgoing.data`), from a saved contact's
+  // key: anyone else's is dropped without making a contact or a request.
+  // Keys announced are the Messenger's own (`_onkeys`); the rest is passed
+  // on.
+  _ondata(m: Incoming): void {
+    const contact =
+      m.via === 'nostr'
+        ? this.contacts.byNostr(m.from)
+        : m.via === 'ble'
+          ? this.contacts.byLog(m.from)
+          : null
+    if (m.data!.type === KEYS) {
+      if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
+      else if (contact !== null) this._onkeys(contact, m, 'ble')
+      return
+    }
+    if (contact === null || !contact.saved) return
+    this.emit('data', m, contact)
+  }
+
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    // Data is only for people you met: a stranger's starts nothing.
-    if (m.data !== undefined) return this._onkeys(this.contacts.byNostr(m.from), m, 'nostr')
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
