@@ -12,12 +12,16 @@ import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
 import BluetoothSwarm from 'ble-swarm'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
+import Profiling from './lib/profiling.ts'
+import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
 import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
+import Starts from './lib/starts.ts'
+import { clean } from './lib/saved.ts'
 import { load as loadSetup, canConnect } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
@@ -38,7 +42,8 @@ import fetch from 'bare-fetch'
 import type { RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
-import Log from './lib/log.ts'
+import Log, { line } from './lib/log.ts'
+import type { Entry } from './lib/log.ts'
 import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
 import { background } from './lib/background.ts'
@@ -75,20 +80,82 @@ const DATA =
     ? '/data/data/casa.cassidy.ekho/files'
     : path.join(os.homedir(), '.ekho')
 
+// Warnings and errors also go to a file, with the run before's kept beside
+// it, so a run that died can still be read after (the boot test reads it).
+const errors = path.join(DATA, 'errors.log')
+try {
+  fs.mkdirSync(DATA, { recursive: true })
+  if (fs.existsSync(errors)) fs.renameSync(errors, path.join(DATA, 'errors.previous.log'))
+} catch {}
+log.on('entry', (entry: Entry) => {
+  if (entry.level === 'info') return
+  try {
+    fs.appendFileSync(errors, line(entry) + '\n')
+  } catch {}
+})
+
 const store = new Store(path.join(DATA, 'state.json'))
 
-let saved: any = null
-try {
-  saved = store.load()
-} catch (err) {
-  // A damaged file shouldn't stop the app; start fresh and say so.
-  console.error('state:', (err as Error).message)
+// Each feature starts on its own: one that can't is off and said in a
+// banner, and the rest of ekho runs (lib/starts.ts). ekho must never die on
+// start; at worst one feature fails.
+const starts = new Starts()
+starts.on('failed', (name: string, error: string) => {
+  log.error('start: ' + name + ': ' + error)
+  shownUi?.showError(starts.message())
+})
+
+// A saved part that won't load: the file is copied aside first, so nothing
+// is lost when that part starts empty and is saved again.
+function part<T>(name: string, start: () => T, fallback: () => T): T {
+  const made = starts.run(name, start, null)
+  if (made !== null) return made
+  starts.run('keeping ' + name + ' aside', () => store.keep(name.replace(/\W+/g, '-')), undefined)
+  return fallback()
+}
+
+// A key saved as hex: 32 bytes, or it won't load.
+function key(hex: unknown): Uint8Array {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex)) throw new Error('not a key')
+  return b4a.from(hex, 'hex')
+}
+
+// A damaged file shouldn't stop the app: it's kept aside, and ekho starts
+// fresh and says so.
+const loaded: unknown = starts.run('saved state', () => store.load(), null)
+// Parts of the wrong shape are dropped (the file kept aside first), so only
+// their features start empty (lib/saved.ts).
+const { state: saved, dropped } = clean(loaded)
+if (dropped.length > 0) {
+  store.keep('dropped')
+  for (const name of dropped) {
+    starts.run(
+      'saved ' + name,
+      () => {
+        throw new Error('not in a shape ekho reads, kept aside, starting it empty')
+      },
+      null
+    )
+  }
+}
+if (store.damaged) {
+  starts.run(
+    'saved state',
+    () => {
+      throw new Error('the file was damaged, kept aside, starting fresh')
+    },
+    null
+  )
 }
 
 // How the user set ekho up: the paths on, the IRC server and login, the
 // channels joined, and whether the radio's channels show. Nothing is joined
 // that isn't in here (lib/setup.ts).
-const setup = loadSetup(saved)
+const setup = part(
+  'settings',
+  () => loadSetup(saved),
+  () => loadSetup(null)
+)
 // Whether each link should be kept up: set by connecting or logging in,
 // cleared by disconnecting or logging out. On start, and on coming back to
 // the app, wanted links reconnect by themselves.
@@ -106,45 +173,60 @@ let radioChannels: RadioChannel[] = []
 const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
 // Nostr: this install's own key, made once, and a carrier for the relays
 // the user adds. A linked device has none: the phone's paths are its own.
-const nostrSecret: Uint8Array = saved?.nostr ? b4a.from(saved.nostr, 'hex') : crypto.randomBytes(32)
-const nostr = linkedAtStart ? null : new NostrCarrier(nostrSecret)
+const nostrSecret: Uint8Array = part(
+  'nostr key',
+  () => (saved?.nostr ? key(saved.nostr) : crypto.randomBytes(32)),
+  () => crypto.randomBytes(32)
+)
+const nostr = linkedAtStart ? null : starts.run('nostr', () => new NostrCarrier(nostrSecret), null)
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
 const ntfy = linkedAtStart
   ? null
-  : new NtfyCarrier({
-      open(url: string) {
-        const socket = new ws.Socket(url, { maxPayload: 65536 })
-        socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
-        return socket
-      },
-      async publish(url: string, text: string) {
-        const res = await fetch(url, { method: 'POST', body: text })
-        let id: string | null = null
-        try {
-          id = (await res.json()).id ?? null
-        } catch {}
-        return { status: res.status, id }
-      }
-    })
+  : starts.run(
+      'ntfy',
+      () =>
+        new NtfyCarrier({
+          open(url: string) {
+            const socket = new ws.Socket(url, { maxPayload: 65536 })
+            socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+            return socket
+          },
+          async publish(url: string, text: string) {
+            const res = await fetch(url, { method: 'POST', body: text })
+            let id: string | null = null
+            try {
+              id = (await res.json()).id ?? null
+            } catch {}
+            return { status: res.status, id }
+          }
+        }),
+      null
+    )
 // Bitchat location channels: a key per place from this install's own seed,
 // made once, shown under the IRC nick. A linked device has none of its own.
-const geoSeed: Uint8Array = saved?.geo ? b4a.from(saved.geo, 'hex') : crypto.randomBytes(32)
-const geo = linkedAtStart ? null : new GeoCarrier(geoSeed, { nick: setup.nick || null })
+const geoSeed: Uint8Array = part(
+  'places key',
+  () => (saved?.geo ? key(saved.geo) : crypto.randomBytes(32)),
+  () => crypto.randomBytes(32)
+)
+const geo = linkedAtStart
+  ? null
+  : starts.run('places', () => new GeoCarrier(geoSeed, { nick: setup.nick || null }), null)
 // Linked to a phone, the channels and topics are the phone's.
 const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
-  .filter((c: { channel: boolean }) => c.channel)
+  .filter((c: { channel?: unknown; id?: unknown } | null) => c?.channel && typeof c.id === 'string')
   .map((c: { id: string }) => c.id)
 const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
 // Places are named for their towns, from a list built into the app.
-const towns = new Towns(townList)
+const towns = starts.run('town names', () => new Towns(townList), null)
 
-const messenger = new Messenger({
+const messengerOpts = {
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
   ...(geo === null ? {} : { geo }),
-  towns,
+  ...(towns === null ? {} : { towns }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
   ircServer: setup.server.host || null,
@@ -152,9 +234,13 @@ const messenger = new Messenger({
     ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
     : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
-  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
-  state: saved?.messenger ?? null
-})
+  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
+}
+const messenger = part(
+  'messages and contacts',
+  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
+  () => new Messenger({ ...messengerOpts, state: null })
+)
 // A dropped ntfy subscription is taken up again, asking for what it missed.
 if (ntfy !== null) {
   setInterval(() => {
@@ -183,9 +269,13 @@ let openUrl: ((url: string) => void) | null = null
 
 // Other devices linked to this one, or the one this is linked to: then that
 // device holds the radio and IRC, and this one mirrors it (lib/linker.ts).
-const linker = new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
-  name: Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
-})
+const linkerName =
+  Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
+const linker = part(
+  'linked devices',
+  () => new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, { name: linkerName }),
+  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName })
+)
 
 // Phones close by: conversations met in person as replicated logs (anypath's
 // LogCarrier), in the linking store, carried over Bluetooth by ble-swarm
@@ -193,17 +283,39 @@ const linker = new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null
 // phone's paths are its own. The identity key and the logs' secret come
 // from one seed, made once; the key Bluetooth links with is new each run,
 // and the identity is proved inside each link.
-const bleSeed: Uint8Array = saved?.ble ? b4a.from(saved.ble, 'hex') : crypto.randomBytes(32)
+const bleSeed: Uint8Array = part(
+  'bluetooth key',
+  () => (saved?.ble ? key(saved.ble) : crypto.randomBytes(32)),
+  () => crypto.randomBytes(32)
+)
+function logCarrier(state: unknown) {
+  return new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
+    name: 'ble',
+    state: state as never
+  })
+}
 const logs = linkedAtStart
   ? null
-  : new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
-      name: 'ble',
-      state: saved?.logs
-    })
+  : starts.run(
+      'bluetooth chats',
+      () =>
+        part(
+          'bluetooth chats',
+          () => logCarrier(saved?.logs),
+          () => logCarrier(undefined)
+        ),
+      null
+    )
 if (logs !== null) {
-  messenger.setLogs(logs)
-  // A meeting cut short last run, or a contact deleted, leaves no logs.
-  logs.prune(messenger.conversations()).catch(noop)
+  starts.run(
+    'bluetooth chats',
+    () => {
+      messenger.setLogs(logs)
+      // A meeting cut short last run, or a contact deleted, leaves no logs.
+      logs.prune(messenger.conversations()).catch(noop)
+    },
+    undefined
+  )
 }
 // The IRC account to put on the card: the one the server last logged us in
 // to, else the nick, when there's a password. Without one the nick is
@@ -229,31 +341,41 @@ function tellKeys() {
     irc: login()
   })
 }
-tellKeys()
+starts.run('your keys for contacts', tellKeys, undefined)
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
-  ? new BluetoothSwarm({
-      keyPair: sessionKeyPair(),
-      topic: crypto.hash(b4a.from('ekho nearby')),
-      shouldConnect: () => nearby!.shouldConnect()
-    })
+  ? starts.run(
+      'bluetooth',
+      () =>
+        new BluetoothSwarm({
+          keyPair: sessionKeyPair(),
+          topic: crypto.hash(b4a.from('ekho nearby')),
+          shouldConnect: () => nearby?.shouldConnect() ?? false
+        }),
+      null
+    )
   : null
 const nearby =
   bt === null
     ? null
-    : new Nearby(bt, logs!, identity(bleSeed), {
-        known: (key) => messenger.contacts.byBle(key)?.saved === true,
-        nostr: nostr === null ? null : nostrSecret,
-        card: () => ({
-          name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
-          node: messenger.node,
-          nick: setup.nick || null,
-          nostr: nostr?.publicKey ?? null,
-          // Logged in, the nick is the account; without a password it's
-          // anyone's.
-          irc: login()
-        })
-      })
+    : starts.run(
+        'bluetooth',
+        () =>
+          new Nearby(bt, logs!, identity(bleSeed), {
+            known: (key) => messenger.contacts.byBle(key)?.saved === true,
+            nostr: nostr === null ? null : nostrSecret,
+            card: () => ({
+              name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+              node: messenger.node,
+              nick: setup.nick || null,
+              nostr: nostr?.publicKey ?? null,
+              // Logged in, the nick is the account; without a password it's
+              // anyone's.
+              irc: login()
+            })
+          }),
+        null
+      )
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
   if (setup.bluetooth) bt.start().catch((err: Error) => log.warn('bluetooth: ' + err.message))
@@ -654,6 +776,18 @@ const ui = new Ui(
 
     usePushApp() {},
     pushOff() {},
+    // The picker is our own addon per platform (packages/), loaded only
+    // when asked, so a broken one can never stop ekho starting.
+    async pickPicture() {
+      const pick =
+        Bare.platform === 'android'
+          ? (await import('bare-pick-image-android')).default
+          : Bare.platform === 'darwin'
+            ? (await import('bare-pick-image-darwin')).default
+            : null
+      if (pick === null) throw new Error('No picture picker here')
+      return pick({ size: PICTURE_SIZE, max: PICTURE })
+    },
     openUrl(url: string) {
       if (openUrl === null) {
         Clipboard.setString(url)
@@ -831,6 +965,8 @@ window.content(ui.root)
 window.show()
 shownUi = ui
 shownWindow = window
+// What didn't start before the window was up.
+if (starts.failed.length > 0) ui.showError(starts.message())
 
 ui.setWidth(window.size.width)
 window.on('resize', () => ui.setWidth(window.size.width))
@@ -842,6 +978,58 @@ ui.on('theme', (name) => {
   theme = name as string
   saveNow()
 })
+// Profiles: yours and your contacts', in a file of their own, started only
+// once the window shows. If anything here throws, profiles stay off for
+// this run and everyone shows initials; the rest of ekho carries on.
+const profilesStore = new Store(path.join(DATA, 'profiles.json'))
+let profiling: Profiling | null = null
+try {
+  profiling = new Profiling(messenger, {
+    saved: profilesStore.load(),
+    // A linked device shows the phone's; it doesn't swap them itself.
+    nearby: linkedAtStart ? null : nearby,
+    nostr,
+    save: saveProfiles,
+    dir: path.join(DATA, 'pictures'),
+    linked: linkedAtStart
+  })
+  ui.setProfiles(profiling)
+} catch (err) {
+  // Said in the banner like any feature that didn't start.
+  starts.run(
+    'profiles',
+    () => {
+      throw err
+    },
+    undefined
+  )
+  // Damaged: set aside, so the next start begins fresh; contacts' profiles
+  // come back over the next link, and yours keeps going up by the clock.
+  // Saved by a newer ekho: kept as it is, for when that one's back.
+  if (!(err instanceof NewerError)) {
+    try {
+      fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
+    } catch {}
+  }
+}
+let profilesTimer: ReturnType<typeof setTimeout> | null = null
+function saveProfiles() {
+  if (profilesTimer !== null) return
+  profilesTimer = setTimeout(saveProfilesNow, 1000)
+}
+function saveProfilesNow() {
+  if (profilesTimer !== null) clearTimeout(profilesTimer)
+  profilesTimer = null
+  if (profiling === null) return
+  try {
+    profilesStore.save(profiling)
+  } catch (err) {
+    log.warn('profiles: ' + (err as Error).message)
+  }
+}
+Bare.on('suspend', saveProfilesNow)
+Bare.on('exit', saveProfilesNow)
+
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())
@@ -1065,43 +1253,63 @@ Bare.on('resume', () => {
 // only from chats. Android only, so loaded only there; the macOS build defers
 // it (scripts/build-macos.sh).
 if (Bare.platform === 'android') {
-  const { default: back } = await import('bare-navigation-android')
-  // Closing the activity ends the process, and Bare with it, so while ekho
-  // is kept running, leaving only sends it to the background, as home does.
-  leave = () => back.close()
-  back.on('back', () => {
-    if (!ui.goBack()) leave()
-  })
+  await starts.wait(
+    'back button',
+    async () => {
+      const { default: back } = await import('bare-navigation-android')
+      // Closing the activity ends the process, and Bare with it, so while
+      // ekho is kept running, leaving only sends it to the background, as
+      // home does.
+      leave = () => back.close()
+      back.on('back', () => {
+        if (!ui.goBack()) leave()
+      })
+    },
+    undefined
+  )
 }
 
 // Links open in the browser, through our own addon for each platform
 // (packages/), built for it alone. Elsewhere they're copied instead.
-openUrl =
-  Bare.platform === 'android'
-    ? (await import('bare-open-url-android')).default
-    : Bare.platform === 'darwin'
-      ? (await import('bare-open-url-darwin')).default
-      : null
+openUrl = await starts.wait(
+  'opening links',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-open-url-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-open-url-darwin')).default
+        : null,
+  null
+)
 
 // A notification when a message is for you and ekho isn't in front, on
 // Android and macOS. Each platform's is our own addon (packages/), built for
 // it alone; the other platforms' builds defer it.
-const notifications =
-  Bare.platform === 'android'
-    ? (await import('bare-notifications-android')).default
-    : Bare.platform === 'darwin'
-      ? (await import('bare-notifications-darwin')).default
-      : null
+const notifications = await starts.wait(
+  'notifications',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-notifications-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-notifications-darwin')).default
+        : null,
+  null
+)
 const notifier =
   notifications === null
     ? null
-    : new Notifier(messenger, notifications, {
-        names: () => [
-          setup.nick,
-          ...radioNames,
-          ...(messenger.node === null ? [] : [messenger.node])
-        ]
-      })
+    : starts.run(
+        'notifications',
+        () =>
+          new Notifier(messenger, notifications, {
+            names: () => [
+              setup.nick,
+              ...radioNames,
+              ...(messenger.node === null ? [] : [messenger.node])
+            ]
+          }),
+        null
+      )
 
 if (notifications !== null && notifier !== null) {
   notifications.on('open', (id: number) => {
@@ -1136,9 +1344,15 @@ if (Bare.platform === 'darwin' && notifier !== null) {
 // While ekho is off screen on Android, a foreground service keeps it running,
 // so the radio and IRC stay connected and messages still arrive. Our own
 // addon too, built for Android only.
-if (Bare.platform === 'android') {
-  const service = await import('bare-foreground-service-android')
-
+const service =
+  Bare.platform === 'android'
+    ? await starts.wait(
+        'running in the background',
+        () => import('bare-foreground-service-android'),
+        null
+      )
+    : null
+if (service !== null) {
   let shown: string | null = null
   let onScreen = true
   // Android lets only an app on screen start or change the service, so it

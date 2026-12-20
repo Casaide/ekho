@@ -10,6 +10,7 @@ import Protomux from 'protomux'
 import c from 'compact-encoding'
 import crypto from 'hypercore-crypto'
 import Nearby, { UNPROVEN, identity, logSecret } from '../lib/nearby.ts'
+import Profiling from '../lib/profiling.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import native from 'bare-native'
@@ -170,6 +171,35 @@ test('two phones both looking meet, swap keys, and then talk over Bluetooth', as
   const got = await arrived
   t.equal(got.text, 'found you')
   t.equal(got.contact, me.id)
+})
+
+test('two phones that just met swap profiles over the same link', async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  const pa = new Profiling(a.messenger, { nearby: a.nearby })
+  const pb = new Profiling(b.messenger, { nearby: b.nearby })
+  pa.profiles.set({ name: 'Ana', about: 'hills', picture: null })
+  pb.profiles.set({ name: 'Bo', about: '', picture: null })
+  a.nearby.look()
+  b.nearby.look()
+  const meetings = Promise.all([once(a.nearby, 'meeting'), once(b.nearby, 'meeting')])
+  await link(a, b)
+  const [ma, mb]: Meeting[] = await meetings
+  const met = Promise.all([once(ma, 'met'), once(mb, 'met')])
+  await Promise.all([ma.card ?? once(ma, 'card'), mb.card ?? once(mb, 'card')])
+  t.equal(pa.profiles.get(b.key), null, 'nothing before they are saved')
+  ma.confirm()
+  mb.confirm()
+  const [cardB, cardA]: Card[] = await met
+
+  const bo = save(a, ma, cardB)
+  const ana = save(b, mb, cardA)
+  while (pa.from(bo) === null || pb.from(ana) === null) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.equal(pa.from(bo)!.profile.name, 'Bo')
+  t.equal(pa.from(bo)!.via, 'phone')
+  t.equal(pb.from(ana)!.profile.about, 'hills')
 })
 
 test('done looking, a phone that is not a contact is dropped', async (t) => {

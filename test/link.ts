@@ -203,3 +203,22 @@ test('starting while connecting or on does nothing', async (t) => {
   link.start()
   t.equal(attempts.length, 1)
 })
+
+test('a connect that throws at once is a failed attempt, retried, not a crash', async (t) => {
+  const clock = timers()
+  const link = new Link(
+    'irc',
+    () => {
+      throw new Error('Port must be a number')
+    },
+    { retry: [1000], timers: clock }
+  )
+
+  link.start()
+  await Promise.resolve()
+  await Promise.resolve()
+
+  t.equal(link.state, 'waiting')
+  t.ok(link.detail.startsWith('Port must be a number'))
+  t.equal(clock.due.length, 1, 'a retry is due')
+})

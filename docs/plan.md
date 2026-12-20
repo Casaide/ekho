@@ -43,9 +43,14 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] A typed code as a fallback for adding in person
 - [ ] QR as another fallback, once there's a camera addon
 - [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
+- [x] Spam in public chats: per-sender limits, floods, mute, folded repeats, plain links from strangers, look-alike names
+- [ ] Proof of work in places, as a pass during floods, and on our own place messages
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
+- [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
+- [ ] Profiles next: drag-and-zoom crop, mirrored to a linked Mac, a chat line when a picture changes, a public Nostr profile
+- [ ] Hyperswarm links to contacts: few topics so finding each other is implicit, `hyperjoin`
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone
@@ -60,6 +65,8 @@ Upstream, in bare-meshtastic (see `docs/design.md` for detail):
 - [ ] `from` on `ack`
 - [ ] An event when a packet is sent over the air
 - [ ] Whether a packet was encrypted per contact
+
+- [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every release boots on an emulator with old, damaged and wrong-typed state first
 
 ## Phase 2a: your devices share one history (design in docs/design.md)
 

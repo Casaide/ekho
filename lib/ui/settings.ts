@@ -35,6 +35,19 @@ export default class Settings {
     const content = this._body.content
     clear(content)
 
+    // What your contacts see of you.
+    const mine = this.ui.profiling?.profiles.mine ?? null
+    content.appendChild(label('you'))
+    content.appendChild(
+      pathRow(
+        'profile',
+        mine === null ? 'add a picture and name' : mine.name || 'your picture',
+        '›',
+        colors.text,
+        () => this.ui.open('profile')
+      )
+    )
+
     // Top to bottom is the order messages try them; the first that's up
     // takes it.
     content.appendChild(label('ways to send · tried top to bottom'))
@@ -55,6 +68,17 @@ export default class Settings {
         this.ui.setup.mesh ? 'shown' : 'hidden',
         colors.lora,
         () => this.ui.open('radio')
+      )
+    )
+
+    const muted = this.ui.messenger.muted().length
+    content.appendChild(
+      pathRow(
+        'muted',
+        'people hidden in public chats',
+        muted === 0 ? 'nobody' : String(muted),
+        colors.muted,
+        () => this.ui.open('muted')
       )
     )
 

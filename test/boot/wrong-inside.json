@@ -1,0 +1,16 @@
+{
+  "setup": { "server": "irc.example.org", "channels": "#a", "paths": 3, "nick": 9 },
+  "wanted": { "radio": false, "irc": true },
+  "onboarded": true,
+  "open": "!a7c3e91f",
+  "messenger": {
+    "contacts": [5, null, { "id": 3 }, { "id": "!a7c3e91f", "nodes": "x", "nicks": null }],
+    "threads": { "!a7c3e91f": "hello", "#x": [null, 4] },
+    "read": [],
+    "heard": "now"
+  },
+  "link": { "version": 2, "hub": { "key": 5 }, "devices": [1] },
+  "logs": { "sent": "x", "written": 4 },
+  "waking": { "on": "yes", "vapid": 3 },
+  "cleared": { "#mesh": "x" }
+}

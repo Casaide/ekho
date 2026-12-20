@@ -15,7 +15,6 @@ import {
   clear,
   detach,
   heading,
-  avatar,
   box,
   when,
   topBar,
@@ -356,7 +355,7 @@ export default class Chats {
           cursor: 'pointer'
         },
         [
-          avatar(contact.channel ? '#' : name),
+          this.ui.face(contact, name),
           view({ flex: 1, gap: 4, paddingBottom: 12 }, [
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
               text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),

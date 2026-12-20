@@ -21,6 +21,13 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   return 'unproven'
 }
 
+// Whether the IRC server says a message came from an account they gave you
+// for it, under the nick they gave with it.
+export function vouched(sender: Contact, msg: Message): boolean {
+  const account = named(msg)
+  return account !== null && account !== '' && accounts(sender, msg).some((a) => same(a, account))
+}
+
 // The account the server says sent it: '' when it says nobody's logged in,
 // null when it says nothing.
 function named(msg: Message): string | null {

@@ -3,6 +3,7 @@
 - [[Getting started]]
 - [[Messaging]]
 - [[Channels]]
+- [[Public chats]]
 - [[People]]
 - [[Settings]]
 - [[Bluetooth]]

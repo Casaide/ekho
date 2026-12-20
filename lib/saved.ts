@@ -1,0 +1,52 @@
+// The saved state's top-level parts, checked for their shape before anything
+// reads them: a part of the wrong shape (a damaged or hand-edited file, or a
+// bug in an older version) is dropped and named, so the feature it belongs
+// to starts empty instead of the whole app failing. What each part holds
+// inside is its feature's to load (and Starts catches it if it can't).
+
+type Check = (value: any) => boolean
+
+const object: Check = (v) => typeof v === 'object' && !Array.isArray(v)
+const array: Check = (v) => Array.isArray(v)
+const string: Check = (v) => typeof v === 'string'
+const boolean: Check = (v) => typeof v === 'boolean'
+const flags: Check = (v) =>
+  object(v) && Object.values(v).every((f) => f === undefined || typeof f === 'boolean')
+
+const parts: Record<string, Check> = {
+  setup: object,
+  irc: object,
+  channels: array,
+  wanted: flags,
+  onboarded: boolean,
+  open: string,
+  askedNotifications: boolean,
+  askedUnrestricted: boolean,
+  translate: boolean,
+  theme: string,
+  cleared: object,
+  messenger: (v) =>
+    object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
+  link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
+  nostr: string,
+  geo: string,
+  ble: string,
+  logs: object,
+  waking: object
+}
+
+export function clean(saved: unknown): { state: any; dropped: string[] } {
+  if (saved === null || saved === undefined) return { state: null, dropped: [] }
+  if (!object(saved)) return { state: null, dropped: ['everything'] }
+  const state: Record<string, unknown> = {}
+  const dropped: string[] = []
+  for (const [name, value] of Object.entries(saved as Record<string, unknown>)) {
+    const check = parts[name]
+    if (value === null || value === undefined || check === undefined || check(value)) {
+      state[name] = value
+    } else {
+      dropped.push(name)
+    }
+  }
+  return { state, dropped }
+}

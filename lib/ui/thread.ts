@@ -37,12 +37,21 @@ import {
   glows,
   Echo,
   titled,
-  icon
+  icon,
+  fitOnApple
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
 const LIMIT = { lora: 200, irc: 150 }
+
+// Why a line is hidden, in words.
+const WHY: Record<string, string> = {
+  muted: 'muted',
+  fast: 'too fast',
+  flood: 'new here during a flood',
+  repeat: 'said already'
+}
 
 // Failure reasons, in words.
 const REASONS: Record<string, string> = {
@@ -168,6 +177,10 @@ export default class Thread {
   _playingIn: string | null
   // Messages shown as written though translated, by id.
   _original: Set<number>
+  // Strangers' lines whose links the reader chose to open up, and the
+  // "hidden" rows opened, by the message they follow ('' for the top).
+  _unlocked: Set<number>
+  _unhidden: Set<string>
   // Sending what's typed in Bulgarian: the switch, the translation shown
   // above the box, the send button, and the wait before translating.
   _inBulgarian: boolean
@@ -244,6 +257,8 @@ export default class Thread {
     this._playing = new Map()
     this._playingIn = null
     this._original = new Set()
+    this._unlocked = new Set()
+    this._unhidden = new Set()
     this._inBulgarian = false
     this._toBg = view({})
     this._preview = text('', { color: colors.text, fontSize: 13, display: 'none' })
@@ -497,7 +512,10 @@ export default class Thread {
       this._open?.id ?? '',
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
-      ...thread.map((m) => m.id + m.state + (m.reason ?? ''))
+      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '')),
+      ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
+      ...this._unhidden,
+      ...this._unlocked
     ].join('|')
     if (shown === this._shown) return
     this._shown = shown
@@ -519,6 +537,25 @@ export default class Thread {
     }
     const wanted: any[] = []
     if (thread.length > recent.length) wanted.push(this._earlier)
+    // Hidden lines go as one quiet row after the message they came after:
+    // at the top if that one's gone, unless it's only out of view.
+    const hidden = new Map<string, Message[]>()
+    const inView = new Set(recent.map((m) => m.id))
+    const inThread = new Set(thread.map((m) => m.id))
+    for (const m of this.ui.messenger.hidden(contact)) {
+      const after = m.after ?? null
+      const at = after !== null && inView.has(after) ? String(after) : ''
+      if (at === '' && after !== null && inThread.has(after)) continue
+      hidden.set(at, [...(hidden.get(at) ?? []), m])
+    }
+    const hiddenRow = (at: string) => {
+      const lines = hidden.get(at)
+      if (lines === undefined) return
+      const key =
+        'hidden\u0000' + at + '\u0000' + lines.length + lines.at(-1)!.id + this._unhidden.has(at)
+      wanted.push(reuse(key, () => this._hidden(at, lines)))
+    }
+    hiddenRow('')
     let day = -1
     let side: boolean | null = null
     let via: string | null = null
@@ -562,6 +599,7 @@ export default class Thread {
       }
       side = mine
       wanted.push(reuse(this._key(contact, msg), () => this._message(contact, msg)))
+      hiddenRow(String(msg.id))
     }
     // Room under the last message: scrolled to the end, Android stops at the
     // last child, leaving the content's bottom padding out of view.
@@ -655,6 +693,37 @@ export default class Thread {
     }
     place()
     this._timers = [setTimeout(place, 50), setTimeout(place, 250)]
+  }
+
+  // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.
+  _hidden(at: string, lines: Message[]): any {
+    const open = this._unhidden.has(at)
+    const toggle = () => {
+      if (open) this._unhidden.delete(at)
+      else this._unhidden.add(at)
+      this.render()
+    }
+    const row = press(
+      view({ cursor: 'pointer', alignSelf: 'center' }, [
+        text(lines.length + ' hidden' + (open ? ' · hide' : ''), {
+          color: colors.muted,
+          fontSize: 11,
+          textAlign: 'center'
+        })
+      ]),
+      toggle
+    )
+    if (!open) return row
+    return view({ gap: 6 }, [
+      row,
+      ...lines.map((m) =>
+        text((m.from ?? '') + ': ' + m.text + '  · ' + WHY[m.hidden!], {
+          color: colors.muted,
+          fontSize: 12,
+          opacity: 0.7
+        })
+      )
+    ])
   }
 
   // Tap a message for its details; tap it again, or close, to hide them.
@@ -796,6 +865,30 @@ export default class Thread {
     actions.push(
       button('copy', () => this._act(() => Clipboard.setString(msg.text)), chip(colors.muted))
     )
+    // Anyone in a public chat can be muted, here where lines are judged;
+    // someone you know in a place, shown always.
+    const { messenger } = this.ui
+    if (!mine && messenger.judged(contact, msg) && !messenger.mirrored) {
+      if (messenger.standing(contact, msg) !== 'trusted' || messenger.isAlways(msg)) {
+        actions.push(
+          button(
+            'mute ' + (msg.from ?? ''),
+            () => this._act(() => messenger.mute(msg)),
+            chip(colors.failed)
+          )
+        )
+      }
+      if (msg.via === 'geo') {
+        const always = messenger.isAlways(msg)
+        actions.push(
+          button(
+            always ? 'stop always showing' : 'always show',
+            () => this._act(() => messenger.always(msg, !always)),
+            chip(colors.text)
+          )
+        )
+      }
+    }
     this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
   }
 
@@ -842,6 +935,11 @@ export default class Thread {
       // in your conversation with them, words saying it isn't (channels are
       // public, and full of such lines). Someone else's account under their
       // nick is a warning everywhere. Tapping the message says why.
+      // A stranger named like someone you saved.
+      const looks = this.ui.messenger.lookalike(contact, msg)
+      if (looks !== null) {
+        head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
+      }
       const proven = this.ui.messenger.trust(msg)
       if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
       else if (proven === 'suspect') {
@@ -891,7 +989,15 @@ export default class Thread {
     if (translated) {
       head.push(text(mine ? 'sent in bg' : 'translated', { color: colors.muted, fontSize: 11 }))
     }
-    const body = this._body(translated ? english : msg.text)
+    // A stranger's links are words until the reader opens them up: no tap
+    // that opens a page, no preview fetched, which would tell their server
+    // where we are.
+    const urls = links(msg.text)
+    const plain = this._plain(contact, msg)
+    const shownText = translated ? english : msg.text
+    const body = plain
+      ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
+      : this._body(shownText)
     // Every message is as wide as a message gets, rather than as wide as its
     // widest line: a box fitted to a line is rounded down to whole pixels,
     // and the line then wraps once more than measured, drawing past the box
@@ -916,6 +1022,15 @@ export default class Thread {
         mine ? [body, bar] : [bar, body]
       )
     ]
+    if (msg.repeats !== undefined) {
+      children.push(
+        text('+' + msg.repeats + ' more said this', {
+          color: colors.muted,
+          fontSize: 11,
+          paddingHorizontal: 12
+        })
+      )
+    }
 
     const selected = this._open !== null && this._open.id === msg.id
     const bubble = press(
@@ -932,20 +1047,30 @@ export default class Thread {
       // A tap on a message with a link opens the link; the message's details
       // and actions are a hold away. A failed one still opens its choices.
       () => {
-        const url = links(msg.text)[0]
-        if (url !== undefined && !failed) this.ui.actions.openUrl(url)
+        const url = urls[0]
+        if (url !== undefined && !failed && !plain) this.ui.actions.openUrl(url)
         else this._toggle(msg)
       },
       () => this._hold(msg)
     )
     // Links open from their own cards, beside the message rather than in
     // it, so a tap on one doesn't also open the message's details.
+    const cards = plain
+      ? [
+          button(
+            'show link',
+            () => {
+              this._unlocked.add(msg.id)
+              this.render()
+            },
+            { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
+          )
+        ]
+      : urls.slice(0, 2).map((url) => this._link(url, mine))
     return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
       top,
       bubble,
-      ...links(msg.text)
-        .slice(0, 2)
-        .map((url) => this._link(url, mine))
+      ...cards
     ])
   }
 
@@ -1161,14 +1286,27 @@ export default class Thread {
   }
 
   // Everything a message's view shows, so an unchanged one is reused.
+  // Whether a line's links show as words: a stranger's, until opened up.
+  _plain(contact: Contact, msg: Message): boolean {
+    return (
+      msg.state === 'received' &&
+      !this._unlocked.has(msg.id) &&
+      links(msg.text).length > 0 &&
+      this.ui.messenger.standing(contact, msg) !== 'trusted'
+    )
+  }
+
   _key(contact: Contact, msg: Message): string {
-    const cards = links(msg.text)
-      .slice(0, 2)
-      .map(
-        (url) =>
-          (this.ui.previews?.get(url) ? 'p' : this.ui.previews?.tried(url) ? 'x' : '-') +
-          (this._playing.has(url) ? 'v' : '')
-      )
+    // A stranger's links, as words, ask for no preview.
+    const cards = this._plain(contact, msg)
+      ? ['plain']
+      : links(msg.text)
+          .slice(0, 2)
+          .map(
+            (url) =>
+              (this.ui.previews?.get(url) ? 'p' : this.ui.previews?.tried(url) ? 'x' : '-') +
+              (this._playing.has(url) ? 'v' : '')
+          )
     const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
     return [
       contact.id,
@@ -1176,6 +1314,8 @@ export default class Thread {
       msg.state,
       msg.reason,
       msg.also,
+      msg.repeats,
+      this.ui.messenger.standing(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
@@ -1648,19 +1788,6 @@ function picture(file: string, width: number, height: number, fit: 'cover' | 'co
   // Undecodable: an empty box.
   image.on('error', () => {})
   return view({ width, height, borderRadius: 4, overflow: 'hidden' }, [image])
-}
-
-// bare-native 0.3.8's image view on macOS and iOS doesn't record its own
-// size, so a picture filling it is drawn at no size, leaving a blank box.
-// Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
-function fitOnApple(image: any): void {
-  if (Bare.platform !== 'darwin' && Bare.platform !== 'ios') return
-  const resized = image._resized
-  image._resized = function (width: number, height: number) {
-    resized.call(this, width, height)
-    this._box = { width, height }
-    this._fitted()
-  }
 }
 
 // The file a link names, as written: `100%.mp3` is fine in a message, but

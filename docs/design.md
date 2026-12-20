@@ -137,6 +137,19 @@ Principles:
 
 Out: MQTT (including the client proxy), a hub, a second radio, MeshCore, and groups beyond existing Meshtastic and IRC channels.
 
+## Spam in public chats
+
+Anyone can write in a place, an IRC channel or a radio channel, and a place's keys cost nothing, so ekho judges each line it receives there (`lib/spam.ts`) and hides spam without ever hiding people the user knows.
+
+- **Who's judged.** Proven contacts and place senders the user chose to always show: never. A saved contact's nick or radio node without proof: only by the per-sender limit and repeats, since a nick is a claim (decision 11). Everyone else is a stranger.
+- **Rules.** Five lines a minute per stranger. A flood is over 20 strangers' lines a minute in a chat; during it and for ten minutes after, strangers first seen in the last ten minutes are hidden and earlier ones get two a minute. First seen is when a line arrived, never the time it claims; a place's replay at subscribe (anypath marks it `old`) and lines from another device's history count towards nothing. Mute hides a sender key on its path everywhere. The same words (20 characters or more, or a link) from strangers within ten minutes fold into the first line.
+- **Shown as a count.** Hidden lines go to a ring per chat (200), not the thread, so a flood never pushes saved history out and isn't saved. They never emit `message`, so they don't notify, count as unread or reach linked devices; the room shows "N hidden", expandable, each with why.
+- **Links from anyone not proven** are plain text, with no preview fetched (a fetch tells the sender's server our IP); "show link" opens one up.
+- **The bridge's radio** (long name `irc`) repeats every IRC line on the mesh as its own, so its lines are never judged or muted.
+- **Muting** keeps proven lines from someone you know under the same nick, moves the read marker off a line it hides, and sends linked devices the whole state again; unmuting puts the lines back.
+- **anypath's part.** `GeoCarrier` limits each key (10 a minute) besides each cell (300), so one key can't use a cell's allowance before ekho sees who sent what.
+- **Not done.** Proof of work: Bitchat's iOS app sends none on place chat and Android has it off by default, so it can only ever be a pass during floods, not a gate; left for later. Muting from a linked Mac (the phone judges; the Mac shows its result). Warmed-up keys: a spammer who talks quietly first still gets two lines a minute per key in a flood, bounded by the carrier's cap.
+
 ## Links
 
 Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags, or just where it goes until those arrive. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.
@@ -244,6 +257,18 @@ For people in the same room, bus or plane with no radio and no internet. Built, 
 - **Limits:** a conversation holds at most 64 logs (devices); a log past 100,000 entries or 64 MB is read no further. Answers wait 3 s so one covers everything read meanwhile. In a room, delivered means one of the others' devices has it, not all; removing someone from a room needs new logs under a new key for those left. Both are later.
 - **Next:** try it on two phones and beside the radio's own Bluetooth link; hand a conversation's logs to your other devices and theirs; existing contacts' keys over Nostr; rooms of many started in person; a typed code as the fallback.
 
+## Profiles and pictures
+
+A picture, a name and a line about you, for your saved contacts only. Design doc with the owner's decisions: [ekho profiles and pictures](https://claude.ai/artifact/XdUEodwJ4hZvuUaqwsetkB).
+
+- **What goes.** `ekho/profile/1`: `{ v, name ≤ 64 bytes, about ≤ 140 letters, picture }`, the picture a 160 px square JPEG of at most 10 KB, made by our own picker addon (`packages/bare-pick-image-*`, loaded only on tap), which re-encodes from pixels so the photo's metadata stays behind. An encoded profile is at most 12 KB, checked before it's decoded (`lib/profiles.ts`).
+- **Versions.** `v` is the time of the change, or one more than the last: it never goes back, even if the saved profiles are lost. The newest is kept per sender key, not per person, so a friend's new phone starts fresh; one more than a day ahead is refused.
+- **Over P2P links** (`lib/profile-link.ts`): an `ekho/profile/1` channel on each proved link (Bluetooth today), where each side says the version of the other's it holds and the newer profile follows. Nothing is kept on the link, so whoever was offline, restarted or upgraded catches up at the next link. Not over the chat logs: they keep every entry, so every old picture would stay in every conversation.
+- **Over Nostr** (`lib/profile-nostr.ts`): sealed app data to each saved contact's key, done once a relay takes it; the receiver answers with the version it holds (`ekho/profile-have/1`), which also asks again if it lost it.
+- **Trust.** Taken only from a key on that saved contact (their phone's identity key proved on the link, or their Nostr key); data from anyone else is dropped by `Messenger` before it looks up or makes a contact, so it's never a message or a request. Pictures show only for saved contacts; one from someone not met in person says so. No web pictures (a public Nostr picture is a URL whose host would learn your address).
+- **Startup.** Profiles live in `profiles.json` and `pictures/`, apart from the main state, and start after the window shows (`lib/profiling.ts`). If they throw, profiles stay off for that run, the file is set aside, and everyone shows letters.
+- **Later.** Hyperswarm links to contacts (own design: few topics, `hyperjoin`); a public Nostr profile; mirroring profiles to a linked Mac (a hub feed entry, format 6); a drag-and-zoom crop (the picker takes the middle square today); a line in the chat when a contact's picture changes; setting the radio's name from ekho once bare-meshtastic can.
+
 ## First P2P feature: big files between ekho users
 
 LoRa and IRC can't carry files. Between two ekho users with internet, the Holepunch stack can. Keep it to the minimum: the mailbox pattern from [cero-base](https://github.com/lekinox/cero-base/blob/main/docs/core.md), followed rather than depended on.
@@ -271,6 +296,12 @@ Rules the mailbox must keep, since anyone with the address can write to it:
 - **One key per transport.** Hyperswarm and Bluetooth each get their own key pair from the install's seed (the device link already does), and the mailbox key is a third one. Bluetooth advertises its key to anyone in the room, so it must never be the DHT key or the address.
 
 Not used, and why: LoRa broadcasts (noisy for everyone), topics derived from mesh keys (anyone can watch them), sending drive keys unsealed (anyone who sees them can read), and exporting the radio's private key (the root identity stays on the T1000-E).
+
+## Starting: never dies, at worst a feature fails
+
+0.54 opened to chats and then died on a phone linked to an always-on device, from the new push addon, and Play doesn't let a tester go back a version. Since then ekho starts each feature on its own (`lib/starts.ts`): a path, an addon, a key or a saved part that throws is off, named in a banner (`bluetooth didn't start: …`), and the rest of the app runs. The saved state is checked part by part before anything reads it (`lib/saved.ts`), settings setting by setting (`lib/setup.ts`), and a link whose connect throws just retries (`lib/link.ts`). A part that won't load is copied aside first (`state.json.<part>-<time>`), so starting it empty never loses what was there. Warnings and errors are kept in `errors.log`, with the previous run's beside it, so a run that died can be read after.
+
+What JS can't catch is a native abort: a JNI call left with a Java exception pending, or a Java exception on a broadcast receiver's thread. So addons keep every Java call inside a try, and nothing is released before it boots on an Android emulator with every saved state in `test/boot/` (none, current, first run, an old save, damaged, wrong types at the top and inside), as PRs boot on Linux.
 
 ## Building it on Bare
 
