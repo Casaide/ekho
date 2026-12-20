@@ -104,7 +104,10 @@ export default class Wakes extends EventEmitter {
       reactions: null,
       replies: null,
       receipts: null,
-      throughput: 0
+      throughput: 0,
+      range: 'internet',
+      private: true,
+      proves: null
     }
     this.log = log
     this.core = opts.core

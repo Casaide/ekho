@@ -1,9 +1,23 @@
 import type Ui from './index.ts'
-import { colors, view, text, scroll, clear, detach, rule, label, back } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  clear,
+  detach,
+  rule,
+  label,
+  back,
+  button,
+  chip,
+  primary
+} from './kit.ts'
 import { titleBar } from './radio.ts'
 
 // `~/settings/devices`: linking a laptop or another device to this phone,
-// and the always-on device that keeps IRC while the phone sleeps.
+// the always-on device that keeps IRC while the phone sleeps, and its
+// waking this phone when ekho is closed.
 export default class Devices {
   ui: Ui
   root: any
@@ -39,7 +53,7 @@ export default class Devices {
           ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
           : 'always-on ' +
               linking.keeper +
-              ': keeps irc while this phone sleeps, so no message is missed.',
+              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read what it keeps.',
         {
           color: linking.keeper === null ? colors.muted : colors.soft,
           fontSize: 12,
@@ -47,5 +61,71 @@ export default class Devices {
         }
       )
     )
+    if (linking.keeper !== null && this.ui.waking !== null) this._notifications(linking.keeper)
+  }
+
+  // Woken when ekho is closed: through a push app, which the always-on
+  // device sends to.
+  _notifications(keeper: string): void {
+    const content = this._body.content
+    const waking = this.ui.waking!
+    const actions = this.ui.actions
+    const say = (value: string, color = colors.soft) =>
+      content.appendChild(text(value, { color, fontSize: 12, lineHeight: 18 }))
+    const row = (items: any[]) =>
+      content.appendChild(view({ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, items))
+
+    content.appendChild(label('notifications when ekho is closed'))
+    const app = waking.apps.find((a) => a.id === waking.app)?.name ?? 'your push app'
+    switch (waking.status) {
+      case 'app':
+        say(
+          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, then come back.',
+          colors.muted
+        )
+        row([button('find a push app', () => actions.openUrl(PUSH_APPS), primary())])
+        break
+      case 'choose':
+        say('which push app should wake ekho?', colors.muted)
+        row(
+          waking.apps.map((a) =>
+            button(a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+          )
+        )
+        break
+      case 'starting':
+        say('connecting to ' + app + '…', colors.muted)
+        break
+      case 'on':
+        say('on · ' + keeper + ' wakes this phone through ' + app + ' when a message comes.')
+        row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
+        break
+      case 'stopped':
+        say(
+          'stopped: ' + app + ' or ' + keeper + ' can’t reach this phone. tap to set it up again.',
+          colors.failed
+        )
+        row(
+          waking.apps.length === 0
+            ? [button('find a push app', () => actions.openUrl(PUSH_APPS), primary())]
+            : waking.apps.map((a) =>
+                button(a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+              )
+        )
+        break
+      case 'off':
+        say('off: messages wait until you open ekho.', colors.muted)
+        row(
+          waking.apps.map((a) =>
+            button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+          )
+        )
+        break
+      default:
+        break
+    }
   }
 }
+
+// The push apps that work with ekho, on UnifiedPush's own page.
+const PUSH_APPS = 'https://unifiedpush.org/users/distributors/'

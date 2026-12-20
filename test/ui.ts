@@ -1061,6 +1061,52 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
   t.ok(texts(ui.root).some((value) => value.includes('kept by pi')))
 })
 
+test('devices: being woken when ekho is closed, through a push app', (t) => {
+  const messenger = new Messenger()
+  const used: string[] = []
+  const ui = new Ui(messenger, actions({ usePushApp: (id: string) => used.push(id) }), {
+    compact: true
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.setLinking({ ...ui.linking, role: 'hub', devices: ['pi'], keeper: 'pi' })
+  ui.open('devices')
+  t.notOk(
+    texts(ui.root).some((value) => value.includes('when ekho is closed')),
+    'nothing where push is not offered'
+  )
+
+  ui.setWaking({ status: 'app', app: null, apps: [] })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('install a push app')))
+  t.ok(texts(ui.root).includes('find a push app'))
+
+  const apps = [
+    { id: 'io.heckel.ntfy', name: 'ntfy' },
+    { id: 'org.example.sunup', name: 'Sunup' }
+  ]
+  ui.setWaking({ status: 'choose', app: null, apps })
+  ui.render()
+  t.ok(texts(ui.root).includes('which push app should wake ekho?'))
+  t.ok(texts(ui.root).includes('Sunup'))
+
+  ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('on · pi wakes this phone through ntfy')))
+  t.ok(texts(ui.root).includes('turn off'))
+
+  ui.setWaking({ status: 'stopped', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(
+    texts(ui.root).some((value) => value.startsWith('stopped:')),
+    'says it stopped, and how to fix it'
+  )
+  t.ok(texts(ui.root).includes('ntfy'))
+})
+
 test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
