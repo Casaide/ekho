@@ -129,21 +129,15 @@ export default {
   // is used along the bottom edge.
   composer: {
     frame() {
-      return { backgroundColor: colors.panel }
+      return { backgroundColor: colors.panel, paddingTop: 8 }
     },
     // Along its top edge, brighter while you type.
     rule(focused: boolean) {
       return { height: 1, backgroundColor: focused ? colors.edge : colors.line }
     },
-    top() {
-      return {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingLeft: 18,
-        paddingRight: 14,
-        paddingTop: 10
-      }
+    // The count, in the input's top right corner.
+    corner() {
+      return { position: 'absolute', top: 0, right: 14 }
     },
     count(over: boolean) {
       return { color: over ? colors.failed : colors.muted, fontSize: 11 }
@@ -151,24 +145,37 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
+    // The row along the bottom: how it goes, the tools, send.
     tools() {
       return {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingLeft: 6,
+        paddingLeft: 12,
         paddingRight: 12,
-        paddingTop: 2,
-        paddingBottom: 14,
-        gap: 2
+        paddingTop: 4,
+        paddingBottom: 12,
+        gap: 8
       }
     },
+    // How it goes: a plain row, no box, so it reads as a note, not an action.
+    route() {
+      return {
+        box: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, cursor: 'pointer' },
+        word: { fontSize: 12 }
+      }
+    },
+    // A button: boxed like send, so it reads as one; lit while on.
     tool(on: boolean, color: string) {
       return {
         box: {
-          minWidth: 44,
+          minWidth: 40,
           height: 40,
+          paddingHorizontal: 10,
           alignItems: 'center',
           justifyContent: 'center',
+          borderWidth: 1,
+          borderColor: on ? color : colors.edge,
+          backgroundColor: on ? colors.well : colors.panel,
           cursor: 'pointer'
         },
         color: on ? color : colors.soft
@@ -178,7 +185,7 @@ export default {
       return {
         box: {
           height: 40,
-          paddingHorizontal: 22,
+          paddingHorizontal: 18,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: ready ? color : colors.faint,

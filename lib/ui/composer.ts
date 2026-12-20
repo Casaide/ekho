@@ -1,11 +1,12 @@
 import { colors, view, text, press, clear } from './kit.ts'
 import style from './style.ts'
 
-// Where a message is written: the route on top (`route`, filled by the
-// screen) with the count beside it, anything to show before sending
-// (`above`), the input, a row of tools with send at its right, and how much
-// of the limit is used along the bottom edge. It lays out and lights its
-// parts; what they say, and what send and the tools do, are the screen's.
+// Where a message is written: anything to show before sending (`above`),
+// the input with the count in its corner, then one row of buttons along the
+// bottom: how it goes (`route`, filled by the screen), the tools, and send at
+// the right; how much of the limit is used runs along the bottom edge. It
+// lays out and lights its parts; what they say, and what send and the tools
+// do, are the screen's.
 export default class Composer {
   root: any
   input: any
@@ -26,13 +27,13 @@ export default class Composer {
   constructor(input: any, onsend: () => void) {
     const look = style.composer
     this.input = input
-    this.route = view({ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 })
+    this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
     this.above = view({ paddingHorizontal: 18, gap: 6 })
     this._count = text('', look.count(false))
     this._rule = view(look.rule(false))
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
-    this._tools = view({ flexDirection: 'row', alignItems: 'center' })
+    this._tools = view({ flexDirection: 'row', alignItems: 'center', gap: look.tools().gap })
     this._label = text('SEND', look.send(false, colors.accent).label)
     this._send = press(view({}, [this._label]), onsend)
     this._focused = false
@@ -45,11 +46,10 @@ export default class Composer {
 
     this.root = view(look.frame(), [
       this._rule,
-      view(look.top(), [this.route, this._count]),
       this.above,
       // A tap anywhere on the text's line is a tap on the input.
-      press(view({}, [this.input]), () => this.input.focus()),
-      view(look.tools(), [this._tools, view({ flex: 1 }), this._send]),
+      press(view({}, [this.input, view(look.corner(), [this._count])]), () => this.input.focus()),
+      view(look.tools(), [this.route, this._tools, view({ flex: 1 }), this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
@@ -95,8 +95,8 @@ export default class Composer {
   }
 }
 
-// A tool for the composer's row: an icon or a short word, lit in `color`
-// while `on`.
+// A button for the composer's row: an icon or a short word in a box, lit in
+// `color` while `on`.
 export function tool(
   content: (color: string) => any,
   onpress: () => void,
