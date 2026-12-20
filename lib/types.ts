@@ -1,3 +1,4 @@
+import type { Hidden } from './spam.ts'
 import type EventEmitter from 'bare-events'
 
 // The slice of a bare-meshtastic Client that ekho uses.
@@ -179,6 +180,13 @@ export interface Message {
   // our words in a place showing up in the channel it's bridged to: where
   // we wrote it (`bitchat bansko`, `#bansko`).
   bridged?: string
+  // Received in a public chat and hidden (lib/spam.ts): why, and the
+  // message it came after, where its "hidden" row goes. Kept apart from the
+  // thread, never saved.
+  hidden?: Hidden
+  after?: number | null
+  // Others who said the same words since, folded into this one.
+  repeats?: number
   // The exact address it came from or went to: a node ID, a nick or a
   // channel. Shown in message info, since one person can have several.
   address: string | null

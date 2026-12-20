@@ -37,6 +37,8 @@ export default class Notifier {
   _next: number
   // Messages in the requests notification, since it was last cleared.
   _requests: number
+  // When a stranger last named us in each channel and it was shown.
+  _named: Map<string, number>
 
   constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
     this.messenger = messenger
@@ -49,6 +51,7 @@ export default class Notifier {
     this._counts = new Map()
     this._next = REQUESTS + 1
     this._requests = 0
+    this._named = new Map()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('read', (contact: Contact) => this.clear(contact))
@@ -76,6 +79,12 @@ export default class Notifier {
     if (this.foreground || msg.state !== 'received') return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
+    // A stranger naming you, at most once a minute a channel: anyone can.
+    if (contact.channel && this.messenger.standing(contact, msg) === 'stranger') {
+      const now = this.messenger.now()
+      if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
+      this._named.set(contact.id, now)
+    }
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
 
     let id = this._ids.get(contact.id)

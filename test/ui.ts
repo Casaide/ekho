@@ -1767,3 +1767,70 @@ function texts(node: any): string[] {
   for (const child of node.children ?? []) found.push(...texts(child))
   return found
 }
+
+test('public chats: strangers hidden as a count to tap, links as words, mute and muted', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
+  const asked: string[] = []
+  const fetched: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => asked.push(url) }), {
+    compact: true,
+    setup: fresh(),
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const spammer = '1'.repeat(64)
+  geo.say('sx8dc', spammer, 'win big at https://spam.example now', 'kuku')
+  for (let i = 0; i < 6; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
+  const place = messenger.contacts.get('geo:sx8dc')!
+  ui.select(place)
+  ui.render()
+
+  let shown = texts(ui.root)
+  t.ok(shown.includes('2 hidden'), 'too fast: a quiet count')
+  t.ok(shown.includes('show link'))
+  t.deepStrictEqual(fetched, [], "a stranger's link fetches nothing")
+  const [first] = messenger.thread(place)
+  ui._thread._toggle(first)
+  t.deepStrictEqual(asked, [], 'and opens nothing')
+
+  ui._thread._unhidden.add(String(messenger.thread(place).at(-1)!.id))
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(
+    shown.some((s) => s.includes('again 5') && s.includes('too fast')),
+    'opened: why'
+  )
+
+  ui._thread._toggle(first)
+  ui._thread._hold(first)
+  t.ok(texts(ui.root).includes('mute kuku#1111'))
+  t.ok(texts(ui.root).includes('always show'))
+  ui._thread._act(() => messenger.mute(first))
+  t.equal(messenger.thread(place).length, 0)
+  ui.render()
+  t.ok(texts(ui.root).includes('7 hidden'))
+
+  ui.open('settings')
+  ui.render()
+  t.ok(texts(ui.root).includes('people hidden in public chats'))
+  ui.open('muted')
+  ui.render()
+  t.ok(texts(ui.root).some((s) => s.startsWith('kuku#1111')))
+  t.ok(texts(ui.root).includes('unmute'))
+  messenger.unmute(messenger.muted()[0].key)
+  ui.render()
+  t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
+})

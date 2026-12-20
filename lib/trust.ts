@@ -19,6 +19,12 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   return 'unproven'
 }
 
+// Whether the IRC server says a message came from an account they gave you
+// for it, under the nick they gave with it.
+export function named(sender: Contact, msg: Message): boolean {
+  return accounts(sender, msg).some((a) => same(a, msg.proof!.key))
+}
+
 // The IRC accounts they gave you for the server that named this message's
 // sender, with the nick it came from. None when no server named one.
 function accounts(sender: Contact, msg: Message): string[] {

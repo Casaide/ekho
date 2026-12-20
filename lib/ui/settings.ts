@@ -55,6 +55,17 @@ export default class Settings {
       )
     )
 
+    const muted = this.ui.messenger.muted().length
+    content.appendChild(
+      pathRow(
+        'muted',
+        'people hidden in public chats',
+        muted === 0 ? 'nobody' : String(muted),
+        colors.muted,
+        () => this.ui.open('muted')
+      )
+    )
+
     content.appendChild(label('help'))
     content.appendChild(
       pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))

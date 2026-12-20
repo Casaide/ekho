@@ -10,3 +10,5 @@ Your channels are among your chats. To find one, tap the search on **chats**: be
 - **Rename:** open its info and tap **edit** to give it a name of your own.
 
 You can also join and leave by typing `/join #sofia` and `/part`: see [[IRC commands]].
+
+Anyone can write in a channel or a place: see [[Public chats]] for what ekho hides, and how to mute someone.
