@@ -280,6 +280,8 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
   const { stream, irc } = client()
   let destroyed: Error | null = null
   ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  const errors: string[] = []
+  irc.on('error', (err: Error) => errors.push(err.message))
 
   const alive = irc.probe(50)
   t.equal(stream.lines.at(-1), 'PING :ekho')
@@ -289,6 +291,7 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
 
   t.equal(await irc.probe(20), false)
   t.equal(destroyed!.message, 'the server stopped answering')
+  t.deepStrictEqual(errors, ['the server stopped answering'])
   irc.quit()
 })
 
