@@ -95,7 +95,7 @@ for home in "$runs"/*; do
   fi
   if [ "$bad" = 1 ]; then
     failed=1
-    tail -40 "$errors" "$home/out.txt" 2> /dev/null | sed 's/^/       /'
+    tail -n 40 "$errors" "$home/out.txt" 2> /dev/null | sed 's/^/       /'
   fi
 done
 exit $failed
