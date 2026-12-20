@@ -12,6 +12,8 @@ import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
 import type { Command } from './types.ts'
 import type { PushSetup, PushState } from './wakes.ts'
+import type Profiles from './profiles.ts'
+import type { Profile } from './profiles.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
 // device either the hub, writing its feed and doing what linked devices ask,
@@ -45,6 +47,9 @@ export default class Linker extends EventEmitter {
   // As the hub: how each device that stays on says waking this phone goes,
   // read from its history (its `push` carrier).
   pushes: Map<string, RemoteCarrier>
+  // Yours and your contacts': as the hub, written to the feed as they
+  // change; as linked, taken from it. Set before `ready`, once loaded.
+  profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
   // As a linked device, before its outbox is open: what was done here, to
@@ -69,6 +74,7 @@ export default class Linker extends EventEmitter {
     this.online = false
     this.error = null
     this.pushes = new Map()
+    this.profiles = null
     this._sleep = Promise.resolve()
     this._pushed = new Map()
     this._waiting = []
@@ -232,7 +238,10 @@ export default class Linker extends EventEmitter {
   }
 
   async _hub(): Promise<void> {
-    const hub = new Hub(this.messenger, this.devices.feed)
+    const hub = new Hub(this.messenger, this.devices.feed, {
+      profiles: this.profiles,
+      feedKey: b4a.toString(this.devices.feed.key, 'hex')
+    })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
@@ -339,6 +348,9 @@ export default class Linker extends EventEmitter {
     })
     mirror.on('around', (around: Around) => this.emit('around', around))
     mirror.on('whois', (nick: string, info: unknown) => this.emit('whois', nick, info))
+    mirror.on('profile', (key: string | null, profile: Profile) =>
+      this.profiles?.mirror(key, profile)
+    )
     mirror.on('applied', (applied: number) => {
       link.applied = applied
       this.emit('change')

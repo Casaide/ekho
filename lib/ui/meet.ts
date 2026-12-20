@@ -47,11 +47,16 @@ export default class MeetScreen {
     const content = this._body.content
     clear(content)
     if (meeting === null) {
+      const problem = this.ui.setup.bluetooth
+        ? this.ui.bluetoothProblem()
+        : 'bluetooth is off in ekho'
       content.appendChild(
         say(
           this.ui.nearby === null
             ? "this device can't use bluetooth."
-            : 'looking for a phone close by. ask your friend to open add in person on their phone too, and keep the phones near each other.'
+            : problem !== null
+              ? problem + '. turn it on, and this starts looking.'
+              : 'looking… keep the phones close. your friend taps add someone too.'
         )
       )
       return

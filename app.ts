@@ -14,6 +14,8 @@ import BluetoothSwarm from 'ble-swarm'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
+import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
+import type { Square } from './lib/crop.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -62,6 +64,9 @@ log.info('ekho starting on ' + Bare.platform + '-' + Bare.arch)
 // Show any error on screen rather than closing: as a banner over the working
 // app when it's up, as a screen of its own when the app itself is what failed.
 let shownUi: Ui | null = null
+// Profiles, started once the window shows (below); the card you hand over
+// in person reads your name from it.
+let profiling: Profiling | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -101,6 +106,16 @@ log.on('entry', (entry: Entry) => {
     fs.appendFileSync(errors, line(entry) + '\n')
   } catch {}
 })
+
+// The run before's warnings and errors, in the log screen too, so a run that
+// died can be read and copied in the app.
+try {
+  const before = path.join(DATA, 'errors.previous.log')
+  const lines = fs.existsSync(before)
+    ? b4a.toString(fs.readFileSync(before)).trim().split('\n').slice(-40)
+    : []
+  for (const entry of lines) if (entry !== '') log.info('run before: ' + entry)
+} catch {}
 
 const store = new Store(path.join(DATA, 'state.json'))
 
@@ -283,6 +298,9 @@ let translate: boolean = saved?.translate ?? false
 // How ekho looks on this device, by theme name (lib/theme.ts): a device's
 // own choice, never sent to linked devices.
 let theme: string | null = saved?.theme ?? null
+// Developer options (the log): hidden until the app's name in settings is
+// tapped seven times, and kept per device.
+let developer: boolean = saved?.developer ?? false
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
 // Open a link in the browser: set where an addon for it exists.
@@ -371,6 +389,7 @@ starts.run('your keys for contacts', tellKeys, undefined)
 // Bluetooth needs this device to have it (Android, macOS), and logs to
 // carry: none while linked.
 let bt: any = null
+let btState = 'off'
 let nearby: Nearby | null = null
 function makeNearby() {
   // Made once: a swarm whose nearby failed is kept, not made again.
@@ -396,7 +415,7 @@ function makeNearby() {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
         nostr: nostr === null ? null : nostrSecret,
         card: () => ({
-          name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+          name: cardName(),
           node: messenger.node,
           nick: setup.nick || null,
           nostr: nostr?.publicKey ?? null,
@@ -407,9 +426,24 @@ function makeNearby() {
       }),
     null
   )
-  swarm.on('update', () => shownUi?.schedule())
+  swarm.on('update', () => {
+    shownUi?.schedule()
+    if (swarm.state !== btState) log.info('bluetooth: ' + (btState = swarm.state))
+  })
 }
 makeNearby()
+// The name on your card for someone met in person: the one you gave your
+// profile, else your radio's or your nick; with none, ekho and a few letters
+// of this phone's key, so two people who never named themselves differ.
+function cardName(): string {
+  const mine = shownUi?.profiling?.profiles.mine?.name
+  if (mine) return mine
+  const radio = shownUi?.radioInfo.longName
+  if (radio) return radio
+  if (setup.nick) return setup.nick
+  return 'ekho ' + b4a.toString(identity(bleSeed).publicKey, 'hex').slice(0, 4)
+}
+
 // Android asks the user before an app may find, link to or be found by
 // phones close by (one "nearby devices" permission, three names). Asked
 // before Bluetooth starts: started without it, the first advertise throws.
@@ -446,7 +480,9 @@ async function startBluetooth(): Promise<void> {
   if (setup.bluetooth) await bt.start()
 }
 
-if (bt !== null && setup.bluetooth) {
+// On the first run it waits for onboarding to finish, or for adding
+// someone, so the permission is asked when it means something.
+if (bt !== null && setup.bluetooth && onboarded) {
   startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
 }
 
@@ -528,7 +564,9 @@ function saveNow() {
       askedUnrestricted,
       translate,
       theme,
+      developer,
       cleared: ui.cleared,
+      pinned: ui.pinned,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       geo: b4a.toString(geoSeed, 'hex'),
@@ -891,14 +929,12 @@ const ui = new Ui(
     // The picker is our own addon per platform (packages/), loaded only
     // when asked, so a broken one can never stop ekho starting.
     async pickPicture() {
-      const pick =
-        Bare.platform === 'android'
-          ? (await import('bare-pick-image-android')).default
-          : Bare.platform === 'darwin'
-            ? (await import('bare-pick-image-darwin')).default
-            : null
-      if (pick === null) throw new Error('No picture picker here')
-      return pick({ size: PICTURE_SIZE, max: PICTURE })
+      const pick = await picker()
+      return pick({ size: WHOLE, max: WHOLE_MAX })
+    },
+    async cropPicture(picture: Uint8Array, square: Square) {
+      const pick = await picker()
+      return pick.crop(picture, square, { size: PICTURE_SIZE, max: PICTURE })
     },
     openUrl(url: string) {
       if (openUrl === null) {
@@ -915,8 +951,11 @@ const ui = new Ui(
 
     finishOnboarding() {
       onboarded = true
-      save()
+      saveNow()
       askToNotify()
+      if (setup.bluetooth) {
+        startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+      }
     },
 
     connectIrc({ server, nick, password, register }) {
@@ -1064,10 +1103,12 @@ const ui = new Ui(
     // Previews are kept between sessions in a Hyperbee of their own, beside
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
+    pinned: saved?.pinned ?? [],
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
+    developer,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -1099,15 +1140,19 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+ui.on('pin', save)
 ui.on('theme', (name) => {
   theme = name as string
+  saveNow()
+})
+ui.on('developer', (on) => {
+  developer = on as boolean
   saveNow()
 })
 // Profiles: yours and your contacts', in a file of their own, started only
 // once the window shows. If anything here throws, profiles stay off for
 // this run and everyone shows initials; the rest of ekho carries on.
 const profilesStore = new Store(path.join(DATA, 'profiles.json'))
-let profiling: Profiling | null = null
 try {
   profiling = new Profiling(messenger, {
     saved: profilesStore.load(),
@@ -1119,6 +1164,9 @@ try {
     linked: linkedAtStart
   })
   ui.setProfiles(profiling)
+  // Written to linked devices as they change, or, linked, taken from the
+  // phone.
+  linker.profiles = profiling.profiles
 } catch (err) {
   // Said in the banner like any feature that didn't start.
   starts.run(
@@ -1142,6 +1190,18 @@ function saveProfiles() {
   if (profilesTimer !== null) return
   profilesTimer = setTimeout(saveProfilesNow, 1000)
 }
+// The picture picker for this platform (packages/bare-pick-image-*).
+async function picker() {
+  const pick =
+    Bare.platform === 'android'
+      ? (await import('bare-pick-image-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-pick-image-darwin')).default
+        : null
+  if (pick === null) throw new Error('No picture picker here')
+  return pick
+}
+
 function saveProfilesNow() {
   if (profilesTimer !== null) clearTimeout(profilesTimer)
   profilesTimer = null
@@ -1156,6 +1216,12 @@ Bare.on('suspend', saveProfilesNow)
 Bare.on('exit', saveProfilesNow)
 
 // Two phones both looking to add someone: the meeting shows on screen.
+// Who linked and when it went, for the connection log: Bluetooth links come
+// and go with distance and with phones leaving the screen.
+const nearName = (key: string) => {
+  const contact = messenger.contacts.byBle(key)
+  return contact === null ? 'a phone' : contact.name
+}
 function wireNearby() {
   if (nearby === null) return
   nearby.on('meeting', (meeting) => ui.meet(meeting as never))
@@ -1164,6 +1230,10 @@ function wireNearby() {
     // Who's close by changed: linked devices show the same.
     tellLinked()
   })
+  nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
+  nearby.on('unlink', (_conn, key) =>
+    log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
+  )
 }
 wireNearby()
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
@@ -1439,11 +1509,15 @@ const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
-    // Said again now the feed is open, for linked devices that run IRC.
-    linker.keep(keepSetup())
+    // Said again now the feed is open, for linked devices that run IRC. A
+    // saved device whose key won't seal costs only this, not the start.
+    guard('link: keep', () => linker.keep(keepSetup()))
   },
   (err: Error) => log.error('link:', err)
 )
+// Linking is the last of the start to settle, either way: said on stdout,
+// where the boot check (scripts/boot-linux.sh) waits for it.
+linked.then(() => console.log('ekho: started'))
 Bare.on('exit', () => linker.destroy())
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
@@ -1538,11 +1612,13 @@ if (notifications !== null && notifier !== null) {
 
   askToNotify = () => {
     if (askedNotifications || notifications.granted) return
-    askedNotifications = true
-    save()
-    notifications
-      .request()
-      .then((granted: boolean) => log.info('app: notifications ' + (granted ? 'on' : 'off')))
+    // Counted as asked only once answered, so a dialog that never showed is
+    // asked again next time.
+    notifications.request().then((granted: boolean) => {
+      log.info('app: notifications ' + (granted ? 'on' : 'off'))
+      askedNotifications = true
+      save()
+    })
   }
   if (onboarded) askToNotify()
 }
@@ -1658,7 +1734,13 @@ if (service !== null) {
   const keepRunning = () => {
     if (!onScreen) return
     const woken = waking?.status() === 'on' && linker.remoteIrc()
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
+    // Started, not just wanted: refused or unsupported, nothing runs.
+    const bluetooth = bt !== null && bt.supported && bt.started
+    const kept = background(
+      wanted,
+      { radio: radioLink.state, irc: ircLink.state },
+      { woken, bluetooth }
+    )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1685,6 +1767,8 @@ if (service !== null) {
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)
+  // Bluetooth turned on or off.
+  bt?.on('update', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

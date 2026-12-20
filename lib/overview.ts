@@ -28,6 +28,9 @@ export interface Local {
   // Other paths up now (`nostr`, `ntfy`, `places`), in the order tried.
   others: string[]
   heard: number
+  // Saved contacts close by over Bluetooth now: said after the route
+  // (`irc · bluetooth`), since Bluetooth never sets it for everyone.
+  near: number
 }
 
 export interface Linked {
@@ -44,6 +47,13 @@ function nodes(count: number): string {
 }
 
 export function overview(local: Local): Overview {
+  const line = route(local)
+  if (local.near === 0 || line.head.split(' · ').includes('bluetooth')) return line
+  const near = local.near === 1 ? '1 contact close by' : local.near + ' contacts close by'
+  return { ...line, head: line.head + ' · bluetooth', why: line.why + ' · ' + near }
+}
+
+function route(local: Local): Overview {
   if (local.lora) return { tone: 'lora', head: 'lora', why: nodes(local.heard), action: null }
 
   if (local.ircLive) {

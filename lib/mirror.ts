@@ -3,6 +3,8 @@ import type Messenger from './messenger.ts'
 import { FORMAT } from './hub.ts'
 import type { Entry } from './hub.ts'
 import type { Command } from './types.ts'
+import { fromJSON, valid } from './profiles.ts'
+import type { Profile } from './profiles.ts'
 
 // The slice of a Hypercore with JSON values that the feed and outboxes use.
 export interface Log<T> {
@@ -18,7 +20,8 @@ export interface Log<T> {
 // Events: applied (index), once the feed has been applied that far; synced,
 // once a whole state from the hub has been applied; whois (nick, info), an
 // answer the hub asked its IRC for; around (around), with
-// what the hub sees around it (lib/hub.ts); newer,
+// what the hub sees around it (lib/hub.ts); profile (key, profile), yours
+// (key null) or a contact's, as the phone has it; newer,
 // when the feed comes from a newer ekho, and applying stops there; older,
 // when something done here needs a newer ekho on the phone, and isn't sent.
 export default class Mirror extends EventEmitter {
@@ -127,6 +130,9 @@ export default class Mirror extends EventEmitter {
       else messenger.setHidden(contact, entry.lines)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
+    } else if (entry.type === 'profile') {
+      const profile = readProfile(entry)
+      if (profile !== null) this.emit('profile', entry.key, profile)
     } else if (entry.type === 'keep' || entry.type === 'sealed') {
       // For a device that runs IRC itself, not for this one.
     } else {
@@ -139,4 +145,28 @@ export default class Mirror extends EventEmitter {
 // sending, retries, joins, whois and asking for the state.
 function needs(command: Command): number {
   return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
+}
+
+// A profile entry, checked like anything from another device's core: one
+// that isn't one, or breaks a limit, is skipped.
+function readProfile(entry: any): Profile | null {
+  if (entry.key !== null && typeof entry.key !== 'string') return null
+  const saved = entry.profile
+  if (
+    typeof saved !== 'object' ||
+    saved === null ||
+    typeof saved.v !== 'number' ||
+    typeof saved.name !== 'string' ||
+    typeof saved.about !== 'string' ||
+    (saved.picture !== null && typeof saved.picture !== 'string')
+  ) {
+    return null
+  }
+  const profile = fromJSON({
+    v: saved.v,
+    name: saved.name,
+    about: saved.about,
+    picture: saved.picture
+  })
+  return valid(profile) ? profile : null
 }

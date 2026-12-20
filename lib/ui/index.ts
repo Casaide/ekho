@@ -7,6 +7,7 @@ import Link from '../link.ts'
 import Presence from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
 import type { Overview } from '../overview.ts'
+import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
@@ -61,7 +62,11 @@ const { Keyboard } = native
 export interface UiActions {
   // A picture chosen by the user, cut square, small and as JPEG; null if
   // they cancelled. Throws where pictures can't be picked.
+  // A picture picked whole (lib/crop.ts), or null if cancelled.
   pickPicture(): Promise<Uint8Array | null>
+  // The square chosen of it, made small enough to send, or null if it won't
+  // go that small.
+  cropPicture(picture: Uint8Array, square: Square): Promise<Uint8Array | null>
   connectRadio(): void
   disconnectRadio(): void
   connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }): void
@@ -106,6 +111,9 @@ export interface UiActions {
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
 }
+
+// Taps on the app's name that turn developer options on or off.
+const TAPS = 7
 
 // Paths as settings names them.
 const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
@@ -180,6 +188,8 @@ export default class Ui extends EventEmitter {
   // Conversations swiped off the chats list, by id, with when: each comes
   // back with a newer message.
   cleared: Record<string, number>
+  // The chats pinned to the top of the list, by contact id. Saved (`pin`).
+  pinned: string[]
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
@@ -195,6 +205,8 @@ export default class Ui extends EventEmitter {
   // until then, when it follows the window's width.
   info: boolean | null
   page: Page
+  // False until onboarding is finished, by its last step or by leaving it.
+  onboarded: boolean
   tab: Page
   selected: Contact | null
   // Adding someone in person, while it lasts.
@@ -203,6 +215,9 @@ export default class Ui extends EventEmitter {
   profiling: Profiling | null
   // The theme on, by name (lib/theme.ts).
   theme: string
+  // Developer options (the log) shown: hidden from everyone else, turned on
+  // by tapping the app's name in settings seven times.
+  developer: boolean
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -216,6 +231,8 @@ export default class Ui extends EventEmitter {
   _history: Page[]
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Taps on the app's name in settings, towards developer options.
+  _taps: number
   _banner: any
   _stage: any
   _left: any
@@ -259,10 +276,12 @@ export default class Ui extends EventEmitter {
       previews?: Previews
       translator?: Translator
       cleared?: Record<string, number>
+      pinned?: string[]
       toBulgarian?: Translator
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
+      developer?: boolean
     } = {}
   ) {
     super()
@@ -277,6 +296,7 @@ export default class Ui extends EventEmitter {
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
+    this.pinned = opts.pinned ?? []
     this.toBulgarian = opts.toBulgarian ?? null
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
@@ -285,7 +305,8 @@ export default class Ui extends EventEmitter {
     this.visible = true
     this.wide = false
     this.info = null
-    this.page = opts.onboarded === false ? 'onboarding' : 'chats'
+    this.onboarded = opts.onboarded !== false
+    this.page = this.onboarded ? 'chats' : 'onboarding'
     this.tab = 'chats'
     this.selected = null
     this.meeting = null
@@ -308,6 +329,8 @@ export default class Ui extends EventEmitter {
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
+    this.developer = opts.developer ?? false
+    this._taps = 0
     this.root = view({
       flex: 1,
       backgroundColor: colors.ground,
@@ -403,6 +426,21 @@ export default class Ui extends EventEmitter {
     this.root.appendChild(this._panes)
   }
 
+  // A tap on the app's name in settings: the seventh turns developer
+  // options on or off, as on Android. `developer` tells whoever saves it.
+  tapName(): void {
+    this._taps++
+    if (this._taps < TAPS) return
+    this._taps = 0
+    this.developer = !this.developer
+    if (!this.developer && this.page === 'log') {
+      this.page = this.tab
+      this._history = []
+    }
+    this.emit('developer', this.developer)
+    this.render()
+  }
+
   // Switch to a theme by name, and build every screen again in it: each
   // reads the colours as it's built. Where you are stays: the page, the open
   // conversation, what IRC listed. `theme` tells whoever saves it.
@@ -431,10 +469,18 @@ export default class Ui extends EventEmitter {
     if (TABS.includes(page)) {
       this.tab = page
       this._history = []
-    } else if (page !== this.page && this.page !== 'onboarding') {
+    } else if (page !== this.page) {
       this._history.push(this.page)
     }
-    if (page === 'log' && this.page === 'onboarding') this._history = ['onboarding']
+    // The log and adding someone in person sit over onboarding, and go back
+    // to it. Anything else (a conversation, from meeting someone) leaves it,
+    // so it's finished: saved, it never shows again after a restart.
+    if ((page === 'log' || page === 'meet') && this.page === 'onboarding') {
+      this._history = ['onboarding']
+    } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
+      this.onboarded = true
+      this.actions.finishOnboarding()
+    }
     this.page = page
     this.render()
   }
@@ -473,6 +519,10 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
+    if (this.page === 'profile' && this._profile.form.cropping) {
+      this._profile.form.cancelCrop()
+      return true
+    }
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -519,11 +569,23 @@ export default class Ui extends EventEmitter {
     return [...near]
   }
 
+  // What stops Bluetooth working though it's on in ekho, in a few words;
+  // null when nothing does.
+  bluetoothProblem(): string | null {
+    if (this.nearby === null || !this.setup.bluetooth) return null
+    const radio = this.nearby.radio
+    if (radio === 'waiting') return "your phone's bluetooth is off"
+    if (radio === 'unauthorized') return "ekho isn't allowed to use bluetooth"
+    return null
+  }
+
   // Looking for someone to add, over Bluetooth: turned on if it wasn't,
   // and any phone may link until you leave the screen. Theirs must be
   // looking too; then the meeting shows here.
   lookNearby(): void {
-    if (!this.setup.bluetooth) this.actions.setBluetooth(true)
+    // On, and started if it wasn't yet (as on the first run), asking for
+    // the permission if it's needed.
+    this.actions.setBluetooth(true)
     this.meeting?.close()
     this.meeting = null
     this.nearby?.look()
@@ -550,6 +612,14 @@ export default class Ui extends EventEmitter {
       // Saved first, so their phone stays linked once looking stops.
       const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
+      // Their chat, with chats behind it, whatever led here; met on the
+      // first run, that's done too.
+      if (this.page === 'meet' && this._history.includes('onboarding')) {
+        this.actions.finishOnboarding()
+      }
+      this.tab = 'chats'
+      this.page = 'chats'
+      this._history = []
       this.select(contact)
     })
     this.open('meet')
@@ -595,10 +665,26 @@ export default class Ui extends EventEmitter {
 
   // Swiped off the chats list until a newer message. Saved (`clear`).
   clear(contact: Contact): void {
+    // A pinned chat stays: unpin it first.
+    if (this.isPinned(contact)) return
     this.cleared[contact.id] = this.messenger.thread(contact).at(-1)?.time ?? 0
     if (this.selected !== null && this.selected.id === contact.id) this.select(null)
     this.emit('clear', contact)
     this.render()
+  }
+
+  // Pinned to the top of chats, or not. Saved (`pin`).
+  pin(contact: Contact, on: boolean): void {
+    this.pinned = this.pinned.filter((id) => id !== contact.id)
+    if (on) this.pinned.push(contact.id)
+    // Back in the list, if it was swiped away.
+    if (on) delete this.cleared[contact.id]
+    this.emit('pin', contact)
+    this.render()
+  }
+
+  isPinned(contact: Contact): boolean {
+    return this.pinned.includes(contact.id)
   }
 
   // A conversation's info: its own page on a phone; on a desktop, a pane
@@ -623,6 +709,7 @@ export default class Ui extends EventEmitter {
   }
 
   finishOnboarding(): void {
+    this.onboarded = true
     this.actions.finishOnboarding()
     this._history = []
     this.page = 'chats'
@@ -699,7 +786,8 @@ export default class Ui extends EventEmitter {
       ircLive: own || via !== null,
       via,
       others,
-      heard: this.messenger.heard.count()
+      heard: this.messenger.heard.count(),
+      near: this.closeBy().length
     })
   }
 
@@ -727,9 +815,19 @@ export default class Ui extends EventEmitter {
   // What a path is doing: `in use` for the route, `ready` if it could send,
   // `off` otherwise.
   role(name: string): 'in use' | 'ready' | 'off' {
+    if (name === 'ble') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
+  }
+
+  // Bluetooth never sets the route for everyone: it's in use while a
+  // saved contact is close by, ready while on and looking for them.
+  _bluetoothRole(): 'in use' | 'ready' | 'off' {
+    if (this.closeBy().length > 0) return 'in use'
+    if (!this.setup.bluetooth || this.nearby === null) return 'off'
+    const state = this.nearby.bt.state ?? 'on'
+    return state === 'on' || state === 'starting' ? 'ready' : 'off'
   }
 
   setLinking(state: LinkState): void {

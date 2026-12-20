@@ -15,6 +15,7 @@ import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer, { tool } from './composer.ts'
 import { icon, glyph } from './icons.ts'
+import style from './style.ts'
 import {
   colors,
   view,
@@ -130,7 +131,6 @@ export default class Thread {
   // Above the message box: ekho's lock, `private` or `not private`, and
   // the path, e.g. `via irc`.
   _lock: any
-  _word: any
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
@@ -214,8 +214,7 @@ export default class Thread {
       this.ui.schedule()
     })
     this._lock = view({})
-    this._word = text('', { color: colors.muted, fontSize: 11 })
-    this._route = text('', { color: colors.muted, fontSize: 11 })
+    this._route = text('', { color: colors.muted, ...style.composer.route().word })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
     this._explained = null
     // A message's details, when one is tapped.
@@ -313,15 +312,11 @@ export default class Thread {
     })
     this._toolsKey = ''
     this._composer = new Composer(this._input, () => this._send())
+    // How it goes, in two words beside its lock; the info says the rest.
+    const route = style.composer.route()
     this._composer.route.appendChild(
-      press(
-        view({ flexDirection: 'row', alignItems: 'center', gap: 6, cursor: 'pointer' }, [
-          this._lock,
-          this._word,
-          this._route,
-          more()
-        ]),
-        () => this._explainRoute()
+      press(view(route.box, [this._lock, this._route, glyph('info', colors.muted)]), () =>
+        this._explainRoute()
       )
     )
     for (const node of [this._privacy, this._replying, this._complete, this._note, this._preview]) {
@@ -1369,11 +1364,9 @@ export default class Thread {
     const lock = privacy(messenger, contact, via)
     clear(this._lock)
     this._lock.appendChild(padlock(lock.locked, 11))
-    this._word.text = lock.word
-    this._word.style = { ...this._word.style, color: lockColor(lock.locked) }
-    this._route.text = '· via ' + pathName(via)
+    this._route.text = 'via ' + pathName(via)
     this._route.style = { ...this._route.style, color: pathColor(via) }
-    this._privacy.text = lock.says + (why === '' ? '' : '\n' + why)
+    this._privacy.text = lock.word + ': ' + lock.says + (why === '' ? '' : '\n' + why)
     this._privacy.style = {
       ...this._privacy.style,
       display: this._explained === contact.id ? 'flex' : 'none'
@@ -1424,8 +1417,8 @@ export default class Thread {
     this._renderCount()
   }
 
-  // The composer's tools: `бг` to send in Bulgarian, where the model is
-  // there, and clear, while there's something to clear. Rebuilt only when
+  // The composer's tools: translate, to send in Bulgarian, where the model
+  // is there, and clear, while there's something to clear. Rebuilt only when
   // that changes.
   _renderTools(): void {
     const tr = this.ui.toBulgarian
@@ -1437,7 +1430,7 @@ export default class Thread {
     if (tr !== null) {
       tools.push(
         tool(
-          (color) => text('бг', { color, fontSize: 14, fontWeight: 'bold' }),
+          (color) => text('translate', { color, fontSize: 12 }),
           () => this._switchBulgarian(),
           this._inBulgarian,
           colors.irc
@@ -1535,7 +1528,9 @@ export default class Thread {
       fontFamily: font,
       color: asCommand ? colors.irc : colors.text,
       fontSize: INPUT_SIZE,
-      paddingHorizontal: 18,
+      paddingLeft: 18,
+      // Room for the count in the corner.
+      paddingRight: 64,
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
@@ -1686,22 +1681,6 @@ const MAX_LINES = 3
 // The colour of `private` and `not private`, the same as ekho's lock.
 function lockColor(locked: boolean): string {
   return locked ? colors.accent : colors.irc
-}
-
-// A small `?` in a box: tap the line it ends for more.
-function more(): any {
-  return view(
-    {
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      alignItems: 'center',
-      justifyContent: 'center'
-    },
-    [text('?', { color: colors.muted, fontSize: 9 })]
-  )
 }
 
 // A picture in a box of a fixed size it never draws outside of. bare-native

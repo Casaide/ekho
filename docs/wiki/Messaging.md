@@ -41,7 +41,7 @@ A message never goes both ways at once: the bridge copies one path onto the othe
 
 ## Private or not
 
-ekho's own lock shows whether only the people in the conversation can read a message. It sits on the line above the message box, with one word: **private** (a solid green lock) or **not private** (an open amber lock). Tap the line for who can read it, in one sentence.
+ekho's own lock shows whether only the people in the conversation can read a message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -102,3 +102,5 @@ A conversation opens on its latest 40 messages, so a busy channel opens quickly.
 ## Tidy up
 
 Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.
+
+To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **pin to the top of chats**. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.

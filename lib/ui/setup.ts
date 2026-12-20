@@ -89,8 +89,10 @@ export default class Setup {
 
     content.appendChild(this.ui.form.root)
 
-    content.appendChild(label('log'))
-    content.appendChild(this._log())
+    if (this.ui.developer) {
+      content.appendChild(label('log'))
+      content.appendChild(this._log())
+    }
 
     content.appendChild(label('channels · tap to join or leave'))
     content.appendChild(this.chips())

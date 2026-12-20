@@ -2,7 +2,7 @@
   "name": "bare-pick-image-darwin",
   "version": "0.0.0",
   "private": true,
-  "description": "Pick a picture, cut square and small, on macOS, for the Bare runtime",
+  "description": "Pick a picture, then cut the square chosen from it, small, on macOS, for the Bare runtime",
   "exports": {
     "./package": "./package.json",
     ".": {

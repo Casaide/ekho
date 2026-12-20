@@ -14,7 +14,10 @@ export interface ProfilingOptions {
   // Saved profiles, if any. A format this ekho doesn't know throws.
   saved?: any
   // Phones close by, with each link once its identity is proved.
-  nearby?: { on(event: 'link', fn: (conn: unknown, key: string) => void): unknown } | null
+  nearby?: {
+    on(event: 'link', fn: (conn: unknown, key: string) => void): unknown
+    links(): [unknown, string][]
+  } | null
   // The Nostr carrier, if this device has one.
   nostr?: any
   save?: () => void
@@ -97,6 +100,8 @@ export default class Profiling {
 
   // Phones close by, from now: profiles swapped on each proved link.
   useNearby(nearby: NonNullable<ProfilingOptions['nearby']>): void {
+    // Links proved before then too.
+    for (const [conn, key] of nearby.links()) this.links.add(conn, key)
     nearby.on('link', (conn, key) => this.links.add(conn, key))
   }
 
@@ -137,8 +142,10 @@ export default class Profiling {
   }
 
   // A picture picked and not yet saved, to show.
-  preview(picture: Uint8Array): string | null {
-    return this._file('picked', ++this._picks, picture)
+  // `slot`: one file per kind of preview, so the whole picture being cut
+  // doesn't replace a square picked earlier.
+  preview(picture: Uint8Array, slot = 'picked'): string | null {
+    return this._file(slot, ++this._picks, picture)
   }
 
   _file(key: string, v: number, picture: Uint8Array | null): string | null {

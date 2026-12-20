@@ -5,7 +5,7 @@ import style from './style.ts'
 // phone: `settings` three sliders, `info` an i in a ring, `attach` a plus,
 // `clear` a cross. Each sits in the same square target, so a bar keeps its
 // shape from screen to screen.
-export type Kind = 'settings' | 'info' | 'attach' | 'clear'
+export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin'
 
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
@@ -37,6 +37,13 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         })
       ])
     return view({ gap: 3 }, [slider(3), slider(11), slider(6)])
+  }
+  // A pushpin, leaning: a round head on a short point.
+  if (kind === 'pin') {
+    return view({ width: 12, height: 12, alignItems: 'center', transform: [{ rotate: '35deg' }] }, [
+      view({ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }),
+      view({ width: 1.5, height: 5, backgroundColor: color })
+    ])
   }
   // Two strokes crossing: upright for attach, turned a quarter for clear.
   const bar = (turn: number) =>

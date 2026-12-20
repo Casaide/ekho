@@ -10,129 +10,140 @@ import {
   clear,
   detach,
   label,
-  rule,
   back,
   pathRow,
-  avatar,
   link,
+  press,
+  phones,
   input
 } from './kit.ts'
 import { ProfileForm } from './profile.ts'
 import { parse } from '../code.ts'
 import { mark } from './echo.ts'
 
-export type Step =
-  'welcome' | 'link' | 'you' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
+export type Step = 'welcome' | 'link' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
-// The first run: what ekho is, how your saved contacts see you, then each
-// choice in turn. The paths turned on decide the steps: the radio's, then the
-// IRC server and its channels. Private messages over Nostr are on unless
-// turned off; no server is suggested and no channel joined unless the user
-// picks it. All of it can be skipped and changed later in settings. Or,
-// with ekho on another device already, this one links to it instead and
-// none of the rest is asked: its paths are that device's.
+// The first run, kept short: what ekho is, you, the ways to reach people on
+// one page, then adding a friend close by. Nostr and Bluetooth are on, as
+// they need nothing set up; the radio and IRC are off, each set up from the
+// ways page on a step of its own that comes back to it. No server is
+// suggested and no channel joined unless the user picks it. Every step can
+// be skipped, the whole of it too, and changed later in settings. Or, with
+// ekho on another device already, this one links to it instead and none of
+// the rest is asked: its paths are that device's.
 export default class Onboarding {
   ui: Ui
   root: any
   step: Step
 
   _header: any
-  _name: any
   _count: any
+  _skip: any
   _body: any
   _profile: ProfileForm
   // The code from the other device, built once so typing survives a redraw.
   _code: any
-  // The step to come back to after editing one from the summary.
-  _return: Step | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this.step = 'welcome'
-    this._profile = new ProfileForm(ui)
-    this._return = null
+    this._profile = new ProfileForm(ui, { short: true })
     this._code = input('code from your other device: xxxxx-xxxxx')
     this._code.returnKeyType = 'go'
     this._code.on('submit', () => this.join())
 
-    this._name = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold', flex: 1 })
-    this._count = text('', { color: colors.muted, fontSize: 11 })
-    this._header = view({}, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          back(() => this.back()),
-          text('~/setup/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' }),
-          this._name,
-          this._count
-        ]
-      ),
-      rule()
-    ])
-    this._body = scroll({ padding: 20, gap: 12 })
-    this.root = view({ flex: 1 }, [this._header, this._body])
+    this._count = text('', { color: colors.muted, fontSize: 12, flex: 1, textAlign: 'center' })
+    this._skip = link('skip', () => this.next())
+    this._header = view(
+      {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 18,
+        paddingVertical: 12
+      },
+      [back(() => this.back()), this._count, this._skip]
+    )
+    this._body = scroll({ paddingHorizontal: 28, paddingVertical: 20, gap: 14 })
+    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.cropRoot])
   }
 
-  // The steps for the paths turned on.
+  // The pages, in order: the radio's and IRC's steps open from the ways page
+  // and aren't among them.
   steps(): Step[] {
-    const { lora, irc } = this.ui.setup
     const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
     return [
       'welcome',
       ...(profiles ? (['you'] as Step[]) : []),
-      'paths',
-      ...(lora ? (['radio'] as Step[]) : []),
-      ...(irc ? (['irc', 'channels'] as Step[]) : []),
-      ...(this.ui.setup.bluetooth ? (['nearby'] as Step[]) : []),
-      'ready'
+      'ways',
+      // Kept while on it, so Bluetooth refused there still lets it finish.
+      ...(this.ui.nearby !== null && (this.ui.setup.bluetooth || this.step === 'nearby')
+        ? (['nearby'] as Step[])
+        : [])
     ]
   }
 
   next(): void {
-    if (this.step === 'ready') return this.ui.finishOnboarding()
-    if (this._return !== null) return this.goTo(this._return)
+    if (this._within()) return this.goTo('ways')
     const steps = this.steps()
-    this.step = steps[steps.indexOf(this.step) + 1]
-    this.ui.render()
+    const at = steps.indexOf(this.step)
+    if (at === steps.length - 1) return this.ui.finishOnboarding()
+    this.goTo(steps[at + 1])
   }
 
   // The step before, or false on the first one.
   back(): boolean {
+    // Choosing a picture's square: back to the step.
+    if (this._profile.cropping) {
+      this._profile.cancelCrop()
+      return true
+    }
     if (this.step === 'link') {
       this.goTo('welcome')
       return true
     }
-    if (this._return !== null) {
-      this.goTo(this._return)
+    if (this.step === 'channels') {
+      this.goTo('irc')
+      return true
+    }
+    if (this._within()) {
+      this.goTo('ways')
       return true
     }
     const steps = this.steps()
     const at = steps.indexOf(this.step)
     if (at <= 0) return false
-    this.step = steps[at - 1]
-    this.ui.render()
+    this.goTo(steps[at - 1])
     return true
   }
 
   goTo(step: Step): void {
-    this._return = step === 'you' && this.step === 'ready' ? 'ready' : null
     this.step = step
     this.ui.render()
   }
 
-  togglePath(name: 'lora' | 'irc'): void {
+  // Straight to chats, everything left as it is.
+  skipAll(): void {
+    this.ui.finishOnboarding()
+  }
+
+  // The radio or IRC turned on and its step opened, from the ways page.
+  setUp(name: 'lora' | 'irc'): void {
     const { lora, irc } = this.ui.setup
-    this.ui.actions.setPaths({
-      lora: name === 'lora' ? !lora : lora,
-      irc: name === 'irc' ? !irc : irc
-    })
-    this.ui.render()
+    this.ui.actions.setPaths({ lora: lora || name === 'lora', irc: irc || name === 'irc' })
+    this.goTo(name === 'lora' ? 'radio' : 'irc')
+  }
+
+  // The radio or IRC off again: nothing of it runs.
+  turnOff(name: 'lora' | 'irc'): void {
+    const { lora, irc } = this.ui.setup
+    this.ui.actions.setPaths({ lora: lora && name !== 'lora', irc: irc && name !== 'irc' })
+    this.goTo('ways')
+  }
+
+  // Whether the step is the radio's or IRC's, opened from the ways page.
+  _within(): boolean {
+    return this.step === 'radio' || this.step === 'irc' || this.step === 'channels'
   }
 
   render(): void {
@@ -140,78 +151,65 @@ export default class Onboarding {
     detach(this.ui.device.root)
     detach(this.ui.form.root)
     detach(this._profile.root)
-    detach(this._code)
     clear(content)
+    if (this._profile.showCrop(this._body)) return
 
-    const steps = this.steps()
+    const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
     const at = steps.indexOf(this.step)
     this._header.style = { display: this.step === 'welcome' ? 'none' : 'flex' }
-    this._name.text = this.step
-    // Counted between the welcome and the summary.
-    this._count.text = this.step === 'ready' || at === -1 ? '' : at + '/' + (steps.length - 2)
+    this._count.text = at < 0 ? '' : at + 1 + ' of ' + steps.length
+    this._skip.style = {
+      ...this._skip.style,
+      display: this._within() || this.step === 'link' ? 'none' : 'flex'
+    }
 
     if (this.step === 'welcome') this._welcome(content)
     else if (this.step === 'link') this._link(content)
     else if (this.step === 'you') this._you(content)
-    else if (this.step === 'paths') this._paths(content)
+    else if (this.step === 'ways') this._ways(content)
     else if (this.step === 'radio') this._radio(content)
     else if (this.step === 'irc') this._irc(content)
     else if (this.step === 'channels') this._channels(content)
-    else if (this.step === 'nearby') this._nearby(content)
-    else this._ready(content)
+    else this._nearby(content)
   }
 
   _welcome(content: any): void {
-    content.appendChild(view({ flexDirection: 'row', paddingTop: 10 }, [mark()]))
+    content.appendChild(view({ height: 120 }))
+    content.appendChild(view({ flexDirection: 'row' }, [mark(48)]))
+    content.appendChild(text('ekho', { color: colors.text, fontSize: 30, fontWeight: 'bold' }))
     content.appendChild(
-      text('welcome to ekho', { color: colors.text, fontSize: 22, fontWeight: 'bold' })
+      big('Message people, not networks. Radio, internet or Bluetooth: ekho finds the way.')
     )
+    content.appendChild(view({ height: 60 }))
+    content.appendChild(wide(button('get started', () => this.next(), primary())))
+    content.appendChild(wide(button('skip setup', () => this.skipAll(), chip(colors.muted))))
+    content.appendChild(view({ height: 10 }))
+    content.appendChild(note('ekho on another device already?', 'center'))
     content.appendChild(
-      say(
-        "Message people, not networks. ekho reaches each person the best way it can: your LoRa radio, an IRC server, Nostr or Bluetooth. They don't need ekho."
-      )
-    )
-    if (this.ui.messenger.nostr !== null) {
-      content.appendChild(label('private messages are on'))
-      content.appendChild(
-        note(
-          "Messages to people you save who use ekho or Nostr go privately over the internet, through Nostr relays. Turn it off on the next steps if you'd rather not."
-        )
-      )
-    }
-    content.appendChild(label('nothing public until you choose'))
-    content.appendChild(note('ekho joins no server or channel by itself.'))
-    content.appendChild(
-      buttons([
-        button('set up', () => this.next(), primary()),
-        button('view log', () => this.ui.open('log'), chip(colors.muted))
+      view({ flexDirection: 'row', justifyContent: 'center' }, [
+        link('link this one to it ›', () => this.goTo('link'))
       ])
     )
-    content.appendChild(label('ekho on another device already?'))
-    content.appendChild(link('link this one to it ›', () => this.goTo('link')))
   }
 
   // Linking to a device that has ekho set up: its code, typed here. Once
   // linked, setup is done; everything goes through that device.
   _link(content: any): void {
     const { linking } = this.ui
+    content.appendChild(title('link to your other device'))
     content.appendChild(
-      say(
-        'On the device that has ekho set up, open settings, then devices, and tap link a device. Type the code it shows.'
-      )
-    )
-    content.appendChild(
-      note('Messages then come and go through that device, by its radio and its other paths.')
+      big('On the device that has ekho, open settings, devices, link a device. Type its code here.')
     )
     content.appendChild(this._code)
     content.appendChild(
       linking.joining
         ? note('linking… keep ekho open on the other device')
-        : buttons([button('link', () => this.join(), primary())])
+        : wide(button('link', () => this.join(), primary()))
     )
     if (linking.error !== null) {
       content.appendChild(text(linking.error, { color: colors.failed, fontSize: 12 }))
     }
+    content.appendChild(note('Messages then come and go through that device, on all its paths.'))
   }
 
   join(): void {
@@ -225,20 +223,13 @@ export default class Onboarding {
     this.ui.actions.joinLink(code)
   }
 
-  // How your saved contacts see you: a picture, a name, a line.
+  // How your saved contacts see you: a picture and a name.
   _you(content: any): void {
-    content.appendChild(say('How people you save see you. Skip it if you like.'))
+    content.appendChild(title('you'))
     this._profile.render()
     content.appendChild(this._profile.root)
-    content.appendChild(
-      note('Only people you save see this. Public chats see your nick or radio name.')
-    )
-    content.appendChild(
-      buttons([
-        button('next', () => this.saveProfile(), primary()),
-        button('skip', () => this.next(), chip(colors.muted))
-      ])
-    )
+    content.appendChild(note('Only people you save see this.', 'center'))
+    content.appendChild(wide(button('next', () => this.saveProfile(), primary())))
   }
 
   // Saves the profile, if anything was put in, and moves on.
@@ -249,233 +240,119 @@ export default class Onboarding {
     this.next()
   }
 
-  _paths(content: any): void {
-    const { lora, irc } = this.ui.setup
-    content.appendChild(say("Turn on what you'll use. ekho picks the best one for each person."))
-    content.appendChild(label('paths · tap to turn on or off'))
-    content.appendChild(
-      pathRow('lora', 'a Meshtastic radio over bluetooth', lora ? 'on' : 'off', colors.lora, () =>
-        this.togglePath('lora')
-      )
-    )
-    content.appendChild(
-      pathRow('irc', 'a server you choose', irc ? 'on' : 'off', colors.irc, () =>
-        this.togglePath('irc')
-      )
-    )
-    if (this.ui.messenger.nostr !== null) this._nostr(content)
-    if (this.ui.nearby !== null) {
-      const on = this.ui.setup.bluetooth
+  // Every way to reach people on one page: those that need nothing set up
+  // switch on and off; the radio and IRC open their own step.
+  _ways(content: any): void {
+    const { setup, messenger, nearby } = this.ui
+    content.appendChild(title('ways to reach people'))
+    if (messenger.nostr !== null) {
       content.appendChild(
-        pathRow(
-          'bluetooth',
-          'phones close by, no internet needed',
-          on ? 'on' : 'off',
-          colors.ble,
-          () => {
-            this.ui.actions.setBluetooth(!on)
-            this.ui.render()
-          }
+        toggle('internet', 'private messages · nostr', colors.nostr, setup.nostr, () =>
+          this.ui.actions.setNostr(!setup.nostr)
         )
       )
+      if (!setup.nostr) {
+        content.appendChild(note("Off: messages sent to you over nostr wait until it's back on."))
+      }
     }
-    content.appendChild(label('coming later'))
-    content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
-    const { nostr, bluetooth } = this.ui.setup
-    if (!lora && !irc && !(nostr && this.ui.messenger.nostr !== null) && !bluetooth) {
-      content.appendChild(note('With no path on, nothing can be sent.'))
-    }
-    content.appendChild(buttons([button('next', () => this.next(), primary())]))
-  }
-
-  // Nostr, on from the start: what it is, and what's lost without it.
-  _nostr(content: any): void {
-    const { nostr, relays, irc } = this.ui.setup
-    content.appendChild(
-      pathRow(
-        'nostr',
-        'private messages over the internet' +
-          (nostr ? ' · ' + relays.length + (relays.length === 1 ? ' relay' : ' relays') : ''),
-        nostr ? 'on' : 'off',
-        colors.nostr,
-        () => this.ui.actions.setNostr(!nostr)
-      )
-    )
-    if (nostr) {
+    if (nearby !== null) {
       content.appendChild(
-        note("Relays pass messages on but can't read them. Choose your own in settings.")
+        toggle('bluetooth', 'phones close by, no internet', colors.ble, setup.bluetooth, () =>
+          this.ui.actions.setBluetooth(!setup.bluetooth)
+        )
       )
-      return
+      const problem = this.ui.bluetoothProblem()
+      if (problem !== null) content.appendChild(note(problem + '. Turn it on to use it.'))
     }
+
+    content.appendChild(label('if you have them'))
+    const radio = this.ui.radioInfo.longName
     content.appendChild(
-      view({ gap: 6, padding: 12, borderWidth: 1, borderColor: colors.irc, borderRadius: 6 }, [
-        text('without nostr', { color: colors.irc, fontSize: 12, fontWeight: 'bold' }),
-        note('· messages sent to you over nostr wait until you turn it back on'),
-        note(
-          irc
-            ? "· far from your radio, you reach people only over IRC, which isn't private"
-            : "· far from your radio, you can't reach people you save"
-        ),
-        note(
-          "· your picture and name reach people you save only when they're close by, with Bluetooth on"
-        ),
-        link('turn it back on', () => this.ui.actions.setNostr(true))
-      ])
+      setUp(
+        'lora radio',
+        setup.lora
+          ? this.ui.radio.state === 'on' && radio
+            ? radio
+            : 'not connected yet'
+          : 'a Meshtastic radio · off',
+        colors.lora,
+        setup.lora,
+        () => this.setUp('lora')
+      )
     )
+    content.appendChild(
+      setUp(
+        'irc',
+        setup.irc
+          ? this.ui.irc.state === 'on'
+            ? setup.nick + ' on ' + setup.server.host
+            : 'not logged in yet'
+          : 'a server you choose · off',
+        colors.irc,
+        setup.irc,
+        () => this.setUp('irc')
+      )
+    )
+    content.appendChild(view({ height: 10 }))
+    content.appendChild(wide(button('next', () => this.next(), primary())))
   }
 
   _radio(content: any): void {
     const on = this.ui.radio.state === 'on'
+    content.appendChild(title('lora radio'))
     content.appendChild(
-      say('Disconnect it from the Meshtastic app first: it pairs with one phone at a time.')
+      note('Disconnect it from the Meshtastic app first: it pairs with one phone at a time.')
     )
     content.appendChild(this.ui.device.root)
     content.appendChild(label('channels on the radio · tap to show or hide'))
     content.appendChild(meshRow(this.ui))
-    content.appendChild(note('Direct messages to you always arrive.'))
     content.appendChild(
-      buttons([
-        button(on ? 'next' : 'later', () => this.next(), on ? primary() : chip(colors.muted))
-      ])
+      wide(button('done', () => this.next(), on ? primary() : chip(colors.muted)))
     )
+    content.appendChild(wide(button('turn off', () => this.turnOff('lora'), chip(colors.muted))))
   }
 
   _irc(content: any): void {
     const on = this.ui.irc.state === 'on'
-    content.appendChild(
-      say(
-        "Any IRC server works. Some pass messages on to the radios, so they reach people when your radio can't."
-      )
-    )
+    content.appendChild(title('irc'))
     content.appendChild(this.ui.form.root)
     content.appendChild(
-      buttons([
-        button(on ? 'next' : 'later', () => this.next(), on ? primary() : chip(colors.muted))
-      ])
+      wide(
+        button(
+          on ? 'next' : 'done',
+          () => (on ? this.goTo('channels') : this.next()),
+          on ? primary() : chip(colors.muted)
+        )
+      )
     )
+    content.appendChild(wide(button('turn off', () => this.turnOff('irc'), chip(colors.muted))))
   }
 
   _channels(content: any): void {
-    if (this.ui.irc.state !== 'on') {
-      content.appendChild(say("Log in on the step before to see the server's channels."))
-      content.appendChild(buttons([button('next', () => this.next(), chip(colors.muted))]))
-      return
-    }
-    content.appendChild(
-      say(
-        'Channels are public: join only the ones you want. You can message people without joining any.'
-      )
-    )
-    content.appendChild(
-      note('ekho leaves any channel the server puts you in, unless you join it here.')
-    )
-    content.appendChild(label('channels · tap to join or leave'))
+    content.appendChild(title('channels'))
+    content.appendChild(note('Public. Join only the ones you want; you can skip this.'))
     content.appendChild(this.ui.channelChips())
     const joined = this.ui.messenger.contacts.all().filter((c) => c.channel && c.nicks.length > 0)
     content.appendChild(
-      buttons([
+      wide(
         button(
           'done · ' + (joined.length === 0 ? 'none' : joined.length) + ' joined',
           () => this.next(),
           primary()
         )
-      ])
+      )
     )
   }
 
   // Adding a friend now, phone to phone, if they're next to you.
   _nearby(content: any): void {
-    content.appendChild(
-      say(
-        'Is a friend with ekho next to you? Add each other now, and you can chat over Bluetooth with no internet.'
-      )
-    )
-    content.appendChild(
-      buttons([
-        button('add in person', () => this.ui.lookNearby(), primary()),
-        button('later', () => this.next(), chip(colors.muted))
-      ])
-    )
-  }
-
-  _ready(content: any): void {
-    const { setup, radio, irc, messenger, profiling } = this.ui
-    content.appendChild(say("That's everything. Change any of it in settings."))
-    const mine = profiling !== null && !profiling.linked ? profiling.profiles.mine : null
-    if (mine !== null && profiling !== null) {
-      content.appendChild(label('you'))
-      content.appendChild(
-        view(
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 10,
-            padding: 12,
-            borderWidth: 1,
-            borderColor: colors.line,
-            borderRadius: 6
-          },
-          [
-            avatar(this.ui.ownSeed(), 36, { picture: profiling.mine() }),
-            view({ flex: 1 }, [
-              text(mine.name, { color: colors.text, fontSize: 13 }, 1),
-              ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 }, 1)] : [])
-            ]),
-            link('edit', () => this.goTo('you'))
-          ]
-        )
-      )
-    }
-    content.appendChild(label('ways to send'))
-    if (setup.lora) {
-      const name = this.ui.radioInfo.longName
-      content.appendChild(
-        pathRow(
-          'lora',
-          (radio.state === 'on' && name ? name : 'not connected yet') +
-            ' · radio channels ' +
-            (setup.mesh ? 'shown' : 'hidden'),
-          radio.state === 'on' ? 'on' : 'off',
-          colors.lora
-        )
-      )
-    }
-    if (setup.irc) {
-      const joined = messenger.contacts.all().filter((c) => c.channel && c.nicks.length > 0)
-      content.appendChild(
-        pathRow(
-          'irc',
-          irc.state === 'on'
-            ? (messenger.irc?.nick ?? setup.nick) +
-                ' on ' +
-                setup.server.host +
-                ' · ' +
-                (joined.length === 0 ? 'no channels' : joined.map((c) => c.id).join(' '))
-            : 'not logged in yet',
-          irc.state === 'on' ? 'on' : 'off',
-          colors.irc
-        )
-      )
-    }
-    if (messenger.nostr !== null) {
-      const n = setup.relays.length
-      content.appendChild(
-        pathRow(
-          'nostr',
-          setup.nostr ? 'private · ' + n + (n === 1 ? ' relay' : ' relays') : 'off',
-          setup.nostr ? 'on' : 'off',
-          colors.nostr
-        )
-      )
-    }
-    if (this.ui.nearby !== null) {
-      content.appendChild(
-        pathRow('bluetooth', 'phones close by', setup.bluetooth ? 'on' : 'off', colors.ble)
-      )
-    }
-    content.appendChild(label('more in settings'))
-    content.appendChild(note('places near you, ntfy alerts, themes'))
-    content.appendChild(buttons([button('start messaging', () => this.next(), primary())]))
+    content.appendChild(view({ height: 60 }))
+    content.appendChild(phones())
+    content.appendChild(title('add a friend', 'center'))
+    content.appendChild(big('Both open ekho and tap add. Check the three words match.', 'center'))
+    content.appendChild(view({ height: 40 }))
+    content.appendChild(wide(button('add someone', () => this.ui.lookNearby(), primary())))
+    content.appendChild(wide(button('later', () => this.next(), chip(colors.muted))))
   }
 }
 
@@ -493,14 +370,53 @@ export function meshRow(ui: Ui): any {
   )
 }
 
-function say(value: string): any {
-  return text(value, { color: colors.soft, fontSize: 13, lineHeight: 20 })
+function title(value: string, align = 'left'): any {
+  return text(value, { color: colors.text, fontSize: 24, fontWeight: 'bold', textAlign: align })
 }
 
-function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 17 })
+function big(value: string, align = 'left'): any {
+  return text(value, { color: colors.soft, fontSize: 15, lineHeight: 22, textAlign: align })
 }
 
-function buttons(children: any[]): any {
-  return view({ flexDirection: 'row', gap: 8, paddingTop: 8 }, children)
+function note(value: string, align = 'left'): any {
+  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: align })
+}
+
+function wide(child: any): any {
+  return view({ alignSelf: 'stretch', alignItems: 'stretch' }, [child])
+}
+
+// A way to reach people that needs nothing set up: its name, what it is,
+// and on or off.
+function toggle(name: string, what: string, color: string, on: boolean, flip: () => void): any {
+  return press(
+    row(name, what, color, text(on ? 'on' : 'off', { color: on ? colors.accent : colors.muted })),
+    flip
+  )
+}
+
+// A way that needs setting up: off, "set up ›"; on, how it's doing.
+function setUp(name: string, what: string, color: string, on: boolean, open: () => void): any {
+  return press(
+    row(
+      name,
+      what,
+      color,
+      text(on ? 'on ›' : 'set up ›', { color: on ? colors.accent : colors.text, fontSize: 14 })
+    ),
+    open
+  )
+}
+
+function row(name: string, what: string, color: string, end: any): any {
+  return view({ cursor: 'pointer' }, [
+    view({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }, [
+      view({ flex: 1, gap: 2 }, [
+        text(name, { color, fontSize: 15, fontWeight: 'bold' }),
+        text(what, { color: colors.muted, fontSize: 12 }, 1)
+      ]),
+      end
+    ]),
+    view({ height: 1, backgroundColor: colors.faint })
+  ])
 }

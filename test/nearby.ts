@@ -98,6 +98,11 @@ test("a saved contact's phone proves who it is and stays linked, whatever key it
   t.notEqual(b4a.toString(x.remotePublicKey, 'hex'), b.key, 'not the key it is known by')
   while (a.nearby.linked().length === 0) await once(a.nearby, 'update')
   t.deepStrictEqual(a.nearby.linked(), [b.key])
+
+  const gone = once(a.nearby, 'unlink')
+  x.destroy()
+  t.equal((await gone) === x, true, 'and says when the link goes')
+  t.deepStrictEqual(a.nearby.linked(), [])
 })
 
 test('a phone that is not a contact is dropped once it says who it is', async (t) => {
@@ -200,6 +205,54 @@ test('two phones that just met swap profiles over the same link', async (t) => {
   t.equal(pa.from(bo)!.profile.name, 'Bo')
   t.equal(pa.from(bo)!.via, 'phone')
   t.equal(pb.from(ana)!.profile.about, 'hills')
+})
+
+test('profiles go both ways when one phone saves the other a while before', async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  const pa = new Profiling(a.messenger, { nearby: a.nearby })
+  const pb = new Profiling(b.messenger, { nearby: b.nearby })
+  pa.profiles.set({ name: 'Ana', about: 'hills', picture: null })
+  pb.profiles.set({ name: 'Bo', about: '', picture: null })
+  a.nearby.look()
+  b.nearby.look()
+  const meetings = Promise.all([once(a.nearby, 'meeting'), once(b.nearby, 'meeting')])
+  await link(a, b)
+  const [ma, mb]: Meeting[] = await meetings
+  const met = Promise.all([once(ma, 'met'), once(mb, 'met')])
+  ma.confirm()
+  mb.confirm()
+  const [cardB, cardA]: Card[] = await met
+
+  // Ana saves Bo, and what she holds reaches Bo before he saves her.
+  const bo = save(a, ma, cardB)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  const ana = save(b, mb, cardA)
+  while (pa.from(bo) === null || pb.from(ana) === null) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.equal(pa.from(bo)!.profile.name, 'Bo')
+  t.equal(pb.from(ana)!.profile.name, 'Ana')
+})
+
+test('profiles swap on a link that proved itself before profiles started', async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  const bo = a.messenger.addContact({ name: 'Bo', ble: [b.key], saved: true })
+  const ana = b.messenger.addContact({ name: 'Ana', ble: [a.key], saved: true })
+  await link(a, b)
+  while (a.nearby.linked().length === 0 || b.nearby.linked().length === 0) {
+    await once(a.nearby.linked().length === 0 ? a.nearby : b.nearby, 'update')
+  }
+  const pa = new Profiling(a.messenger, { nearby: a.nearby })
+  const pb = new Profiling(b.messenger, { nearby: b.nearby })
+  pa.profiles.set({ name: 'Ana', about: '', picture: null })
+  pb.profiles.set({ name: 'Bo', about: '', picture: null })
+  while (pa.from(bo) === null || pb.from(ana) === null) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.equal(pa.from(bo)!.profile.name, 'Bo')
+  t.equal(pb.from(ana)!.profile.name, 'Ana')
 })
 
 test('done looking, a phone that is not a contact is dropped', async (t) => {
@@ -306,6 +359,14 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
   ui.render()
   t.equal(turned, true)
   t.ok(texts(ui.root).includes('none of your contacts are in range'))
+
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('looking for your contacts'))
+  t.equal(ui.role('ble'), 'ready', 'ready, not off, while on and nobody is near')
+  ;(p.bt as any).state = 'waiting'
+  ui.render()
+  t.ok(texts(ui.root).includes("is your phone's bluetooth on?"))
+  t.equal(ui.role('ble'), 'off')
 })
 
 test('adding in person over bluetooth: looking, the words, saved, and close by', async (t) => {
@@ -354,4 +415,10 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
     'close by now'
   )
   t.equal(a.messenger.routeFor(friend), 'ble')
+
+  ui.open('settings')
+  const settings = texts(ui.root)
+  t.ok(settings.includes('bo close by'), 'settings says who is close by')
+  t.equal(ui.role('ble'), 'in use', 'and bluetooth shows in use')
+  t.ok(ui.overview().head.endsWith('bluetooth'), 'the status line says bluetooth too')
 })

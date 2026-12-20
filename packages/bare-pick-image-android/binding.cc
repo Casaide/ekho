@@ -179,6 +179,59 @@ bare_pick_image_android_pick(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// crop(picture, x, y, side, size, max): the JPEG, or null.
+static js_value_t *
+bare_pick_image_android_crop(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 6;
+  js_value_t *argv[6];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  void *data;
+  size_t len;
+  err = js_get_typedarray_info(env, argv[0], NULL, &data, &len, NULL, NULL);
+  assert(err == 0);
+
+  int32_t n[5];
+  for (int i = 0; i < 5; i++) {
+    err = js_get_value_int32(env, argv[i + 1], &n[i]);
+    assert(err == 0);
+  }
+
+  WITH_JNI
+
+  jbyteArray picture = jni->NewByteArray((jsize) len);
+  jni->SetByteArrayRegion(picture, 0, (jsize) len, (const jbyte *) data);
+
+  jmethodID crop = jni->GetStaticMethodID(bridge_class_ref, "crop", "([BIIIII)[B");
+  jbyteArray jpeg = (jbyteArray) jni->CallStaticObjectMethod(
+    bridge_class_ref, crop, picture, (jint) n[0], (jint) n[1], (jint) n[2], (jint) n[3], (jint) n[4]
+  );
+  jni->DeleteLocalRef(picture);
+
+  js_value_t *result;
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+  if (jpeg == NULL) {
+    err = js_get_null(env, &result);
+    assert(err == 0);
+    return result;
+  }
+
+  jsize size = jni->GetArrayLength(jpeg);
+  void *bytes;
+  err = js_create_arraybuffer(env, (size_t) size, &bytes, &result);
+  assert(err == 0);
+  jni->GetByteArrayRegion(jpeg, 0, size, (jbyte *) bytes);
+  jni->DeleteLocalRef(jpeg);
+
+  return result;
+}
+
 static js_value_t *
 bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -221,6 +274,7 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_pick_image_android_init)
   V("pick", bare_pick_image_android_pick)
+  V("crop", bare_pick_image_android_crop)
 #undef V
 
   return exports;

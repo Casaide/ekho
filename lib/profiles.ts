@@ -124,6 +124,10 @@ export default class Profiles extends EventEmitter {
   _heard: Map<string, number>
   // Our own clock for saying what we hold: it only goes up.
   _said: number
+  // The version of each written to our own devices' feed, ours under '',
+  // and which feed that is: a different one has none of them.
+  _fed: Map<string, number>
+  _feed: string | null
 
   constructor(opts: ProfilesOptions = {}) {
     super()
@@ -135,6 +139,8 @@ export default class Profiles extends EventEmitter {
     this._sent = new Map()
     this._heard = new Map()
     this._said = 0
+    this._fed = new Map()
+    this._feed = null
   }
 
   // Change yours. Its version is the time, or one more than the last if
@@ -208,14 +214,61 @@ export default class Profiles extends EventEmitter {
   // what we knew of them with them.
   keep(keys: Set<string>): void {
     let changed = false
-    for (const map of [this._theirs, this._held, this._sent, this._heard]) {
+    for (const map of [this._theirs, this._held, this._sent, this._heard, this._fed]) {
       for (const key of map.keys()) {
-        if (keys.has(key)) continue
+        if (keys.has(key) || (map === this._fed && key === '')) continue
         map.delete(key)
         changed = true
       }
     }
     if (changed) this.emit('change')
+  }
+
+  // Written from now on to the feed with this key (hex): if it isn't the
+  // one written to before, it has none of them.
+  feed(key: string): void {
+    if (key === this._feed) return
+    this._feed = key
+    this._fed.clear()
+    this.emit('change')
+  }
+
+  // What's newer than our own devices' feed has: ours (key null) and each
+  // key's, for the phone to write there.
+  unfed(): { key: string | null; profile: Profile }[] {
+    const unfed: { key: string | null; profile: Profile }[] = []
+    if (this.mine !== null && this.mine.v > (this._fed.get('') ?? 0)) {
+      unfed.push({ key: null, profile: this.mine })
+    }
+    for (const [key, profile] of this._theirs) {
+      if (profile.v > (this._fed.get(key) ?? 0)) unfed.push({ key, profile })
+    }
+    return unfed
+  }
+
+  // Ours (key null) and every key's.
+  all(): { key: string | null; profile: Profile }[] {
+    const all: { key: string | null; profile: Profile }[] = []
+    if (this.mine !== null) all.push({ key: null, profile: this.mine })
+    for (const [key, profile] of this._theirs) all.push({ key, profile })
+    return all
+  }
+
+  // Written to our own devices' feed.
+  fed(key: string | null, v: number): void {
+    if (v <= (this._fed.get(key ?? '') ?? 0)) return
+    this._fed.set(key ?? '', v)
+    this.emit('change')
+  }
+
+  // From the phone's feed, on a device linked to it: ours (key null) or a
+  // contact's, if newer than what's here.
+  mirror(key: string | null, profile: Profile): boolean {
+    if (key !== null) return this.accept(key, profile)
+    if (profile.v <= (this.mine?.v ?? 0)) return false
+    this.mine = profile
+    this.emit('mine', profile)
+    return true
   }
 
   // Whether ours is still to go to that key: behind, and not sent yet.
@@ -231,7 +284,9 @@ export default class Profiles extends EventEmitter {
       held: [...this._held],
       sent: [...this._sent],
       heard: [...this._heard],
-      said: this._said
+      said: this._said,
+      fed: [...this._fed],
+      feed: this._feed
     }
   }
 
@@ -249,11 +304,13 @@ export default class Profiles extends EventEmitter {
     for (const [key, v] of json.sent) profiles._sent.set(key, v)
     for (const [key, at] of json.heard ?? []) profiles._heard.set(key, at)
     profiles._said = json.said ?? 0
+    for (const [key, v] of json.fed ?? []) profiles._fed.set(key, v)
+    profiles._feed = json.feed ?? null
     return profiles
   }
 }
 
-interface SavedProfile {
+export interface SavedProfile {
   v: number
   name: string
   about: string
@@ -269,13 +326,16 @@ export interface ProfilesJSON {
   // Not in files saved before replays were guarded against.
   heard?: [string, number][]
   said?: number
+  // Not in files saved before profiles went to linked devices.
+  fed?: [string, number][]
+  feed?: string | null
 }
 
-function toJSON(p: Profile): SavedProfile {
+export function toJSON(p: Profile): SavedProfile {
   return { ...p, picture: p.picture === null ? null : b4a.toString(p.picture, 'base64') }
 }
 
-function fromJSON(p: SavedProfile): Profile {
+export function fromJSON(p: SavedProfile): Profile {
   return { ...p, picture: p.picture === null ? null : b4a.from(p.picture, 'base64') }
 }
 
