@@ -215,12 +215,7 @@ const nostrSecret: Uint8Array = part(
 const makeNostr = () =>
   starts.run(
     'nostr',
-    () =>
-      part(
-        'nostr',
-        () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
-        () => new NostrCarrier(nostrSecret)
-      ),
+    () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()

@@ -31,7 +31,13 @@ const parts: Record<string, Check> = {
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
   nostr: string,
-  nostrSeen: (v) => object(v) && array(v.ids) && (v.since === null || typeof v.since === 'number'),
+  nostrSeen: (v) =>
+    object(v) &&
+    (v.since === null || Number.isInteger(v.since)) &&
+    array(v.seen) &&
+    (v.seen as unknown[]).every(
+      (e) => Array.isArray(e) && e.length === 2 && string(e[0]) && Number.isInteger(e[1])
+    ),
   geo: string,
   ble: string,
   logs: object,

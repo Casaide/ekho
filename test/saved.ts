@@ -60,11 +60,15 @@ test('parts it does not know are kept as they are', (t) => {
 })
 
 test("nostr's seen wraps come through, and a damaged copy is dropped on its own", (t) => {
-  const seen = { since: 1_700_000_000, ids: ['ab'.repeat(32)] }
+  const seen = { since: 1_700_000_000, seen: [['ab'.repeat(32), 1_700_000_100]] }
   t.deepStrictEqual(clean({ nostrSeen: seen }), { state: { nostrSeen: seen }, dropped: [] })
-  t.deepStrictEqual(clean({ nostrSeen: { since: null, ids: [] } }).dropped, [])
-  t.deepStrictEqual(clean({ onboarded: true, nostrSeen: { since: 'x', ids: 5 } }), {
+  t.deepStrictEqual(clean({ nostrSeen: { since: null, seen: [] } }).dropped, [])
+  t.deepStrictEqual(clean({ onboarded: true, nostrSeen: { since: 'x', seen: 5 } }), {
     state: { onboarded: true },
     dropped: ['nostrSeen']
   })
+  t.deepStrictEqual(clean({ nostrSeen: { since: 1.5, seen: [] } }).dropped, ['nostrSeen'])
+  t.deepStrictEqual(clean({ nostrSeen: { since: null, seen: [['a', 'b']] } }).dropped, [
+    'nostrSeen'
+  ])
 })
