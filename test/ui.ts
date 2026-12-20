@@ -978,6 +978,14 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     node.emit(end, at(x, y))
   }
   const wait = () => new Promise((r) => setTimeout(r, 600))
+  // A swipe that counts slides away over a few frames first: waited for,
+  // not timed, since a busy runner's frames run late.
+  const removed = async (n: number) => {
+    for (let i = 0; i < 50 && cleared.length < n; i++) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await wait()
+  }
 
   // Up first, which settles it as a scroll, then sideways: never a swipe.
   touch(
@@ -1001,7 +1009,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     ],
     'pointerup'
   )
-  await wait()
+  await removed(1)
   t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
 
   // The same on a phone, where the row moves under the finger.
@@ -1014,7 +1022,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     'pointerup',
     'touch'
   )
-  await wait()
+  await removed(2)
   t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
 
   // Sideways half way, then the list takes the touch as it drifts.
@@ -1026,7 +1034,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     'pointercancel',
     'touch'
   )
-  await wait()
+  await removed(3)
   t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
 
   // Not far enough before the list took it: it slides back.
@@ -2816,7 +2824,11 @@ test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to 
     node.emit('pointerup', { x: 5, y: 5 })
   }
   tap('TRANSLATE')
-  await new Promise((r) => setTimeout(r, 500))
+  // Translated once typing pauses (400 ms): waited for, not timed, since a
+  // busy runner's timers run late.
+  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:on my way'); i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
   t.equal(tr.state, 'on', 'the first tap gets the translator')
   t.ok(texts(ui.root).includes('bg:on my way'), 'then the Bulgarian shows as you type')
 
