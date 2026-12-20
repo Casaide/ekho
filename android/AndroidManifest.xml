@@ -11,11 +11,6 @@
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-  <queries>
-    <intent>
-      <action android:name="org.unifiedpush.android.distributor.REGISTER" />
-    </intent>
-  </queries>
   <application android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:label="${name}" android:icon="@mipmap/ic_launcher" android:theme="@style/Ekho">
     <activity android:name="${activity}" android:exported="true" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
       <intent-filter>
@@ -30,18 +25,5 @@
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
-    <receiver android:name="bare.unifiedpush.android.PushReceiver" android:exported="true">
-      <intent-filter>
-        <action android:name="org.unifiedpush.android.connector.MESSAGE" />
-        <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
-        <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
-        <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
-      </intent-filter>
-    </receiver>
-    <service android:name="bare.unifiedpush.android.RaiseService" android:exported="true">
-      <intent-filter>
-        <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
-      </intent-filter>
-    </service>
   </application>
 </manifest>
