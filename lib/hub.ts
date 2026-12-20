@@ -204,7 +204,8 @@ export default class Hub extends EventEmitter {
   }
 
   seal(to: string, value: Sealed): void {
-    this._append({ type: 'sealed', to, box: seal(to, value) })
+    const box = seal(to, value)
+    if (box !== null) this._append({ type: 'sealed', to, box })
   }
 
   // A linked device's request. From another device's core, so checked:

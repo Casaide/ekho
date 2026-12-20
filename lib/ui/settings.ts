@@ -200,9 +200,10 @@ export default class Settings {
         : near === 0
           ? 'on · no contacts in range'
           : 'on · ' + near + ' close by'
-      return way('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
-        this.ui.open('bluetooth')
-      )
+      // On is on, lit like the rest, even with nobody linked yet: it's
+      // looking for them.
+      const state = !this.ui.setup.bluetooth ? 'off' : role === 'off' ? 'on' : role
+      return way('bluetooth', detail, state, colors.ble, () => this.ui.open('bluetooth'))
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length

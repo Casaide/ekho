@@ -1518,6 +1518,12 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
   t.ok(shown.includes('phones close by, no radio or internet'), 'bluetooth is off, to turn on')
 
+  // Turned on with nobody close by yet, it says on, lit like the rest.
+  setup.bluetooth = true
+  ui.render()
+  const on = texts(ui.root)
+  t.equal(on[on.indexOf('on · no contacts in range') + 1], 'on', 'on, not off')
+
   ui.open('nostr')
   const screen = texts(ui.root)
   t.ok(
@@ -2381,4 +2387,35 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(thread._input.value, '', 'the cross clears what was typed')
   t.equal(lit(), empty, 'and send goes quiet')
   t.equal(composer._tools.children.length, 0, 'nothing left to clear')
+})
+
+test('adding someone in person during onboarding comes back to it, and leaving it for a chat finishes it', (t) => {
+  let finished = 0
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions({ finishOnboarding: () => finished++ }), {
+    compact: true,
+    onboarded: false,
+    setup: fresh(),
+    nearby: { linked: () => [], look() {}, stop() {} } as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.lookNearby()
+  t.equal(ui.page, 'meet')
+  ui.goBack()
+  t.equal(ui.page, 'onboarding', 'back from adding someone is onboarding again')
+  t.equal(finished, 0, 'not finished by looking')
+
+  // Met: their conversation opens, so onboarding is done and stays done.
+  ui.lookNearby()
+  const contact = messenger.contacts.add({ node: '!a1b2c3d4', name: 'kestrel', saved: true })
+  ui.select(contact)
+  t.equal(ui.page, 'thread')
+  t.equal(finished, 1, 'finished once a chat opens, so a restart never shows it again')
+  ui.goBack()
+  ui.select(contact)
+  t.equal(finished, 1, 'and only once')
 })

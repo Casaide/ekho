@@ -195,6 +195,8 @@ export default class Ui extends EventEmitter {
   // until then, when it follows the window's width.
   info: boolean | null
   page: Page
+  // False until onboarding is finished, by its last step or by leaving it.
+  onboarded: boolean
   tab: Page
   selected: Contact | null
   // Adding someone in person, while it lasts.
@@ -285,7 +287,8 @@ export default class Ui extends EventEmitter {
     this.visible = true
     this.wide = false
     this.info = null
-    this.page = opts.onboarded === false ? 'onboarding' : 'chats'
+    this.onboarded = opts.onboarded !== false
+    this.page = this.onboarded ? 'chats' : 'onboarding'
     this.tab = 'chats'
     this.selected = null
     this.meeting = null
@@ -434,7 +437,15 @@ export default class Ui extends EventEmitter {
     } else if (page !== this.page && this.page !== 'onboarding') {
       this._history.push(this.page)
     }
-    if (page === 'log' && this.page === 'onboarding') this._history = ['onboarding']
+    // The log and adding someone in person sit over onboarding, and go back
+    // to it. Anything else (a conversation, from meeting someone) leaves it,
+    // so it's finished: saved, it never shows again after a restart.
+    if ((page === 'log' || page === 'meet') && this.page === 'onboarding') {
+      this._history = ['onboarding']
+    } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
+      this.onboarded = true
+      this.actions.finishOnboarding()
+    }
     this.page = page
     this.render()
   }
@@ -617,6 +628,7 @@ export default class Ui extends EventEmitter {
   }
 
   finishOnboarding(): void {
+    this.onboarded = true
     this.actions.finishOnboarding()
     this._history = []
     this.page = 'chats'

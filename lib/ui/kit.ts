@@ -677,7 +677,7 @@ export function pathRow(
   onpress?: () => void,
   lead: any = null
 ): any {
-  const on = state === 'in use' || state === 'on' || state.startsWith('shown')
+  const on = state === 'in use' || state === 'ready' || state === 'on' || state.startsWith('shown')
   const row = view(
     {
       flexDirection: 'row',

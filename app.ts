@@ -101,6 +101,16 @@ log.on('entry', (entry: Entry) => {
   } catch {}
 })
 
+// The run before's warnings and errors, in the log screen too, so a run that
+// died can be read and copied in the app.
+try {
+  const before = path.join(DATA, 'errors.previous.log')
+  const lines = fs.existsSync(before)
+    ? b4a.toString(fs.readFileSync(before)).trim().split('\n').slice(-40)
+    : []
+  for (const entry of lines) if (entry !== '') log.info('run before: ' + entry)
+} catch {}
+
 const store = new Store(path.join(DATA, 'state.json'))
 
 // Each feature starts on its own: one that can't is off and said in a
@@ -869,7 +879,7 @@ const ui = new Ui(
 
     finishOnboarding() {
       onboarded = true
-      save()
+      saveNow()
       askToNotify()
     },
 
