@@ -151,6 +151,7 @@ export default class Onboarding {
     detach(this.ui.device.root)
     detach(this.ui.form.root)
     detach(this._profile.root)
+    detach(this._code)
     clear(content)
     if (this._profile.showCrop(this._body)) return
 
