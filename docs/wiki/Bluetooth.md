@@ -4,13 +4,13 @@ Talk to your contacts when you're in the same room, bus or plane, with no radio 
 
 ## Turn it on
 
-**settings › paths › bluetooth**, or the **bluetooth** path in the first run. It's off until you turn it on, because while it's on, phones near you can tell that an ekho phone is here. Only your saved contacts' phones stay linked with yours. Each phone proves who it is inside the link, and anyone who isn't a saved contact is dropped before any messages move. The name your phone uses over the air changes every time, so nobody listening can follow your phone from day to day.
+**settings › paths › bluetooth**, or the **bluetooth** path in the first run. It's on from the start, so you can add people in person; turn it off if you'd rather not, since while it's on, phones near you can tell that an ekho phone is here. Only your saved contacts' phones stay linked with yours. Each phone proves who it is inside the link, and anyone who isn't a saved contact is dropped before any messages move. The name your phone uses over the air changes every time, so nobody listening can follow your phone from day to day.
 
 ## Add someone in person
 
 Bluetooth reaches only the people you've added in person:
 
-1. Both of you open **add in person**: from search on chats (**+ add someone in person**), from the bluetooth screen, or at the end of the first run.
+1. Both of you open **add in person**: from chats when you have none yet, from search on chats (**+ add someone in person**), from the bluetooth screen, or at the end of the first run. Once you're added, your chat with them opens.
 2. Keep the phones near each other. Each shows the other's name and three words.
 3. If both phones show the same three words, both tap **they match**. If they don't, tap **they don't**, and nothing is saved.
 

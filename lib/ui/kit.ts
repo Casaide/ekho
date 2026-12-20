@@ -954,3 +954,13 @@ export function dayIndex(ms: number): number {
 export function bytes(value: string): number {
   return b4a.byteLength(value)
 }
+
+// Two phones side by side, drawn as outlines: adding someone in person.
+export function phones(): any {
+  const phone = (color: string) =>
+    view({ width: 50, height: 86, borderWidth: 2, borderColor: color, borderRadius: 8 })
+  return view({ flexDirection: 'row', justifyContent: 'center', gap: 28 }, [
+    phone(colors.accent),
+    phone(colors.ble)
+  ])
+}

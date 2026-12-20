@@ -36,9 +36,12 @@ export class ProfileForm {
   // Whether the fields were loaded from your profile yet.
   _loaded: boolean
   _error: string | null
+  // A picture and a name only, as on the first run.
+  _short: boolean
 
-  constructor(ui: Ui) {
+  constructor(ui: Ui, opts: { short?: boolean } = {}) {
     this.ui = ui
+    this._short = opts.short ?? false
     this._name = input('your name')
     this._name.autoCapitalize = 'words'
     this._about = input('a line about you', { multiline: true })
@@ -86,6 +89,10 @@ export class ProfileForm {
       this.root.appendChild(text(this._error, { color: colors.failed, fontSize: 11 }))
     }
 
+    if (this._short) {
+      this.root.appendChild(this._name)
+      return
+    }
     this.root.appendChild(label('name'))
     this.root.appendChild(this._name)
     this.root.appendChild(label('about you · ' + ABOUT + ' letters'))
@@ -128,7 +135,7 @@ export class ProfileForm {
     const name = line(this._name.value)
     const about = line(this._about.value)
     if (bytes(name) > NAME || [...about].length > ABOUT) {
-      this._error = 'shorten your name or the line about you'
+      this._error = this._short ? 'shorten your name' : 'shorten your name or the line about you'
       this.ui.schedule()
       return false
     }

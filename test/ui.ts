@@ -462,7 +462,9 @@ test('a stranger writing first waits in requests: back returns, reply accepts, d
   t.deepStrictEqual(chats(), [
     'message requests · 2',
     '›',
-    'no chats yet: search for someone to start one'
+    'no chats yet',
+    'add someone in person',
+    'or search for someone'
   ])
 
   ui.showRequests(true)
@@ -1135,7 +1137,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   ui.open('chats')
 })
 
-test('onboarding: the paths chosen decide the steps, and nothing is joined unless chosen', (t) => {
+test('onboarding: radio and IRC start off, each set up from the ways page, nothing joined unless chosen', (t) => {
   const setup = fresh()
   const asked: { server: Server; nick: string; password: string; register: boolean }[] = []
   const toggled: string[] = []
@@ -1168,28 +1170,27 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
 
   t.equal(onboarding.step, 'welcome')
   t.equal(ui.goBack(), false, 'back on the first step leaves the app')
+  t.equal(setup.lora, false, 'the radio is off')
+  t.equal(setup.irc, false, 'IRC is off')
   onboarding.next()
-  t.equal(onboarding.step, 'paths')
+  t.equal(onboarding.step, 'ways')
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'ways'])
+  let shown = texts(ui.root)
+  t.ok(shown.includes('a Meshtastic radio · off'))
+  t.ok(shown.includes('a server you choose · off'))
 
-  // Radio only: no IRC steps.
-  onboarding.togglePath('irc')
-  t.equal(setup.irc, false)
-  t.deepStrictEqual(onboarding.steps(), ['welcome', 'paths', 'radio', 'ready'])
-  onboarding.next()
-  onboarding.next()
-  t.equal(onboarding.step, 'ready')
+  // The radio set up, then turned off again: back on the ways page.
+  onboarding.setUp('lora')
+  t.equal(onboarding.step, 'radio')
+  t.equal(setup.lora, true)
+  onboarding.turnOff('lora')
+  t.equal(onboarding.step, 'ways')
+  t.equal(setup.lora, false)
 
-  // Back, and IRC on again: the server and channels follow the radio.
-  t.equal(ui.goBack(), true)
-  t.equal(ui.goBack(), true)
-  t.equal(onboarding.step, 'paths')
-  onboarding.togglePath('irc')
-  t.deepStrictEqual(onboarding.steps(), ['welcome', 'paths', 'radio', 'irc', 'channels', 'ready'])
-  onboarding.next()
-  onboarding.next()
+  // IRC: no server suggested; logging in without one says what's missing.
+  onboarding.setUp('irc')
   t.equal(onboarding.step, 'irc')
-
-  // No server suggested: logging in without one says what's missing.
+  t.equal(setup.irc, true)
   t.equal(ui.form.host.value, '', 'no server filled in')
   ui.form.nick.value = 'ana'
   ui.form.connect(false)
@@ -1206,8 +1207,7 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   })
 
   // The server's channels show, and none is joined on our behalf.
-  onboarding.next()
-  t.equal(onboarding.step, 'channels')
+  onboarding.goTo('channels')
   ui.setChannels(
     [
       { name: '#general', users: 214, topic: '' },
@@ -1217,16 +1217,67 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   )
   ui.render()
   t.deepStrictEqual(toggled, [])
-
+  t.equal(ui.goBack(), true)
+  t.equal(onboarding.step, 'irc', 'back from channels to IRC')
+  onboarding.goTo('channels')
   onboarding.next()
-  t.equal(onboarding.step, 'ready')
+  t.equal(onboarding.step, 'ways', 'done comes back to the ways page')
+  shown = texts(ui.root)
+  t.ok(shown.includes('not logged in yet'))
+
   onboarding.next()
   t.ok(finished)
   t.equal(ui.page, 'chats')
   t.deepStrictEqual(toggled, [], 'still nothing joined')
 })
 
-test('onboarding: nostr is on from the start, and turning it off says what is lost', (t) => {
+test('onboarding: skip setup goes straight to chats; skip moves past a step', (t) => {
+  const setup = fresh()
+  let finished = 0
+  const ui = new Ui(
+    new Messenger(),
+    actions({
+      finishOnboarding() {
+        finished++
+      }
+    }),
+    { onboarded: false, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  t.ok(texts(ui.root).includes('skip setup'))
+  ui.onboarding.skipAll()
+  t.equal(finished, 1)
+  t.equal(ui.page, 'chats')
+})
+
+test('bluetooth off on the phone, or not allowed, is said where bluetooth is', (t) => {
+  const nearby = { radio: 'waiting', linked: () => [], look() {}, stop() {} }
+  const ui = new Ui(new Messenger(), actions(), {
+    compact: true,
+    onboarded: false,
+    setup: fresh(),
+    nearby: nearby as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.onboarding.next()
+  t.ok(texts(ui.root).some((s) => s.startsWith("your phone's bluetooth is off")))
+  nearby.radio = 'unauthorized'
+  ui.render()
+  t.ok(texts(ui.root).some((s) => s.startsWith("ekho isn't allowed to use bluetooth")))
+  nearby.radio = 'on'
+  ui.render()
+  t.notOk(texts(ui.root).some((s) => s.includes('bluetooth is off')))
+})
+
+test('onboarding: nostr and bluetooth are on from the start, and turning nostr off says what is lost', (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)
   const setup = fresh()
@@ -1247,34 +1298,24 @@ test('onboarding: nostr is on from the start, and turning it off says what is lo
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  ui.render()
-  t.ok(texts(ui.root).includes('// private messages are on'), 'the welcome says so')
+  t.equal(setup.bluetooth, true, 'bluetooth is on')
   onboarding.next()
-  t.equal(onboarding.step, 'paths')
+  t.equal(onboarding.step, 'ways')
   let shown = texts(ui.root)
-  t.ok(shown.includes('private messages over the internet · 4 relays'))
+  t.ok(shown.includes('internet'))
   t.ok(shown.includes('on'))
-  t.notOk(shown.includes('without nostr'))
+  t.notOk(shown.some((s) => s.startsWith('Off:')))
 
   ui.actions.setNostr(false)
   shown = texts(ui.root)
-  t.ok(shown.includes('without nostr'))
   t.ok(
-    shown.some((s) => s.includes('only over IRC')),
-    'far from the radio, only IRC, which is not private'
-  )
-  t.ok(shown.some((s) => s.includes('picture and name')))
-  t.ok(
-    shown.some((s) => s.includes('wait until you turn it back on')),
+    shown.some((s) => s.includes('wait until')),
     'messages to you wait'
   )
   t.deepStrictEqual(setup.relays.length, 4, 'the relays are kept, to turn back on')
 
   ui.actions.setNostr(true)
-  t.notOk(texts(ui.root).includes('without nostr'))
-
-  onboarding.goTo('ready')
-  t.ok(texts(ui.root).includes('private · 4 relays'))
+  t.notOk(texts(ui.root).some((s) => s.startsWith('Off:')))
 })
 
 test('settings: nostr turned off shows off, and its screen turns it back on', (t) => {
@@ -1537,6 +1578,7 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   nostr.publicKey = 'b'.repeat(64)
   const messenger = new Messenger({ nostr: nostr as never, ble: logs(t) as never })
   const setup = fresh()
+  setup.bluetooth = false
   setup.relays = ['wss://relay.example.net']
   const added: string[] = []
   const ui = new Ui(messenger, actions({ addRelay: (url: string) => added.push(url) }), {
@@ -1574,6 +1616,30 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   t.equal(ui.page, 'settings')
 })
 
+test('with no chats, chats offers adding someone in person, big', (t) => {
+  const turned: boolean[] = []
+  let looked = 0
+  const ui = new Ui(new Messenger(), actions({ setBluetooth: (on: boolean) => turned.push(on) }), {
+    compact: true,
+    nearby: { linked: () => [], look: () => looked++, stop() {} } as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.render()
+  t.deepStrictEqual(texts(ui._chats._list.content), [
+    'no chats yet',
+    'add someone in person',
+    'or search for someone'
+  ])
+  ui.lookNearby() // what the button does
+  t.deepStrictEqual(turned, [true], 'bluetooth on, asking if need be')
+  t.equal(looked, 1)
+  t.equal(ui.page, 'meet')
+})
+
 test('adding someone in person: both see the words, both confirm, and they are saved', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -1593,6 +1659,8 @@ test('adding someone in person: both see the words, both confirm, and they are s
   const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: key }
   const theirs = new Meeting(b, mo, { nostr: secret })
   const meeting = new Meeting(a, me)
+  // Started from settings: once met, settings isn't behind their chat.
+  ui.open('settings')
   ui.meet(meeting)
   t.equal(ui.page, 'meet')
 
@@ -1623,6 +1691,9 @@ test('adding someone in person: both see the words, both confirm, and they are s
   t.equal(ui.selected, contact)
   t.equal(ui.page, 'thread', 'their conversation opens')
   t.equal(ui.meeting, null)
+  t.equal(ui.goBack(), true)
+  t.equal(ui.page, 'chats', 'chats behind it, not settings')
+  t.equal(ui.goBack(), false, 'and nothing behind chats')
   meeting.close()
   theirs.close()
 })

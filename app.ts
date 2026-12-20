@@ -387,7 +387,7 @@ const nearby =
             known: (key) => messenger.contacts.byBle(key)?.saved === true,
             nostr: nostr === null ? null : nostrSecret,
             card: () => ({
-              name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+              name: cardName(),
               node: messenger.node,
               nick: setup.nick || null,
               nostr: nostr?.publicKey ?? null,
@@ -398,6 +398,18 @@ const nearby =
           }),
         null
       )
+// The name on your card for someone met in person: the one you gave your
+// profile, else your radio's or your nick; with none, ekho and a few letters
+// of this phone's key, so two people who never named themselves differ.
+function cardName(): string {
+  const mine = shownUi?.profiling?.profiles.mine?.name
+  if (mine) return mine
+  const radio = shownUi?.radioInfo.longName
+  if (radio) return radio
+  if (setup.nick) return setup.nick
+  return 'ekho ' + b4a.toString(identity(bleSeed).publicKey, 'hex').slice(0, 4)
+}
+
 // Android asks the user before an app may find, link to or be found by
 // phones close by (one "nearby devices" permission, three names). Asked
 // before Bluetooth starts: started without it, the first advertise throws.
@@ -436,7 +448,11 @@ async function startBluetooth(): Promise<void> {
 
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
-  if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  // On the first run it waits for onboarding to finish, or for adding
+  // someone, so the permission is asked when it means something.
+  if (setup.bluetooth && onboarded) {
+    startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  }
 }
 
 // One model per direction, each downloaded when first wanted.
@@ -875,6 +891,9 @@ const ui = new Ui(
       onboarded = true
       save()
       askToNotify()
+      if (setup.bluetooth) {
+        startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+      }
     },
 
     connectIrc({ server, nick, password, register }) {
@@ -1413,11 +1432,13 @@ if (notifications !== null && notifier !== null) {
 
   askToNotify = () => {
     if (askedNotifications || notifications.granted) return
-    askedNotifications = true
-    save()
-    notifications
-      .request()
-      .then((granted: boolean) => log.info('app: notifications ' + (granted ? 'on' : 'off')))
+    // Counted as asked only once answered, so a dialog that never showed is
+    // asked again next time.
+    notifications.request().then((granted: boolean) => {
+      log.info('app: notifications ' + (granted ? 'on' : 'off'))
+      askedNotifications = true
+      save()
+    })
   }
   if (onboarded) askToNotify()
 }

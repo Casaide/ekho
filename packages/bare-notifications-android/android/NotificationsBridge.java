@@ -36,13 +36,6 @@ public class NotificationsBridge {
   private static Application app;
   private static NotificationManager manager;
   private static String dismissAction;
-  private static volatile Activity current;
-  // Asked for before any activity was on screen; and the dialog shown, its
-  // answer due when the activity comes back.
-  private static boolean pending = false;
-  private static boolean waiting = false;
-  // The permissions the open request is for.
-  private static String[] asking = {PERMISSION};
 
   // Shown and not yet gone, in order; and those swiped away.
   private static final List<Integer> shown = new ArrayList<>();
@@ -83,21 +76,11 @@ public class NotificationsBridge {
 
           @Override
           public void onActivityResumed(Activity a) {
-            current = a;
-            if (waiting) {
-              waiting = false;
-              nativeOnPermission(granted(asking));
-            } else if (pending) {
-              pending = false;
-              ask(a);
-            }
             opened();
           }
 
           @Override
-          public void onActivityPaused(Activity a) {
-            if (current == a) current = null;
-          }
+          public void onActivityPaused(Activity a) {}
 
           @Override
           public void onActivityStopped(Activity a) {}
@@ -122,27 +105,30 @@ public class NotificationsBridge {
     return true;
   }
 
-  // Ask for the permissions now if an activity is on screen, else when one
-  // comes back. The answer (all granted or not) arrives as nativeOnPermission
-  // once the dialog closes.
+  // Ask for the permissions, through an invisible activity of our own. The
+  // answer (all granted or not) arrives as nativeOnPermission once the dialog
+  // closes.
   public static void request(String names) {
     main.post(
         () -> {
-          asking = names.split(",");
+          String[] asking = names.split(",");
           if (granted(asking)) {
             nativeOnPermission(true);
             return;
           }
-          Activity a = current;
-          if (a == null) pending = true;
-          else ask(a);
+          try {
+            Intent intent = new Intent(app, AskActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.putExtra("names", asking);
+            app.startActivity(intent);
+          } catch (RuntimeException e) {
+            nativeOnPermission(false);
+          }
         });
   }
 
-  // The dialog pauses the activity: its next resume is the answer.
-  private static void ask(Activity a) {
-    waiting = true;
-    a.requestPermissions(asking, 0x6e6f);
+  static void answer(boolean granted) {
+    nativeOnPermission(granted);
   }
 
   // With a person (`key` not empty), a conversation notification: Android

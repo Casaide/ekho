@@ -210,11 +210,14 @@ export default class Settings {
     }
     if (name === 'ble') {
       const near = this.ui.closeBy().length
+      const problem = this.ui.bluetoothProblem()
       const detail = !this.ui.setup.bluetooth
         ? 'phones close by, no radio or internet'
-        : near === 0
-          ? 'on · no contacts in range'
-          : 'on · ' + near + ' close by'
+        : problem !== null
+          ? problem
+          : near === 0
+            ? 'on · no contacts in range'
+            : 'on · ' + near + ' close by'
       return way('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
         this.ui.open('bluetooth')
       )

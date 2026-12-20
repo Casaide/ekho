@@ -17,7 +17,9 @@ import {
   heading,
   when,
   topBar,
-  drop
+  drop,
+  primary,
+  phones
 } from './kit.ts'
 import { Echo } from './echo.ts'
 import { icon } from './icons.ts'
@@ -50,6 +52,7 @@ export default class Chats {
   // Each row by what it shows, to reuse; and what shows when there are none.
   _rows: Map<string, any>
   _empty: any
+  _start: any
   // Showing message requests instead of chats.
   requests: boolean
   // The row leading to requests, or back from them, and what it shows.
@@ -105,6 +108,22 @@ export default class Chats {
     this._requestsRow = view({})
     this._requestsKey = ''
     this._empty = text('', { color: colors.muted, fontSize: 12, padding: 18 })
+    // No chats at all: adding someone in person, big, since it's the first
+    // thing anyone does.
+    this._start = view({ alignItems: 'center', gap: 18, paddingTop: 48, paddingHorizontal: 18 }, [
+      phones(),
+      text('no chats yet', { color: colors.text, fontSize: 18, fontWeight: 'bold' }),
+      button('add someone in person', () => this.ui.lookNearby(), {
+        ...primary(),
+        alignSelf: 'center',
+        fontSize: 15,
+        paddingVertical: 14,
+        paddingHorizontal: 24
+      }),
+      press(text('or search for someone', { color: colors.muted, fontSize: 13, padding: 6 }), () =>
+        this.search(true)
+      )
+    ])
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
@@ -214,20 +233,19 @@ export default class Chats {
       this._renderRequestsRow(asked.length)
       wanted.unshift(this._requestsRow)
     }
-    if (contacts.length === 0) {
-      this._empty.text = this.requests
-        ? 'no message requests'
-        : 'no chats yet: search for someone to start one'
+    if (contacts.length === 0 && this.requests) {
+      this._empty.text = 'no message requests'
       wanted.push(this._empty)
-    }
+    } else if (contacts.length === 0) wanted.push(this._start)
     this._rows = rows
 
     const content = this._list.content
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._empty || child === this._requestsRow) detach(child)
-      else child.destroy()
+      if (child === this._empty || child === this._start || child === this._requestsRow) {
+        detach(child)
+      } else child.destroy()
     }
     wanted.forEach((node, i) => {
       if (content.children[i] !== node) content.insertChild(node, i)

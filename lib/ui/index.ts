@@ -454,7 +454,7 @@ export default class Ui extends EventEmitter {
     if (TABS.includes(page)) {
       this.tab = page
       this._history = []
-    } else if (page !== this.page && this.page !== 'onboarding') {
+    } else if (page !== this.page) {
       this._history.push(this.page)
     }
     this.page = page
@@ -535,11 +535,23 @@ export default class Ui extends EventEmitter {
     return [...near]
   }
 
+  // What stops Bluetooth working though it's on in ekho, in a few words;
+  // null when nothing does.
+  bluetoothProblem(): string | null {
+    if (this.nearby === null || !this.setup.bluetooth) return null
+    const radio = this.nearby.radio
+    if (radio === 'waiting') return "your phone's bluetooth is off"
+    if (radio === 'unauthorized') return "ekho isn't allowed to use bluetooth"
+    return null
+  }
+
   // Looking for someone to add, over Bluetooth: turned on if it wasn't,
   // and any phone may link until you leave the screen. Theirs must be
   // looking too; then the meeting shows here.
   lookNearby(): void {
-    if (!this.setup.bluetooth) this.actions.setBluetooth(true)
+    // On, and started if it wasn't yet (as on the first run), asking for
+    // the permission if it's needed.
+    this.actions.setBluetooth(true)
     this.meeting?.close()
     this.meeting = null
     this.nearby?.look()
@@ -566,6 +578,14 @@ export default class Ui extends EventEmitter {
       // Saved first, so their phone stays linked once looking stops.
       const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
+      // Their chat, with chats behind it, whatever led here; met on the
+      // first run, that's done too.
+      if (this.page === 'meet' && this._history.includes('onboarding')) {
+        this.actions.finishOnboarding()
+      }
+      this.tab = 'chats'
+      this.page = 'chats'
+      this._history = []
       this.select(contact)
     })
     this.open('meet')

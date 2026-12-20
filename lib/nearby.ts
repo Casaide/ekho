@@ -105,6 +105,13 @@ export default class Nearby extends EventEmitter {
     bt.on('connection', (conn) => this._onconnection(conn as Connection))
   }
 
+  // The phone's own Bluetooth, as ble-swarm says: `on`, `waiting` while
+  // it's switched off, `unauthorized` without the permission, or `off`
+  // while ekho's isn't started.
+  get radio(): string {
+    return (this.bt as EventEmitter & { state?: string }).state ?? 'off'
+  }
+
   // For ble-swarm's own check, before the handshake: the key it sees says
   // nothing about who it is, so only how many links are still proving.
   shouldConnect(): boolean {
