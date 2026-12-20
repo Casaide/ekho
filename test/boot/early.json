@@ -1,0 +1,38 @@
+{
+  "irc": { "nick": "tester", "password": "" },
+  "channels": ["#hilltops"],
+  "wanted": { "radio": false, "irc": false },
+  "onboarded": true,
+  "messenger": {
+    "contacts": [
+      {
+        "id": "!a7c3e91f",
+        "name": "Lena",
+        "nodes": ["!a7c3e91f"],
+        "nicks": ["Lena|mt"],
+        "channel": false
+      },
+      {
+        "id": "#hilltops",
+        "name": "#hilltops",
+        "nodes": [],
+        "nicks": ["#hilltops"],
+        "channel": true
+      }
+    ],
+    "threads": {
+      "!a7c3e91f": [
+        {
+          "id": 1,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "hello from an old save",
+          "via": "lora",
+          "state": "sending",
+          "time": 1764000000000
+        }
+      ]
+    },
+    "read": { "!a7c3e91f": 1764000000000 }
+  }
+}

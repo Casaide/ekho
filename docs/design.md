@@ -297,6 +297,12 @@ Rules the mailbox must keep, since anyone with the address can write to it:
 
 Not used, and why: LoRa broadcasts (noisy for everyone), topics derived from mesh keys (anyone can watch them), sending drive keys unsealed (anyone who sees them can read), and exporting the radio's private key (the root identity stays on the T1000-E).
 
+## Starting: never dies, at worst a feature fails
+
+0.54 opened to chats and then died on a phone linked to an always-on device, from the new push addon, and Play doesn't let a tester go back a version. Since then ekho starts each feature on its own (`lib/starts.ts`): a path, an addon, a key or a saved part that throws is off, named in a banner (`bluetooth didn't start: …`), and the rest of the app runs. The saved state is checked part by part before anything reads it (`lib/saved.ts`), settings setting by setting (`lib/setup.ts`), and a link whose connect throws just retries (`lib/link.ts`). A part that won't load is copied aside first (`state.json.<part>-<time>`), so starting it empty never loses what was there. Warnings and errors are kept in `errors.log`, with the previous run's beside it, so a run that died can be read after.
+
+What JS can't catch is a native abort: a JNI call left with a Java exception pending, or a Java exception on a broadcast receiver's thread. So addons keep every Java call inside a try, and nothing is released before it boots on an Android emulator with every saved state in `test/boot/` (none, current, first run, an old save, damaged, wrong types at the top and inside), as PRs boot on Linux.
+
 ## Building it on Bare
 
 One Bare codebase covers phone and desktop.
