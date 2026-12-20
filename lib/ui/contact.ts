@@ -20,7 +20,8 @@ import {
   avatar,
   label,
   ago,
-  back
+  back,
+  link
 } from './kit.ts'
 
 // People listed under a channel; the contacts tab has everyone.
@@ -229,6 +230,41 @@ export default class ContactScreen {
     if (contact.channel) {
       for (const path of roomOf(messenger, contact).paths) {
         content.appendChild(row(path.network, path.address, '', path.color))
+      }
+
+      // Places a bridge copies into this channel, each one tap from its own
+      // chat again.
+      if (contact.places.length > 0) {
+        content.appendChild(label('bitchat places in this chat'))
+        content.appendChild(
+          text(
+            'a bridge, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the bridge passes it on.',
+            { color: colors.muted, fontSize: 11, lineHeight: 16 }
+          )
+        )
+        for (const cell of contact.places) {
+          const named = messenger.placeName(cell)
+          content.appendChild(
+            view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+              text(named, { color: colors.geo, fontSize: 12 }),
+              text(named === '#' + cell ? '' : cell, {
+                color: colors.muted,
+                fontSize: 11,
+                flex: 1
+              }),
+              ...(messenger.relay === null
+                ? [link('split off', () => this.ui.actions.unlinkPlace(contact.id, cell))]
+                : [])
+            ])
+          )
+        }
+        content.appendChild(
+          text('splitting gives a place its own chat again; what was said so far stays here.', {
+            color: colors.muted,
+            fontSize: 11,
+            lineHeight: 16
+          })
+        )
       }
 
       const here = this.ui.presence.inChannel(contact.id)

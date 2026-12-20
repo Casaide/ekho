@@ -26,10 +26,10 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     const size = level(cell)
     return {
       tag: { name: 'bitchat', color: colors.geo },
-      reach: 'bitchat location channel' + (size === null ? '' : ' · ' + size),
-      info: '#' + cell + ' · bitchat location channel · public',
-      paths: [{ network: 'geo', address: '#' + cell, color: colors.geo }],
-      why: 'bitchat location channel'
+      reach: 'public chat for this area' + (size === null ? '' : ' · ' + size + '-sized'),
+      info: '#' + cell + ' · bitchat · public chat for this area · anyone can read it',
+      paths: [{ network: 'bitchat', address: '#' + cell, color: colors.geo }],
+      why: 'public chat in a place'
     }
   }
   if (isTopic(contact)) {
@@ -50,16 +50,19 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     paths.push({ network: 'lora', address: 'radio channel ' + index, color: colors.lora })
   }
   if (irc) paths.push({ network: 'irc', address: contact.id, color: colors.irc })
+  // Places a bridge copies into this channel: read here, reached through it.
+  for (const cell of contact.places) {
+    paths.push({ network: 'bitchat', address: messenger.placeName(cell), color: colors.geo })
+  }
   // Neither yet: the mesh channel before the radio says its channels, or
   // when none of them can be paired.
+  const names = paths.map((p) => p.network).filter((n, i, all) => all.indexOf(n) === i)
   const reach =
-    index !== null && irc
-      ? 'lora and irc'
-      : index !== null
-        ? 'lora only'
-        : irc
-          ? 'irc only'
-          : 'not on the radio yet'
+    names.length === 0
+      ? 'not on the radio yet'
+      : names.length === 1
+        ? names[0] + ' only'
+        : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
   const ircOnly = index === null && irc
   return {
     tag: ircOnly ? { name: 'irc', color: colors.irc } : null,
@@ -68,4 +71,12 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     paths,
     why: ircOnly ? 'irc-only channel' : index !== null && !irc ? 'radio channel only' : ''
   }
+}
+
+// Where a bridge passes a linked room's messages on, said plainly:
+// `bitchat bansko`, or `bitchat bansko and razlog`.
+export function bridgedPlaces(messenger: Messenger, contact: Contact): string {
+  const names = contact.places.map((cell) => messenger.placeName(cell))
+  if (names.length === 1) return 'bitchat ' + names[0]
+  return 'bitchat ' + names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 }

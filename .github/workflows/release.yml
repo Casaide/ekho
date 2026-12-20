@@ -7,14 +7,16 @@ on:
   push:
     branches:
       - main
-    # Nothing to release when only the docs, the README or its screenshots
-    # changed; they go out with the next release that changes the app.
+    # Nothing to release when only the docs, the README, its screenshots or the
+    # store listing's changed; they go out with the next release that changes the app.
     paths-ignore:
       - '**.md'
       - 'docs/**'
       - '.claude/**'
       - 'scripts/demo-state.py'
       - 'scripts/demo-translations.json'
+      - 'scripts/screens-linux.sh'
+      - 'store/**'
       - '.github/workflows/screens.yml'
   workflow_dispatch:
 permissions: {}

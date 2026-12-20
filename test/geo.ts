@@ -3,7 +3,7 @@ import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
 import { place } from '../lib/setup.ts'
-import { FakeGeo, FakeStream } from './helpers.ts'
+import { FakeGeo, FakeStream, clock } from './helpers.ts'
 
 const { test } = tap
 
@@ -103,4 +103,245 @@ test('places are typed as geohashes, any case, or pasted as a geohash link', (t)
   t.equal(place('sofia'), null, 'not a geohash: o is not one of its letters')
   t.equal(place(''), null)
   t.equal(place('sx8dcmpq1'), null, 'smaller than a building: says exactly where you are')
+})
+
+// A place and an IRC channel a bridge copies between, as one community's
+// does: Bitchat users show on IRC as `name|ns`, IRC users in the place.
+const TOWN = 'sx2ty'
+const KUKU = 'b'.repeat(60) + 'cc3e'
+
+function bridged(opts: { linked?: boolean; now?: () => number } = {}) {
+  const geo = new FakeGeo()
+  geo.nick = 'dom'
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'Dom' })
+  const messenger = new Messenger({
+    geo: geo as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    ...(opts.now ? { now: opts.now } : {})
+  })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 Dom :Welcome\r\n')
+  stream.lines.length = 0
+  const channel = messenger.contacts.get('#town')!
+  if (opts.linked) messenger.linkPlace(channel, TOWN)
+  const place = () => messenger.contacts.get('geo:' + TOWN)
+  return { geo, stream, messenger, channel, place }
+}
+
+test('a place seen copied onto a channel is offered as bridged, never linked by itself', (t) => {
+  const { geo, stream, messenger, place } = bridged()
+
+  geo.say(TOWN, KUKU, 'check one', 'kuku')
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check one\r\n')
+
+  t.equal(messenger.bridgedTo(TOWN), '#town')
+  t.ok(place(), 'still its own conversation')
+  t.equal(messenger.thread(place()!).length, 1)
+  t.deepStrictEqual(messenger.contacts.get('#town')!.places, [])
+})
+
+test('the same words from different people are no sign of a bridge', (t) => {
+  const { geo, stream, messenger } = bridged()
+  geo.say(TOWN, KUKU, 'ok', 'kuku')
+  stream.serve(':georgi!u@h PRIVMSG #town :ok\r\n')
+  t.equal(messenger.bridgedTo(TOWN), null)
+})
+
+test('your own message coming back over the bridge is yours', (t) => {
+  const { stream, messenger, channel, place } = bridged()
+
+  const sent = messenger.send(place()!, 'Works!')
+  stream.serve(':dom|ns!u@h PRIVMSG #town :Works!\r\n')
+
+  const [echo] = messenger.thread(channel)
+  t.equal(echo.state, 'sent', 'shown as ours, not someone else’s')
+  t.equal(echo.from, null)
+  t.equal(echo.address, 'dom|ns')
+  t.equal(messenger.bridgedTo(TOWN), '#town')
+  t.equal(sent.also, undefined, 'in another conversation: nothing folded')
+})
+
+test('linking moves the place into the channel, and its lines land there', (t) => {
+  const { geo, messenger, channel, place } = bridged()
+  geo.say(TOWN, KUKU, 'before', 'kuku')
+
+  messenger.linkPlace(channel, TOWN)
+  t.deepStrictEqual(channel.places, [TOWN])
+  t.equal(place(), null, 'no separate conversation')
+  t.deepStrictEqual(geo.cells, [TOWN], 'still followed')
+  t.equal(messenger.bridgedTo(TOWN), null, 'linked, so no longer offered')
+
+  geo.say(TOWN, KUKU, 'after', 'kuku')
+  t.deepStrictEqual(
+    messenger.thread(channel).map((m) => m.text + ':' + m.via),
+    ['before:geo', 'after:geo']
+  )
+})
+
+test('a linked room sends once, through the channel', (t) => {
+  const { geo, stream, messenger, channel } = bridged({ linked: true })
+
+  const msg = messenger.send(channel, 'heading up')
+  t.equal(msg.via, 'irc')
+  t.equal(geo.sends.length, 0, 'the bridge copies it into the place')
+  t.ok(stream.lines.some((l) => l === 'PRIVMSG #town :heading up'))
+})
+
+test('in a linked room, a bridged copy folds into one line, marked with both paths', (t) => {
+  const c = clock(1_000_000)
+  const { geo, stream, messenger, channel } = bridged({ linked: true, now: c.now })
+
+  geo.say(TOWN, KUKU, 'check one', 'kuku')
+  c.tick(2000)
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check one\r\n')
+  stream.serve(':eclipse!u@h PRIVMSG #town :yep :)\r\n')
+  geo.say(TOWN, 'c'.repeat(60) + '5052', 'yep :)', 'eclipse')
+
+  const thread = messenger.thread(channel)
+  t.deepStrictEqual(
+    thread.map((m) => m.text + ':' + m.via + '+' + m.also),
+    ['check one:geo+irc', 'yep :):irc+geo']
+  )
+})
+
+test('your own message folds with its bridged copy in a linked room', (t) => {
+  const { geo, messenger, channel } = bridged({ linked: true })
+  const sent = messenger.send(channel, 'Works!')
+  // The bridge says it in the place under your nick, with a key of its own.
+  geo.say(TOWN, 'd'.repeat(64), 'Works!', 'Dom')
+
+  t.equal(messenger.thread(channel).length, 1)
+  t.equal(sent.also, 'geo', 'it reached the place too')
+})
+
+test('copies too far apart in time stay two lines', (t) => {
+  const c = clock(1_000_000)
+  const { geo, stream, messenger, channel } = bridged({ linked: true, now: c.now })
+  geo.say(TOWN, KUKU, 'again', 'kuku')
+  c.tick(3 * 60_000)
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :again\r\n')
+  t.equal(messenger.thread(channel).length, 2)
+})
+
+test('unlinking gives the place its own conversation back; links are saved', (t) => {
+  const { geo, messenger, channel, place } = bridged({ linked: true })
+
+  const again = new Messenger({
+    geo: new FakeGeo() as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    state: messenger.toJSON()
+  })
+  t.deepStrictEqual(again.contacts.get('#town')!.places, [TOWN])
+  t.equal(again.contacts.get('geo:' + TOWN), null, 'linked last run: stays in the channel')
+
+  messenger.unlinkPlace(channel, TOWN)
+  t.deepStrictEqual(channel.places, [])
+  t.ok(place())
+  geo.say(TOWN, KUKU, 'apart again', 'kuku')
+  t.equal(messenger.thread(place()!).length, 1)
+})
+
+test('unfollowing a linked place takes it out of the channel', (t) => {
+  const { geo, messenger, channel } = bridged({ linked: true })
+  messenger.unfollowPlace(TOWN)
+  t.deepStrictEqual(channel.places, [])
+  t.deepStrictEqual(geo.cells, [])
+})
+
+test('a stranger with your nick is not you', (t) => {
+  const { geo, stream, messenger, channel } = bridged()
+  geo.say(TOWN, KUKU, 'hello all', 'Dom')
+  stream.serve(':Dom|ns!u@h PRIVMSG #town :hello all\r\n')
+
+  const [line] = messenger.thread(channel)
+  t.equal(line.state, 'received', 'theirs, though it has our name')
+  t.equal(line.bridged, undefined)
+  t.equal(messenger.bridgedTo(TOWN), '#town', 'still a sign of the bridge')
+})
+
+test('no name, another network’s mark, or no mark at all is no sign of a bridge', (t) => {
+  const { geo, stream, messenger } = bridged()
+  geo.say(TOWN, KUKU, 'hi')
+  stream.serve(':Anon|mt!u@h PRIVMSG #town :hi\r\n')
+  stream.serve(':anon!u@h PRIVMSG #town :hi\r\n')
+  geo.say(TOWN, KUKU, 'morning', 'ivan')
+  stream.serve(':ivan|mt!u@h PRIVMSG #town :morning\r\n')
+  stream.serve(':ivan!u@h PRIVMSG #town :morning\r\n')
+  t.equal(messenger.bridgedTo(TOWN), null)
+})
+
+test('kept apart, a place is not offered again', (t) => {
+  const { geo, stream, messenger } = bridged()
+  geo.say(TOWN, KUKU, 'check one', 'kuku')
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check one\r\n')
+  messenger.keepApart(TOWN)
+  t.equal(messenger.bridgedTo(TOWN), null)
+  geo.say(TOWN, KUKU, 'check two', 'kuku')
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check two\r\n')
+  t.equal(messenger.bridgedTo(TOWN), null)
+})
+
+test('your IRC line copied into the place is yours there, saying where you wrote it', (t) => {
+  const { geo, messenger, channel, place } = bridged()
+  messenger.send(channel, 'see you up top')
+  geo.say(TOWN, 'd'.repeat(64), 'see you up top', 'Dom')
+  const [echo] = messenger.thread(place()!)
+  t.equal(echo.state, 'sent')
+  t.equal(echo.bridged, '#town')
+})
+
+test('leaving a linked channel gives its places their own chats back', (t) => {
+  const { geo, messenger, channel, place } = bridged({ linked: true })
+  messenger.removeChannel(channel.id)
+  t.ok(place(), 'a chat of its own again')
+  geo.say(TOWN, KUKU, 'still here', 'kuku')
+  t.equal(messenger.thread(place()!).length, 1, 'and its lines land there')
+})
+
+test('a place keeps its name through linking and splitting off', (t) => {
+  const { messenger, channel, place } = bridged()
+  messenger.followPlace(TOWN, 'Bansko')
+  messenger.linkPlace(channel, TOWN)
+  t.equal(messenger.placeName(TOWN), 'Bansko')
+  t.equal(channel.alias, null, 'the channel keeps its own name')
+  messenger.followPlace(TOWN, 'Bansko south')
+  t.equal(messenger.placeName(TOWN), 'Bansko south', 'renamed while linked')
+  t.equal(channel.alias, null)
+  messenger.unlinkPlace(channel, TOWN)
+  t.equal(place()!.alias, 'Bansko south')
+})
+
+test('what a linked place said stays in the channel after a restart', (t) => {
+  const { geo, messenger, channel } = bridged()
+  geo.say(TOWN, KUKU, 'before', 'kuku')
+  messenger.linkPlace(channel, TOWN)
+  const again = new Messenger({
+    geo: new FakeGeo() as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    state: messenger.toJSON()
+  })
+  t.deepStrictEqual(
+    again.thread(again.contacts.get('#town')!).map((m) => m.text),
+    ['before']
+  )
+})
+
+test('linking keeps what was read as read', (t) => {
+  const c = clock(1_000_000)
+  const { geo, stream, messenger, channel, place } = bridged({ now: c.now })
+  geo.say(TOWN, KUKU, 'old', 'kuku')
+  c.tick(1000)
+  messenger.markRead(place()!)
+  c.tick(1000)
+  stream.serve(':georgi!u@h PRIVMSG #town :new\r\n')
+  messenger.markRead(channel)
+  c.tick(1000)
+  geo.say(TOWN, KUKU, 'unread', 'kuku')
+  messenger.linkPlace(channel, TOWN)
+  t.equal(messenger.unread(channel), 1)
 })

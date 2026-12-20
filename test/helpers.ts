@@ -208,6 +208,7 @@ export class FakeNtfy extends EventEmitter {
 export class FakeGeo extends FakeNtfy {
   cells: string[]
   announced: number
+  nick: string | null
 
   constructor() {
     super()
@@ -215,6 +216,7 @@ export class FakeGeo extends FakeNtfy {
     this.caps = { text: 2000, direct: false, broadcast: true, private: false, receipts: null }
     this.cells = []
     this.announced = 0
+    this.nick = null
   }
 
   follow(cell: string): void {

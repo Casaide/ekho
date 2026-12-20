@@ -19,6 +19,14 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 
 A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a [geohash](https://geohash.org): 4 letters is about a province, 5 a city, 6 a neighbourhood. Add a name after it to call the place that (`sx2ty bansko`), or rename it later from its details. Each place becomes a channel conversation, called `#` and its geohash until you name it, marked `bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
 
+#### Places a bridge copies onto a channel
+
+Some IRC servers run a bridge, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the bridge's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **show as one chat** and **keep apart**. ekho never joins them by itself.
+
+As one chat, the place moves into the channel, and every message is marked with where it came from (`[lora]`, `[irc]`, `[bitchat]`). A message that arrived both ways shows once, marked with both (`[irc + bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the bridge passes it on to the place: the line above the message box says so. Your own messages that the bridge copies back fold into the one you sent. **split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
+
+If you haven't joined them, your message in the place still shows in the channel as yours, marked **copied from** the place, and the same the other way round.
+
 ### Nostr
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
@@ -30,6 +38,19 @@ Nostr carries private messages over the internet, encrypted so only the person y
 Above the message box, `via lora` or `via irc` says which way the next message in this conversation goes. It adds why only when the conversation goes another way than the status line, for example `via irc · irc-only channel`.
 
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
+
+## Locked or open
+
+Every message, and the `via` line above the message box, shows whether the path is encrypted end to end. Tap the `via` line, or open a message's details, for what it means in plain words.
+
+| Icon | Path                                                              | Who can read it                                                       |
+| ---- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 🔒   | Nostr, Bluetooth, a radio direct message, a private radio channel | Only the people in the conversation.                                  |
+| 🔓   | IRC, a public radio channel, places, ntfy                         | The server, the bridge, or anyone listening: write as if it's public. |
+
+A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it shows 🔓.
+
+A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead, and ekho can't tell which happened, so the lock assumes current radios. A message that came both ways (`lora + irc`) shows 🔓, since one copy crossed IRC. A radio channel shows 🔒 only when ekho knows it has its own key.
 
 ## What the labels mean
 

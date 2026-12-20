@@ -19,9 +19,9 @@
 <p align="center">
   <img src="docs/screenshots/phone-chats.png" width="250" alt="Your conversations">
   &nbsp;
-  <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Ivan: a link preview and a voice note">
+  <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Lena: a link preview and a voice note">
   &nbsp;
-  <img src="docs/screenshots/phone-translate.png" width="250" alt="A Bulgarian channel shown in English, with a message sent in Bulgarian">
+  <img src="docs/screenshots/phone-settings.png" width="250" alt="Settings: every path in the order messages try them">
 </p>
 
 Full guide with pictures: **[the wiki](https://github.com/Casaide/ekho/wiki)**.
@@ -145,7 +145,7 @@ npm start -- --host darwin-arm64
 sh scripts/build-macos.sh   # the macOS app, zipped
 ```
 
-The screenshots above come from the real macOS app with demo data: run the **Screens** workflow and decode the images from its log (see `.github/workflows/screens.yml` and `scripts/demo-state.py`).
+The screenshots above, and the Play listing's in `store/play/`, come from the real app with made-up demo data (`scripts/demo-state.py`). On Linux, `sh scripts/screens-linux.sh` builds the app and renders every one under Xvfb; on a Mac, run the **Screens** workflow and decode the images from its log (`.github/workflows/screens.yml`).
 
 ### The core, without the UI
 

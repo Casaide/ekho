@@ -40,6 +40,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
 - [ ] A typed code as a fallback for adding in person
 - [ ] QR as another fallback, once there's a camera addon
+- [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
+- [ ] Places by town name: an offline town list, names for places, and typing a town to find one
+- [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
 - [ ] Mockup fidelity: light mode
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone
 - [x] Stay running: back sends ekho to the background, a wake lock while IRC is wanted, ask once for unrestricted battery, and a notification when it stopped; untested on a phone

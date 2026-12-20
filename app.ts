@@ -650,6 +650,23 @@ const ui = new Ui(
       ui.render()
     },
 
+    linkPlace(channel: string, cell: string) {
+      messenger.linkPlace(messenger.contacts.get(channel)!, cell)
+      save()
+      ui.render()
+    },
+
+    unlinkPlace(channel: string, cell: string) {
+      messenger.unlinkPlace(messenger.contacts.get(channel)!, cell)
+      save()
+      ui.render()
+    },
+
+    keepApart(cell: string) {
+      messenger.keepApart(cell)
+      ui.render()
+    },
+
     unfollowTopic(url: string) {
       setup.ntfy = setup.ntfy.filter((t) => t !== url)
       messenger.unfollowTopic(url)

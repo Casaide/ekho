@@ -42,6 +42,8 @@ export default class Contacts {
       ble,
       conversations,
       channel,
+      places: entry.places ?? [],
+      placeNames: entry.placeNames ?? {},
       saved: entry.saved ?? false,
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? []
@@ -160,6 +162,9 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   ble?: string[]
   conversations?: ContactLog[]
   channel?: boolean
+  // Saved before places were linked, none.
+  places?: string[]
+  placeNames?: Record<string, string>
   saved?: boolean
   // Saved before proofs, none: see `migrate`.
   verified?: number | null

@@ -43,7 +43,7 @@ export interface MessengerOptions {
   ntfy?: Carrier & { follow(url: string): void; unfollow(url: string): void }
   // Bitchat location channels, through anypath's GeoCarrier, and the
   // places (geohash cells) followed.
-  geo?: Carrier & { follow(cell: string): void; unfollow(cell: string): void }
+  geo?: Geo
   places?: string[]
   topics?: string[]
   // What toJSON() returned last run: contacts and threads.
@@ -127,7 +127,12 @@ export default class Messenger extends EventEmitter {
   ble: Logs | null
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
   ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
-  geo: (Carrier & { follow(cell: string): void; unfollow(cell: string): void }) | null
+  geo: Geo | null
+  // Places seen copied onto a channel by a bridge, and not linked yet: the
+  // channel's id for each cell.
+  _bridges: Map<string, string>
+  // Places the user chose to keep apart from their bridged channel.
+  _apart: Set<string>
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -161,6 +166,8 @@ export default class Messenger extends EventEmitter {
     this.nostr = opts.nostr ?? null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
+    this._bridges = new Map()
+    this._apart = new Set()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -489,6 +496,14 @@ export default class Messenger extends EventEmitter {
     return this.radioChannelOf(contact.id)
   }
 
+  // Whether a radio channel has its own key, so only those with it can read
+  // it ('private'), the public default key ('public'), or not known.
+  radioChannelKey(index: number): 'private' | 'public' | null {
+    const c = this._channels.find((c) => c.index === index)
+    if (c === undefined) return null
+    return c.private ? 'private' : 'public'
+  }
+
   // The same, by IRC channel name, for channels not joined.
   radioChannelOf(name: string): number | null {
     return this._radioChannels.get(name.toLowerCase()) ?? null
@@ -660,11 +675,14 @@ export default class Messenger extends EventEmitter {
   // A place (a geohash cell): Bitchat's public chat there, named as Bitchat
   // names it, `#sx8dc`.
   // `name`, if given, is what the user calls it (Bitchat's name for the area).
+  // A place linked into a channel stays there.
   followPlace(cell: string, name?: string): Contact {
     const id = PLACE + cell
+    const linked = this._linkedTo(cell)
     const contact =
-      this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
-    if (name !== undefined) contact.alias = name
+      linked ?? this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+    if (name !== undefined && linked !== null) linked.placeNames[cell] = name
+    else if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
     this.emit('contacts')
     return contact
@@ -674,7 +692,83 @@ export default class Messenger extends EventEmitter {
     this.geo?.unfollow(cell)
     const contact = this.contacts.get(PLACE + cell)
     if (contact !== null) this.contacts.remove(contact)
+    const channel = this._linkedTo(cell)
+    if (channel !== null) {
+      channel.places = channel.places.filter((c) => c !== cell)
+      delete channel.placeNames[cell]
+    }
+    this._bridges.delete(cell)
     this.emit('contacts')
+  }
+
+  // The channel a bridge was seen copying a place onto, by its id, while
+  // the user hasn't linked them: ekho offers to, and never does it itself.
+  bridgedTo(cell: string): string | null {
+    return this._bridges.get(cell) ?? null
+  }
+
+  // A place into a channel a bridge copies it onto: one conversation. Its
+  // lines land in the channel, folded with the bridge's copies, and what
+  // you write goes once, through the channel; the bridge takes it into the
+  // place. Its own conversation so far joins the channel's.
+  linkPlace(channel: Contact, cell: string): void {
+    if (channel.places.includes(cell)) return
+    channel.places.push(cell)
+    const place = this.contacts.get(PLACE + cell)
+    if (place !== null) {
+      if (place.alias !== null) channel.placeNames[cell] = place.alias
+      const moved = this.thread(place)
+      for (const msg of moved) msg.contact = channel.id
+      if (moved.length > 0) {
+        const before = this.thread(channel)
+        // Read as far as the later of the two was.
+        const marks = [this._read.get(channel.id), this._read.get(place.id)]
+        const read = [...before, ...moved]
+          .filter((m) => marks.includes(m.id))
+          .sort((a, b) => a.time - b.time)
+          .at(-1)
+        this._threads.set(
+          channel.id,
+          [...before, ...moved].sort((a, b) => a.time - b.time)
+        )
+        if (read !== undefined) this._read.set(channel.id, read.id)
+      }
+      this.contacts.remove(place)
+      this._threads.delete(place.id)
+      this._read.delete(place.id)
+    }
+    this._bridges.delete(cell)
+    this.emit('contacts')
+    this.emit('linked')
+  }
+
+  // Not a bridge, or not wanted as one chat: not offered again this run.
+  keepApart(cell: string): void {
+    this._bridges.delete(cell)
+    this._apart.add(cell)
+    this.emit('contacts')
+  }
+
+  // The place on its own again, from here on; what it said stays in the
+  // channel.
+  unlinkPlace(channel: Contact, cell: string): void {
+    if (!channel.places.includes(cell)) return
+    channel.places = channel.places.filter((c) => c !== cell)
+    const alias = channel.placeNames[cell] ?? null
+    delete channel.placeNames[cell]
+    this.contacts.add({ id: PLACE + cell, name: '#' + cell, alias, channel: true })
+    this.emit('contacts')
+    this.emit('linked')
+  }
+
+  // A place as the user knows it: the name they gave it, else its code.
+  placeName(cell: string): string {
+    const own = this.contacts.get(PLACE + cell)?.alias
+    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? '#' + cell
+  }
+
+  _linkedTo(cell: string): Contact | null {
+    return this.contacts.all().find((c) => c.places.includes(cell)) ?? null
   }
 
   unfollowTopic(url: string): void {
@@ -687,6 +781,8 @@ export default class Messenger extends EventEmitter {
   removeChannel(name: string): void {
     const contact = this.contacts.get(name)
     if (contact === null || contact === this.channel) return
+    // Its places go back to being chats of their own.
+    for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
     this.contacts.remove(contact)
     this.emit('contacts')
   }
@@ -859,7 +955,7 @@ export default class Messenger extends EventEmitter {
       : this.contacts.byNick(m.to)
     if (contact === null) return
 
-    this._push(contact, {
+    const msg: Message = {
       id: randomId(),
       contact: contact.id,
       from: m.direct ? null : m.from,
@@ -870,7 +966,9 @@ export default class Messenger extends EventEmitter {
       address: m.direct ? m.from : m.to,
       time: at ?? this.now(),
       ...proofOf(m, 'irc')
-    })
+    }
+    if (!m.direct && this._copied(contact, msg)) return
+    this._push(contact, msg)
   }
 
   // An entry in their log to you: only conversations met in person are
@@ -961,11 +1059,13 @@ export default class Messenger extends EventEmitter {
   // A message in a place followed, from `nick#beef` as Bitchat shows them:
   // the name they gave (anon if none) and the end of their key for that
   // place, since anyone can give any name. Any other place is dropped.
+  // In a place linked into a channel, it lands in the channel.
   _ongeo(m: { from: string; to: string; text: string; name?: string }): void {
-    const contact = this.contacts.get(PLACE + m.to)
-    if (contact === null || !isPlace(contact)) return
+    const own = this.contacts.get(PLACE + m.to)
+    const contact = this._linkedTo(m.to) ?? (own !== null && isPlace(own) ? own : null)
+    if (contact === null) return
 
-    this._push(contact, {
+    const msg: Message = {
       id: randomId(),
       contact: contact.id,
       from: (m.name ?? 'anon') + '#' + m.from.slice(-4),
@@ -975,7 +1075,73 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       time: this.now()
-    })
+    }
+    if (this._copied(contact, msg)) return
+    this._push(contact, msg)
+  }
+
+  // Whether a line is a bridge's copy, between a place and a channel, of
+  // one already here: the same words, just now, from the same name however
+  // the bridge writes it (`kuku#cc3e` in the place, `kuku|ns` on IRC), or
+  // from our name, copying what we wrote.
+  //
+  // In a room the user linked, the copy folds into the line it copies,
+  // which shows both paths, and is dropped. Elsewhere it stays, ours shown
+  // as ours, and the place is noted as bridged onto that channel: only on
+  // the bridge's own mark (`|ns`) or our own words coming back, and never
+  // for someone with no name, so a chance match offers nothing.
+  _copied(contact: Contact, msg: Message): boolean {
+    const from = who(msg.from!)
+    if (from === 'anon') return false
+    const mine = this._names().includes(from)
+    const words = same(msg.text)
+    const copy = (m: Message) =>
+      (m.via === 'geo') !== (msg.via === 'geo') &&
+      m.also === undefined &&
+      same(m.text) === words &&
+      (m.state === 'received' ? m.from !== null && who(m.from) === from : mine)
+
+    if (contact.places.length > 0) {
+      const twin = recent(this.thread(contact), msg.time, copy)
+      if (twin === undefined) return false
+      twin.also = msg.via
+      this.emit('update', twin)
+      return true
+    }
+
+    const place = msg.via === 'geo'
+    for (const other of this.contacts.all()) {
+      if (!other.channel || other.places.length > 0) continue
+      if (place ? other.nicks.length === 0 || isTopic(other) : !isPlace(other)) continue
+      const twin = recent(this.thread(other), msg.time, copy)
+      if (twin === undefined) continue
+      const ours = twin.state !== 'received'
+      const irc = place ? twin : msg
+      if (!ours && !/\|ns$/i.test(irc.from ?? '')) continue
+      const cell = (place ? contact : other).id.slice(PLACE.length)
+      if (!this._apart.has(cell)) this._bridge(cell, place ? other : contact)
+      if (ours) {
+        if (msg.via === 'irc') msg.address = msg.from
+        msg.state = 'sent'
+        msg.from = null
+        msg.bridged = place ? other.id : 'bitchat ' + this.placeName(cell)
+      }
+      break
+    }
+    return false
+  }
+
+  _bridge(cell: string, channel: Contact): void {
+    if (this._bridges.get(cell) === channel.id) return
+    this._bridges.set(cell, channel.id)
+    this.emit('contacts')
+  }
+
+  // The names we go by, as a bridge would show them.
+  _names(): string[] {
+    return [this.irc?.nick ?? null, this.geo?.nick ?? null]
+      .filter((name) => name !== null && name !== '')
+      .map((name) => who(name!))
   }
 
   // Who sent a received message, as a contact, if they're one, so the
@@ -1053,6 +1219,40 @@ export default class Messenger extends EventEmitter {
     thread.push(msg)
     this.emit('message', msg, contact)
   }
+}
+
+// Who said a line, the same however a bridge writes their name: without a
+// place's `#beef` or a network's `|ns`, spaces for underscores, any case.
+function who(name: string): string {
+  return name
+    .replace(/#[0-9a-f]{4}$/i, '')
+    .replace(/\|ns$/i, '')
+    .replace(/_/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+// The last message in a thread, from the bridge's window around `time`,
+// that `match` says is a copy: read from the end, and only as far back as
+// the window goes.
+function recent(
+  thread: Message[],
+  time: number,
+  match: (m: Message) => boolean
+): Message | undefined {
+  for (let i = thread.length - 1; i >= 0; i--) {
+    const m = thread[i]
+    if (Math.abs(time - m.time) <= TWIN_WINDOW && match(m)) return m
+    if (time - m.time > TWIN_WINDOW) return undefined
+  }
+  return undefined
+}
+
+// Bitchat's location channels, through anypath's GeoCarrier.
+export type Geo = Carrier & {
+  follow(cell: string): void
+  unfollow(cell: string): void
+  nick?: string | null
 }
 
 // A place's conversation: a channel known by `geo:` and its cell.
