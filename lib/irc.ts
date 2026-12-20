@@ -30,8 +30,8 @@ interface Parsed {
 // back to NickServ IDENTIFY where the server doesn't offer SASL. A wrong
 // password is an error with code `LOGIN_FAILED`.
 //
-// A server silent for `quiet` ms is pinged; one silent a further 30 s is
-// taken as gone, and the stream destroyed.
+// A server silent for `quiet` ms is pinged; one silent a further `giveUp` ms is
+// taken as gone: closed at once, and the stream destroyed.
 //
 // A nick left behind by a dropped connection is reclaimed when the password
 // is known: log in as `nick_`, ask NickServ to GHOST the old session, then
@@ -47,6 +47,10 @@ export default class Irc extends EventEmitter {
   quitting: boolean
   loggedIn: boolean
   quiet: number
+  // How long a ping may go unanswered before giving up.
+  giveUp: number
+  // Whether close has been emitted: once, by the socket or by giving up.
+  closed: boolean
   reclaim: () => boolean
 
   _buffer: string
@@ -72,6 +76,7 @@ export default class Irc extends EventEmitter {
       realname?: string
       channels?: string[]
       quiet?: number
+      giveUp?: number
       // Whether a session holding the nick may be taken over: not when it's
       // one of our own linked devices, which holds it for us all.
       reclaim?: () => boolean
@@ -89,6 +94,8 @@ export default class Irc extends EventEmitter {
     this.quitting = false
     this.loggedIn = false
     this.quiet = opts.quiet ?? 120_000
+    this.giveUp = opts.giveUp ?? 30_000
+    this.closed = false
     this.reclaim = opts.reclaim ?? (() => true)
 
     this._buffer = ''
@@ -104,14 +111,11 @@ export default class Irc extends EventEmitter {
     this._whois = new Map()
 
     stream.on('data', (data: Uint8Array) => this._ondata(data))
-    stream.on('error', (err: Error) => this.emit('error', err))
-    stream.on('close', () => {
-      this.ready = false
-      if (this._reclaimTimer !== null) clearTimeout(this._reclaimTimer)
-      if (this._watchdog !== null) clearTimeout(this._watchdog)
-      this._watchdog = null
-      this.emit('close')
+    // Once closed, what the socket says as it goes is old news.
+    stream.on('error', (err: Error) => {
+      if (!this.closed) this.emit('error', err)
     })
+    stream.on('close', () => this._closed())
   }
 
   // Send the login. The server answers with 001 when it has accepted the
@@ -138,7 +142,7 @@ export default class Irc extends EventEmitter {
       const answered = () => done(true)
       const timer = setTimeout(() => {
         done(false)
-        this.stream.destroy(new Error('the server stopped answering'))
+        this._giveUp()
       }, timeout)
       this.on('line', answered)
       this._send('PING :ekho')
@@ -269,14 +273,34 @@ export default class Irc extends EventEmitter {
     this._watchdog = setTimeout(
       () => {
         this._watchdog = null
-        if (pinged) return this.stream.destroy(new Error('the server stopped answering'))
+        if (pinged) return this._giveUp()
         this._send('PING :ekho')
         this._listen(true)
       },
-      pinged ? 30_000 : this.quiet
+      pinged ? this.giveUp : this.quiet
     )
     // The socket keeps the app alive; this timer alone shouldn't.
     this._watchdog.unref()
+  }
+
+  // The server stopped answering: closed now, not once the socket says so,
+  // as a TLS socket over a dead link can take hours to.
+  _giveUp(): void {
+    const err = new Error('the server stopped answering')
+    this.stream.destroy(err)
+    if (this.closed) return
+    this.emit('error', err)
+    this._closed()
+  }
+
+  _closed(): void {
+    if (this.closed) return
+    this.closed = true
+    this.ready = false
+    if (this._reclaimTimer !== null) clearTimeout(this._reclaimTimer)
+    if (this._watchdog !== null) clearTimeout(this._watchdog)
+    this._watchdog = null
+    this.emit('close')
   }
 
   _send(line: string): void {
