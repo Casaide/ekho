@@ -33,6 +33,7 @@ import {
   dayIndex,
   bytes,
   back,
+  fitOnApple,
   lock as padlock
 } from './kit.ts'
 
@@ -1578,19 +1579,6 @@ function picture(file: string, width: number, height: number, fit: 'cover' | 'co
   // Undecodable: an empty box.
   image.on('error', () => {})
   return view({ width, height, borderRadius: 4, overflow: 'hidden' }, [image])
-}
-
-// bare-native 0.3.8's image view on macOS and iOS doesn't record its own
-// size, so a picture filling it is drawn at no size, leaving a blank box.
-// Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
-function fitOnApple(image: any): void {
-  if (Bare.platform !== 'darwin' && Bare.platform !== 'ios') return
-  const resized = image._resized
-  image._resized = function (width: number, height: number) {
-    resized.call(this, width, height)
-    this._box = { width, height }
-    this._fitted()
-  }
 }
 
 // The file a link names, as written: `100%.mp3` is fine in a message, but

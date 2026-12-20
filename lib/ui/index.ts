@@ -14,6 +14,7 @@ import { fresh } from '../setup.ts'
 import { apply } from '../theme.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
+  avatar,
   colors,
   view,
   text,
@@ -38,7 +39,9 @@ import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
+import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
+import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -54,6 +57,9 @@ export type { Channel } from './setup.ts'
 const { Keyboard } = native
 
 export interface UiActions {
+  // A picture chosen by the user, cut square, small and as JPEG; null if
+  // they cancelled. Throws where pictures can't be picked.
+  pickPicture(): Promise<Uint8Array | null>
   connectRadio(): void
   disconnectRadio(): void
   connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }): void
@@ -103,6 +109,7 @@ const PAGES = [
   'onboarding',
   'chats',
   'settings',
+  'profile',
   'radio',
   'devices',
   'nostr',
@@ -184,6 +191,8 @@ export default class Ui extends EventEmitter {
   selected: Contact | null
   // Adding someone in person, while it lasts.
   meeting: Meeting | null
+  // Profiles and pictures, once they've loaded; null while they're off.
+  profiling: Profiling | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   root: any
@@ -220,6 +229,7 @@ export default class Ui extends EventEmitter {
   _places!: PlacesScreen
   _meet!: MeetScreen
   _bluetooth!: BluetoothScreen
+  _profile!: ProfileScreen
   _setup!: Setup
   _log!: LogScreen
   _onboarding!: Onboarding
@@ -268,6 +278,7 @@ export default class Ui extends EventEmitter {
     this.tab = 'chats'
     this.selected = null
     this.meeting = null
+    this.profiling = null
 
     this.linking = {
       role: 'alone',
@@ -352,6 +363,7 @@ export default class Ui extends EventEmitter {
     this._places = new PlacesScreen(this)
     this._meet = new MeetScreen(this)
     this._bluetooth = new BluetoothScreen(this)
+    this._profile = new ProfileScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._onboarding = new Onboarding(this)
@@ -768,6 +780,25 @@ export default class Ui extends EventEmitter {
     return this.isOnline(contact) ? 'online' : 'offline'
   }
 
+  // Profiles loaded: pictures show from now on, and as they change.
+  setProfiles(profiling: Profiling): void {
+    this.profiling = profiling
+    profiling.profiles.on('update', () => this.schedule())
+    profiling.profiles.on('mine', () => this.schedule())
+    this.schedule()
+  }
+
+  // Someone's square: their picture if they're saved and sent one, else
+  // their radio's short name when known, else their initials.
+  face(contact: Contact, name: string, size = 38): any {
+    if (contact.channel) return avatar('#', size)
+    const short = contact.nodes.map((n) => this.presence.shortName(n)).find((s) => s) ?? null
+    return avatar(name, size, {
+      picture: this.profiling?.picture(contact) ?? null,
+      letters: short
+    })
+  }
+
   // Around now on any path: their radio heard lately, a nick of theirs in
   // our channels, or their phone close by over Bluetooth. Nostr can't say
   // who's there; it keeps messages until they're back.
@@ -899,6 +930,7 @@ export default class Ui extends EventEmitter {
       this._ntfy,
       this._places,
       this._bluetooth,
+      this._profile,
       this._meet,
       this._setup,
       this._log,
@@ -917,6 +949,7 @@ export default class Ui extends EventEmitter {
       ntfy: this._ntfy,
       places: this._places,
       bluetooth: this._bluetooth,
+      profile: this._profile,
       meet: this._meet,
       thread: this._thread,
       contact: this._contact,

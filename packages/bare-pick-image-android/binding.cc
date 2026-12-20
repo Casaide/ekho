@@ -1,0 +1,216 @@
+#include <assert.h>
+#include <bare.h>
+#include <jnitl.h>
+#include <js.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+static jclass bridge_class_ref = NULL;
+static js_threadsafe_function_t *picked_tsfn = NULL;
+
+static inline java_vm_t
+get_jvm() {
+  return java_vm_t::get_created().value();
+}
+
+static inline java_object_t<"android/app/Application">
+get_application(JNIEnv *env) {
+  auto cls = java_class_t<"android/app/ActivityThread">(env);
+  auto current_app = cls.get_static_method<java_object_t<"android/app/Application">()>("currentApplication");
+  return java_object_t<"android/app/Application">(env, current_app());
+}
+
+// FindClass uses the system class loader from non-main threads and won't find
+// app DEX classes. Load via the app class loader instead.
+static jclass
+load_app_class(JNIEnv *jni, const char *name) {
+  auto app = get_application(jni);
+
+  jclass context_cls = jni->FindClass("android/content/Context");
+  jmethodID get_cl = jni->GetMethodID(context_cls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni->DeleteLocalRef(context_cls);
+
+  jobject cl = jni->CallObjectMethod((jobject) app, get_cl);
+
+  jclass cl_cls = jni->FindClass("java/lang/ClassLoader");
+  jmethodID load_class = jni->GetMethodID(cl_cls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni->DeleteLocalRef(cl_cls);
+
+  jstring jname = jni->NewStringUTF(name);
+  jclass result = (jclass) jni->CallObjectMethod(cl, load_class, jname);
+  jni->DeleteLocalRef(jname);
+  jni->DeleteLocalRef(cl);
+
+  return result;
+}
+
+#define WITH_JNI \
+  auto jvm = get_jvm(); \
+  auto maybe_env = jvm.get_env(); \
+  auto guard = maybe_env.has_value() ? std::move(*maybe_env) : jvm.attach_current_thread(); \
+  JNIEnv *jni = guard;
+
+// A Java exception, cleared and thrown in JS instead: left pending, the next
+// JNI call would abort the process.
+static void
+rethrow(js_env_t *env, JNIEnv *jni) {
+  jthrowable e = jni->ExceptionOccurred();
+  if (e == NULL) return;
+  jni->ExceptionClear();
+
+  jclass cls = jni->FindClass("java/lang/Throwable");
+  jmethodID to_string = jni->GetMethodID(cls, "toString", "()Ljava/lang/String;");
+  jstring message = (jstring) jni->CallObjectMethod(e, to_string);
+  const char *utf = jni->GetStringUTFChars(message, NULL);
+  js_throw_error(env, NULL, utf);
+  jni->ReleaseStringUTFChars(message, utf);
+  jni->DeleteLocalRef(message);
+  jni->DeleteLocalRef(cls);
+  jni->DeleteLocalRef(e);
+}
+
+static js_value_t *
+undefined(js_env_t *env) {
+  js_value_t *result;
+  int err = js_get_undefined(env, &result);
+  assert(err == 0);
+  return result;
+}
+
+
+// What came back from the picker, from a Java thread to the JS one.
+struct picked_t {
+  uint8_t *data;
+  size_t len;
+  bool none;
+};
+
+static void
+picked_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
+  picked_t *picked = (picked_t *) data;
+  if (fn == NULL) {
+    free(picked->data);
+    free(picked);
+    return;
+  }
+
+  int err;
+  js_value_t *argv[1];
+  if (picked->none) {
+    err = js_get_null(env, &argv[0]);
+    assert(err == 0);
+  } else {
+    void *bytes;
+    err = js_create_arraybuffer(env, picked->len, &bytes, &argv[0]);
+    assert(err == 0);
+    memcpy(bytes, picked->data, picked->len);
+  }
+  free(picked->data);
+  free(picked);
+
+  js_value_t *global;
+  js_get_global(env, &global);
+  js_value_t *result;
+  js_call_function(env, global, fn, 1, argv, &result);
+}
+
+static void
+on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg) {
+  if (picked_tsfn == NULL) return;
+  picked_t *picked = (picked_t *) malloc(sizeof(picked_t));
+  picked->data = NULL;
+  picked->len = 0;
+  picked->none = jpeg == NULL;
+  if (jpeg != NULL) {
+    picked->len = (size_t) jni->GetArrayLength(jpeg);
+    picked->data = (uint8_t *) malloc(picked->len);
+    jni->GetByteArrayRegion(jpeg, 0, (jsize) picked->len, (jbyte *) picked->data);
+  }
+  js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
+}
+
+// init(onpicked)
+static js_value_t *
+bare_pick_image_android_init(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  if (picked_tsfn != NULL) return undefined(env);
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, picked_cb, &picked_tsfn);
+  assert(err == 0);
+  err = js_unref_threadsafe_function(env, picked_tsfn);
+  assert(err == 0);
+
+  return undefined(env);
+}
+
+// pick(size, max)
+static js_value_t *
+bare_pick_image_android_pick(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 2;
+  js_value_t *argv[2];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  int32_t size, max;
+  err = js_get_value_int32(env, argv[0], &size);
+  assert(err == 0);
+  err = js_get_value_int32(env, argv[1], &max);
+  assert(err == 0);
+
+  WITH_JNI
+
+  jmethodID pick = jni->GetStaticMethodID(bridge_class_ref, "pick", "(II)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, pick, (jint) size, (jint) max);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+static js_value_t *
+bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
+  int err;
+
+  {
+    WITH_JNI
+
+    jclass bridge_class = load_app_class(jni, "bare.pick.image.android.PickBridge");
+
+    JNINativeMethod native_methods[] = {
+      {"nativeOnPicked", "([B)V", (void *) on_picked_jni},
+    };
+    jni->RegisterNatives(bridge_class, native_methods, 1);
+
+    bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
+    jni->DeleteLocalRef(bridge_class);
+
+    auto app = get_application(jni);
+    jmethodID init = jni->GetStaticMethodID(bridge_class_ref, "init", "(Landroid/app/Application;)V");
+    jni->CallStaticVoidMethod(bridge_class_ref, init, (jobject) app);
+  }
+
+#define V(name, fn) \
+  { \
+    js_value_t *val; \
+    err = js_create_function(env, name, -1, fn, NULL, &val); \
+    assert(err == 0); \
+    err = js_set_named_property(env, exports, name, val); \
+    assert(err == 0); \
+  }
+
+  V("init", bare_pick_image_android_init)
+  V("pick", bare_pick_image_android_pick)
+#undef V
+
+  return exports;
+}
+
+BARE_MODULE(bare_pick_image_android, bare_pick_image_android_exports)

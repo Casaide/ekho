@@ -44,6 +44,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
 - [ ] Places by town name: an offline town list, names for places, and typing a town to find one
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
+- [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
+- [ ] Profiles next: drag-and-zoom crop, mirrored to a linked Mac, a chat line when a picture changes, a public Nostr profile
+- [ ] Hyperswarm links to contacts: few topics so finding each other is implicit, `hyperjoin`
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone

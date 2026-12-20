@@ -63,6 +63,11 @@ export default class Presence extends EventEmitter {
     return node ? (node.longName ?? node.shortName) : null
   }
 
+  // The short name a radio's owner chose (up to four letters), if known.
+  shortName(id: string): string | null {
+    return this._nodes.get(id)?.shortName ?? null
+  }
+
   names(channel: string, nicks: string[]): void {
     this._channels.set(channel, new Set(nicks))
     this.emit('change')

@@ -60,6 +60,9 @@ function actions(own = {}) {
     forgetDevice() {},
     openUrl() {},
     setBluetooth() {},
+    async pickPicture() {
+      return null
+    },
     ...own
   }
 }

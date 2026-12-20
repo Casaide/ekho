@@ -1,0 +1,167 @@
+import fs from 'bare-fs'
+import path from 'bare-path'
+import Profiles from './profiles.ts'
+import ProfileLinks from './profile-link.ts'
+import ProfileNostr from './profile-nostr.ts'
+import type Messenger from './messenger.ts'
+import type { Profile } from './profiles.ts'
+import type { Contact } from './types.ts'
+
+// How long a relay has to take a profile before it counts as not sent.
+const TIMEOUT = 30_000
+
+export interface ProfilingOptions {
+  // Saved profiles, if any. A format this ekho doesn't know throws.
+  saved?: any
+  // Phones close by, with each link once its identity is proved.
+  nearby?: { on(event: 'link', fn: (conn: unknown, key: string) => void): unknown } | null
+  // The Nostr carrier, if this device has one.
+  nostr?: any
+  save?: () => void
+  now?: () => number
+  // Where pictures are written for the screen to show: the image view
+  // reads files.
+  dir?: string
+}
+
+// Profiles in the app: yours and your contacts', swapped on every proved
+// P2P link and sealed over Nostr to saved contacts no link reaches. Started
+// apart from everything else: if it throws, the caller leaves profiles off.
+export default class Profiling {
+  profiles: Profiles
+  links: ProfileLinks
+  nostr: ProfileNostr | null
+
+  _messenger: Messenger
+  _dir: string | null
+  // The file written for each key's picture, by version.
+  _files: Map<string, { v: number; file: string }>
+  _picks: number
+
+  constructor(messenger: Messenger, opts: ProfilingOptions = {}) {
+    const now = opts.now ?? Date.now
+    const save = opts.save ?? (() => {})
+    const contacts = messenger.contacts
+
+    this._messenger = messenger
+    this._dir = opts.dir ?? null
+    this._files = new Map()
+    this._picks = 0
+    // Written again as they're shown, so none from an older run is left.
+    if (this._dir !== null) {
+      try {
+        fs.rmSync(this._dir, { recursive: true, force: true })
+      } catch {}
+    }
+    this.profiles = opts.saved ? Profiles.from(opts.saved, { now }) : new Profiles({ now })
+    this.links = new ProfileLinks(this.profiles, {
+      allowed: (key) => contacts.byBle(key)?.saved === true
+    })
+    const carrier = opts.nostr ?? null
+    this.nostr =
+      carrier === null
+        ? null
+        : new ProfileNostr(this.profiles, (key, data) => sealed(carrier, key, data), {
+            allowed: (key) => contacts.byNostr(key)?.saved === true
+          })
+
+    opts.nearby?.on('link', (conn, key) => this.links.add(conn, key))
+    messenger.on('data', (m: any) => {
+      if (m.via === 'nostr' && this.nostr !== null) this.nostr.ondata(m.from, m.data).catch(noop)
+    })
+    // Someone newly saved, as on meeting: say again what we hold on every
+    // link, and send to their Nostr key.
+    messenger.on('contacts', () => {
+      this.links.announce()
+      this.sync()
+    })
+    carrier?.on('update', () => this.sync())
+    this.profiles.on('mine', () => {
+      this.sync()
+      save()
+    })
+    this.profiles.on('update', save)
+  }
+
+  // A person's profile and where it came from: their phone over a P2P
+  // link, or their Nostr key.
+  from(contact: Contact): { profile: Profile; via: 'phone' | 'nostr' } | null {
+    if (!contact.saved) return null
+    const profile = this.profiles.of([...contact.ble, ...contact.nostr])
+    if (profile === null) return null
+    const phone = contact.ble.some((k) => this.profiles.get(k) === profile)
+    return { profile, via: phone ? 'phone' : 'nostr' }
+  }
+
+  // The file of a person's picture, written when first wanted, or null.
+  // A newer picture replaces the older file once written.
+  picture(contact: Contact): string | null {
+    const keys = contact.saved ? [...contact.ble, ...contact.nostr] : []
+    const newest = this.profiles.of(keys)
+    if (newest === null) return null
+    const key = keys.find((k) => this.profiles.get(k) === newest)!
+    return this._file(key, newest.v, newest.picture)
+  }
+
+  // Yours, for your own profile screen.
+  mine(): string | null {
+    const mine = this.profiles.mine
+    return mine === null ? null : this._file('mine', mine.v, mine.picture)
+  }
+
+  // A picture picked and not yet saved, to show.
+  preview(picture: Uint8Array): string | null {
+    return this._file('picked', ++this._picks, picture)
+  }
+
+  _file(key: string, v: number, picture: Uint8Array | null): string | null {
+    if (picture === null || this._dir === null) return null
+    const known = this._files.get(key)
+    if (known !== undefined && known.v === v) return known.file
+    const file = path.join(this._dir, key + '-' + v + '.jpg')
+    try {
+      fs.mkdirSync(this._dir, { recursive: true })
+      fs.writeFileSync(file, picture)
+      if (known !== undefined) fs.unlinkSync(known.file)
+    } catch {
+      return null
+    }
+    this._files.set(key, { v, file })
+    return file
+  }
+
+  // Ours to every saved contact's Nostr key that hasn't had it.
+  sync(): void {
+    if (this.nostr === null || this.profiles.mine === null) return
+    const keys = this._messenger.contacts
+      .all()
+      .filter((c) => c.saved)
+      .flatMap((c) => c.nostr)
+    this.nostr.sync(keys).catch(noop)
+  }
+
+  toJSON() {
+    return this.profiles.toJSON()
+  }
+}
+
+// Seal data to a key and wait for a relay to take it.
+function sealed(carrier: any, key: string, data: { type: string; body: string }): Promise<boolean> {
+  if (!carrier.live()) return Promise.resolve(false)
+  const sent = carrier.send({ addresses: { nostr: [key] } }, { text: '', data })
+  if (sent.state !== 'sending') return Promise.resolve(sent.state === 'sent')
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => {
+      clearTimeout(timer)
+      carrier.off('sent', onsent)
+      resolve(ok)
+    }
+    const onsent = (s: any) => {
+      if (s === sent) done(s.state === 'sent')
+    }
+    const timer = setTimeout(() => done(false), TIMEOUT)
+    carrier.on('sent', onsent)
+  })
+}
+
+function noop() {}

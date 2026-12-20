@@ -1,0 +1,366 @@
+import tap from 'bare-tap'
+import b4a from 'b4a'
+import os from 'bare-os'
+import path from 'bare-path'
+import native from 'bare-native'
+import Ui from '../lib/ui/index.ts'
+import Profiling from '../lib/profiling.ts'
+import Heard from '../lib/heard.ts'
+import Messenger from '../lib/messenger.ts'
+import Profiles, { AHEAD, FRAME, HAVE, PICTURE, TYPE, decode, encode } from '../lib/profiles.ts'
+import ProfileLinks from '../lib/profile-link.ts'
+import ProfileNostr from '../lib/profile-nostr.ts'
+import { FakeNostr, clock, noisePair } from './helpers.ts'
+import type { Profile } from '../lib/profiles.ts'
+
+const { test } = tap
+const { Window, Image } = native
+
+const ANA = 'a'.repeat(64)
+const IVAN = 'b'.repeat(64)
+
+// A tiny JPEG: its start, then filler.
+function picture(size = 2000): Uint8Array {
+  const data = b4a.alloc(size, 7)
+  data.set([0xff, 0xd8, 0xff, 0xe0])
+  return data
+}
+
+function profile(v: number, name = 'Ana'): Profile {
+  return { v, name, about: 'radios and hills', picture: picture() }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+test('a profile goes over the wire and back', (t) => {
+  const p = profile(5)
+  t.deepStrictEqual(decode(encode(p)), p)
+  t.deepStrictEqual(decode(encode({ ...p, picture: null })), { ...p, picture: null })
+})
+
+test('a profile breaking a limit is refused before or as it is decoded', (t) => {
+  t.equal(decode(b4a.alloc(FRAME + 1)), null, 'too big, not decoded')
+  t.equal(decode(b4a.from([1, 2, 3])), null, "doesn't decode")
+  t.equal(decode(encode({ ...profile(1), name: 'x'.repeat(65) })), null, 'long name')
+  t.equal(decode(encode({ ...profile(1), about: 'é'.repeat(141) })), null, 'long about')
+  t.ok(decode(encode({ ...profile(1), about: 'é'.repeat(140) })), 'about counts letters')
+  t.equal(decode(encode({ ...profile(1), picture: picture(PICTURE + 1) })), null, 'big picture')
+  t.equal(decode(encode({ ...profile(1), picture: b4a.alloc(100, 1) })), null, 'not a JPEG')
+  t.equal(decode(encode(profile(0))), null, 'no version')
+})
+
+test('your version is the time, and never goes back', (t) => {
+  const c = clock()
+  const profiles = new Profiles({ now: c.now })
+  const first = profiles.set({ name: 'Ana', about: '', picture: null })
+  t.equal(first.v, c.now())
+  const second = profiles.set({ name: 'Ana P', about: '', picture: null })
+  t.equal(second.v, first.v + 1, 'same millisecond: one more')
+
+  // Lost the saved one, and a clock that went back: still higher than
+  // what a contact holds, as long as the clock is near.
+  const fresh = new Profiles({ now: () => c.now() - 10 })
+  t.ok(fresh.set({ name: 'Ana', about: '', picture: null }).v > 0)
+})
+
+test('the newest profile wins, per key', (t) => {
+  const c = clock()
+  const profiles = new Profiles({ now: c.now })
+  const updates: string[] = []
+  profiles.on('update', (key) => updates.push(key))
+
+  t.ok(profiles.accept(ANA, profile(10)))
+  t.notOk(profiles.accept(ANA, profile(10)), 'the same again')
+  t.notOk(profiles.accept(ANA, profile(9)), 'an older one, replayed')
+  t.ok(profiles.accept(ANA, profile(11, 'Ana P')))
+  t.equal(profiles.get(ANA)!.name, 'Ana P')
+  t.notOk(profiles.accept(ANA, profile(c.now() + AHEAD + 1)), 'from the future')
+
+  // A new phone is a new key: it starts fresh.
+  t.ok(profiles.accept(IVAN, profile(1, 'Ana, new phone')))
+  t.equal(profiles.of([ANA, IVAN])!.name, 'Ana P', 'the newest of their keys')
+  t.deepStrictEqual(updates, [ANA, ANA, IVAN])
+})
+
+test('profiles are saved and come back', (t) => {
+  const c = clock()
+  const profiles = new Profiles({ now: c.now })
+  profiles.set({ name: 'Me', about: 'hi', picture: picture() })
+  profiles.accept(ANA, profile(3))
+  profiles.held(ANA, 2)
+  profiles.sent(IVAN, profiles.mine!.v)
+
+  const back = Profiles.from(JSON.parse(JSON.stringify(profiles)), { now: c.now })
+  t.deepStrictEqual(back.mine, profiles.mine)
+  t.deepStrictEqual(back.get(ANA), profile(3))
+  t.ok(back.behind(ANA))
+  t.notOk(back.due(IVAN), 'already sent')
+  t.throws(() => Profiles.from({ ...profiles.toJSON(), format: 2 as 1 }), 'a newer format')
+})
+
+// Two phones over a proved link, each knowing whether the other is saved.
+async function linked(t: any, saved = { a: true, b: true }) {
+  const c = clock()
+  const a = new Profiles({ now: c.now })
+  const b = new Profiles({ now: c.now })
+  const allowed = { a: saved.a, b: saved.b }
+  const linksA = new ProfileLinks(a, { allowed: () => allowed.a })
+  const linksB = new ProfileLinks(b, { allowed: () => allowed.b })
+  const { a: x, b: y } = noisePair()
+  t.teardown(() => x.destroy())
+  linksA.add(x, IVAN)
+  linksB.add(y, ANA)
+  return { c, a, b, linksA, linksB, allowed }
+}
+
+test('linked phones swap profiles both ways', async (t) => {
+  const { a, b } = await linked(t)
+  a.set({ name: 'Ana', about: '', picture: picture() })
+  b.set({ name: 'Ivan', about: '', picture: null })
+  await tick()
+  t.equal(a.get(IVAN)!.name, 'Ivan')
+  t.equal(b.get(ANA)!.name, 'Ana')
+  t.notOk(a.behind(IVAN), 'they said they hold ours')
+})
+
+test('a profile set before linking arrives on link, a change while linked follows', async (t) => {
+  const c = clock()
+  const a = new Profiles({ now: c.now })
+  const b = new Profiles({ now: c.now })
+  a.set({ name: 'Ana', about: '', picture: null })
+  const linksA = new ProfileLinks(a, { allowed: () => true })
+  const linksB = new ProfileLinks(b, { allowed: () => true })
+  const { a: x, b: y } = noisePair()
+  t.teardown(() => x.destroy())
+  linksA.add(x, IVAN)
+  linksB.add(y, ANA)
+  await tick()
+  t.equal(b.get(ANA)!.name, 'Ana')
+
+  c.tick(1000)
+  a.set({ name: 'Ana P', about: '', picture: null })
+  await tick()
+  t.equal(b.get(ANA)!.name, 'Ana P')
+})
+
+test('nobody but a saved contact gets or gives a profile on a link', async (t) => {
+  const { a, b, allowed, linksA, linksB } = await linked(t, { a: true, b: false })
+  a.set({ name: 'Ana', about: '', picture: null })
+  b.set({ name: 'Ivan', about: '', picture: null })
+  await tick()
+  t.equal(b.get(ANA), null, "b hasn't saved a: takes nothing")
+  t.equal(a.get(IVAN), null, 'and sends nothing')
+
+  // b saves a, as on meeting: both say again what they hold.
+  allowed.b = true
+  linksB.announce()
+  linksA.announce()
+  await tick()
+  t.equal(b.get(ANA)!.name, 'Ana')
+  t.equal(a.get(IVAN)!.name, 'Ivan')
+})
+
+function nostrPair() {
+  const c = clock()
+  const a = new Profiles({ now: c.now })
+  const b = new Profiles({ now: c.now })
+  const wire: { to: string; type: string }[] = []
+  const relay = { on: true }
+  // a is ANA, b is IVAN: what one sends, the other hears from that key.
+  const na: ProfileNostr = new ProfileNostr(
+    a,
+    (to, data) => {
+      wire.push({ to, type: data.type })
+      if (relay.on) nb.ondata(ANA, data)
+      return relay.on
+    },
+    { allowed: () => true }
+  )
+  const nb: ProfileNostr = new ProfileNostr(
+    b,
+    (to, data) => {
+      wire.push({ to, type: data.type })
+      if (relay.on) na.ondata(IVAN, data)
+      return relay.on
+    },
+    { allowed: () => true }
+  )
+  return { c, a, b, na, nb, wire, relay }
+}
+
+test('over Nostr a profile goes once, and they answer with what they hold', async (t) => {
+  const { a, b, na, wire } = nostrPair()
+  a.set({ name: 'Ana', about: '', picture: picture() })
+  await na.sync([IVAN])
+  await tick()
+  t.equal(b.get(ANA)!.name, 'Ana')
+  t.deepStrictEqual(
+    wire.map((w) => w.type),
+    [TYPE, HAVE]
+  )
+  await na.sync([IVAN])
+  t.equal(wire.length, 2, 'not sent again')
+})
+
+test('over Nostr, sent but lost: their answer asks again', async (t) => {
+  const { a, b, na, wire, relay } = nostrPair()
+  a.set({ name: 'Ana', about: '', picture: null })
+  await na.sync([IVAN])
+  t.equal(b.get(ANA)!.name, 'Ana')
+
+  // b lost everything and says it holds nothing of a's.
+  wire.length = 0
+  await na.ondata(IVAN, { type: HAVE, body: '0' })
+  t.deepStrictEqual(
+    wire.map((w) => w.type),
+    [TYPE, HAVE],
+    'sent again'
+  )
+
+  // A relay that took nothing leaves it due.
+  relay.on = false
+  a.set({ name: 'Ana P', about: '', picture: null })
+  await na.sync([IVAN])
+  t.ok(a.due(IVAN))
+  relay.on = true
+  await na.sync([IVAN])
+  t.notOk(a.due(IVAN))
+  t.equal(b.get(ANA)!.name, 'Ana P')
+})
+
+test('over Nostr, a body too long or broken is dropped', async (t) => {
+  const { b, nb } = nostrPair()
+  await nb.ondata(ANA, { type: TYPE, body: 'A'.repeat(20_000) })
+  await nb.ondata(ANA, { type: TYPE, body: '!!!' })
+  await nb.ondata(ANA, { type: HAVE, body: 'lots' })
+  t.equal(b.get(ANA), null)
+})
+
+test('data from a stranger makes no contact; from a saved contact it is passed on', (t) => {
+  const c = clock()
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({
+    heard: new Heard({ window: 60_000, now: c.now }),
+    now: c.now,
+    nostr: nostr as never
+  })
+  const data: string[] = []
+  messenger.on('data', (m: any, contact: any) => data.push(contact.name + ' ' + m.data.type))
+
+  nostr.hearData(IVAN, { type: TYPE, body: 'x' })
+  t.equal(messenger.contacts.byNostr(IVAN), null, 'no contact, no request')
+
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  nostr.hearData(ANA, { type: TYPE, body: 'x' })
+  t.deepStrictEqual(data, ['Ana ' + TYPE])
+  t.equal(messenger.thread(ana).length, 0, 'never an empty message')
+})
+
+// Every piece of text under a node, and every picture file shown.
+function texts(node: any): string[] {
+  const found: string[] = []
+  if (typeof node.text === 'string') found.push(node.text)
+  for (const child of node.children ?? []) found.push(...texts(child))
+  return found
+}
+
+function pictures(node: any): string[] {
+  const found: string[] = []
+  if (node instanceof Image && node.source) found.push(node.source)
+  for (const child of node.children ?? []) found.push(...pictures(child))
+  return found
+}
+
+function screens(t: any) {
+  const c = clock(Date.now())
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({
+    heard: new Heard({ window: 60_000, now: c.now }),
+    now: c.now,
+    nostr: nostr as never
+  })
+  const picked: (Uint8Array | null)[] = []
+  const ui = new Ui(
+    messenger,
+    {
+      async pickPicture() {
+        return picked.shift() ?? null
+      }
+    } as never,
+    { compact: true }
+  )
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  const profiling = new Profiling(messenger, { nostr, dir, now: c.now })
+  ui.setProfiles(profiling)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  return { c, nostr, messenger, ui, profiling, picked }
+}
+
+test('a saved contact shows the picture and words they sent; a stranger shows letters', (t) => {
+  const { c, messenger, ui, profiling } = screens(t)
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  const stranger = messenger.addContact({ name: 'Ivan', nostr: IVAN })
+  profiling.profiles.accept(ANA, { ...profile(c.now()), name: 'Ana Petrova' })
+  profiling.profiles.accept(IVAN, profile(c.now(), 'Ivan'))
+
+  ui.select(ana)
+  ui.open('contact')
+  ui.render()
+  const page = texts(ui.root)
+  t.ok(page.includes('calls themself Ana Petrova'))
+  t.ok(page.includes('radios and hills'))
+  t.ok(
+    page.some((s) => s.includes('from them over nostr') && s.includes('not met in person')),
+    "says where it came from, and that they weren't met"
+  )
+  t.equal(pictures(ui.root).length, 1, 'their picture')
+  t.ok(profiling.picture(ana)!.endsWith('.jpg'))
+  t.equal(profiling.picture(stranger), null, "a stranger's isn't shown")
+})
+
+test('your profile is set on its screen, with a picked picture', async (t) => {
+  const { ui, profiling, picked } = screens(t)
+  ui.show('settings')
+  ui.render()
+  t.ok(texts(ui.root).includes('add a picture and name'))
+
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile
+  picked.push(picture())
+  await screen._pick()
+  screen._name.value = 'Ana'
+  screen._about.value = 'out walking'
+  screen._save()
+  t.equal(profiling.profiles.mine!.name, 'Ana')
+  t.equal(profiling.profiles.mine!.about, 'out walking')
+  t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
+  ui.render()
+  t.equal(pictures(ui.root).length, 1, 'shown')
+
+  // Cancelled: the picture stays.
+  await screen._pick()
+  screen._save()
+  t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
+})
+
+test('your profile goes once to each saved contact over Nostr', async (t) => {
+  const { nostr, messenger, profiling } = screens(t)
+  nostr.relay(true)
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  messenger.addContact({ name: 'Ivan', nostr: IVAN })
+  profiling.profiles.set({ name: 'Me', about: '', picture: null })
+  await tick()
+  const sent = nostr.sends.filter((s: any) => s.out.data?.type === TYPE)
+  t.deepStrictEqual(
+    sent.map((s: any) => s.peer.addresses.nostr[0]),
+    [ANA],
+    'only the saved contact'
+  )
+  profiling.sync()
+  await tick()
+  t.equal(nostr.sends.filter((s: any) => s.out.data?.type === TYPE).length, 1, 'once')
+})
