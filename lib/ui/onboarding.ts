@@ -259,7 +259,7 @@ export default class Onboarding {
   _ready(content: any): void {
     const { setup, radio, irc, messenger } = this.ui
     content.appendChild(say("That's everything. Change it any time in settings."))
-    content.appendChild(label('ways to send · first one up is used'))
+    content.appendChild(label('ways to send'))
     if (setup.lora) {
       const name = this.ui.radioInfo.longName
       content.appendChild(

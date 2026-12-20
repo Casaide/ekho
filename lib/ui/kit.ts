@@ -279,6 +279,10 @@ function gesture(
 ): void {
   let start: { x: number; y: number } | null = null
   let moved = false
+  // Which way the touch is going, decided once it has moved past SLOP and
+  // kept for the rest of it: sideways drags and swipes, up or down scrolls
+  // and nothing else, so a row never slides while the list scrolls.
+  let axis: 'x' | 'y' | null = null
   // How far it's been dragged: a touch is reported where it is on the
   // moved view, so this is added back to know where the finger is.
   let dragged = 0
@@ -309,6 +313,7 @@ function gesture(
     live((e: { x: number; y: number }) => {
       start = { x: e.x, y: e.y }
       moved = false
+      axis = null
       dragged = 0
       touchStart()
       on.down?.()
@@ -329,14 +334,16 @@ function gesture(
     live((e: { x: number; y: number }) => {
       if (start === null) return
       const dx = where(e) - start.x
-      if (Math.abs(dx) > SLOP || Math.abs(e.y - start.y) > SLOP) {
+      const dy = e.y - start.y
+      if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
+        if (axis === null) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
       }
-      if (on.drag && dx < -SLOP && Math.abs(e.y - start.y) < -dx / 2) {
-        dragged = dx
-        on.drag(dx)
+      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
+        dragged = Math.min(0, dx)
+        on.drag(dragged)
       }
     })
   )
@@ -347,7 +354,10 @@ function gesture(
       touchEnd()
       unhold()
       on.cancel?.()
-      if (dragged !== 0) on.back?.()
+      // A list that scrolls takes the touch once the finger drifts up or
+      // down, even mid swipe: one dragged far enough still counts.
+      if (on.left && -dragged > SWIPE) on.left()
+      else if (dragged !== 0) on.back?.()
       dragged = 0
     })
   )
@@ -358,14 +368,13 @@ function gesture(
       touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
-      const dy = e.y - start.y
       start = null
-      if (dx > SWIPE && Math.abs(dy) < dx / 2) {
+      if (axis === 'x' && dx > SWIPE) {
         on.cancel?.()
         setTimeout(swipeBack, 0)
         return
       }
-      if (on.left && -dx > SWIPE && Math.abs(dy) < -dx / 2) {
+      if (on.left && axis === 'x' && -dx > SWIPE) {
         dragged = 0
         on.left()
         return

@@ -75,7 +75,7 @@ export default class Setup {
     content.appendChild(text('irc', { color: colors.text, fontSize: 16, fontWeight: 'bold' }))
     content.appendChild(
       text(
-        'Any IRC server you choose. ekho uses it when no radios are heard. If the server needs a registered nick, register once and ekho logs you in.',
+        "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
         { color: colors.soft, fontSize: 13, lineHeight: 19 }
       )
     )

@@ -44,7 +44,7 @@ export function overview(local: Local): Overview {
 
   if (local.ircLive) {
     if (local.radio === 'on') {
-      return { tone: 'irc', head: 'irc', why: 'no other radios heard', action: null }
+      return { tone: 'irc', head: 'irc', why: 'no radios heard', action: null }
     }
     if (busy(local.radio)) {
       return { tone: 'irc', head: 'irc', why: 'connecting to the radio', action: null }
@@ -79,7 +79,7 @@ export function linkedOverview(linked: Linked): Overview {
     }
   }
   if (remote.irc) {
-    const why = remote.radio ? 'radio quiet' : 'radio off'
+    const why = remote.radio ? 'no radios heard' : 'radio off'
     return { tone: 'irc', head: 'irc', why: 'via your phone · ' + why, action: null }
   }
   return { tone: 'off', head: 'offline', why: 'your phone has no radio or irc', action: null }

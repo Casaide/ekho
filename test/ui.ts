@@ -706,6 +706,78 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
+test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+
+  const row = () => pressable(ui.root, '#sofia')!
+  const touch = (node: any, moves: [number, number][], end: 'pointerup' | 'pointercancel') => {
+    node.emit('pointerdown', { x: 200, y: 100, pointerType: 'mouse' })
+    for (const [x, y] of moves) node.emit('pointermove', { x, y, pointerType: 'mouse' })
+    const [x, y] = moves.at(-1)!
+    node.emit(end, { x, y, pointerType: 'mouse' })
+  }
+  const wait = () => new Promise((r) => setTimeout(r, 600))
+
+  // Scrolling: up first, then drifting left as a thumb does.
+  touch(
+    row(),
+    [
+      [198, 80],
+      [180, 40],
+      [110, 0]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, [], 'a scroll that drifts sideways removes nothing')
+  t.notOk(row().style.transform?.length, 'and the row never moved')
+
+  // Sideways first, then drifting down, as a thumb does.
+  touch(
+    row(),
+    [
+      [180, 104],
+      [140, 120],
+      [100, 150]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
+
+  // Sideways far enough, then the list takes the touch as it drifts.
+  touch(
+    row(),
+    [
+      [180, 102],
+      [110, 120]
+    ],
+    'pointercancel'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'a swipe the list took midway still counts')
+
+  // A short swipe slides back.
+  touch(
+    row(),
+    [
+      [180, 101],
+      [170, 102]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.equal(cleared.length, 2, 'a short one does nothing')
+})
+
 test('a sound link with a stray % opens its conversation', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
