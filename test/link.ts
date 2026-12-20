@@ -94,11 +94,29 @@ test('a drop retries after 5 s, 15 s, then every minute', async (t) => {
   await tick()
   t.equal(clock.run(), 60_000)
 
-  // Once connected, the next drop starts from 5 s again.
+  // Once it has stayed up 30 s, the next drop starts from 5 s again.
   attempts[4].resolve(new FakeConnection())
   await tick()
+  t.equal(clock.run(), 30_000)
   ;(link.connection as FakeConnection).drop()
   t.equal(clock.run(), 5_000)
+})
+
+test('a connection that drops as soon as it opens keeps backing off', async (t) => {
+  const clock = timers()
+  const { attempts, connect } = opener()
+  const link = new Link('nostr', connect, { timers: clock, retry: [0, 5_000, 15_000, 60_000] })
+
+  link.start()
+  const waits: number[] = []
+  for (let i = 0; i < 5; i++) {
+    attempts[i].resolve(new FakeConnection())
+    await tick()
+    ;(link.connection as FakeConnection).drop()
+    t.equal(clock.due.length, 1, 'only the retry is due')
+    waits.push(clock.run())
+  }
+  t.deepStrictEqual(waits, [0, 5_000, 15_000, 60_000, 60_000])
 })
 
 test('a fatal error stops retrying until started again', async (t) => {

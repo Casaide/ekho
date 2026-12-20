@@ -34,6 +34,7 @@ With an always-on device linked and holding the nick, the phone leaves IRC to it
 Now IRC stays connected through a pause. The system keeps the socket and buffers what the server sends, so a pause shorter than the server's ping timeout (a couple of minutes) loses nothing. On return, `Irc.probe()` sends a PING: any line back, buffered ones included, means it's alive. No answer within 5 s destroys the socket, and the IRC link's first retry is immediate, so it's back in about a second, reclaiming the nick from the dead session if need be. QUIT is sent only on `exit`.
 
 - A connect function rejects with `FatalError` for what only the user can fix; anything else is retried.
+- Retrying starts over only once a connection has stayed up 30 s. A server that takes the connection and hangs up at once keeps backing off: a Nostr relay doing that, with its first retry immediate, once kept the app redrawing flat out and drew nothing on the first run.
 
 What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connecting or logging in sets it, disconnecting or logging out clears it, and on start ekho brings back what was wanted.
 
