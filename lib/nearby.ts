@@ -70,7 +70,8 @@ export function sessionKeyPair(): KeyPair {
 // (lib/meet.ts) on their own channel. Every proved link replicates the
 // conversations (anypath's LogCarrier) that phone is in.
 //
-// Events: meeting (Meeting), update.
+// Events: meeting (Meeting), link (conn, key) once a link proved whose it
+// is, update.
 export default class Nearby extends EventEmitter {
   bt: EventEmitter
   logs: Logs
@@ -183,6 +184,7 @@ export default class Nearby extends EventEmitter {
     if (!this.looking && !this._known(hex)) return conn.destroy()
     this._links.set(conn, hex)
     this.logs.add(conn, key)
+    this.emit('link', conn, hex)
     if (this.looking) this._meet(conn)
     this.emit('update')
   }

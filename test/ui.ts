@@ -15,6 +15,8 @@ import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import Towns from '../lib/towns.ts'
+import townList from '../lib/towns.txt' with { type: 'binary' }
 import { schnorr } from '@noble/curves/secp256k1.js'
 import os from 'bare-os'
 import path from 'bare-path'
@@ -60,6 +62,9 @@ function actions(own = {}) {
     forgetDevice() {},
     openUrl() {},
     setBluetooth() {},
+    async pickPicture() {
+      return null
+    },
     ...own
   }
 }
@@ -1611,7 +1616,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('city'), 'its size, as Bitchat names it')
+  t.ok(screen.includes('about 5 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -1647,6 +1652,101 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   ui.select(messenger.contacts.get('geo:sx2ty')!)
   t.ok(texts(ui.root).includes('· via bitchat'))
   t.ok(texts(ui.root).includes('not private'))
+})
+
+test('a place shows by its town everywhere, with its code in its details', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({
+    geo: geo as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList)
+  })
+  const setup = fresh()
+  setup.places = ['sx2ty']
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('chats')
+  const shown = texts(ui.root)
+  t.equal(shown[shown.indexOf('near Bansko') + 1], 'bitchat', 'in chats, by its town')
+  t.notOk(shown.includes('#sx2ty'), 'not by its code')
+
+  const place = messenger.contacts.get('geo:sx2ty')!
+  t.equal(
+    roomOf(messenger, place).info,
+    'Blagoevgrad region, BG · about 5 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
+  )
+
+  ui.open('places')
+  const listed = texts(ui._places.root)
+  t.ok(listed.includes('near Bansko'))
+  t.ok(listed.includes('about 5 km across · #sx2ty in bitchat'))
+  t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
+})
+
+test('a place is found by typing its town', (t) => {
+  const messenger = new Messenger({ geo: new FakeGeo() as never, towns: new Towns(townList) })
+  const followed: string[] = []
+  const ui = new Ui(messenger, actions({ followPlace: (cell: string) => followed.push(cell) }), {
+    compact: true,
+    setup: fresh()
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('places')
+  ui._places._cell.value = 'bansko'
+  ui._places.render()
+  const shown = texts(ui._places.root)
+  t.equal(shown[shown.indexOf('Bansko') + 1], 'Blagoevgrad region, BG', 'the town, and where it is')
+  t.ok(shown.includes('follow'))
+
+  ui._places._add()
+  t.deepStrictEqual(followed, ['sx2wn'], 'done follows the first town found')
+  t.equal(ui._places._cell.value, '')
+
+  ui._places._cell.value = 'sx2ty'
+  ui._places.render()
+  t.notOk(texts(ui._places.root).includes('follow'), 'a code is a code, not a town')
+
+  // Ruse is a town, and also letters a code can be.
+  ui._places._cell.value = 'ruse'
+  ui._places.render()
+  const both = texts(ui._places.root)
+  t.ok(both.includes('Ruse'), 'the town')
+  t.equal(both[both.indexOf('#ruse') + 1], 'as a bitchat code', 'and the code, after it')
+  ui._places._add()
+  t.equal(followed.at(-1), messenger.towns!.find('ruse')[0].cell, 'done follows the town')
+
+  ui._places._cell.value = 'qaqaqa'
+  ui._places.render()
+  t.ok(
+    texts(ui._places.root).some((line) => line.startsWith('no town called qaqaqa')),
+    'nothing found says so'
+  )
+})
+
+test('following a small town names its place for it, not for a bigger town in it', (t) => {
+  const messenger = new Messenger({ geo: new FakeGeo() as never, towns: new Towns(townList) })
+  const followed: string[][] = []
+  const ui = new Ui(
+    messenger,
+    actions({ followPlace: (cell: string, name?: string) => followed.push([cell, name ?? '']) }),
+    { compact: true, setup: fresh() }
+  )
+  ui.open('places')
+  // Aheloy shares its place with Ravda, which is bigger.
+  ui._places._cell.value = 'aheloy'
+  ui._places._add()
+  t.deepStrictEqual(followed, [['sxedt', 'Aheloy']])
+  ui._places._cell.value = 'ravda'
+  ui._places._add()
+  t.deepStrictEqual(followed[1], ['sxedt', ''], 'the biggest needs no name of its own')
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -2003,3 +2103,70 @@ function texts(node: any): string[] {
   for (const child of node.children ?? []) found.push(...texts(child))
   return found
 }
+
+test('public chats: strangers hidden as a count to tap, links as words, mute and muted', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
+  const asked: string[] = []
+  const fetched: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => asked.push(url) }), {
+    compact: true,
+    setup: fresh(),
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const spammer = '1'.repeat(64)
+  geo.say('sx8dc', spammer, 'win big at https://spam.example now', 'kuku')
+  for (let i = 0; i < 6; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
+  const place = messenger.contacts.get('geo:sx8dc')!
+  ui.select(place)
+  ui.render()
+
+  let shown = texts(ui.root)
+  t.ok(shown.includes('2 hidden'), 'too fast: a quiet count')
+  t.ok(shown.includes('show link'))
+  t.deepStrictEqual(fetched, [], "a stranger's link fetches nothing")
+  const [first] = messenger.thread(place)
+  ui._thread._toggle(first)
+  t.deepStrictEqual(asked, [], 'and opens nothing')
+
+  ui._thread._unhidden.add(String(messenger.thread(place).at(-1)!.id))
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(
+    shown.some((s) => s.includes('again 5') && s.includes('too fast')),
+    'opened: why'
+  )
+
+  ui._thread._toggle(first)
+  ui._thread._hold(first)
+  t.ok(texts(ui.root).includes('mute kuku#1111'))
+  t.ok(texts(ui.root).includes('always show'))
+  ui._thread._act(() => messenger.mute(first))
+  t.equal(messenger.thread(place).length, 0)
+  ui.render()
+  t.ok(texts(ui.root).includes('7 hidden'))
+
+  ui.open('settings')
+  ui.render()
+  t.ok(texts(ui.root).includes('people hidden in public chats'))
+  ui.open('muted')
+  ui.render()
+  t.ok(texts(ui.root).some((s) => s.startsWith('kuku#1111')))
+  t.ok(texts(ui.root).includes('unmute'))
+  messenger.unmute(messenger.muted()[0].key)
+  ui.render()
+  t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
+})

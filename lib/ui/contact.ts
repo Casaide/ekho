@@ -17,11 +17,11 @@ import {
   clear,
   detach,
   rule,
-  avatar,
   label,
   ago,
   back,
-  link
+  link,
+  dayLabel
 } from './kit.ts'
 
 // People listed under a channel; the contacts tab has everyone.
@@ -120,7 +120,7 @@ export default class ContactScreen {
       return
     }
     content.appendChild(label("what proves it's " + name))
-    for (const proof of contact.proofs) {
+    for (const proof of contact.proofs.filter((p) => p.retired === undefined)) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
@@ -134,7 +134,13 @@ export default class ContactScreen {
               color: colors.text,
               fontSize: 12
             }),
-            text('from meeting ' + name, { color: colors.muted, fontSize: 11 })
+            text(
+              proof.how === 'met' ? 'from meeting ' + name : 'sent later by ' + name + ', proven',
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
           ])
         ])
       )
@@ -202,7 +208,7 @@ export default class ContactScreen {
 
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        avatar(contact.channel ? '#' : name, 52),
+        this.ui.face(contact, name, 52),
         view({ flex: 1, gap: 4 }, [
           text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }),
           text(
@@ -218,6 +224,31 @@ export default class ContactScreen {
         ])
       ])
     )
+
+    // What they say about themselves, to saved contacts, and where it came
+    // from: a picture from someone you haven't met could be anyone's.
+    const told = contact.channel ? null : (this.ui.profiling?.from(contact) ?? null)
+    if (told !== null) {
+      const { profile, via } = told
+      if (profile.name !== '' && profile.name !== name) {
+        content.appendChild(
+          text('calls themself ' + profile.name, { color: colors.muted, fontSize: 11 })
+        )
+      }
+      if (profile.about !== '') {
+        content.appendChild(text(profile.about, { color: colors.text, fontSize: 13 }))
+      }
+      content.appendChild(
+        text(
+          'profile ' +
+            (via === 'phone' ? 'from their phone' : 'from them over nostr') +
+            ' · ' +
+            dayLabel(profile.v, messenger.now()) +
+            (contact.verified === null ? ' · not met in person' : ''),
+          { color: contact.verified === null ? colors.irc : colors.muted, fontSize: 11 }
+        )
+      )
+    }
 
     if (this._editing) {
       this._alias.value = contact.alias ?? ''

@@ -88,13 +88,23 @@ export class FakeNostr extends EventEmitter {
   state: string
   caps: Record<string, unknown>
   known: (pub: string) => boolean
-  sends: { peer: { addresses: Record<string, string[]> }; out: { text: string } }[]
+  sends: {
+    peer: { addresses: Record<string, string[]> }
+    out: { text: string; data?: { type: string; body: string } }
+  }[]
 
   constructor() {
     super()
     this.name = 'nostr'
     this.state = 'off'
-    this.caps = { text: 16384, direct: true, broadcast: false, private: true, receipts: null }
+    this.caps = {
+      text: 16384,
+      direct: true,
+      broadcast: false,
+      private: true,
+      receipts: null,
+      data: true
+    }
     this.known = () => false
     this.sends = []
   }
@@ -113,7 +123,10 @@ export class FakeNostr extends EventEmitter {
     return this.live() ? 'now' : 'maybe'
   }
 
-  send(peer: { addresses: Record<string, string[]> }, out: { text: string }) {
+  send(
+    peer: { addresses: Record<string, string[]> },
+    out: { text: string; data?: { type: string; body: string } }
+  ) {
     this.sends.push({ peer, out })
     const live = this.live()
     return {
@@ -133,6 +146,10 @@ export class FakeNostr extends EventEmitter {
 
   hear(from: string, text: string): void {
     this.emit('message', { via: 'nostr', from, text })
+  }
+
+  hearData(from: string, data: { type: string; body: string }): void {
+    this.emit('message', { via: 'nostr', from, text: '', data, proof: { kind: 'key', key: from } })
   }
 }
 

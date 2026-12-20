@@ -12,6 +12,8 @@ import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
 import BluetoothSwarm from 'ble-swarm'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
+import Profiling from './lib/profiling.ts'
+import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -42,6 +44,8 @@ import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
+import Towns from './lib/towns.ts'
+import townList from './lib/towns.txt' with { type: 'binary' }
 import { background } from './lib/background.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
@@ -215,10 +219,14 @@ const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
   .map((c: { id: string }) => c.id)
 const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
+// Places are named for their towns, from a list built into the app.
+const towns = starts.run('town names', () => new Towns(townList), null)
+
 const messengerOpts = {
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
   ...(geo === null ? {} : { geo }),
+  ...(towns === null ? {} : { towns }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
   ircServer: setup.server.host || null,
@@ -316,9 +324,24 @@ let loggedIn: { server: string; account: string } | null = null
 function login() {
   if (!setup.password || !setup.nick || !setup.server.host) return null
   const server = setup.server.host.toLowerCase()
-  const account = loggedIn?.server === server ? loggedIn.account : setup.nick
+  // Not logged in yet this run: the account last announced, for this
+  // server and nick, so a restart doesn't announce a change that isn't one.
+  const last = messenger.mine.irc
+  const known = last !== null && last.server === server && last.nick === setup.nick
+  const account = loggedIn?.server === server ? loggedIn.account : known ? last.account : setup.nick
   return { server, account, nick: setup.nick }
 }
+// Your keys, told to everyone you met when one changes (lib/keys.ts). A
+// linked device leaves that to the phone it mirrors.
+function tellKeys() {
+  if (linkedAtStart) return
+  messenger.setKeys({
+    nostr: nostr === null ? null : { publicKey: nostr.publicKey, secretKey: nostrSecret },
+    ble: identity(bleSeed),
+    irc: login()
+  })
+}
+starts.run('your keys for contacts', tellKeys, undefined)
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? starts.run(
@@ -478,6 +501,7 @@ function wireIrc(current: Irc): void {
   current.on('login', (account: string) => {
     log.info('irc: logged in to account ' + account)
     loggedIn = { server: setup.server.host.toLowerCase(), account }
+    tellKeys()
   })
   current.on('nick', (nick: string) => {
     log.info('irc: now ' + nick)
@@ -579,11 +603,10 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 const ircLink = new Link('irc', openIrc, { retry: [0, 5_000, 15_000, 60_000] })
 // Ours waits to hear from a linked device that runs IRC before taking the
 // nick, so a restart doesn't fight it.
-// A phone's swarm can take a while to find the other device after launch.
+// Long after launch, as finding a linked device takes a while; short after it drops.
 const ircTurn = new Turn(ircLink, {
   elsewhere: () => linker.remoteIrc(),
-  others: () => linker.runsIrc(),
-  grace: 30_000
+  others: () => linker.runsIrc()
 })
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
@@ -753,6 +776,18 @@ const ui = new Ui(
 
     usePushApp() {},
     pushOff() {},
+    // The picker is our own addon per platform (packages/), loaded only
+    // when asked, so a broken one can never stop ekho starting.
+    async pickPicture() {
+      const pick =
+        Bare.platform === 'android'
+          ? (await import('bare-pick-image-android')).default
+          : Bare.platform === 'darwin'
+            ? (await import('bare-pick-image-darwin')).default
+            : null
+      if (pick === null) throw new Error('No picture picker here')
+      return pick({ size: PICTURE_SIZE, max: PICTURE })
+    },
     openUrl(url: string) {
       if (openUrl === null) {
         Clipboard.setString(url)
@@ -943,6 +978,51 @@ ui.on('theme', (name) => {
   theme = name as string
   saveNow()
 })
+// Profiles: yours and your contacts', in a file of their own, started only
+// once the window shows. If anything here throws, profiles stay off for
+// this run and everyone shows initials; the rest of ekho carries on.
+const profilesStore = new Store(path.join(DATA, 'profiles.json'))
+let profiling: Profiling | null = null
+try {
+  profiling = new Profiling(messenger, {
+    saved: profilesStore.load(),
+    // A linked device shows the phone's; it doesn't swap them itself.
+    nearby: linkedAtStart ? null : nearby,
+    nostr,
+    save: saveProfiles,
+    dir: path.join(DATA, 'pictures'),
+    linked: linkedAtStart
+  })
+  ui.setProfiles(profiling)
+} catch (err) {
+  log.warn('profiles: ' + (err as Error).message)
+  // Damaged: set aside, so the next start begins fresh; contacts' profiles
+  // come back over the next link, and yours keeps going up by the clock.
+  // Saved by a newer ekho: kept as it is, for when that one's back.
+  if (!(err instanceof NewerError)) {
+    try {
+      fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
+    } catch {}
+  }
+}
+let profilesTimer: ReturnType<typeof setTimeout> | null = null
+function saveProfiles() {
+  if (profilesTimer !== null) return
+  profilesTimer = setTimeout(saveProfilesNow, 1000)
+}
+function saveProfilesNow() {
+  if (profilesTimer !== null) clearTimeout(profilesTimer)
+  profilesTimer = null
+  if (profiling === null) return
+  try {
+    profilesStore.save(profiling)
+  } catch (err) {
+    log.warn('profiles: ' + (err as Error).message)
+  }
+}
+Bare.on('suspend', saveProfilesNow)
+Bare.on('exit', saveProfilesNow)
+
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())

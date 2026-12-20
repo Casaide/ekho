@@ -6,6 +6,14 @@ Find anyone from the search at the top of **chats**. Tap it before typing and it
 
 Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
 
+## Your profile and pictures
+
+In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone; only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
+
+Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
+
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Your name for them stays on top; theirs shows as **calls themself …**. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows letters: their initials, or a radio's short name.
+
 ## Verified: people you met in person
 
 Anyone can use any IRC nick or radio name, so a name alone doesn't prove who wrote something. Add someone in person (see [[Bluetooth]]) and they become **verified**: their info shows **✓ met in person**, and lists **what proves it's them**, the keys their phone handed over (their Nostr key, their phone's key, their Bluetooth chat).
@@ -19,6 +27,8 @@ From then on, every message from them is marked:
 People you haven't met show none of these: their info says **not verified**. In channels, only the check and the warning show.
 
 If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
+
+If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and their messages over it get the check from then on. A key they stop using proves only what came before. A new phone can't vouch for itself: meet again.
 
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 

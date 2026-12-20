@@ -42,6 +42,8 @@ export default class Notifier {
   // Shown from a wake-up before the message itself arrived from the device
   // that stays on: it's not shown again then.
   _woken: { contact: string; text: string; at: number }[]
+  // When someone not proven last named us in each channel and it was shown.
+  _named: Map<string, number>
 
   constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
     this.messenger = messenger
@@ -54,6 +56,7 @@ export default class Notifier {
     this._counts = new Map()
     this._requests = 0
     this._woken = []
+    this._named = new Map()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('read', (contact: Contact) => this.clear(contact))
@@ -135,9 +138,16 @@ export default class Notifier {
   }
 
   _onmessage(msg: Message, contact: Contact): void {
-    if (this.foreground || msg.state !== 'received') return
+    if (this.foreground || msg.state !== 'received' || msg.notice === true) return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
+    // Anyone not proven naming you, at most once a minute a channel: anyone
+    // can type a name.
+    if (contact.channel && this.messenger.standing(contact, msg) !== 'trusted') {
+      const now = this.messenger.now()
+      if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
+      this._named.set(contact.id, now)
+    }
     // A long message's wake-up carries its start, cut with '…'.
     const woken = this._woken.findIndex(
       (w) => w.contact === contact.id && msg.text.startsWith(w.text.replace(/…$/, ''))

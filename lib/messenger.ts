@@ -1,4 +1,5 @@
 import EventEmitter from 'bare-events'
+import type Towns from './towns.ts'
 import Contacts, { migrate, type Address, type ContactEntry } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
@@ -13,13 +14,17 @@ import type {
   IrcMessage,
   Login,
   Message,
+  Proof,
   Radio,
   RadioChannel,
   RadioMessage,
   SenderProof,
   Via
 } from './types.ts'
-import { proves, trust, type Trust } from './trust.ts'
+import { vouched, proves, trust, type Trust } from './trust.ts'
+import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
+import b4a from 'b4a'
+import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -49,11 +54,15 @@ export interface MessengerOptions {
   // places (geohash cells) followed.
   geo?: Geo
   places?: string[]
+  // What to call a place when the user hasn't named it: its town.
+  towns?: Towns
   topics?: string[]
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
   // Messages kept per thread when saving.
   keep?: number
+  // Hidden lines kept per public chat, never saved.
+  hiddenKept?: number
 }
 
 // Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
@@ -69,6 +78,25 @@ export interface SavedState {
   read?: Record<string, number>
   // When each node was last heard on LoRa; missing in older state.
   heard?: Record<string, number>
+  // Senders muted in public chats, and senders in places always shown: by
+  // `senderKey`, with the name they went by. Missing in older state.
+  muted?: Sender[]
+  always?: Sender[]
+  // Your own keys as last told to the people you met; missing in older state.
+  mine?: Mine
+}
+
+export interface Sender {
+  key: string
+  name: string
+}
+
+// Your keys as last announced (lib/keys.ts): `seq` rises with each change.
+export interface Mine {
+  seq: number
+  nostr: string | null
+  ble: string | null
+  irc: { server: string; account: string; nick: string } | null
 }
 
 export interface Status {
@@ -101,7 +129,8 @@ const MESH = 'mesh'
 // States: sending -> delivered | failed for LoRa direct messages. LoRa
 // channel messages and IRC messages go to sent, as neither has receipts.
 //
-// Events: message (msg, contact), update (msg), contacts, status.
+// Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
+// for data from a saved contact.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
   heard: Heard
@@ -136,11 +165,27 @@ export default class Messenger extends EventEmitter {
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
   ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
   geo: Geo | null
+  // Town names for places, when the app has its list.
+  towns: Towns | null
   // Places seen copied onto a channel by a bridge, and not linked yet: the
   // channel's id for each cell.
   _bridges: Map<string, string>
+  // Your keys as last announced, and the secrets that sign them this run.
+  _mine: Mine
+  _own: Own | null
+  // Your announcement for the current `seq`, signed once, and the sends of
+  // it still under way, by carrier and id.
+  _body: string | null
+  _telling: Map<string, { contact: string; via: string; seq: number }>
   // Places the user chose to keep apart from their bridged channel.
   _apart: Set<string>
+  // What's hidden in public chats (lib/spam.ts), and the lines hidden, by
+  // chat. Muted senders and those always shown, by `senderKey`.
+  shield: Shield
+  hiddenKept: number
+  _hidden: Map<string, Message[]>
+  _muted: Map<string, string>
+  _always: Map<string, string>
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -174,8 +219,18 @@ export default class Messenger extends EventEmitter {
     this.nostr = opts.nostr ?? null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
+    this.towns = opts.towns ?? null
     this._bridges = new Map()
+    this._mine = { seq: 0, nostr: null, ble: null, irc: null }
+    this._own = null
+    this._body = null
+    this._telling = new Map()
     this._apart = new Set()
+    this.shield = new Shield({ now: () => this.now() })
+    this.hiddenKept = opts.hiddenKept ?? 200
+    this._hidden = new Map()
+    this._muted = new Map()
+    this._always = new Map()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -203,18 +258,26 @@ export default class Messenger extends EventEmitter {
         }
       }
     )
-    this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+    this.paths.on('sent', (sent) => {
+      this._onsent(sent as Sent)
+      this._ontold(sent as Sent)
+    })
+    // A path came up: anyone still to hear of your keys may be reachable.
+    this.paths.on('update', () => this._announce())
     // IRC lines come through anypath: from our own connection, or from a
     // linked device's history (dated when said), once each.
     this.paths.on('message', (msg) => {
       const m = msg as Incoming
       if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
+      else if (m.via === 'ble' && m.data !== undefined) this._ondata(m)
       else if (m.via === 'ble') this._onble(m)
     })
     if (this.nostr !== null) {
       // Saved contacts write freely; anyone else is a stranger, and limited.
       this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
-      this.nostr.on('message', (m: any) => this._onnostr(m))
+      this.nostr.on('message', (m: any) =>
+        m.data === undefined ? this._onnostr(m) : this._ondata(m)
+      )
     }
     if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
@@ -383,6 +446,10 @@ export default class Messenger extends EventEmitter {
       }
     }
     for (const login of other.logins) addLogin(contact, login)
+    for (const [anchor, seq] of Object.entries(other.seqs)) {
+      contact.seqs[anchor] = Math.max(contact.seqs[anchor] ?? 0, seq)
+    }
+    contact.told = Math.max(contact.told, other.told)
 
     this.emit('contacts')
 
@@ -426,13 +493,152 @@ export default class Messenger extends EventEmitter {
     contact.verified = since
     for (const path of ['nostr', 'ble', 'log'] as const) {
       const key = keys[path] ?? null
-      if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
-      contact.proofs.push({ path, key, how: 'met', since })
+      if (key === null) continue
+      // Shown in person: met, even if it came before or was stopped.
+      const known = contact.proofs.find((p) => p.path === path && p.key === key)
+      const proof: Proof = known ?? { path, key, how: 'met', since }
+      proof.how = 'met'
+      proof.since = since
+      delete proof.retired
+      if (path === 'nostr' && keys.ble) proof.anchor = keys.ble
+      if (known === undefined) contact.proofs.push(proof)
     }
+    // The card they got carries your keys as they are now.
+    contact.told = Math.max(contact.told, this._mine.seq)
     const irc = keys.irc ?? null
     if (irc !== null) {
       const { server, account } = irc
       addLogin(contact, { server, account, nick: irc.nick ?? account, since })
+    }
+    this.emit('contacts')
+  }
+
+  // This install's keys, each run and whenever one changes: a change is
+  // announced to everyone you met (lib/keys.ts). A linked device leaves it
+  // to the phone it mirrors.
+  setKeys(own: Own): void {
+    if (this.mirrored) return
+    const now = {
+      nostr: own.nostr?.publicKey ?? null,
+      ble: b4a.toString(own.ble.publicKey, 'hex'),
+      irc: own.irc
+    }
+    const was = this._mine
+    this._own = own
+    if (was.nostr !== now.nostr || was.ble !== now.ble || !sameLogin(was.irc, now.irc)) {
+      // Seeded from the time, so a reinstall, starting again, goes above the
+      // last; one up from there, so a clock that jumps can't stall it.
+      this._mine = { seq: was.seq === 0 ? this.now() : was.seq + 1, ...now }
+      this._body = null
+      this.emit('contacts')
+    }
+    this._announce()
+  }
+
+  // Your keys as last announced.
+  get mine(): Mine {
+    return this._mine
+  }
+
+  // Tell everyone you met who hasn't heard of your latest keys, over a path
+  // that carries data (Nostr, Bluetooth chat); tried again whenever a path
+  // comes up. They have them once it's sent, or for Bluetooth delivered.
+  _announce(): void {
+    if (this._own === null || this.mirrored) return
+    const { seq } = this._mine
+    const telling = new Set([...this._telling.values()].map((t) => t.contact + ':' + t.via))
+    for (const contact of this.contacts.all()) {
+      if (contact.verified === null || contact.channel || contact.told >= seq) continue
+      // Only over a path that reaches them now, one not already carrying it:
+      // one that might, later, could hold it for days.
+      const peer = this.peerOf(contact)
+      const now = this.paths.options(peer, { data: true }).find((o) => o.reach === 'now')
+      if (now === undefined || telling.has(contact.id + ':' + now.carrier)) continue
+      this._body ??= announce(seq, this._own)
+      const out = { text: '', data: { type: KEYS, body: this._body } }
+      const sent = this.paths.send(peer, out, { via: now.carrier })
+      if (sent.via === null || sent.state === 'failed') continue
+      if (sent.state === 'sending') {
+        this._telling.set(sent.via + ':' + sent.id, { contact: contact.id, via: sent.via, seq })
+      } else {
+        this._told(contact.id, seq)
+      }
+    }
+  }
+
+  _told(id: string, seq: number): void {
+    const contact = this.contacts.get(id)
+    if (contact === null || contact.told >= seq) return
+    contact.told = seq
+    this.emit('contacts')
+  }
+
+  // Keys they announced. Signed by a phone key you got from them in person,
+  // so it doesn't matter which path brought it; taken only when newer than
+  // the last. A new Nostr key signed it too; one they no longer list stops
+  // proving anything from then on. Said in their conversation.
+  _onkeys(from: Contact | null, m: Incoming, via: Via): void {
+    if (this.mirrored || m.data!.type !== KEYS) return
+    const a = readKeys(m.data!.body, this.now())
+    if (a === null) return
+    const contact = this.contacts.byBle(a.anchor)
+    if (contact === null || contact.verified === null) return
+    // Over Bluetooth, only in a conversation with them.
+    if (via === 'ble' && from !== contact) return
+    if (!contact.proofs.some((p) => p.path === 'ble' && p.key === a.anchor)) return
+    if (a.seq <= (contact.seqs[a.anchor] ?? 0)) return
+
+    contact.seqs[a.anchor] = a.seq
+    // Nostr keys from this phone; one from before keys were tied to a phone
+    // is its, when they have only the one.
+    const single = contact.proofs.filter((p) => p.path === 'ble').length === 1
+    const its = (p: Proof) => p.anchor === a.anchor || (p.anchor === undefined && single)
+    const since = this.now()
+    const said: string[] = []
+    const listed = a.nostr.map((s) => s.key)
+    for (const key of listed) {
+      // Known already, or stopped once: never taken again.
+      if (contact.proofs.some((p) => p.path === 'nostr' && p.key === key)) continue
+      const holder = this.contacts.byNostr(key)
+      if (holder !== null && holder !== contact) {
+        // Someone else you met has it: which is who is yours to say.
+        if (holder.verified !== null) {
+          said.push('a Nostr key someone else you met uses, so not taken')
+          continue
+        }
+        this.join(contact, holder)
+      }
+      this.contacts.link(contact, { nostr: key })
+      // Sent to first from now on.
+      contact.nostr = [key, ...contact.nostr.filter((k) => k !== key)]
+      contact.proofs.push({ path: 'nostr', key, how: 'sent', since, anchor: a.anchor })
+      said.push('a new Nostr key')
+    }
+    for (const proof of contact.proofs) {
+      if (proof.path !== 'nostr' || proof.retired !== undefined || !its(proof)) continue
+      if (listed.includes(proof.key)) continue
+      proof.retired = since
+      this.contacts.forget(contact, { nostr: proof.key })
+      said.push('stopped using a Nostr key')
+    }
+    for (const login of a.irc) {
+      const before = contact.logins.length
+      addLogin(contact, { ...login, since })
+      if (contact.logins.length > before) said.push('their IRC login ' + login.account)
+    }
+    if (said.length > 0) {
+      this._push(contact, {
+        id: randomId(),
+        contact: contact.id,
+        from: null,
+        text: '🔑 ' + said.join(', ') + ', signed by the phone you met',
+        via,
+        state: 'received',
+        reason: null,
+        address: null,
+        time: since,
+        notice: true
+      })
     }
     this.emit('contacts')
   }
@@ -489,8 +695,166 @@ export default class Messenger extends EventEmitter {
       contacts: this.contacts.all(),
       threads,
       read: Object.fromEntries(this._read),
-      heard: this.heard.toJSON()
+      muted: senders(this._muted),
+      always: senders(this._always),
+      heard: this.heard.toJSON(),
+      mine: this._mine
     }
+  }
+
+  // How far a received line in a public chat is trusted (lib/spam.ts):
+  // proven to be a saved contact, or a place sender the user always shows;
+  // a saved contact's nick or node, unproven; or a stranger. Direct
+  // conversations, our own lines and ntfy topics (no sender) aren't judged.
+  standing(contact: Contact, msg: Message): Standing {
+    if (!this.judged(contact, msg)) return 'trusted'
+    if (this._always.has(senderKey(msg))) return 'trusted'
+    const sender = this._senderOf(contact, msg)
+    if (sender === null || !sender.saved) return 'stranger'
+    if (proves(sender, msg) || vouched(sender, msg)) return 'trusted'
+    return 'claimed'
+  }
+
+  // Whether a line is one public chats judge: received in a channel, and
+  // not an ntfy topic (no sender) or the bridge's radio, which repeats
+  // every IRC line, from everyone, as its own.
+  judged(contact: Contact, msg: Message): boolean {
+    if (!contact.channel || msg.state !== 'received' || msg.via === 'ntfy') return false
+    return !(msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE)
+  }
+
+  // A stranger whose name looks like a saved contact's: that contact.
+  lookalike(contact: Contact, msg: Message): Contact | null {
+    if (msg.from === null || this.standing(contact, msg) !== 'stranger') return null
+    const looks = skeleton(who(msg.from))
+    if (looks === '') return null
+    for (const c of this.contacts.all()) {
+      if (!c.saved || c.channel) continue
+      const names = [c.alias, c.name, ...c.nicks].filter((n) => n !== null && n !== '')
+      if (names.some((n) => skeleton(who(n!)) === looks)) return c
+    }
+    return null
+  }
+
+  // The lines hidden in a public chat, oldest first.
+  hidden(contact: Contact): Message[] {
+    return this._hidden.get(contact.id) ?? []
+  }
+
+  muted(): Sender[] {
+    return senders(this._muted)
+  }
+
+  isMuted(msg: Message): boolean {
+    return this._muted.has(senderKey(msg))
+  }
+
+  // Hide everything from a line's sender in public chats, on the path it
+  // came by: their lines already shown are hidden too.
+  //
+  // Anyone you know who goes by the same nick stays: their lines are proven.
+  mute(msg: Message): void {
+    const key = senderKey(msg)
+    this._muted.set(key, msg.from ?? key)
+    this.shield.muted.add(key)
+    for (const [id, thread] of this._threads) {
+      const contact = this.contacts.get(id)
+      if (contact === null || !contact.channel) continue
+      const gone = (m: Message) =>
+        senderKey(m) === key && this.judged(contact, m) && this.standing(contact, m) !== 'trusted'
+      if (!thread.some(gone)) continue
+      const kept: Message[] = []
+      let after: number | null = null
+      const read = this._read.get(id)
+      for (const m of thread) {
+        if (!gone(m)) {
+          kept.push(m)
+          after = m.id
+          continue
+        }
+        this._hide(contact, m, 'muted', after)
+        // Read up to a line now hidden: read up to the one before it.
+        if (m.id === read) {
+          if (after === null) this._read.delete(id)
+          else this._read.set(id, after)
+        }
+      }
+      this._threads.set(id, kept)
+      this.emit('hidden', contact)
+    }
+    this.emit('contacts')
+    // Lines left the threads: linked devices take the whole state again.
+    this.emit('linked')
+  }
+
+  // Their muted lines go back where they were.
+  unmute(key: string): void {
+    this._muted.delete(key)
+    this.shield.muted.delete(key)
+    for (const [id, hidden] of this._hidden) {
+      const contact = this.contacts.get(id)
+      // A chat since left: nothing to put back.
+      if (contact === null) {
+        this._hidden.delete(id)
+        continue
+      }
+      const back = hidden.filter((m) => m.hidden === 'muted' && senderKey(m) === key)
+      if (back.length === 0) continue
+      this._hidden.set(
+        id,
+        hidden.filter((m) => !back.includes(m))
+      )
+      let thread = this._threads.get(id)
+      if (thread === undefined) {
+        thread = []
+        this._threads.set(id, thread)
+      }
+      // After the line each came after, else by time; in order, after any
+      // put back there already.
+      const restored = new Set<Message>()
+      for (const m of back) {
+        const after = m.after ?? null
+        let at = 0
+        if (after !== null) {
+          const anchor = thread.findIndex((t) => t.id === after)
+          at = anchor !== -1 ? anchor + 1 : thread.findIndex((t) => t.time > m.time)
+          if (at === -1) at = thread.length
+        }
+        while (at < thread.length && restored.has(thread[at])) at++
+        delete m.hidden
+        delete m.after
+        thread.splice(at, 0, m)
+        restored.add(m)
+      }
+      this.emit('hidden', contact)
+    }
+    this.emit('contacts')
+    this.emit('linked')
+  }
+
+  alwaysShown(): Sender[] {
+    return senders(this._always)
+  }
+
+  stopAlways(key: string): void {
+    this._always.delete(key)
+    this.emit('contacts')
+    this.emit('linked')
+  }
+
+  isAlways(msg: Message): boolean {
+    return this._always.has(senderKey(msg))
+  }
+
+  // Always show a line's sender in public chats: for someone you know in a
+  // place, where Bitchat gives everyone a new key, so nothing says who they
+  // are. Or stop.
+  always(msg: Message, on: boolean): void {
+    const key = senderKey(msg)
+    if (!on) return this.stopAlways(key)
+    this._always.set(key, msg.from ?? key)
+    this.emit('contacts')
+    this.emit('linked')
   }
 
   // The radio's channels, as its index for each IRC channel the bridge pairs
@@ -569,7 +933,7 @@ export default class Messenger extends EventEmitter {
     const last = this._read.get(contact.id)
     let count = 0
     for (let i = thread.length - 1; i >= 0 && thread[i].id !== last; i--) {
-      if (thread[i].state === 'received') count++
+      if (thread[i].state === 'received' && thread[i].notice !== true) count++
     }
     return count
   }
@@ -703,15 +1067,18 @@ export default class Messenger extends EventEmitter {
     return contact
   }
 
-  // A place (a geohash cell): Bitchat's public chat there, named as Bitchat
-  // names it, `#sx8dc`.
+  // A place (a geohash cell): Bitchat's public chat there, named for its
+  // town (`near Bansko`), else as Bitchat names it (`#sx8dc`).
   // `name`, if given, is what the user calls it (Bitchat's name for the area).
   // A place linked into a channel stays there.
   followPlace(cell: string, name?: string): Contact {
     const id = PLACE + cell
     const linked = this._linkedTo(cell)
+    const own = this.contacts.get(id)
+    // Named again each time, so one saved under its code gets its town.
+    if (own !== null) own.name = this._town(cell)
     const contact =
-      linked ?? this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+      linked ?? own ?? this.contacts.add({ id, name: this._town(cell), channel: true })
     if (name !== undefined && linked !== null) linked.placeNames[cell] = name
     else if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
@@ -787,15 +1154,20 @@ export default class Messenger extends EventEmitter {
     channel.places = channel.places.filter((c) => c !== cell)
     const alias = channel.placeNames[cell] ?? null
     delete channel.placeNames[cell]
-    this.contacts.add({ id: PLACE + cell, name: '#' + cell, alias, channel: true })
+    this.contacts.add({ id: PLACE + cell, name: this._town(cell), alias, channel: true })
     this.emit('contacts')
     this.emit('linked')
   }
 
-  // A place as the user knows it: the name they gave it, else its code.
+  // A place as the user knows it: the name they gave it, else its town,
+  // else its code.
   placeName(cell: string): string {
     const own = this.contacts.get(PLACE + cell)?.alias
-    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? '#' + cell
+    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? this._town(cell)
+  }
+
+  _town(cell: string): string {
+    return this.towns?.name(cell) ?? '#' + cell
   }
 
   _linkedTo(cell: string): Contact | null {
@@ -851,6 +1223,7 @@ export default class Messenger extends EventEmitter {
     for (const contact of state.contacts) this.contacts.add(migrate(contact))
     for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
+    this._senders(state)
     this._keepChannel()
     this.emit('contacts')
   }
@@ -921,6 +1294,16 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
+  // An announcement of your keys sent, or not: told, or to try again.
+  _ontold(sent: Sent): void {
+    const key = sent.via + ':' + sent.id
+    const telling = this._telling.get(key)
+    if (telling === undefined || sent.state === 'sending') return
+    this._telling.delete(key)
+    if (sent.state !== 'failed') this._told(telling.contact, telling.seq)
+    else this._announce()
+  }
+
   _onsent(sent: Sent): void {
     const key = sent.via + ':' + sent.id
     const msg = this._pending.get(key)
@@ -949,7 +1332,7 @@ export default class Messenger extends EventEmitter {
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
       : this.channel!
 
-    this._push(contact, {
+    this._public(contact, {
       id: randomId(),
       contact: contact.id,
       from: m.direct ? null : m.name,
@@ -1003,7 +1386,7 @@ export default class Messenger extends EventEmitter {
     const labels = at === undefined && this.irc !== null && this.irc.accounts
     if (labels && m.proof === undefined && this.ircServer !== null) msg.unnamed = this.ircServer
     if (!m.direct && this._copied(contact, msg)) return
-    this._push(contact, msg)
+    this._public(contact, msg, at !== undefined)
   }
 
   // An entry in their log to you: only conversations met in person are
@@ -1054,9 +1437,29 @@ export default class Messenger extends EventEmitter {
     return this.contacts.all().flatMap((contact) => contact.conversations.map((c) => c.id))
   }
 
+  // Data for the app (anypath's `Outgoing.data`), from a saved contact's
+  // key: anyone else's is dropped without making a contact or a request.
+  // Keys announced are the Messenger's own (`_onkeys`); the rest is passed
+  // on.
+  _ondata(m: Incoming): void {
+    const contact =
+      m.via === 'nostr'
+        ? this.contacts.byNostr(m.from)
+        : m.via === 'ble'
+          ? this.contacts.byLog(m.from)
+          : null
+    if (m.data!.type === KEYS) {
+      if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
+      else if (contact !== null) this._onkeys(contact, m, 'ble')
+      return
+    }
+    if (contact === null || !contact.saved) return
+    this.emit('data', m, contact)
+  }
+
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
-  _onnostr(m: { from: string; text: string; proof?: Incoming['proof'] }): void {
+  _onnostr(m: Incoming): void {
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
@@ -1095,7 +1498,7 @@ export default class Messenger extends EventEmitter {
   // the name they gave (anon if none) and the end of their key for that
   // place, since anyone can give any name. Any other place is dropped.
   // In a place linked into a channel, it lands in the channel.
-  _ongeo(m: { from: string; to: string; text: string; name?: string }): void {
+  _ongeo(m: { from: string; to: string; text: string; name?: string; old?: boolean }): void {
     const own = this.contacts.get(PLACE + m.to)
     const contact = this._linkedTo(m.to) ?? (own !== null && isPlace(own) ? own : null)
     if (contact === null) return
@@ -1112,7 +1515,7 @@ export default class Messenger extends EventEmitter {
       time: this.now()
     }
     if (this._copied(contact, msg)) return
-    this._push(contact, msg)
+    this._public(contact, msg, m.old === true)
   }
 
   // Whether a line is a bridge's copy, between a place and a channel, of
@@ -1141,7 +1544,8 @@ export default class Messenger extends EventEmitter {
 
     if (contact.places.length > 0) {
       const twin = recent(this.thread(contact), msg.time, copy)
-      if (twin === undefined) return false
+      // A copy of a line hidden here is hidden with it: dropped.
+      if (twin === undefined) return recent(this.hidden(contact), msg.time, copy) !== undefined
       twin.also = msg.via
       this.emit('update', twin)
       return true
@@ -1197,6 +1601,7 @@ export default class Messenger extends EventEmitter {
   }
 
   _restore(state: SavedState): void {
+    this._senders(state)
     for (const contact of state.contacts) this.contacts.add(migrate(contact))
     for (const [id, last] of Object.entries(state.read ?? {})) {
       // v0.5 saved a time here, which matches no message: all count as unread.
@@ -1205,6 +1610,7 @@ export default class Messenger extends EventEmitter {
     // The radio reconnects in seconds, but a quiet mesh can take minutes to
     // send a packet, and its node list doesn't say when it last heard each.
     this.heard.load(state.heard ?? {})
+    if (state.mine !== undefined) this._mine = state.mine
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {
@@ -1223,6 +1629,60 @@ export default class Messenger extends EventEmitter {
     }
   }
 
+  // Muted and always shown, as saved.
+  _senders(state: SavedState): void {
+    this._muted = new Map((state.muted ?? []).map((s) => [s.key, s.name]))
+    this._always = new Map((state.always ?? []).map((s) => [s.key, s.name]))
+    this.shield.muted = new Set(this._muted.keys())
+  }
+
+  // A line received in a public chat, shown or hidden (lib/spam.ts). The
+  // same words from a stranger as a line just shown fold into it. `old`:
+  // said before we were listening.
+  _public(contact: Contact, msg: Message, old = false): void {
+    const standing = this.standing(contact, msg)
+    if (standing === 'trusted') return this._push(contact, msg)
+    const why = this.shield.judge(contact.id, senderKey(msg), standing, { old })
+    if (why !== null) return this._hide(contact, msg, why)
+
+    if (foldable(msg.text)) {
+      const words = same(msg.text).toLowerCase()
+      // A contact joined across paths saying it over the other one is a
+      // twin, folded as one message in _push, not a repeat.
+      const sender = this._senderOf(contact, msg)
+      const first = latest(
+        this.thread(contact),
+        msg.time - REPEAT_WINDOW,
+        (m) =>
+          m.state === 'received' &&
+          same(m.text).toLowerCase() === words &&
+          this.standing(contact, m) !== 'trusted' &&
+          (sender === null || m.via === msg.via || this._senderOf(contact, m) !== sender)
+      )
+      if (first !== null) {
+        first.repeats = (first.repeats ?? 0) + 1
+        // Each one up to ten, then every tenth: a flood of copies isn't a
+        // flood of updates for linked devices to replicate.
+        if (first.repeats <= 10 || first.repeats % 10 === 0) this.emit('update', first)
+        return this._hide(contact, msg, 'repeat')
+      }
+    }
+    this._push(contact, msg)
+  }
+
+  _hide(contact: Contact, msg: Message, why: Hidden, after?: number | null): void {
+    msg.hidden = why
+    msg.after = after === undefined ? (this.thread(contact).at(-1)?.id ?? null) : after
+    let hidden = this._hidden.get(contact.id)
+    if (hidden === undefined) {
+      hidden = []
+      this._hidden.set(contact.id, hidden)
+    }
+    hidden.push(msg)
+    if (hidden.length > this.hiddenKept) hidden.shift()
+    if (after === undefined) this.emit('hidden', contact)
+  }
+
   _push(contact: Contact, msg: Message): void {
     let thread = this._threads.get(contact.id)
     if (thread === undefined) {
@@ -1237,6 +1697,7 @@ export default class Messenger extends EventEmitter {
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (
       sender !== null &&
+      msg.notice !== true &&
       sender.nodes.length > 0 &&
       sender.nicks.length > 0 &&
       trust(sender, msg) !== 'suspect'
@@ -1245,6 +1706,7 @@ export default class Messenger extends EventEmitter {
       const twin = thread.findLast(
         (m) =>
           m.state === 'received' &&
+          m.notice !== true &&
           m.via !== msg.via &&
           m.also === undefined &&
           Math.abs(msg.time - m.time) <= TWIN_WINDOW &&
@@ -1266,6 +1728,41 @@ export default class Messenger extends EventEmitter {
     thread.push(msg)
     this.emit('message', msg, contact)
   }
+}
+
+// How long after a line the same words from another stranger fold into it.
+const REPEAT_WINDOW = 10 * 60_000
+
+// Who sent a line in a public chat, for muting and limits: by the path it
+// came over and their address there. A place's key, a nick (any case), or
+// a radio node.
+export function senderKey(msg: Message): string {
+  if (msg.via === 'irc') return 'irc:' + ircLower(msg.from ?? msg.address ?? '')
+  return msg.via + ':' + (msg.address ?? msg.from ?? '')
+}
+
+// The last message in a thread since `since` that `match` says, read from
+// the end and only as far back as `since`.
+function latest(thread: Message[], since: number, match: (m: Message) => boolean): Message | null {
+  for (let i = thread.length - 1; i >= 0 && thread[i].time >= since; i--) {
+    if (match(thread[i])) return thread[i]
+  }
+  return null
+}
+
+// A nick as IRC compares them (rfc1459): any case, and `[]\~` the same as
+// `{}|^`.
+function ircLower(nick: string): string {
+  return nick
+    .toLowerCase()
+    .replace(/\[/g, '{')
+    .replace(/\]/g, '}')
+    .replace(/\\/g, '|')
+    .replace(/~/g, '^')
+}
+
+function senders(map: Map<string, string>): Sender[] {
+  return [...map].map(([key, name]) => ({ key, name }))
 }
 
 // Who said a line, the same however a bridge writes their name: without a
@@ -1373,6 +1870,16 @@ function addLogin(contact: Contact, login: Login): void {
     (l) => l.server === server && l.account.toLowerCase() === account
   )
   if (!known) contact.logins.push({ ...login, server })
+}
+
+// The same IRC login, whatever the case of its account.
+function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
+  if (a === null || b === null) return a === b
+  return (
+    a.server === b.server &&
+    a.nick === b.nick &&
+    a.account.toLowerCase() === b.account.toLowerCase()
+  )
 }
 
 function noop() {}
