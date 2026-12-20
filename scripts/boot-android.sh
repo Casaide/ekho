@@ -64,7 +64,9 @@ for state in "$states"/*; do
   adb logcat -c
   adb logcat -b crash -c
   # Started as the launcher does, waiting until it's drawn, and saying so.
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  # A new task each time (NEW_TASK | CLEAR_TASK): a stale one left from the
+  # last run is otherwise brought to the front with no process behind it.
+  adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
     "$(adb shell cmd package resolve-activity --brief $app | tail -1 | tr -d '\r')" | grep -E 'Status|Error' || true
   sleep 5
   pid=$(adb shell pidof $app | tr -d '\r')
