@@ -45,12 +45,6 @@ export function field(): object {
   return { fontFamily: font, fontSize: 13, color: colors.text, ...box() }
 }
 
-// A colour faint enough to fill behind text of that colour: how ekho shows
-// colour, rather than with outlines.
-export function tint(color: string, alpha = '1F'): string {
-  return color + alpha
-}
-
 export function box(): object {
   return {
     backgroundColor: colors.panel,
@@ -292,7 +286,6 @@ export function chip(color: string): { color: string } & object {
     color,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: tint(color),
     borderRadius: 4
   }
 }
@@ -316,7 +309,7 @@ export function primary(): { color: string } & object {
 export function button(
   label: string,
   onpress: () => void,
-  style: { color: string; fontSize?: number; fontWeight?: string } & object
+  style: { color: string; fontSize?: number; fontWeight?: string; [key: string]: unknown }
 ): any {
   const { color, fontSize = 12, fontWeight = 'normal', ...box } = style
   return press(
@@ -634,9 +627,7 @@ export function pathRow(
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      padding: 12,
-      backgroundColor: colors.panel,
-      borderRadius: 6,
+      paddingVertical: 10,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
@@ -720,14 +711,12 @@ export function avatar(name: string, size = 38): any {
     {
       width: size,
       height: size,
-      borderRadius: 6,
-      backgroundColor: tint(colors.accent, '1A'),
       alignItems: 'center',
       justifyContent: 'center'
     },
     [
       text(initials(name), {
-        color: colors.accent,
+        color: colors.muted,
         fontSize: size > 40 ? 16 : 12,
         fontWeight: 'bold'
       })

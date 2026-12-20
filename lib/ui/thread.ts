@@ -862,11 +862,7 @@ export default class Thread {
               ? 'yours · copied from ' + msg.bridged
               : msg.state,
           {
-            color: failed
-              ? colors.failed
-              : msg.state === 'delivered' || msg.state === 'relayed'
-                ? colors.accent
-                : colors.muted,
+            color: failed ? colors.failed : colors.muted,
             fontSize: 11
           }
         )

@@ -18,16 +18,14 @@ import {
   avatar,
   box,
   when,
-  tint,
   topBar
 } from './kit.ts'
 
 // What colour each tone of the status line takes.
-// A small boxed word after a name: `irc` on a channel only IRC reaches.
+// A small word after a name, in its path's colour: `irc` on a channel only
+// IRC reaches.
 function mark(word: string, color: string): any {
-  return view({ backgroundColor: tint(color, '26'), borderRadius: 3, paddingHorizontal: 4 }, [
-    text(word, { color, fontSize: 10 })
-  ])
+  return view({}, [text(word, { color, fontSize: 10 })])
 }
 
 // How many are unread, on a chat's row.
@@ -179,7 +177,7 @@ export default class Chats {
     if (line.action !== null) {
       children.push(
         text(line.action === 'setup' ? 'set up irc ›' : 'connect ›', {
-          color: colors.text,
+          color: colors.accent,
           fontSize: 12
         })
       )
@@ -191,10 +189,7 @@ export default class Chats {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
-            paddingVertical: 10,
-            paddingHorizontal: 12,
-            backgroundColor: colors.panel,
-            borderRadius: 6,
+            paddingVertical: 6,
             cursor: 'pointer'
           },
           children
@@ -326,18 +321,27 @@ export default class Chats {
           avatar(contact.channel ? '#' : name),
           view({ flex: 1, gap: 4, paddingBottom: 12 }, [
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-              text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+              // Bright while something waits; read ones step back.
+              text(
+                name,
+                { color: unread > 0 ? colors.text : colors.soft, fontSize: 14, fontWeight: 'bold' },
+                1
+              ),
               tag === null ? view({}) : mark(tag.name, tag.color),
               view({ flex: 1 }),
               text(msg ? when(msg.time, messenger.now()) : '', {
-                color: colors.muted,
+                color: unread > 0 ? colors.accent : colors.muted,
                 fontSize: 11
               })
             ]),
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
               view({ flex: 1, flexDirection: 'row' }, [
                 failed ? text('failed · ', { color: colors.failed, fontSize: 13 }) : view({}),
-                text(preview, { color: colors.soft, fontSize: 13, flex: 1 }, 1)
+                text(
+                  preview,
+                  { color: unread > 0 ? colors.soft : colors.muted, fontSize: 13, flex: 1 },
+                  1
+                )
               ]),
               unread > 0 ? badge(unread) : view({})
             ]),

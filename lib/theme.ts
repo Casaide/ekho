@@ -82,7 +82,7 @@ const lumen: Theme = {
     text: '#E4F2FF',
     soft: '#B2C6DC',
     muted: '#8399B3',
-    accent: '#38C8FF',
+    accent: '#3FD6FF',
     lora: '#93CDEE',
     irc: '#E8B04B',
     nostr: '#B79CFF',
