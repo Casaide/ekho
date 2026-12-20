@@ -1,0 +1,134 @@
+import tap from 'bare-tap'
+import Turn from '../lib/turn.ts'
+import type { LinkState } from '../lib/link.ts'
+
+const { test } = tap
+
+// Timers a test runs by hand.
+function timers() {
+  const due: { fn: () => void; ms: number }[] = []
+  return {
+    due,
+    setTimeout(fn: () => void, ms: number) {
+      const t = { fn, ms }
+      due.push(t)
+      return t
+    },
+    clearTimeout(t: unknown) {
+      const i = due.indexOf(t as never)
+      if (i !== -1) due.splice(i, 1)
+    },
+    run() {
+      const t = due.shift()!
+      t.fn()
+      return t.ms
+    }
+  }
+}
+
+// A link that only records what it was told.
+function link() {
+  return {
+    state: 'off' as LinkState,
+    starts: 0,
+    stops: 0,
+    start() {
+      this.starts++
+      this.state = 'connecting'
+    },
+    stop() {
+      this.stops++
+      this.state = 'off'
+    }
+  }
+}
+
+function setup(opts: { others?: boolean } = {}) {
+  const clock = timers()
+  const irc = link()
+  const world = { elsewhere: false, others: opts.others ?? true }
+  const turn = new Turn(irc, {
+    elsewhere: () => world.elsewhere,
+    others: () => world.others,
+    grace: 10_000,
+    timers: clock
+  })
+  return { clock, irc, world, turn }
+}
+
+test('with no linked device that could hold the nick, ours connects at once', (t) => {
+  const { irc, turn } = setup({ others: false })
+  turn.want(true)
+  t.equal(irc.starts, 1)
+})
+
+test('with one that could, ours waits to hear from it before taking the nick', (t) => {
+  const { clock, irc, world, turn } = setup()
+  turn.want(true)
+  t.equal(irc.starts, 0, 'not at once')
+  t.equal(clock.due[0].ms, 10_000)
+
+  world.elsewhere = true
+  turn.update()
+  t.equal(clock.due.length, 0, 'it has the nick: no need to wait any more')
+  t.equal(irc.starts, 0, 'and ours never tries')
+})
+
+test('when nobody else says they have it in time, ours connects', (t) => {
+  const { clock, irc, turn } = setup()
+  turn.want(true)
+  turn.update()
+  t.equal(clock.due.length, 1, 'one wait, however many updates')
+  clock.run()
+  t.equal(irc.starts, 1)
+})
+
+test('ours trying when another device turns out to hold it stops, rather than fighting', (t) => {
+  const { clock, irc, world, turn } = setup()
+  turn.want(true)
+  clock.run()
+  irc.state = 'waiting' // refused: nick in use
+  world.elsewhere = true
+  turn.update()
+  t.equal(irc.stops, 1)
+  t.equal(irc.state, 'off')
+})
+
+test('ours already on keeps the nick', (t) => {
+  const { clock, irc, world, turn } = setup()
+  turn.want(true)
+  clock.run()
+  irc.state = 'on'
+  world.elsewhere = true
+  turn.update()
+  t.equal(irc.stops, 0)
+})
+
+test('once the other device lets go, ours waits a moment, then takes over', (t) => {
+  const { clock, irc, world, turn } = setup()
+  world.elsewhere = true
+  turn.want(true)
+  t.equal(irc.starts, 0)
+
+  world.elsewhere = false
+  turn.update()
+  t.equal(irc.starts, 0, 'a moment, in case it was only a blip')
+  world.elsewhere = true
+  turn.update()
+  t.equal(clock.due.length, 0, 'it was')
+
+  world.elsewhere = false
+  turn.update()
+  clock.run()
+  t.equal(irc.starts, 1, 'this time it really went')
+})
+
+test('not wanted, nothing runs', (t) => {
+  const { clock, irc, turn } = setup()
+  turn.want(true)
+  turn.want(false)
+  t.equal(clock.due.length, 0)
+  t.equal(irc.stops, 1)
+  turn.update()
+  t.equal(irc.starts, 0)
+})

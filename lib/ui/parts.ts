@@ -213,9 +213,17 @@ export class IrcForm {
   render(): void {
     const irc = this.ui.irc
     const nick = this.ui.messenger.irc?.nick ?? ''
+    // A linked device holding the nick for us: ours stays off on purpose.
+    const via = irc.state === 'off' ? this.ui.ircVia() : null
+    const setup = this.ui.setup
 
     const words: Record<string, string> = {
-      off: irc.detail === 'paused' ? 'paused while ekho is in the background' : 'not logged in',
+      off:
+        via !== null
+          ? 'logged in via ' + via + ' as ' + setup.nick + ' on ' + setup.server.host
+          : irc.detail === 'paused'
+            ? 'paused while ekho is in the background'
+            : 'not logged in',
       connecting: irc.detail || 'connecting',
       on: 'logged in as ' + nick + ' on ' + this.ui.setup.server.host,
       waiting: irc.detail,
@@ -227,7 +235,7 @@ export class IrcForm {
       this._state.style = { ...this._state.style, color: colors.failed }
     }
 
-    const loggedOut = irc.state === 'off' || irc.state === 'failed'
+    const loggedOut = (irc.state === 'off' && via === null) || irc.state === 'failed'
     this._fields.style = { gap: 8, display: loggedOut ? 'flex' : 'none' }
 
     clear(this._tls)
@@ -245,7 +253,7 @@ export class IrcForm {
     } else {
       this._buttons.appendChild(
         button(
-          irc.state === 'on' ? 'log out' : 'cancel',
+          irc.state === 'on' || via !== null ? 'log out' : 'cancel',
           () => this.ui.actions.logOutIrc(),
           chip(colors.muted)
         )

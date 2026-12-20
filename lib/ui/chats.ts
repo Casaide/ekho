@@ -39,6 +39,7 @@ function badge(count: number): any {
 const TONES = {
   lora: colors.lora,
   irc: colors.irc,
+  other: colors.soft,
   busy: colors.muted,
   off: colors.failed
 }
@@ -161,7 +162,10 @@ export default class Chats {
         borderRadius: 4,
         borderWidth: 1,
         borderColor: line.tone === 'busy' ? colors.muted : color,
-        backgroundColor: line.tone === 'lora' || line.tone === 'irc' ? color : colors.panel
+        backgroundColor:
+          line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
+            ? color
+            : colors.panel
       }),
       text(line.head, { color, fontSize: 12 }),
       text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 1)

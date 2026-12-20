@@ -4,7 +4,15 @@ import type { Local } from '../lib/overview.ts'
 
 const { test } = tap
 
-const quiet: Local = { radio: 'off', irc: 'off', lora: false, ircLive: false, heard: 0 }
+const quiet: Local = {
+  radio: 'off',
+  irc: 'off',
+  lora: false,
+  ircLive: false,
+  via: null,
+  others: [],
+  heard: 0
+}
 
 test('with nodes heard, the line says lora and how many', (t) => {
   const line = overview({ ...quiet, radio: 'on', irc: 'on', lora: true, ircLive: true, heard: 5 })
@@ -53,6 +61,27 @@ test('with no path at all, the line says so and where to fix it', (t) => {
     why: 'no nodes heard, irc off',
     action: 'setup'
   })
+})
+
+test('irc through a linked device is a path, said with the device', (t) => {
+  const line = overview({ ...quiet, radio: 'on', ircLive: true, via: 'pi' })
+  t.deepStrictEqual(line, {
+    tone: 'irc',
+    head: 'irc',
+    why: 'via pi · radio quiet, no nodes heard',
+    action: null
+  })
+  t.equal(overview({ ...quiet, ircLive: true, via: 'pi' }).why, 'via pi · radio off')
+})
+
+test('with no radio or irc, other paths that are up are said, not "no path"', (t) => {
+  t.deepStrictEqual(overview({ ...quiet, radio: 'on', others: ['ntfy', 'places'] }), {
+    tone: 'other',
+    head: 'ntfy · places',
+    why: 'no nodes heard, irc off',
+    action: 'setup'
+  })
+  t.equal(overview({ ...quiet, others: ['nostr'] }).head, 'nostr')
 })
 
 test("a linked device shows the phone's route", (t) => {
