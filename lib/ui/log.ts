@@ -13,6 +13,7 @@ export default class LogScreen {
 
   _list: any
   _shown: boolean
+  _entry: (entry: Entry) => void
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -44,9 +45,15 @@ export default class LogScreen {
       this._list
     ])
 
-    this.ui.log.on('entry', (entry: Entry) => {
+    this._entry = (entry: Entry) => {
       if (this._shown) this._list.content.appendChild(entryLine(entry))
-    })
+    }
+    this.ui.log.on('entry', this._entry as never)
+  }
+
+  // No longer shown anywhere: a theme change built a new one.
+  close(): void {
+    this.ui.log.off('entry', this._entry as never)
   }
 
   // Nothing to redraw: entries are added as they arrive.

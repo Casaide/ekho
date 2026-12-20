@@ -56,6 +56,8 @@ shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
+# The same conversation in each theme but the first, for the wiki.
+shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'
 
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.

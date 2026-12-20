@@ -106,6 +106,10 @@ state = {
     'onboarded': '--first-run' not in sys.argv,
     'open': args[0] if args else None,
 }
+# `--theme=<name>`: the app in that theme (lib/theme.ts).
+theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
+if theme:
+    state['theme'] = theme
 # A first run starts with nothing chosen.
 if '--first-run' not in sys.argv:
     state['setup'] = {

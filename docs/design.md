@@ -125,7 +125,7 @@ In:
 - IRC setup with nick registration, then direct messages and channels as a fallback.
 - One thread per person, with the path and delivery state on every message.
 - Contacts that link a node to an IRC nick.
-- Dark terminal look first, light mode later.
+- Dark terminal look first, light mode later. Themes are named palettes with the same colour names (`lib/theme.ts`): phosphor (the first look, default) and lumen (electric blue on black); a device's own choice, saved locally, never synced. Switching rebuilds every screen in place. ekho draws its own scrollbar in the theme's accent, with the platform's turned off.
 - ekho replaces the Meshtastic app on the phone, since the T1000-E pairs with one device at a time.
 
 Principles:

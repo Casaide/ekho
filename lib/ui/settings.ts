@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import { colors, view, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+import { themes } from '../theme.ts'
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
@@ -54,6 +55,17 @@ export default class Settings {
         () => this.ui.open('radio')
       )
     )
+
+    // Each theme's name in its own accent, so the list shows what you'd get.
+    content.appendChild(label('look'))
+    for (const theme of themes) {
+      const on = theme.name === this.ui.theme
+      content.appendChild(
+        pathRow(theme.name, theme.about, on ? 'on' : 'try', theme.colors.accent, () => {
+          if (!on) this.ui.setTheme(theme.name)
+        })
+      )
+    }
 
     content.appendChild(label('help'))
     content.appendChild(
