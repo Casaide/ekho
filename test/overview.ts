@@ -103,4 +103,12 @@ test("a linked device shows the phone's route", (t) => {
       .tone,
     'off'
   )
+  t.deepStrictEqual(
+    linkedOverview({
+      online: true,
+      remote: { ...remote, radio: false, irc: false, route: 'nostr', live: ['nostr', 'geo'] }
+    }),
+    { tone: 'other', head: 'nostr · places', why: 'via your phone · no radio or irc', action: null },
+    'other paths the phone has'
+  )
 })

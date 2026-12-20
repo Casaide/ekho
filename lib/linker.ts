@@ -19,8 +19,10 @@ import type { PushSetup, PushState } from './wakes.ts'
 // Events: change, when the state shown or what's saved changed; role (role),
 // when this device becomes linked or stops being; around (around), as linked,
 // with what the hub sees; channel (name, join), as the hub, when a linked
-// device joins or leaves an IRC channel; runner (device), as the hub, when a
-// device that runs IRC itself links.
+// device joins or leaves an IRC channel; place (cell, follow, name), topic
+// (url, follow) and link (channel, cell, link), as the hub, when a linked
+// device follows a place or topic or links a place into a channel; runner
+// (device), as the hub, when a device that runs IRC itself links.
 //
 // History (anypath's): as the hub, this device records what its own paths do
 // into its history core, and each linked device that has one is a path of
@@ -229,6 +231,9 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
+    hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
+    hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
     this.recorder = new Recorder(this.messenger.paths, this.devices.history)
     this.recorder.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)

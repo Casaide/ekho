@@ -17,7 +17,9 @@ import { seal } from './seal.ts'
 // 5 added `sealed`: what only one linked device may read, the IRC login and
 // where to push to, sealed to it (lib/seal.ts), so others reading the feed
 // can't.
-export const FORMAT = 5
+// 6 added `read` and `hidden`, and hidden lines in `state`: a device reading
+// format 5 would take either for a status.
+export const FORMAT = 6
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with
@@ -26,19 +28,34 @@ export interface Around extends Seen {
   radioChannels: RadioChannel[]
   server: { name: string; users: number; topic: string }[] | null
   heard: Record<string, number>
+  // Places a bridge copies onto a channel, by the channel's id, not yet
+  // linked: offered on every device.
+  bridges?: Record<string, string>
+  // Saved contacts whose phone is linked over Bluetooth now, by id.
+  near?: string[]
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
 // Each carries the next message number, so numbering carries on from the
 // feed after a restart, even if the state saved on disk is older.
 export type Entry = { format?: number; next?: number } & (
-  | { type: 'state'; state: ReturnType<Messenger['toJSON']>; status: Status }
+  | {
+      type: 'state'
+      state: ReturnType<Messenger['toJSON']>
+      status: Status
+      // Lines hidden in public chats, by chat: never in the saved state.
+      hidden?: Record<string, Message[]>
+    }
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
   | { type: 'contacts'; contacts: Contact[] }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
+  // Read up to a message, by its id.
+  | { type: 'read'; contact: string; id: number }
+  // A public chat's hidden lines, all of them.
+  | { type: 'hidden'; contact: string; lines: Message[] }
   // For a linked device that runs IRC itself (`to`, its swarm key): what to
   // connect with.
   | { type: 'keep'; to: string; setup: KeepSetup }
@@ -56,7 +73,9 @@ export type Sealed = { type: 'keep'; setup: KeepSetup } | { type: 'push'; setup:
 // `ref`, by which both sides name it.
 //
 // Events: done (key, index), once a device's outbox has been read that far;
-// channel (name, join), when a linked device joins or leaves an IRC channel.
+// channel (name, join), when a linked device joins or leaves an IRC channel;
+// place (cell, follow, name), topic (url, follow) and link (channel, cell,
+// link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
   messenger: Messenger
   feed: Log<Entry>
@@ -74,6 +93,10 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  // Chats whose hidden lines changed, written at most once per `every`.
+  _hidden: Set<string>
+  _hiddenAt: number
+  _hiddenTimer: ReturnType<typeof setTimeout> | null
 
   constructor(messenger: Messenger, feed: Log<Entry>, opts: { every?: number } = {}) {
     super()
@@ -89,6 +112,9 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._hidden = new Set()
+    this._hiddenAt = 0
+    this._hiddenTimer = null
 
     this._listeners = [
       [
@@ -113,7 +139,15 @@ export default class Hub extends EventEmitter {
       ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
       // Messages moved between conversations: the whole state again.
       ['linked', () => this.snapshot()],
-      ['status', () => this._appendStatus()]
+      ['status', () => this._appendStatus()],
+      [
+        'read',
+        (contact: Contact) => {
+          const id = messenger.lastRead(contact)
+          if (id !== null) this._append({ type: 'read', contact: contact.id, id })
+        }
+      ],
+      ['hidden', (contact: Contact) => this._hiddenChanged(contact)]
     ]
     for (const [name, fn] of this._listeners) messenger.on(name, fn)
   }
@@ -122,6 +156,7 @@ export default class Hub extends EventEmitter {
   close(): void {
     for (const [name, fn] of this._listeners) this.messenger.off(name, fn)
     if (this._aroundTimer !== null) clearTimeout(this._aroundTimer)
+    if (this._hiddenTimer !== null) clearTimeout(this._hiddenTimer)
   }
 
   // What's around changed: written now, or once `every` has passed since the
@@ -165,7 +200,13 @@ export default class Hub extends EventEmitter {
     }
     const status = this.messenger.status()
     this._status = JSON.stringify(status)
-    this._append({ type: 'state', state: this.messenger.toJSON(), status })
+    const hidden: Record<string, Message[]> = {}
+    for (const contact of this.messenger.contacts.all()) {
+      const lines = this.messenger.hidden(contact)
+      if (lines.length > 0) hidden[contact.id] = lines
+    }
+    this._hidden.clear()
+    this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
     if (this._around !== null) this._append({ type: 'around', around: this._around })
   }
 
@@ -216,15 +257,47 @@ export default class Hub extends EventEmitter {
       this.emit('channel', command.name, command.join)
       return
     }
+    if (command.type === 'place') {
+      this.emit('place', command.cell, command.follow, command.name)
+      return
+    }
+    if (command.type === 'topic') {
+      this.emit('topic', command.url, command.follow)
+      return
+    }
+    if (command.type === 'link') {
+      this.emit('link', command.channel, command.cell, command.link)
+      return
+    }
     if (command.type === 'whois') return this._whois(command.nick)
     const { messenger } = this
+    if (command.type === 'mute') return messenger.muteSender(command.key, command.name)
+    if (command.type === 'unmute') return messenger.unmute(command.key)
+    if (command.type === 'always') {
+      return messenger.alwaysSender(command.key, command.name, command.on)
+    }
+    if (
+      command.type === 'save' ||
+      command.type === 'rename' ||
+      command.type === 'forget' ||
+      command.type === 'read'
+    ) {
+      const contact = messenger.contacts.get(command.contact)
+      if (contact === null) return
+      if (command.type === 'save') messenger.save(contact, command.saved)
+      else if (command.type === 'rename') messenger.rename(contact, command.alias)
+      else if (command.type === 'forget') messenger.forget(contact)
+      else messenger.readTo(contact, command.id)
+      return
+    }
     if (command.type === 'send') {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
       this._local = command.local
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
-        ...(command.action === true ? { action: true } : {})
+        ...(command.action === true ? { action: true } : {}),
+        ...(command.wrote === undefined ? {} : { wrote: command.wrote })
       })
       this._local = null
       return
@@ -269,6 +342,29 @@ export default class Hub extends EventEmitter {
     irc.whois(nick)
   }
 
+  // A chat's hidden lines changed: written now, or once `every` has passed
+  // since the last, so a flood of hidden lines isn't a flood of entries.
+  _hiddenChanged(contact: Contact): void {
+    this._hidden.add(contact.id)
+    if (this._hiddenTimer !== null) return
+    const wait = this._hiddenAt + this.every - Date.now()
+    if (wait <= 0) return this._appendHidden()
+    this._hiddenTimer = setTimeout(() => {
+      this._hiddenTimer = null
+      this._appendHidden()
+    }, wait)
+  }
+
+  _appendHidden(): void {
+    this._hiddenAt = Date.now()
+    for (const id of this._hidden) {
+      const contact = this.messenger.contacts.get(id)
+      const lines = contact === null ? [] : this.messenger.hidden(contact)
+      this._append({ type: 'hidden', contact: id, lines })
+    }
+    this._hidden.clear()
+  }
+
   _appendAround(): void {
     const json = JSON.stringify(this._around)
     if (json === this._aroundJson) return
@@ -294,7 +390,56 @@ function valid(command: any): boolean {
       command.text.length <= 1000 &&
       (command.via === null ||
         ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
-      (command.action === undefined || typeof command.action === 'boolean')
+      (command.action === undefined || typeof command.action === 'boolean') &&
+      (command.wrote === undefined ||
+        (typeof command.wrote === 'string' && command.wrote.length <= 1000))
+    )
+  }
+  if (command?.type === 'save') {
+    return typeof command.contact === 'string' && typeof command.saved === 'boolean'
+  }
+  if (command?.type === 'rename') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
+    )
+  }
+  if (command?.type === 'forget') return typeof command.contact === 'string'
+  if (command?.type === 'read') {
+    return typeof command.contact === 'string' && Number.isInteger(command.id)
+  }
+  if (command?.type === 'mute') {
+    return short(command.key) && short(command.name)
+  }
+  if (command?.type === 'unmute') return short(command.key)
+  if (command?.type === 'always') {
+    return (
+      short(command.key) &&
+      (command.name === null || short(command.name)) &&
+      typeof command.on === 'boolean'
+    )
+  }
+  if (command?.type === 'place') {
+    return (
+      typeof command.cell === 'string' &&
+      /^[0-9b-hjkmnp-z]{1,12}$/.test(command.cell) &&
+      typeof command.follow === 'boolean' &&
+      (command.name === null || short(command.name))
+    )
+  }
+  if (command?.type === 'topic') {
+    return (
+      typeof command.url === 'string' &&
+      /^https?:\/\/\S{1,500}$/.test(command.url) &&
+      typeof command.follow === 'boolean'
+    )
+  }
+  if (command?.type === 'link') {
+    return (
+      typeof command.channel === 'string' &&
+      typeof command.cell === 'string' &&
+      /^[0-9b-hjkmnp-z]{1,12}$/.test(command.cell) &&
+      typeof command.link === 'boolean'
     )
   }
   if (command?.type === 'whois') {
@@ -310,4 +455,8 @@ function valid(command: any): boolean {
     )
   }
   return false
+}
+
+function short(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200
 }

@@ -503,8 +503,14 @@ export default class Ui extends EventEmitter {
 
   // Saved contacts whose phone is linked over Bluetooth now.
   closeBy(): Contact[] {
-    if (this.nearby === null) return []
     const { contacts } = this.messenger
+    // Linked: the phone's, as it last said.
+    if (this.linking.role === 'linked') {
+      return [...this.messenger.near]
+        .map((id) => contacts.get(id))
+        .filter((c): c is Contact => c !== null && c.saved)
+    }
+    if (this.nearby === null) return []
     const near = new Set<Contact>()
     for (const key of this.nearby.linked()) {
       const contact = contacts.byBle(key)
@@ -663,10 +669,13 @@ export default class Ui extends EventEmitter {
     const status = this.messenger.remote
     if (!this.linking.online) return { on: false, state: 'phone offline' }
     if (status === null) return { on: false, state: 'syncing' }
-    const paths = [status.radio ? 'radio' : '', status.irc ? 'irc' : ''].filter(Boolean)
+    const paths =
+      status.live === undefined
+        ? [status.radio ? 'radio' : '', status.irc ? 'irc' : ''].filter(Boolean)
+        : status.live.map((via) => (via === 'lora' ? 'radio' : (LABELS[via as string] ?? via)))
     return {
       on: paths.length > 0,
-      state: paths.length > 0 ? paths.join(' + ') : 'no radio or irc'
+      state: paths.length > 0 ? paths.join(' + ') : 'nothing can send'
     }
   }
 
@@ -699,7 +708,8 @@ export default class Ui extends EventEmitter {
   pathsUp(): number {
     if (this.linking.role === 'linked') {
       const tone = this.overview().tone
-      return tone === 'lora' || tone === 'irc' ? 1 : 0
+      if (tone === 'off' || tone === 'busy') return 0
+      return this.messenger.remote?.live?.length ?? 1
     }
     return this.messenger.paths.carriers.filter((c) => c.live()).length
   }
@@ -724,6 +734,8 @@ export default class Ui extends EventEmitter {
 
   setLinking(state: LinkState): void {
     this.linking = state
+    // Linked during the first run: set up already, as the other device is.
+    if (state.role === 'linked' && this.page === 'onboarding') return this.finishOnboarding()
     this.schedule()
   }
 

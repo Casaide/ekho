@@ -86,6 +86,10 @@ export default class Mirror extends EventEmitter {
     const { messenger } = this
     if (entry.type === 'state') {
       messenger.adopt(entry.state)
+      for (const [id, lines] of Object.entries(entry.hidden ?? {})) {
+        const contact = messenger.contacts.get(id)
+        if (contact !== null) messenger.setHidden(contact, lines)
+      }
       messenger.setRemote(entry.status)
       this.emit('synced')
     } else if (entry.type === 'message') {
@@ -96,7 +100,14 @@ export default class Mirror extends EventEmitter {
       messenger.setContacts(entry.contacts)
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
+      messenger.near = new Set(entry.around.near ?? [])
+      messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
+    } else if (entry.type === 'read' || entry.type === 'hidden') {
+      const contact = messenger.contacts.get(entry.contact)
+      if (contact === null) return
+      if (entry.type === 'read') messenger.readTo(contact, entry.id)
+      else messenger.setHidden(contact, entry.lines)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
     } else if (entry.type === 'keep' || entry.type === 'sealed') {

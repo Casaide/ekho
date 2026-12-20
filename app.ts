@@ -40,7 +40,7 @@ import Kept from './lib/kept.ts'
 import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles } from './lib/bergamot.ts'
 import fetch from 'bare-fetch'
-import type { RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
@@ -534,6 +534,7 @@ Bare.on('suspend', saveNow)
 Bare.on('exit', saveNow)
 messenger.on('update', save)
 messenger.on('contacts', save)
+messenger.on('read', save)
 
 let irc: Irc | null = null
 // Set by the register button, for the next IRC attempt only.
@@ -768,6 +769,11 @@ Bare.on('resume', () => {
 })
 Bare.on('exit', () => irc?.quit('closed'))
 
+// Linked: asked of the phone, which does it; its feed brings the result.
+function ask(command: Command): void {
+  messenger.relay!(command)
+}
+
 const ui = new Ui(
   messenger,
   {
@@ -890,6 +896,7 @@ const ui = new Ui(
 
     followTopic(url: string) {
       if (setup.ntfy.includes(url)) return
+      if (linker.linked) return ask({ type: 'topic', url, follow: true })
       // Followed first: if it can't be, it isn't saved either.
       messenger.followTopic(url)
       setup.ntfy = [...setup.ntfy, url]
@@ -899,6 +906,7 @@ const ui = new Ui(
 
     followPlace(cell: string, name?: string) {
       if (setup.places.includes(cell)) return
+      if (linker.linked) return ask({ type: 'place', cell, follow: true, name: name ?? null })
       messenger.followPlace(cell, name)
       setup.places = [...setup.places, cell]
       syncGeo()
@@ -907,6 +915,7 @@ const ui = new Ui(
     },
 
     unfollowPlace(cell: string) {
+      if (linker.linked) return ask({ type: 'place', cell, follow: false, name: null })
       setup.places = setup.places.filter((c) => c !== cell)
       messenger.unfollowPlace(cell)
       syncGeo()
@@ -915,12 +924,14 @@ const ui = new Ui(
     },
 
     linkPlace(channel: string, cell: string) {
+      if (linker.linked) return ask({ type: 'link', channel, cell, link: true })
       messenger.linkPlace(messenger.contacts.get(channel)!, cell)
       save()
       ui.render()
     },
 
     unlinkPlace(channel: string, cell: string) {
+      if (linker.linked) return ask({ type: 'link', channel, cell, link: false })
       messenger.unlinkPlace(messenger.contacts.get(channel)!, cell)
       save()
       ui.render()
@@ -932,6 +943,7 @@ const ui = new Ui(
     },
 
     unfollowTopic(url: string) {
+      if (linker.linked) return ask({ type: 'topic', url, follow: false })
       setup.ntfy = setup.ntfy.filter((t) => t !== url)
       messenger.unfollowTopic(url)
       save()
@@ -1105,7 +1117,11 @@ Bare.on('exit', saveProfilesNow)
 
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
-nearby?.on('update', () => ui.schedule())
+nearby?.on('update', () => {
+  ui.schedule()
+  // Who's close by changed: linked devices show the same.
+  tellLinked()
+})
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1244,7 +1260,14 @@ function tellLinked() {
   for (const [node, at] of Object.entries(messenger.heard.toJSON())) {
     heard[node] = at - (at % 60_000)
   }
-  linker.hub.around({ radioChannels, server: serverChannels, ...presence.toJSON(), heard })
+  linker.hub.around({
+    radioChannels,
+    server: serverChannels,
+    ...presence.toJSON(),
+    heard,
+    bridges: messenger.bridges(),
+    near: ui.closeBy().map((c) => c.id)
+  })
 }
 presence.on('change', tellLinked)
 messenger.on('contacts', tellLinked)
@@ -1282,6 +1305,34 @@ linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info)
 linker.on('channel', (name: string, join: boolean) => {
   if (setup.channels.includes(name) === join) return
   ui.actions.toggleChannel(name)
+})
+// As the phone: a linked device followed a place or topic, or linked a
+// place into a channel.
+linker.on('place', (cell: string, follow: boolean, name: string | null) => {
+  if (follow) ui.actions.followPlace(cell, name ?? undefined)
+  else if (setup.places.includes(cell)) ui.actions.unfollowPlace(cell)
+})
+linker.on('topic', (url: string, follow: boolean) => {
+  if (follow) ui.actions.followTopic(url)
+  else if (setup.ntfy.includes(url)) ui.actions.unfollowTopic(url)
+})
+linker.on('link', (channel: string, cell: string, link: boolean) => {
+  if (messenger.contacts.get(channel)?.channel !== true) return
+  if (link) ui.actions.linkPlace(channel, cell)
+  else ui.actions.unlinkPlace(channel, cell)
+})
+// As the Mac: the places and topics followed are the phone's, from its
+// conversations, so the screens for them show what it follows.
+messenger.on('contacts', () => {
+  if (!linker.linked) return
+  const contacts = messenger.contacts.all().filter((c) => c.channel)
+  setup.places = [
+    ...new Set([
+      ...contacts.filter((c) => isCell(c.id)).map((c) => c.id.slice(4)),
+      ...contacts.flatMap((c) => c.places)
+    ])
+  ]
+  setup.ntfy = contacts.filter((c) => isUrl(c.id)).map((c) => c.id)
 })
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
