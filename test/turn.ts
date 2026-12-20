@@ -123,6 +123,19 @@ test('once the other device lets go, ours waits a moment, then takes over', (t) 
   t.equal(irc.starts, 1, 'this time it really went')
 })
 
+test('asked to connect now, it skips the wait, unless another device has the nick', (t) => {
+  const { clock, irc, world, turn } = setup()
+  turn.want(true)
+  turn.now()
+  t.equal(irc.starts, 1, 'at once')
+  t.equal(clock.due.length, 0)
+
+  irc.stop()
+  world.elsewhere = true
+  turn.now()
+  t.equal(irc.starts, 1, 'not while another holds it')
+})
+
 test('not wanted, nothing runs', (t) => {
   const { clock, irc, turn } = setup()
   turn.want(true)

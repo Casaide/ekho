@@ -453,9 +453,11 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 const ircLink = new Link('irc', openIrc, { retry: [0, 5_000, 15_000, 60_000] })
 // Ours waits to hear from a linked device that runs IRC before taking the
 // nick, so a restart doesn't fight it.
+// A phone's swarm can take a while to find the other device after launch.
 const ircTurn = new Turn(ircLink, {
   elsewhere: () => linker.remoteIrc(),
-  others: () => linker.runsIrc()
+  others: () => linker.runsIrc(),
+  grace: 30_000
 })
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
@@ -647,7 +649,7 @@ const ui = new Ui(
       // New details: close what's open and start over with them, here or on
       // the linked device that holds the nick.
       ircLink.stop()
-      ircTurn.want(true)
+      ircTurn.now()
       linker.keep(keepSetup())
     },
 

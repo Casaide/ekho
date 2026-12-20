@@ -55,6 +55,14 @@ export default class Turn {
     this.update()
   }
 
+  // The user asked to connect: no waiting, unless another device has it.
+  now(): void {
+    this.wanted = true
+    this._cancel()
+    this._waited = true
+    this.update()
+  }
+
   // Call when what's up may have changed.
   update(): void {
     if (!this.wanted) return
