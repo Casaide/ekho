@@ -20,9 +20,10 @@ import type { Profile, SavedProfile } from './profiles.ts'
 // 5 added `sealed`: what only one linked device may read, the IRC login and
 // where to push to, sealed to it (lib/seal.ts), so others reading the feed
 // can't.
-// 6 added `profile`: yours (key null) or a contact's, newest per key, so a
-// linked device shows the pictures the phone has.
-export const FORMAT = 6
+// 7 added `profile`: yours (key null) or a contact's, newest per key, so a
+// linked device shows the pictures the phone has. (6 is `read` and
+// `hidden`, landing apart from this.)
+export const FORMAT = 7
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with

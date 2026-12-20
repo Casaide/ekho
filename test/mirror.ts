@@ -320,14 +320,14 @@ test('a profile entry that breaks a limit is skipped, and the feed goes on', asy
   const { feed, macProfiles, messenger } = await withProfiles()
   const big = 'x'.repeat(65)
   await feed.append({
-    format: 6,
+    format: 7,
     type: 'profile',
     key: 'bo-key',
     profile: { v: 3, name: big, about: '', picture: null }
   } as Entry)
-  await feed.append({ format: 6, type: 'profile', key: 7, profile: null } as any)
+  await feed.append({ format: 7, type: 'profile', key: 7, profile: null } as any)
   await feed.append({
-    format: 6,
+    format: 7,
     type: 'profile',
     key: 'bo-key',
     profile: { v: 4, name: 'Bo', about: '', picture: 'bm90IGEganBlZw==' }
