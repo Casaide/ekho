@@ -33,7 +33,7 @@ export default class Contacts {
     const conversations = entry.conversations ?? []
 
     const contact: Contact = {
-      id: entry.id ?? nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel),
+      id: entry.id ?? this._free(nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel)),
       name: entry.name ?? nodes[0] ?? nicks[0] ?? npubish(nostr[0] ?? ble[0]),
       alias: entry.alias ?? null,
       nodes,
@@ -47,7 +47,9 @@ export default class Contacts {
       saved: entry.saved ?? false,
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? [],
-      logins: entry.logins ?? []
+      logins: entry.logins ?? [],
+      seqs: entry.seqs ?? {},
+      told: entry.told ?? 0
     }
 
     this._byId.set(contact.id, contact)
@@ -65,6 +67,12 @@ export default class Contacts {
     if (ble && !contact.ble.includes(ble)) contact.ble.push(ble)
     this._index(contact)
     return contact
+  }
+
+  // Take a Nostr key off a contact: messages from it start someone new.
+  forget(contact: Contact, { nostr }: { nostr: string }): void {
+    contact.nostr = contact.nostr.filter((k) => k !== nostr)
+    if (this._byNostr.get(nostr) === contact) this._byNostr.delete(nostr)
   }
 
   remove(contact: Contact): void {
@@ -132,6 +140,14 @@ export default class Contacts {
     return this.all()
   }
 
+  // An id nobody has: a key someone stopped using names someone new, not
+  // the contact first known by it.
+  _free(id: string): string {
+    let free = id
+    for (let i = 2; this._byId.has(free); i++) free = id + '~' + i
+    return free
+  }
+
   _index(contact: Contact): void {
     for (const node of contact.nodes) this._byNode.set(node, contact)
     for (const nick of contact.nicks) this._byNick.set(nick.toLowerCase(), contact)
@@ -171,6 +187,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   verified?: number | null
   proofs?: Proof[]
   logins?: Login[]
+  seqs?: Record<string, number>
+  told?: number
 }
 
 // Someone seen, as far as matching them to a contact goes.
