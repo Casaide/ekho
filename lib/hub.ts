@@ -6,13 +6,18 @@ import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
+import type { PushSetup } from './wakes.ts'
+import { seal } from './seal.ts'
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
 // 2 added `around`, which a device reading format 1 would take for a status.
 // 3 added `whois`.
 // 4 added `keep`, the IRC login for a linked device that runs IRC itself.
-export const FORMAT = 4
+// 5 added `sealed`: what only one linked device may read, the IRC login and
+// where to push to, sealed to it (lib/seal.ts), so others reading the feed
+// can't.
+export const FORMAT = 5
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with
@@ -37,7 +42,13 @@ export type Entry = { format?: number; next?: number } & (
   // For a linked device that runs IRC itself (`to`, its swarm key): what to
   // connect with.
   | { type: 'keep'; to: string; setup: KeepSetup }
+  // The same, sealed to `to`: a Sealed inside (lib/keeping.ts).
+  | { type: 'sealed'; to: string; box: string }
 )
+
+// What a sealed entry holds: the IRC login, or how to wake this phone
+// (null: don't).
+export type Sealed = { type: 'keep'; setup: KeepSetup } | { type: 'push'; setup: PushSetup | null }
 
 // On the device holding the radio and IRC: everything the Messenger does goes
 // into a feed that linked devices replicate, and what they ask for, in an
@@ -179,9 +190,20 @@ export default class Hub extends EventEmitter {
     read()
   }
 
-  // Tell a linked device that runs IRC itself what to connect with.
+  // Tell a linked device that runs IRC itself what to connect with, sealed
+  // to it: the password is in it.
   keep(to: string, setup: KeepSetup): void {
-    this._append({ type: 'keep', to, setup })
+    this.seal(to, { type: 'keep', setup })
+  }
+
+  // Tell a linked device that stays on how to wake this phone, or (null)
+  // to stop.
+  push(to: string, setup: PushSetup | null): void {
+    this.seal(to, { type: 'push', setup })
+  }
+
+  seal(to: string, value: Sealed): void {
+    this._append({ type: 'sealed', to, box: seal(to, value) })
   }
 
   // A linked device's request. From another device's core, so checked:

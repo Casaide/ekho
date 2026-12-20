@@ -20,12 +20,35 @@ npm install
 
 After the first time, start it with `bare keeper.ts` and no code; it's still linked. Keep it running with whatever your system uses for services (systemd on a Pi). It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
 
+## Notifications when ekho is closed
+
+Android sometimes closes ekho to save memory, and then nothing on the phone is listening. The always-on device can wake it: when a message comes for you, it sends a wake-up through a push app on your phone, and you get the notification even with ekho closed.
+
+1. Install a push app: [ntfy](https://ntfy.sh) or Sunup both work as they are. Any [UnifiedPush app](https://unifiedpush.org/users/distributors/) does.
+2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, ekho uses your push app, or asks which one if you have several.
+3. It says **on** once it works.
+
+The wake-up is encrypted to your phone: the push app and its server see only that something came, not who wrote or what. Direct messages and lines naming you wake you; busy channels don't. Radio messages aren't covered yet: they wait on your radio until ekho opens.
+
+Some phones (Xiaomi, Huawei and a few others) block apps you swipe away from receiving anything. If notifications stop after that, open ekho once.
+
+## Sharing one with someone
+
+Two people can share one always-on device: each runs their own keeper, with its own folder and name, and links it with their own phone's code:
+
+```
+bare keeper.ts --name alex --data ~/.ekho-keeper-alex <code>
+bare keeper.ts --name sam --data ~/.ekho-keeper-sam <code>
+```
+
+They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust.
+
 ## What changes
 
 - **One connection for your nick.** Whichever device holds it keeps it, and the other sends and receives through it. They never kick each other off: after a restart, each waits a few seconds to hear from the other first. Your phone's IRC settings then say "logged in via pi". Logging out on the phone logs it out too.
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** LoRa still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
-- **It holds your IRC password,** sent from the phone over the encrypted link. Treat it like any of your devices.
+- **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. Treat it like any of your devices.
 
 Not yet tried on a Raspberry Pi: if it doesn't start, see [[Troubleshooting]] and say what it printed.

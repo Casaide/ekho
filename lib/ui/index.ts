@@ -38,6 +38,7 @@ import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
+import type { WakingStatus } from '../waking.ts'
 import type Nearby from '../nearby.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -85,6 +86,10 @@ export interface UiActions {
   forgetDevice(name: string): void
   // Open a link in the browser.
   openUrl(url: string): void
+  // Being woken while ekho is closed (lib/waking.ts): the push app to use,
+  // or off.
+  usePushApp(id: string): void
+  pushOff(): void
   // Translating Bulgarian messages into English, on or off.
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
@@ -115,6 +120,14 @@ export type Page = (typeof PAGES)[number]
 
 // The two screens at the bottom of the stack: chats, the home, and settings.
 const TABS: Page[] = ['chats', 'settings']
+
+// Being woken while ekho is closed, as the devices screen shows it: where
+// it stands, the push app in use, and those installed.
+export interface Waking {
+  status: WakingStatus
+  app: string | null
+  apps: { id: string; name: string }[]
+}
 
 // What the radio told us about itself, for the radio screen.
 export interface RadioInfo {
@@ -180,6 +193,8 @@ export default class Ui extends EventEmitter {
   form!: IrcForm
   linkCard!: LinkCard
   linking: LinkState
+  // Being woken while ekho is closed, on Android; null elsewhere.
+  waking: Waking | null
 
   _history: Page[]
   _banner: any
@@ -263,6 +278,7 @@ export default class Ui extends EventEmitter {
       online: false,
       error: null
     }
+    this.waking = null
 
     this._history = []
     this._pending = null
@@ -672,6 +688,11 @@ export default class Ui extends EventEmitter {
 
   setLinking(state: LinkState): void {
     this.linking = state
+    this.schedule()
+  }
+
+  setWaking(state: Waking | null): void {
+    this.waking = state
     this.schedule()
   }
 
