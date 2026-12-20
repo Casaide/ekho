@@ -209,7 +209,11 @@ let loggedIn: { server: string; account: string } | null = null
 function login() {
   if (!setup.password || !setup.nick || !setup.server.host) return null
   const server = setup.server.host.toLowerCase()
-  const account = loggedIn?.server === server ? loggedIn.account : setup.nick
+  // Not logged in yet this run: the account last announced, for this
+  // server and nick, so a restart doesn't announce a change that isn't one.
+  const last = messenger.mine.irc
+  const known = last !== null && last.server === server && last.nick === setup.nick
+  const account = loggedIn?.server === server ? loggedIn.account : known ? last.account : setup.nick
   return { server, account, nick: setup.nick }
 }
 // Your keys, told to everyone you met when one changes (lib/keys.ts). A

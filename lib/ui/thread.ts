@@ -535,6 +535,15 @@ export default class Thread {
           )
         )
       }
+      // Something that happened, not something said: a line of its own.
+      if (msg.notice === true) {
+        wanted.push(
+          reuse('notice\u0000' + msg.id, () =>
+            text(msg.text, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+          )
+        )
+        continue
+      }
       // A line where the path changes: a conversation that stays on one
       // has none. The first message's path is the status line's to say.
       if (via !== null && msg.via !== via && contact.places.length === 0) {
@@ -548,15 +557,6 @@ export default class Thread {
             })
           )
         )
-      }
-      // Something that happened, not something said: a line of its own.
-      if (msg.notice === true) {
-        wanted.push(
-          reuse('notice\u0000' + msg.id, () =>
-            text(msg.text, { color: colors.muted, fontSize: 11, textAlign: 'center' })
-          )
-        )
-        continue
       }
       via = msg.via
       const mine = msg.state !== 'received'
@@ -582,7 +582,7 @@ export default class Thread {
       this.ui.translator?.want(
         recent
           .slice(-30)
-          .filter((m) => m.state === 'received')
+          .filter((m) => m.state === 'received' && m.notice !== true)
           .map((m) => m.text)
       )
     }

@@ -4,14 +4,15 @@ import crypto from 'hypercore-crypto'
 import 'anypath/nostr'
 import { schnorr } from '@noble/curves/secp256k1.js'
 
-// Your keys, told to the people you met over a path that already proves
-// it's you: a Nostr key made after you met, a new phone's key, an IRC login
-// you set up later, and keys you no longer use. Sent as data for the app
+// Your keys, told to the people you met: a Nostr key made or changed after
+// you met, an IRC login you set up later. Sent as data for the app
 // (anypath's `Outgoing.data`), never as a chat line.
 export const TYPE = 'ekho/keys'
 
 // Each body is at most this long: an announcement lists a handful of keys.
 const MAX = 4096
+// How far ahead of the receiver's clock a `seq` may be (it's a time).
+const AHEAD = 24 * 60 * 60_000
 
 export interface KeyPair {
   publicKey: Uint8Array
@@ -36,45 +37,39 @@ export interface Signed {
   sig: string
 }
 
-// Every key you have now, so someone who missed an earlier one catches up,
-// and those you no longer use. `seq` rises with each change: an older one,
-// replayed, is ignored. `anchor` is a phone key they got from you in person:
-// each new key signs it, so nobody can pass off someone else's key as theirs.
+// Every key you use now: the receiver stops trusting any Nostr key of
+// yours that isn't listed. `seq` rises with each change (a time, so a
+// reinstall starts above the last); an older one, replayed, is ignored.
+// `anchor` is your phone key, which they got from you in person: its secret
+// signs the whole announcement (`sig`), and each Nostr key signs the
+// anchor, so neither a leaked Nostr key nor someone else's key can be
+// passed off.
 export interface Announce {
   seq: number
   anchor: string
   nostr: Signed[]
-  ble: Signed[]
   irc: Login[]
-  retired: { path: 'nostr' | 'ble'; key: string }[]
+  sig: string
 }
 
-export function announce(seq: number, own: Own, retired: Announce['retired']): string {
+export function announce(seq: number, own: Own): string {
   const anchor = hex(own.ble.publicKey)
-  const a: Announce = {
-    seq,
-    anchor,
-    nostr:
-      own.nostr === null
-        ? []
-        : [
-            {
-              key: own.nostr.publicKey,
-              sig: hex(
-                schnorr.sign(signed('nostr', own.nostr.publicKey, anchor), own.nostr.secretKey)
-              )
-            }
-          ],
-    ble: [{ key: anchor, sig: hex(crypto.sign(signed('ble', anchor, anchor), own.ble.secretKey)) }],
-    irc: own.irc === null ? [] : [own.irc],
-    retired
+  const nostr: Signed[] = []
+  if (own.nostr !== null) {
+    const sig = schnorr.sign(owned(own.nostr.publicKey, anchor), own.nostr.secretKey)
+    nostr.push({ key: own.nostr.publicKey, sig: hex(sig) })
   }
-  return JSON.stringify(a)
+  const irc = own.irc !== null && isLogin(own.irc) ? [own.irc] : []
+  const body = { seq, anchor, nostr, irc }
+  const sig = hex(crypto.sign(whole(body), own.ble.secretKey))
+  return JSON.stringify({ ...body, sig })
 }
 
-// An announcement as received: null unless every field is what it should be
-// and every key signed the anchor.
-export function read(body: string): Announce | null {
+// An announcement as received, at `now`: null unless every field is what it
+// should be, the anchor signed it, every Nostr key signed the anchor, and
+// its `seq` isn't from the future. A login that doesn't look like one is
+// left out rather than refusing the rest.
+export function read(body: string, now: number): Announce | null {
   if (body.length > MAX) return null
   let a: any
   try {
@@ -82,26 +77,39 @@ export function read(body: string): Announce | null {
   } catch {
     return null
   }
-  if (!isAnnounce(a)) return null
-  for (const path of ['nostr', 'ble'] as const) {
-    for (const { key, sig } of a[path]) if (!verify(path, key, sig, a.anchor)) return null
+  if (!isAnnounce(a) || a.seq > now + AHEAD) return null
+  const nostr: Signed[] = a.nostr.map((s: Signed) => ({ key: s.key, sig: s.sig }))
+  const irc: Login[] = a.irc.map((l: Login) => ({
+    server: l.server,
+    account: l.account,
+    nick: l.nick
+  }))
+  const signed = { seq: a.seq, anchor: a.anchor, nostr, irc }
+  if (!verify(whole(signed), a.sig, a.anchor, 'ble')) return null
+  for (const { key, sig } of nostr) {
+    if (!verify(owned(key, a.anchor), sig, key, 'nostr')) return null
   }
-  return a
+  return { ...signed, irc: irc.filter(isLogin), sig: a.sig }
 }
 
-function signed(path: string, key: string, anchor: string): Uint8Array {
-  return crypto.hash([
-    b4a.from('ekho keys'),
-    b4a.from(path),
-    b4a.from(key, 'hex'),
-    b4a.from(anchor, 'hex')
-  ])
+// A login as the meeting card takes it: only what a host and a nick can be.
+export function isLogin(l: Login): boolean {
+  return /^[a-z0-9.-]{1,253}$/.test(l.server) && isNick(l.account) && isNick(l.nick)
 }
 
-function verify(path: 'nostr' | 'ble', key: string, sig: string, anchor: string): boolean {
-  const message = signed(path, key, anchor)
+// What the anchor signs: the announcement, under ekho's name for it.
+function whole(body: Omit<Announce, 'sig'>): Uint8Array {
+  return crypto.hash([b4a.from('ekho keys announce'), b4a.from(JSON.stringify(body))])
+}
+
+// What each Nostr key signs: that it's the anchor's.
+function owned(key: string, anchor: string): Uint8Array {
+  return crypto.hash([b4a.from('ekho keys nostr'), b4a.from(key, 'hex'), b4a.from(anchor, 'hex')])
+}
+
+function verify(message: Uint8Array, sig: string, key: string, kind: 'nostr' | 'ble'): boolean {
   try {
-    return path === 'nostr'
+    return kind === 'nostr'
       ? schnorr.verify(b4a.from(sig, 'hex'), message, b4a.from(key, 'hex'))
       : crypto.verify(message, b4a.from(sig, 'hex'), b4a.from(key, 'hex'))
   } catch {
@@ -109,17 +117,20 @@ function verify(path: 'nostr' | 'ble', key: string, sig: string, anchor: string)
   }
 }
 
-function isAnnounce(a: any): a is Announce {
+function isAnnounce(a: any): boolean {
   return (
     typeof a === 'object' &&
     a !== null &&
     Number.isSafeInteger(a.seq) &&
     a.seq > 0 &&
     isKey(a.anchor) &&
-    isList(a.nostr, isSigned) &&
-    isList(a.ble, isSigned) &&
-    isList(a.irc, isLogin) &&
-    isList(a.retired, (r) => (r.path === 'nostr' || r.path === 'ble') && isKey(r.key))
+    isSig(a.sig) &&
+    isList(a.nostr, (s) => isKey(s.key) && isSig(s.sig)) &&
+    isList(
+      a.irc,
+      (l) =>
+        typeof l.server === 'string' && typeof l.account === 'string' && typeof l.nick === 'string'
+    )
   )
 }
 
@@ -131,24 +142,15 @@ function isList(value: unknown, item: (v: any) => boolean): boolean {
   )
 }
 
-function isSigned(s: any): boolean {
-  return isKey(s.key) && typeof s.sig === 'string' && /^[0-9a-f]{128}$/.test(s.sig)
-}
-
-function isLogin(l: any): boolean {
-  return (
-    typeof l.server === 'string' &&
-    /^[a-z0-9.-]{1,253}$/.test(l.server) &&
-    isNick(l.account) &&
-    isNick(l.nick)
-  )
-}
-
 function isNick(value: unknown): boolean {
   return typeof value === 'string' && /^[A-Za-z0-9[\]\\`_^{|}-]{1,30}$/.test(value)
 }
 
-function isKey(value: unknown): value is string {
+function isSig(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{128}$/.test(value)
+}
+
+function isKey(value: unknown): boolean {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }
 

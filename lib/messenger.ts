@@ -21,7 +21,7 @@ import type {
 } from './types.ts'
 import { proves, trust, type Trust } from './trust.ts'
 import b4a from 'b4a'
-import { TYPE as KEYS, announce, read as readKeys, type Announce, type Own } from './keys.ts'
+import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -81,7 +81,6 @@ export interface Mine {
   nostr: string | null
   ble: string | null
   irc: { server: string; account: string; nick: string } | null
-  retired: Announce['retired']
 }
 
 export interface Status {
@@ -155,6 +154,10 @@ export default class Messenger extends EventEmitter {
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
   _own: Own | null
+  // Your announcement for the current `seq`, signed once, and the sends of
+  // it still under way, by carrier and id.
+  _body: string | null
+  _telling: Map<string, { contact: string; seq: number }>
   // Places the user chose to keep apart from their bridged channel.
   _apart: Set<string>
 
@@ -191,8 +194,10 @@ export default class Messenger extends EventEmitter {
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this._bridges = new Map()
-    this._mine = { seq: 0, nostr: null, ble: null, irc: null, retired: [] }
+    this._mine = { seq: 0, nostr: null, ble: null, irc: null }
     this._own = null
+    this._body = null
+    this._telling = new Map()
     this._apart = new Set()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
@@ -221,7 +226,10 @@ export default class Messenger extends EventEmitter {
         }
       }
     )
-    this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+    this.paths.on('sent', (sent) => {
+      this._onsent(sent as Sent)
+      this._ontold(sent as Sent)
+    })
     // A path came up: anyone still to hear of your keys may be reachable.
     this.paths.on('update', () => this._announce())
     // IRC lines come through anypath: from our own connection, or from a
@@ -403,6 +411,8 @@ export default class Messenger extends EventEmitter {
       }
     }
     for (const login of other.logins) addLogin(contact, login)
+    contact.keysSeq = Math.max(contact.keysSeq, other.keysSeq)
+    contact.told = Math.max(contact.told, other.told)
 
     this.emit('contacts')
 
@@ -460,8 +470,10 @@ export default class Messenger extends EventEmitter {
   }
 
   // This install's keys, each run and whenever one changes: a change is
-  // announced to everyone you met, over a path that proves it's you.
+  // announced to everyone you met (lib/keys.ts). A linked device leaves it
+  // to the phone it mirrors.
   setKeys(own: Own): void {
+    if (this.mirrored) return
     const now = {
       nostr: own.nostr?.publicKey ?? null,
       ble: b4a.toString(own.ble.publicKey, 'hex'),
@@ -469,86 +481,106 @@ export default class Messenger extends EventEmitter {
     }
     const was = this._mine
     this._own = own
-    const same =
-      was.nostr === now.nostr &&
-      was.ble === now.ble &&
-      JSON.stringify(was.irc) === JSON.stringify(now.irc)
-    if (!same) {
-      const retired = was.retired.filter((r) => r.key !== now.nostr && r.key !== now.ble)
-      if (was.nostr !== null && was.nostr !== now.nostr) {
-        retired.push({ path: 'nostr', key: was.nostr })
-      }
-      if (was.ble !== null && was.ble !== now.ble) retired.push({ path: 'ble', key: was.ble })
-      this._mine = { seq: was.seq + 1, ...now, retired: retired.slice(-8) }
+    if (was.nostr !== now.nostr || was.ble !== now.ble || !sameLogin(was.irc, now.irc)) {
+      // A time, so a reinstall, starting again, still goes above the last.
+      this._mine = { seq: Math.max(was.seq + 1, this.now()), ...now }
+      this._body = null
       this.emit('contacts')
     }
     this._announce()
   }
 
-  // Tell everyone you met who hasn't heard of your latest keys, over a path
-  // that carries data and proves who's sending (Nostr, Bluetooth chat).
-  // Tried again whenever a path comes up.
-  _announce(): void {
-    if (this._own === null) return
-    const { seq } = this._mine
-    let body: string | null = null
-    let told = false
-    for (const contact of this.contacts.all()) {
-      if (contact.verified === null || contact.channel || contact.told >= seq) continue
-      body ??= announce(seq, this._own, this._mine.retired)
-      const sent = this.paths.send(this.peerOf(contact), { text: '', data: { type: KEYS, body } })
-      if (sent.via === null || sent.state === 'failed') continue
-      contact.told = seq
-      told = true
-    }
-    if (told) this.emit('contacts')
+  // Your keys as last announced.
+  get mine(): Mine {
+    return this._mine
   }
 
-  // Keys they announced, taken only over a path already proven to be them,
-  // only when newer than the last, and only those that signed a phone key
-  // you got from them in person. Said in their conversation.
-  _onkeys(contact: Contact | null, m: Incoming, via: Via): void {
-    if (contact === null || contact.verified === null || m.data!.type !== KEYS) return
-    const proof = m.proof
-    if (proof === undefined) return
-    const carried = { proof: { ...proof, via } } as Message
-    if (!proves(contact, carried)) return
-    const a = readKeys(m.data!.body)
-    if (a === null || a.seq <= contact.keysSeq) return
+  // Tell everyone you met who hasn't heard of your latest keys, over a path
+  // that carries data (Nostr, Bluetooth chat); tried again whenever a path
+  // comes up. They have them once it's sent, or for Bluetooth delivered.
+  _announce(): void {
+    if (this._own === null || this.mirrored) return
+    const { seq } = this._mine
+    const telling = new Set([...this._telling.values()].map((t) => t.contact))
+    for (const contact of this.contacts.all()) {
+      if (contact.verified === null || contact.channel || contact.told >= seq) continue
+      if (telling.has(contact.id)) continue
+      const peer = this.peerOf(contact)
+      if (this.paths.options(peer, { data: true }).length === 0) continue
+      this._body ??= announce(seq, this._own)
+      const sent = this.paths.send(peer, { text: '', data: { type: KEYS, body: this._body } })
+      if (sent.via === null || sent.state === 'failed') continue
+      if (sent.state === 'sending') {
+        this._telling.set(sent.via + ':' + sent.id, { contact: contact.id, seq })
+      } else {
+        this._told(contact.id, seq)
+      }
+    }
+  }
+
+  _told(id: string, seq: number): void {
+    const contact = this.contacts.get(id)
+    if (contact === null || contact.told >= seq) return
+    contact.told = seq
+    this.emit('contacts')
+  }
+
+  // Keys they announced. Signed by a phone key you got from them in person,
+  // so it doesn't matter which path brought it; taken only when newer than
+  // the last. A new Nostr key signed it too; one they no longer list stops
+  // proving anything from then on. Said in their conversation.
+  _onkeys(from: Contact | null, m: Incoming, via: Via): void {
+    if (this.mirrored || m.data!.type !== KEYS) return
+    const a = readKeys(m.data!.body, this.now())
+    if (a === null) return
+    const contact = this.contacts.byBle(a.anchor)
+    if (contact === null || contact.verified === null) return
+    // Over Bluetooth, only in a conversation with them.
+    if (via === 'ble' && from !== contact) return
     if (!contact.proofs.some((p) => p.path === 'ble' && p.key === a.anchor)) return
+    if (a.seq <= contact.keysSeq) return
 
     contact.keysSeq = a.seq
     const since = this.now()
     const said: string[] = []
-    for (const path of ['nostr', 'ble'] as const) {
-      for (const { key } of a[path]) {
-        if (contact.proofs.some((p) => p.path === path && p.key === key)) continue
-        // Whoever else had it is them: the key itself signed it.
-        const holder = path === 'nostr' ? this.contacts.byNostr(key) : this.contacts.byBle(key)
-        if (holder !== null && holder !== contact) this.join(contact, holder)
-        this.contacts.link(contact, path === 'nostr' ? { nostr: key } : { ble: key })
-        contact.proofs.push({ path, key, how: 'sent', since })
-        said.push(path === 'nostr' ? 'a new Nostr key' : 'a new phone key')
+    const listed = a.nostr.map((s) => s.key)
+    for (const key of listed) {
+      // Known already, or stopped once: never taken again.
+      if (contact.proofs.some((p) => p.path === 'nostr' && p.key === key)) continue
+      const holder = this.contacts.byNostr(key)
+      if (holder !== null && holder !== contact) {
+        // Someone else you met has it: which is who is yours to say.
+        if (holder.verified !== null) {
+          said.push('a Nostr key someone else you met uses, so not taken')
+          continue
+        }
+        this.join(contact, holder)
       }
+      this.contacts.link(contact, { nostr: key })
+      // Sent to first from now on.
+      contact.nostr = [key, ...contact.nostr.filter((k) => k !== key)]
+      contact.proofs.push({ path: 'nostr', key, how: 'sent', since })
+      said.push('a new Nostr key')
+    }
+    for (const proof of contact.proofs) {
+      if (proof.path !== 'nostr' || proof.retired !== undefined || listed.includes(proof.key)) {
+        continue
+      }
+      proof.retired = since
+      this.contacts.forget(contact, { nostr: proof.key })
+      said.push('stopped using a Nostr key')
     }
     for (const login of a.irc) {
       const before = contact.logins.length
       addLogin(contact, { ...login, since })
       if (contact.logins.length > before) said.push('their IRC login ' + login.account)
     }
-    for (const { path, key } of a.retired) {
-      if (key === a.anchor) continue
-      const i = contact.proofs.findIndex((p) => p.path === path && p.key === key)
-      if (i === -1) continue
-      contact.proofs.splice(i, 1)
-      said.push(path === 'nostr' ? 'stopped using a Nostr key' : 'stopped using a phone')
-    }
     if (said.length > 0) {
       this._push(contact, {
         id: randomId(),
         contact: contact.id,
         from: null,
-        text: '🔑 ' + said.join(', ') + ', sent from a key you got when you met',
+        text: '🔑 ' + said.join(', ') + ', signed by the phone you met',
         via,
         state: 'received',
         reason: null,
@@ -1045,6 +1077,15 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
+  // An announcement of your keys sent, or not: told, or to try again.
+  _ontold(sent: Sent): void {
+    const key = sent.via + ':' + sent.id
+    const telling = this._telling.get(key)
+    if (telling === undefined || sent.state === 'sending') return
+    this._telling.delete(key)
+    if (sent.state !== 'failed') this._told(telling.contact, telling.seq)
+  }
+
   _onsent(sent: Sent): void {
     const key = sent.via + ':' + sent.id
     const msg = this._pending.get(key)
@@ -1501,6 +1542,16 @@ function addLogin(contact: Contact, login: Login): void {
     (l) => l.server === server && l.account.toLowerCase() === account
   )
   if (!known) contact.logins.push({ ...login, server })
+}
+
+// The same IRC login, whatever the case of its account.
+function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
+  if (a === null || b === null) return a === b
+  return (
+    a.server === b.server &&
+    a.nick === b.nick &&
+    a.account.toLowerCase() === b.account.toLowerCase()
+  )
 }
 
 function noop() {}

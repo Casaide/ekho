@@ -52,11 +52,14 @@ export function proves(sender: Contact, msg: Message): boolean {
   const proof = msg.proof
   if (proof === undefined || proof.kind !== 'key') return false
   const path = PATH[proof.via]
-  return sender.proofs.some((p) => p.path === path && p.key === proof.key)
+  return sender.proofs.some(
+    (p) =>
+      p.path === path && p.key === proof.key && (p.retired === undefined || msg.time < p.retired)
+  )
 }
 
 // What a mark means, said once in plain words when it's tapped. `sender`,
-// for what their IRC account says.
+// for how their key came and what their IRC account says.
 export function explain(
   trust: Trust,
   name: string,
@@ -65,9 +68,12 @@ export function explain(
 ): string {
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
-    return (
-      'Proven to be from ' + name + ': ' + PROVED[msg.proof!.via] + ', which you got when you met.'
-    )
+    const key = sender?.proofs.find((p) => p.key === msg.proof!.key)
+    const how =
+      key?.how === 'sent'
+        ? ', which their phone sent you later, signed by the phone you met.'
+        : ', which you got when you met.'
+    return 'Proven to be from ' + name + ': ' + PROVED[msg.proof!.via] + how
   }
   const given = sender === null ? [] : accounts(sender, msg)
   if (trust === 'suspect' && msg.unnamed !== undefined) {

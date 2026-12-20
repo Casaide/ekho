@@ -119,6 +119,8 @@ export interface Proof {
   // them over a path already proven, signed by the new key itself.
   how: 'met' | 'sent'
   since: number
+  // When they stopped using it: it proves only what came before.
+  retired?: number
 }
 
 // What proved who sent a message, as its carrier said: a key only they
