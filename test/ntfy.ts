@@ -122,3 +122,17 @@ test('a topic saved without its server, by an earlier version, is dropped on sta
   const setup = load({ setup: { ntfy: ['undefined/alerts', ALERTS] } })
   t.deepStrictEqual(setup.ntfy, [ALERTS])
 })
+
+test('the conversation of a topic saved without its server goes on start, and unfollowing removes it now', (t) => {
+  const ntfy = new FakeNtfy()
+  const before = new Messenger({ ntfy: ntfy as never })
+  before.followTopic('undefined/topic')
+  t.ok(before.contacts.get('undefined/topic'))
+  before.unfollowTopic('undefined/topic')
+  t.equal(before.contacts.get('undefined/topic'), null, 'unfollowed: gone now')
+
+  before.followTopic('undefined/topic')
+  const state = before.toJSON()
+  const again = new Messenger({ ntfy: new FakeNtfy() as never, topics: [], state })
+  t.equal(again.contacts.get('undefined/topic'), null, 'and on start')
+})
