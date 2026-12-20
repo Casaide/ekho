@@ -58,3 +58,13 @@ test('a state that is not an object is no state', (t) => {
 test('parts it does not know are kept as they are', (t) => {
   t.deepStrictEqual(clean({ later: [1] }), { state: { later: [1] }, dropped: [] })
 })
+
+test("nostr's seen wraps come through, and a damaged copy is dropped on its own", (t) => {
+  const seen = { since: 1_700_000_000, ids: ['ab'.repeat(32)] }
+  t.deepStrictEqual(clean({ nostrSeen: seen }), { state: { nostrSeen: seen }, dropped: [] })
+  t.deepStrictEqual(clean({ nostrSeen: { since: null, ids: [] } }).dropped, [])
+  t.deepStrictEqual(clean({ onboarded: true, nostrSeen: { since: 'x', ids: 5 } }), {
+    state: { onboarded: true },
+    dropped: ['nostrSeen']
+  })
+})

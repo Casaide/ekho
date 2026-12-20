@@ -31,6 +31,7 @@ const parts: Record<string, Check> = {
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
   nostr: string,
+  nostrSeen: (v) => object(v) && array(v.ids) && (v.since === null || typeof v.since === 'number'),
   geo: string,
   ble: string,
   logs: object,

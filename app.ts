@@ -212,7 +212,17 @@ const nostrSecret: Uint8Array = part(
   () => crypto.randomBytes(32)
 )
 // Made once unlinked, at start or later.
-const makeNostr = () => starts.run('nostr', () => new NostrCarrier(nostrSecret), null)
+const makeNostr = () =>
+  starts.run(
+    'nostr',
+    () =>
+      part(
+        'nostr',
+        () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
+        () => new NostrCarrier(nostrSecret)
+      ),
+    null
+  )
 let nostr = linkedAtStart ? null : makeNostr()
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
@@ -569,6 +579,8 @@ function saveNow() {
       pinned: ui.pinned,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
+      // What relays already gave us, so a restart doesn't take it twice.
+      nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
