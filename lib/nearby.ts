@@ -239,6 +239,7 @@ function proof(identity: KeyPair, conn: Connection): Uint8Array {
 class Pipe extends EventEmitter {
   conn: Connection
   handshakeHash: Uint8Array
+  isInitiator: boolean
   destroyed: boolean
   channel: any
   message: any
@@ -249,6 +250,7 @@ class Pipe extends EventEmitter {
     super()
     this.conn = conn
     this.handshakeHash = conn.handshakeHash
+    this.isInitiator = conn.isInitiator
     this.destroyed = false
     this.channel = null
     this.message = null

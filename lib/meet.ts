@@ -1,6 +1,8 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
+// Loads the web globals @noble/curves needs on Bare (TextEncoder), first.
+import 'anypath/nostr'
 import { schnorr } from '@noble/curves/secp256k1.js'
 
 // What two people swap on meeting: how to reach each other on each path.
@@ -184,11 +186,11 @@ export default class Meeting extends EventEmitter {
     this.words = words(this.stream.handshakeHash)
     this.state = 'comparing'
     this.emit('words', this.words)
-    const hash = this.stream.handshakeHash
+    const signed = nostrMessage(this.stream, true)
     const card =
       this._mine.nostr === null || this._nostr === null
         ? this._mine
-        : { ...this._mine, nostrSig: b4a.toString(signNostr(hash, this._nostr), 'hex') }
+        : { ...this._mine, nostrSig: b4a.toString(signNostr(signed, this._nostr), 'hex') }
     this._send({ type: 'card', card })
   }
 
@@ -203,7 +205,10 @@ export default class Meeting extends EventEmitter {
     if (msg?.type === 'card' && this.card === null && isCard(msg.card)) {
       if (this.ble !== null && msg.card.ble !== this.ble) return this.close()
       this.card = msg.card
-      this.nostrProven = provesNostr(msg.card, this.stream.handshakeHash)
+      // Never our own key: that would be our card sent back to us.
+      this.nostrProven =
+        msg.card.nostr !== this._mine.nostr &&
+        provesNostr(msg.card, nostrMessage(this.stream, false))
       this.emit('card', this.card)
     } else if (msg?.type === 'yes') {
       this._theirYes = true
@@ -239,24 +244,29 @@ export default class Meeting extends EventEmitter {
   }
 }
 
-// What a card's Nostr key signs: this meeting's handshake, under ekho's own
-// name, so the signature means nothing anywhere else.
-function nostrMessage(handshakeHash: Uint8Array): Uint8Array {
-  return crypto.hash([b4a.from('ekho meet nostr'), handshakeHash])
+// What a card's Nostr key signs: this meeting's handshake and which side
+// of it signs, under ekho's own name, so the signature means nothing
+// anywhere else and can't be sent back as the other side's.
+function nostrMessage(
+  stream: { handshakeHash: Uint8Array; isInitiator: boolean },
+  mine: boolean
+): Uint8Array {
+  const initiator = mine ? stream.isInitiator : !stream.isInitiator
+  return crypto.hash([
+    b4a.from('ekho meet nostr'),
+    b4a.from([initiator ? 1 : 0]),
+    stream.handshakeHash
+  ])
 }
 
-function signNostr(handshakeHash: Uint8Array, secret: Uint8Array): Uint8Array {
-  return schnorr.sign(nostrMessage(handshakeHash), secret, crypto.randomBytes(32))
+function signNostr(message: Uint8Array, secret: Uint8Array): Uint8Array {
+  return schnorr.sign(message, secret, crypto.randomBytes(32))
 }
 
-function provesNostr(card: Card, handshakeHash: Uint8Array): boolean {
+function provesNostr(card: Card, message: Uint8Array): boolean {
   if (card.nostr === null || typeof card.nostrSig !== 'string') return false
   try {
-    return schnorr.verify(
-      b4a.from(card.nostrSig, 'hex'),
-      nostrMessage(handshakeHash),
-      b4a.from(card.nostr, 'hex')
-    )
+    return schnorr.verify(b4a.from(card.nostrSig, 'hex'), message, b4a.from(card.nostr, 'hex'))
   } catch {
     return false
   }

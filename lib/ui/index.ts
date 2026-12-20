@@ -483,7 +483,9 @@ export default class Ui extends EventEmitter {
       value === null || (holder !== null && holder !== known) ? null : value
     const node = free(card.node, card.node === null ? null : contacts.byNode(card.node))
     const nick = free(card.nick, card.nick === null ? null : contacts.byNick(card.nick))
-    const key = free(card.nostr, card.nostr === null ? null : contacts.byNostr(card.nostr))
+    // A Nostr key that signed the meeting is theirs, like their phone's key:
+    // whoever else holds it is them, and joins them.
+    const key = nostr ?? free(card.nostr, card.nostr === null ? null : contacts.byNostr(card.nostr))
     const contact =
       known === null
         ? messenger.addContact({

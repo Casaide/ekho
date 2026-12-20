@@ -108,3 +108,28 @@ test("a card's Nostr key counts only if it signed this meeting", async (t) => {
   t.equal(await meet({ ...MO, nostr: key }, null), false, 'only claimed: not proven')
   t.equal(await meet({ ...MO, nostr: key }, other), false, 'signed with another key: not proven')
 })
+
+test('our own Nostr signature sent back to us proves nothing', async (t) => {
+  const secret = schnorr.utils.randomSecretKey()
+  const key = b4a.toString(schnorr.getPublicKey(secret), 'hex')
+  const { a, b } = pair()
+  const mine = new Meeting(a, { ...SAM, nostr: key }, { nostr: secret })
+
+  // The other phone answers with whatever card we sent it.
+  let ours: Card | null = null
+  b.on('data', (data: Uint8Array) => {
+    const msg = JSON.parse(b4a.toString(data))
+    if (msg.type !== 'card' || ours !== null) return
+    ours = msg.card
+    b.write(
+      b4a.from(
+        JSON.stringify({ type: 'card', card: { ...MO, nostr: key, nostrSig: msg.card.nostrSig } })
+      )
+    )
+  })
+  await once(mine, 'card')
+  t.ok(ours !== null && typeof ours!.nostrSig === 'string', 'ours was signed')
+  t.equal(mine.nostrProven, false)
+  mine.close()
+  b.destroy()
+})

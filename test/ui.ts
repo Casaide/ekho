@@ -1191,6 +1191,19 @@ test("a card claiming someone's nick or Nostr key doesn't make them verified", (
   )
 })
 
+test('a Nostr key that signed the meeting joins whoever had it, typed in before', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const typed = messenger.addContact({ name: 'npub…', nostr: ['a'.repeat(64)] })
+
+  const card = { name: 'Maya', node: null, nick: null, nostr: 'a'.repeat(64), ble: 'c'.repeat(64) }
+  const met = ui.saveMet(card, null, { nostrProven: true })
+
+  t.equal(messenger.contacts.byNostr('a'.repeat(64)), met, 'her Nostr messages land with her')
+  t.equal(messenger.contacts.get(typed.id) === null || met === typed, true, 'one person now')
+  t.deepStrictEqual(met.proofs.map((p) => p.path).sort(), ['ble', 'nostr'])
+})
+
 test('back while adding someone in person ends it, with nothing saved', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
