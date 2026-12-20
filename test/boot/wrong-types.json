@@ -1,0 +1,16 @@
+{
+  "setup": 5,
+  "wanted": "yes",
+  "onboarded": "true",
+  "open": 12,
+  "messenger": { "contacts": "nobody", "messages": 7, "heard": [1, 2] },
+  "link": { "version": 2, "hub": "nope", "devices": "none" },
+  "nostr": "not hex",
+  "geo": 42,
+  "ble": { "seed": true },
+  "logs": [1, 2, 3],
+  "waking": "on",
+  "theme": 7,
+  "cleared": "never",
+  "translate": "maybe"
+}

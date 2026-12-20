@@ -72,7 +72,7 @@ const BEFORE: Partial<Setup> = {
 // The setup from ekho's saved state, or a fresh one.
 export function load(saved: any): Setup {
   if (saved?.setup) {
-    const setup = { ...fresh(), ...saved.setup }
+    const setup = fit(saved.setup)
     // Saved before Nostr was on by default: with no relays chosen, it gets
     // the well-known ones, once.
     if (saved.setup.nostr === undefined && setup.relays.length === 0) {
@@ -94,6 +94,37 @@ export function load(saved: any): Setup {
     password: saved.irc?.password ?? '',
     channels: [BEFORE.meshChannel!, ...(saved.channels ?? [])]
   }
+}
+
+// A saved setup, each setting kept only if it's of the type ekho uses (a
+// list keeps only its strings), and fresh otherwise: one bad setting
+// doesn't lose the rest.
+function fit(saved: Record<string, unknown>): Setup {
+  const setup: Record<string, unknown> = { ...fresh() }
+  for (const [name, start] of Object.entries(fresh())) {
+    const value = saved[name]
+    if (value === undefined) continue
+    if (Array.isArray(start)) {
+      if (Array.isArray(value)) setup[name] = value.filter((v) => typeof v === 'string')
+    } else if (name === 'server') {
+      if (isServer(value)) setup[name] = value
+    } else if (name === 'meshChannel') {
+      if (value === null || typeof value === 'string') setup[name] = value
+    } else if (typeof value === typeof start) {
+      setup[name] = value
+    }
+  }
+  return setup as unknown as Setup
+}
+
+function isServer(value: any): value is Server {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof value.host === 'string' &&
+    typeof value.port === 'number' &&
+    typeof value.tls === 'boolean'
+  )
 }
 
 // IRC is tried only once there is somewhere to go and someone to be.

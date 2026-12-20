@@ -115,9 +115,15 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     const attempt = ++this._attempt
     this._set('connecting', '')
 
-    this._connect((text) => {
-      if (attempt === this._attempt) this._set('connecting', text)
-    }).then(
+    // One that throws before it's under way fails like one that rejects: a
+    // bad setting stops this link, never the app.
+    new Promise<C>((resolve) =>
+      resolve(
+        this._connect((text) => {
+          if (attempt === this._attempt) this._set('connecting', text)
+        })
+      )
+    ).then(
       (connection) => {
         // Stopped, paused or restarted while this was opening.
         if (attempt !== this._attempt) return connection.close()

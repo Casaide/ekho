@@ -113,3 +113,29 @@ test('nostr is on from the start, with well-known relays, and only wss:// ones a
   t.equal(relay('two words'), null)
   t.equal(relay(''), null)
 })
+
+test('a saved setting of the wrong type starts fresh, the rest is kept', (t) => {
+  const setup = load({
+    setup: {
+      server: 'irc.example.org',
+      channels: '#a',
+      nick: 9,
+      password: 'secret',
+      relays: ['wss://relay.example.org', 5],
+      meshChannel: '#hilltops',
+      bluetooth: 'yes',
+      lora: false
+    }
+  })
+  t.deepStrictEqual(setup, {
+    ...fresh(),
+    password: 'secret',
+    relays: ['wss://relay.example.org'],
+    meshChannel: '#hilltops',
+    lora: false
+  })
+})
+
+test('a saved server missing a part starts fresh', (t) => {
+  t.deepStrictEqual(load({ setup: { server: { host: 'irc.example.org' } } }).server, fresh().server)
+})
