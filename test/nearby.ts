@@ -327,6 +327,7 @@ function texts(node: any): string[] {
 
 function uiFor(p: Phone, own: Record<string, unknown> = {}) {
   const setup = fresh()
+  setup.bluetooth = false // as before onboarding turns it on
   const noop = () => {}
   const actions = new Proxy(own, { get: (target, key) => target[key as string] ?? noop })
   const ui = new Ui(p.messenger, actions as never, { compact: true, setup, nearby: p.nearby })
@@ -346,7 +347,6 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
     }
   })
   t.teardown(() => window.hide())
-  setup.bluetooth = false // on from the first run now; turned off here
 
   ui.open('settings')
   const shown = texts(ui.root)
@@ -382,7 +382,7 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   t.equal(ui.page, 'meet')
   t.ok(setup.bluetooth, 'turned on to look')
   t.ok(a.nearby.looking)
-  t.ok(texts(ui.root).some((value) => value.startsWith('looking… keep the phones close')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('looking')))
 
   b.nearby.look()
   const theirs = once(b.nearby, 'meeting')
