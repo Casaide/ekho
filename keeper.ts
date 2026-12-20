@@ -6,8 +6,14 @@
 //
 // Give it a linking code from the phone the first time; after that it starts
 // linked. The phone then sends it the IRC login and goes through it, and
-// reads what it saw from where it stopped.
+// reads what it saw from where it stopped. When the phone turns on
+// notifications, it also wakes the phone for messages while ekho there is
+// closed.
+//
+// Several people can share one always-on device: each runs their own, with
+// their own --data and --name (a service each, `ekho-keeper@<name>`).
 import tls from 'bare-tls'
+import fetch from 'bare-fetch'
 import tcp from 'bare-tcp'
 import os from 'bare-os'
 import path from 'bare-path'
@@ -29,7 +35,15 @@ const keeper = new AlwaysOn(
     const socket = secure ? tls.connect({ host, port }) : tcp.createConnection(port, host)
     return { stream: socket, destroy: () => socket.destroy() }
   },
-  { name }
+  {
+    name,
+    // Wake-ups for the phone, to the push server its push app uses.
+    post: async (url, init) => {
+      const res = await fetch(url, init)
+      await res.arrayBuffer()
+      return res
+    }
+  }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
 

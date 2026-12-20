@@ -1,6 +1,7 @@
 import type Messenger from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 import { displayName } from './contacts.ts'
+import { names } from './wake.ts'
 
 // The one notification all message requests share.
 const REQUESTS = 1
@@ -113,7 +114,6 @@ export default class Notifier {
   }
 
   _mentions(text: string): boolean {
-    const lower = text.toLowerCase()
-    return this.names().some((name) => name.length > 1 && lower.includes(name.toLowerCase()))
+    return names(text, this.names())
   }
 }
