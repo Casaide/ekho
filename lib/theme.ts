@@ -45,13 +45,13 @@ export interface Theme {
 const phosphor: Theme = {
   name: 'phosphor',
   about: 'green on black',
-  glow: false,
+  glow: true,
   colors: {
     ground: '#0A0D0C',
-    panel: '#111614',
-    line: '#1E2522',
-    faint: '#161C1A',
-    edge: '#2A332F',
+    panel: '#101714',
+    line: '#1D3328',
+    faint: '#152019',
+    edge: '#2C5A43',
     text: '#D8E2DD',
     soft: '#A9B5B0',
     muted: '#7C8A84',
@@ -66,30 +66,30 @@ const phosphor: Theme = {
   }
 }
 
-// Deep blue with electric blue light: a glowing accent, like lines lit
-// in the dark. ntfy moves to teal, as its
+// Near black with electric blue light: thin luminous borders and a
+// glowing accent, like lines lit in the dark. ntfy moves to teal, as its
 // light blue would read as LoRa here; the other paths keep their colours.
 const lumen: Theme = {
   name: 'lumen',
   about: 'electric blue on black',
   glow: true,
   colors: {
-    ground: '#0B1422',
-    panel: '#13213A',
-    line: '#1E3150',
-    faint: '#172842',
-    edge: '#2D4A72',
-    text: '#E4F2FF',
-    soft: '#B2C6DC',
-    muted: '#8399B3',
-    accent: '#3FD6FF',
-    lora: '#93CDEE',
-    irc: '#E8B04B',
-    nostr: '#B79CFF',
-    ntfy: '#6FDCC8',
-    geo: '#F5A97F',
-    ble: '#E58BD0',
-    failed: '#F07178'
+    ground: '#070D16',
+    panel: '#0D1726',
+    line: '#163A57',
+    faint: '#10233A',
+    edge: '#2A78AA',
+    text: '#E6F6FF',
+    soft: '#B3CCE0',
+    muted: '#7F9AB2',
+    accent: '#3FE0FF',
+    lora: '#93D3F2',
+    irc: '#F2BC57',
+    nostr: '#C2A8FF',
+    ntfy: '#74E6D2',
+    geo: '#FFB48A',
+    ble: '#F096DB',
+    failed: '#FF7A82'
   }
 }
 

@@ -48,6 +48,8 @@ export function field(): object {
 export function box(): object {
   return {
     backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.edge,
     borderRadius: 6,
     padding: 10
   }
@@ -286,6 +288,8 @@ export function chip(color: string): { color: string } & object {
     color,
     paddingHorizontal: 10,
     paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: color,
     borderRadius: 4
   }
 }
@@ -627,7 +631,10 @@ export function pathRow(
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      paddingVertical: 10,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 6,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
@@ -711,12 +718,16 @@ export function avatar(name: string, size = 38): any {
     {
       width: size,
       height: size,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      backgroundColor: colors.panel,
       alignItems: 'center',
       justifyContent: 'center'
     },
     [
       text(initials(name), {
-        color: colors.muted,
+        color: colors.text,
         fontSize: size > 40 ? 16 : 12,
         fontWeight: 'bold'
       })
