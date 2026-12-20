@@ -2,6 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
 import { privacy } from './privacy.ts'
@@ -657,6 +658,12 @@ export default class Thread {
     const now = this.ui.messenger.now()
     this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time)))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    const proven = this.ui.messenger.trust(msg)
+    if (proven !== null) {
+      const sender = this.ui.messenger.sender(msg)!
+      const why = explain(proven, displayName(sender), msg)
+      this._detail.appendChild(row('who', why, proven === 'proven' ? colors.accent : colors.text))
+    }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
@@ -786,6 +793,14 @@ export default class Thread {
           ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
           : name
       )
+      // Whether it's proven to be them, for someone you met: a check, or,
+      // in your conversation with them, words saying it isn't (channels are
+      // public, and full of such lines). Tapping the message says why.
+      const proven = this.ui.messenger.trust(msg)
+      if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
+      else if (proven === 'unproven' && !contact.channel) {
+        head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
+      }
     }
     // The path shows where it changes (a line between messages) and in the
     // details; here only when one message came both ways. In a channel with

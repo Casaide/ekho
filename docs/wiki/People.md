@@ -6,14 +6,27 @@ Find anyone from the search at the top of **chats**. Tap it before typing and it
 
 Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
 
+## Verified: people you met in person
+
+Anyone can use any IRC nick or radio name, so a name alone doesn't prove who wrote something. Add someone in person (see [[Bluetooth]]) and they become **verified**: their info shows **✓ met in person**, and lists **what proves it's them**, the keys their phone handed over (their Nostr key, their phone's key, their Bluetooth chat).
+
+From then on, every message from them is marked:
+
+- **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
+- **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
+
+People you haven't met show neither: their info says **not verified**. In channels, only the check shows.
+
+If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
+
 ## Let someone through Do Not Disturb (Android)
 
-Messages from people in your contacts arrive as their own conversation, listed under **Conversations** in the notification shade. To let one person through Do Not Disturb:
+Messages proven to be from someone you met in person arrive as their own conversation, listed under **Conversations** in the notification shade. Messages that aren't proven, even from them, arrive as ordinary notifications, so nobody using their nick can get through. To let one person through Do Not Disturb:
 
 1. When a message from them arrives, long-press the notification and choose **Priority**.
 2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
 
-Nobody else, and no channel, gets through. ekho doesn't need access to your phone's contacts for this.
+Nobody else, no channel, and no unproven message gets through. ekho doesn't need access to your phone's contacts for this.
 
 ## Message requests
 

@@ -15,6 +15,7 @@ import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import { schnorr } from '@noble/curves/secp256k1.js'
 import os from 'bare-os'
 import path from 'bare-path'
 import b4a from 'b4a'
@@ -1143,13 +1144,16 @@ test('adding someone in person: both see the words, both confirm, and they are s
   window.show()
   t.teardown(() => window.hide())
 
-  // Their radio was heard already: meeting them makes that the same contact.
-  messenger.addContact({ name: 'MO01', node: '!a1b2c3d4' })
+  // Their radio was heard already. A card only claims a node, so it stays
+  // where it was: "same person as" joins them, as the user decides.
+  const heard = messenger.addContact({ name: 'MO01', node: '!a1b2c3d4' })
 
   const { a, b } = noisePair()
+  const secret = schnorr.utils.randomSecretKey()
+  const key = b4a.toString(schnorr.getPublicKey(secret), 'hex')
   const me = { name: 'Sam', node: null, nick: 'sam', nostr: null }
-  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: null }
-  const theirs = new Meeting(b, mo)
+  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: key }
+  const theirs = new Meeting(b, mo, { nostr: secret })
   const meeting = new Meeting(a, me)
   ui.meet(meeting)
   t.equal(ui.page, 'meet')
@@ -1167,14 +1171,60 @@ test('adding someone in person: both see the words, both confirm, and they are s
   theirs.confirm()
   await met
 
-  const contact = messenger.contacts.byNode('!a1b2c3d4')!
+  const contact = messenger.contacts.byNostr(key)!
   t.equal(contact.saved, true, 'saved')
-  t.ok(contact.nicks.includes('mo'), 'with every address on their card')
-  t.equal(messenger.contacts.all().filter((c) => c.nodes.includes('!a1b2c3d4')).length, 1)
+  t.ok(contact.nicks.includes('mo'), 'with the addresses on their card nobody else has')
+  t.notEqual(contact.verified, null, 'verified: met in person')
+  t.deepStrictEqual(
+    contact.proofs.map((p) => p.path),
+    ['nostr'],
+    'the key that signed the meeting proves their messages; the nick and node do not'
+  )
+  t.equal(messenger.contacts.byNode('!a1b2c3d4'), heard, 'the radio heard stays its own')
+  t.equal(heard.verified, null)
+  t.equal(ui.selected, contact)
   t.equal(ui.page, 'thread', 'their conversation opens')
   t.equal(ui.meeting, null)
   meeting.close()
   theirs.close()
+})
+
+test("a card claiming someone's nick or Nostr key doesn't make them verified", (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: ['a'.repeat(64)] })
+
+  const card = {
+    name: 'Maya',
+    node: null,
+    nick: 'maya',
+    nostr: 'a'.repeat(64),
+    ble: 'c'.repeat(64)
+  }
+  const met = ui.saveMet(card, null, { nostrProven: false })
+
+  t.notEqual(met, maya, 'someone new')
+  t.equal(maya.verified, null, 'the real one is untouched')
+  t.deepStrictEqual(maya.proofs, [])
+  t.equal(messenger.contacts.byNick('maya'), maya, 'her nick stays hers')
+  t.deepStrictEqual(
+    met.proofs.map((p) => p.path),
+    ['ble'],
+    'only what the meeting proved'
+  )
+})
+
+test('a Nostr key that signed the meeting joins whoever had it, typed in before', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const typed = messenger.addContact({ name: 'npub…', nostr: ['a'.repeat(64)] })
+
+  const card = { name: 'Maya', node: null, nick: null, nostr: 'a'.repeat(64), ble: 'c'.repeat(64) }
+  const met = ui.saveMet(card, null, { nostrProven: true })
+
+  t.equal(messenger.contacts.byNostr('a'.repeat(64)), met, 'her Nostr messages land with her')
+  t.equal(messenger.contacts.get(typed.id) === null || met === typed, true, 'one person now')
+  t.deepStrictEqual(met.proofs.map((p) => p.path).sort(), ['ble', 'nostr'])
 })
 
 test('back while adding someone in person ends it, with nothing saved', async (t) => {
@@ -1556,6 +1606,58 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const info = texts(ui.root)
   t.ok(info.includes('// bitchat places in this chat'))
   t.ok(info.includes('split off'))
+})
+
+test('someone met in person: a check on proven messages, "not proven" on the rest, and why', (t) => {
+  const nostr = new FakeNostr()
+  const stream = new FakeStream()
+  const messenger = new Messenger({ nostr: nostr as never })
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const key = 'a'.repeat(64)
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: [key], saved: true })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.select(maya)
+  ui.page = 'contact'
+  ui.render()
+  t.ok(
+    texts(ui.root).some((s) => s.includes('not verified')),
+    'not met yet: says so'
+  )
+
+  messenger.met(maya, { nostr: key })
+  nostr.emit('message', {
+    via: 'nostr',
+    from: key,
+    text: 'leaving now',
+    proof: { kind: 'key', key }
+  })
+  stream.serve(':maya!u@h PRIVMSG dom :send me the code\r\n')
+  ui.render()
+  const info = texts(ui.root)
+  t.ok(
+    info.some((s) => s.includes('✓ met in person')),
+    'the badge on their info'
+  )
+  t.ok(info.includes("// what proves it's Maya"), 'and the keys that prove it')
+
+  ui.select(maya)
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('✓'), 'a check on the proven message')
+  t.ok(shown.includes('not proven'), 'and words on the other')
+
+  const [, line] = messenger.thread(maya)
+  ui._thread._toggle(line)
+  t.ok(
+    texts(ui.root).some((s) => s.includes('anyone can use any name')),
+    'its details say why, in words'
+  )
 })
 
 // Every piece of text under a node, in order.

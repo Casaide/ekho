@@ -29,6 +29,8 @@ export interface NearbyOptions {
   card?: () => Omit<Card, 'ble' | 'log'>
   // How long a link has to prove who it is, in ms.
   timeout?: number
+  // The secret key for the card's Nostr key, which signs each meeting.
+  nostr?: Uint8Array | null
 }
 
 interface Connection extends EventEmitter {
@@ -79,6 +81,7 @@ export default class Nearby extends EventEmitter {
   _identity: KeyPair
   _known: (key: string) => boolean
   _card: () => Omit<Card, 'ble' | 'log'>
+  _nostr: Uint8Array | null
   // Links proved, with the identity behind each.
   _links: Map<Connection, string>
   _unproven: Set<Connection>
@@ -94,6 +97,7 @@ export default class Nearby extends EventEmitter {
     this._identity = identity
     this._known = opts.known ?? (() => false)
     this._card = opts.card ?? (() => ({ name: 'someone', node: null, nick: null, nostr: null }))
+    this._nostr = opts.nostr ?? null
     this._links = new Map()
     this._unproven = new Set()
 
@@ -213,7 +217,7 @@ export default class Nearby extends EventEmitter {
       return
     }
     const card = { ...this._card(), ble: this.key, log }
-    const meeting = new Meeting(pipe, card, { log: id, ble: theirs })
+    const meeting = new Meeting(pipe, card, { log: id, ble: theirs, nostr: this._nostr })
     this.emit('meeting', meeting)
     pipe.opened()
   }
@@ -235,6 +239,7 @@ function proof(identity: KeyPair, conn: Connection): Uint8Array {
 class Pipe extends EventEmitter {
   conn: Connection
   handshakeHash: Uint8Array
+  isInitiator: boolean
   destroyed: boolean
   channel: any
   message: any
@@ -245,6 +250,7 @@ class Pipe extends EventEmitter {
     super()
     this.conn = conn
     this.handshakeHash = conn.handshakeHash
+    this.isInitiator = conn.isInitiator
     this.destroyed = false
     this.channel = null
     this.message = null
