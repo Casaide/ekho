@@ -100,6 +100,8 @@ export default class Hub extends EventEmitter {
         }
       ],
       ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
+      // Messages moved between conversations: the whole state again.
+      ['linked', () => this.snapshot()],
       ['status', () => this._appendStatus()]
     ]
     for (const [name, fn] of this._listeners) messenger.on(name, fn)

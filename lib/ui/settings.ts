@@ -1,13 +1,6 @@
 import type Ui from './index.ts'
 import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
 
-// Paths still to come, shown so people see what's planned, each with what
-// it's for. A path ekho has gets its own row instead.
-const COMING: [string, string, string][] = [
-  ['nostr', 'nostr', 'private messages through relays'],
-  ['ble', 'bluetooth', 'phones nearby, no radio needed']
-]
-
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
 export default class Settings {
@@ -87,20 +80,18 @@ export default class Settings {
 
     // In the order anypath tries them, each opening its own screen.
     const rows: any[] = []
-    const have = new Set<string>()
     // A linked device's IRC (`irc via pi`) is not a path of its own: its
     // messages still go over IRC, so it shows on the IRC row.
     const remote = messenger.paths.carriers.filter(
       (c) => (c as { network?: string }).network === 'irc'
     )
+    // Bluetooth needs this device to have it (Android, macOS): elsewhere
+    // its logs still replicate, but there's nothing to turn on.
+    const bluetooth = this.ui.nearby !== null
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
-      have.add(carrier.name)
+      if (carrier.name === 'ble' && !bluetooth) continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
-    }
-    for (const [carrier, name, what] of COMING) {
-      if (have.has(carrier)) continue
-      rows.push(pathRow(name, what, 'coming', colors.muted))
     }
     return rows
   }

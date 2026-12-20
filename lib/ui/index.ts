@@ -71,6 +71,12 @@ export interface UiActions {
   // Bitchat location channels, as geohash cells.
   followPlace(cell: string, name?: string): void
   unfollowPlace(cell: string): void
+  // One conversation for a place and the channel a bridge copies it onto,
+  // or apart again.
+  linkPlace(channel: string, cell: string): void
+  unlinkPlace(channel: string, cell: string): void
+  // Not offered as one chat again this run.
+  keepApart(cell: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void

@@ -21,7 +21,7 @@ export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby'
 // The first run: what ekho is, then each choice in turn. The paths turned on
 // decide the steps: the radio's, then the IRC server and its channels. No
 // server is suggested and no channel joined unless the user picks it; all of
-// it can be changed later on the radio tab and in IRC setup.
+// it can be changed later in settings.
 export default class Onboarding {
   ui: Ui
   root: any
@@ -128,7 +128,7 @@ export default class Onboarding {
     )
     content.appendChild(
       say(
-        'Message people, not networks. ekho reaches each person over whatever path works: a LoRa radio, an IRC server, and later the internet, Bluetooth or sound. Nobody you message needs this app.'
+        'Message people, not networks. ekho reaches each person over whatever path works: a LoRa radio, an IRC server, Nostr relays or Bluetooth to phones close by. Nobody you message needs this app.'
       )
     )
     content.appendChild(label('nothing public until you choose'))
@@ -179,12 +179,6 @@ export default class Onboarding {
       )
     }
     content.appendChild(label('coming later'))
-    content.appendChild(pathRow('p2p', 'other ekho users, over the internet', 'soon', colors.muted))
-    if (this.ui.nearby === null) {
-      content.appendChild(
-        pathRow('bluetooth', 'ekho phones close by, no radio', 'soon', colors.muted)
-      )
-    }
     content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
     if (!lora && !irc) content.appendChild(note('With no path on, nothing can be sent.'))
     content.appendChild(buttons([button('next', () => this.next(), primary())]))
@@ -269,7 +263,9 @@ export default class Onboarding {
   _ready(content: any): void {
     const { setup, radio, irc, messenger } = this.ui
     content.appendChild(
-      say('This is everything ekho will use. Change any of it later on the radio tab.')
+      say(
+        'This is everything ekho will use. Change any of it later in settings, where Nostr relays, ntfy topics and places are added too.'
+      )
     )
     content.appendChild(label('paths · tried in this order'))
     if (setup.lora) {
@@ -305,7 +301,9 @@ export default class Onboarding {
     if (setup.bluetooth) {
       content.appendChild(pathRow('bluetooth', 'phones close by', 'on', colors.ble))
     }
-    content.appendChild(pathRow('p2p', 'internet, sound too · coming later', 'soon', colors.muted))
+    content.appendChild(
+      pathRow('sound', 'short notes, speaker to mic · coming later', 'soon', colors.muted)
+    )
     content.appendChild(buttons([button('start messaging', () => this.next(), primary())]))
   }
 }

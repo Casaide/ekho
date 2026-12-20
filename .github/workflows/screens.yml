@@ -46,7 +46,7 @@ jobs:
           shot phone-thread 390x844 '!a7c3e91f'
           shot phone-onboarding 390x844 --first-run
           # Translation, from a file of translations: the model runs on Android only.
-          APP_ARGS="--translations=$PWD/scripts/demo-translations.json" shot phone-translate 390x844 '#blagoevgrad'
+          APP_ARGS="--translations=$PWD/scripts/demo-translations.json" shot phone-translate 390x844 '#hiking'
           shot desktop 1240x780 '!a7c3e91f'
           ls -la shots
           # Link preview images, as fetched: what the cards should show.
