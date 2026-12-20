@@ -145,6 +145,8 @@ export default class Messenger extends EventEmitter {
   // it through relay, and remote is its status, as its feed last said.
   relay: ((command: Command) => void) | null
   remote: Status | null
+  // Saved lines found at start to be our own bridged echoes.
+  rechecked: number
 
   _threads: Map<string, Message[]>
   _read: Map<string, number>
@@ -208,6 +210,7 @@ export default class Messenger extends EventEmitter {
     this.keep = opts.keep ?? 500
     this.relay = null
     this.remote = null
+    this.rechecked = 0
 
     this._threads = new Map()
     this._read = new Map()
@@ -1218,6 +1221,8 @@ export default class Messenger extends EventEmitter {
 
   adopt(state: SavedState): void {
     this.mirrored = true
+    // The phone's to offer, not ours.
+    this._bridges.clear()
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
@@ -1575,20 +1580,49 @@ export default class Messenger extends EventEmitter {
   }
 
   // Our own words a bridge copied back, saved as someone else's by an ekho
-  // that couldn't tell yet: checked again at start, as they would be now.
+  // that couldn't tell yet: made ours at start when our own line, the same
+  // words, went the other way just before. Only ours: someone else's copy
+  // is offered as a bridge when it happens, not again at every start.
   _recheck(): void {
     const names = this._names()
     for (const contact of this.contacts.all()) {
       if (!contact.channel || contact.places.length > 0) continue
       for (const msg of this.thread(contact)) {
         if (msg.state !== 'received' || msg.from === null || msg.also !== undefined) continue
-        const echo =
-          msg.via === 'irc'
-            ? /\|ns$/i.test(msg.from)
-            : msg.via === 'geo' && names.includes(who(msg.from))
-        if (echo && names.includes(who(msg.from))) this._copied(contact, msg)
+        if (msg.via === 'irc' ? !/\|ns$/i.test(msg.from) : msg.via !== 'geo') continue
+        if (!names.includes(who(msg.from))) continue
+        if (this._ours(contact, msg)) this.rechecked++
       }
     }
+  }
+
+  // An echo of ours: marked so, and the bridge offered. An echo comes after
+  // what it copies, so only our earlier line counts.
+  _ours(contact: Contact, msg: Message): boolean {
+    const place = msg.via === 'geo'
+    const words = same(msg.text)
+    for (const other of this.contacts.all()) {
+      if (!other.channel || other.places.length > 0) continue
+      if (place ? other.nicks.length === 0 || isTopic(other) : !isPlace(other)) continue
+      const twin = recent(
+        this.thread(other),
+        msg.time,
+        (m) =>
+          m.state !== 'received' &&
+          m.time <= msg.time &&
+          (m.via === 'geo') !== place &&
+          same(m.text) === words
+      )
+      if (twin === undefined) continue
+      const cell = (place ? contact : other).id.slice(PLACE.length)
+      if (!this._apart.has(cell)) this._bridge(cell, place ? other : contact)
+      if (msg.via === 'irc') msg.address = msg.from
+      msg.state = 'sent'
+      msg.from = null
+      msg.bridged = place ? other.id : 'bitchat ' + this.placeName(cell)
+      return true
+    }
+    return false
   }
 
   _bridge(cell: string, channel: Contact): void {
