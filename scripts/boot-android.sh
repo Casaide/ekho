@@ -51,7 +51,9 @@ for state in "$states"/*; do
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb logcat -c
   adb logcat -b crash -c
-  adb shell monkey -p $app -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+  # Started as the launcher does, waiting until it's drawn, and saying so.
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+    "$(adb shell cmd package resolve-activity --brief $app | tail -1 | tr -d '\r')" | grep -E 'Status|Error' || true
   sleep 5
   pid=$(adb shell pidof $app | tr -d '\r')
   sleep "$wait"
