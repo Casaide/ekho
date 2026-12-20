@@ -14,8 +14,11 @@ From then on, every message from them is marked:
 
 - **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
+- **⚠ may not be them**: the IRC server says someone else's account sent it, not the one they gave you when you met. This shows in channels too.
 
-People you haven't met show neither: their info says **not verified**. In channels, only the check shows.
+People you haven't met show none of these: their info says **not verified**. In channels, only the check and the warning show.
+
+If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
 
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 

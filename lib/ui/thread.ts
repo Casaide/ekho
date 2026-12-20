@@ -661,8 +661,10 @@ export default class Thread {
     const proven = this.ui.messenger.trust(msg)
     if (proven !== null) {
       const sender = this.ui.messenger.sender(msg)!
-      const why = explain(proven, displayName(sender), msg)
-      this._detail.appendChild(row('who', why, proven === 'proven' ? colors.accent : colors.text))
+      const why = explain(proven, displayName(sender), msg, sender)
+      const color =
+        proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
+      this._detail.appendChild(row('who', why, color))
     }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
@@ -795,10 +797,13 @@ export default class Thread {
       )
       // Whether it's proven to be them, for someone you met: a check, or,
       // in your conversation with them, words saying it isn't (channels are
-      // public, and full of such lines). Tapping the message says why.
+      // public, and full of such lines). Someone else's account under their
+      // nick is a warning everywhere. Tapping the message says why.
       const proven = this.ui.messenger.trust(msg)
       if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
-      else if (proven === 'unproven' && !contact.channel) {
+      else if (proven === 'suspect') {
+        head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
+      } else if (proven === 'unproven' && !contact.channel) {
         head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
       }
     }

@@ -145,6 +145,24 @@ export default class ContactScreen {
         { color: colors.muted, fontSize: 11 }
       )
     )
+    // Their IRC login: no check, only a warning when it's someone else's.
+    for (const login of contact.logins) {
+      content.appendChild(
+        view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
+          text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
+          view({ flex: 1, gap: 2 }, [
+            text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
+            text(
+              "the server's word, not a check: warns if someone else's account uses their nick",
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
+          ])
+        ])
+      )
+    }
     const unchecked = contact.nostr.filter(
       (key) => !contact.proofs.some((p) => p.path === 'nostr' && p.key === key)
     )

@@ -1227,6 +1227,24 @@ test('a Nostr key that signed the meeting joins whoever had it, typed in before'
   t.deepStrictEqual(met.proofs.map((p) => p.path).sort(), ['ble', 'nostr'])
 })
 
+test('their IRC login from the card is kept to warn of someone else under their nick', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const card = {
+    name: 'Maya',
+    node: null,
+    nick: 'maya',
+    nostr: null,
+    ble: 'c'.repeat(64),
+    irc: { server: 'irc.example.net', account: 'maya' }
+  }
+  const met = ui.saveMet(card)
+  t.deepStrictEqual(
+    met.logins.map((l) => [l.account, l.server]),
+    [['maya', 'irc.example.net']]
+  )
+})
+
 test('back while adding someone in person ends it, with nothing saved', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

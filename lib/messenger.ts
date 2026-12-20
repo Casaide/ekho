@@ -11,10 +11,12 @@ import type {
   Command,
   Contact,
   IrcMessage,
+  Login,
   Message,
   Radio,
   RadioChannel,
   RadioMessage,
+  SenderProof,
   Via
 } from './types.ts'
 import { proves, trust, type Trust } from './trust.ts'
@@ -32,6 +34,8 @@ export interface MessengerOptions {
   // The IRC channel a bridge mirrors the radio's primary channel to, if
   // any: then it and the mesh channel are one conversation.
   ircChannel?: string | null
+  // The IRC server's host: an account it names is that server's.
+  ircServer?: string | null
   // Every other IRC channel joined.
   ircChannels?: string[]
   // Conversations as replicated logs (anypath's LogCarrier), carried over
@@ -119,6 +123,8 @@ export default class Messenger extends EventEmitter {
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
+  // The IRC server's host, for the accounts it names.
+  ircServer: string | null
   // The carriers, LoRa preferred: which one a message takes is theirs to
   // say. The radio and IRC are handed to them as they connect.
   paths: AnyPath
@@ -222,6 +228,7 @@ export default class Messenger extends EventEmitter {
 
     // The mesh channel goes by its IRC channel's name when it has one.
     this._meshIrc = opts.ircChannel ?? null
+    this.ircServer = opts.ircServer?.toLowerCase() || null
     this._channelName = opts.channelName ?? 'mesh'
     const mesh = opts.mesh ?? false
     const meshId = mesh ? (this._meshIrc ?? MESH) : null
@@ -373,6 +380,7 @@ export default class Messenger extends EventEmitter {
         contact.proofs.push(proof)
       }
     }
+    for (const login of other.logins) addLogin(contact, login)
 
     this.emit('contacts')
 
@@ -400,13 +408,29 @@ export default class Messenger extends EventEmitter {
 
   // Met in person, the words matched: they're verified, and the keys their
   // card carried prove from now on which messages are theirs.
-  met(contact: Contact, keys: { nostr?: string | null; ble?: string | null; log?: string | null }) {
+  met(
+    contact: Contact,
+    keys: {
+      nostr?: string | null
+      ble?: string | null
+      log?: string | null
+      // The IRC account they gave, and on which server: what the server
+      // names isn't proof, but someone else's account under their nick is
+      // a warning.
+      irc?: { server: string; account: string; nick?: string } | null
+    }
+  ) {
     const since = this.now()
     contact.verified = since
     for (const path of ['nostr', 'ble', 'log'] as const) {
       const key = keys[path] ?? null
       if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
       contact.proofs.push({ path, key, how: 'met', since })
+    }
+    const irc = keys.irc ?? null
+    if (irc !== null) {
+      const { server, account } = irc
+      addLogin(contact, { server, account, nick: irc.nick ?? account, since })
     }
     this.emit('contacts')
   }
@@ -965,7 +989,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.direct ? m.from : m.to,
       time: at ?? this.now(),
-      ...proofOf(m, 'irc')
+      ...proofOf(m, 'irc', at === undefined ? this.ircServer : null)
     }
     if (!m.direct && this._copied(contact, msg)) return
     this._push(contact, msg)
@@ -1192,8 +1216,14 @@ export default class Messenger extends EventEmitter {
     // The same words from the same person over the other path, just now:
     // one message, marked as having come both ways. Only for people you've
     // joined across both paths, so it's never a guess.
+    // Never a line that may not be them: its warning would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
-    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) {
+    if (
+      sender !== null &&
+      sender.nodes.length > 0 &&
+      sender.nicks.length > 0 &&
+      trust(sender, msg) !== 'suspect'
+    ) {
       const words = same(msg.text)
       const twin = thread.findLast(
         (m) =>
@@ -1306,8 +1336,26 @@ function mergeLog(contact: Contact, id: string, log: LogKeys | null): void {
 
 // A received message's proof, as its carrier gave it, kept with the path it
 // came over: a folded message may have come both ways.
-function proofOf(m: { proof?: { kind: 'key' | 'server'; key: string } }, via: Via) {
-  return m.proof === undefined ? {} : { proof: { kind: m.proof.kind, key: m.proof.key, via } }
+// An account is only the server's word, so it's kept with which server.
+function proofOf(
+  m: { proof?: { kind: 'key' | 'server'; key: string } },
+  via: Via,
+  server: string | null = null
+): { proof?: SenderProof } {
+  if (m.proof === undefined) return {}
+  const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
+  if (m.proof.kind === 'server' && server !== null) proof.server = server
+  return { proof }
+}
+
+// A login once, whatever the case of its account.
+function addLogin(contact: Contact, login: Login): void {
+  const server = login.server.toLowerCase()
+  const account = login.account.toLowerCase()
+  const known = contact.logins.some(
+    (l) => l.server === server && l.account.toLowerCase() === account
+  )
+  if (!known) contact.logins.push({ ...login, server })
 }
 
 function noop() {}

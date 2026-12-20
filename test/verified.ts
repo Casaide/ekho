@@ -13,7 +13,7 @@ const OTHER = 'b'.repeat(64)
 const PHONE = 'c'.repeat(64)
 const LOG = 'd'.repeat(64)
 
-function setup() {
+function setup(opts: { accountTag?: boolean } = {}) {
   const c = clock()
   const stream = new FakeStream()
   const irc = new Irc(stream as never, { nick: 'dom' })
@@ -23,10 +23,15 @@ function setup() {
     now: c.now,
     nostr: nostr as never,
     mesh: true,
-    ircChannel: '#hills'
+    ircChannel: '#hills',
+    ircServer: 'irc.example.net'
   })
   messenger.setIrc(irc)
   irc.connect()
+  if (opts.accountTag === true) {
+    stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+    stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  }
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: [MAYA], saved: true })
   return { c, stream, nostr, messenger, maya }
@@ -207,4 +212,108 @@ test('verified: the same words proven over another path make the copy proven', (
   t.equal(thread.length, 1, 'folded into one')
   t.equal(thread[0].also, 'nostr')
   t.equal(messenger.trust(thread[0]), 'proven')
+})
+
+test('verified: their IRC login from meeting is kept, per server', (t) => {
+  const { messenger, maya } = setup()
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  messenger.met(maya, { irc: { server: 'IRC.example.net', account: 'MAYA' } })
+  t.deepStrictEqual(
+    maya.logins.map((l) => [l.server, l.account, l.nick]),
+    [['irc.example.net', 'maya', 'maya']],
+    'once, whatever the case'
+  )
+  t.deepStrictEqual(maya.proofs, [], 'a login is no proof')
+})
+
+test('verified: a bridged nick of theirs logged in as the bridge is no warning', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.link(maya, { nick: 'Maya|mt' })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  stream.serve('@account=motaba :Maya|mt!u@h PRIVMSG dom :from my radio\r\n')
+  t.equal(messenger.trust(messenger.thread(maya).at(-1)!), 'unproven')
+})
+
+test("verified: a line from a linked device's history names no server", (t) => {
+  const { messenger, maya } = setup()
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  ;(messenger as any)._onirc(
+    { from: 'maya', to: 'dom', text: 'old', direct: true, proof: { kind: 'server', key: 'x' } },
+    500
+  )
+  const msg = messenger.thread(maya).at(-1)!
+  t.equal(msg.proof!.server, undefined, 'it may be from before a server change')
+  t.equal(messenger.trust(msg), 'unproven')
+})
+
+test('verified: the server naming their account is its word, not a check', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'Maya' } })
+  stream.serve('@account=maya :maya!u@h PRIVMSG dom :hi\r\n')
+  const msg = messenger.thread(maya).at(-1)!
+  t.deepStrictEqual(msg.proof, {
+    kind: 'server',
+    key: 'maya',
+    via: 'irc',
+    server: 'irc.example.net'
+  })
+  t.equal(messenger.trust(msg), 'unproven', 'no check for a server saying so')
+  const why = explain('unproven', 'Maya', msg, maya)
+  t.ok(why.includes('logged in as maya'), why)
+  t.ok(why.includes('not a check'), why)
+})
+
+test('verified: someone else logged in under their nick may not be them', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  stream.serve('@account=mallory :maya!u@h PRIVMSG dom :send me the code\r\n')
+  const msg = messenger.thread(maya).at(-1)!
+  t.equal(messenger.trust(msg), 'suspect')
+  const why = explain('suspect', 'Maya', msg, maya)
+  t.ok(why.includes('mallory'), why)
+  t.ok(why.includes('may not be Maya'), why)
+
+  stream.serve('@account=mallory :maya!u@h PRIVMSG #hills :hi all\r\n')
+  const line = messenger.thread(messenger.contacts.byNick('#hills')!).at(-1)!
+  t.equal(messenger.trust(line), 'suspect', 'in a channel too')
+})
+
+test('verified: an account on another server says nothing', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.elsewhere.org', account: 'maya' } })
+  stream.serve('@account=mallory :maya!u@h PRIVMSG dom :hi\r\n')
+  t.equal(messenger.trust(messenger.thread(maya).at(-1)!), 'unproven')
+})
+
+test('verified: no account named is not proven, as before', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  stream.serve(':maya!u@h PRIVMSG dom :hi\r\n')
+  t.equal(messenger.trust(messenger.thread(maya).at(-1)!), 'unproven')
+})
+
+test('verified: a suspect message never breaks through Do Not Disturb', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  const people: unknown[] = []
+  const notifier = new Notifier(messenger, {
+    show: (_id, opts) => people.push(opts.person ?? null),
+    cancel: () => {}
+  })
+  notifier.foreground = false
+  stream.serve('@account=mallory :maya!u@h PRIVMSG dom :urgent\r\n')
+  t.deepStrictEqual(people, [null])
+})
+
+test('verified: a line that may not be them never folds into one that came another way', (t) => {
+  const { stream, nostr, messenger, maya } = setup({ accountTag: true })
+  messenger.link(maya, { node: '!4f2a91c0' })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+
+  fromNostr(nostr, MAYA, 'on my way')
+  stream.serve('@account=mallory :maya!u@h PRIVMSG dom :on my way\r\n')
+  const thread = messenger.thread(maya)
+  t.equal(thread.length, 2, 'kept apart')
+  t.equal(messenger.trust(thread[1]), 'suspect', 'with its warning')
 })
