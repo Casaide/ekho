@@ -89,7 +89,7 @@ export function valid(p: Profile): boolean {
 }
 
 // No control characters, and no marks that reverse the text around them,
-// which could make "calls themself …" read as something else.
+// which could make "their name: …" read as something else.
 function plain(value: string): boolean {
   return !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)
 }

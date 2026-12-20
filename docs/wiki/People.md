@@ -12,7 +12,7 @@ In **settings › you › profile** you set a picture, a name and a line about y
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Your name for them stays on top; theirs shows as **calls themself …**. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
 ## Verified: people you met in person
 
@@ -53,9 +53,9 @@ Tap the name above anyone's message in a channel to open them: your conversation
 
 The same person often shows up twice: as their radio node, and as their IRC nick (`BLAGOY` and `BLAGOY|mt` are the same person). ekho can't know that by itself, as anyone can type any nick. You can:
 
-1. Open one of them, and under **same person as…** tap the other.
+1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
-3. In channels, their lines from either nick or node show under one name: the name you gave them, or the first one's.
+3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
 4. From then on, the same message from them over both paths within two minutes shows once, labelled `[lora + irc]`.
 
 ## Who is this nick?

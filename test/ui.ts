@@ -2716,6 +2716,27 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   t.equal(finished, 1, 'and only once')
 })
 
+test('a swipe still takes a chat off when its row is rebuilt as it slides', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+  const row = pressable(ui.root, '#sofia')!
+  row.emit('pointerdown', { x: 200, y: 100 })
+  row.emit('pointermove', { x: 150, y: 101 })
+  row.emit('pointermove', { x: 60, y: 102 })
+  row.emit('pointerup', { x: 60, y: 102 })
+  // A redraw that waited for the touch rebuilds the row mid-slide.
+  row.destroy()
+  await new Promise((r) => setTimeout(r, 400))
+  t.deepStrictEqual(cleared, ['#sofia'])
+})
+
 test('the message box counts a line as soon as a word wraps onto it', (t) => {
   t.equal(wrapped('', 10), 1, 'empty is one line')
   t.equal(wrapped('on my way', 10), 1)
@@ -2829,4 +2850,36 @@ test('a swipe still takes a chat off when its row is rebuilt as it slides', asyn
   row.destroy()
   await new Promise((r) => setTimeout(r, 400))
   t.deepStrictEqual(cleared, ['#sofia'])
+})
+
+test('same person as: a search, not a list of everyone', async (t) => {
+  const messenger = new Messenger({})
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const dom = messenger.addContact({ name: 'Dom', nicks: ['dom'], saved: true })
+  for (let i = 0; i < 20; i++) messenger.addContact({ name: 'Person ' + i, nicks: ['p' + i] })
+  const mt = messenger.addContact({ name: 'Dom radio', nicks: ['Dom|mt'] })
+
+  ui.select(dom)
+  ui.open('contact')
+  ui.render()
+  t.notOk(texts(ui.root).includes('Person 3'), 'nobody listed before typing')
+
+  ui._contact._same.value = 'dom'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('Dom radio'), 'found by name')
+  t.notOk(texts(ui.root).includes('Person 3'))
+  const join = pressable(ui.root, 'Dom radio')!
+  join.emit('pointerdown', { x: 5, y: 5 })
+  join.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.ok(dom.nicks.includes('Dom|mt'), 'joined into one')
+  t.equal(messenger.contacts.get(mt.id), null)
+
+  ui._contact._same.value = 'zz'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('nobody by that name'))
 })

@@ -721,6 +721,13 @@ export default class Messenger extends EventEmitter {
     this._ask({ type: 'save', contact: contact.id, saved })
   }
 
+  // The name they go by changed, as their profile says: shown unless the
+  // user gave them one (`alias`).
+  named(contact: Contact, name: string): void {
+    contact.name = name
+    this.emit('contacts')
+  }
+
   // Give a contact a name of the user's choosing, or null to clear it.
   rename(contact: Contact, alias: string | null): void {
     contact.alias = alias

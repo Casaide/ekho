@@ -75,6 +75,9 @@ export default class Profiling {
     // Someone newly saved, as on meeting: say again what we hold on every
     // link, and send to their Nostr key.
     messenger.on('contacts', () => {
+      // Joined, saved or met since: the name their profile gives, if it's
+      // changed. Settles at once: a name already right changes nothing.
+      for (const contact of messenger.contacts.all()) this._named(contact)
       this.links.announce()
       this._keep()
       this.sync()
@@ -83,8 +86,28 @@ export default class Profiling {
       this.sync()
       save()
     })
-    this.profiles.on('update', save)
+    this.profiles.on('update', (key) => {
+      const { contacts } = this._messenger
+      const contact = contacts.byBle(key as string) ?? contacts.byNostr(key as string)
+      if (contact !== null) this._named(contact)
+      save()
+    })
     this.profiles.on('change', save)
+    // Profiles held from before, as saved under the name their card gave.
+    for (const contact of messenger.contacts.all()) this._named(contact)
+  }
+
+  // A saved contact goes by the name their profile gives, as the people
+  // you meet choose it: only from a key you got in person (or one it
+  // vouched for), since a key added by hand could be anyone's. A name you
+  // gave them stays. A linked device shows the phone's.
+  _named(contact: Contact): void {
+    if (this.linked || !contact.saved || contact.alias !== null) return
+    const keys = contact.proofs
+      .filter((p) => (p.path === 'ble' || p.path === 'nostr') && p.retired === undefined)
+      .map((p) => p.key)
+    const name = this.profiles.of(keys)?.name ?? ''
+    if (name !== '' && name !== contact.name) this._messenger.named(contact, name)
   }
 
   // A Nostr carrier this device has from now, as when it stops being
