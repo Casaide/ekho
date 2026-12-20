@@ -20,6 +20,8 @@ import type {
   Via
 } from './types.ts'
 import { proves, trust, type Trust } from './trust.ts'
+import b4a from 'b4a'
+import { TYPE as KEYS, announce, read as readKeys, type Announce, type Own } from './keys.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -69,6 +71,17 @@ export interface SavedState {
   read?: Record<string, number>
   // When each node was last heard on LoRa; missing in older state.
   heard?: Record<string, number>
+  // Your own keys as last told to the people you met; missing in older state.
+  mine?: Mine
+}
+
+// Your keys as last announced (lib/keys.ts): `seq` rises with each change.
+export interface Mine {
+  seq: number
+  nostr: string | null
+  ble: string | null
+  irc: { server: string; account: string; nick: string } | null
+  retired: Announce['retired']
 }
 
 export interface Status {
@@ -139,6 +152,9 @@ export default class Messenger extends EventEmitter {
   // Places seen copied onto a channel by a bridge, and not linked yet: the
   // channel's id for each cell.
   _bridges: Map<string, string>
+  // Your keys as last announced, and the secrets that sign them this run.
+  _mine: Mine
+  _own: Own | null
   // Places the user chose to keep apart from their bridged channel.
   _apart: Set<string>
 
@@ -175,6 +191,8 @@ export default class Messenger extends EventEmitter {
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this._bridges = new Map()
+    this._mine = { seq: 0, nostr: null, ble: null, irc: null, retired: [] }
+    this._own = null
     this._apart = new Set()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
@@ -204,6 +222,8 @@ export default class Messenger extends EventEmitter {
       }
     )
     this.paths.on('sent', (sent) => this._onsent(sent as Sent))
+    // A path came up: anyone still to hear of your keys may be reachable.
+    this.paths.on('update', () => this._announce())
     // IRC lines come through anypath: from our own connection, or from a
     // linked device's history (dated when said), once each.
     this.paths.on('message', (msg) => {
@@ -429,10 +449,113 @@ export default class Messenger extends EventEmitter {
       if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
       contact.proofs.push({ path, key, how: 'met', since })
     }
+    // The card they got carries your keys as they are now.
+    contact.told = Math.max(contact.told, this._mine.seq)
     const irc = keys.irc ?? null
     if (irc !== null) {
       const { server, account } = irc
       addLogin(contact, { server, account, nick: irc.nick ?? account, since })
+    }
+    this.emit('contacts')
+  }
+
+  // This install's keys, each run and whenever one changes: a change is
+  // announced to everyone you met, over a path that proves it's you.
+  setKeys(own: Own): void {
+    const now = {
+      nostr: own.nostr?.publicKey ?? null,
+      ble: b4a.toString(own.ble.publicKey, 'hex'),
+      irc: own.irc
+    }
+    const was = this._mine
+    this._own = own
+    const same =
+      was.nostr === now.nostr &&
+      was.ble === now.ble &&
+      JSON.stringify(was.irc) === JSON.stringify(now.irc)
+    if (!same) {
+      const retired = was.retired.filter((r) => r.key !== now.nostr && r.key !== now.ble)
+      if (was.nostr !== null && was.nostr !== now.nostr) {
+        retired.push({ path: 'nostr', key: was.nostr })
+      }
+      if (was.ble !== null && was.ble !== now.ble) retired.push({ path: 'ble', key: was.ble })
+      this._mine = { seq: was.seq + 1, ...now, retired: retired.slice(-8) }
+      this.emit('contacts')
+    }
+    this._announce()
+  }
+
+  // Tell everyone you met who hasn't heard of your latest keys, over a path
+  // that carries data and proves who's sending (Nostr, Bluetooth chat).
+  // Tried again whenever a path comes up.
+  _announce(): void {
+    if (this._own === null) return
+    const { seq } = this._mine
+    let body: string | null = null
+    let told = false
+    for (const contact of this.contacts.all()) {
+      if (contact.verified === null || contact.channel || contact.told >= seq) continue
+      body ??= announce(seq, this._own, this._mine.retired)
+      const sent = this.paths.send(this.peerOf(contact), { text: '', data: { type: KEYS, body } })
+      if (sent.via === null || sent.state === 'failed') continue
+      contact.told = seq
+      told = true
+    }
+    if (told) this.emit('contacts')
+  }
+
+  // Keys they announced, taken only over a path already proven to be them,
+  // only when newer than the last, and only those that signed a phone key
+  // you got from them in person. Said in their conversation.
+  _onkeys(contact: Contact | null, m: Incoming, via: Via): void {
+    if (contact === null || contact.verified === null || m.data!.type !== KEYS) return
+    const proof = m.proof
+    if (proof === undefined) return
+    const carried = { proof: { ...proof, via } } as Message
+    if (!proves(contact, carried)) return
+    const a = readKeys(m.data!.body)
+    if (a === null || a.seq <= contact.keysSeq) return
+    if (!contact.proofs.some((p) => p.path === 'ble' && p.key === a.anchor)) return
+
+    contact.keysSeq = a.seq
+    const since = this.now()
+    const said: string[] = []
+    for (const path of ['nostr', 'ble'] as const) {
+      for (const { key } of a[path]) {
+        if (contact.proofs.some((p) => p.path === path && p.key === key)) continue
+        // Whoever else had it is them: the key itself signed it.
+        const holder = path === 'nostr' ? this.contacts.byNostr(key) : this.contacts.byBle(key)
+        if (holder !== null && holder !== contact) this.join(contact, holder)
+        this.contacts.link(contact, path === 'nostr' ? { nostr: key } : { ble: key })
+        contact.proofs.push({ path, key, how: 'sent', since })
+        said.push(path === 'nostr' ? 'a new Nostr key' : 'a new phone key')
+      }
+    }
+    for (const login of a.irc) {
+      const before = contact.logins.length
+      addLogin(contact, { ...login, since })
+      if (contact.logins.length > before) said.push('their IRC login ' + login.account)
+    }
+    for (const { path, key } of a.retired) {
+      if (key === a.anchor) continue
+      const i = contact.proofs.findIndex((p) => p.path === path && p.key === key)
+      if (i === -1) continue
+      contact.proofs.splice(i, 1)
+      said.push(path === 'nostr' ? 'stopped using a Nostr key' : 'stopped using a phone')
+    }
+    if (said.length > 0) {
+      this._push(contact, {
+        id: randomId(),
+        contact: contact.id,
+        from: null,
+        text: '🔑 ' + said.join(', ') + ', sent from a key you got when you met',
+        via,
+        state: 'received',
+        reason: null,
+        address: null,
+        time: since,
+        notice: true
+      })
     }
     this.emit('contacts')
   }
@@ -489,7 +612,8 @@ export default class Messenger extends EventEmitter {
       contacts: this.contacts.all(),
       threads,
       read: Object.fromEntries(this._read),
-      heard: this.heard.toJSON()
+      heard: this.heard.toJSON(),
+      mine: this._mine
     }
   }
 
@@ -569,7 +693,7 @@ export default class Messenger extends EventEmitter {
     const last = this._read.get(contact.id)
     let count = 0
     for (let i = thread.length - 1; i >= 0 && thread[i].id !== last; i--) {
-      if (thread[i].state === 'received') count++
+      if (thread[i].state === 'received' && thread[i].notice !== true) count++
     }
     return count
   }
@@ -1011,6 +1135,7 @@ export default class Messenger extends EventEmitter {
   _onble(m: Incoming): void {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
+    if (m.data !== undefined) return this._onkeys(contact, m, 'ble')
     if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
 
     this._push(contact, {
@@ -1056,7 +1181,9 @@ export default class Messenger extends EventEmitter {
 
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
-  _onnostr(m: { from: string; text: string; proof?: Incoming['proof'] }): void {
+  _onnostr(m: Incoming): void {
+    // Data is only for people you met: a stranger's starts nothing.
+    if (m.data !== undefined) return this._onkeys(this.contacts.byNostr(m.from), m, 'nostr')
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
@@ -1205,6 +1332,7 @@ export default class Messenger extends EventEmitter {
     // The radio reconnects in seconds, but a quiet mesh can take minutes to
     // send a packet, and its node list doesn't say when it last heard each.
     this.heard.load(state.heard ?? {})
+    if (state.mine !== undefined) this._mine = state.mine
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {

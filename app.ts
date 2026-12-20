@@ -212,6 +212,17 @@ function login() {
   const account = loggedIn?.server === server ? loggedIn.account : setup.nick
   return { server, account, nick: setup.nick }
 }
+// Your keys, told to everyone you met when one changes (lib/keys.ts). A
+// linked device leaves that to the phone it mirrors.
+function tellKeys() {
+  if (linkedAtStart) return
+  messenger.setKeys({
+    nostr: nostr === null ? null : { publicKey: nostr.publicKey, secretKey: nostrSecret },
+    ble: identity(bleSeed),
+    irc: login()
+  })
+}
+tellKeys()
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? new BluetoothSwarm({
@@ -360,6 +371,7 @@ function wireIrc(current: Irc): void {
   current.on('login', (account: string) => {
     log.info('irc: logged in to account ' + account)
     loggedIn = { server: setup.server.host.toLowerCase(), account }
+    tellKeys()
   })
   current.on('nick', (nick: string) => {
     log.info('irc: now ' + nick)

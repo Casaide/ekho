@@ -13,7 +13,8 @@ export type Trust = 'proven' | 'unproven' | 'suspect' | null
 const PATH: Record<string, Proof['path']> = { nostr: 'nostr', ble: 'log' }
 
 export function trust(sender: Contact | null, msg: Message): Trust {
-  if (msg.state !== 'received' || sender === null || sender.verified === null) return null
+  if (msg.state !== 'received' || msg.notice === true) return null
+  if (sender === null || sender.verified === null) return null
   if (proves(sender, msg)) return 'proven'
   const given = accounts(sender, msg)
   if (given.length > 0 && !given.some((a) => same(a, named(msg)!))) return 'suspect'

@@ -134,7 +134,13 @@ export default class ContactScreen {
               color: colors.text,
               fontSize: 12
             }),
-            text('from meeting ' + name, { color: colors.muted, fontSize: 11 })
+            text(
+              proof.how === 'met' ? 'from meeting ' + name : 'sent later by ' + name + ', proven',
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
           ])
         ])
       )

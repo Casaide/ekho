@@ -47,7 +47,9 @@ export default class Contacts {
       saved: entry.saved ?? false,
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? [],
-      logins: entry.logins ?? []
+      logins: entry.logins ?? [],
+      keysSeq: entry.keysSeq ?? 0,
+      told: entry.told ?? 0
     }
 
     this._byId.set(contact.id, contact)
@@ -171,6 +173,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   verified?: number | null
   proofs?: Proof[]
   logins?: Login[]
+  keysSeq?: number
+  told?: number
 }
 
 // Someone seen, as far as matching them to a contact goes.

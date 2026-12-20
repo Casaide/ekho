@@ -549,6 +549,15 @@ export default class Thread {
           )
         )
       }
+      // Something that happened, not something said: a line of its own.
+      if (msg.notice === true) {
+        wanted.push(
+          reuse('notice\u0000' + msg.id, () =>
+            text(msg.text, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+          )
+        )
+        continue
+      }
       via = msg.via
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
