@@ -10,6 +10,7 @@ import { Recorder, RemoteCarrier } from 'anypath/history'
 import type { Ask, Record } from 'anypath/history'
 import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
+import type { PushSetup, PushState } from './wakes.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
 // device either the hub, writing its feed and doing what linked devices ask,
@@ -38,7 +39,11 @@ export default class Linker extends EventEmitter {
   // As a linked device: connected to the phone right now.
   online: boolean
   error: string | null
+  // As the hub: how each device that stays on says waking this phone goes,
+  // read from its history (its `push` carrier).
+  pushes: Map<string, RemoteCarrier>
   _sleep: Promise<void>
+  _pushed: Map<string, string>
 
   constructor(
     messenger: Messenger,
@@ -57,7 +62,9 @@ export default class Linker extends EventEmitter {
     this.joining = false
     this.online = false
     this.error = null
+    this.pushes = new Map()
     this._sleep = Promise.resolve()
+    this._pushed = new Map()
 
     this.devices.on('change', () => this.emit('change'))
     this.devices.on('closed', () => {
@@ -142,6 +149,8 @@ export default class Linker extends EventEmitter {
     if (device === undefined) return
     this.devices.forget(device)
     this.messenger.paths.remove(remoteName(device))
+    this.pushes.delete(device.name)
+    this._pushed.delete(device.swarm)
   }
 
   // As the hub: give every linked device that runs IRC itself the login.
@@ -149,6 +158,32 @@ export default class Linker extends EventEmitter {
     for (const device of this.devices.saved.devices) {
       if (device.keeps?.includes('irc')) this.hub?.keep(device.swarm, setup)
     }
+  }
+
+  // As the hub: tell every linked device that stays on how to wake this
+  // phone, or (null) not to. Only when it changed: each goes in the feed.
+  push(setup: PushSetup | null): void {
+    if (this.hub === null) return
+    const json = JSON.stringify(setup)
+    for (const device of this.devices.saved.devices) {
+      if (!device.keeps?.includes('irc') || this._pushed.get(device.swarm) === json) continue
+      this._pushed.set(device.swarm, json)
+      this.hub.push(device.swarm, setup)
+    }
+  }
+
+  // How waking this phone goes, as the devices that stay on last said: the
+  // best of them, or null if none has said yet.
+  pushState(): PushState | null {
+    const order: PushState[] = ['on', 'waiting', 'failing', 'gone']
+    let best: PushState | null = null
+    for (const remote of this.pushes.values()) {
+      const seen = remote.peers().find((p) => p.address === 'phone')
+      const state = seen?.detail.push as PushState | undefined
+      if (state === undefined) continue
+      if (best === null || order.indexOf(state) < order.indexOf(best)) best = state
+    }
+    return best
   }
 
   // Whether a linked device runs IRC itself. Then a session holding our nick
@@ -234,7 +269,16 @@ export default class Linker extends EventEmitter {
     })
     this.messenger.paths.add(remote)
     this.recorder.follow(asks, device.swarm, device.asks.done)
+    // Its push carrier, read for how waking this phone goes; not a path.
+    const push = new RemoteCarrier('push via ' + device.name, 'push', history, this.devices.asks, {
+      self,
+      caps: remote.caps,
+      start: device.history.read
+    })
+    push.on('update', () => this.emit('change'))
+    this.pushes.set(device.name, push)
     await remote.update()
+    await push.update()
   }
 
   async _follow(device: Device): Promise<void> {

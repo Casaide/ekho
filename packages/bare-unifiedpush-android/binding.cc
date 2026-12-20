@@ -1,0 +1,294 @@
+#include <assert.h>
+#include <bare.h>
+#include <jnitl.h>
+#include <js.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string>
+
+static js_threadsafe_function_t *event_tsfn = NULL;
+static jclass bridge_class_ref = NULL;
+
+// An event from Java on its way to JS: both strings kept as UTF-16, so emoji
+// survive (JNI's UTF-8 is modified UTF-8).
+struct event_t {
+  std::u16string type;
+  std::u16string json;
+};
+
+static inline java_vm_t
+get_jvm() {
+  return java_vm_t::get_created().value();
+}
+
+static inline java_object_t<"android/app/Application">
+get_application(JNIEnv *env) {
+  auto cls = java_class_t<"android/app/ActivityThread">(env);
+  auto current_app = cls.get_static_method<java_object_t<"android/app/Application">()>("currentApplication");
+  return java_object_t<"android/app/Application">(env, current_app());
+}
+
+// FindClass uses the system class loader from non-main threads and won't find
+// app DEX classes. Load via the app class loader instead.
+static jclass
+load_app_class(JNIEnv *jni, const char *name) {
+  auto app = get_application(jni);
+
+  jclass context_cls = jni->FindClass("android/content/Context");
+  jmethodID get_cl = jni->GetMethodID(context_cls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni->DeleteLocalRef(context_cls);
+
+  jobject cl = jni->CallObjectMethod((jobject) app, get_cl);
+
+  jclass cl_cls = jni->FindClass("java/lang/ClassLoader");
+  jmethodID load_class = jni->GetMethodID(cl_cls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni->DeleteLocalRef(cl_cls);
+
+  jstring jname = jni->NewStringUTF(name);
+  jclass result = (jclass) jni->CallObjectMethod(cl, load_class, jname);
+  jni->DeleteLocalRef(jname);
+  jni->DeleteLocalRef(cl);
+
+  return result;
+}
+
+static jstring
+to_jstring(js_env_t *env, JNIEnv *jni, js_value_t *value) {
+  int err;
+
+  size_t len;
+  err = js_get_value_string_utf16le(env, value, NULL, 0, &len);
+  assert(err == 0);
+
+  utf16_t *str = (utf16_t *) malloc((len + 1) * sizeof(utf16_t));
+  err = js_get_value_string_utf16le(env, value, str, len + 1, &len);
+  assert(err == 0);
+
+  jstring result = jni->NewString((const jchar *) str, (jsize) len);
+  free(str);
+
+  return result;
+}
+
+static std::u16string
+from_jstring(JNIEnv *jni, jstring value) {
+  if (value == NULL) return std::u16string();
+  const jchar *chars = jni->GetStringChars(value, NULL);
+  std::u16string result((const char16_t *) chars, jni->GetStringLength(value));
+  jni->ReleaseStringChars(value, chars);
+  return result;
+}
+
+static js_value_t *
+to_js(js_env_t *env, const std::u16string &value) {
+  js_value_t *result;
+  int err = js_create_string_utf16le(env, (const utf16_t *) value.data(), value.size(), &result);
+  assert(err == 0);
+  return result;
+}
+
+static void
+event_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
+  event_t *event = (event_t *) data;
+  if (fn != NULL) {
+    js_value_t *argv[2] = {to_js(env, event->type), to_js(env, event->json)};
+
+    js_value_t *global;
+    js_get_global(env, &global);
+
+    js_value_t *result;
+    js_call_function(env, global, fn, 2, argv, &result);
+  }
+  delete event;
+}
+
+static void
+on_event_jni(JNIEnv *jni, jclass, jstring type, jstring json) {
+  if (event_tsfn == NULL) return;
+  event_t *event = new event_t{from_jstring(jni, type), from_jstring(jni, json)};
+  js_call_threadsafe_function(event_tsfn, event, js_threadsafe_function_nonblocking);
+}
+
+#define WITH_JNI \
+  auto jvm = get_jvm(); \
+  auto maybe_env = jvm.get_env(); \
+  auto guard = maybe_env.has_value() ? std::move(*maybe_env) : jvm.attach_current_thread(); \
+  JNIEnv *jni = guard;
+
+// A Java exception, cleared and thrown in JS instead: left pending, the next
+// JNI call would abort the process.
+static bool
+rethrow(js_env_t *env, JNIEnv *jni) {
+  jthrowable e = jni->ExceptionOccurred();
+  if (e == NULL) return false;
+  jni->ExceptionClear();
+
+  jclass cls = jni->FindClass("java/lang/Throwable");
+  jmethodID to_string = jni->GetMethodID(cls, "toString", "()Ljava/lang/String;");
+  jstring message = (jstring) jni->CallObjectMethod(e, to_string);
+  const char *utf = jni->GetStringUTFChars(message, NULL);
+  js_throw_error(env, NULL, utf);
+  jni->ReleaseStringUTFChars(message, utf);
+  jni->DeleteLocalRef(message);
+  jni->DeleteLocalRef(cls);
+  jni->DeleteLocalRef(e);
+  return true;
+}
+
+static js_value_t *
+undefined(js_env_t *env) {
+  js_value_t *result;
+  int err = js_get_undefined(env, &result);
+  assert(err == 0);
+  return result;
+}
+
+// A static method of the bridge taking the application first, then `argc`
+// strings from JS, returning a string (`returns`) or nothing.
+static js_value_t *
+call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig, size_t argc, bool returns) {
+  int err;
+
+  js_value_t *argv[3];
+  size_t given = argc;
+  err = js_get_callback_info(env, info, &given, argv, NULL, NULL);
+  assert(err == 0);
+
+  WITH_JNI
+
+  auto app = get_application(jni);
+  jstring args[3] = {NULL, NULL, NULL};
+  for (size_t i = 0; i < argc; i++) args[i] = to_jstring(env, jni, argv[i]);
+
+  jvalue values[4];
+  values[0].l = (jobject) app;
+  for (size_t i = 0; i < 3; i++) values[i + 1].l = args[i];
+
+  jmethodID method = jni->GetStaticMethodID(bridge_class_ref, name, sig);
+  jstring out = NULL;
+  if (returns) {
+    out = (jstring) jni->CallStaticObjectMethodA(bridge_class_ref, method, values);
+  } else {
+    jni->CallStaticVoidMethodA(bridge_class_ref, method, values);
+  }
+  for (size_t i = 0; i < argc; i++) jni->DeleteLocalRef(args[i]);
+  if (rethrow(env, jni)) return NULL;
+
+  if (!returns) return undefined(env);
+  js_value_t *result = to_js(env, from_jstring(jni, out));
+  jni->DeleteLocalRef(out);
+  return result;
+}
+
+// The JS environment is going: wake-ups are shown from Java again, and the
+// callback into JS is released.
+static void
+teardown(void *data) {
+  WITH_JNI
+
+  jmethodID stop = jni->GetStaticMethodID(bridge_class_ref, "stop", "()V");
+  jni->CallStaticVoidMethod(bridge_class_ref, stop);
+  jni->ExceptionClear();
+
+  if (event_tsfn != NULL) {
+    js_release_threadsafe_function(event_tsfn, js_threadsafe_function_release);
+    event_tsfn = NULL;
+  }
+}
+
+// init(onevent)
+static js_value_t *
+bare_unifiedpush_android_init(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  if (event_tsfn != NULL) return undefined(env);
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, event_cb, &event_tsfn);
+  assert(err == 0);
+  err = js_unref_threadsafe_function(env, event_tsfn);
+  assert(err == 0);
+
+  err = js_add_teardown_callback(env, teardown, NULL);
+  assert(err == 0);
+
+  WITH_JNI
+
+  auto app = get_application(jni);
+  jmethodID init = jni->GetStaticMethodID(bridge_class_ref, "init", "(Landroid/app/Application;)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, init, (jobject) app);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+static js_value_t *
+bare_unifiedpush_android_distributors(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "distributors", "(Landroid/content/Context;)Ljava/lang/String;", 0, true);
+}
+
+// register(distributor, vapid, about)
+static js_value_t *
+bare_unifiedpush_android_register(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "register", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", 3, false);
+}
+
+static js_value_t *
+bare_unifiedpush_android_unregister(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "unregister", "(Landroid/content/Context;)V", 0, false);
+}
+
+static js_value_t *
+bare_unifiedpush_android_state(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "state", "(Landroid/content/Context;)Ljava/lang/String;", 0, true);
+}
+
+// setConversations(json)
+static js_value_t *
+bare_unifiedpush_android_set_conversations(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "setConversations", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
+}
+
+static js_value_t *
+bare_unifiedpush_android_exports(js_env_t *env, js_value_t *exports) {
+  int err;
+
+  {
+    WITH_JNI
+
+    jclass bridge_class = load_app_class(jni, "bare.unifiedpush.android.PushBridge");
+
+    JNINativeMethod native_methods[] = {
+      {"nativeOnEvent", "(Ljava/lang/String;Ljava/lang/String;)V", (void *) on_event_jni},
+    };
+    jni->RegisterNatives(bridge_class, native_methods, 1);
+
+    bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
+    jni->DeleteLocalRef(bridge_class);
+  }
+
+#define V(name, fn) \
+  { \
+    js_value_t *val; \
+    err = js_create_function(env, name, -1, fn, NULL, &val); \
+    assert(err == 0); \
+    err = js_set_named_property(env, exports, name, val); \
+    assert(err == 0); \
+  }
+
+  V("init", bare_unifiedpush_android_init)
+  V("distributors", bare_unifiedpush_android_distributors)
+  V("register", bare_unifiedpush_android_register)
+  V("unregister", bare_unifiedpush_android_unregister)
+  V("state", bare_unifiedpush_android_state)
+  V("setConversations", bare_unifiedpush_android_set_conversations)
+#undef V
+
+  return exports;
+}
+
+BARE_MODULE(bare_unifiedpush_android, bare_unifiedpush_android_exports)

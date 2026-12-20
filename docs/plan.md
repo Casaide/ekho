@@ -68,6 +68,10 @@ First step, built (not yet tried on devices):
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
 - [ ] Try the always-on device on a Raspberry Pi
+- [x] The always-on device wakes a closed ekho on Android through UnifiedPush: encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
+- [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
+- [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
+- [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)
 - [ ] History from trusted contacts, for conversations you shared (anypath `docs/history.md`)
 - [x] Each device has its own Bluetooth key pair, swapped when linking; a link gives up if the other device never answers

@@ -13,12 +13,18 @@ import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import { Recorder, RemoteCarrier } from 'anypath/history'
 import type { Ask, Record } from 'anypath/history'
+import Wakes from './wakes.ts'
+import type { PushSetup, WakesState } from './wakes.ts'
+import type { Post } from './push.ts'
 
 // What's kept between runs, in `keeper.json`.
 interface State {
   link: Saved | null
   applied: number
   setup: KeepSetup | null
+  // How to wake the phone, and the wake-ups still owed it.
+  push?: PushSetup | null
+  wakes?: WakesState | null
 }
 
 // Open the socket an IRC client runs over: TLS or TCP in keeper.ts, a fake in
@@ -31,6 +37,10 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 // device is special: whichever holds the nick hears IRC, so this one only
 // connects while the phone's own IRC isn't up, never takes the nick from it,
 // and sends what the phone asks while it holds it. No screen, no Messenger.
+//
+// It also wakes the phone when ekho there is closed: each message recorded
+// here that should notify the phone goes to it as a push (lib/wakes.ts),
+// through the push app the phone registered with, if the phone asked.
 //
 // Events: log (text), for a terminal; irc (state), as the IRC link changes.
 export default class AlwaysOn extends EventEmitter {
@@ -45,12 +55,14 @@ export default class AlwaysOn extends EventEmitter {
   paths: AnyPath
   carrier: IrcCarrier
   recorder: Recorder | null
+  wakes: Wakes | null
   // The phone's IRC, from its history core.
   phone: RemoteCarrier | null
   // The client of the attempt under way or connected, for tests.
   client: Irc | null
 
   _dial: Dial
+  _post: Post
   _state: State
 
   constructor(
@@ -62,12 +74,16 @@ export default class AlwaysOn extends EventEmitter {
       retry?: number[]
       grace?: number
       again?: number
+      // How to POST a push: fetch in keeper.ts, a fake in tests. Without
+      // one, the phone is never woken.
+      post?: Post
     } = {}
   ) {
     super()
     this.dir = dir
     this.name = opts.name ?? 'always-on'
     this._dial = dial
+    this._post = opts.post ?? (() => Promise.resolve({ status: 503, headers: { get: () => null } }))
 
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, 'keeper.json')
@@ -83,6 +99,7 @@ export default class AlwaysOn extends EventEmitter {
     this.carrier = new IrcCarrier()
     this.paths = new AnyPath([this.carrier])
     this.recorder = null
+    this.wakes = null
     this.phone = null
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
@@ -121,9 +138,10 @@ export default class AlwaysOn extends EventEmitter {
 
     const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
     await this._history(self)
-    const keeping = new Keeping(this.devices.hubFeed!, self, {
+    const keeping = new Keeping(this.devices.hubFeed!, this.devices.swarm.keyPair, {
       applied: this._state.applied,
-      setup: this._state.setup
+      setup: this._state.setup,
+      push: this._state.push ?? null
     })
     this.keeping = keeping
     keeping.on('applied', (applied: number) => {
@@ -131,7 +149,9 @@ export default class AlwaysOn extends EventEmitter {
       this._save()
     })
     keeping.on('setup', (setup: KeepSetup) => this._follow(setup))
+    keeping.on('push', (setup: PushSetup | null) => this._push(setup))
     this._follow(keeping.setup)
+    this._push(keeping.push)
     await keeping.update()
   }
 
@@ -140,6 +160,7 @@ export default class AlwaysOn extends EventEmitter {
     this.keeping?.removeAllListeners()
     this.keeping = null
     this.phone?.removeAllListeners('update')
+    this.wakes?.close()
     this.turn.want(false)
     this.recorder?.close()
     await this.recorder?.flushed()
@@ -150,7 +171,23 @@ export default class AlwaysOn extends EventEmitter {
   // its; and the sends the phone asks, done here.
   async _history(self: string): Promise<void> {
     const hub = this.devices.saved.hub!
+    const wakes = new Wakes(this.devices.history, this._post, {
+      core: b4a.toString(this.devices.history.key, 'hex').slice(0, 16),
+      state: this._state.wakes ?? null
+    })
+    this.wakes = wakes
+    wakes.on('change', (state: WakesState) => {
+      this._state.wakes = state
+      this._save()
+    })
+    // Its state goes into history with the others', where the phone reads
+    // how its push is going.
+    this.paths.add(wakes as never)
     this.recorder = new Recorder(this.paths, this.devices.history)
+    // How to wake the phone, as last saved, before anything is read: what's
+    // owed from the last run goes out as soon as it can.
+    wakes.set('phone', 'phone', this._state.push ?? null)
+    wakes.update()
     if (hub.history === undefined || hub.asks === undefined) return
     const history = await this.devices.remoteLog<Record>(hub.history)
     const asks = await this.devices.remoteLog<Ask>(hub.asks)
@@ -175,6 +212,14 @@ export default class AlwaysOn extends EventEmitter {
     })
     this.recorder.follow(asks, hub.key, hub.asks.done)
     await phone.update()
+  }
+
+  // How the phone said to wake it, or not to.
+  _push(setup: PushSetup | null): void {
+    this._state.push = setup
+    this._save()
+    this.wakes?.set('phone', 'phone', setup)
+    this.emit('log', setup === null ? 'push: off' : 'push: waking the phone through its push app')
   }
 
   // What the phone said to connect with: start over with it, or stop.

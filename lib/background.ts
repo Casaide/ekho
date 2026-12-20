@@ -25,15 +25,26 @@ export interface Kept {
 
 const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 
-export function background(wanted: Wanted, states: States): Kept | null {
+// `woken`: a device that stays on keeps IRC and wakes this phone by push
+// when a message comes (lib/waking.ts), so while this phone's own IRC is off
+// it needn't stay awake for it.
+export function background(
+  wanted: Wanted,
+  states: States,
+  opts: { woken?: boolean } = {}
+): Kept | null {
   if (!wanted.radio && !wanted.irc) return null
   const parts = []
   if (wanted.radio) parts.push('radio ' + said(states.radio))
   if (wanted.irc) parts.push('irc ' + said(states.irc))
+  const woken = opts.woken === true && states.irc === 'off'
   return {
     title: 'ekho is listening for messages',
     body: parts.join(' · '),
-    awake: wanted.irc,
-    stopped: 'Stopped listening for messages. Tap to start again.'
+    awake: wanted.irc && !woken,
+    stopped:
+      woken && wanted.radio
+        ? 'Stopped listening to the radio. IRC still reaches you. Tap to start again.'
+        : 'Stopped listening for messages. Tap to start again.'
   }
 }
