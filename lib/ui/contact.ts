@@ -404,6 +404,14 @@ export default class ContactScreen {
     }
 
     content.appendChild(button('message', () => this.ui.select(contact), primary()))
+    const pinned = this.ui.isPinned(contact)
+    content.appendChild(
+      button(
+        pinned ? 'unpin from the top of chats' : 'pin to the top of chats',
+        () => this.ui.pin(contact, !pinned),
+        chip(pinned ? colors.muted : colors.accent)
+      )
+    )
     if (!contact.channel) {
       content.appendChild(
         contact.saved

@@ -823,6 +823,45 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
+test('a chat pinned from its info stays at the top of chats, swiped or not', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const ui = new Ui(messenger, actions(), { compact: true, pinned: [] })
+  const saved: string[][] = []
+  ui.on('pin', () => saved.push([...ui.pinned]))
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const varna = messenger.contacts.get('#varna')!
+  messenger.send(varna, 'older')
+  messenger.send(messenger.contacts.get('#sofia')!, 'newer')
+  const order = () => {
+    ui.open('chats')
+    ui.render()
+    const shown = texts(ui.root)
+    return shown.indexOf('#varna') < shown.indexOf('#sofia') ? 'varna first' : 'sofia first'
+  }
+  t.equal(order(), 'sofia first', 'newest first')
+
+  ui.select(varna)
+  ui.open('contact')
+  ui.render()
+  const pin = pressable(ui.root, 'pin to the top of chats')!
+  pin.emit('pointerdown', { x: 5, y: 5 })
+  pin.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(saved, [['#varna']], 'saved')
+  t.ok(texts(ui.root).includes('unpin from the top of chats'), 'the button turns round')
+  t.equal(order(), 'varna first', 'pinned goes to the top')
+
+  ui.clear(varna)
+  t.equal(order(), 'varna first', 'a swipe leaves a pinned chat where it is')
+
+  ui.pin(varna, false)
+  t.deepStrictEqual(saved.at(-1), [], 'unpinned')
+  t.equal(order(), 'sofia first')
+})
+
 test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const cleared: string[] = []

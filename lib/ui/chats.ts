@@ -20,7 +20,7 @@ import {
   drop
 } from './kit.ts'
 import { Echo } from './echo.ts'
-import { icon } from './icons.ts'
+import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 
@@ -201,6 +201,7 @@ export default class Chats {
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
 
     // Swiped away: gone until a newer message comes in.
+    const pinned = (c: Contact) => this.ui.isPinned(c)
     const cleared = (c: Contact) => (this.ui.cleared[c.id] ?? -1) >= last(c)
     // Requests wait apart, behind one row; chats are everyone else.
     const asked = messenger.requests()
@@ -208,7 +209,8 @@ export default class Chats {
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !cleared(c))
-      .sort((a, b) => last(b) - last(a))
+      // Pinned first, then by their last message.
+      .sort((a, b) => Number(pinned(b)) - Number(pinned(a)) || last(b) - last(a))
 
     // Each row is rebuilt only when it would look different, so a busy
     // channel redraws its own row and not every other under a finger.
@@ -286,7 +288,8 @@ export default class Chats {
       msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
-      messenger.radioChannel(contact)
+      messenger.radioChannel(contact),
+      this.ui.isPinned(contact)
     ].join('\u0000')
   }
 
@@ -329,6 +332,9 @@ export default class Chats {
                     text(tag.name, { color: tag.color, fontSize: 11 })
                   ]),
               view({ flex: 1 }),
+              this.ui.isPinned(contact)
+                ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
+                : view({}),
               text(msg ? when(msg.time, messenger.now()) : '', look.time)
             ]),
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [

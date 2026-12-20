@@ -515,6 +515,7 @@ function saveNow() {
       translate,
       theme,
       cleared: ui.cleared,
+      pinned: ui.pinned,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       geo: b4a.toString(geoSeed, 'hex'),
@@ -1012,6 +1013,7 @@ const ui = new Ui(
     // Previews are kept between sessions in a Hyperbee of their own, beside
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
+    pinned: saved?.pinned ?? [],
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
@@ -1047,6 +1049,7 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+ui.on('pin', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
