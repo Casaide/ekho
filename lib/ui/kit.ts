@@ -664,6 +664,35 @@ function gesture(
   )
 }
 
+// A finger or the mouse dragging on a view that doesn't move itself: each
+// move as how far from where it went down, and `end` once it lifts. Redraws
+// wait while it's down, so the view stays under it.
+export function drag(
+  node: any,
+  on: { move: (dx: number, dy: number) => void; end?: () => void }
+): any {
+  let start: { x: number; y: number } | null = null
+  const end = () => {
+    if (start === null) return
+    start = null
+    touchEnd()
+    // Gone under the finger: restyling it now can crash Android.
+    if (!node.destroyed) on.end?.()
+  }
+  node.on('pointerdown', (e: { x: number; y: number }) => {
+    if (node.destroyed) return
+    start = { x: e.x, y: e.y }
+    touchStart()
+  })
+  node.on('pointermove', (e: { x: number; y: number }) => {
+    if (start === null || node.destroyed) return
+    on.move(e.x - start.x, e.y - start.y)
+  })
+  node.on('pointerup', end)
+  node.on('pointercancel', end)
+  return node
+}
+
 // Destroying a child removes it from its parent, so walk a copy.
 export function clear(node: any): void {
   for (const child of [...node.children]) child.destroy()

@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
 import os from 'bare-os'
+import fs from 'bare-fs'
 import path from 'bare-path'
 import native from 'bare-native'
 import Ui from '../lib/ui/index.ts'
@@ -13,6 +14,8 @@ import Profiles, { AHEAD, FRAME, HAVE, PICTURE, TYPE, decode, encode } from '../
 import ProfileLinks from '../lib/profile-link.ts'
 import ProfileNostr from '../lib/profile-nostr.ts'
 import { FakeNostr, clock, noisePair } from './helpers.ts'
+import { jpegOf } from './crop.ts'
+import type { Square } from '../lib/crop.ts'
 import type { Profile } from '../lib/profiles.ts'
 
 const { test } = tap
@@ -296,6 +299,27 @@ test('over Nostr, no relay up holds nothing back for when one is', async (t) => 
   t.deepStrictEqual(sent, [IVAN], 'sent as soon as a relay is up')
 })
 
+test('what went to your own devices is saved, and only newer goes again', (t) => {
+  const profiles = new Profiles()
+  profiles.set({ name: 'Ana', about: '', picture: null })
+  profiles.accept(IVAN, profile(5, 'Ivan'))
+  t.deepStrictEqual(
+    profiles.unfed().map((u) => u.key),
+    [null, IVAN]
+  )
+  for (const { key, profile: p } of profiles.unfed()) profiles.fed(key, p.v)
+  const loaded = Profiles.from(JSON.parse(JSON.stringify(profiles.toJSON())))
+  t.deepStrictEqual(loaded.unfed(), [], 'nothing left after a restart')
+  loaded.accept(IVAN, profile(6, 'Ivan'))
+  t.deepStrictEqual(
+    loaded.unfed().map((u) => u.key),
+    [IVAN]
+  )
+  // A contact removed: forgotten, ours kept.
+  loaded.keep(new Set())
+  t.deepStrictEqual(loaded.unfed(), [])
+})
+
 test('older saved profiles still load', (t) => {
   const json = new Profiles().toJSON() as any
   delete json.heard
@@ -347,7 +371,7 @@ function pictures(node: any): string[] {
   return found
 }
 
-function screens(t: any) {
+function screens(t: any, opts: { linked?: boolean } = {}) {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
   const messenger = new Messenger({
@@ -356,23 +380,30 @@ function screens(t: any) {
     nostr: nostr as never
   })
   const picked: (Uint8Array | null)[] = []
+  const cropped: Square[] = []
+  // What cropping makes: null to say it wouldn't go small enough.
+  const small: { picture: Uint8Array | null } = { picture: picture() }
   const ui = new Ui(
     messenger,
     {
       async pickPicture() {
         return picked.shift() ?? null
+      },
+      async cropPicture(_whole: Uint8Array, square: Square) {
+        cropped.push(square)
+        return small.picture
       }
     } as never,
     { compact: true }
   )
   const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
-  const profiling = new Profiling(messenger, { nostr, dir, now: c.now })
+  const profiling = new Profiling(messenger, { nostr, dir, now: c.now, linked: opts.linked })
   ui.setProfiles(profiling)
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
-  return { c, nostr, messenger, ui, profiling, picked }
+  return { c, nostr, messenger, ui, profiling, picked, cropped, small }
 }
 
 test('a saved contact shows the picture and words they sent; a stranger shows letters', (t) => {
@@ -398,7 +429,7 @@ test('a saved contact shows the picture and words they sent; a stranger shows le
 })
 
 test('your profile is set on its screen, with a picked picture', async (t) => {
-  const { ui, profiling, picked } = screens(t)
+  const { ui, profiling, picked, cropped } = screens(t)
   ui.show('settings')
   ui.render()
   t.ok(texts(ui.root).includes('add a picture and name'))
@@ -413,8 +444,14 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   t.equal(screen._about.style.borderColor, colors.accent, 'lit while typing')
   screen._about.emit('blur')
   t.equal(screen._about.style.borderColor, colors.edge)
-  picked.push(picture())
+  picked.push(jpegOf(640, 480))
   await screen._pick()
+  ui.render()
+  t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing the square')
+  await screen._useCrop()
+  t.deepStrictEqual(cropped, [{ x: 80, y: 0, side: 480 }], 'the middle square, untouched')
+  ui.render()
+  t.notOk(texts(ui.root).includes('drag to choose what shows'))
   screen._name.value = 'Ana'
   screen._about.value = 'out walking'
   screen.save()
@@ -430,6 +467,94 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
 })
 
+test('choosing the square: drag to move it, the slider to zoom, cancel to keep yours', async (t) => {
+  const { ui, profiling, picked, cropped, small } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  ui.render()
+
+  // A picture 640 wide shows 280 wide: dragging 35 points left moves the
+  // square 80 pixels, to the left edge.
+  const stage = screen._frame.parent
+  const touch = stage.children[stage.children.length - 1]
+  touch.emit('pointerdown', { x: 100, y: 100 })
+  touch.emit('pointermove', { x: 65, y: 100 })
+  touch.emit('pointerup', { x: 65, y: 100 })
+  t.deepStrictEqual(screen._cropping.crop.square(), { x: 0, y: 0, side: 480 })
+  t.equal(Math.round(screen._frame.style.left), 0, 'the square shown where it is')
+
+  // The slider all the way right: zoomed in as far as it goes.
+  const track = screen._knob.parent
+  track.emit('pointerdown', { x: 0, y: 10 })
+  track.emit('pointermove', { x: 400, y: 10 })
+  track.emit('pointerup', { x: 400, y: 10 })
+  t.equal(screen._cropping.crop.square().side, 160)
+
+  // Too big to send: said, and still choosing.
+  small.picture = null
+  await screen._useCrop()
+  ui.render()
+  t.ok(texts(ui.root).includes("couldn't make that picture small enough"))
+  t.ok(texts(ui.root).includes('drag to choose what shows'))
+  t.equal(cropped.length, 1)
+
+  screen.cancelCrop()
+  ui.render()
+  t.notOk(texts(ui.root).includes('drag to choose what shows'))
+  t.equal(screen._picture, undefined, 'nothing picked')
+  t.equal(profiling.profiles.mine, null)
+
+  // Back while choosing goes back to the profile, not out of it.
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'profile')
+  t.notOk(screen.cropping)
+})
+
+test('a square picked and not saved keeps showing when another pick is cancelled', async (t) => {
+  const { ui, picked } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  await screen._useCrop()
+  const shown = screen._preview
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  screen.cancelCrop()
+  t.equal(screen._preview, shown)
+  t.ok(fs.existsSync(shown), 'its file is still there')
+})
+
+test('a picture that is not a JPEG is said, not cropped', async (t) => {
+  const { ui, picked } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  picked.push(new Uint8Array([1, 2, 3, 4]))
+  await screen._pick()
+  ui.render()
+  t.ok(texts(ui.root).includes("that picture couldn't be read"))
+  t.notOk(texts(ui.root).includes('drag to choose what shows'))
+})
+
+test('a linked device shows your profile as the phone has it, set there', (t) => {
+  const { ui, profiling } = screens(t, { linked: true })
+  profiling.profiles.mirror(null, { v: 5, name: 'Ana', about: 'out walking', picture: picture() })
+  ui.open('profile')
+  ui.render()
+  const page = texts(ui.root)
+  t.ok(page.includes('Ana'))
+  t.ok(page.includes('out walking'))
+  t.ok(page.includes('your profile is set on your phone.'))
+  t.equal(pictures(ui.root).length, 1, 'your picture')
+})
+
 test('onboarding: you set your picture and name after the welcome, or skip it', async (t) => {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
@@ -441,6 +566,9 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
     {
       async pickPicture() {
         return picked.shift() ?? null
+      },
+      async cropPicture() {
+        return picture()
       },
       setPaths() {},
       setNostr() {},
@@ -472,8 +600,16 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
 
   t.ok(ui.goBack())
   const form = (onboarding as any)._profile
-  picked.push(picture())
+  picked.push(jpegOf(640, 480))
   await form._pick()
+  ui.render()
+  t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing its square')
+  // Back while choosing stays on this step.
+  t.ok(ui.goBack())
+  t.equal(onboarding.step, 'you')
+  picked.push(jpegOf(640, 480))
+  await form._pick()
+  await form._useCrop()
   form._name.value = 'Ana'
   onboarding.saveProfile()
   t.equal(onboarding.step, 'ways')

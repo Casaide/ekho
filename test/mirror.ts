@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
+import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
 import { FakeLog, FakeRadio, FakeStream, settle } from './helpers.ts'
 
@@ -245,4 +246,117 @@ test('a linked device asks the phone who a nick is, and hears back', async (t) =
   await settle()
   await mirror.update()
   t.deepStrictEqual(answers, [['mirco', 'Mirco R']])
+})
+
+// A small JPEG, as far as profiles check: it starts FF D8 FF.
+function jpeg(fill: number) {
+  const data = new Uint8Array(64).fill(fill)
+  data.set([0xff, 0xd8, 0xff])
+  return data
+}
+
+async function withProfiles() {
+  const { messenger } = phone()
+  const feed = new FakeLog<Entry>()
+  const outbox = new FakeLog<Command>()
+  const phoneProfiles = new Profiles()
+  phoneProfiles.set({ name: 'Dom', about: 'on the hill', picture: jpeg(1) })
+  phoneProfiles.accept('ana-key', { v: 5, name: 'Ana', about: '', picture: jpeg(2) })
+  const hub = new Hub(messenger, feed, { profiles: phoneProfiles })
+  await hub.ready()
+
+  const mac = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  const macProfiles = new Profiles()
+  const mirror = new Mirror(mac, feed, outbox)
+  // As the linker does.
+  mirror.on('profile', (key: string | null, p: any) => macProfiles.mirror(key, p))
+  await mirror.update()
+  return { messenger, feed, outbox, hub, phoneProfiles, mac, macProfiles, mirror }
+}
+
+function profileEntries(feed: FakeLog<Entry>) {
+  return feed.values.map((v) => JSON.parse(v)).filter((e) => e.type === 'profile')
+}
+
+test('a linked device shows your profile and your contacts’ pictures, as the phone has them', async (t) => {
+  const { macProfiles, feed } = await withProfiles()
+  t.equal(macProfiles.mine!.name, 'Dom')
+  t.equal(macProfiles.mine!.about, 'on the hill')
+  t.deepStrictEqual(Array.from(macProfiles.mine!.picture!), Array.from(jpeg(1)))
+  t.equal(macProfiles.get('ana-key')!.name, 'Ana')
+  t.deepStrictEqual(Array.from(macProfiles.get('ana-key')!.picture!), Array.from(jpeg(2)))
+  t.equal(profileEntries(feed).length, 2)
+})
+
+test('each version goes to linked devices once, and a newer one follows', async (t) => {
+  const { messenger, feed, phoneProfiles, macProfiles, outbox, hub } = await withProfiles()
+
+  // The phone starting again writes nothing it wrote before.
+  hub.close()
+  const again = new Hub(messenger, feed, { profiles: phoneProfiles })
+  await again.ready()
+  t.equal(profileEntries(feed).length, 2, 'not written again')
+
+  phoneProfiles.accept('ana-key', { v: 6, name: 'Ana P', about: 'new', picture: null })
+  phoneProfiles.set({ name: 'Dom', about: 'down the hill', picture: jpeg(1) })
+  await again.flushed()
+  await settle()
+  t.equal(profileEntries(feed).length, 4)
+  t.equal(macProfiles.get('ana-key')!.name, 'Ana P')
+  t.equal(macProfiles.get('ana-key')!.picture, null, 'her picture removed')
+  t.equal(macProfiles.mine!.about, 'down the hill')
+
+  // Applying the whole feed again, as a device linking later does, ends
+  // with the newest.
+  const late = new Profiles()
+  const mirror = new Mirror(new Messenger({ mesh: true, ircChannel: '#bulgaria' }), feed, outbox)
+  mirror.on('profile', (key: string | null, p: any) => late.mirror(key, p))
+  await mirror.update()
+  t.equal(late.get('ana-key')!.name, 'Ana P')
+  t.equal(late.mine!.about, 'down the hill')
+})
+
+test('a profile entry that breaks a limit is skipped, and the feed goes on', async (t) => {
+  const { feed, macProfiles, messenger } = await withProfiles()
+  const big = 'x'.repeat(65)
+  await feed.append({
+    format: 7,
+    type: 'profile',
+    key: 'bo-key',
+    profile: { v: 3, name: big, about: '', picture: null }
+  } as Entry)
+  await feed.append({ format: 7, type: 'profile', key: 7, profile: null } as any)
+  await feed.append({
+    format: 7,
+    type: 'profile',
+    key: 'bo-key',
+    profile: { v: 4, name: 'Bo', about: '', picture: 'bm90IGEganBlZw==' }
+  } as Entry)
+  messenger.emit('status')
+  await settle()
+  t.equal(macProfiles.get('bo-key'), null)
+  t.ok(macProfiles.mine, 'what came before is still there')
+})
+
+test('a new feed gets every profile, and a whole state carries them again', async (t) => {
+  const { messenger, phoneProfiles, feed, hub: first } = await withProfiles()
+  first.close()
+  // The same profiles, written to a feed that isn't the one before.
+  const fresh = new FakeLog<Entry>()
+  const hub = new Hub(messenger, fresh, { profiles: phoneProfiles, feedKey: 'other' })
+  await hub.ready()
+  t.equal(profileEntries(fresh).length, 2, 'all of them, though the old feed has them')
+  // Back to the first: it's taken as new too, so nothing is ever missed.
+  const before = profileEntries(feed).length
+  hub.close()
+  const again = new Hub(messenger, feed, { profiles: phoneProfiles, feedKey: 'first' })
+  await again.ready()
+  t.equal(profileEntries(feed).length, before + 2)
+
+  // A whole state asked for (a device that dropped one) has them all again.
+  again.snapshot()
+  await again.flushed()
+  t.equal(profileEntries(feed).length, before + 4)
+  // And nothing is left owed.
+  t.deepStrictEqual(phoneProfiles.unfed(), [])
 })
