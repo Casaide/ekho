@@ -1202,13 +1202,9 @@ export default class Messenger extends EventEmitter {
       // v0.5 saved a time here, which matches no message: all count as unread.
       this._read.set(id, last)
     }
-    // A restart or an update forgets nothing heard inside the window: the
-    // radio reconnects, but a quiet mesh can take minutes to send a packet,
-    // and the radio's node list doesn't say when it last heard each node.
-    // Older ones are let go, so the list doesn't grow forever.
-    for (const [node, at] of Object.entries(state.heard ?? {})) {
-      if (this.heard.now() - at <= this.heard.window) this.heard.mark(node, at)
-    }
+    // The radio reconnects in seconds, but a quiet mesh can take minutes to
+    // send a packet, and its node list doesn't say when it last heard each.
+    this.heard.load(state.heard ?? {})
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {

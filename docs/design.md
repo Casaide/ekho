@@ -61,7 +61,7 @@ LoRa first, every time it can reach; IRC only when it can't. The path is shown o
 
 That's the whole rule. A failed LoRa message is never moved to IRC automatically; it offers **retry on LoRa** and **send via IRC**, and you decide. Never send both ways at once: the bridge mirrors one path onto the other, so both would arrive twice on stock clients.
 
-"Heard" means any packet from a node (message, position, telemetry), not node info, which radios broadcast only every 3 hours by default. Heard times are saved with the app's state, so a restart or an update keeps the nodes heard inside the window: the radio reconnects in seconds, but a quiet mesh can take minutes to send a packet, and the radio's node list doesn't say when each node was last heard (bare-meshtastic leaves out `last_heard`). Older ones are dropped on start.
+"Heard" means any packet from a node (message, position, telemetry), not node info, which radios broadcast only every 3 hours by default. Heard times are saved with the app's state, so a restart or an update keeps the nodes heard inside the window: the radio reconnects in seconds, but a quiet mesh can take minutes to send a packet, and the radio's node list doesn't say when each node was last heard (bare-meshtastic leaves out `last_heard`). They're saved once a minute while the radio is up, since an update ends ekho without warning; older ones are dropped on start, and one ahead of the clock counts as now. A different radio connected inside the window is taken to know the same nodes, as it is within a session.
 
 **What each path carries:**
 
