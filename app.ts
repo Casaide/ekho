@@ -61,6 +61,9 @@ log.info('ekho starting on ' + Bare.platform + '-' + Bare.arch)
 // Show any error on screen rather than closing: as a banner over the working
 // app when it's up, as a screen of its own when the app itself is what failed.
 let shownUi: Ui | null = null
+// Profiles, started once the window shows (below); the card you hand over
+// in person reads your name from it.
+let profiling: Profiling | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -1061,7 +1064,6 @@ ui.on('theme', (name) => {
 // once the window shows. If anything here throws, profiles stay off for
 // this run and everyone shows initials; the rest of ekho carries on.
 const profilesStore = new Store(path.join(DATA, 'profiles.json'))
-let profiling: Profiling | null = null
 try {
   profiling = new Profiling(messenger, {
     saved: profilesStore.load(),
@@ -1543,7 +1545,8 @@ if (service !== null) {
   const keepRunning = () => {
     if (!onScreen) return
     const woken = waking?.status() === 'on' && linker.remoteIrc()
-    const bluetooth = bt !== null && setup.bluetooth
+    // Started, not just wanted: refused or unsupported, nothing runs.
+    const bluetooth = bt !== null && bt.supported && bt.started
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },

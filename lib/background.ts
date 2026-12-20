@@ -42,7 +42,11 @@ export function background(
     title: 'ekho is listening for messages',
     // The radio's state only: IRC's is in the app, and here it read as
     // something wrong while another device holds the nick.
-    body: wanted.radio ? 'radio ' + said(states.radio) : '',
+    body: wanted.radio
+      ? 'radio ' + said(states.radio)
+      : opts.bluetooth === true
+        ? 'bluetooth on'
+        : '',
     awake: wanted.irc && !woken,
     stopped:
       woken && wanted.radio

@@ -98,6 +98,11 @@ test("a saved contact's phone proves who it is and stays linked, whatever key it
   t.notEqual(b4a.toString(x.remotePublicKey, 'hex'), b.key, 'not the key it is known by')
   while (a.nearby.linked().length === 0) await once(a.nearby, 'update')
   t.deepStrictEqual(a.nearby.linked(), [b.key])
+
+  const gone = once(a.nearby, 'unlink')
+  x.destroy()
+  t.equal((await gone) === x, true, 'and says when the link goes')
+  t.deepStrictEqual(a.nearby.linked(), [])
 })
 
 test('a phone that is not a contact is dropped once it says who it is', async (t) => {
@@ -360,7 +365,7 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
   t.equal(ui.role('ble'), 'ready', 'ready, not off, while on and nobody is near')
   ;(p.bt as any).state = 'waiting'
   ui.render()
-  t.ok(texts(ui.root).includes("turn on your phone's bluetooth"))
+  t.ok(texts(ui.root).includes("is your phone's bluetooth on?"))
   t.equal(ui.role('ble'), 'off')
 })
 

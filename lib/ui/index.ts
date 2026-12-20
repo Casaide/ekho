@@ -729,7 +729,8 @@ export default class Ui extends EventEmitter {
   _bluetoothRole(): 'in use' | 'ready' | 'off' {
     if (this.closeBy().length > 0) return 'in use'
     if (!this.setup.bluetooth || this.nearby === null) return 'off'
-    return (this.nearby.bt.state ?? 'on') === 'on' ? 'ready' : 'off'
+    const state = this.nearby.bt.state ?? 'on'
+    return state === 'on' || state === 'starting' ? 'ready' : 'off'
   }
 
   setLinking(state: LinkState): void {

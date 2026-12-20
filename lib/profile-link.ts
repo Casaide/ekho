@@ -53,7 +53,9 @@ export default class ProfileLinks {
     link.have = channel.addMessage({
       encoding: c.uint,
       // Kept even before they're saved, as when they saved you first: once
-      // you save them, `announce` sends what they're missing.
+      // you save them, `announce` sends what they're missing. One that was
+      // on its way while ours went sends it once more; they take it as
+      // nothing new and don't answer.
       onmessage: (v: number) => {
         link.theirs = v
         if (!this._allowed(link.key)) return
