@@ -62,6 +62,8 @@ async function meet(a: Phone, b: Phone, extra: { node?: string } = {}) {
   const [mineA, mineB] = await Promise.all([a.ble.mine('f1'), b.ble.mine('m1')])
   a.messenger.addLog(friend, 'f1', mineB)
   b.messenger.addLog(me, 'm1', mineA)
+  a.messenger.met(friend, { ble: b.key, log: mineB.key })
+  b.messenger.met(me, { ble: a.key, log: mineA.key })
   await Promise.all([a.ble.ready(), b.ble.ready()])
   return { friend, me }
 }
@@ -136,6 +138,7 @@ test('a friend close by gets messages over Bluetooth, delivered', async (t) => {
   t.equal(got.via, 'ble')
   t.equal(got.state, 'received')
   t.equal(got.contact, me.id, 'in the thread of whoever they met')
+  t.equal(theirs.messenger.trust(got), 'proven', 'written in a log only their phone writes')
   await delivered
   t.equal(msg.state, 'delivered')
   unlink()

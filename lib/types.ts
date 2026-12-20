@@ -74,6 +74,31 @@ export interface Contact {
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+  // When you met them in person and both said the words matched, or 0 if
+  // that was before ekho kept the date; null if never.
+  verified: number | null
+  // The keys that prove a message is theirs, each for its own path. Their
+  // node IDs, nicks and Nostr keys above say where to reach them; only
+  // these say who wrote something.
+  proofs: Proof[]
+}
+
+// A key that proves a message came from someone, on one path: `nostr` the
+// key that signs their Nostr messages, `ble` their phone's identity key,
+// `log` the log one of their devices writes in your conversation.
+export interface Proof {
+  path: 'nostr' | 'ble' | 'log'
+  key: string
+  // `met`: handed over in person, the words matched.
+  how: 'met'
+  since: number
+}
+
+// What proved who sent a message, as its carrier said: a key only they
+// hold, or the account a server named. Absent when nothing did.
+export interface SenderProof {
+  kind: 'key' | 'server'
+  key: string
 }
 
 export interface ContactLog {
@@ -122,6 +147,8 @@ export interface Message {
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
+  // Received: what proved who sent it, if anything did (lib/trust.ts).
+  proof?: SenderProof
   // The exact address it came from or went to: a node ID, a nick or a
   // channel. Shown in message info, since one person can have several.
   address: string | null

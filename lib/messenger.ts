@@ -15,8 +15,10 @@ import type {
   Radio,
   RadioChannel,
   RadioMessage,
+  SenderProof,
   Via
 } from './types.ts'
+import { trust, type Trust } from './trust.ts'
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -378,6 +380,24 @@ export default class Messenger extends EventEmitter {
     mergeLog(contact, id, log)
     this.contacts.link(contact, {})
     this.emit('contacts')
+  }
+
+  // Met in person, the words matched: they're verified, and the keys their
+  // card carried prove from now on which messages are theirs.
+  met(contact: Contact, keys: { nostr?: string | null; ble?: string | null; log?: string | null }) {
+    const since = this.now()
+    contact.verified = since
+    for (const path of ['nostr', 'ble', 'log'] as const) {
+      const key = keys[path] ?? null
+      if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
+      contact.proofs.push({ path, key, how: 'met', since })
+    }
+    this.emit('contacts')
+  }
+
+  // How far a received message is proven to come from who it names.
+  trust(msg: Message): Trust {
+    return trust(this.sender(msg), msg)
   }
 
   // Save someone to the user's contacts, or take them out: their
@@ -815,7 +835,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // `at`: when it was said, for a line from a linked device's history.
-  _onirc(m: IrcMessage, at?: number): void {
+  _onirc(m: IrcMessage & { proof?: SenderProof }, at?: number): void {
     // The bridge mirrors Meshtastic channel traffic onto IRC as `Name|mt`.
     // While LoRa is up our radio hears that itself, so the IRC copy is
     // skipped, but only that: plain IRC users, MeshCore and Bitchat users never
@@ -839,7 +859,8 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.direct ? m.from : m.to,
-      time: at ?? this.now()
+      time: at ?? this.now(),
+      ...proofOf(m)
     })
   }
 
@@ -860,7 +881,8 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       time: m.at ?? this.now(),
-      ...(m.id === undefined ? {} : { origin: m.id })
+      ...(m.id === undefined ? {} : { origin: m.id }),
+      ...proofOf(m)
     })
   }
 
@@ -892,7 +914,7 @@ export default class Messenger extends EventEmitter {
 
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
-  _onnostr(m: { from: string; text: string }): void {
+  _onnostr(m: { from: string; text: string; proof?: SenderProof }): void {
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
@@ -904,7 +926,8 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      time: this.now()
+      time: this.now(),
+      ...proofOf(m)
     })
   }
 
@@ -1008,6 +1031,8 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        // The same words, proven over the other path: proven.
+        if (twin.proof === undefined && msg.proof !== undefined) twin.proof = msg.proof
         this.emit('update', twin)
         return
       }
@@ -1068,6 +1093,11 @@ function mergeLog(contact: Contact, id: string, log: LogKeys | null): void {
     contact.conversations.push(conversation)
   }
   if (log !== null && !conversation.logs.some((l) => l.key === log.key)) conversation.logs.push(log)
+}
+
+// A received message's proof, as its carrier gave it, to keep with it.
+function proofOf(m: { proof?: SenderProof }): { proof?: SenderProof } {
+  return m.proof === undefined ? {} : { proof: { kind: m.proof.kind, key: m.proof.key } }
 }
 
 function noop() {}

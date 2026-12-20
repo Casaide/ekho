@@ -32,6 +32,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Chat over Bluetooth by replication: each conversation met in person is a set of logs, one per device (anypath `LogCarrier`), replicated over each Bluetooth link to a phone in that conversation, so messages wait while apart and spread through any device in the conversation; tried first while their phone is linked
 - [x] Bluetooth links use a key new each run, with each phone's identity proved inside the link; pending sends survive a restart; meetings cut short and deleted contacts leave no logs; Android backup off
 - [ ] Try it on two phones, and alongside the radio's own Bluetooth link
+- [x] Verified contacts: met in person, their card's keys kept as proofs per path; each message from them marked proven (✓) or not proven, explained in its details; only proven ones are priority conversations
+- [ ] Their radio's public key and IRC login on the card; keys added later over a proven path; warnings when a key changes; IRC account-tag
+- [ ] LoRa direct messages proven by the radio's PKI, once bare-meshtastic reports `pki_encrypted` and the sender's public key
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
 - [ ] A typed code as a fallback for adding in person

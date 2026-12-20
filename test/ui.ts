@@ -1124,7 +1124,7 @@ test('adding someone in person: both see the words, both confirm, and they are s
 
   const { a, b } = noisePair()
   const me = { name: 'Sam', node: null, nick: 'sam', nostr: null }
-  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: null }
+  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: 'e'.repeat(64) }
   const theirs = new Meeting(b, mo)
   const meeting = new Meeting(a, me)
   ui.meet(meeting)
@@ -1146,6 +1146,12 @@ test('adding someone in person: both see the words, both confirm, and they are s
   const contact = messenger.contacts.byNode('!a1b2c3d4')!
   t.equal(contact.saved, true, 'saved')
   t.ok(contact.nicks.includes('mo'), 'with every address on their card')
+  t.notEqual(contact.verified, null, 'verified: met in person')
+  t.deepStrictEqual(
+    contact.proofs.map((p) => p.path),
+    ['nostr'],
+    'the key on their card proves their messages; the nick and node do not'
+  )
   t.equal(messenger.contacts.all().filter((c) => c.nodes.includes('!a1b2c3d4')).length, 1)
   t.equal(ui.page, 'thread', 'their conversation opens')
   t.equal(ui.meeting, null)
@@ -1405,6 +1411,58 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+})
+
+test('someone met in person: a check on proven messages, "not proven" on the rest, and why', (t) => {
+  const nostr = new FakeNostr()
+  const stream = new FakeStream()
+  const messenger = new Messenger({ nostr: nostr as never })
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const key = 'a'.repeat(64)
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: [key], saved: true })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.select(maya)
+  ui.page = 'contact'
+  ui.render()
+  t.ok(
+    texts(ui.root).some((s) => s.includes('not verified')),
+    'not met yet: says so'
+  )
+
+  messenger.met(maya, { nostr: key })
+  nostr.emit('message', {
+    via: 'nostr',
+    from: key,
+    text: 'leaving now',
+    proof: { kind: 'key', key }
+  })
+  stream.serve(':maya!u@h PRIVMSG dom :send me the code\r\n')
+  ui.render()
+  const info = texts(ui.root)
+  t.ok(
+    info.some((s) => s.includes('✓ met in person')),
+    'the badge on their info'
+  )
+  t.ok(info.includes("// what proves it's Maya"), 'and the keys that prove it')
+
+  ui.select(maya)
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('✓'), 'a check on the proven message')
+  t.ok(shown.includes('not proven'), 'and words on the other')
+
+  const [, line] = messenger.thread(maya)
+  ui._thread._toggle(line)
+  t.ok(
+    texts(ui.root).some((s) => s.includes('anyone can use any name')),
+    'its details say why, in words'
+  )
 })
 
 // Every piece of text under a node, in order.

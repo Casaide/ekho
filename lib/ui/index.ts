@@ -488,6 +488,7 @@ export default class Ui extends EventEmitter {
           })
         : messenger.link(known, { node: card.node, nick: card.nick, nostr: card.nostr, ble })
     if (log !== null && card.log) messenger.addLog(contact, log, card.log)
+    messenger.met(contact, { nostr: card.nostr, ble, log: card.log?.key ?? null })
     messenger.save(contact, true)
     return contact
   }

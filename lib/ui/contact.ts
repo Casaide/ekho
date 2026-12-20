@@ -103,6 +103,49 @@ export default class ContactScreen {
     this.render()
   }
 
+  // What proves a message is theirs, in words: the keys from meeting them,
+  // or how to get them.
+  _proofs(contact: Contact, name: string): void {
+    const content = this._body.content
+    if (contact.verified === null) {
+      content.appendChild(
+        text(
+          '// not verified: anyone can use a nick or a radio name. meet ' +
+            name +
+            ' in person (add in person, from chats) and messages proven to be theirs show a check.',
+          { color: colors.muted, fontSize: 11 }
+        )
+      )
+      return
+    }
+    content.appendChild(label("what proves it's " + name))
+    for (const proof of contact.proofs) {
+      content.appendChild(
+        view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
+          text(PROOF_NAMES[proof.path], {
+            color: PROOF_COLORS[proof.path],
+            fontSize: 12,
+            fontWeight: 'bold',
+            width: 44
+          }),
+          view({ flex: 1, gap: 2 }, [
+            text(proof.path === 'nostr' ? shortNpub(proof.key) : shortKey(proof.key), {
+              color: colors.text,
+              fontSize: 12
+            }),
+            text('from meeting ' + name, { color: colors.muted, fontSize: 11 })
+          ])
+        ])
+      )
+    }
+    content.appendChild(
+      text(
+        '// messages signed by these show a check. their nick and node only say where to reach them: anyone can use those.',
+        { color: colors.muted, fontSize: 11 }
+      )
+    )
+  }
+
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -134,8 +177,9 @@ export default class ContactScreen {
             contact.channel
               ? roomOf(messenger, contact).info
               : (contact.saved ? 'in your contacts' : 'not in your contacts') +
-                  ' · linked by you · unverified',
-            { color: colors.muted, fontSize: 11 }
+                  ' · ' +
+                  verifiedText(contact),
+            { color: contact.verified === null ? colors.muted : colors.accent, fontSize: 11 }
           )
         ])
       ])
@@ -230,6 +274,7 @@ export default class ContactScreen {
         }
       }
       content.appendChild(this._link)
+      this._proofs(contact, name)
 
       // The few most recent: a list of everyone would be long and slow.
       const recent = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
@@ -305,4 +350,26 @@ export default class ContactScreen {
     this.ui.selected = contact
     this.render()
   }
+}
+
+const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }
+
+const PROOF_COLORS: Record<string, string> = {
+  nostr: colors.nostr,
+  ble: colors.ble,
+  log: colors.ble
+}
+
+// Met in person, and when, or not.
+function verifiedText(contact: Contact): string {
+  if (contact.verified === null) return 'not verified'
+  if (contact.verified === 0) return '✓ met in person'
+  const date = new Date(contact.verified)
+  return '✓ met in person · ' + date.getDate() + ' ' + MONTHS[date.getMonth()]
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function shortKey(key: string): string {
+  return key.slice(0, 4) + '…' + key.slice(-4)
 }

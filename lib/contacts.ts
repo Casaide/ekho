@@ -1,4 +1,4 @@
-import type { Contact, ContactLog } from './types.ts'
+import type { Contact, ContactLog, Proof } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -30,6 +30,10 @@ export default class Contacts {
     const nostr = Array.isArray(entry.nostr) ? entry.nostr : entry.nostr ? [entry.nostr] : []
     const ble = entry.ble ?? []
     const channel = entry.channel ?? false
+    const conversations = entry.conversations ?? []
+    // Saved before ekho kept proofs: a phone key only ever came from
+    // meeting in person, so that contact was met, on an unknown date.
+    const met = entry.verified === undefined && ble.length > 0
 
     const contact: Contact = {
       id: entry.id ?? nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel),
@@ -39,9 +43,11 @@ export default class Contacts {
       nicks,
       nostr,
       ble,
-      conversations: entry.conversations ?? [],
+      conversations,
       channel,
-      saved: entry.saved ?? false
+      saved: entry.saved ?? false,
+      verified: entry.verified ?? (met ? 0 : null),
+      proofs: entry.proofs ?? (met ? metProofs(ble, conversations) : [])
     }
 
     this._byId.set(contact.id, contact)
@@ -158,6 +164,9 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   conversations?: ContactLog[]
   channel?: boolean
   saved?: boolean
+  // Saved before proofs, none: see `add`.
+  verified?: number | null
+  proofs?: Proof[]
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -181,6 +190,16 @@ function idOf(
 ): string {
   if (nick === undefined) return key === undefined ? 'ble:' + ble : 'nostr:' + key
   return channel ? nick : 'irc:' + nick.toLowerCase()
+}
+
+// What meeting in person proved, for a contact saved before proofs were
+// kept: their phones' keys and the logs their devices write.
+function metProofs(ble: string[], conversations: ContactLog[]): Proof[] {
+  const proofs: Proof[] = ble.map((key) => ({ path: 'ble', key, how: 'met', since: 0 }))
+  for (const { logs } of conversations) {
+    for (const { key } of logs) proofs.push({ path: 'log', key, how: 'met', since: 0 })
+  }
+  return proofs
 }
 
 // A key, short enough to read as a name until they're given one.

@@ -1,0 +1,183 @@
+import tap from 'bare-tap'
+import Irc from '../lib/irc.ts'
+import Heard from '../lib/heard.ts'
+import Contacts from '../lib/contacts.ts'
+import Messenger from '../lib/messenger.ts'
+import Notifier from '../lib/notifier.ts'
+import { explain } from '../lib/trust.ts'
+import { FakeNostr, FakeStream, clock } from './helpers.ts'
+
+const { test } = tap
+
+const MAYA = 'a'.repeat(64)
+const OTHER = 'b'.repeat(64)
+const PHONE = 'c'.repeat(64)
+const LOG = 'd'.repeat(64)
+
+function setup() {
+  const c = clock()
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({
+    heard: new Heard({ window: 60_000, now: c.now }),
+    now: c.now,
+    nostr: nostr as never,
+    mesh: true,
+    ircChannel: '#hills'
+  })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: [MAYA], saved: true })
+  return { c, stream, nostr, messenger, maya }
+}
+
+function fromNostr(nostr: FakeNostr, key: string, text: string) {
+  nostr.emit('message', { via: 'nostr', from: key, text, proof: { kind: 'key', key } })
+}
+
+test('verified: nobody is, until met in person', (t) => {
+  const { messenger, maya } = setup()
+  t.equal(maya.verified, null)
+  t.deepStrictEqual(maya.proofs, [])
+
+  messenger.met(maya, { nostr: MAYA, ble: PHONE, log: LOG })
+
+  t.equal(maya.verified, 1000, 'when, by the clock')
+  t.deepStrictEqual(
+    maya.proofs.map((p) => [p.path, p.key, p.how]),
+    [
+      ['nostr', MAYA, 'met'],
+      ['ble', PHONE, 'met'],
+      ['log', LOG, 'met']
+    ]
+  )
+})
+
+test('verified: meeting again adds no copies', (t) => {
+  const { messenger, maya } = setup()
+  messenger.met(maya, { nostr: MAYA, ble: PHONE })
+  messenger.met(maya, { nostr: MAYA, ble: PHONE })
+  t.equal(maya.proofs.length, 2)
+})
+
+test('verified: a Nostr message signed by the key you got in person is proven', (t) => {
+  const { nostr, messenger, maya } = setup()
+  messenger.met(maya, { nostr: MAYA })
+
+  fromNostr(nostr, MAYA, 'leaving now')
+  const [msg] = messenger.thread(maya)
+
+  t.deepStrictEqual(msg.proof, { kind: 'key', key: MAYA }, 'kept with the message')
+  t.equal(messenger.trust(msg), 'proven')
+  t.equal(
+    explain('proven', 'Maya', msg),
+    'Proven to be from Maya: signed by their Nostr key, which you got when you met.'
+  )
+})
+
+test('verified: their IRC nick proves nothing, and says so', (t) => {
+  const { stream, messenger, maya } = setup()
+  messenger.met(maya, { nostr: MAYA })
+
+  stream.serve(':maya!u@h PRIVMSG dom :send me the code\r\n')
+  const [msg] = messenger.thread(maya)
+
+  t.equal(msg.via, 'irc')
+  t.equal(messenger.trust(msg), 'unproven')
+  t.ok(explain('unproven', 'Maya', msg).includes('anyone can use any name'))
+})
+
+test('verified: their nick in a channel proves nothing either', (t) => {
+  const { stream, messenger, maya } = setup()
+  messenger.met(maya, { nostr: MAYA })
+
+  stream.serve(':maya!u@h PRIVMSG #hills :hi all\r\n')
+  const [msg] = messenger.thread(messenger.channel!)
+
+  t.equal(messenger.sender(msg), maya)
+  t.equal(messenger.trust(msg), 'unproven')
+})
+
+test('verified: a Nostr key you linked yourself, not met with, proves only that key', (t) => {
+  const { nostr, messenger, maya } = setup()
+  messenger.met(maya, { ble: PHONE })
+  messenger.link(maya, { nostr: OTHER })
+
+  fromNostr(nostr, OTHER, 'new number')
+  const msg = messenger.thread(maya).at(-1)!
+
+  t.equal(messenger.trust(msg), 'unproven')
+})
+
+test('verified: strangers and your own messages get no mark', (t) => {
+  const { nostr, messenger, maya } = setup()
+  fromNostr(nostr, MAYA, 'hi')
+  t.equal(messenger.trust(messenger.thread(maya)[0]), null, 'not met: unverified, no mark')
+
+  messenger.met(maya, { nostr: MAYA })
+  const mine = messenger.send(maya, 'hello')
+  t.equal(messenger.trust(mine), null)
+})
+
+test('verified: saved before proofs, a contact with a phone key was met', (t) => {
+  const contacts = new Contacts([
+    {
+      id: 'ble:' + PHONE,
+      name: 'Maya',
+      ble: [PHONE],
+      conversations: [{ id: 'chat', logs: [{ key: LOG, encryption: OTHER }] }],
+      saved: true
+    },
+    { name: 'Ivan', nicks: ['ivan'], saved: true }
+  ])
+  const [maya, ivan] = contacts.all()
+
+  t.equal(maya.verified, 0)
+  t.deepStrictEqual(
+    maya.proofs.map((p) => [p.path, p.key]),
+    [
+      ['ble', PHONE],
+      ['log', LOG]
+    ]
+  )
+  t.equal(ivan.verified, null)
+  t.deepStrictEqual(ivan.proofs, [])
+
+  const again = new Contacts(JSON.parse(JSON.stringify(contacts.toJSON())))
+  t.deepStrictEqual(again.all()[0].proofs, maya.proofs, 'saved and restored as they are')
+})
+
+test('verified: only a proven message from them breaks through Do Not Disturb', (t) => {
+  const { stream, nostr, messenger, maya } = setup()
+  messenger.met(maya, { nostr: MAYA })
+  const people: unknown[] = []
+  const notifier = new Notifier(messenger, {
+    show: (_id, opts) => people.push(opts.person ?? null),
+    cancel: () => {}
+  })
+  notifier.foreground = false
+
+  fromNostr(nostr, MAYA, 'proven')
+  stream.serve(':maya!u@h PRIVMSG dom :not proven\r\n')
+  const ivan = messenger.addContact({ nicks: ['ivan'], saved: true })
+  stream.serve(':ivan!u@h PRIVMSG dom :saved, never met\r\n')
+
+  t.deepStrictEqual(people, [{ key: maya.id, name: 'Maya' }, null, null])
+  t.ok(ivan)
+})
+
+test('verified: the same words proven over another path make the copy proven', (t) => {
+  const { stream, nostr, messenger, maya } = setup()
+  messenger.link(maya, { node: '!4f2a91c0' })
+  messenger.met(maya, { nostr: MAYA })
+
+  stream.serve(':maya!u@h PRIVMSG dom :on my way\r\n')
+  fromNostr(nostr, MAYA, 'on my way')
+  const thread = messenger.thread(maya)
+
+  t.equal(thread.length, 1, 'folded into one')
+  t.equal(thread[0].also, 'nostr')
+  t.equal(messenger.trust(thread[0]), 'proven')
+})
