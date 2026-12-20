@@ -710,6 +710,8 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const cleared: string[] = []
   const ui = new Ui(messenger, actions(), { compact: true })
+  // Kept, not cleared, so each case swipes the same row again; it slides
+  // back to where it was before the next.
   ui.clear = (contact: any) => cleared.push(contact.id)
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -718,33 +720,47 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
   ui.render()
 
   const row = () => pressable(ui.root, '#sofia')!
-  const touch = (node: any, moves: [number, number][], end: 'pointerup' | 'pointercancel') => {
-    node.emit('pointerdown', { x: 200, y: 100, pointerType: 'mouse' })
-    for (const [x, y] of moves) node.emit('pointermove', { x, y, pointerType: 'mouse' })
+  // A touch is reported where it lands on the row, which moves with the
+  // finger: `at` gives where the finger is on screen, made relative.
+  const touch = (
+    moves: [number, number][],
+    end: 'pointerup' | 'pointercancel',
+    pointerType = 'mouse'
+  ) => {
+    const node = row()
+    node.style = { ...node.style, transform: [], opacity: 1 }
+    let shift = 0
+    const at = (x: number, y: number) => {
+      const e = { x: x - shift, y, pointerType }
+      return e
+    }
+    node.emit('pointerdown', at(200, 100))
+    for (const [x, y] of moves) {
+      node.emit('pointermove', at(x, y))
+      if (pointerType === 'touch') shift = node.style.transform?.[0]?.translateX ?? 0
+    }
     const [x, y] = moves.at(-1)!
-    node.emit(end, { x, y, pointerType: 'mouse' })
+    node.emit(end, at(x, y))
   }
   const wait = () => new Promise((r) => setTimeout(r, 600))
 
-  // Scrolling: up first, then drifting left as a thumb does.
+  // Up first, which settles it as a scroll, then sideways: never a swipe.
   touch(
-    row(),
     [
-      [198, 80],
-      [180, 40],
-      [110, 0]
+      [199, 92],
+      [150, 95],
+      [100, 96]
     ],
     'pointerup'
   )
   await wait()
-  t.deepStrictEqual(cleared, [], 'a scroll that drifts sideways removes nothing')
+  t.deepStrictEqual(cleared, [], 'a scroll that turns sideways removes nothing')
   t.notOk(row().style.transform?.length, 'and the row never moved')
 
   // Sideways first, then drifting down, as a thumb does.
   touch(
-    row(),
     [
-      [180, 104],
+      [192, 101],
       [140, 120],
       [100, 150]
     ],
@@ -753,29 +769,52 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
   await wait()
   t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
 
-  // Sideways far enough, then the list takes the touch as it drifts.
+  // The same on a phone, where the row moves under the finger.
   touch(
-    row(),
     [
-      [180, 102],
-      [110, 120]
+      [192, 101],
+      [150, 104],
+      [100, 110]
     ],
-    'pointercancel'
+    'pointerup',
+    'touch'
   )
   await wait()
-  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'a swipe the list took midway still counts')
+  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
 
-  // A short swipe slides back.
+  // Sideways half way, then the list takes the touch as it drifts.
   touch(
-    row(),
     [
-      [180, 101],
-      [170, 102]
+      [192, 101],
+      [160, 110]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
+
+  // Not far enough before the list took it: it slides back.
+  touch(
+    [
+      [192, 101],
+      [185, 112]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a short one taken by the list does nothing')
+
+  touch(
+    [
+      [192, 101],
+      [180, 102]
     ],
     'pointerup'
   )
   await wait()
-  t.equal(cleared.length, 2, 'a short one does nothing')
+  t.equal(cleared.length, 3, 'nor does a short one let go')
 })
 
 test('a sound link with a stray % opens its conversation', (t) => {

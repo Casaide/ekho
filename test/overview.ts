@@ -17,7 +17,7 @@ test('on irc, the line says why the radio is not used, and offers it when off', 
   t.deepStrictEqual(overview({ ...irc, radio: 'on' }), {
     tone: 'irc',
     head: 'irc',
-    why: 'no radios heard',
+    why: 'no other radios heard',
     action: null
   })
   t.equal(overview({ ...irc, radio: 'connecting' }).why, 'connecting to the radio')

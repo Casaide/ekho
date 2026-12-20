@@ -148,6 +148,9 @@ export function back(onpress: () => void, glyph = '‹'): any {
 // How far a finger may drift and still tap; how far right a swipe must go,
 // mostly sideways, to go back.
 const SLOP = 12
+// How far a finger moves before its direction is settled: under the 8 dp
+// after which Android's scrolling list takes a touch that goes up or down.
+const AXIS = 6
 const SWIPE = 70
 // How long a finger rests on something to hold it rather than tap it.
 const HOLD = 450
@@ -335,11 +338,13 @@ function gesture(
       if (start === null) return
       const dx = where(e) - start.x
       const dy = e.y - start.y
+      if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
+        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      }
       if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
-        if (axis === null) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
       }
       if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
         dragged = Math.min(0, dx)
@@ -354,9 +359,11 @@ function gesture(
       touchEnd()
       unhold()
       on.cancel?.()
-      // A list that scrolls takes the touch once the finger drifts up or
-      // down, even mid swipe: one dragged far enough still counts.
-      if (on.left && -dragged > SWIPE) on.left()
+      // Android's scrolling list takes the touch once the finger drifts up
+      // or down, even mid swipe, and nothing here can stop it (bare-ndk's
+      // ScrollGroup has no way to refuse): a sideways swipe half way there
+      // still counts, rather than snap back under the thumb.
+      if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
       else if (dragged !== 0) on.back?.()
       dragged = 0
     })

@@ -44,7 +44,7 @@ export function overview(local: Local): Overview {
 
   if (local.ircLive) {
     if (local.radio === 'on') {
-      return { tone: 'irc', head: 'irc', why: 'no radios heard', action: null }
+      return { tone: 'irc', head: 'irc', why: 'no other radios heard', action: null }
     }
     if (busy(local.radio)) {
       return { tone: 'irc', head: 'irc', why: 'connecting to the radio', action: null }
