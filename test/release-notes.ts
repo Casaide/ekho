@@ -34,64 +34,64 @@ test("the What's new section, and nothing after it", (t) => {
   t.ok(section.startsWith('- **Pin chats**'))
   t.ok(section.includes('### Fixed'))
   t.ok(section.includes('**Heads up:**'))
-  t.absent(section.includes('Technical detail'), 'not the section before')
-  t.absent(section.includes('New tests'), 'not the section after')
-  t.absent(section.includes('Generated'), 'not the footer')
+  t.notOk(section.includes('Technical detail'), 'not the section before')
+  t.notOk(section.includes('New tests'), 'not the section after')
+  t.notOk(section.includes('Generated'), 'not the footer')
 })
 
 test('a body typed on the web, with CRLF line ends', (t) => {
-  t.is(
+  t.equal(
     whatsNew("## What's new\r\n\r\n- **A thing.** Done.\r\n\r\n## Tests\r\n"),
     '- **A thing.** Done.'
   )
 })
 
 test('a body without the section, or no body at all, has none', (t) => {
-  t.is(whatsNew('## What\n\n- something'), '')
-  t.is(whatsNew(null), '')
+  t.equal(whatsNew('## What\n\n- something'), '')
+  t.equal(whatsNew(null), '')
 })
 
 test('the heading takes a curly apostrophe and any case', (t) => {
-  t.is(whatsNew('## What’s New\n\n- **A thing.** Done.'), '- **A thing.** Done.')
+  t.equal(whatsNew('## What’s New\n\n- **A thing.** Done.'), '- **A thing.** Done.')
 })
 
 test("the template's notes to the writer are left out", (t) => {
-  t.is(
+  t.equal(
     whatsNew("## What's new\n\n<!--\nWrite here.\n-->\n\n- **A thing.** Done."),
     '- **A thing.** Done.'
   )
 })
 
 test("the template's example left as it is, is a problem", (t) => {
-  t.is(problems('- **A few words.** What changed.').length, 1)
+  t.equal(problems('- **A few words.** What changed.').length, 1)
 })
 
 test('a good section has no problems', (t) => {
-  t.alike(problems(whatsNew(body)), [])
+  t.deepStrictEqual(problems(whatsNew(body)), [])
 })
 
 test('a missing or empty section is a problem', (t) => {
-  t.is(problems('').length, 1)
-  t.is(problems(whatsNew('## What’s new\n\n## Tests\n\n- x')).length, 1)
+  t.equal(problems('').length, 1)
+  t.equal(problems(whatsNew('## What’s new\n\n## Tests\n\n- x')).length, 1)
 })
 
 test('prose with no items is a problem, since Play would get nothing', (t) => {
-  t.is(problems('Some prose about the change.').length, 1)
+  t.equal(problems('Some prose about the change.').length, 1)
 })
 
 test('numbered items need a bold lead too, and reach Play', (t) => {
-  t.is(problems('1. pinned chats').length, 1)
-  t.is(playNotes(['1. **Pin chats** from info.']), '• Pin chats.')
+  t.equal(problems('1. pinned chats').length, 1)
+  t.equal(playNotes(['1. **Pin chats** from info.']), '• Pin chats.')
 })
 
 test('saying nothing changed for testers is fine', (t) => {
-  t.alike(problems("Nothing you'll notice."), [])
+  t.deepStrictEqual(problems("Nothing you'll notice."), [])
 })
 
 test('every item leads with a few words in bold', (t) => {
   const found = problems('- **Pin chats** from info.\n- feat(ui): pinned chats (#112)')
 
-  t.is(found.length, 1)
+  t.equal(found.length, 1)
   t.ok(found[0].includes('feat(ui): pinned chats'), 'names the item')
 })
 
@@ -100,7 +100,7 @@ test('release notes put each kind of change together, in order', (t) => {
   const second = "Nothing you'll notice."
   const third = '### Fixed\n\n- **IRC** reconnects.\n\n### New\n\n- **USB radio** works.'
 
-  t.is(
+  t.equal(
     releaseNotes([first, second, third]),
     [
       "## What's new",
@@ -139,11 +139,11 @@ test('a release with nothing for testers says so', (t) => {
 test("Play's what's new is each item's bold words, in plain text", (t) => {
   const play = playNotes([whatsNew(body)])
 
-  t.is(play, '• Pin chats.\n• USB radio on a desktop.\n• Fixed: the about field.')
+  t.equal(play, '• Pin chats.\n• USB radio on a desktop.\n• Fixed: the about field.')
 })
 
 test("Play's what's new keeps a question as it is", (t) => {
-  t.is(playNotes(['- **No chats yet?** A big button.']), '• No chats yet?')
+  t.equal(playNotes(['- **No chats yet?** A big button.']), '• No chats yet?')
 })
 
 test("Play's what's new stays within its limit, and says when there's more", (t) => {
@@ -156,5 +156,5 @@ test("Play's what's new stays within its limit, and says when there's more", (t)
 })
 
 test("Play's what's new for a release with nothing for testers", (t) => {
-  t.is(playNotes(["Nothing you'll notice."]), 'Fixes behind the scenes.')
+  t.equal(playNotes(["Nothing you'll notice."]), 'Fixes behind the scenes.')
 })
