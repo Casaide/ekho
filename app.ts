@@ -28,7 +28,6 @@ import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
-import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -164,8 +163,6 @@ let radioNames: string[] = []
 let askedNotifications: boolean = saved?.askedNotifications ?? false
 // Asked once to run unrestricted by battery optimisation, on Android.
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
-// Woken while ekho is closed, on Android (set up below).
-let waking: Waking | null = null
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -325,7 +322,8 @@ function saveNow() {
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
-      waking: waking?.state ?? saved?.waking ?? null
+      // Kept for when waking a closed ekho comes back.
+      waking: saved?.waking ?? null
     })
   } catch (err) {
     console.error('save:', (err as Error).message)
@@ -633,12 +631,8 @@ const ui = new Ui(
       linker.forget(name)
     },
 
-    usePushApp(id: string) {
-      waking?.use(id)
-    },
-    pushOff() {
-      waking?.turnOff()
-    },
+    usePushApp() {},
+    pushOff() {},
     openUrl(url: string) {
       if (openUrl === null) {
         Clipboard.setString(url)
@@ -1016,7 +1010,7 @@ linker.on('role', (role: string) => {
     for (const cell of setup.places) geo?.follow(cell)
   }
 })
-const linked = linker.ready().then(
+linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
@@ -1108,53 +1102,9 @@ if (notifications !== null && notifier !== null) {
   if (onboarded) askToNotify()
 }
 
-// Woken while ekho is closed: a linked device that stays on pushes a
-// wake-up through the user's push app (UnifiedPush) when a message comes,
-// and the push addon shows it even if ekho isn't running. Android only.
-if (Bare.platform === 'android' && notifier !== null) {
-  const push = (await import('bare-unifiedpush-android')).default
-  const current = new Waking(push, (s) => linker.push(s), {
-    state: saved?.waking ?? null,
-    rules: () => ({
-      names: [setup.nick, ...radioNames, ...(messenger.node === null ? [] : [messenger.node])],
-      saved: messenger.contacts
-        .all()
-        .filter((c) => c.saved && !c.channel)
-        .flatMap((c) => c.nicks)
-    }),
-    keeper: () => !linker.linked && linker.runsIrc(),
-    remote: () => linker.pushState()
-  })
-  waking = current
-  const show = () => {
-    const state = push.state()
-    ui.setWaking({ status: current.status(), app: state.distributor, apps: push.distributors() })
-  }
-  current.on('change', () => {
-    save()
-    show()
-  })
-  push.on('wake', (wake: any) => notifier.wake(wake))
-  // Names and notification ids for wake-ups shown while ekho is closed,
-  // and who counts as saved, kept up to date.
-  const contacts = () => {
-    push.conversations(notifier.directory())
-    current.update()
-  }
-  messenger.on('contacts', contacts)
-  linker.on('runner', () => current.start())
-  linker.on('change', show)
-  // Back from installing a push app, or its settings.
-  Bare.on('resume', () => {
-    current.start()
-    show()
-  })
-  linked.then(() => {
-    contacts()
-    current.start()
-    show()
-  })
-}
+// Woken while ekho is closed (lib/waking.ts, bare-unifiedpush-android) is
+// off: 0.54 crashed on start on a phone with it, and it stays out of the app
+// until it's isolated and proven on a device.
 
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
@@ -1174,8 +1124,7 @@ if (Bare.platform === 'android') {
   // catches up on coming back.
   const keepRunning = () => {
     if (!onScreen) return
-    const woken = waking?.status() === 'on' && linker.remoteIrc()
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
+    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state })
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1198,7 +1147,6 @@ if (Bare.platform === 'android') {
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
-  waking?.on('change', keepRunning)
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)
