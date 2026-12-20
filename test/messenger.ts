@@ -852,3 +852,25 @@ test('before the radio says its channels, the mesh channel is paired with none',
   const m = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
   t.equal(m.radioChannel(m.channel!), null, 'not assumed to be the primary, which may be private')
 })
+
+test('nodes heard before a restart still count once the radio is back', (t) => {
+  const time = clock()
+  const before = new Messenger({ now: time.now, heard: new Heard({ now: time.now }) })
+  const radio = new FakeRadio()
+  before.setRadio(radio as never)
+  radio.emit('position', { from: '!a1b2c3d4' })
+  radio.emit('telemetry', { from: '!0badc0de' })
+  time.tick(20 * 60 * 1000)
+  radio.emit('position', { from: '!a1b2c3d4' })
+
+  // An update or a restart: the radio reconnects, but nothing is heard yet.
+  time.tick(60 * 1000)
+  const heard = new Heard({ now: time.now })
+  const after = new Messenger({ state: JSON.parse(JSON.stringify(before)), now: time.now, heard })
+  after.setRadio(new FakeRadio() as never)
+
+  t.equal(after.status().heard, 1, 'only the node heard inside the window')
+  t.equal(after.status().route, 'lora')
+  t.ok(heard.recent('!a1b2c3d4'))
+  t.equal(heard.since('!0badc0de'), Infinity, 'one heard too long ago is let go')
+})

@@ -67,6 +67,8 @@ export interface SavedState {
   threads: Record<string, Message[]>
   // The last message read in each conversation; missing in older state.
   read?: Record<string, number>
+  // When each node was last heard on LoRa; missing in older state.
+  heard?: Record<string, number>
 }
 
 export interface Status {
@@ -483,7 +485,12 @@ export default class Messenger extends EventEmitter {
   toJSON(): SavedState {
     const threads: Record<string, Message[]> = {}
     for (const [id, thread] of this._threads) threads[id] = thread.slice(-this.keep)
-    return { contacts: this.contacts.all(), threads, read: Object.fromEntries(this._read) }
+    return {
+      contacts: this.contacts.all(),
+      threads,
+      read: Object.fromEntries(this._read),
+      heard: this.heard.toJSON()
+    }
   }
 
   // The radio's channels, as its index for each IRC channel the bridge pairs
@@ -1195,6 +1202,9 @@ export default class Messenger extends EventEmitter {
       // v0.5 saved a time here, which matches no message: all count as unread.
       this._read.set(id, last)
     }
+    // The radio reconnects in seconds, but a quiet mesh can take minutes to
+    // send a packet, and its node list doesn't say when it last heard each.
+    this.heard.load(state.heard ?? {})
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {

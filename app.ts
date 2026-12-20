@@ -534,6 +534,12 @@ radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
   ui.render()
 })
+// Positions and telemetry mark nodes heard without a message to save on, and
+// an update ends ekho without an exit: save the heard times once a minute
+// while the radio is up, so a restart finds them.
+setInterval(() => {
+  if (radioLink.state === 'on') save()
+}, 60_000)
 
 function want(link: 'radio' | 'irc', on: boolean) {
   wanted = { ...wanted, [link]: on }
