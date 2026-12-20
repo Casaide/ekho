@@ -2697,3 +2697,24 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   ui.select(contact)
   t.equal(finished, 1, 'and only once')
 })
+
+test('a swipe still takes a chat off when its row is rebuilt as it slides', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+  const row = pressable(ui.root, '#sofia')!
+  row.emit('pointerdown', { x: 200, y: 100 })
+  row.emit('pointermove', { x: 150, y: 101 })
+  row.emit('pointermove', { x: 60, y: 102 })
+  row.emit('pointerup', { x: 60, y: 102 })
+  // A redraw that waited for the touch rebuilds the row mid-slide.
+  row.destroy()
+  await new Promise((r) => setTimeout(r, 400))
+  t.deepStrictEqual(cleared, ['#sofia'])
+})
