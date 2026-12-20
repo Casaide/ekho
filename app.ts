@@ -195,31 +195,33 @@ const nostrSecret: Uint8Array = part(
   () => (saved?.nostr ? key(saved.nostr) : crypto.randomBytes(32)),
   () => crypto.randomBytes(32)
 )
-const nostr = linkedAtStart ? null : starts.run('nostr', () => new NostrCarrier(nostrSecret), null)
+// Made once unlinked, at start or later.
+const makeNostr = () => starts.run('nostr', () => new NostrCarrier(nostrSecret), null)
+let nostr = linkedAtStart ? null : makeNostr()
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
-const ntfy = linkedAtStart
-  ? null
-  : starts.run(
-      'ntfy',
-      () =>
-        new NtfyCarrier({
-          open(url: string) {
-            const socket = new ws.Socket(url, { maxPayload: 65536 })
-            socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
-            return socket
-          },
-          async publish(url: string, text: string) {
-            const res = await fetch(url, { method: 'POST', body: text })
-            let id: string | null = null
-            try {
-              id = (await res.json()).id ?? null
-            } catch {}
-            return { status: res.status, id }
-          }
-        }),
-      null
-    )
+const makeNtfy = () =>
+  starts.run(
+    'ntfy',
+    () =>
+      new NtfyCarrier({
+        open(url: string) {
+          const socket = new ws.Socket(url, { maxPayload: 65536 })
+          socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+          return socket
+        },
+        async publish(url: string, text: string) {
+          const res = await fetch(url, { method: 'POST', body: text })
+          let id: string | null = null
+          try {
+            id = (await res.json()).id ?? null
+          } catch {}
+          return { status: res.status, id }
+        }
+      }),
+    null
+  )
+let ntfy = linkedAtStart ? null : makeNtfy()
 // Bitchat location channels: a key per place from this install's own seed,
 // made once, shown under the IRC nick. A linked device has none of its own.
 const geoSeed: Uint8Array = part(
@@ -227,9 +229,9 @@ const geoSeed: Uint8Array = part(
   () => (saved?.geo ? key(saved.geo) : crypto.randomBytes(32)),
   () => crypto.randomBytes(32)
 )
-const geo = linkedAtStart
-  ? null
-  : starts.run('places', () => new GeoCarrier(geoSeed, { nick: setup.nick || null }), null)
+const makeGeo = () =>
+  starts.run('places', () => new GeoCarrier(geoSeed, { nick: setup.nick || null }), null)
+let geo = linkedAtStart ? null : makeGeo()
 // Linked to a phone, the channels and topics are the phone's.
 const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
   .filter((c: { channel?: unknown; id?: unknown } | null) => c?.channel && typeof c.id === 'string')
@@ -259,11 +261,10 @@ const messenger = part(
   () => new Messenger({ ...messengerOpts, state: null })
 )
 // A dropped ntfy subscription is taken up again, asking for what it missed.
-if (ntfy !== null) {
-  setInterval(() => {
-    for (const url of setup.ntfy) ntfy.reconnect(url)
-  }, 30_000)
-}
+setInterval(() => {
+  if (ntfy === null || linker.linked) return
+  for (const url of setup.ntfy) ntfy.reconnect(url)
+}, 30_000)
 // Who's around on the radio and IRC, for the contacts screen.
 const presence = new Presence(messenger.heard)
 // Our radio's names, to notice channel lines meant for us.
@@ -313,29 +314,34 @@ function logCarrier(state: unknown) {
     state: state as never
   })
 }
-const logs = linkedAtStart
-  ? null
-  : starts.run(
-      'bluetooth chats',
-      () =>
-        part(
-          'bluetooth chats',
-          () => logCarrier(saved?.logs),
-          () => logCarrier(undefined)
-        ),
-      null
-    )
-if (logs !== null) {
+const makeLogs = () =>
+  starts.run(
+    'bluetooth chats',
+    () =>
+      part(
+        'bluetooth chats',
+        () => logCarrier(saved?.logs),
+        () => logCarrier(undefined)
+      ),
+    null
+  )
+let logs = linkedAtStart ? null : makeLogs()
+function useLogs() {
+  if (logs === null) return
+  const carrier = logs
   starts.run(
     'bluetooth chats',
     () => {
-      messenger.setLogs(logs)
+      messenger.setLogs(carrier)
       // A meeting cut short last run, or a contact deleted, leaves no logs.
-      logs.prune(messenger.conversations()).catch(noop)
+      carrier.prune(messenger.conversations()).catch(noop)
     },
     undefined
   )
+  // What the Bluetooth logs read, wrote and still wait on.
+  carrier.on('update', () => save())
 }
+useLogs()
 // The IRC account to put on the card: the one the server last logged us in
 // to, else the nick, when there's a password. Without one the nick is
 // anyone's.
@@ -353,7 +359,7 @@ function login() {
 // Your keys, told to everyone you met when one changes (lib/keys.ts). A
 // linked device leaves that to the phone it mirrors.
 function tellKeys() {
-  if (linkedAtStart) return
+  if (linker.linked) return
   messenger.setKeys({
     nostr: nostr === null ? null : { publicKey: nostr.publicKey, secretKey: nostrSecret },
     ble: identity(bleSeed),
@@ -361,40 +367,46 @@ function tellKeys() {
   })
 }
 starts.run('your keys for contacts', tellKeys, undefined)
-const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
-const bt = nearbyHere
-  ? starts.run(
-      'bluetooth',
-      () =>
-        new BluetoothSwarm({
-          keyPair: sessionKeyPair(),
-          topic: crypto.hash(b4a.from('ekho nearby')),
-          shouldConnect: () => nearby?.shouldConnect() ?? false
-        }),
-      null
-    )
-  : null
-const nearby =
-  bt === null
-    ? null
-    : starts.run(
-        'bluetooth',
-        () =>
-          new Nearby(bt, logs!, identity(bleSeed), {
-            known: (key) => messenger.contacts.byBle(key)?.saved === true,
-            nostr: nostr === null ? null : nostrSecret,
-            card: () => ({
-              name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
-              node: messenger.node,
-              nick: setup.nick || null,
-              nostr: nostr?.publicKey ?? null,
-              // Logged in, the nick is the account; without a password it's
-              // anyone's.
-              irc: login()
-            })
-          }),
-        null
-      )
+// Bluetooth needs this device to have it (Android, macOS), and logs to
+// carry: none while linked.
+let bt: any = null
+let nearby: Nearby | null = null
+function makeNearby() {
+  if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
+  const carrier = logs
+  bt = starts.run(
+    'bluetooth',
+    () =>
+      new BluetoothSwarm({
+        keyPair: sessionKeyPair(),
+        topic: crypto.hash(b4a.from('ekho nearby')),
+        shouldConnect: () => nearby?.shouldConnect() ?? false
+      }),
+    null
+  )
+  if (bt === null) return
+  const swarm = bt
+  nearby = starts.run(
+    'bluetooth',
+    () =>
+      new Nearby(swarm, carrier, identity(bleSeed), {
+        known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        nostr: nostr === null ? null : nostrSecret,
+        card: () => ({
+          name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+          node: messenger.node,
+          nick: setup.nick || null,
+          nostr: nostr?.publicKey ?? null,
+          // Logged in, the nick is the account; without a password it's
+          // anyone's.
+          irc: login()
+        })
+      }),
+    null
+  )
+  swarm.on('update', () => shownUi?.schedule())
+}
+makeNearby()
 // Android asks the user before an app may find, link to or be found by
 // phones close by (one "nearby devices" permission, three names). Asked
 // before Bluetooth starts: started without it, the first advertise throws.
@@ -417,7 +429,7 @@ async function allowNearby(): Promise<boolean> {
 
 // Started once allowed; refused, Bluetooth goes off and says why, in a line.
 async function startBluetooth(): Promise<void> {
-  if (bt === null) return
+  if (bt === null || linker.linked) return
   if (!(await allowNearby())) {
     log.warn('bluetooth: nearby devices not allowed')
     setup.bluetooth = false
@@ -431,9 +443,8 @@ async function startBluetooth(): Promise<void> {
   if (setup.bluetooth) await bt.start()
 }
 
-if (bt !== null) {
-  bt.on('update', () => shownUi?.schedule())
-  if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+if (bt !== null && setup.bluetooth) {
+  startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
 }
 
 // One model per direction, each downloaded when first wanted.
@@ -528,8 +539,6 @@ function saveNow() {
 }
 
 messenger.on('message', save)
-// What the Bluetooth logs read, wrote and still wait on.
-logs?.on('update', save)
 Bare.on('suspend', saveNow)
 Bare.on('exit', saveNow)
 messenger.on('update', save)
@@ -1116,12 +1125,16 @@ Bare.on('suspend', saveProfilesNow)
 Bare.on('exit', saveProfilesNow)
 
 // Two phones both looking to add someone: the meeting shows on screen.
-nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
-nearby?.on('update', () => {
-  ui.schedule()
-  // Who's close by changed: linked devices show the same.
-  tellLinked()
-})
+function wireNearby() {
+  if (nearby === null) return
+  nearby.on('meeting', (meeting) => ui.meet(meeting as never))
+  nearby.on('update', () => {
+    ui.schedule()
+    // Who's close by changed: linked devices show the same.
+    tellLinked()
+  })
+}
+wireNearby()
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1233,7 +1246,9 @@ function syncGeo() {
 }
 
 // Presence in the places followed, about once a minute, as Bitchat does.
-if (geo !== null) setInterval(() => geo.announce(), 60_000)
+setInterval(() => {
+  if (geo !== null && !linker.linked) geo.announce()
+}, 60_000)
 
 // Bring back what was up last time, unless another device holds the radio
 // and IRC for this one.
@@ -1345,13 +1360,50 @@ linker.on('role', (role: string) => {
     stopRelays()
     for (const url of setup.ntfy) ntfy?.unfollow(url)
     for (const cell of setup.places) geo?.unfollow(cell)
+    // Phones close by are the phone's to link to now, and so is your
+    // profile.
+    bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+    ui.nearby = null
+    if (profiling !== null) profiling.linked = true
   } else {
+    unlinked()
     presence.clearIrc()
     startLinks()
     for (const url of setup.ntfy) ntfy?.follow(url)
     for (const cell of setup.places) geo?.follow(cell)
   }
+  ui.render()
 })
+
+// No longer linked: the paths a device of its own has, made now if it was
+// linked at start, so nothing waits for a restart.
+function unlinked() {
+  const had = nostr
+  nostr ??= makeNostr()
+  ntfy ??= makeNtfy()
+  geo ??= makeGeo()
+  messenger.addPaths({ nostr, ntfy, geo })
+  if (geo !== null) geo.nick = setup.nick || null
+  if (logs === null) {
+    logs = makeLogs()
+    useLogs()
+  }
+  if (nearby === null) {
+    makeNearby()
+    wireNearby()
+    if (nearby !== null) profiling?.useNearby(nearby)
+  }
+  ui.nearby = nearby
+  if (profiling !== null) {
+    profiling.linked = false
+    if (had === null && nostr !== null) profiling.useNostr(nostr)
+    profiling.sync()
+  }
+  tellKeys()
+  if (bt !== null && setup.bluetooth) {
+    startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  }
+}
 const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))

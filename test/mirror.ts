@@ -5,7 +5,7 @@ import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import type { Command } from '../lib/types.ts'
-import { FakeLog, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
 
@@ -430,4 +430,23 @@ test('a linked device sees places to link and who is close by', async (t) => {
   t.equal(mac.bridgedTo('sx2ty'), '#bulgaria')
   t.ok(mac.near.has('irc:georgi'))
   hub.close()
+})
+
+test('unlinked, a device has paths of its own again, without a restart', async (t) => {
+  const { mac, mirror } = await linked()
+  t.ok(mac.mirrored)
+
+  mirror.close()
+  t.equal(mac.mirrored, false, 'its own again')
+  t.equal(mac.relay, null)
+
+  const nostr = new FakeNostr()
+  mac.addPaths({ nostr: nostr as never })
+  const maria = mac.addContact({ name: 'maria', nick: 'maria' })
+  maria.nostr = ['ab'.repeat(32)]
+  nostr.relay(true)
+  t.deepStrictEqual(mac.status().live, ['nostr'], 'a path it had none of at start')
+  const sent = mac.send(maria, 'hi')
+  t.equal(sent.via, 'nostr')
+  t.equal(nostr.sends.length, 1, 'sent from here, not through the phone')
 })

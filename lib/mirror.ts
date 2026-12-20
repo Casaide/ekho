@@ -79,6 +79,8 @@ export default class Mirror extends EventEmitter {
   // Back to a device of its own: sends go out its own radio and IRC again.
   close(): void {
     this.messenger.relay = null
+    this.messenger.mirrored = false
+    this.messenger.near = new Set()
     this.messenger.setRemote(null)
   }
 

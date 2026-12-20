@@ -170,8 +170,8 @@ export default class Messenger extends EventEmitter {
   lora: LoraCarrier
   ircCarrier: IrcCarrier
   ble: Logs | null
-  nostr: (Carrier & { known: (pub: string) => boolean }) | null
-  ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
+  nostr: Nostr | null
+  ntfy: Ntfy | null
   geo: Geo | null
   // Town names for places, when the app has its list.
   towns: Towns | null
@@ -289,13 +289,7 @@ export default class Messenger extends EventEmitter {
       else if (m.via === 'ble' && m.data !== undefined) this._ondata(m)
       else if (m.via === 'ble') this._onble(m)
     })
-    if (this.nostr !== null) {
-      // Saved contacts write freely; anyone else is a stranger, and limited.
-      this.nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
-      this.nostr.on('message', (m: any) =>
-        m.data === undefined ? this._onnostr(m) : this._ondata(m)
-      )
-    }
+    if (this.nostr !== null) this._hookNostr(this.nostr)
     if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
@@ -481,6 +475,35 @@ export default class Messenger extends EventEmitter {
   // Conversations as replicated logs, once the app has a store for them:
   // every one met in person is followed, with the keys their devices
   // connect by.
+  // Paths this device didn't have at start, as when it stops being linked
+  // to another: each joins the others, and follows the topics and places
+  // already here. One it has already is kept.
+  addPaths(paths: { nostr?: Nostr | null; ntfy?: Ntfy | null; geo?: Geo | null }): void {
+    const { nostr = null, ntfy = null, geo = null } = paths
+    if (nostr !== null && this.nostr === null) {
+      this.nostr = nostr
+      this._hookNostr(nostr)
+      this.paths.add(nostr)
+    }
+    if (ntfy !== null && this.ntfy === null) {
+      this.ntfy = ntfy
+      ntfy.on('message', (m: any) => this._onntfy(m))
+      this.paths.add(ntfy)
+    }
+    if (geo !== null && this.geo === null) {
+      this.geo = geo
+      geo.on('message', (m: any) => this._ongeo(m))
+      this.paths.add(geo)
+    }
+    this.emit('status')
+  }
+
+  _hookNostr(nostr: Nostr): void {
+    // Saved contacts write freely; anyone else is a stranger, and limited.
+    nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+    nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
+  }
+
   setLogs(ble: Logs): void {
     this.ble = ble
     this.paths.add(ble)
@@ -1950,6 +1973,9 @@ function recent(
 }
 
 // Bitchat's location channels, through anypath's GeoCarrier.
+export type Nostr = Carrier & { known: (pub: string) => boolean }
+export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
+
 export type Geo = Carrier & {
   follow(cell: string): void
   unfollow(cell: string): void
