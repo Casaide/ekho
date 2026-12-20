@@ -1091,9 +1091,11 @@ export default class Thread {
     const via = this._via(contact)
     const { messenger } = this.ui
     let why = ''
-    const room = contact.channel ? roomOf(messenger, contact) : null
-    if (room !== null && room.why !== '') {
-      why = room.why
+    // A channel's reason is its own; the rest are about a person's node.
+    if (contact.channel) {
+      const room = roomOf(messenger, contact)
+      // Off the radio, always said; otherwise only when it goes against the route.
+      if (room.tag !== null || via !== messenger.route()) why = room.why
     } else if (via !== messenger.route()) {
       why =
         via === 'irc'

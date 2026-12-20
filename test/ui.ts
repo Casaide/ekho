@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { displayName } from '../lib/contacts.ts'
+import { roomOf } from '../lib/ui/room.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
@@ -1375,6 +1376,34 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     'Bansko',
     'a named place goes by its name'
   )
+})
+
+test('radio channels say lora and irc, lora only, or not on the radio yet', (t) => {
+  const paired = new Messenger({ mesh: true, ircChannel: '#sofia' })
+  const alone = new Messenger({ mesh: true })
+  const ui = new Ui(alone, actions(), { compact: true, setup: fresh() })
+  const sofia = paired.contacts.get('#sofia')!
+  const mesh = alone.channel!
+
+  t.equal(roomOf(alone, mesh).reach, 'not on the radio yet', 'before the radio says its channels')
+  t.equal(roomOf(alone, mesh).tag, null, 'and not marked irc')
+  t.deepStrictEqual(roomOf(alone, mesh).paths, [])
+
+  const channels = [{ index: 0, name: '', role: 1, private: false }]
+  alone.setRadioChannels(channels)
+  paired.setRadioChannels(channels)
+  t.equal(roomOf(alone, mesh).reach, 'lora only')
+  t.deepStrictEqual(
+    roomOf(alone, mesh).paths.map((p) => p.network),
+    ['lora']
+  )
+  t.equal(roomOf(paired, sofia).reach, 'lora and irc')
+  t.deepStrictEqual(
+    roomOf(paired, sofia).paths.map((p) => p.network),
+    ['lora', 'irc']
+  )
+  t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
+  t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
 })
 
 // Every piece of text under a node, in order.

@@ -50,13 +50,22 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     paths.push({ network: 'lora', address: 'radio channel ' + index, color: colors.lora })
   }
   if (irc) paths.push({ network: 'irc', address: contact.id, color: colors.irc })
-  const both = index !== null && irc
-  const reach = both ? 'lora and irc' : index !== null ? 'lora only' : 'irc only'
+  // Neither yet: the mesh channel before the radio says its channels, or
+  // when none of them can be paired.
+  const reach =
+    index !== null && irc
+      ? 'lora and irc'
+      : index !== null
+        ? 'lora only'
+        : irc
+          ? 'irc only'
+          : 'not on the radio yet'
+  const ircOnly = index === null && irc
   return {
-    tag: index === null ? { name: 'irc', color: colors.irc } : null,
+    tag: ircOnly ? { name: 'irc', color: colors.irc } : null,
     reach,
     info: (contact.alias === null ? '' : contact.id + ' · ') + 'channel · ' + reach,
     paths,
-    why: index === null ? 'irc-only channel' : ''
+    why: ircOnly ? 'irc-only channel' : index !== null && !irc ? 'radio channel only' : ''
   }
 }
