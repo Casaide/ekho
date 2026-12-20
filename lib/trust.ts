@@ -5,7 +5,8 @@ import type { Contact, Message, Proof } from './types.ts'
 // you met, over a path that can't tell who sent it (an IRC nick, a radio's
 // name, a bridge). Null when there's nothing to say: your own messages, and
 // people you've never met, who are unverified anyway. `suspect`: the IRC
-// server says someone else's account sent it, not the one they gave you.
+// server says someone else's account sent it, or nobody logged in, not the
+// account they gave you.
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
 
 // The path whose keys prove a message that came over each carrier.
@@ -26,14 +27,16 @@ function named(msg: Message): string | null {
   return msg.proof?.kind === 'server' ? msg.proof.key : null
 }
 
-// The IRC accounts they gave you for the server that named this message's
-// sender, with the nick it came from. None when no server named one.
+// The IRC accounts they gave you, by the time it arrived, for the server
+// that said who sent it (an account, or nobody logged in), with the nick it
+// came from. None when no server said. Logins given later don't make older
+// lines a warning: they may have chatted before registering.
 function accounts(sender: Contact, msg: Message): string[] {
   const server = msg.unnamed ?? (msg.proof?.kind === 'server' ? msg.proof.server : undefined)
   if (server === undefined) return []
   const nick = msg.from ?? msg.address ?? ''
   return sender.logins
-    .filter((l) => l.server === server && same(l.nick, nick))
+    .filter((l) => l.server === server && same(l.nick, nick) && l.since <= msg.time)
     .map((l) => l.account)
 }
 

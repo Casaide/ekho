@@ -1121,6 +1121,9 @@ export default class Messenger extends EventEmitter {
   _copied(contact: Contact, msg: Message): boolean {
     const from = who(msg.from!)
     if (from === 'anon') return false
+    // Never a line that may not be them: its warning would be lost.
+    const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
+    if (sender !== null && trust(sender, msg) === 'suspect') return false
     const mine = this._names().includes(from)
     const words = same(msg.text)
     const copy = (m: Message) =>

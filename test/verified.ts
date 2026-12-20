@@ -339,3 +339,28 @@ test('verified: a line that may not be them never folds into one that came anoth
   t.equal(thread.length, 2, 'kept apart')
   t.equal(messenger.trust(thread[1]), 'suspect', 'with its warning')
 })
+
+test('verified: lines from before you got their login stay as they were', (t) => {
+  const { c, stream, messenger, maya } = setup({ accountTag: true })
+  stream.serve(':maya!u@h PRIVMSG dom :before registering\r\n')
+  c.tick(1000)
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  t.equal(messenger.trust(messenger.thread(maya).at(-1)!), 'unproven')
+})
+
+test('verified: a history line with no account says nothing, even where accounts are labelled', (t) => {
+  const { messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  ;(messenger as any)._onirc({ from: 'maya', to: 'dom', text: 'old', direct: true }, 2000)
+  const msg = messenger.thread(maya).at(-1)!
+  t.equal(msg.unnamed, undefined)
+  t.equal(messenger.trust(msg), 'unproven')
+})
+
+test('verified: their nick not logged in, in a channel, may not be them', (t) => {
+  const { stream, messenger, maya } = setup({ accountTag: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  stream.serve(':maya!u@h PRIVMSG #hills :hi all\r\n')
+  const line = messenger.thread(messenger.contacts.byNick('#hills')!).at(-1)!
+  t.equal(messenger.trust(line), 'suspect')
+})
