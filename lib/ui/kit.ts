@@ -690,8 +690,65 @@ export function titled(title: any, sub: any = null): any {
 }
 
 // A top bar's button, in one quiet colour on every screen.
+// A top bar's word button, unboxed: `edit`, `copy`.
 export function barButton(label: string, onpress: () => void): any {
-  return button(label, onpress, { ...chip(colors.muted), alignSelf: 'center' })
+  return button(label, onpress, {
+    color: colors.soft,
+    fontSize: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    alignSelf: 'center'
+  })
+}
+
+// A top bar's icon, drawn rather than a glyph so it looks the same on
+// every phone: `settings` as three sliders, `info` as an i in a ring. The
+// same 40 point target on every screen, so nothing jumps between them.
+export function icon(kind: 'settings' | 'info', onpress: () => void): any {
+  const color = colors.soft
+  let glyph
+  if (kind === 'info') {
+    glyph = view(
+      {
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        borderColor: color,
+        alignItems: 'center',
+        justifyContent: 'center'
+      },
+      [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
+    )
+  } else {
+    const slider = (at: number) =>
+      view({ width: 20, height: 6, justifyContent: 'center' }, [
+        view({ height: 1.5, borderRadius: 1, backgroundColor: color }),
+        view({
+          position: 'absolute',
+          left: at,
+          top: 0,
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: color
+        })
+      ])
+    glyph = view({ gap: 3 }, [slider(3), slider(11), slider(6)])
+  }
+  return press(
+    view(
+      {
+        width: 40,
+        height: 40,
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer'
+      },
+      [glyph]
+    ),
+    onpress
+  )
 }
 
 // `~/chats`: a path-like heading, the prefix muted.

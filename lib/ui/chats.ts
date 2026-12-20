@@ -19,7 +19,7 @@ import {
   box,
   when,
   topBar,
-  barButton,
+  icon,
   glows,
   Echo,
   drop
@@ -121,7 +121,7 @@ export default class Chats {
           heading('~/', 'chats'),
           this._status
         ]),
-        barButton('settings', () => this.ui.open('settings'))
+        icon('settings', () => this.ui.open('settings'))
       ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,

@@ -37,7 +37,7 @@ import {
   glows,
   Echo,
   titled,
-  barButton
+  icon
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -346,7 +346,7 @@ export default class Thread {
         // Their name and whether they're online: a tap shows how they're
         // reached, in their info.
         press(titled(this._title, this._sub), () => this.ui.toggleInfo()),
-        barButton('info', () => this.ui.toggleInfo())
+        icon('info', () => this.ui.toggleInfo())
       ]),
       this._request,
       this._list,
