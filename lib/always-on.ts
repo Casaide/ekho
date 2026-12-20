@@ -82,6 +82,7 @@ export default class AlwaysOn extends EventEmitter {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
     // The phone may always hold the nick, so always give it the moment.
+    // Waits as lib/turn.ts says: long after a restart, short after a drop.
     this.turn = new Turn(this.irc, {
       elsewhere: () => this.phone?.live() === true,
       others: () => true,

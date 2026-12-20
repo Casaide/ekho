@@ -51,6 +51,7 @@ function setup(opts: { others?: boolean } = {}) {
     elsewhere: () => world.elsewhere,
     others: () => world.others,
     grace: 10_000,
+    again: 3_000,
     timers: clock
   })
   return { clock, irc, world, turn }
@@ -113,6 +114,11 @@ test('once the other device lets go, ours waits a moment, then takes over', (t) 
   world.elsewhere = false
   turn.update()
   t.equal(irc.starts, 0, 'a moment, in case it was only a blip')
+  t.equal(
+    clock.due[0].ms,
+    3_000,
+    'a short one: it was heard from, and lines said now would be missed'
+  )
   world.elsewhere = true
   turn.update()
   t.equal(clock.due.length, 0, 'it was')
