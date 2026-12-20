@@ -41,7 +41,7 @@ What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connectin
 
 - **SASL PLAIN during the handshake** when the server offers it (motaba does): `CAP LS 302`, `CAP REQ :sasl`, `AUTHENTICATE PLAIN`, then the credentials; `900` means logged in. A wrong password is `904`, reported as `LOGIN_FAILED` and treated as fatal. Without SASL, ekho falls back to NickServ `IDENTIFY` after `001`.
 - **Reclaiming a ghosted nick:** on `433` with a password, ekho logs in as `nick_`, asks NickServ to `GHOST` the old session, then takes the nick back.
-- **Dead connections:** a server silent for 2 minutes is pinged; silent 30 s more, the socket is destroyed and the link retries.
+- **Dead connections:** a server silent for 2 minutes is pinged; silent 30 s more, the connection counts as closed at once and the link retries, while the socket is destroyed in the background. Waiting for the socket's own close isn't enough: a TLS socket over a dead link (a VPN dropping, say) can take hours to close once destroyed, and meanwhile the always-on device stayed "on", heard nothing, and marked sends as sent (seen on the Pi on 2026-12-20, four hours lost).
 - The link counts IRC as `on` at `001`. `messenger.irc.nick` is the nick in use.
 
 ## Radio
