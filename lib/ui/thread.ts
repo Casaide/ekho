@@ -305,7 +305,8 @@ export default class Thread {
       this._translateSoon()
     })
     this._input.on('layout', (frame: { width: number }) => {
-      const perLine = Math.max(1, Math.floor((frame.width - 36) / (INPUT_SIZE * 0.6)))
+      const text = frame.width - INPUT_LEFT - INPUT_RIGHT
+      const perLine = Math.max(1, Math.floor(text / (INPUT_SIZE * INPUT_CHAR)))
       if (perLine === this._perLine) return
       this._perLine = perLine
       this._grow()
@@ -1520,7 +1521,7 @@ export default class Thread {
     const lines =
       this._perLine === 0 || !this._input.multiline
         ? 1
-        : Math.min(MAX_LINES, Math.max(1, Math.ceil(value.length / this._perLine)))
+        : Math.min(MAX_LINES, wrapped(value, this._perLine))
     // A command reads as one: in the IRC colour.
     const typing = this._input.value
     const asCommand = typing.startsWith('/') && !typing.startsWith('//')
@@ -1528,9 +1529,9 @@ export default class Thread {
       fontFamily: font,
       color: asCommand ? colors.irc : colors.text,
       fontSize: INPUT_SIZE,
-      paddingLeft: 18,
+      paddingLeft: INPUT_LEFT,
       // Room for the count in the corner.
-      paddingRight: 64,
+      paddingRight: INPUT_RIGHT,
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
@@ -1676,6 +1677,30 @@ const PAGE = 40
 const INPUT_SIZE = 15
 const INPUT_LINE = 20
 const INPUT_PAD = 7
+const INPUT_LEFT = 18
+const INPUT_RIGHT = 64
+// A character's width in the input's monospace font, by its size: a little
+// over the font's own, so the box grows as a line wraps, never after.
+const INPUT_CHAR = 0.62
+
+// The lines `value` takes at `perLine` characters a line, wrapped at spaces
+// as the input wraps it: a word that doesn't fit starts the next line.
+export function wrapped(value: string, perLine: number): number {
+  let lines = 1
+  let used = 0
+  for (const word of value.split(' ')) {
+    const width = used === 0 ? word.length : used + 1 + word.length
+    if (width <= perLine) {
+      used = width
+      continue
+    }
+    // A word longer than a line breaks across lines.
+    lines += used === 0 ? 0 : 1
+    lines += Math.floor(Math.max(0, word.length - 1) / perLine)
+    used = word.length % perLine || perLine
+  }
+  return lines
+}
 const MAX_LINES = 3
 
 // The colour of `private` and `not private`, the same as ekho's lock.

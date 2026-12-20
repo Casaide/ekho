@@ -7,6 +7,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
+import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
 import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
@@ -2696,4 +2697,14 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   ui.goBack()
   ui.select(contact)
   t.equal(finished, 1, 'and only once')
+})
+
+test('the message box counts a line as soon as a word wraps onto it', (t) => {
+  t.equal(wrapped('', 10), 1, 'empty is one line')
+  t.equal(wrapped('on my way', 10), 1)
+  t.equal(wrapped('on my way to', 10), 2, 'the word that does not fit starts line two')
+  t.equal(wrapped('see you at the hut', 10), 2)
+  t.equal(wrapped('see you at the hut at 9', 10), 3)
+  t.equal(wrapped('a'.repeat(25), 10), 3, 'a word longer than a line breaks across lines')
+  t.equal(wrapped('hi ' + 'a'.repeat(25), 10), 4)
 })
