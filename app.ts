@@ -61,6 +61,9 @@ log.info('ekho starting on ' + Bare.platform + '-' + Bare.arch)
 // Show any error on screen rather than closing: as a banner over the working
 // app when it's up, as a screen of its own when the app itself is what failed.
 let shownUi: Ui | null = null
+// Profiles, started once the window shows (below); the card you hand over
+// in person reads your name from it.
+let profiling: Profiling | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -394,7 +397,12 @@ const nearby =
             known: (key) => messenger.contacts.byBle(key)?.saved === true,
             nostr: nostr === null ? null : nostrSecret,
             card: () => ({
-              name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+              // The name you gave your profile, else your radio's or nick.
+              name:
+                profiling?.profiles.mine?.name ||
+                shownUi?.radioInfo.longName ||
+                setup.nick ||
+                'ekho',
               node: messenger.node,
               nick: setup.nick || null,
               nostr: nostr?.publicKey ?? null,
@@ -441,6 +449,7 @@ async function startBluetooth(): Promise<void> {
   if (setup.bluetooth) await bt.start()
 }
 
+let btState = 'off'
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
   if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
@@ -1068,7 +1077,6 @@ ui.on('theme', (name) => {
 // once the window shows. If anything here throws, profiles stay off for
 // this run and everyone shows initials; the rest of ekho carries on.
 const profilesStore = new Store(path.join(DATA, 'profiles.json'))
-let profiling: Profiling | null = null
 try {
   profiling = new Profiling(messenger, {
     saved: profilesStore.load(),
@@ -1119,6 +1127,19 @@ Bare.on('exit', saveProfilesNow)
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())
+// Who linked and when it went, for the connection log: Bluetooth links come
+// and go with distance and with phones leaving the screen.
+const nearName = (key: string) => {
+  const contact = messenger.contacts.byBle(key)
+  return contact === null ? 'a phone' : contact.name
+}
+nearby?.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
+nearby?.on('unlink', (_conn, key) =>
+  log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
+)
+bt?.on('update', () => {
+  if (bt.state !== btState) log.info('bluetooth: ' + (btState = bt.state))
+})
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1541,7 +1562,13 @@ if (service !== null) {
   const keepRunning = () => {
     if (!onScreen) return
     const woken = waking?.status() === 'on' && linker.remoteIrc()
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
+    // Started, not just wanted: refused or unsupported, nothing runs.
+    const bluetooth = bt !== null && bt.supported && bt.started
+    const kept = background(
+      wanted,
+      { radio: radioLink.state, irc: ircLink.state },
+      { woken, bluetooth }
+    )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1568,6 +1595,8 @@ if (service !== null) {
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)
+  // Bluetooth turned on or off.
+  bt?.on('update', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

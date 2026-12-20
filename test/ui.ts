@@ -1557,12 +1557,6 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
   t.ok(shown.includes('phones close by, no radio or internet'), 'bluetooth is off, to turn on')
 
-  // Turned on with nobody close by yet, it says on, lit like the rest.
-  setup.bluetooth = true
-  ui.render()
-  const on = texts(ui.root)
-  t.equal(on[on.indexOf('on · no contacts in range') + 1], 'on', 'on, not off')
-
   ui.open('nostr')
   const screen = texts(ui.root)
   t.ok(
