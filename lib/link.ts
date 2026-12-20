@@ -26,6 +26,8 @@ export interface Timers {
 }
 
 const RETRY = [5_000, 15_000, 60_000]
+// How long a connection stays up before its next drop retries from the start.
+const STEADY = 30_000
 
 // One connection that should stay up while it's wanted: the radio, or IRC.
 // It holds the single state the screen shows, and does the retrying.
@@ -33,7 +35,9 @@ const RETRY = [5_000, 15_000, 60_000]
 // `connect` opens a connection, reporting progress through `detail`, and
 // resolves once it's usable. Rejecting with a FatalError stops the link;
 // any other rejection, or a close nobody asked for, retries after 5 s, 15 s,
-// then every minute.
+// then every minute. Retrying starts over only once a connection has stayed
+// up for `steady` (30 s): one that drops as soon as it opens (a server that
+// takes the connection and hangs up) keeps backing off.
 //
 // Events: change (when state or detail change).
 export default class Link<C extends Connection = Connection> extends EventEmitter {
@@ -43,18 +47,20 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
   wanted: boolean
   connection: C | null
   retry: number[]
+  steady: number
   timers: Timers
 
   _connect: (detail: (text: string) => void) => Promise<C>
   _attempt: number
   _failures: number
   _timer: unknown
+  _steadyTimer: unknown
   _paused: boolean
 
   constructor(
     name: string,
     connect: (detail: (text: string) => void) => Promise<C>,
-    opts: { retry?: number[]; timers?: Timers } = {}
+    opts: { retry?: number[]; steady?: number; timers?: Timers } = {}
   ) {
     super()
 
@@ -64,6 +70,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this.wanted = false
     this.connection = null
     this.retry = opts.retry ?? RETRY
+    this.steady = opts.steady ?? STEADY
     this.timers = opts.timers ?? {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)
@@ -73,6 +80,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._attempt = 0
     this._failures = 0
     this._timer = null
+    this._steadyTimer = null
     this._paused = false
   }
 
@@ -129,12 +137,16 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
         if (attempt !== this._attempt) return connection.close()
 
         this.connection = connection
-        this._failures = 0
+        this._steadyTimer = this.timers.setTimeout(() => {
+          this._steadyTimer = null
+          this._failures = 0
+        }, this.steady)
         this._set('on', '')
 
         connection.on('close', () => {
           if (this.connection !== connection) return
           this.connection = null
+          this._cancelSteady()
           this._dropped('connection closed')
         })
       },
@@ -159,6 +171,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
 
   _close(): void {
     this._cancelRetry()
+    this._cancelSteady()
     this._attempt++
     const connection = this.connection
     this.connection = null
@@ -168,6 +181,11 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
   _cancelRetry(): void {
     if (this._timer !== null) this.timers.clearTimeout(this._timer)
     this._timer = null
+  }
+
+  _cancelSteady(): void {
+    if (this._steadyTimer !== null) this.timers.clearTimeout(this._steadyTimer)
+    this._steadyTimer = null
   }
 
   _set(state: LinkState, detail: string): void {

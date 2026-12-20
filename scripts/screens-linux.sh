@@ -69,12 +69,12 @@ shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.
 shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
-# Each step's tap, made after the ones before it.
-taps=''
+# Each step and the taps that reach it: get started, next on you, then the
+# radio's and IRC's set up from the ways page, and linking from the welcome.
 n=0
-for step in welcome:50,308 paths:44,411 radio:48,421 irc:48,538 channels:44,161 ready:; do
-  shot "$home/$n-${step%:*}.png" 390x844 "$taps" --first-run
-  taps="$taps ${step#*:}"
+for step in 'welcome:' 'you:77,436' 'ways:77,436 52,407' 'radio:77,436 52,407 329,279' \
+  'irc:77,436 52,407 329,357' 'link:195,581'; do
+  shot "$home/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
   n=$((n + 1))
 done
 montage "$home"/[0-9]-*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
