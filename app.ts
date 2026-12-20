@@ -1311,6 +1311,9 @@ const linked = linker.ready().then(
   },
   (err: Error) => log.error('link:', err)
 )
+// Linking is the last of the start to settle, either way: said on stdout,
+// where the boot check (scripts/boot-linux.sh) waits for it.
+linked.then(() => console.log('ekho: started'))
 Bare.on('exit', () => linker.destroy())
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running

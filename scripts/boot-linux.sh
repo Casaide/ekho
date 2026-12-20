@@ -38,6 +38,19 @@ cp test/boot/* "$states/"
 # paid once rather than once per state.
 runs=$(mktemp -d)
 display=100
+# Whatever happens, no ekho or X server is left running.
+stop() {
+  for home in "$runs"/*; do
+    [ -f "$home/pid" ] || continue
+    pid=$(cat "$home/pid")
+    pkill -P "$pid" 2> /dev/null || true
+    kill "$pid" 2> /dev/null || true
+    wait "$pid" 2> /dev/null || true
+  done
+  rm -rf "$states" "$runs"
+}
+trap stop EXIT
+trap 'exit 1' INT TERM
 for state in "$states"/*; do
   name=$(basename "$state")
   home="$runs/$name"
@@ -48,7 +61,18 @@ for state in "$states"/*; do
   HOME=$home xvfb-run -n $display "$app" > "$home/out.txt" 2>&1 &
   echo $! > "$home/pid"
 done
-sleep "${BOOT_WAIT:-20}"
+# Until each has said it finished starting (app.ts) or died,
+# then a few seconds more for anything that fails just after.
+started() { grep -q 'ekho: started' "$1/out.txt" 2> /dev/null; }
+for _ in $(seq "${BOOT_WAIT:-90}"); do
+  waiting=0
+  for home in "$runs"/*; do
+    started "$home" || ! kill -0 "$(cat "$home/pid")" 2> /dev/null || waiting=1
+  done
+  [ "$waiting" = 0 ] && break
+  sleep 1
+done
+sleep 5
 
 failed=0
 for home in "$runs"/*; do
@@ -58,6 +82,9 @@ for home in "$runs"/*; do
   bad=0
   if ! kill -0 "$pid" 2> /dev/null; then
     echo "FAIL $name: ekho exited on start"
+    bad=1
+  elif ! started "$home"; then
+    echo "FAIL $name: ekho didn't finish starting"
     bad=1
   elif grep -q 'uncaught:' "$errors" 2> /dev/null; then
     echo "FAIL $name: an error got past the feature that threw it"
@@ -71,11 +98,4 @@ for home in "$runs"/*; do
     tail -40 "$errors" "$home/out.txt" 2> /dev/null | sed 's/^/       /'
   fi
 done
-for home in "$runs"/*; do
-  pid=$(cat "$home/pid")
-  pkill -P "$pid" 2> /dev/null || true
-  kill "$pid" 2> /dev/null || true
-  wait "$pid" 2> /dev/null || true
-done
-rm -rf "$states" "$runs"
 exit $failed
