@@ -34,7 +34,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Try it on two phones, and alongside the radio's own Bluetooth link
 - [x] Verified contacts: met in person, their card's keys kept as proofs per path; each message from them marked proven (✓) or not proven, explained in its details; only proven ones are priority conversations
 - [x] Their IRC login on the card, IRC account-tag, and "may not be them" when the server names someone else's account
-- [ ] Their radio's public key on the card; keys added later over a proven path; warnings when a key changes
+- [x] Keys added later, signed by the phone you met (a Nostr key, an IRC login), and Nostr keys retired
+- [ ] Their radio's public key on the card; forgetting that someone was met
 - [ ] Retiring a key (a lost phone) and un-verifying someone: retired keys kept as such, so they stop proving
 - [ ] LoRa direct messages proven by the radio's PKI, once bare-meshtastic reports `pki_encrypted` and the sender's public key
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
@@ -42,7 +43,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] A typed code as a fallback for adding in person
 - [ ] QR as another fallback, once there's a camera addon
 - [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
-- [ ] Places by town name: an offline town list, names for places, and typing a town to find one
+- [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
+- [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
 - [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
 - [ ] Profiles next: drag-and-zoom crop, mirrored to a linked Mac, a chat line when a picture changes, a public Nostr profile

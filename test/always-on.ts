@@ -66,7 +66,7 @@ async function linked(t: any, keep = true) {
 
   const irc = server()
   const piDir = dir('pi')
-  const pi = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200 })
+  const pi = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
   t.teardown(async () => {
     await pi.destroy()
     await linker.destroy()
@@ -168,7 +168,7 @@ test(
     const { messenger, pi, piDir, irc, bootstrap } = await holding(t)
 
     await pi.destroy()
-    const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200 })
+    const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
     t.teardown(() => again.destroy())
     await again.ready()
 

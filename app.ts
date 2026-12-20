@@ -41,6 +41,8 @@ import type { RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import Log from './lib/log.ts'
+import Towns from './lib/towns.ts'
+import townList from './lib/towns.txt' with { type: 'binary' }
 import { background } from './lib/background.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
@@ -137,10 +139,14 @@ const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
   .map((c: { id: string }) => c.id)
 const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
+// Places are named for their towns, from a list built into the app.
+const towns = new Towns(townList)
+
 const messenger = new Messenger({
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
   ...(geo === null ? {} : { geo }),
+  towns,
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
   ircServer: setup.server.host || null,
@@ -208,9 +214,24 @@ let loggedIn: { server: string; account: string } | null = null
 function login() {
   if (!setup.password || !setup.nick || !setup.server.host) return null
   const server = setup.server.host.toLowerCase()
-  const account = loggedIn?.server === server ? loggedIn.account : setup.nick
+  // Not logged in yet this run: the account last announced, for this
+  // server and nick, so a restart doesn't announce a change that isn't one.
+  const last = messenger.mine.irc
+  const known = last !== null && last.server === server && last.nick === setup.nick
+  const account = loggedIn?.server === server ? loggedIn.account : known ? last.account : setup.nick
   return { server, account, nick: setup.nick }
 }
+// Your keys, told to everyone you met when one changes (lib/keys.ts). A
+// linked device leaves that to the phone it mirrors.
+function tellKeys() {
+  if (linkedAtStart) return
+  messenger.setKeys({
+    nostr: nostr === null ? null : { publicKey: nostr.publicKey, secretKey: nostrSecret },
+    ble: identity(bleSeed),
+    irc: login()
+  })
+}
+tellKeys()
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? new BluetoothSwarm({
@@ -360,6 +381,7 @@ function wireIrc(current: Irc): void {
   current.on('login', (account: string) => {
     log.info('irc: logged in to account ' + account)
     loggedIn = { server: setup.server.host.toLowerCase(), account }
+    tellKeys()
   })
   current.on('nick', (nick: string) => {
     log.info('irc: now ' + nick)
@@ -461,11 +483,10 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 const ircLink = new Link('irc', openIrc, { retry: [0, 5_000, 15_000, 60_000] })
 // Ours waits to hear from a linked device that runs IRC before taking the
 // nick, so a restart doesn't fight it.
-// A phone's swarm can take a while to find the other device after launch.
+// Long after launch, as finding a linked device takes a while; short after it drops.
 const ircTurn = new Turn(ircLink, {
   elsewhere: () => linker.remoteIrc(),
-  others: () => linker.runsIrc(),
-  grace: 30_000
+  others: () => linker.runsIrc()
 })
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))

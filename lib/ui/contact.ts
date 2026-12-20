@@ -120,7 +120,7 @@ export default class ContactScreen {
       return
     }
     content.appendChild(label("what proves it's " + name))
-    for (const proof of contact.proofs) {
+    for (const proof of contact.proofs.filter((p) => p.retired === undefined)) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
@@ -134,7 +134,13 @@ export default class ContactScreen {
               color: colors.text,
               fontSize: 12
             }),
-            text('from meeting ' + name, { color: colors.muted, fontSize: 11 })
+            text(
+              proof.how === 'met' ? 'from meeting ' + name : 'sent later by ' + name + ', proven',
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
           ])
         ])
       )
