@@ -38,7 +38,7 @@ if (command === 'check') {
   }
 
   fs.writeFileSync(notes, releaseNotes(sections) + '\n')
-  fs.writeFileSync(play, playNotes(sections) + '\n')
+  fs.writeFileSync(play, playNotes(sections))
   console.log(fs.readFileSync(notes, 'utf8'))
   console.log('Play:\n' + fs.readFileSync(play, 'utf8'))
 } else {

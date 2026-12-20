@@ -87,11 +87,14 @@ jobs:
       - name: Release notes
         env:
           PLAY_LANGUAGE: ${{ vars.PLAY_LANGUAGE || 'en-US' }}
+        # Fails when the range has no merged PR (a direct push to main), since
+        # then there's nothing to tell testers; a failed API call fails it too.
         run: |
+          set -o pipefail
           range=${LAST:+$LAST..}HEAD
           prs=$(git log --format=%H "$range" | while read -r sha; do
             gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
-              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number'
+              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number' || exit 1
           done | sort -un)
           for n in $prs; do gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '{number, body}'; done \
             | jq -s . > "$RUNNER_TEMP/prs.json"

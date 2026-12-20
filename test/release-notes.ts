@@ -39,6 +39,13 @@ test("the What's new section, and nothing after it", (t) => {
   t.absent(section.includes('Generated'), 'not the footer')
 })
 
+test('a body typed on the web, with CRLF line ends', (t) => {
+  t.is(
+    whatsNew("## What's new\r\n\r\n- **A thing.** Done.\r\n\r\n## Tests\r\n"),
+    '- **A thing.** Done.'
+  )
+})
+
 test('a body without the section, or no body at all, has none', (t) => {
   t.is(whatsNew('## What\n\n- something'), '')
   t.is(whatsNew(null), '')
@@ -66,6 +73,15 @@ test('a good section has no problems', (t) => {
 test('a missing or empty section is a problem', (t) => {
   t.is(problems('').length, 1)
   t.is(problems(whatsNew('## What’s new\n\n## Tests\n\n- x')).length, 1)
+})
+
+test('prose with no items is a problem, since Play would get nothing', (t) => {
+  t.is(problems('Some prose about the change.').length, 1)
+})
+
+test('numbered items need a bold lead too, and reach Play', (t) => {
+  t.is(problems('1. pinned chats').length, 1)
+  t.is(playNotes(['1. **Pin chats** from info.']), '• Pin chats.')
 })
 
 test('saying nothing changed for testers is fine', (t) => {

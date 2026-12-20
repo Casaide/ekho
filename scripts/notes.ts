@@ -10,8 +10,8 @@ type Group = { name: string; items: Item[] }
 const HEADING = /^##\s+what['’]s new\s*$/i
 const END = /^(##\s|---\s*$)/
 const SUBHEADING = /^###\s+(.+?)\s*$/
-const BULLET = /^[-*]\s/
-const LEAD = /^[-*]\s+\*\*([^*]+)\*\*/
+const BULLET = /^([-*+]|\d+\.)\s/
+const LEAD = /^([-*+]|\d+\.)\s+\*\*([^*]+)\*\*/
 const QUIET = /^nothing (you['’]ll|to) notice/i
 const PLACEHOLDER = '**A few words.**'
 const NONE = "Nothing you'll notice in this one: fixes behind the scenes."
@@ -35,8 +35,16 @@ export function problems(section: string): string[] {
     ]
   }
 
+  const lines = section.split('\n')
+  const quiet = lines.some((line) => QUIET.test(line.trim()))
+  if (!quiet && !lines.some((line) => LEAD.test(line))) {
+    return [
+      'List what testers will notice as bullets, each leading with a few words in bold, or say "Nothing you\'ll notice."'
+    ]
+  }
+
   const found = []
-  for (const line of section.split('\n')) {
+  for (const line of lines) {
     if (BULLET.test(line) && !LEAD.test(line)) {
       found.push(`Lead with a few words in bold: ${line}`)
     } else if (line.includes(PLACEHOLDER)) {
@@ -72,7 +80,7 @@ export function playNotes(sections: string[], max = 500): string {
     for (const item of group.items) {
       const lead = item.bullet && LEAD.exec(item.lines[0])
       if (!lead) continue
-      const words = lead[1].trim().replace(/[.:,;]+$/, '')
+      const words = lead[2].trim().replace(/[.:,;]+$/, '')
       const stop = /[?!]$/.test(words) ? '' : '.'
       lines.push(`• ${prefix}${prefix ? lower(words) : words}${stop}`)
     }
