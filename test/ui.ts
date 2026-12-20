@@ -3,6 +3,7 @@ import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
+import { displayName } from '../lib/contacts.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
@@ -1313,6 +1314,67 @@ test('a place can be named as it is followed: geohash, then a name', (t) => {
   t.deepStrictEqual(followed, [['sx2ty', 'Bansko']])
   messenger.followPlace('sx2ty', 'Bansko')
   t.equal(messenger.contacts.get('geo:sx2ty')!.alias, 'Bansko')
+})
+
+test('every kind of channel says its own paths, the same in chats, its header, its info and the route', (t) => {
+  const messenger = new Messenger({
+    geo: new FakeGeo() as never,
+    ntfy: new FakeNtfy() as never,
+    places: ['sx2ty'],
+    topics: ['https://ntfy.example.org/alerts'],
+    ircChannels: ['#sofia'],
+    mesh: true
+  })
+  messenger.followPlace('sx2ty', 'Bansko')
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const kinds: [string, string, string | null, string, string[]][] = [
+    [
+      'geo:sx2ty',
+      'bitchat location channel · city',
+      'bitchat',
+      'via geo · bitchat location channel',
+      ['geo', '#sx2ty']
+    ],
+    [
+      'https://ntfy.example.org/alerts',
+      'ntfy topic · ntfy.example.org',
+      'ntfy',
+      'via ntfy · ntfy topic',
+      ['ntfy']
+    ],
+    ['#sofia', 'irc only', 'irc', 'via irc · irc-only channel', ['irc', '#sofia']]
+  ]
+  for (const [id, reach, tag, route, paths] of kinds) {
+    const contact = messenger.contacts.get(id)!
+    ui.open('chats')
+    const rows = texts(ui.root)
+    const name = displayName(contact)
+    t.equal(rows[rows.indexOf(name) + 1], tag, id + ': its mark in chats')
+
+    ui.select(contact)
+    const thread = texts(ui.root)
+    t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
+    t.ok(thread.includes(route), id + ': ' + route)
+    t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
+
+    ui.open('contact')
+    const info = texts(ui.root)
+    for (const p of paths) t.ok(info.includes(p), id + ': ' + p + ' in its info')
+    t.notOk(
+      id !== '#sofia' && info.some((v) => v.includes('irc only')),
+      id + ': info never says irc'
+    )
+  }
+  t.equal(
+    displayName(messenger.contacts.get('geo:sx2ty')!),
+    'Bansko',
+    'a named place goes by its name'
+  )
 })
 
 // Every piece of text under a node, in order.

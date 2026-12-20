@@ -2,6 +2,7 @@ import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
 import type { Contact } from '../types.ts'
 import { personRow, contactOf } from './people.ts'
+import { roomOf } from './room.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import {
@@ -131,9 +132,7 @@ export default class ContactScreen {
           text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }),
           text(
             contact.channel
-              ? (contact.alias === null ? '' : contact.id + ' · ') +
-                  'channel · ' +
-                  (messenger.radioChannel(contact) === null ? 'irc only' : 'radio and irc')
+              ? roomOf(messenger, contact).info
               : (contact.saved ? 'in your contacts' : 'not in your contacts') +
                   ' · linked by you · unverified',
             { color: colors.muted, fontSize: 11 }
@@ -171,11 +170,9 @@ export default class ContactScreen {
       )
 
     if (contact.channel) {
-      const index = messenger.radioChannel(contact)
-      if (index !== null) {
-        content.appendChild(row('lora', 'radio channel ' + index, '', colors.lora))
+      for (const path of roomOf(messenger, contact).paths) {
+        content.appendChild(row(path.network, path.address, '', path.color))
       }
-      content.appendChild(row('irc', contact.id, '', colors.irc))
 
       const here = this.ui.presence.inChannel(contact.id)
       const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
