@@ -1305,8 +1305,9 @@ const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
-    // Said again now the feed is open, for linked devices that run IRC.
-    linker.keep(keepSetup())
+    // Said again now the feed is open, for linked devices that run IRC. A
+    // saved device whose key won't seal costs only this, not the start.
+    guard('link: keep', () => linker.keep(keepSetup()))
   },
   (err: Error) => log.error('link:', err)
 )

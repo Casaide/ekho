@@ -34,35 +34,48 @@ python3 scripts/demo-state.py > "$states/current.json"
 python3 scripts/demo-state.py --first-run > "$states/first-run.json"
 cp test/boot/* "$states/"
 
-failed=0
+# Every state at once, each in its own home and display, so the wait is
+# paid once rather than once per state.
+runs=$(mktemp -d)
+display=100
 for state in "$states"/*; do
   name=$(basename "$state")
-  home=$(mktemp -d)
+  home="$runs/$name"
   mkdir -p "$home/.ekho"
   [ "$name" = none ] || cp "$state" "$home/.ekho/state.json"
-  out="$home/out.txt"
+  # A display each, named: two `xvfb-run -a` started together can pick the same.
+  display=$((display + 1))
+  HOME=$home xvfb-run -n $display "$app" > "$home/out.txt" 2>&1 &
+  echo $! > "$home/pid"
+done
+sleep "${BOOT_WAIT:-20}"
+
+failed=0
+for home in "$runs"/*; do
+  name=$(basename "$home")
+  pid=$(cat "$home/pid")
   errors="$home/.ekho/errors.log"
-  HOME=$home xvfb-run -a "$app" > "$out" 2>&1 &
-  pid=$!
-  sleep "${BOOT_WAIT:-15}"
-  if ! kill -0 $pid 2> /dev/null; then
+  bad=0
+  if ! kill -0 "$pid" 2> /dev/null; then
     echo "FAIL $name: ekho exited on start"
-    failed=1
+    bad=1
   elif grep -q 'uncaught:' "$errors" 2> /dev/null; then
     echo "FAIL $name: an error got past the feature that threw it"
-    failed=1
+    bad=1
   else
     echo "ok   $name"
     grep 'start: ' "$errors" 2> /dev/null | sed 's/^/       /' || true
   fi
-  if [ "$failed" = 1 ] && [ -z "$shown" ]; then
-    shown=1
-    tail -40 "$errors" "$out" 2> /dev/null | sed 's/^/       /'
+  if [ "$bad" = 1 ]; then
+    failed=1
+    tail -40 "$errors" "$home/out.txt" 2> /dev/null | sed 's/^/       /'
   fi
-  pkill -P $pid 2> /dev/null || true
-  kill $pid 2> /dev/null || true
-  wait $pid 2> /dev/null || true
-  rm -rf "$home"
 done
-rm -rf "$states"
+for home in "$runs"/*; do
+  pid=$(cat "$home/pid")
+  pkill -P "$pid" 2> /dev/null || true
+  kill "$pid" 2> /dev/null || true
+  wait "$pid" 2> /dev/null || true
+done
+rm -rf "$states" "$runs"
 exit $failed
