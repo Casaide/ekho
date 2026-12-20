@@ -141,7 +141,9 @@ export default class Settings {
     if (name === 'geo') {
       const places = this.ui.setup.places.length
       const detail =
-        places === 0 ? 'bitchat location channels' : places + (places === 1 ? ' place' : ' places')
+        places === 0
+          ? 'public chat by area, with bitchat'
+          : places + (places === 1 ? ' place' : ' places')
       return pathRow('places', detail, role, colors.geo, () => this.ui.open('places'))
     }
     return pathRow(name, state, role, colors.text)

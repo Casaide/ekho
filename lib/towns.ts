@@ -18,6 +18,8 @@ export interface Town {
 }
 
 const NEWLINE = 10
+// Letters of geohash kept for each town.
+const LENGTH = 7
 
 export default class Towns {
   _data: Uint8Array
@@ -34,45 +36,77 @@ export default class Towns {
 
   // What to call a place: the biggest town in it, or the nearest one around
   // it when none is. A city-sized or smaller place is the town itself
-  // (`Bansko`), a bigger one is around it (`around Razlog`), one with no
-  // town in it is near one (`near Bansko`). None in or around it: null.
+  // (`Bansko`), a bigger one its area (`Razlog area`), one with no town in
+  // it is near one (`near Bansko`). None in or around it: null.
   name(cell: string): string | null {
     const town = this._town(cell)
     if (town === null) return null
-    if (!town.cell.startsWith(cell)) return 'near ' + town.name
-    return cell.length >= 5 ? town.name : 'around ' + town.name
+    if (!town.cell.startsWith(cell.slice(0, LENGTH))) return 'near ' + town.name
+    return cell.length >= 5 ? town.name : town.name + ' area'
   }
 
-  // Where that town is: `Blagoevgrad, BG`.
+  // Where that town is: `Blagoevgrad region, BG`.
   where(cell: string): string | null {
     const town = this._town(cell)
     if (town === null) return null
     const country = town.province.split('.')[0]
     const province = this._province(town.province)
-    return province === null ? country : province + ', ' + country
+    return province === null ? country : province + ' region, ' + country
   }
 
   // The towns in a cell, biggest first.
   in(cell: string): Town[] {
     const towns: Town[] = []
+    this._each(cell, (at, end) => towns.push(this._read(at, end)))
+    return towns.sort((a, b) => b.population - a.population)
+  }
+
+  // Towns are kept to 7 letters, so a smaller cell is looked up by the one
+  // it's in; one with nothing in or around it is named from the cell
+  // around it, down to a city.
+  _town(cell: string): Town | null {
+    if (this._named.has(cell)) return this._named.get(cell)!
+    const town =
+      this._biggest(cell.slice(0, LENGTH)) ??
+      this._nearest(cell.slice(0, LENGTH)) ??
+      (cell.length > 5 ? this._town(cell.slice(0, -1)) : null)
+    this._named.set(cell, town)
+    return town
+  }
+
+  // The biggest town in a cell, reading only populations until the end:
+  // a region's cell has tens of thousands.
+  _biggest(cell: string): Town | null {
+    let best = -1
+    let most = -1
+    let end = -1
+    this._each(cell, (at, stop) => {
+      const tab = at + LENGTH + 1
+      const population = Number(
+        b4a.toString(this._data, 'utf8', tab, b4a.indexOf(this._data, 9, tab))
+      )
+      if (population > most) {
+        most = population
+        best = at
+        end = stop
+      }
+    })
+    return best === -1 ? null : this._read(best, end)
+  }
+
+  _each(cell: string, fn: (at: number, end: number) => void): void {
     const prefix = b4a.from(cell)
     let at = this._first(prefix)
     while (at < this._data.length && this._starts(at, prefix)) {
       const end = this._end(at)
-      const [hash, population, name, province] = b4a
-        .toString(this._data, 'utf8', at, end)
-        .split('\t')
-      towns.push({ name, population: Number(population), cell: hash, province })
+      fn(at, end)
       at = end + 1
     }
-    return towns.sort((a, b) => b.population - a.population)
   }
 
-  _town(cell: string): Town | null {
-    if (this._named.has(cell)) return this._named.get(cell)!
-    const town = this.in(cell)[0] ?? this._nearest(cell)
-    this._named.set(cell, town)
-    return town
+  _read(at: number, end: number): Town {
+    const [cell, population, name, province] = b4a.toString(this._data, 'utf8', at, end).split('\t')
+    return { name, population: Number(population), cell, province }
   }
 
   _nearest(cell: string): Town | null {
@@ -143,9 +177,12 @@ export default class Towns {
 }
 
 // Near enough for choosing the closest town: degrees, longitude narrowed by
-// latitude.
+// latitude, the short way round.
 function distance(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  const x = (a.lon - b.lon) * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180))
+  let lon = a.lon - b.lon
+  if (lon > 180) lon -= 360
+  if (lon < -180) lon += 360
+  const x = lon * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180))
   const y = a.lat - b.lat
   return x * x + y * y
 }

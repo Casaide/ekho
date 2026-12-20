@@ -1269,7 +1269,7 @@ test('places are a path in settings, last, with a screen for the places followed
   ui.open('places')
   const screen = texts(ui.root)
   t.ok(screen.includes('#sx8dc'))
-  t.ok(screen.includes('city'), 'its size, as Bitchat names it')
+  t.ok(screen.includes('about 5 km across'), 'its size, as a distance')
   ui._places._cell.value = 'https://geohash.org/sx8d'
   ui._places._add()
   ui._places._cell.value = 'sofia'
@@ -1329,14 +1329,14 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
     roomOf(messenger, place).info,
-    'Blagoevgrad, BG · #sx2ty · bitchat · public chat for this area · anyone can read it'
+    'Blagoevgrad region, BG · about 5 km across · #sx2ty in bitchat · public chat for this area · anyone can read it'
   )
 
   ui.open('places')
   const listed = texts(ui._places.root)
   t.ok(listed.includes('near Bansko'))
-  t.ok(listed.includes('#sx2ty · city'))
-  t.ok(listed.includes('town names from GeoNames (geonames.org), CC BY 4.0'))
+  t.ok(listed.includes('about 5 km across · #sx2ty in bitchat'))
+  t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -1375,7 +1375,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   const kinds: [string, string, string | null, string, string[]][] = [
     [
       'geo:sx2ty',
-      'public chat for this area · city-sized',
+      'public chat for this area · about 5 km across',
       'bitchat',
       'via bitchat · public chat in a place',
       ['bitchat', '#sx2ty']

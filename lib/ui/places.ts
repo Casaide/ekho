@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import { level } from 'anypath/geohash'
+import { across } from './room.ts'
 import { place } from '../setup.ts'
 import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
@@ -17,7 +17,7 @@ export default class PlacesScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
-    this._cell = input('+ follow a place: geohash, then a name (sx2ty bansko)')
+    this._cell = input('+ follow a place: its bitchat code, then a name if you like (sx2ty bansko)')
     this._cell.returnKeyType = 'done'
     this._cell.on('submit', () => this._add())
     this._body = scroll({ padding: 18, gap: 10 })
@@ -34,7 +34,7 @@ export default class PlacesScreen {
 
     content.appendChild(
       text(
-        "bitchat's location channels: public chat with everyone in a place, bitchat users too. anyone there can read it. you show as your irc nick, with a key of its own for each place.",
+        'public chats for everyone in an area, the same ones people see in the bitchat app. anyone there can read them. you show as your irc nick with a short tag after it, different in each place, so nobody can tell it is you in two places.',
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
@@ -44,7 +44,7 @@ export default class PlacesScreen {
     if (places.length === 0) {
       content.appendChild(
         text(
-          'follow a place by its geohash: 4 letters is a province, 5 a city, 6 a neighbourhood',
+          "find a place's code in the bitchat app (#sx2ty) or on geohash.org: 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km",
           {
             color: colors.muted,
             fontSize: 12,
@@ -56,18 +56,18 @@ export default class PlacesScreen {
     for (const cell of places) {
       // By its name or town, with its code and size after.
       const name = this.ui.messenger.placeName(cell)
-      const code = name === '#' + cell ? '' : '#' + cell + ' · '
+      const code = name === '#' + cell ? '' : ' · #' + cell + ' in bitchat'
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           text(name, { color: colors.geo, fontSize: 12 }),
-          text(code + (level(cell) ?? ''), { color: colors.muted, fontSize: 11, flex: 1 }),
+          text(across(cell) + code, { color: colors.muted, fontSize: 11, flex: 1 }),
           link('unfollow', () => this.ui.actions.unfollowPlace(cell))
         ])
       )
     }
     content.appendChild(this._cell)
     content.appendChild(
-      text('town names from GeoNames (geonames.org), CC BY 4.0', {
+      text('town names adapted from geonames.org (cc by 4.0)', {
         color: colors.muted,
         fontSize: 11
       })

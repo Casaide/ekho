@@ -36,10 +36,19 @@ test('a place with no town in it is named for the nearest one around it', (t) =>
   t.equal(towns().name('sx2ty'), 'near Bansko')
 })
 
-test('a bigger place is named around its biggest town', (t) => {
-  t.equal(towns().name('sx2w'), 'around Razlog')
-  t.equal(towns().name('sx2'), 'around Blagoevgrad')
-  t.equal(towns().name('sx'), 'around Sofia')
+test('a bigger place is named for its biggest town, as an area', (t) => {
+  t.equal(towns().name('sx2w'), 'Razlog area')
+  t.equal(towns().name('sx2'), 'Blagoevgrad area')
+  t.equal(towns().name('sx'), 'Sofia area')
+})
+
+test('a place smaller than a town is kept to is named for the town it is in', (t) => {
+  t.equal(towns().name('sx2wn2r9'), 'Bansko')
+})
+
+test('a small place with no town in or around it is named from the place around it', (t) => {
+  // sx2wzz: nothing in it or beside it; sx2wz, around it, has Belitsa beside.
+  t.equal(towns().name('sx2wzz'), 'near Belitsa')
 })
 
 test('a place with no town in or around it has no name', (t) => {
@@ -47,8 +56,8 @@ test('a place with no town in or around it has no name', (t) => {
 })
 
 test('where a place is: the province and country of the town it is named for', (t) => {
-  t.equal(towns().where('sx2ty'), 'Blagoevgrad, BG')
-  t.equal(towns().where('sx8df'), 'Sofia-Capital, BG')
+  t.equal(towns().where('sx2ty'), 'Blagoevgrad region, BG')
+  t.equal(towns().where('sx8df'), 'Sofia-Capital region, BG')
   t.equal(towns().where('zzzzz'), 'XX', 'a town with no province known: its country')
   t.equal(towns().where('7zzzz'), null)
 })
@@ -106,7 +115,7 @@ test('the town list built into ekho names places around the world', (t) => {
   const real = new Towns(data)
   t.equal(real.name('sx2wn'), 'Bansko')
   t.equal(real.name('sx2ty'), 'near Bansko')
-  t.equal(real.where('sx2ty'), 'Blagoevgrad, BG')
+  t.equal(real.where('sx2ty'), 'Blagoevgrad region, BG')
   t.equal(real.name('gcpvj'), 'London')
   t.equal(real.name('9q8yy'), 'San Francisco')
 })
