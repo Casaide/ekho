@@ -15,6 +15,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Run on a phone over Bluetooth; fix what breaks
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
 - [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
+- [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both
 - [ ] Choose which IRC channel pairs with the radio's primary channel, in the app
 - [ ] Show or hide each radio channel on its own, once bare-meshtastic says which channel a packet came on
 - [ ] IRC self-test that sends a code from your nick to your own node through the bridge

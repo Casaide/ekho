@@ -46,6 +46,7 @@ function actions(own = {}) {
     setMesh() {},
     finishOnboarding() {},
     toggleChannel() {},
+    setNostr() {},
     addRelay() {},
     removeRelay() {},
     followTopic() {},
@@ -1139,6 +1140,78 @@ test('onboarding: the paths chosen decide the steps, and nothing is joined unles
   t.ok(finished)
   t.equal(ui.page, 'chats')
   t.deepStrictEqual(toggled, [], 'still nothing joined')
+})
+
+test('onboarding: nostr is on from the start, and turning it off says what is lost', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const setup = fresh()
+  let ui: Ui | null = null
+  ui = new Ui(
+    new Messenger({ nostr: nostr as never }),
+    actions({
+      setNostr(on: boolean) {
+        setup.nostr = on
+        ui!.render()
+      }
+    }),
+    { onboarded: false, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const onboarding = ui.onboarding
+  ui.render()
+  t.ok(texts(ui.root).includes('// private messages are on'), 'the welcome says so')
+  onboarding.next()
+  t.equal(onboarding.step, 'paths')
+  let shown = texts(ui.root)
+  t.ok(shown.includes('private messages over the internet · 4 relays'))
+  t.ok(shown.includes('on'))
+  t.notOk(shown.includes('without nostr'))
+
+  ui.actions.setNostr(false)
+  shown = texts(ui.root)
+  t.ok(shown.includes('without nostr'))
+  t.ok(
+    shown.some((s) => s.includes('only over IRC')),
+    'far from the radio, only IRC, which is not private'
+  )
+  t.ok(shown.some((s) => s.includes('picture and name')))
+  t.deepStrictEqual(setup.relays.length, 4, 'the relays are kept, to turn back on')
+
+  ui.actions.setNostr(true)
+  t.notOk(texts(ui.root).includes('without nostr'))
+
+  onboarding.goTo('ready')
+  t.ok(texts(ui.root).includes('private · 4 relays'))
+})
+
+test('settings: nostr turned off shows off, and its screen turns it back on', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const setup = fresh()
+  setup.nostr = false
+  const turned: boolean[] = []
+  const ui = new Ui(
+    new Messenger({ nostr: nostr as never, ble: logs(t) as never }),
+    actions({ setNostr: (on: boolean) => turned.push(on) }),
+    { compact: true, setup }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('nostr')
+  t.ok(texts(ui.root).includes('off · tap to turn on'))
+  t.ok(texts(ui.root).some((s) => s.startsWith('without it')))
+  t.deepStrictEqual(turned, [])
+
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('private messages over the internet'), 'off, with what it is')
 })
 
 test('the radio screen shows or hides the radio channels', (t) => {

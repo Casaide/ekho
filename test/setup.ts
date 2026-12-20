@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import { fresh, load, canConnect, server, relay } from '../lib/setup.ts'
+import { fresh, load, canConnect, server, relay, SUGGESTED_RELAYS } from '../lib/setup.ts'
 
 const { test } = tap
 
@@ -85,9 +85,25 @@ test('a server typed as host, host:port or with spaces reads the same', (t) => {
   t.equal(server('irc example net', 6697, true), null, 'spaces inside')
 })
 
-test('relays are none until added, and only wss:// ones are taken', (t) => {
-  t.deepStrictEqual(fresh().relays, [])
-  t.deepStrictEqual(load({ setup: { lora: true } }).relays, [], 'a setup saved before Nostr')
+test('nostr is on from the start, with well-known relays, and only wss:// ones are taken', (t) => {
+  t.ok(fresh().nostr)
+  t.deepStrictEqual(fresh().relays, SUGGESTED_RELAYS)
+  t.ok(fresh().relays !== SUGGESTED_RELAYS, 'a copy, so adding one changes no other setup')
+
+  const before = load({ setup: { lora: true, relays: [] } })
+  t.ok(before.nostr, 'a setup saved before nostr was on by default')
+  t.deepStrictEqual(before.relays, SUGGESTED_RELAYS, 'gets the well-known relays, once')
+  t.deepStrictEqual(
+    load({ setup: { lora: true, relays: ['wss://relay.example.org'] } }).relays,
+    ['wss://relay.example.org'],
+    'relays chosen before are kept'
+  )
+  t.deepStrictEqual(
+    load({ setup: { lora: true, nostr: true, relays: [] } }).relays,
+    [],
+    'all taken away since stays so'
+  )
+  t.equal(load({ setup: { lora: true, nostr: false } }).nostr, false, 'off stays off')
 
   t.equal(relay('wss://relay.example.org'), 'wss://relay.example.org')
   t.equal(relay(' relay.example.org/ '), 'wss://relay.example.org')

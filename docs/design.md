@@ -95,9 +95,10 @@ The rest is left to the user, who knows who's who: once they join someone's radi
 
 ## Setup: nothing public until you choose
 
-ekho comes with no server, no channel and no radio channel switched on. The first run walks through each choice, and the same choices stay in settings, on each path's screen (`lib/setup.ts`, `lib/ui/onboarding.ts`):
+ekho comes with no server, no channel and no radio channel switched on. Private messages over Nostr are on (see Nostr below). The first run walks through each choice, every step skippable, and the same choices stay in settings, on each path's screen (`lib/setup.ts`, `lib/ui/onboarding.ts`):
 
-1. **Paths:** the radio, IRC, or both. The paths chosen decide the steps that follow. Internet, Bluetooth and sound show as coming later (anypath has them; messaging over them waits on Phase 2).
+0. **You:** a picture, name and a line about you, which only saved contacts see (see Profiles). Saved only if something was put in; not shown on a linked device, or if profiles failed to start.
+1. **Paths:** the radio, IRC, Nostr (on, with what's lost if turned off) and Bluetooth (off). The paths chosen decide the steps that follow. Sound shows as coming later. The last step shows your profile and the paths, and points to places, ntfy and themes in settings.
 2. **Radio:** pair it, and choose whether its channels show. Hidden by default: they're where everyone in range talks, strangers included. The radio can't yet say which of its channels a message came on (MeshPacket field 3, a bare-meshtastic gap), so it's all of them or none: one switch, **mesh**. Direct messages always arrive.
 3. **IRC:** any server, typed in (host, port, TLS), with no suggestion; then nick and password, registering if the server wants it.
 4. **Channels:** the server's list, none joined. Some servers join everyone to a channel on connecting (motaba does, to `#bulgaria`); ekho leaves any channel it didn't ask for at once (`lib/irc.ts`).
@@ -114,7 +115,7 @@ A radio channel with a key of its own (16 or 32 bytes, not the published default
 
 **ntfy.** Topics the user follows on any ntfy server (anypath's `NtfyCarrier`) are channel conversations, known by their URL. Every message on one notifies while ekho is off screen, since ntfy messages are notifications by nature, and writing in one publishes to it. None is followed by default. A linked device follows none of its own.
 
-**Nostr.** Private direct messages go over Nostr (NIP-17 gift wraps, through anypath's `NostrCarrier`), to relays the user adds; none is added by default, as with IRC servers. The Nostr screen suggests the four public relays Bitchat ships with (relays are global, unlike servers and channels), each added with one tap. A contact can hold Nostr keys beside nodes and nicks. Routing tries LoRa, then Nostr, then IRC: a radio heard still wins, and where both the internet paths reach someone, the private one goes first. Strangers' messages are rate limited by the carrier and wait in requests. The install's key is random, made once and kept in the app's saved state; a linked device has no Nostr of its own, as with the radio and IRC.
+**Nostr.** Private direct messages go over Nostr (NIP-17 gift wraps, through anypath's `NostrCarrier`), on from the first run, through the four public relays Bitchat ships with (relays are global, unlike servers and channels, and Nostr is private, so it doesn't wait for a choice like public chats do). Saves from before that with no relays got the four once; relays the user chose are kept. Nostr can be turned off (`Setup.nostr`) without losing the relays chosen, and the first run says what's lost then: far from the radio, people reach you only over IRC, which isn't private, and your picture reaches saved contacts only close by. The Nostr screen offers again any of the four taken away, each with one tap. A contact can hold Nostr keys beside nodes and nicks. Routing tries LoRa, then Nostr, then IRC: a radio heard still wins, and where both the internet paths reach someone, the private one goes first. Strangers' messages are rate limited by the carrier and wait in requests. The install's key is random, made once and kept in the app's saved state; a linked device has no Nostr of its own, as with the radio and IRC.
 
 ## Version 1 scope
 

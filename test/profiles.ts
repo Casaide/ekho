@@ -7,6 +7,7 @@ import Ui from '../lib/ui/index.ts'
 import Profiling from '../lib/profiling.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
+import { fresh } from '../lib/setup.ts'
 import Profiles, { AHEAD, FRAME, HAVE, PICTURE, TYPE, decode, encode } from '../lib/profiles.ts'
 import ProfileLinks from '../lib/profile-link.ts'
 import ProfileNostr from '../lib/profile-nostr.ts'
@@ -403,12 +404,12 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
 
   ui.open('profile')
   ui.render()
-  const screen = (ui as any)._profile
+  const screen = (ui as any)._profile.form
   picked.push(picture())
   await screen._pick()
   screen._name.value = 'Ana'
   screen._about.value = 'out walking'
-  screen._save()
+  screen.save()
   t.equal(profiling.profiles.mine!.name, 'Ana')
   t.equal(profiling.profiles.mine!.about, 'out walking')
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
@@ -417,8 +418,83 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
 
   // Cancelled: the picture stays.
   await screen._pick()
-  screen._save()
+  screen.save()
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
+})
+
+test('onboarding: you set your picture and name after the welcome, or skip it', async (t) => {
+  const c = clock(Date.now())
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({ now: c.now, nostr: nostr as never })
+  const setup = fresh()
+  const picked: (Uint8Array | null)[] = []
+  const ui = new Ui(
+    messenger,
+    {
+      async pickPicture() {
+        return picked.shift() ?? null
+      },
+      setPaths() {},
+      setNostr() {},
+      finishOnboarding() {}
+    } as never,
+    { compact: true, onboarded: false, setup }
+  )
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  const profiling = new Profiling(messenger, { nostr, dir, now: c.now })
+  ui.setProfiles(profiling)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const onboarding = ui.onboarding
+  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'you', 'paths'])
+  onboarding.next()
+  t.equal(onboarding.step, 'you')
+  ui.render()
+  t.ok(texts(ui.root).includes('add picture'))
+
+  // Nothing put in: next saves nothing.
+  onboarding.saveProfile()
+  t.equal(onboarding.step, 'paths')
+  t.equal(profiling.profiles.mine, null, 'nothing saved')
+
+  t.ok(ui.goBack())
+  const form = (onboarding as any)._profile
+  picked.push(picture())
+  await form._pick()
+  form._name.value = 'Ana'
+  form._about.value = 'out walking'
+  onboarding.saveProfile()
+  t.equal(onboarding.step, 'paths')
+  t.equal(profiling.profiles.mine!.name, 'Ana')
+  t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
+
+  // Too long: it stays, and says what to fix.
+  t.ok(ui.goBack())
+  form._name.value = 'A'.repeat(200)
+  onboarding.saveProfile()
+  t.equal(onboarding.step, 'you', 'stays to fix it')
+  ui.render()
+  t.ok(texts(ui.root).includes('shorten your name or the line about you'))
+  form._name.value = 'Ana'
+
+  // The summary shows you, and edit goes back.
+  onboarding.goTo('ready')
+  ui.render()
+  const ready = texts(ui.root)
+  t.ok(ready.includes('Ana'))
+  t.ok(ready.includes('out walking'))
+  t.equal(pictures(ui.root).length, 1, 'your picture')
+})
+
+test('onboarding skips the profile step on a linked device', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true, onboarded: false, setup: fresh() })
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  ui.setProfiles(new Profiling(messenger, { dir, linked: true }))
+  t.notOk(ui.onboarding.steps().includes('you'))
 })
 
 test('your profile goes once to each saved contact over Nostr', async (t) => {
