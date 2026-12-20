@@ -89,7 +89,7 @@ export default class Nearby extends EventEmitter {
     this.logs = logs
     this.key = b4a.toString(identity.publicKey, 'hex')
     this.looking = false
-    this.timeout = opts.timeout ?? 10_000
+    this.timeout = opts.timeout ?? 5_000
 
     this._identity = identity
     this._known = opts.known ?? (() => false)
@@ -122,9 +122,12 @@ export default class Nearby extends EventEmitter {
   }
 
   // A meeting that ended without both confirming: its conversation and its
-  // log are deleted.
+  // log are deleted. Unless you confirmed: they may have had your yes and
+  // saved you, so it's kept until the next start decides (anypath's prune).
   forget(meeting: Meeting): void {
-    if (meeting.log !== null) this.logs.unfollow(meeting.log, { purge: true }).catch(noop)
+    if (meeting.log === null) return
+    if (meeting.state === 'closed' && meeting.confirmed) return
+    this.logs.unfollow(meeting.log, { purge: true }).catch(noop)
   }
 
   // Phones linked now, by identity key.
@@ -204,6 +207,11 @@ export default class Nearby extends EventEmitter {
     const id = b4a.toString(crypto.randomBytes(16), 'hex')
     this.logs.follow(id, { logs: [], devices: [] })
     const log = await this.logs.mine(id)
+    // The link went meanwhile: nothing to meet over.
+    if (pipe.destroyed) {
+      this.logs.unfollow(id, { purge: true }).catch(noop)
+      return
+    }
     const card = { ...this._card(), ble: this.key, log }
     const meeting = new Meeting(pipe, card, { log: id, ble: theirs })
     this.emit('meeting', meeting)

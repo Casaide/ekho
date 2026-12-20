@@ -214,6 +214,27 @@ test('a meeting not confirmed leaves no conversation behind', async (t) => {
   t.equal(a.logs.reaches({ channel: false, addresses: { ble: [ma.log!] } }), 'no')
 })
 
+test('a meeting you confirmed that drops keeps its log until the next start', async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  a.nearby.look()
+  b.nearby.look()
+  const meetings = Promise.all([once(a.nearby, 'meeting'), once(b.nearby, 'meeting')])
+  const { x } = await link(a, b)
+  const [ma, mb]: Meeting[] = await meetings
+  await Promise.all([ma.card ?? once(ma, 'card'), mb.card ?? once(mb, 'card')])
+  ma.confirm()
+  const closed = once(ma, 'close')
+  x.destroy()
+  await closed
+  a.nearby.forget(ma)
+  t.equal(
+    a.logs.reaches({ channel: false, addresses: { ble: [ma.log!] } }),
+    'maybe',
+    'they may have saved you'
+  )
+})
+
 function texts(node: any): string[] {
   const found: string[] = []
   if (typeof node.text === 'string') found.push(node.text)

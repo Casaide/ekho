@@ -250,7 +250,7 @@ test('a message that arrives twice is kept once', async (t) => {
   t.equal(mine.messenger.thread(friend).filter((m) => m.text === 'once').length, 1)
 })
 
-test('only conversations that changed are followed again; a deleted one is deleted', async (t) => {
+test('only conversations that changed are followed again; a deleted contact deletes them', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
   await meet(mine, theirs)
@@ -263,8 +263,35 @@ test('only conversations that changed are followed again; a deleted one is delet
   mine.messenger.emit('contacts')
   t.equal(follows, 0, 'nothing changed')
 
-  mine.messenger.setContacts([])
+  mine.messenger.forget(mine.messenger.contacts.byLog('f1')!)
   await new Promise((resolve) => setTimeout(resolve, 50))
   t.notOk('f1' in mine.ble.toJSON().written, 'its log deleted')
   t.equal(mine.ble.reaches({ channel: false, addresses: { ble: ['f1'] } }), 'no')
+})
+
+test('joining two contacts keeps every conversation followed and its log', async (t) => {
+  const { messenger, ble } = phone(t, 'a')
+  const a = messenger.addContact({ name: 'Ana', ble: ['1'.repeat(64)] })
+  messenger.addLog(a, 'l1')
+  const b = messenger.addContact({ name: 'Ana', node: IVAN })
+  messenger.addLog(b, 'l2')
+  messenger.addLog(b, 'l3')
+  await Promise.all(['l1', 'l2', 'l3'].map((id) => ble.mine(id)))
+
+  messenger.link(a, { node: IVAN })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  t.deepStrictEqual(Object.keys(ble.toJSON().written).sort(), ['l1', 'l2', 'l3'])
+  for (const id of ['l1', 'l2', 'l3']) {
+    t.equal(ble.reaches({ channel: false, addresses: { ble: [id] } }), 'maybe', id)
+  }
+})
+
+test("mirroring another device, its contacts don't touch this one's conversations", async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  await meet(mine, theirs)
+  mine.messenger.setContacts([])
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  t.equal(mine.ble.reaches({ channel: false, addresses: { ble: ['f1'] } }), 'maybe')
+  t.ok('f1' in mine.ble.toJSON().written)
 })

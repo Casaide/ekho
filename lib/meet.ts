@@ -140,6 +140,11 @@ export default class Meeting extends EventEmitter {
     stream.on('close', () => this._onclose())
   }
 
+  // You said the words match.
+  get confirmed(): boolean {
+    return this._yes
+  }
+
   // The words match: say so, and meet once they say so too.
   confirm(): void {
     if (this.state !== 'comparing') return

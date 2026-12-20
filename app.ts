@@ -277,34 +277,42 @@ if (translates && (translate || demo !== null)) translator.start()
 let timer: ReturnType<typeof setTimeout> | null = null
 function save() {
   if (timer !== null) return
-  timer = setTimeout(() => {
-    timer = null
-    try {
-      // The open conversation too, to reopen on start.
-      const open = ui.selected?.id ?? null
-      store.save({
-        messenger,
-        setup,
-        wanted,
-        onboarded,
-        open,
-        askedNotifications,
-        askedUnrestricted,
-        translate,
-        cleared: ui.cleared,
-        link: linker.devices.saved,
-        nostr: b4a.toString(nostrSecret, 'hex'),
-        geo: b4a.toString(geoSeed, 'hex'),
-        ble: b4a.toString(bleSeed, 'hex'),
-        logs: logs?.toJSON()
-      })
-    } catch (err) {
-      console.error('save:', (err as Error).message)
-    }
-  }, 1000)
+  timer = setTimeout(saveNow, 1000)
+}
+
+// At once, when ekho is paused or closing too.
+function saveNow() {
+  if (timer !== null) clearTimeout(timer)
+  timer = null
+  try {
+    // The open conversation too, to reopen on start.
+    const open = ui.selected?.id ?? null
+    store.save({
+      messenger,
+      setup,
+      wanted,
+      onboarded,
+      open,
+      askedNotifications,
+      askedUnrestricted,
+      translate,
+      cleared: ui.cleared,
+      link: linker.devices.saved,
+      nostr: b4a.toString(nostrSecret, 'hex'),
+      geo: b4a.toString(geoSeed, 'hex'),
+      ble: b4a.toString(bleSeed, 'hex'),
+      logs: logs?.toJSON()
+    })
+  } catch (err) {
+    console.error('save:', (err as Error).message)
+  }
 }
 
 messenger.on('message', save)
+// What the Bluetooth logs read, wrote and still wait on.
+logs?.on('update', save)
+Bare.on('suspend', saveNow)
+Bare.on('exit', saveNow)
 messenger.on('update', save)
 messenger.on('contacts', save)
 

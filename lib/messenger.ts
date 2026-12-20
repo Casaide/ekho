@@ -132,6 +132,8 @@ export default class Messenger extends EventEmitter {
   _pending: Map<string, Message>
   // The conversations followed, and what with.
   _followed: Map<string, string>
+  // Mirroring another device, whose contacts these are now.
+  mirrored: boolean
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -203,6 +205,7 @@ export default class Messenger extends EventEmitter {
 
     this._pending = new Map()
     this._followed = new Map()
+    this.mirrored = false
     this._unradio = null
     this._unirc = null
 
@@ -344,10 +347,12 @@ export default class Messenger extends EventEmitter {
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
     for (const ble of other.ble) this.contacts.link(contact, { ble })
+    // All moved before anyone hears of it, so none looks dropped.
     for (const conversation of other.conversations) {
-      this.addLog(contact, conversation.id)
-      for (const log of conversation.logs) this.addLog(contact, conversation.id, log)
+      for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
+      if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
+    this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
 
@@ -370,14 +375,7 @@ export default class Messenger extends EventEmitter {
   // person: its id, and each of their devices' logs as you learn of them.
   // Meeting again starts another; the older ones are kept.
   addLog(contact: Contact, id: string, log: LogKeys | null = null): void {
-    let conversation = contact.conversations.find((c) => c.id === id)
-    if (conversation === undefined) {
-      conversation = { id, logs: [] }
-      contact.conversations.push(conversation)
-    }
-    if (log !== null && !conversation.logs.some((l) => l.key === log.key)) {
-      conversation.logs.push(log)
-    }
+    mergeLog(contact, id, log)
     this.contacts.link(contact, {})
     this.emit('contacts')
   }
@@ -483,6 +481,7 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
     this._threads.delete(contact.id)
     this._read.delete(contact.id)
@@ -689,6 +688,7 @@ export default class Messenger extends EventEmitter {
   // list and status as they come.
 
   adopt(state: SavedState): void {
+    this.mirrored = true
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
@@ -733,6 +733,7 @@ export default class Messenger extends EventEmitter {
   }
 
   setContacts(contacts: Contact[]): void {
+    this.mirrored = true
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     for (const contact of contacts) this.contacts.add(contact)
     this._keepChannel()
@@ -864,8 +865,11 @@ export default class Messenger extends EventEmitter {
   }
 
   // Only what changed: a conversation that's new or has new logs or
-  // devices is followed, and one no contact has any more is deleted.
+  // devices is followed, and one no contact has any more stops; its logs
+  // are deleted at the next start (`conversations()`). A device mirroring
+  // another follows none: those contacts' conversations are the other's.
   _follow(): void {
+    if (this.mirrored) return
     const now = new Map<string, string>()
     for (const contact of this.contacts.all()) {
       for (const conversation of contact.conversations) {
@@ -876,7 +880,7 @@ export default class Messenger extends EventEmitter {
       }
     }
     for (const id of this._followed.keys()) {
-      if (!now.has(id)) this.ble!.unfollow(id, { purge: true }).catch(noop)
+      if (!now.has(id)) this.ble!.unfollow(id).catch(noop)
     }
     this._followed = now
   }
@@ -1054,6 +1058,16 @@ function quote(text: string): string {
 // secret.
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
+}
+
+// A conversation with them, added to or new, with that log if given.
+function mergeLog(contact: Contact, id: string, log: LogKeys | null): void {
+  let conversation = contact.conversations.find((c) => c.id === id)
+  if (conversation === undefined) {
+    conversation = { id, logs: [] }
+    contact.conversations.push(conversation)
+  }
+  if (log !== null && !conversation.logs.some((l) => l.key === log.key)) conversation.logs.push(log)
 }
 
 function noop() {}
