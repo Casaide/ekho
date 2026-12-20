@@ -1718,6 +1718,13 @@ if (Bare.platform === 'android' && notifier !== null) {
   )
 }
 
+// On Android, ekho is in front until paused: told apart from the
+// background service, so notifications work even if that won't start.
+if (Bare.platform === 'android' && notifier !== null) {
+  Bare.on('suspend', () => (notifier.foreground = false))
+  Bare.on('resume', () => (notifier.foreground = true))
+}
+
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
   window.native.on('didBecomeKey', () => (notifier.foreground = true))
@@ -1748,7 +1755,10 @@ if (service !== null) {
     // Nostr and ntfy deliver to you too: without the service Android
     // freezes ekho off screen, and nothing arrives until it's opened.
     const relays =
-      !linker.linked && ((setup.nostr && setup.relays.length > 0) || setup.ntfy.length > 0)
+      onboarded &&
+      !linker.linked &&
+      ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
+        (ntfy !== null && setup.ntfy.length > 0))
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },
@@ -1765,11 +1775,13 @@ if (service !== null) {
     }
     // Battery optimisation, Doze and vendors' app killers end a backgrounded
     // app even with a foreground service, so ask once to be left alone.
-    if (kept !== null && onboarded && !askedUnrestricted && !service.unrestricted()) {
-      askedUnrestricted = true
-      save()
-      service.askUnrestricted()
-    }
+    guard('app: battery', () => {
+      if (kept !== null && onboarded && !askedUnrestricted && !service.unrestricted()) {
+        askedUnrestricted = true
+        save()
+        service.askUnrestricted()
+      }
+    })
   }
   keptRunning = () => shown !== null
   // Relays and topics turned on or off are saved, so checked then.
@@ -1788,11 +1800,9 @@ if (service !== null) {
 
   Bare.on('suspend', () => {
     onScreen = false
-    if (notifier !== null) notifier.foreground = false
   })
   Bare.on('resume', () => {
     onScreen = true
-    if (notifier !== null) notifier.foreground = true
     keepRunning()
   })
   // No stop on exit: the system restarts a service whose process died, and

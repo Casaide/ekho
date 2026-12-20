@@ -31,8 +31,9 @@ const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 // stay linked while ekho is off screen; Android freezes an app without a
 // service, and their phones would see you go offline. Bluetooth links
 // keep themselves alive, so no staying awake for them. `relays`: Nostr
-// relays or ntfy topics on. Their messages come over sockets as IRC's do,
-// so they need ekho running and the phone awake just the same.
+// relays or ntfy topics on: frozen, ekho hears nothing from them. No staying
+// awake for them: relays keep what was sent, and a dropped socket reconnects
+// and asks for what it missed.
 export function background(
   wanted: Wanted,
   states: States,
@@ -50,7 +51,7 @@ export function background(
       : opts.bluetooth === true
         ? 'bluetooth on'
         : '',
-    awake: (wanted.irc && !woken) || relays,
+    awake: wanted.irc && !woken,
     stopped:
       woken && wanted.radio
         ? 'Stopped listening to the radio. IRC still reaches you. Tap to start again.'
