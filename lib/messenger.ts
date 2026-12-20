@@ -313,6 +313,7 @@ export default class Messenger extends EventEmitter {
     for (const name of opts.ircChannels ?? []) if (name !== meshId) this.addChannel(name)
     for (const url of topics) this.followTopic(url)
     for (const cell of places) this.followPlace(cell)
+    this._recheck()
 
     this.channel = null
     if (mesh) this.setMesh(true)
@@ -1571,6 +1572,23 @@ export default class Messenger extends EventEmitter {
       break
     }
     return false
+  }
+
+  // Our own words a bridge copied back, saved as someone else's by an ekho
+  // that couldn't tell yet: checked again at start, as they would be now.
+  _recheck(): void {
+    const names = this._names()
+    for (const contact of this.contacts.all()) {
+      if (!contact.channel || contact.places.length > 0) continue
+      for (const msg of this.thread(contact)) {
+        if (msg.state !== 'received' || msg.from === null || msg.also !== undefined) continue
+        const echo =
+          msg.via === 'irc'
+            ? /\|ns$/i.test(msg.from)
+            : msg.via === 'geo' && names.includes(who(msg.from))
+        if (echo && names.includes(who(msg.from))) this._copied(contact, msg)
+      }
+    }
   }
 
   _bridge(cell: string, channel: Contact): void {

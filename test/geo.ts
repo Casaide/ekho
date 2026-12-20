@@ -164,6 +164,36 @@ test('your own message coming back over the bridge is yours', (t) => {
   t.equal(sent.also, undefined, 'in another conversation: nothing folded')
 })
 
+test('your own echo saved by an older ekho is yours once ekho starts again', (t) => {
+  // Before ekho knew bridges, the echo was kept as someone else's line.
+  const geo = new FakeGeo()
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'Other' })
+  const messenger = new Messenger({ geo: geo as never, places: [TOWN], ircChannels: ['#town'] })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 Other :Welcome\r\n')
+  const channel = messenger.contacts.get('#town')!
+  const place = () => messenger.contacts.get('geo:' + TOWN)
+  messenger.send(place()!, 'Works!')
+  stream.serve(':dom|ns!u@h PRIVMSG #town :Works!\r\n')
+  t.equal(messenger.thread(channel)[0].state, 'received', 'not ours to an ekho that can’t tell')
+
+  const again = new FakeGeo()
+  again.nick = 'dom'
+  const restarted = new Messenger({
+    geo: again as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    state: JSON.parse(JSON.stringify(messenger.toJSON()))
+  })
+  const [echo] = restarted.thread(restarted.contacts.get('#town')!)
+  t.equal(echo.state, 'sent', 'ours now')
+  t.equal(echo.from, null)
+  t.equal(echo.bridged, 'bitchat #' + TOWN)
+  t.equal(restarted.bridgedTo(TOWN), '#town', 'and the bridge is offered')
+})
+
 test('linking moves the place into the channel, and its lines land there', (t) => {
   const { geo, messenger, channel, place } = bridged()
   geo.say(TOWN, KUKU, 'before', 'kuku')
