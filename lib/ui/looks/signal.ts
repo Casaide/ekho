@@ -166,6 +166,26 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
+    // The offer above the box to send what's typed in Bulgarian: lit in
+    // IRC's amber, the colour translation has always had here.
+    offer() {
+      return {
+        box: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          paddingHorizontal: 10,
+          paddingVertical: 8,
+          borderWidth: 1,
+          borderColor: colors.irc,
+          backgroundColor: colors.well,
+          cursor: 'pointer'
+        },
+        label: { color: colors.irc, fontSize: 11 },
+        line: { color: colors.text, fontSize: 14 },
+        action: { color: colors.irc, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 }
+      }
+    },
     // The row along the bottom: how it goes, the tools, send.
     tools() {
       return {

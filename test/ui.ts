@@ -7,6 +7,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
+import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
 import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
@@ -2713,6 +2714,100 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   ui.goBack()
   ui.select(contact)
   t.equal(finished, 1, 'and only once')
+})
+
+test('the message box counts a line as soon as a word wraps onto it', (t) => {
+  t.equal(wrapped('', 10), 1, 'empty is one line')
+  t.equal(wrapped('on my way', 10), 1)
+  t.equal(wrapped('on my way to', 10), 2, 'the word that does not fit starts line two')
+  t.equal(wrapped('see you at the hut', 10), 2)
+  t.equal(wrapped('see you at the hut at 9', 10), 3)
+  t.equal(wrapped('a'.repeat(25), 10), 3, 'a word longer than a line breaks across lines')
+  t.equal(wrapped('hi ' + 'a'.repeat(25), 10), 4)
+})
+
+// The English to Bulgarian translator, as the thread uses it.
+class FakeToBulgarian extends EventEmitter {
+  state = 'off'
+  progress = 0
+  error: string | null = null
+  done = new Map<string, string>()
+  start() {
+    this.state = 'on'
+    this.emit('change')
+  }
+  translate(text: string) {
+    this.done.set(text, 'bg:' + text)
+    this.emit('translated', [text])
+  }
+  translation(text: string) {
+    return this.done.get(text) ?? null
+  }
+}
+
+test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
+  const sent: string[] = []
+  messenger.on('send', (_contact: unknown, text: string) => sent.push(text))
+  const tr = new FakeToBulgarian()
+  const ui = new Ui(messenger, actions(), { compact: true, toBulgarian: tr as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #bansko :Някой ще ходи ли до хижата?\r\n')
+  stream.serve(':kal!u@h PRIVMSG #bansko :Аз, утре\r\n')
+  stream.serve(':sam!u@h PRIVMSG #travel :anyone at the hut?\r\n')
+  const thread = ui._thread
+  const type = (value: string) => {
+    thread._input.value = value
+    thread._input.emit('change', value)
+  }
+  const offer = () => (hidden(ui.root, 'send yours in Bulgarian?') ? null : 'shown')
+
+  ui.select(messenger.contacts.get('#travel')!)
+  type('on my way')
+  t.equal(
+    texts(ui.root).includes('send yours in Bulgarian?'),
+    false,
+    'not where they write English'
+  )
+
+  ui.select(messenger.contacts.get('#bansko')!)
+  type('')
+  t.equal(
+    texts(ui.root).includes('send yours in Bulgarian?'),
+    false,
+    'nothing typed, nothing offered'
+  )
+  type('on my way')
+  t.equal(offer(), 'shown', 'offered where they write Bulgarian')
+  t.notOk(texts(ui.root).includes('translate'), 'and no translate button in the row')
+
+  const tap = (label: string) => {
+    const node = pressable(ui.root, label)!
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+  }
+  tap('TRANSLATE')
+  await new Promise((r) => setTimeout(r, 500))
+  t.equal(tr.state, 'on', 'the first tap gets the translator')
+  t.ok(texts(ui.root).includes('bg:on my way'), 'then the Bulgarian shows as you type')
+
+  tap('SEND THIS')
+  await new Promise((r) => setTimeout(r, 50))
+  const last = messenger.thread(messenger.contacts.get('#bansko')!).at(-1)!
+  t.equal(last.text, 'bg:on my way', 'it goes out in Bulgarian')
+  t.equal(last.wrote, 'on my way', 'keeping what you typed')
+  t.equal(thread._input.value, '', 'and the box empties')
+  ui.render()
+  const shown = texts(ui.root)
+  const at = shown.lastIndexOf('in Bulgarian')
+  t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
+  t.notOk(shown.includes('sent in bg'))
 })
 
 test('a swipe still takes a chat off when its row is rebuilt as it slides', async (t) => {
