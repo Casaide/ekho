@@ -18,7 +18,8 @@ import {
   avatar,
   box,
   when,
-  topBar
+  topBar,
+  barButton
 } from './kit.ts'
 
 // What colour each tone of the status line takes.
@@ -54,6 +55,9 @@ export default class Chats {
   root: any
 
   _radio: any
+  // The status in the top bar, and whether its why shows below it.
+  _status: any
+  _why: boolean
   _search: any
   // Until search is tapped, a button that looks like the field: a real
   // field would take the window's first focus and open search by itself.
@@ -78,6 +82,8 @@ export default class Chats {
     this.ui = ui
 
     this._radio = view({})
+    this._status = view({})
+    this._why = false
     this._search = input('/ search people and rooms')
     this.searching = false
     this._find = new Find(ui)
@@ -108,11 +114,11 @@ export default class Chats {
 
     this.root = view({ flex: 1 }, [
       topBar([
-        view({ flex: 1 }, [heading('~/', 'chats')]),
-        button('settings', () => this.ui.open('settings'), {
-          ...chip(colors.muted),
-          alignSelf: 'center'
-        })
+        view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }, [
+          heading('~/', 'chats'),
+          this._status
+        ]),
+        barButton('settings', () => this.ui.open('settings'))
       ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
@@ -159,26 +165,51 @@ export default class Chats {
   _renderRadio(): void {
     const line = this.ui.overview()
     clear(this._radio)
+    clear(this._status)
     const color = colors[TONES[line.tone]]
-    const children = [
+    const dot = () =>
       view({
-        width: 7,
-        height: 7,
-        borderRadius: 4,
+        width: 9,
+        height: 9,
+        borderRadius: 5,
         borderWidth: 1,
         borderColor: line.tone === 'busy' ? colors.muted : color,
         backgroundColor:
           line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
             ? color
             : colors.panel
-      }),
+      })
+    // Beside the title, a dot; a tap says what it means and what to do.
+    this._status.appendChild(
+      press(
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            padding: 10,
+            cursor: 'pointer'
+          },
+          [dot()]
+        ),
+        () => {
+          this._why = !this._why
+          this._renderRadio()
+        }
+      )
+    )
+    if (!this._why) {
+      this._radio.style = { display: 'none' }
+      return
+    }
+    this._radio.style = {}
+    const children = [
       text(line.head, { color, fontSize: 12 }),
-      text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 1)
+      text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 2)
     ]
     if (line.action !== null) {
       children.push(
         text(line.action === 'setup' ? 'set up irc ›' : 'connect ›', {
-          color: colors.text,
+          color: colors.accent,
           fontSize: 12
         })
       )
@@ -190,12 +221,7 @@ export default class Chats {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
-            paddingVertical: 10,
-            paddingHorizontal: 12,
-            backgroundColor: colors.panel,
-            borderWidth: 1,
-            borderColor: colors.line,
-            borderRadius: 6,
+            paddingVertical: 4,
             cursor: 'pointer'
           },
           children

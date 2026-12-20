@@ -2,7 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import { line } from '../log.ts'
 import type { Entry } from '../log.ts'
-import { colors, view, text, scroll, button, chip, clear, rule, back } from './kit.ts'
+import { colors, view, text, scroll, clear, rule, back, topBar, titled, barButton } from './kit.ts'
 
 const { Clipboard } = native
 
@@ -21,20 +21,11 @@ export default class LogScreen {
     this._list = scroll({ padding: 14, gap: 6 })
 
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          back(() => this.ui.back()),
-          text('~/log', { color: colors.text, fontSize: 15, fontWeight: 'bold', flex: 1 }),
-          button('copy', () => this.copy(), chip(colors.accent))
-        ]
-      ),
+      topBar([
+        back(() => this.ui.back()),
+        titled(text('~/log', { color: colors.text, fontSize: 18, fontWeight: 'bold' })),
+        barButton('copy', () => this.copy())
+      ]),
       text('// info, warnings and errors · copy to share', {
         color: colors.muted,
         fontSize: 11,

@@ -11,7 +11,8 @@ import {
   rule,
   label,
   back,
-  topBar
+  topBar,
+  titled
 } from './kit.ts'
 
 // `~/settings/radio`: the radio (the T1000-E is LoRa's path), whether its
@@ -94,10 +95,12 @@ export default class RadioScreen {
 export function titleBar(backButton: any, name: string): any {
   return topBar([
     backButton,
-    view({ flexDirection: 'row', flex: 1 }, [
-      text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-      text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
-    ])
+    titled(
+      view({ flexDirection: 'row' }, [
+        text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+        text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
+      ])
+    )
   ])
 }
 

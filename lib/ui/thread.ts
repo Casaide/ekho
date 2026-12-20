@@ -34,7 +34,10 @@ import {
   bytes,
   back,
   lock as padlock,
-  topBar
+  topBar,
+  glows,
+  titled,
+  barButton
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -254,7 +257,7 @@ export default class Thread {
       ),
       () => this._say(null)
     )
-    this._sendLabel = text('➤', { color: colors.ground, fontSize: 16, fontWeight: 'bold' })
+    this._sendLabel = text('↑', { color: colors.muted, fontSize: 16, fontWeight: 'bold' })
     this._sendBox = view({}, [this._sendLabel])
     this._typing = null
     // Lives across redraws, so a message arriving doesn't wipe what's typed.
@@ -301,23 +304,16 @@ export default class Thread {
       {
         flex: 1,
         flexDirection: 'row',
-        // The prompt stays on the first line as the box grows.
-        alignItems: 'flex-start',
+        // Send stays on the last line as the box grows.
+        alignItems: 'flex-end',
         borderWidth: 1,
         borderColor: colors.line,
-        borderRadius: 8,
+        borderRadius: SEND / 2 + 5,
         backgroundColor: colors.panel,
-        paddingLeft: 12
+        paddingLeft: 10,
+        padding: 4
       },
-      [
-        text('>', {
-          color: colors.accent,
-          fontSize: INPUT_SIZE,
-          lineHeight: INPUT_LINE,
-          paddingTop: INPUT_PAD
-        }),
-        this._input
-      ]
+      [this._input, press(this._sendBox, () => this._send())]
     )
     const lit = (on: boolean) =>
       (this._box.style = { ...this._box.style, borderColor: on ? colors.accent : colors.line })
@@ -330,10 +326,8 @@ export default class Thread {
         this._back,
         // Their name and whether they're online: a tap shows how they're
         // reached, in their info.
-        press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
-          this.ui.toggleInfo()
-        ),
-        button('info', () => this.ui.toggleInfo(), { ...chip(colors.muted), alignSelf: 'center' })
+        press(titled(this._title, this._sub), () => this.ui.toggleInfo()),
+        barButton('info', () => this.ui.toggleInfo())
       ]),
       rule(),
       this._request,
@@ -368,9 +362,8 @@ export default class Thread {
             paddingBottom: 14
           },
           [
-            // A tap anywhere on the box, the `>` too, is a tap on the input.
-            press(this._box, () => this._input.focus()),
-            press(this._sendBox, () => this._send())
+            // A tap anywhere on the box is a tap on the input; send is in it.
+            press(this._box, () => this._input.focus())
           ]
         )
       ])
@@ -1326,21 +1319,8 @@ export default class Thread {
       fontSize: 13,
       display: on ? 'flex' : 'none'
     }
-    const color = on ? colors.irc : colors.accent
-    this._sendLabel.text = on ? 'bg ➤' : '➤'
-    this._sendBox.style = {
-      backgroundColor: color,
-      borderColor: color,
-      borderWidth: 1,
-      alignSelf: 'flex-end',
-      justifyContent: 'center',
-      alignItems: 'center',
-      minHeight: INPUT_LINE + 2 * INPUT_PAD + 2,
-      minWidth: INPUT_LINE + 2 * INPUT_PAD + 2,
-      paddingHorizontal: 10,
-      borderRadius: 8,
-      cursor: 'pointer'
-    }
+    this._sendLabel.text = on ? 'bg ↑' : '↑'
+    this._styleSend()
     this._renderCount()
   }
 
@@ -1385,6 +1365,36 @@ export default class Thread {
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
   // many characters of the monospace font fit across.
+  // Send, inside the box: quiet while there's nothing to send, then lit in
+  // the accent (amber when it goes out in Bulgarian), glowing where the
+  // theme glows.
+  _styleSend(): void {
+    const ready = this._input.value.trim() !== ''
+    const color = this._inBulgarian && this.ui.toBulgarian !== null ? colors.irc : colors.accent
+    this._sendLabel.style = {
+      ...this._sendLabel.style,
+      color: ready ? colors.ground : colors.muted
+    }
+    this._sendBox.style = {
+      backgroundColor: ready ? color : colors.faint,
+      justifyContent: 'center',
+      alignItems: 'center',
+      height: SEND,
+      minWidth: SEND,
+      paddingHorizontal: 8,
+      borderRadius: SEND / 2,
+      cursor: 'pointer',
+      ...(ready && glows()
+        ? {
+            shadowColor: color,
+            shadowOpacity: 0.8,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 0 }
+          }
+        : { shadowOpacity: 0 })
+    }
+  }
+
   _grow(): void {
     const value = this._input.value
     const lines =
@@ -1403,6 +1413,7 @@ export default class Thread {
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
+    this._styleSend()
   }
 
   // Chips that complete the command being typed: tap one to take it.
@@ -1544,6 +1555,8 @@ const PAGE = 40
 const INPUT_SIZE = 14
 const INPUT_LINE = 19
 const INPUT_PAD = 7
+// The send button, round, inside the message box.
+const SEND = INPUT_LINE + 2 * INPUT_PAD
 const MAX_LINES = 3
 
 // The colour of `private` and `not private`, the same as ekho's lock.

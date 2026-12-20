@@ -11,7 +11,9 @@ import {
   detach,
   rule,
   label,
-  back
+  back,
+  topBar,
+  titled
 } from './kit.ts'
 
 export interface Channel {
@@ -44,22 +46,15 @@ export default class Setup {
     this._body = scroll({ padding: 18, gap: 14 })
 
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          this._back,
-          view({ flexDirection: 'row', flex: 1 }, [
-            text('~/settings/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' }),
-            text('irc', { color: colors.text, fontSize: 15, fontWeight: 'bold' })
+      topBar([
+        this._back,
+        titled(
+          view({ flexDirection: 'row' }, [
+            text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+            text('irc', { color: colors.text, fontSize: 18, fontWeight: 'bold' })
           ])
-        ]
-      ),
+        )
+      ]),
       rule(),
       this._body
     ])

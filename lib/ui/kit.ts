@@ -438,6 +438,28 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
   step()
 }
 
+// A screen coming in: from the right going forward (`from` 1), from the
+// left coming back (-1), easing out over a few frames and fading up. Only
+// paint changes, so nothing is laid out again while it moves.
+const ENTER = 48
+const ENTER_FRAMES = 14
+
+export function enter(node: any, from: 1 | -1): void {
+  let frame = 0
+  const step = () => {
+    if (node.destroyed) return
+    frame++
+    const t = 1 - (1 - frame / ENTER_FRAMES) ** 3
+    node.style = {
+      ...node.style,
+      transform: [{ translateX: from * ENTER * (1 - t) }],
+      opacity: 0.35 + 0.65 * t
+    }
+    if (frame < ENTER_FRAMES) setTimeout(step, 16)
+  }
+  step()
+}
+
 // Swipe right to go back, on a view that is otherwise inert: the empty space
 // of a screen.
 export function swipeable(node: any): any {
@@ -631,10 +653,7 @@ export function pathRow(
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: 6,
+      paddingVertical: 12,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
@@ -650,10 +669,26 @@ export function pathRow(
 // what the bar says, not its size: one height, the same sides, titles the
 // same size, any action on the right.
 export function topBar(children: any[]): any {
+  // Buttons sit at the top of a row elsewhere; here they're centred.
+  for (const child of children) {
+    if (child.style?.alignSelf === 'flex-start') {
+      child.style = { ...child.style, alignSelf: 'center' }
+    }
+  }
   return view(
     { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
     children
   )
+}
+
+// A top bar's title, and the line under it where a screen has one.
+export function titled(title: any, sub: any = null): any {
+  return view({ flex: 1, gap: 2, justifyContent: 'center' }, sub === null ? [title] : [title, sub])
+}
+
+// A top bar's button, in one quiet colour on every screen.
+export function barButton(label: string, onpress: () => void): any {
+  return button(label, onpress, { ...chip(colors.muted), alignSelf: 'center' })
 }
 
 // `~/chats`: a path-like heading, the prefix muted.
@@ -719,9 +754,7 @@ export function avatar(name: string, size = 38): any {
       width: size,
       height: size,
       borderRadius: 6,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      backgroundColor: colors.panel,
+      backgroundColor: colors.well,
       alignItems: 'center',
       justifyContent: 'center'
     },
