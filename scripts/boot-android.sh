@@ -27,6 +27,11 @@ case $abis in
   *) echo "FAIL: this emulator can't run arm64 apps" && exit 1 ;;
 esac
 adb install -r "$apk"
+# As a set-up user has them. Refused permissions are a case of their own,
+# not yet covered here.
+for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN POST_NOTIFICATIONS; do
+  adb shell pm grant $app android.permission.$permission
+done
 
 states=$(mktemp -d)
 : > "$states/none"
@@ -59,7 +64,8 @@ for state in "$states"/*; do
   if [ -z "$pid" ] || [ "$now" != "$pid" ] || [ "$crashes" != 0 ]; then
     echo "FAIL $name: ekho died on start (pid '$pid' then '$now', $crashes crash lines)"
     adb logcat -d -b crash | tail -40
-    adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime' | tail -40 || true
+    adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime|ActivityManager|ekho|bare' | tail -60 || true
+    printf '%s\n' "$errors" | tail -30
     failed=1
   elif printf '%s\n' "$errors" | grep -q 'uncaught:'; then
     echo "FAIL $name: an error got past the feature that threw it"
