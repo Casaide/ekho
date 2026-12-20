@@ -151,3 +151,19 @@ test('not wanted, nothing runs', (t) => {
   turn.update()
   t.equal(irc.starts, 0)
 })
+
+test('turned off and on again, ours waits the long moment again', (t) => {
+  const { clock, irc, world, turn } = setup()
+  turn.want(true)
+  world.elsewhere = true
+  turn.update()
+  world.elsewhere = false
+  turn.update()
+  t.equal(clock.due[0].ms, 3_000, 'short after the other let go')
+
+  turn.want(false)
+  turn.want(true)
+  t.equal(clock.due.length, 1)
+  t.equal(clock.due[0].ms, 10_000, 'long once it starts over')
+  t.equal(irc.starts, 0)
+})

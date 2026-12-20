@@ -56,7 +56,13 @@ export default class AlwaysOn extends EventEmitter {
   constructor(
     dir: string,
     dial: Dial,
-    opts: { name?: string; bootstrap?: unknown[]; retry?: number[]; grace?: number } = {}
+    opts: {
+      name?: string
+      bootstrap?: unknown[]
+      retry?: number[]
+      grace?: number
+      again?: number
+    } = {}
   ) {
     super()
     this.dir = dir
@@ -86,7 +92,8 @@ export default class AlwaysOn extends EventEmitter {
     this.turn = new Turn(this.irc, {
       elsewhere: () => this.phone?.live() === true,
       others: () => true,
-      grace: opts.grace
+      grace: opts.grace,
+      again: opts.again
     })
 
     this.devices.on('change', () => this._save())
