@@ -25,6 +25,7 @@ import { clean } from './lib/saved.ts'
 import { load as loadSetup, canConnect } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
+import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
 import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
@@ -679,52 +680,75 @@ ircLink.on('change', () => {
 })
 
 // Open the radio, for the radio link.
-function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
-  detail('looking for your radio: keep it close and on')
-  // Asked first; refused, connecting fails and says how to allow it.
-  return allowNearby()
-    .then(() =>
-      connectRadio({
-        onstatus: (status) => {
-          log.info('radio:', status)
-          detail(status)
-        },
-        onlog: (line) => log.info('radio:', line)
-      })
+// A radio plugged in over USB, on a desktop: its port, or null.
+function radioPortHere(): string | null {
+  if (Bare.platform !== 'darwin' && Bare.platform !== 'linux') return null
+  try {
+    return radioPorts(fs.readdirSync('/dev') as string[], Bare.platform)[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+// Over USB when the radio is plugged in, else over Bluetooth: whichever
+// way it's connected, it just works. A USB port that turns out not to be a
+// radio falls back to Bluetooth; one another app holds says so.
+function connectAny(onstatus: (status: string) => void): Promise<RadioConnection> {
+  const bluetooth = () =>
+    // Asked first; refused, connecting fails and says how to allow it.
+    allowNearby().then(() => connectRadio({ onstatus, onlog: (line) => log.info('radio:', line) }))
+  const port = radioPortHere()
+  if (port === null) return bluetooth()
+  onstatus('found a radio on usb')
+  return import('bare-serialport')
+    .then(({ default: SerialPort }) =>
+      connectSerial(port, (path, opts) => new SerialPort(path, opts), { onstatus })
     )
-    .then((connection) => {
-      const client = connection.client
-      const state = client as unknown as RadioState
-      messenger.node = client.id
-      messenger.setRadio(client)
-      log.info('radio: connected as', client.id)
-
-      // What the radio knows: its channels, paired with IRC ones by name;
-      // the nodes it has heard of, by name, for contacts; and itself.
-      radioChannels = [...state.channels.values()].map(radioChannel)
-      messenger.setRadioChannels(radioChannels)
-      presence.self.node = client.id
-      for (const node of state.nodes.values()) presence.node(nodeOf(node))
-      client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
-
-      const self = state.nodes.get(state.nodeNum)?.user ?? null
-      radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
-      ui.setRadioInfo({
-        longName: self?.longName ?? null,
-        shortName: self?.shortName ?? null,
-        region: state.config?.region ?? null,
-        preset: state.config?.preset ?? null,
-        channels: radioChannels
-      })
-      log.info(
-        'radio: channels ' +
-          radioChannels
-            .filter((c) => c.role !== 0)
-            .map((c) => c.index + ':' + (c.name || 'primary'))
-            .join(', ')
-      )
-      return connection
+    .catch((err: Error & { fatal?: boolean }) => {
+      if (err.fatal) throw err
+      log.info('radio: usb: ' + err.message + ', trying bluetooth')
+      return bluetooth()
     })
+}
+
+function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
+  detail('looking for your radio: keep it close and on, or plug it in')
+  return connectAny((status) => {
+    log.info('radio:', status)
+    detail(status)
+  }).then((connection) => {
+    const client = connection.client
+    const state = client as unknown as RadioState
+    messenger.node = client.id
+    messenger.setRadio(client)
+    log.info('radio: connected as', client.id)
+
+    // What the radio knows: its channels, paired with IRC ones by name;
+    // the nodes it has heard of, by name, for contacts; and itself.
+    radioChannels = [...state.channels.values()].map(radioChannel)
+    messenger.setRadioChannels(radioChannels)
+    presence.self.node = client.id
+    for (const node of state.nodes.values()) presence.node(nodeOf(node))
+    client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
+
+    const self = state.nodes.get(state.nodeNum)?.user ?? null
+    radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
+    ui.setRadioInfo({
+      longName: self?.longName ?? null,
+      shortName: self?.shortName ?? null,
+      region: state.config?.region ?? null,
+      preset: state.config?.preset ?? null,
+      channels: radioChannels
+    })
+    log.info(
+      'radio: channels ' +
+        radioChannels
+          .filter((c) => c.role !== 0)
+          .map((c) => c.index + ':' + (c.name || 'primary'))
+          .join(', ')
+    )
+    return connection
+  })
 }
 
 // A node from the radio's list, with its names, as presence keeps it.

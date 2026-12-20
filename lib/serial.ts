@@ -1,0 +1,124 @@
+import meshtastic from 'bare-meshtastic'
+import b4a from 'b4a'
+import type { RadioConnection } from './radio.ts'
+import { FatalError } from './link.ts'
+
+const { Client, Framed } = meshtastic
+
+// Meshtastic radios talk at this rate over USB.
+const BAUD = 115200
+
+// A radio that hasn't answered in this long isn't one, or isn't listening.
+const TIMEOUT = 20_000
+
+// What official clients send first: enough of the frame's second start
+// byte to wake a radio that was asleep or printing its debug log.
+const WAKE = b4a.alloc(32, 0xc3)
+
+// The serial ports a Meshtastic radio plugged in over USB shows as, from a
+// folder's names: on a Mac the call-out device of a USB modem or serial
+// chip (`cu.usbmodem1101`), on Linux `ttyACM0` or `ttyUSB0`. Sorted, so the
+// same radio is tried first each time.
+export function radioPorts(names: string[], platform: string): string[] {
+  const pattern =
+    platform === 'darwin'
+      ? /^cu\.(usbmodem|usbserial|SLAB_USBtoUART|wchusbserial)/
+      : platform === 'linux' || platform === 'android'
+        ? /^tty(ACM|USB)\d+$/
+        : null
+  if (pattern === null) return []
+  return names
+    .filter((name) => pattern.test(name))
+    .sort()
+    .map((name) => '/dev/' + name)
+}
+
+// A stream to a serial port, opened at the radio's rate.
+export type Open = (path: string, opts: { baudRate: number }) => any
+
+// Connect to a Meshtastic radio on a serial port and resolve with a client
+// once its node database has synced, as over Bluetooth (lib/radio.ts). Any
+// failure rejects once and closes the port.
+export default function connectSerial(
+  path: string,
+  open: Open,
+  opts: { onstatus?: (status: string) => void; timeout?: number } = {}
+): Promise<RadioConnection> {
+  const status = opts.onstatus ?? (() => {})
+  const timeout = opts.timeout ?? TIMEOUT
+
+  return new Promise((resolve, reject) => {
+    let port: any = null
+    let client: any = null
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    const close = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+      if (client !== null) client.destroy()
+      // At once, not once the stream above it gets round to it: the port
+      // is free for the next attempt.
+      if (port !== null) port.destroy()
+    }
+
+    const fail = (cause: Error) => {
+      if (settled) return
+      settled = true
+      try {
+        close()
+      } catch {
+        // Closing after a failure can fail too; the first error is the one
+        // to report.
+      }
+      reject(explain(cause, path))
+    }
+
+    try {
+      port = open(path, { baudRate: BAUD })
+    } catch (err) {
+      return fail(err as Error)
+    }
+    port.on('error', (err: Error) => fail(err))
+    client = new Client(new Framed(port))
+
+    let nodes = 0
+    client.on('node', () => {
+      if (settled) return
+      nodes++
+      status('syncing: ' + nodes + (nodes === 1 ? ' node' : ' nodes') + ' so far')
+    })
+    client.once('ready', () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer!)
+      timer = null
+      status('synced')
+      resolve({
+        client,
+        close,
+        on: (event: 'close', fn: () => void) => client.on(event, fn)
+      })
+    })
+    client.on('error', (err: Error) => fail(err))
+    client.on('close', () => fail(new Error('the radio was unplugged')))
+
+    timer = setTimeout(() => fail(new Error('no meshtastic radio answered on ' + path)), timeout)
+    status('connecting over usb')
+    port.write(WAKE)
+    client.sync()
+  })
+}
+
+// Failures only the user can fix, in words they can act on.
+function explain(err: Error, path: string): Error {
+  const code = (err as Error & { code?: string }).code
+  if (code === 'EBUSY') {
+    return new FatalError('another app has the radio open over usb: close it, then connect')
+  }
+  if (code === 'EACCES') {
+    return new FatalError("ekho isn't allowed to open " + path + ': check its permissions')
+  }
+  if (code === 'ENOENT' || code === 'ENXIO') return new Error('the radio was unplugged')
+  return err
+}
