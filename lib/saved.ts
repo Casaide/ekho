@@ -32,7 +32,12 @@ const parts: Record<string, Check> = {
   geo: string,
   ble: string,
   logs: object,
-  waking: object
+  waking: object,
+  wakeups: (v) =>
+    object(v) &&
+    boolean(v.on) &&
+    (v.vapid === null ||
+      (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey)))
 }
 
 export function clean(saved: unknown): { state: any; dropped: string[] } {

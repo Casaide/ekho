@@ -32,6 +32,7 @@ import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
+import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -116,6 +117,16 @@ function part<T>(name: string, start: () => T, fallback: () => T): T {
   if (made !== null) return made
   starts.run('keeping ' + name + ' aside', () => store.keep(name.replace(/\W+/g, '-')), undefined)
   return fallback()
+}
+
+// A feature's handler that must not take the app down with it: what it
+// throws is logged, and only that feature misses the event.
+function guard(name: string, fn: () => void): void {
+  try {
+    fn()
+  } catch (err) {
+    log.warn(name + ': ' + (err instanceof Error ? err.message : String(err)))
+  }
 }
 
 // A key saved as hex: 32 bytes, or it won't load.
@@ -259,6 +270,8 @@ let radioNames: string[] = []
 let askedNotifications: boolean = saved?.askedNotifications ?? false
 // Asked once to run unrestricted by battery optimisation, on Android.
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
+// Woken while ekho is closed, on Android (set up below).
+let waking: Waking | null = null
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -469,8 +482,7 @@ function saveNow() {
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
-      // Kept for when waking a closed ekho comes back.
-      waking: saved?.waking ?? null
+      wakeups: waking?.state ?? saved?.wakeups ?? null
     })
   } catch (err) {
     console.error('save:', (err as Error).message)
@@ -778,8 +790,15 @@ const ui = new Ui(
       linker.forget(name)
     },
 
-    usePushApp() {},
-    pushOff() {},
+    pushOn() {
+      void waking?.turnOn()
+    },
+    usePushApp(id: string) {
+      void waking?.use(id)
+    },
+    pushOff() {
+      waking?.turnOff()
+    },
     // The picker is our own addon per platform (packages/), loaded only
     // when asked, so a broken one can never stop ekho starting.
     async pickPicture() {
@@ -1223,7 +1242,7 @@ linker.on('role', (role: string) => {
     for (const cell of setup.places) geo?.follow(cell)
   }
 })
-linker.ready().then(
+const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
@@ -1335,9 +1354,91 @@ if (notifications !== null && notifier !== null) {
   if (onboarded) askToNotify()
 }
 
-// Woken while ekho is closed (lib/waking.ts, bare-unifiedpush-android) is
-// off: 0.54 crashed on start on a phone with it, and it stays out of the app
-// until it's isolated and proven on a device.
+// Woken while ekho is closed: a linked device that stays on pushes a
+// wake-up through the user's push app (UnifiedPush) when a message comes,
+// and the push addon shows it even if ekho isn't running. Android only.
+// Off until the user turns it on: the addon isn't even loaded before then,
+// and whatever it does wrong shows on the devices screen, never more
+// (lib/waking.ts). The 0.54 setting (`waking`) isn't taken: it started on
+// its own.
+if (Bare.platform === 'android' && notifier !== null) {
+  starts.run(
+    'notifications when ekho is closed',
+    () => {
+      let push: any = null
+      const current = new Waking(
+        async () => {
+          const loaded = (await import('bare-unifiedpush-android')).default
+          loaded.on('wake', (wake: any) => guard('push: wake', () => notifier.wake(wake)))
+          push = loaded
+          contacts()
+          return loaded
+        },
+        (s) => linker.push(s),
+        {
+          state: saved?.wakeups ?? null,
+          rules: () => ({
+            names: [
+              setup.nick,
+              ...radioNames,
+              ...(messenger.node === null ? [] : [messenger.node])
+            ],
+            saved: messenger.contacts
+              .all()
+              .filter((c) => c.saved && !c.channel)
+              .flatMap((c) => c.nicks)
+          }),
+          keeper: () => !linker.linked && linker.runsIrc(),
+          remote: () => linker.pushState()
+        }
+      )
+      waking = current
+      const show = () =>
+        guard('push: show', () => {
+          const state = push === null ? null : push.state()
+          ui.setWaking({
+            status: current.status(),
+            app: state?.distributor ?? null,
+            apps: push === null ? [] : push.distributors(),
+            error: current.error ?? state?.reason ?? null
+          })
+        })
+      // Names and notification ids for wake-ups shown while ekho is closed,
+      // and who counts as saved, kept up to date.
+      const contacts = () =>
+        guard('push: contacts', () => {
+          if (push === null) return
+          push.conversations(notifier.directory())
+          current.update()
+        })
+      let said: string | null = null
+      current.on('change', () => {
+        // Said once per reason, so the boot test and errors.log see it.
+        if (current.error !== null && current.error !== said) log.warn('push: ' + current.error)
+        said = current.error
+        guard('push: save', save)
+        show()
+      })
+      messenger.on('contacts', contacts)
+      linker.on('runner', () => void current.start())
+      linker.on('change', show)
+      // Back from installing a push app, or its settings.
+      Bare.on('resume', () => {
+        void current.start()
+        show()
+      })
+      const begin = () => {
+        // 0.54 handed the always-on device where to push without asking:
+        // told to stop, until the user turns it on here.
+        if (saved?.waking && !saved?.wakeups) guard('push: 0.54', () => linker.push(null))
+        show()
+        void current.start()
+      }
+      linked.then(begin, begin)
+    },
+    undefined
+  )
+}
 
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
@@ -1363,7 +1464,8 @@ if (service !== null) {
   // catches up on coming back.
   const keepRunning = () => {
     if (!onScreen) return
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state })
+    const woken = waking?.status() === 'on' && linker.remoteIrc()
+    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1386,6 +1488,7 @@ if (service !== null) {
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
+  waking?.on('change', keepRunning)
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)

@@ -25,6 +25,7 @@ npx bare-build app.ts \
   --defer bare-foreground-service-android \
   --defer bare-open-url-android \
   --defer bare-pick-image-android \
+  --defer bare-unifiedpush-android \
   --name ekho \
   --identifier casa.cassidy.ekho \
   --icon "$out/ekho.icns" \

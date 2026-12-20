@@ -16,6 +16,7 @@ npx bare-build app.ts \
   --defer bare-notifications-darwin \
   --defer bare-open-url-darwin \
   --defer bare-pick-image-android \
+  --defer bare-unifiedpush-android \
   --defer bare-pick-image-darwin \
   --name ekho \
   --identifier casa.cassidy.ekho \
