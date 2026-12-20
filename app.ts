@@ -71,6 +71,10 @@ function crash(err: unknown) {
   }
 }
 
+// Whole stacks in the log and errors.log: the default ten frames stop
+// short of the app's own code behind a library's.
+Error.stackTraceLimit = 50
+
 Bare.on('uncaughtException', crash)
 Bare.on('unhandledRejection', crash)
 
