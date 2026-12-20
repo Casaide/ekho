@@ -1319,6 +1319,20 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
     'says it stopped, and how to fix it'
   )
   t.ok(texts(ui.root).includes('ntfy'))
+
+  ui.setWaking({ status: 'off', app: null, apps: [] })
+  ui.render()
+  t.ok(texts(ui.root).includes('turn on'), 'off until the user turns it on')
+
+  ui.setWaking({ status: 'broken', app: null, apps: [], error: 'no key store' })
+  ui.render()
+  t.ok(
+    texts(ui.root).some(
+      (value) => value.includes('no key store') && value.includes('everything else in ekho works')
+    ),
+    'a broken push app is said, and only it'
+  )
+  t.ok(texts(ui.root).includes('try again'))
 })
 
 test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {

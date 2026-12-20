@@ -40,7 +40,6 @@ public class PushBridge {
   static final String CONNECTOR = "org.unifiedpush.android.connector.";
   static final String DISTRIBUTOR = "org.unifiedpush.android.distributor.";
   private static final String PREFS = "bare.unifiedpush";
-  private static final String KEY = "bare.unifiedpush.webpush";
   private static final String CHANNEL = "messages";
   private static final String QUIET = "quiet";
   // The one notification all message requests share, as in the app.
@@ -132,10 +131,8 @@ public class PushBridge {
               .putExtra("pi", identity(context));
       broadcast(context, intent);
     }
-    prefs.edit().clear().apply();
-    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-    store.load(null);
-    store.deleteEntry(KEY);
+    prefs.edit().clear().commit();
+    Keys.forget();
   }
 
   // Where things stand, as JSON: { distributor, endpoint, p256dh, auth,
@@ -356,33 +353,14 @@ public class PushBridge {
 
   // --- Web Push (RFC 8291) ---
 
-  // The device's key: P-256 in the Keystore, made once, and its auth
-  // secret in the app's own storage.
+  // The device's key and auth secret (Keys: in the Keystore where this
+  // phone allows it).
   private static PublicKey keys(Context context) throws Exception {
-    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-    store.load(null);
-    if (!store.containsAlias(KEY)) {
-      KeyPairGenerator generator =
-          KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
-      generator.initialize(
-          new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_AGREE_KEY)
-              .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-              .build());
-      generator.generateKeyPair();
-      byte[] auth = new byte[16];
-      new SecureRandom().nextBytes(auth);
-      prefs(context).edit().putString("auth", b64(auth)).apply();
-    }
-    return store.getCertificate(KEY).getPublicKey();
+    return Keys.publicKey(prefs(context));
   }
 
   static byte[] decrypt(Context context, byte[] body) throws Exception {
-    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-    store.load(null);
-    PrivateKey privateKey = (PrivateKey) store.getKey(KEY, null);
-    ECPublicKey uaPublic = (ECPublicKey) store.getCertificate(KEY).getPublicKey();
-    byte[] auth = unb64(prefs(context).getString("auth", ""));
-    return WebPush.open(privateKey, uaPublic, auth, body, "AndroidKeyStore");
+    return Keys.open(prefs(context), body);
   }
 
   static String b64(byte[] bytes) {

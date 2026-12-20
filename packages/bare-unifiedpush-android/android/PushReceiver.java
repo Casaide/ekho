@@ -9,6 +9,16 @@ import android.content.Intent;
 public class PushReceiver extends BroadcastReceiver {
   @Override
   public void onReceive(Context context, Intent intent) {
+    // An exception here would end the process, the app's included, while
+    // it runs: whatever goes wrong with one message is that message's alone.
+    try {
+      receive(context, intent);
+    } catch (Throwable e) {
+      android.util.Log.w("ekho-push", "push: " + e);
+    }
+  }
+
+  private static void receive(Context context, Intent intent) {
     String action = intent.getAction();
     String token = intent.getStringExtra("token");
     if (action == null || token == null) return;

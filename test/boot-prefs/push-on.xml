@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- The push addon's own settings, as after choosing a push app that isn't
+     installed here: ekho registers with it on start, so the key store and
+     the broadcast run on the emulator too. -->
+<map>
+    <string name="distributor">org.example.nopushapp</string>
+    <string name="token">00000000-0000-4000-8000-000000000000</string>
+    <string name="status">none</string>
+</map>

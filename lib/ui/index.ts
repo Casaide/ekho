@@ -95,6 +95,7 @@ export interface UiActions {
   openUrl(url: string): void
   // Being woken while ekho is closed (lib/waking.ts): the push app to use,
   // or off.
+  pushOn(): void
   usePushApp(id: string): void
   pushOff(): void
   // Translating Bulgarian messages into English, on or off.
@@ -136,6 +137,8 @@ export interface Waking {
   status: WakingStatus
   app: string | null
   apps: { id: string; name: string }[]
+  // Why the push addon failed, when it did.
+  error?: string | null
 }
 
 // What the radio told us about itself, for the radio screen.

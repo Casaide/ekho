@@ -6,55 +6,91 @@ const binding = require('./binding')
 // hear wake-ups while the app runs. While it doesn't, the Java side decrypts
 // them and posts the notification itself. One instance per app.
 //
+// Nothing here throws: a call that fails on the Java side gives what it
+// would give with nothing set up, and says why through `broken`.
+//
 // Events: endpoint (url), when the push app gives one; failed (reason);
-// unregistered; wake (object), a decrypted wake-up while the app runs.
+// unregistered; wake (object), a decrypted wake-up while the app runs;
+// broken (reason), when a call failed.
 class UnifiedPush extends EventEmitter {
   constructor() {
     super()
     this._ready = false
+    this.error = null
   }
 
   ready() {
-    if (this._ready) return
+    if (this._ready) return this.error === null
     this._ready = true
-    binding.init((type, json) => {
-      if (type === 'wake') this.emit('wake', JSON.parse(json))
-      else if (type === 'endpoint') this.emit('endpoint', json)
-      else if (type === 'failed') this.emit('failed', json || null)
-      else if (type === 'unregistered') this.emit('unregistered')
-    })
+    return this._call(() => {
+      binding.init((type, json) => this._event(type, json))
+      return true
+    }, false)
   }
 
   // The push apps installed: [{ id, name }].
   distributors() {
-    this.ready()
-    return JSON.parse(binding.distributors())
+    if (!this.ready()) return []
+    return this._call(() => JSON.parse(binding.distributors()), [])
   }
 
   // { distributor, endpoint, p256dh, auth, status, reason }; status is none,
-  // on, failed or gone.
+  // on, failed, gone, or broken (this addon failed, with the reason).
   state() {
-    this.ready()
-    return JSON.parse(binding.state())
+    const broken = () => ({
+      distributor: null,
+      endpoint: null,
+      status: 'broken',
+      reason: this.error
+    })
+    if (!this.ready()) return broken()
+    return this._call(() => JSON.parse(binding.state()), null) ?? broken()
   }
 
   // `vapid`: the public key pushes are signed with (base64url). `about`:
   // what the push app shows the user for this registration.
   register(distributor, vapid, about = '') {
-    this.ready()
-    binding.register(distributor, vapid, about)
+    if (!this.ready()) return
+    this._call(() => binding.register(distributor, vapid, about), undefined)
   }
 
   unregister() {
-    this.ready()
-    binding.unregister()
+    if (!this.ready()) return
+    this._call(() => binding.unregister(), undefined)
   }
 
   // { address: { id, name } }: the notification id and name for each
   // conversation, for wake-ups shown while the app is closed.
   conversations(map) {
-    this.ready()
-    binding.setConversations(JSON.stringify(map))
+    if (!this.ready()) return
+    this._call(() => binding.setConversations(JSON.stringify(map)), undefined)
+  }
+
+  _event(type, json) {
+    try {
+      if (type === 'wake') this.emit('wake', JSON.parse(json))
+      else if (type === 'endpoint') this.emit('endpoint', json)
+      else if (type === 'failed') this.emit('failed', json || null)
+      else if (type === 'unregistered') this.emit('unregistered')
+    } catch (err) {
+      this._broke(err)
+    }
+  }
+
+  _call(fn, fallback) {
+    try {
+      return fn()
+    } catch (err) {
+      this._broke(err)
+      return fallback
+    }
+  }
+
+  _broke(err) {
+    this.error = err instanceof Error ? err.message : String(err)
+    try {
+      this.emit('broken', this.error)
+    } catch {}
   }
 }
 

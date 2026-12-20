@@ -12,6 +12,7 @@ set -e
 apk=$1
 app=casa.cassidy.ekho
 files=/data/data/$app/files
+prefs=/data/data/$app/shared_prefs
 wait=${BOOT_WAIT:-45}
 
 adb root > /dev/null
@@ -47,8 +48,14 @@ for state in "$states"/*; do
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   [ "$name" = none ] || adb push "$state" "$files/state.json" > /dev/null
-  adb shell chown -R "$uid:$uid" "$files"
-  adb shell restorecon -R "$files" 2> /dev/null || true
+  # Addons' own settings for this state, if it has any (test/boot-prefs/):
+  # the push addon's, so its registering runs here too.
+  adb shell rm -rf "$prefs"
+  adb shell mkdir -p "$prefs"
+  extra="test/boot-prefs/${name%.json}.xml"
+  [ -f "$extra" ] && adb push "$extra" "$prefs/bare.unifiedpush.xml" > /dev/null
+  adb shell chown -R "$uid:$uid" "$files" "$prefs"
+  adb shell restorecon -R "$files" "$prefs" 2> /dev/null || true
   adb logcat -c
   adb logcat -b crash -c
   # Started as the launcher does, waiting until it's drawn, and saying so.

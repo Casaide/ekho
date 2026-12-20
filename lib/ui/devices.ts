@@ -117,12 +117,23 @@ export default class Devices {
         )
         break
       case 'off':
-        say('off: messages wait until you open ekho.', colors.muted)
-        row(
-          waking.apps.map((a) =>
-            button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
-          )
+        say(
+          'off: messages wait until you open ekho. turn on to get them even when it’s closed, through a push app such as ntfy.',
+          colors.muted
         )
+        row([button('turn on', () => actions.pushOn(), primary())])
+        break
+      case 'broken':
+        say(
+          'notifications when closed couldn’t start' +
+            (waking.error ? ': ' + waking.error : '') +
+            '. everything else in ekho works.',
+          colors.failed
+        )
+        row([
+          button('try again', () => actions.pushOn(), chip(colors.accent)),
+          button('turn off', () => actions.pushOff(), chip(colors.muted))
+        ])
         break
       default:
         break

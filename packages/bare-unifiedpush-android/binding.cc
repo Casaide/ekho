@@ -48,6 +48,10 @@ load_app_class(JNIEnv *jni, const char *name) {
   jclass result = (jclass) jni->CallObjectMethod(cl, load_class, jname);
   jni->DeleteLocalRef(jname);
   jni->DeleteLocalRef(cl);
+  if (jni->ExceptionCheck()) {
+    jni->ExceptionClear();
+    return NULL;
+  }
 
   return result;
 }
@@ -126,12 +130,30 @@ rethrow(js_env_t *env, JNIEnv *jni) {
   jclass cls = jni->FindClass("java/lang/Throwable");
   jmethodID to_string = jni->GetMethodID(cls, "toString", "()Ljava/lang/String;");
   jstring message = (jstring) jni->CallObjectMethod(e, to_string);
-  const char *utf = jni->GetStringUTFChars(message, NULL);
-  js_throw_error(env, NULL, utf);
-  jni->ReleaseStringUTFChars(message, utf);
-  jni->DeleteLocalRef(message);
+  // toString itself failing must not leave one pending either.
+  if (jni->ExceptionCheck()) {
+    jni->ExceptionClear();
+    message = NULL;
+  }
+  if (message == NULL) {
+    js_throw_error(env, NULL, "push: a Java error");
+  } else {
+    const char *utf = jni->GetStringUTFChars(message, NULL);
+    js_throw_error(env, NULL, utf);
+    jni->ReleaseStringUTFChars(message, utf);
+    jni->DeleteLocalRef(message);
+  }
   jni->DeleteLocalRef(cls);
   jni->DeleteLocalRef(e);
+  return true;
+}
+
+// The bridge class didn't load: every call says so in JS, rather than
+// calling into Java with nothing.
+static bool
+missing(js_env_t *env) {
+  if (bridge_class_ref != NULL) return false;
+  js_throw_error(env, NULL, "push: the Java side is missing");
   return true;
 }
 
@@ -154,6 +176,15 @@ call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig,
   err = js_get_callback_info(env, info, &given, argv, NULL, NULL);
   assert(err == 0);
 
+  if (missing(env)) return NULL;
+  for (size_t i = 0; i < argc; i++) {
+    js_value_type_t type;
+    if (i >= given || js_typeof(env, argv[i], &type) != 0 || type != js_string) {
+      js_throw_error(env, NULL, "push: expected a string");
+      return NULL;
+    }
+  }
+
   WITH_JNI
 
   auto app = get_application(jni);
@@ -165,6 +196,11 @@ call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig,
   for (size_t i = 0; i < 3; i++) values[i + 1].l = args[i];
 
   jmethodID method = jni->GetStaticMethodID(bridge_class_ref, name, sig);
+  if (method == NULL) {
+    for (size_t i = 0; i < argc; i++) jni->DeleteLocalRef(args[i]);
+    rethrow(env, jni);
+    return NULL;
+  }
   jstring out = NULL;
   if (returns) {
     out = (jstring) jni->CallStaticObjectMethodA(bridge_class_ref, method, values);
@@ -186,9 +222,11 @@ static void
 teardown(void *data) {
   WITH_JNI
 
-  jmethodID stop = jni->GetStaticMethodID(bridge_class_ref, "stop", "()V");
-  jni->CallStaticVoidMethod(bridge_class_ref, stop);
-  jni->ExceptionClear();
+  if (bridge_class_ref != NULL) {
+    jmethodID stop = jni->GetStaticMethodID(bridge_class_ref, "stop", "()V");
+    if (stop != NULL) jni->CallStaticVoidMethod(bridge_class_ref, stop);
+    jni->ExceptionClear();
+  }
 
   if (event_tsfn != NULL) {
     js_release_threadsafe_function(event_tsfn, js_threadsafe_function_release);
@@ -202,6 +240,7 @@ bare_unifiedpush_android_init(js_env_t *env, js_callback_info_t *info) {
   int err;
 
   if (event_tsfn != NULL) return undefined(env);
+  if (missing(env)) return NULL;
 
   size_t argc = 1;
   js_value_t *argv[1];
@@ -220,7 +259,7 @@ bare_unifiedpush_android_init(js_env_t *env, js_callback_info_t *info) {
 
   auto app = get_application(jni);
   jmethodID init = jni->GetStaticMethodID(bridge_class_ref, "init", "(Landroid/app/Application;)V");
-  jni->CallStaticVoidMethod(bridge_class_ref, init, (jobject) app);
+  if (init != NULL) jni->CallStaticVoidMethod(bridge_class_ref, init, (jobject) app);
   rethrow(env, jni);
 
   return undefined(env);
@@ -260,15 +299,19 @@ bare_unifiedpush_android_exports(js_env_t *env, js_value_t *exports) {
   {
     WITH_JNI
 
+    // Not found, or natives that won't register: the calls say so in JS,
+    // with nothing left pending.
     jclass bridge_class = load_app_class(jni, "bare.unifiedpush.android.PushBridge");
-
-    JNINativeMethod native_methods[] = {
-      {"nativeOnEvent", "(Ljava/lang/String;Ljava/lang/String;)V", (void *) on_event_jni},
-    };
-    jni->RegisterNatives(bridge_class, native_methods, 1);
-
-    bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
-    jni->DeleteLocalRef(bridge_class);
+    if (bridge_class != NULL) {
+      JNINativeMethod native_methods[] = {
+        {"nativeOnEvent", "(Ljava/lang/String;Ljava/lang/String;)V", (void *) on_event_jni},
+      };
+      if (jni->RegisterNatives(bridge_class, native_methods, 1) == 0) {
+        bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
+      }
+      jni->ExceptionClear();
+      jni->DeleteLocalRef(bridge_class);
+    }
   }
 
 #define V(name, fn) \
