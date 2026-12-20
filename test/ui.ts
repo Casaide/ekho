@@ -853,7 +853,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
     direct: true
   })
   t.equal(ui.overview().tone, 'lora')
-  t.equal(ui.overview().why, '1 node heard')
+  t.equal(ui.overview().why, '1 radio heard')
   t.equal(ui.role('lora'), 'in use')
   t.equal(ui.role('irc'), 'ready')
   ui.render()
