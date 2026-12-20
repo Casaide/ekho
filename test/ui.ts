@@ -647,6 +647,36 @@ test('a view taken away mid-touch ignores the rest of the touch', async (t) => {
   t.equal(held, 0, 'no hold')
 })
 
+test('a redraw waits while a finger is down, so the tap still lands', async (t) => {
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const row = pressable(ui.root, 'ntfy')!
+  row.emit('pointerdown', { x: 10, y: 10 })
+  // Something connecting redraws the screen meanwhile, again and again.
+  ui.render()
+  ui.render()
+  t.notOk(row.destroyed, 'the row under the finger stays')
+  row.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.page, 'ntfy', 'the tap opened it')
+})
+
+// The innermost view that reacts to touch with `label` in it.
+function pressable(node: any, label: string): any {
+  for (const child of node.children ?? []) {
+    const found = pressable(child, label)
+    if (found !== null) return found
+  }
+  return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
+}
+
 test('a sound link with a stray % opens its conversation', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
