@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: the status line on top, an irc mark on IRC-only channels, unread counts">
 
-The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
+The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 radios heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
 
 1. **A radio heard in the last 15 minutes:** over LoRa.
 2. **None heard:** over IRC, which the bridge carries into the mesh.

@@ -6,10 +6,10 @@ const { test } = tap
 
 const quiet: Local = { radio: 'off', irc: 'off', lora: false, ircLive: false, heard: 0 }
 
-test('with nodes heard, the line says lora and how many', (t) => {
+test('with radios heard, the line says lora and how many', (t) => {
   const line = overview({ ...quiet, radio: 'on', irc: 'on', lora: true, ircLive: true, heard: 5 })
-  t.deepStrictEqual(line, { tone: 'lora', head: 'lora', why: '5 nodes heard', action: null })
-  t.equal(overview({ ...quiet, radio: 'on', lora: true, heard: 1 }).why, '1 node heard')
+  t.deepStrictEqual(line, { tone: 'lora', head: 'lora', why: '5 radios heard', action: null })
+  t.equal(overview({ ...quiet, radio: 'on', lora: true, heard: 1 }).why, '1 radio heard')
 })
 
 test('on irc, the line says why the radio is not used, and offers it when off', (t) => {
@@ -17,7 +17,7 @@ test('on irc, the line says why the radio is not used, and offers it when off', 
   t.deepStrictEqual(overview({ ...irc, radio: 'on' }), {
     tone: 'irc',
     head: 'irc',
-    why: 'radio quiet, no nodes heard',
+    why: 'no other radios heard',
     action: null
   })
   t.equal(overview({ ...irc, radio: 'connecting' }).why, 'connecting to the radio')
@@ -50,7 +50,7 @@ test('with no path at all, the line says so and where to fix it', (t) => {
   t.deepStrictEqual(overview({ ...quiet, radio: 'on', irc: 'failed' }), {
     tone: 'off',
     head: 'no path',
-    why: 'no nodes heard, irc off',
+    why: 'no radios heard, irc off',
     action: 'setup'
   })
 })
@@ -62,7 +62,7 @@ test("a linked device shows the phone's route", (t) => {
   t.deepStrictEqual(linkedOverview({ online: true, remote }), {
     tone: 'lora',
     head: 'lora',
-    why: 'via your phone · 3 nodes heard',
+    why: 'via your phone · 3 radios heard',
     action: null
   })
   t.equal(
