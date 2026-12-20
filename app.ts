@@ -930,7 +930,8 @@ function openRelay(url: string): Promise<Connection> {
 
 // The relay links match the setup: new ones started, removed ones stopped.
 function syncRelays() {
-  if (nostr === null) return
+  // A linked device sends through the phone: no relays of its own.
+  if (nostr === null || linker.linked) return
   const wanted = setup.nostr ? setup.relays : []
   for (const url of wanted) {
     if (relayLinks.has(url)) continue

@@ -1180,6 +1180,10 @@ test('onboarding: nostr is on from the start, and turning it off says what is lo
     'far from the radio, only IRC, which is not private'
   )
   t.ok(shown.some((s) => s.includes('picture and name')))
+  t.ok(
+    shown.some((s) => s.includes('wait until you turn it back on')),
+    'messages to you wait'
+  )
   t.deepStrictEqual(setup.relays.length, 4, 'the relays are kept, to turn back on')
 
   ui.actions.setNostr(true)
@@ -1206,8 +1210,11 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   t.teardown(() => window.hide())
 
   ui.open('nostr')
-  t.ok(texts(ui.root).includes('off · tap to turn on'))
-  t.ok(texts(ui.root).some((s) => s.startsWith('without it')))
+  t.ok(texts(ui.root).includes('tap to turn on'))
+  t.ok(
+    texts(ui.root).some((s) => s.startsWith("while it's off")),
+    'says what waits'
+  )
   t.deepStrictEqual(turned, [])
 
   ui.open('settings')

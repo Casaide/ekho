@@ -33,8 +33,8 @@ export class ProfileForm {
   _picture: Uint8Array | null | undefined
   // The file showing the picked picture, made once per pick.
   _preview: string | null
-  // Whether the fields were filled from your profile yet.
-  _filled: boolean
+  // Whether the fields were loaded from your profile yet.
+  _loaded: boolean
   _error: string | null
 
   constructor(ui: Ui) {
@@ -45,7 +45,7 @@ export class ProfileForm {
     this._about.autoCapitalize = 'sentences'
     this._picture = undefined
     this._preview = null
-    this._filled = false
+    this._loaded = false
     this._error = null
     this.root = view({ gap: 10 })
   }
@@ -58,8 +58,8 @@ export class ProfileForm {
     clear(this.root)
 
     const mine = profiling.profiles.mine
-    if (!this._filled) {
-      this._filled = true
+    if (!this._loaded) {
+      this._loaded = true
       this._name.value = mine?.name ?? this.ui.radioInfo.longName ?? this.ui.setup.nick
       this._about.value = mine?.about ?? ''
     }

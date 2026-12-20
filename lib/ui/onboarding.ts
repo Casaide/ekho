@@ -36,11 +36,14 @@ export default class Onboarding {
   _count: any
   _body: any
   _profile: ProfileForm
+  // The step to come back to after editing one from the summary.
+  _return: Step | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this.step = 'welcome'
     this._profile = new ProfileForm(ui)
+    this._return = null
 
     this._name = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold', flex: 1 })
     this._count = text('', { color: colors.muted, fontSize: 11 })
@@ -83,6 +86,7 @@ export default class Onboarding {
 
   next(): void {
     if (this.step === 'ready') return this.ui.finishOnboarding()
+    if (this._return !== null) return this.goTo(this._return)
     const steps = this.steps()
     this.step = steps[steps.indexOf(this.step) + 1]
     this.ui.render()
@@ -90,6 +94,10 @@ export default class Onboarding {
 
   // The step before, or false on the first one.
   back(): boolean {
+    if (this._return !== null) {
+      this.goTo(this._return)
+      return true
+    }
     const steps = this.steps()
     const at = steps.indexOf(this.step)
     if (at <= 0) return false
@@ -99,6 +107,7 @@ export default class Onboarding {
   }
 
   goTo(step: Step): void {
+    this._return = step === 'you' && this.step === 'ready' ? 'ready' : null
     this.step = step
     this.ui.render()
   }
@@ -150,7 +159,7 @@ export default class Onboarding {
       content.appendChild(label('private messages are on'))
       content.appendChild(
         note(
-          "Messages to people you save go privately over the internet, through Nostr relays. Turn it off on the next steps if you'd rather not."
+          "Messages to people you save who use ekho or Nostr go privately over the internet, through Nostr relays. Turn it off on the next steps if you'd rather not."
         )
       )
     }
@@ -182,7 +191,9 @@ export default class Onboarding {
 
   // Saves the profile, if anything was put in, and moves on.
   saveProfile(): void {
-    if (this._profile.filled && !this._profile.save()) return
+    // Something put in, or a saved profile cleared.
+    const saved = this.ui.profiling!.profiles.mine !== null
+    if ((this._profile.filled || saved) && !this._profile.save()) return
     this.next()
   }
 
@@ -218,7 +229,10 @@ export default class Onboarding {
     }
     content.appendChild(label('coming later'))
     content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
-    if (!lora && !irc) content.appendChild(note('With no path on, nothing can be sent.'))
+    const { nostr, bluetooth } = this.ui.setup
+    if (!lora && !irc && !(nostr && this.ui.messenger.nostr !== null) && !bluetooth) {
+      content.appendChild(note('With no path on, nothing can be sent.'))
+    }
     content.appendChild(buttons([button('next', () => this.next(), primary())]))
   }
 
@@ -244,12 +258,15 @@ export default class Onboarding {
     content.appendChild(
       view({ gap: 6, padding: 12, borderWidth: 1, borderColor: colors.irc, borderRadius: 6 }, [
         text('without nostr', { color: colors.irc, fontSize: 12, fontWeight: 'bold' }),
+        note('· messages sent to you over nostr wait until you turn it back on'),
         note(
           irc
-            ? "· far from your radio, people reach you only over IRC, which isn't private"
-            : "· far from your radio, people you save can't reach you"
+            ? "· far from your radio, you reach people only over IRC, which isn't private"
+            : "· far from your radio, you can't reach people you save"
         ),
-        note("· your picture and name reach people you save only when they're close by"),
+        note(
+          "· your picture and name reach people you save only when they're close by, with Bluetooth on"
+        ),
         link('turn it back on', () => this.ui.actions.setNostr(true))
       ])
     )

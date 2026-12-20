@@ -62,8 +62,8 @@ export default class NostrScreen {
     content.appendChild(
       pathRow(
         'nostr',
+        on ? 'tap to turn off' : 'tap to turn on',
         on ? 'on' : 'off',
-        on ? 'on · tap to turn off' : 'off · tap to turn on',
         colors.nostr,
         () => this.ui.actions.setNostr(!on)
       )
@@ -71,7 +71,7 @@ export default class NostrScreen {
     if (!on) {
       content.appendChild(
         text(
-          "without it, people far from your radio reach you only over irc, which isn't private, and your picture reaches them only close by.",
+          "while it's off, messages sent to you over nostr wait until you turn it back on, and your picture reaches people you save only close by, with bluetooth on.",
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )

@@ -487,6 +487,26 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   t.ok(ready.includes('Ana'))
   t.ok(ready.includes('out walking'))
   t.equal(pictures(ui.root).length, 1, 'your picture')
+
+  // Edit from the summary comes back to it, saved or not.
+  t.ok(ready.includes('edit'), 'an edit link')
+  onboarding.goTo('you')
+  form._about.value = 'out climbing'
+  onboarding.saveProfile()
+  t.equal(onboarding.step, 'ready', 'back to the summary')
+  t.equal(profiling.profiles.mine!.about, 'out climbing')
+  onboarding.goTo('you')
+  t.ok(ui.goBack())
+  t.equal(onboarding.step, 'ready', 'back goes to the summary too')
+
+  // A saved profile cleared is saved cleared.
+  onboarding.goTo('you')
+  form._name.value = ''
+  form._about.value = ''
+  form._remove()
+  onboarding.saveProfile()
+  t.equal(profiling.profiles.mine!.name, '')
+  t.equal(profiling.profiles.mine!.picture, null)
 })
 
 test('onboarding skips the profile step on a linked device', (t) => {
