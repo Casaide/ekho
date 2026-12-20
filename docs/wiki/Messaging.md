@@ -39,6 +39,19 @@ Above the message box, `via lora` or `via irc` says which way the next message i
 
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
 
+## Locked or open
+
+Every message, and the `via` line above the message box, shows whether the path is encrypted end to end. Tap the `via` line, or open a message's details, for what it means in plain words.
+
+| Icon | Path                                                              | Who can read it                                                       |
+| ---- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 🔒   | Nostr, Bluetooth, a radio direct message, a private radio channel | Only the people in the conversation.                                  |
+| 🔓   | IRC, a public radio channel, places, ntfy                         | The server, the bridge, or anyone listening: write as if it's public. |
+
+A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it shows 🔓.
+
+A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead, and ekho can't tell which happened, so the lock assumes current radios. A message that came both ways (`lora + irc`) shows 🔓, since one copy crossed IRC. A radio channel shows 🔒 only when ekho knows it has its own key.
+
 ## What the labels mean
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" align="right" alt="A conversation: a line where the path changes, and a failed message">

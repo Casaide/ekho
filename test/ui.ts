@@ -5,6 +5,7 @@ import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
+import { privacy } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
@@ -687,6 +688,14 @@ test('a redraw waits while a finger is down, so the tap still lands', async (t) 
   t.equal(ui.page, 'ntfy', 'the tap opened it')
 })
 
+// Whether the text saying `label` is put away.
+function hidden(node: any, label: string): boolean {
+  if (typeof node.text === 'string' && node.text.includes(label)) {
+    return node.style?.display === 'none'
+  }
+  return (node.children ?? []).some((child: any) => hidden(child, label))
+}
+
 // The innermost view that reacts to touch with `label` in it.
 function pressable(node: any, label: string): any {
   for (const child of node.children ?? []) {
@@ -1313,7 +1322,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'ntfy')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('via bitchat · public chat in a place'))
+  t.ok(texts(ui.root).includes('🔓 via bitchat · public chat in a place'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -1354,17 +1363,17 @@ test('every kind of channel says its own paths, the same in chats, its header, i
       'geo:sx2ty',
       'public chat for this area · city-sized',
       'bitchat',
-      'via bitchat · public chat in a place',
+      '🔓 via bitchat · public chat in a place',
       ['bitchat', '#sx2ty']
     ],
     [
       'https://ntfy.example.org/alerts',
       'ntfy topic · ntfy.example.org',
       'ntfy',
-      'via ntfy · ntfy topic',
+      '🔓 via ntfy · ntfy topic',
       ['ntfy']
     ],
-    ['#sofia', 'irc only', 'irc', 'via irc · irc-only channel', ['irc', '#sofia']]
+    ['#sofia', 'irc only', 'irc', '🔓 via irc · irc-only channel', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
@@ -1420,6 +1429,65 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+})
+
+test('each path says whether it is encrypted: a lock, and what it means', async (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never, ircChannels: ['#sofia'] })
+  const ivan = messenger.contacts.add({ nostr: 'c'.repeat(64), nick: 'ivan', saved: true })
+  const sofia = messenger.contacts.get('#sofia')!
+
+  t.equal(privacy(messenger, ivan, 'nostr').locked, true)
+  t.ok(privacy(messenger, ivan, 'nostr').says.includes('only the two of you'))
+  t.equal(privacy(messenger, ivan, 'ble').locked, true)
+  t.equal(privacy(messenger, ivan, 'irc').locked, false)
+  t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
+  t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
+  t.equal(privacy(messenger, sofia, 'geo').locked, false)
+
+  const mesh = new Messenger({ mesh: true })
+  mesh.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
+  const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
+  t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
+  t.ok(privacy(mesh, node, 'lora').says.includes('older radio'), 'and when it is not')
+  t.equal(privacy(mesh, node, 'lora', 'irc').locked, false, 'unless it also came over irc')
+  t.ok(privacy(mesh, node, 'lora', 'irc').says.includes('also came over irc'))
+
+  mesh.setRadioChannels([{ index: 0, name: 'home', role: 1, private: true }])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, true, 'a primary channel with its own key')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('own key'))
+  mesh.setRadioChannels([])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a channel not known: open')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('not known to be private'))
+
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.select(sofia)
+  const shown = texts(ui.root)
+  t.ok(
+    shown.some((v) => v.startsWith('🔓 via irc')),
+    'the route line shows it'
+  )
+  const route = pressable(
+    ui.root,
+    shown.find((v) => v.startsWith('🔓 via irc'))!
+  )!
+  route.emit('pointerdown', { x: 10, y: 10 })
+  route.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.notOk(hidden(ui.root, 'not encrypted'), 'and says what it means on tap')
+
+  messenger.send(ivan, 'hi')
+  ui.select(ivan)
+  t.ok(texts(ui.root).includes('🔒'), 'each message carries its lock')
+  t.ok(hidden(ui.root, 'only the two of you'), 'another conversation starts with it put away')
 })
 
 test('a place a bridge copies onto a channel says so in plain words, and joins it in one tap', (t) => {
@@ -1478,7 +1546,10 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   ui.render()
   const room = texts(ui.root)
   t.ok(room.includes('[bitchat]'), 'each line says where it came from')
-  t.ok(room.includes('via irc · the bridge passes it on to bitchat #sx2ty'), 'and where yours go')
+  t.ok(
+    room.includes('🔓 via irc · the bridge passes it on to bitchat #sx2ty'),
+    'and where yours go'
+  )
   t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
 
   ui.open('contact')

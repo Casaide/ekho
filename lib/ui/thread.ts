@@ -4,6 +4,7 @@ import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
+import { privacy } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -111,6 +112,9 @@ export default class Thread {
   _requestKey: string
   _list: any
   _route: any
+  // What the lock on the route line means, shown on tapping it.
+  _privacy: any
+  _explained: string | null
   _input: any
   _count: any
   // The box around the message input, lit while typing, and how many
@@ -187,6 +191,8 @@ export default class Thread {
       this.ui.schedule()
     })
     this._route = text('', { color: colors.muted, fontSize: 11 })
+    this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
+    this._explained = null
     this._count = text('', { color: colors.muted, fontSize: 11 })
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -332,11 +338,12 @@ export default class Thread {
       rule(),
       view({ paddingHorizontal: 14, paddingTop: 8, gap: 6 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 6 }, [
-          this._route,
+          press(view({ cursor: 'pointer' }, [this._route]), () => this._explainRoute()),
           view({ flex: 1 }),
           this._toBg,
           this._count
         ]),
+        this._privacy,
         this._replying,
         this._complete,
         this._note,
@@ -657,6 +664,8 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
+    const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
+    this._detail.appendChild(row(lock.locked ? 'locked' : 'open', lock.icon + ' ' + lock.says))
     this._detail.appendChild(
       row(
         'state',
@@ -752,7 +761,10 @@ export default class Thread {
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
-    const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    const head = [
+      text(clock(msg.time), { color: colors.muted, fontSize: 11 }),
+      text(privacy(this.ui.messenger, contact, msg.via, msg.also).icon, { fontSize: 9 })
+    ]
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -1189,8 +1201,22 @@ export default class Thread {
               ? 'close by, or waiting until they are'
               : 'their node was heard'
     }
-    this._route.text = 'via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
+    const lock = privacy(messenger, contact, via)
+    this._route.text = lock.icon + ' via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
     this._route.style = { color: pathColor(via), fontSize: 11 }
+    this._privacy.text = lock.says
+    this._privacy.style = {
+      ...this._privacy.style,
+      display: this._explained === contact.id ? 'flex' : 'none'
+    }
+  }
+
+  // The lock on the route line, said in words, or put away again.
+  _explainRoute(): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    this._explained = this._explained === contact.id ? null : contact.id
+    this._renderRoute(contact)
   }
 
   _via(contact: Contact): Via {
