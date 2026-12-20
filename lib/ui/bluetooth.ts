@@ -1,0 +1,61 @@
+import type Ui from './index.ts'
+import { displayName } from '../contacts.ts'
+import { colors, view, text, scroll, clear, rule, label, back, button, primary } from './kit.ts'
+import { titleBar, switchRow } from './radio.ts'
+
+// `~/settings/bluetooth`: phones close by. The switch, who of your contacts
+// is in range now, and adding someone in person.
+export default class BluetoothScreen {
+  ui: Ui
+  root: any
+
+  _back: any
+  _body: any
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._back = back(() => this.ui.goBack())
+    this._body = scroll({ padding: 18, gap: 10 })
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'bluetooth'), rule(), this._body])
+  }
+
+  render(): void {
+    const content = this._body.content
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    clear(content)
+
+    const on = this.ui.setup.bluetooth
+    content.appendChild(
+      switchRow(
+        'phones close by',
+        "talk to contacts in the same room, bus or plane, with no radio or internet. while on, phones near you can tell an ekho phone is here; only your saved contacts' phones link.",
+        on,
+        () => this.ui.actions.setBluetooth(!on)
+      )
+    )
+    content.appendChild(
+      note(
+        'messages wait on your phone and go when one of their devices is close. any device in the conversation passes on what it has, so a room, or your own devices, all catch up.'
+      )
+    )
+
+    content.appendChild(label('close by now'))
+    const near = this.ui.closeBy()
+    if (near.length === 0) {
+      content.appendChild(note(on ? 'none of your contacts are in range' : 'bluetooth is off'))
+    }
+    for (const contact of near) {
+      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
+    }
+
+    content.appendChild(label('add someone in person'))
+    content.appendChild(
+      note('both of you open this, and check that your phones show the same three words.')
+    )
+    content.appendChild(button('add in person', () => this.ui.lookNearby(), primary()))
+  }
+}
+
+function note(value: string): any {
+  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+}

@@ -10,6 +10,11 @@ export interface Card {
   nick: string | null
   // Nostr public key, hex.
   nostr: string | null
+  // The phone's Bluetooth key, hex: how it's known when close by.
+  ble?: string | null
+  // Your log in the conversation you start, for them to follow (anypath's
+  // LogCarrier): its key and the key its entries are encrypted with, hex.
+  log?: { key: string; encryption: string } | null
 }
 
 export type MeetState = 'opening' | 'comparing' | 'waiting' | 'met' | 'refused' | 'closed'
@@ -107,13 +112,17 @@ export default class Meeting extends EventEmitter {
   // Theirs, once it arrives: shown, not saved, until both confirm.
   card: Card | null
 
+  // The conversation started for this meeting, by its id, if one was.
+  log: string | null
+
   _mine: Card
   _yes: boolean
   _theirYes: boolean
 
-  constructor(stream: any, card: Card) {
+  constructor(stream: any, card: Card, opts: { log?: string | null } = {}) {
     super()
     this.stream = stream
+    this.log = opts.log ?? null
     this.state = 'opening'
     this.words = null
     this.card = null
@@ -210,6 +219,14 @@ function isCard(card: any): card is Card {
     (card.nick === null || (typeof card.nick === 'string' && /^[^\s]{1,30}$/.test(card.nick))) &&
     (card.nostr === null ||
       (typeof card.nostr === 'string' && /^[0-9a-f]{64}$/.test(card.nostr))) &&
-    (card.node !== null || card.nick !== null || card.nostr !== null)
+    (card.ble === undefined || card.ble === null || isKey(card.ble)) &&
+    (card.log === undefined ||
+      card.log === null ||
+      (typeof card.log === 'object' && isKey(card.log.key) && isKey(card.log.encryption))) &&
+    (card.node !== null || card.nick !== null || card.nostr !== null || isKey(card.ble))
   )
+}
+
+function isKey(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

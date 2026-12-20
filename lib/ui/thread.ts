@@ -53,7 +53,8 @@ const REASONS: Record<string, string> = {
   NTFY_403: 'the ntfy server refused it',
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no relay connected for places',
-  NO_CELL: 'not a place'
+  NO_CELL: 'not a place',
+  NOT_FOLLOWED: 'not met in person yet'
 }
 
 const { Clipboard, TextFragment, Image, WebView } = native
@@ -63,7 +64,14 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 
 // What a state means, for the details of a message.
 function meaning(msg: Message): string {
-  if (msg.state === 'received') return 'received over ' + msg.via
+  if (msg.state === 'received') return 'received over ' + pathName(msg.via)
+  if (msg.via === 'ble') {
+    if (msg.state === 'delivered') return 'one of their devices has it'
+    if (msg.state === 'relayed') {
+      return "another device in the conversation has it, and passes it on when it's close to theirs"
+    }
+    if (msg.state === 'sending') return 'waiting on this phone until one of their devices is close'
+  }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
   if (msg.state === 'sending') {
@@ -445,7 +453,7 @@ export default class Thread {
       // A line where the path changes: a conversation that stays on one
       // has none. The first message's path is the status line's to say.
       if (via !== null && msg.via !== via) {
-        const turn = '── now over ' + msg.via + ' ──'
+        const turn = '── now over ' + pathName(msg.via) + ' ──'
         wanted.push(
           reuse('via\u0000' + msg.id + turn, () =>
             text(turn, {
@@ -1077,8 +1085,8 @@ export default class Thread {
 
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
-    if (msg.also !== undefined) return msg.via + ' + ' + msg.also
-    if (msg.via !== 'lora') return msg.via
+    if (msg.also !== undefined) return pathName(msg.via) + ' + ' + pathName(msg.also)
+    if (msg.via !== 'lora') return pathName(msg.via)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
     return 'lora · direct'
@@ -1098,9 +1106,11 @@ export default class Thread {
           ? "the radio doesn't know their node"
           : via === 'nostr'
             ? 'private, over a relay'
-            : 'their node was heard'
+            : via === 'ble'
+              ? 'close by, or waiting until they are'
+              : 'their node was heard'
     }
-    this._route.text = 'via ' + via + (why === '' ? '' : ' · ' + why)
+    this._route.text = 'via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
     this._route.style = { color: pathColor(via), fontSize: 11 }
   }
 
@@ -1427,8 +1437,14 @@ function page(url: string, kind: Media): string {
   return Bare.platform === 'android' ? encodeURIComponent(html) : html
 }
 
+// A path as people call it.
+function pathName(via: Via): string {
+  return via === 'ble' ? 'bluetooth' : via
+}
+
 // The colour a path is tagged with.
 function pathColor(via: Via): string {
+  if (via === 'ble') return colors.ble
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
   if (via === 'ntfy') return colors.ntfy

@@ -52,7 +52,16 @@ export default class MeetScreen {
     const meeting = this.ui.meeting
     const content = this._body.content
     clear(content)
-    if (meeting === null) return
+    if (meeting === null) {
+      content.appendChild(
+        say(
+          this.ui.nearby === null
+            ? "this device can't use bluetooth."
+            : 'looking for a phone close by. ask your friend to open add in person on their phone too, and keep the phones near each other.'
+        )
+      )
+      return
+    }
 
     const name = meeting.card?.name ?? null
     content.appendChild(

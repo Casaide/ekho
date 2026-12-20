@@ -25,10 +25,15 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Link a saved contact to a phone contact (system picker), so starred contacts get through too
 - [ ] macOS Focus: communication notifications, once the Mac build is signed with a developer account
 - [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
-- [x] Settings tab in place of the radio tab: paths in the order tried (radio, nostr, irc, bluetooth to come), each with its own screen; devices with the always-on device; translate, radio channel messages and the log
+- [x] Settings tab in place of the radio tab: paths in the order tried (bluetooth, radio, nostr, irc), each with its own screen; devices with the always-on device; translate, radio channel messages and the log
 - [x] One search on chats in place of the contacts and channels tabs: close by first (Bluetooth, radio heard, saved), then people and rooms on every path; no tab bar, settings from a gear
 - [x] Meeting someone in person over any Noise stream: three words from the handshake on both phones, both confirm, cards swapped and saved (`lib/meet.ts`, `lib/ui/meet.ts`)
-- [ ] Carry it over Bluetooth (ble-swarm, on a protomux channel beside replication), and over a typed code as the fallback; close-by phones in search; the last onboarding step
+- [x] Carry it over Bluetooth (ble-swarm, on an `ekho/meet` protomux channel opened only while both phones are looking), close-by contacts in search, the onboarding step (`lib/nearby.ts`)
+- [x] Chat over Bluetooth by replication: each conversation met in person is a set of logs, one per device (anypath `LogCarrier`), replicated over every Bluetooth link, so messages wait while apart and spread through any device in the conversation; tried first while their phone is linked
+- [ ] Try it on two phones, and alongside the radio's own Bluetooth link
+- [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
+- [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
+- [ ] A typed code as a fallback for adding in person
 - [ ] QR as another fallback, once there's a camera addon
 - [ ] Mockup fidelity: light mode
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone

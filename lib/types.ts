@@ -63,10 +63,27 @@ export interface Contact {
   nicks: string[]
   // Every Nostr public key (hex) known to be this person.
   nostr: string[]
+  // The Bluetooth key (hex) of each phone of theirs met in person: what
+  // their phone is known by when it's close by.
+  ble: string[]
+  // Your conversation as replicated logs, met in person: its id here, and
+  // the log each of their devices writes in it.
+  log: ContactLog | null
   channel: boolean
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+}
+
+export interface ContactLog {
+  id: string
+  logs: LogKeys[]
+}
+
+// A log's key and the key its entries are encrypted with, hex.
+export interface LogKeys {
+  key: string
+  encryption: string
 }
 
 // One of the radio's channels, as ekho keeps it: never its key, only
@@ -79,7 +96,7 @@ export interface RadioChannel {
   private: boolean
 }
 
-export type Via = 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
+export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 

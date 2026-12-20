@@ -9,6 +9,9 @@ import Messenger from './lib/messenger.ts'
 import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
+import LogCarrier from 'anypath/log'
+import BluetoothSwarm from 'ble-swarm'
+import Nearby from './lib/nearby.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -173,6 +176,45 @@ const linker = new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null
   name: Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
 })
 
+// Phones close by: conversations met in person as replicated logs (anypath's
+// LogCarrier), in the linking store, carried over Bluetooth by ble-swarm
+// while the user has it on. A linked device has none of its own; the
+// phone's paths are its own. The Bluetooth key pair and the logs' secret
+// come from one seed, made once.
+const bleSeed: Uint8Array = saved?.ble ? b4a.from(saved.ble, 'hex') : crypto.randomBytes(32)
+const bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), bleSeed]))
+const logs = linkedAtStart
+  ? null
+  : new LogCarrier(linker.devices.store, crypto.hash([b4a.from('ekho logs'), bleSeed]), {
+      name: 'ble',
+      positions: saved?.logPositions ?? {}
+    })
+if (logs !== null) messenger.setLogs(logs)
+const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
+const bt = nearbyHere
+  ? new BluetoothSwarm({
+      keyPair: bleKeyPair,
+      topic: crypto.hash(b4a.from('ekho nearby')),
+      shouldConnect: (key: Uint8Array) => nearby!.shouldConnect(key)
+    })
+  : null
+const nearby =
+  bt === null
+    ? null
+    : new Nearby(bt, logs!, bleKeyPair.publicKey, {
+        known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        card: () => ({
+          name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+          node: messenger.node,
+          nick: setup.nick || null,
+          nostr: nostr?.publicKey ?? null
+        })
+      })
+if (bt !== null) {
+  bt.on('update', () => shownUi?.schedule())
+  if (setup.bluetooth) bt.start().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+}
+
 // One model per direction, each downloaded when first wanted.
 // `--translations=<file>`: translations from a file instead of a model, for
 // screenshots on any platform (scripts/demo-translations.json).
@@ -248,7 +290,9 @@ function save() {
         cleared: ui.cleared,
         link: linker.devices.saved,
         nostr: b4a.toString(nostrSecret, 'hex'),
-        geo: b4a.toString(geoSeed, 'hex')
+        geo: b4a.toString(geoSeed, 'hex'),
+        ble: b4a.toString(bleSeed, 'hex'),
+        logPositions: logs?.positions() ?? {}
       })
     } catch (err) {
       console.error('save:', (err as Error).message)
@@ -643,6 +687,16 @@ const ui = new Ui(
       setup.mesh = on
       messenger.setMesh(on)
       save()
+    },
+
+    setBluetooth(on) {
+      setup.bluetooth = on
+      save()
+      if (bt !== null) {
+        const done = on ? bt.start() : bt.stop()
+        done.catch((err: Error) => log.warn('bluetooth: ' + err.message))
+      }
+      ui.render()
     }
   },
   {
@@ -658,6 +712,7 @@ const ui = new Ui(
     cleared: saved?.cleared ?? {},
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
+    nearby: nearby ?? undefined,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -687,6 +742,9 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+// Two phones both looking to add someone: the meeting shows on screen.
+nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
+nearby?.on('update', () => ui.schedule())
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 

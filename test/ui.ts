@@ -39,6 +39,7 @@ function actions(own = {}) {
     unlink() {},
     forgetDevice() {},
     openUrl() {},
+    setBluetooth() {},
     ...own
   }
 }

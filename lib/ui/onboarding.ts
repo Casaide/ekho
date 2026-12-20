@@ -16,7 +16,7 @@ import {
   pathRow
 } from './kit.ts'
 
-export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'ready'
+export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
 
 // The first run: what ekho is, then each choice in turn. The paths turned on
 // decide the steps: the radio's, then the IRC server and its channels. No
@@ -68,6 +68,7 @@ export default class Onboarding {
       'paths',
       ...(lora ? (['radio'] as Step[]) : []),
       ...(irc ? (['irc', 'channels'] as Step[]) : []),
+      ...(this.ui.setup.bluetooth ? (['nearby'] as Step[]) : []),
       'ready'
     ]
   }
@@ -116,6 +117,7 @@ export default class Onboarding {
     else if (this.step === 'radio') this._radio(content)
     else if (this.step === 'irc') this._irc(content)
     else if (this.step === 'channels') this._channels(content)
+    else if (this.step === 'nearby') this._nearby(content)
     else this._ready(content)
   }
 
@@ -161,9 +163,28 @@ export default class Onboarding {
         this.togglePath('irc')
       )
     )
+    if (this.ui.nearby !== null) {
+      const on = this.ui.setup.bluetooth
+      content.appendChild(
+        pathRow(
+          'bluetooth',
+          'ekho phones close by, no radio or internet',
+          on ? 'on' : 'off',
+          colors.ble,
+          () => {
+            this.ui.actions.setBluetooth(!on)
+            this.ui.render()
+          }
+        )
+      )
+    }
     content.appendChild(label('coming later'))
     content.appendChild(pathRow('p2p', 'other ekho users, over the internet', 'soon', colors.muted))
-    content.appendChild(pathRow('ble', 'ekho phones nearby, no radio', 'soon', colors.muted))
+    if (this.ui.nearby === null) {
+      content.appendChild(
+        pathRow('bluetooth', 'ekho phones close by, no radio', 'soon', colors.muted)
+      )
+    }
     content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
     if (!lora && !irc) content.appendChild(note('With no path on, nothing can be sent.'))
     content.appendChild(buttons([button('next', () => this.next(), primary())]))
@@ -230,6 +251,21 @@ export default class Onboarding {
     )
   }
 
+  // Adding a friend now, phone to phone, if they're next to you.
+  _nearby(content: any): void {
+    content.appendChild(
+      say(
+        'If a friend with ekho is next to you, add each other now: both open add in person, and check your phones show the same three words. Then you can talk over Bluetooth with no radio or internet, and on every other path you share.'
+      )
+    )
+    content.appendChild(
+      buttons([
+        button('add in person', () => this.ui.lookNearby(), primary()),
+        button('later', () => this.next(), chip(colors.muted))
+      ])
+    )
+  }
+
   _ready(content: any): void {
     const { setup, radio, irc, messenger } = this.ui
     content.appendChild(
@@ -266,7 +302,10 @@ export default class Onboarding {
         )
       )
     }
-    content.appendChild(pathRow('p2p', 'ble, sound too · coming later', 'soon', colors.muted))
+    if (setup.bluetooth) {
+      content.appendChild(pathRow('bluetooth', 'phones close by', 'on', colors.ble))
+    }
+    content.appendChild(pathRow('p2p', 'internet, sound too · coming later', 'soon', colors.muted))
     content.appendChild(buttons([button('start messaging', () => this.next(), primary())]))
   }
 }

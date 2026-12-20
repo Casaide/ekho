@@ -1,6 +1,6 @@
 # People
 
-Find anyone from the search at the top of **chats**. Tap it before typing and it shows who's **close by now** (radios heard lately, the most recent first), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person with every path that reaches them (radio, IRC, and the network a bridge marks on a nick: `|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr). Tap someone to open your conversation with them. **cancel** or back leaves search.
+Find anyone from the search at the top of **chats**. Tap it before typing and it shows who's **close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), a button to **add someone in person** (see [[Bluetooth]]), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person with every path that reaches them (radio, IRC, and the network a bridge marks on a nick: `|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr). Tap someone to open your conversation with them. **cancel** or back leaves search.
 
 ## Save to contacts
 

@@ -71,6 +71,10 @@ export default class Find {
       query,
       this._limit,
       found.close.map(person).join(),
+      this.ui
+        .closeBy()
+        .map((c) => c.id)
+        .join(),
       found.people.slice(0, this._limit).map(person).join(),
       found.saved.map((c) => c.id + displayName(c)).join(),
       found.rooms.map((r) => r.name + r.users + r.joined).join()
@@ -83,10 +87,21 @@ export default class Find {
 
     if (!typed) {
       content.appendChild(label('close by now'))
+      // Phones in the room first, then radios heard.
+      const near = this.ui.closeBy()
+      for (const c of near) content.appendChild(this._saved(c))
       for (const p of found.close) content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
-      if (found.close.length === 0) content.appendChild(note('nobody heard on the radio lately'))
-      if (found.saved.length > 0) content.appendChild(label('saved contacts'))
-      for (const c of found.saved) content.appendChild(this._saved(c))
+      if (found.close.length + near.length === 0) {
+        content.appendChild(note('nobody close by on bluetooth or heard on the radio lately'))
+      }
+      if (this.ui.nearby !== null) {
+        content.appendChild(
+          button('+ add someone in person', () => this.ui.lookNearby(), chip(colors.ble))
+        )
+      }
+      const saved = found.saved.filter((c) => !near.includes(c))
+      if (saved.length > 0) content.appendChild(label('saved contacts'))
+      for (const c of saved) content.appendChild(this._saved(c))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))
       for (const room of found.rooms) content.appendChild(this._room(room))
       content.appendChild(note('type to search everyone and every room on all your paths.'))

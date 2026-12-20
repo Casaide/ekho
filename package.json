@@ -34,7 +34,7 @@
   "homepage": "https://github.com/Casaide/ekho#readme",
   "dependencies": {
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/6cac948b14b77c508eb559b1e7ac6a81b5298676",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/d03be6120b882c940369a9c4a4ca865ba843ea7e",
     "b4a": "^1.9.0",
     "bare-bluetooth": "^0.6.8",
     "bare-events": "^2.9.2",
@@ -54,12 +54,15 @@
     "bare-tcp": "^2.6.1",
     "bare-tls": "^4.2.0",
     "bare-ws": "^3.3.0",
+    "ble-swarm": "^2.5.0",
     "blind-pairing": "^2.3.1",
+    "compact-encoding": "^3.7.1",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
     "hypercore-crypto": "^3.7.0",
     "hyperswarm": "^4.17.2",
-    "nostr-tools": "^2.26.1"
+    "nostr-tools": "^2.26.1",
+    "protomux": "^3.13.1"
   },
   "devDependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",

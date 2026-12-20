@@ -114,7 +114,7 @@ export function pairing(channel: RadioChannel, paired: string | null): string {
 }
 
 // A setting in words, with on or off on the right; tapping flips it.
-function switchRow(title: string, what: string, on: boolean, onpress: () => void): any {
+export function switchRow(title: string, what: string, on: boolean, onpress: () => void): any {
   return press(
     view(
       {

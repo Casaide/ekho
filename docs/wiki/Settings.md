@@ -6,10 +6,11 @@
 
 Every way ekho can send a message, in the order it tries them. The one sending now says **in use**; the others say **ready** or **off**. Tap one for its own screen.
 
+- **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, switch **show radio channel messages** on or off, and see the radio's channels. A public channel says which IRC channel it shares (`also on irc · #name`, or `not on irc yet`). A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
 - **nostr**: your key to share with contacts, and your relays. ekho adds no relay for you.
 - **irc**: the server and your login, its log, and the channels to join or leave.
-- Paths still to come, such as **bluetooth**, are marked **coming**.
+- Paths still to come are marked **coming**.
 
 If an always-on device keeps IRC for you, the IRC row says **via** it (for example `via pi`). It isn't a path of its own: your messages still go over IRC.
 

@@ -35,6 +35,8 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
 import MeetScreen from './meet.ts'
+import BluetoothScreen from './bluetooth.ts'
+import type Nearby from '../nearby.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -77,6 +79,8 @@ export interface UiActions {
   openUrl(url: string): void
   // Translating Bulgarian messages into English, on or off.
   toggleTranslate(): void
+  // Phones close by, over Bluetooth, on or off.
+  setBluetooth(on: boolean): void
 }
 
 const PAGES = [
@@ -88,6 +92,7 @@ const PAGES = [
   'nostr',
   'ntfy',
   'places',
+  'bluetooth',
   'meet',
   'thread',
   'contact',
@@ -138,6 +143,8 @@ export default class Ui extends EventEmitter {
   cleared: Record<string, number>
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
+  // Phones close by, where Bluetooth is: null in tests and elsewhere.
+  nearby: Nearby | null
   radioInfo: RadioInfo
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
@@ -181,6 +188,7 @@ export default class Ui extends EventEmitter {
   _ntfy: NtfyScreen
   _places: PlacesScreen
   _meet: MeetScreen
+  _bluetooth: BluetoothScreen
   _setup: Setup
   _log: LogScreen
   _onboarding: Onboarding
@@ -200,6 +208,7 @@ export default class Ui extends EventEmitter {
       translator?: Translator
       cleared?: Record<string, number>
       toBulgarian?: Translator
+      nearby?: Nearby
     } = {}
   ) {
     super()
@@ -215,6 +224,7 @@ export default class Ui extends EventEmitter {
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
     this.toBulgarian = opts.toBulgarian ?? null
+    this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
@@ -251,6 +261,7 @@ export default class Ui extends EventEmitter {
     this._ntfy = new NtfyScreen(this)
     this._places = new PlacesScreen(this)
     this._meet = new MeetScreen(this)
+    this._bluetooth = new BluetoothScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._onboarding = new Onboarding(this)
@@ -362,6 +373,7 @@ export default class Ui extends EventEmitter {
     if (this.page === 'meet') {
       this.meeting?.close()
       this.meeting = null
+      this.nearby?.stop()
     }
     if (this.page === 'chats' && this._chats.searching) {
       this._chats.search(false)
@@ -400,6 +412,29 @@ export default class Ui extends EventEmitter {
     this.open('thread')
   }
 
+  // Saved contacts whose phone is linked over Bluetooth now.
+  closeBy(): Contact[] {
+    if (this.nearby === null) return []
+    const { contacts } = this.messenger
+    const near = new Set<Contact>()
+    for (const key of this.nearby.linked()) {
+      const contact = contacts.byBle(key)
+      if (contact !== null && contact.saved) near.add(contact)
+    }
+    return [...near]
+  }
+
+  // Looking for someone to add, over Bluetooth: turned on if it wasn't,
+  // and any phone may link until you leave the screen. Theirs must be
+  // looking too; then the meeting shows here.
+  lookNearby(): void {
+    if (!this.setup.bluetooth) this.actions.setBluetooth(true)
+    this.meeting?.close()
+    this.meeting = null
+    this.nearby?.look()
+    this.open('meet')
+  }
+
   // Someone next to you, met over Bluetooth or a typed code: their name and
   // the words show, and once both confirm they're saved and their
   // conversation opens. Back ends it, with nothing saved.
@@ -410,33 +445,45 @@ export default class Ui extends EventEmitter {
     meeting.on('card', () => this.schedule())
     meeting.on('update', () => this.schedule())
     meeting.on('refused', () => this.schedule())
-    meeting.on('close', () => this.schedule())
+    meeting.on('close', () => {
+      if (meeting.state !== 'met') this.nearby?.forget(meeting)
+      this.schedule()
+    })
     meeting.on('met', (card: Card) => {
       if (this.meeting !== meeting) return
       this.meeting = null
-      this.select(this.saveMet(card))
+      // Saved first, so their phone stays linked once looking stops.
+      const contact = this.saveMet(card, meeting.log)
+      this.nearby?.stop()
+      this.select(contact)
     })
     this.open('meet')
   }
 
   // Saved from their card: added to whoever already has one of its
-  // addresses, so a radio node heard before becomes the same contact.
-  saveMet(card: Card): Contact {
+  // addresses, so a radio node heard before becomes the same contact. With
+  // their phone's key and their log, in the conversation started for the
+  // meeting (`log`), you can talk over Bluetooth.
+  saveMet(card: Card, log: string | null = null): Contact {
     const { messenger } = this
     const { contacts } = messenger
+    const ble = card.ble ?? null
     const known =
       (card.node === null ? null : contacts.byNode(card.node)) ??
       (card.nick === null ? null : contacts.byNick(card.nick)) ??
-      (card.nostr === null ? null : contacts.byNostr(card.nostr))
+      (card.nostr === null ? null : contacts.byNostr(card.nostr)) ??
+      (ble === null ? null : contacts.byBle(ble))
     const contact =
       known === null
         ? messenger.addContact({
             name: card.name,
             nodes: card.node === null ? [] : [card.node],
             nicks: card.nick === null ? [] : [card.nick],
-            nostr: card.nostr === null ? [] : [card.nostr]
+            nostr: card.nostr === null ? [] : [card.nostr],
+            ble: ble === null ? [] : [ble]
           })
-        : messenger.link(known, card)
+        : messenger.link(known, { node: card.node, nick: card.nick, nostr: card.nostr, ble })
+    if (log !== null && card.log) messenger.addLog(contact, log, card.log)
     messenger.save(contact, true)
     return contact
   }
@@ -745,6 +792,7 @@ export default class Ui extends EventEmitter {
       this._nostr,
       this._ntfy,
       this._places,
+      this._bluetooth,
       this._meet,
       this._setup,
       this._log,
@@ -762,6 +810,7 @@ export default class Ui extends EventEmitter {
       nostr: this._nostr,
       ntfy: this._ntfy,
       places: this._places,
+      bluetooth: this._bluetooth,
       meet: this._meet,
       thread: this._thread,
       contact: this._contact,
