@@ -22,7 +22,8 @@ import {
   setSwipeBack,
   clear,
   detach,
-  ago
+  ago,
+  whenUntouched
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import Chats from './chats.ts'
@@ -67,7 +68,7 @@ export interface UiActions {
   followTopic(url: string): void
   unfollowTopic(url: string): void
   // Bitchat location channels, as geohash cells.
-  followPlace(cell: string): void
+  followPlace(cell: string, name?: string): void
   unfollowPlace(cell: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
@@ -176,6 +177,7 @@ export default class Ui extends EventEmitter {
   _panes: any
   _hint: any
   _pending: ReturnType<typeof setTimeout> | null
+  _redraw: () => void
 
   _chats: Chats
   _thread: Thread
@@ -269,6 +271,7 @@ export default class Ui extends EventEmitter {
     // Errors show here, above an app that keeps working.
     this._banner = view({ display: 'none' })
     this._pending = null
+    this._redraw = () => this.render()
     // Swiping right on empty space goes back, as on any pressable thing.
     this._stage = swipeable(view({ flex: 1 }))
     setSwipeBack(() => this.swipeBack())
@@ -716,6 +719,8 @@ export default class Ui extends EventEmitter {
   render(): void {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
+    // Not under a finger: drawn once it lifts.
+    if (whenUntouched(this._redraw)) return
 
     // A contact joined into another no longer exists.
     if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {

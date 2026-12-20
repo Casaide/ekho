@@ -67,7 +67,13 @@ const BEFORE: Partial<Setup> = {
 
 // The setup from ekho's saved state, or a fresh one.
 export function load(saved: any): Setup {
-  if (saved?.setup) return { ...fresh(), ...saved.setup }
+  if (saved?.setup) {
+    const setup = { ...fresh(), ...saved.setup }
+    // An earlier version saved topics without their server on runtimes whose
+    // URL has no origin (`undefined/alerts`): those are dropped.
+    setup.ntfy = setup.ntfy.filter((url: string) => topic(url) === url)
+    return setup
+  }
 
   const before = saved?.onboarded === true || !!saved?.irc?.nick
   if (!before) return fresh()
@@ -153,5 +159,6 @@ export function topic(typed: string): string | null {
   if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.hostname === '') return null
   const parts = url.pathname.split('/').filter((p) => p !== '')
   if (parts.length !== 1) return null
-  return url.origin + '/' + parts[0]
+  // Spelled out: some Bare runtimes' URL has no `origin`.
+  return url.protocol + '//' + url.host + '/' + parts[0]
 }

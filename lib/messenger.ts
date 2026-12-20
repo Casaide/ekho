@@ -621,10 +621,12 @@ export default class Messenger extends EventEmitter {
 
   // A place (a geohash cell): Bitchat's public chat there, named as Bitchat
   // names it, `#sx8dc`.
-  followPlace(cell: string): Contact {
+  // `name`, if given, is what the user calls it (Bitchat's name for the area).
+  followPlace(cell: string, name?: string): Contact {
     const id = PLACE + cell
     const contact =
       this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+    if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
     this.emit('contacts')
     return contact

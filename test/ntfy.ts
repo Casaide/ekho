@@ -2,7 +2,7 @@ import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
-import { topic } from '../lib/setup.ts'
+import { topic, load } from '../lib/setup.ts'
 import { FakeNtfy, FakeStream } from './helpers.ts'
 
 const { test } = tap
@@ -102,4 +102,37 @@ test('topics are typed as URLs, extra slashes ignored', (t) => {
   t.equal(topic('http://ntfy.home.example/alerts'), 'http://ntfy.home.example/alerts')
   t.equal(topic('https://ntfy.example.org/'), null, 'no topic')
   t.equal(topic('two words'), null)
+})
+
+test('a topic is made whole where URL has no origin, as on some Bare runtimes', (t) => {
+  const Real = globalThis.URL
+  class NoOrigin extends Real {
+    get origin(): string {
+      return undefined as unknown as string
+    }
+  }
+  globalThis.URL = NoOrigin as typeof URL
+  t.teardown(() => {
+    globalThis.URL = Real
+  })
+  t.equal(topic('https://ntfy.example.org//alerts'), ALERTS)
+})
+
+test('a topic saved without its server, by an earlier version, is dropped on start', (t) => {
+  const setup = load({ setup: { ntfy: ['undefined/alerts', ALERTS] } })
+  t.deepStrictEqual(setup.ntfy, [ALERTS])
+})
+
+test('the conversation of a topic saved without its server goes on start, and unfollowing removes it now', (t) => {
+  const ntfy = new FakeNtfy()
+  const before = new Messenger({ ntfy: ntfy as never })
+  before.followTopic('undefined/topic')
+  t.ok(before.contacts.get('undefined/topic'))
+  before.unfollowTopic('undefined/topic')
+  t.equal(before.contacts.get('undefined/topic'), null, 'unfollowed: gone now')
+
+  before.followTopic('undefined/topic')
+  const state = before.toJSON()
+  const again = new Messenger({ ntfy: new FakeNtfy() as never, topics: [], state })
+  t.equal(again.contacts.get('undefined/topic'), null, 'and on start')
 })

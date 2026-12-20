@@ -216,6 +216,36 @@ export function swipeable(node: any): any {
   return node
 }
 
+// A finger on something pressable. A redraw rebuilds the view under it and
+// the tap is lost, so redraws wait until it lifts (`whenUntouched`). A touch
+// that never ends, on a view gone some other way, stops counting after a
+// while.
+const touch = { down: false, at: 0, waiting: [] as (() => void)[] }
+const STUCK = 3000
+
+function touchStart(): void {
+  touch.down = true
+  touch.at = Date.now()
+}
+
+function touchEnd(): void {
+  if (!touch.down) return
+  touch.down = false
+  // After the tap's own action, which runs on the next turn.
+  const waiting = touch.waiting
+  touch.waiting = []
+  setTimeout(() => {
+    for (const fn of waiting) fn()
+  }, 0)
+}
+
+// Run `fn` once no finger is down; true if it had to wait.
+export function whenUntouched(fn: () => void): boolean {
+  if (!touch.down || Date.now() - touch.at > STUCK) return false
+  if (!touch.waiting.includes(fn)) touch.waiting.push(fn)
+  return true
+}
+
 function gesture(
   node: any,
   on: {
@@ -249,7 +279,10 @@ function gesture(
   const live =
     <T extends unknown[]>(fn: (...args: T) => void) =>
     (...args: T) => {
-      if (node.destroyed) return unhold()
+      if (node.destroyed) {
+        touchEnd()
+        return unhold()
+      }
       fn(...args)
     }
 
@@ -259,6 +292,7 @@ function gesture(
       start = { x: e.x, y: e.y }
       moved = false
       dragged = 0
+      touchStart()
       on.down?.()
       if (on.hold) {
         held = setTimeout(
@@ -292,6 +326,7 @@ function gesture(
     'pointercancel',
     live(() => {
       start = null
+      touchEnd()
       unhold()
       on.cancel?.()
       if (dragged !== 0) on.back?.()
@@ -302,6 +337,7 @@ function gesture(
     'pointerup',
     live((e: { x: number; y: number }) => {
       unhold()
+      touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
       const dy = e.y - start.y
