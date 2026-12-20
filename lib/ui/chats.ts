@@ -38,6 +38,8 @@ export default class Chats {
   _line: any
   _why: boolean
   _search: any
+  // The field on its line, shown while searching.
+  _searching: any
   // Until search is tapped, a button that looks like the field: a real
   // field would take the window's first focus and open search by itself.
   _tap: any
@@ -77,7 +79,10 @@ export default class Chats {
         if (this._why) drop(this._radio)
       }
     )
-    this._search = input('/ search people and rooms')
+    this._search = input('search people and rooms')
+    // Typed into on the same line the tap showed, not in a box.
+    this._search.style = style.search().field
+    this._search.focusRing = false
     this.searching = false
     this._find = new Find(ui)
     // Tapping the field shows who's close by; typing searches once it pauses.
@@ -91,8 +96,12 @@ export default class Chats {
         this.render()
       }, 250)
     })
-    this._cancel = button('cancel', () => this.search(false), chip(colors.muted))
+    this._cancel = button('cancel', () => this.search(false), style.search().cancel)
     const look = style.search()
+    this._searching = view({}, [
+      view(look.box, [text('/', look.slash), view({ flex: 1 }, [this._search])]),
+      view(look.line)
+    ])
     this._tap = press(
       view({ cursor: 'pointer' }, [
         view(look.box, [text('/', look.slash), text('search people and rooms', look.hint)]),
@@ -112,7 +121,7 @@ export default class Chats {
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          view({ flex: 1 }, [this._tap, this._search]),
+          view({ flex: 1 }, [this._tap, this._searching]),
           this._cancel
         ])
       ]),
@@ -124,7 +133,7 @@ export default class Chats {
   render(): void {
     this._renderRadio()
     this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
-    this._search.style = { ...this._search.style, display: this.searching ? 'flex' : 'none' }
+    this._searching.style = { ...this._searching.style, display: this.searching ? 'flex' : 'none' }
     this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
     this._list.style = { ...this._list.style, display: this.searching ? 'none' : 'flex' }
     this._find.root.style = {
