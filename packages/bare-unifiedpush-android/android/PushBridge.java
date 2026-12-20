@@ -57,6 +57,11 @@ public class PushBridge {
 
   // --- From the app ---
 
+  // The app's code stopped: wake-ups are shown from here again.
+  public static void stop() {
+    alive = false;
+  }
+
   public static void init(Application app) {
     alive = true;
     channels(app);
@@ -90,16 +95,24 @@ public class PushBridge {
       throws Exception {
     SharedPreferences prefs = prefs(context);
     String token = prefs.getString("token", null);
-    if (token == null || !distributor.equals(prefs.getString("distributor", null))) {
-      token = UUID.randomUUID().toString();
+    String before = prefs.getString("distributor", null);
+    if (token != null && before != null && !distributor.equals(before)) {
+      // Moving to another push app: the old one stops.
+      broadcast(
+          context,
+          new Intent(DISTRIBUTOR + "UNREGISTER")
+              .setPackage(before)
+              .putExtra("token", token)
+              .putExtra("pi", identity(context)));
+      token = null;
     }
+    if (token == null) token = UUID.randomUUID().toString();
     keys(context);
     prefs.edit().putString("token", token).putString("distributor", distributor).apply();
     Intent intent =
         new Intent(DISTRIBUTOR + "REGISTER")
             .setPackage(distributor)
             .putExtra("token", token)
-            .putExtra("application", context.getPackageName())
             .putExtra("message", about)
             .putExtra("vapid", vapid)
             .putExtra("pi", identity(context));
@@ -150,9 +163,10 @@ public class PushBridge {
 
   // --- From the push app (PushReceiver) ---
 
-  static void onEndpoint(Context context, String token, String endpoint) {
+  static void onEndpoint(Context context, String token, String endpoint, String id) {
     SharedPreferences prefs = prefs(context);
     if (!token.equals(prefs.getString("token", null))) return;
+    if (id != null) ack(context, token, id);
     String before = prefs.getString("endpoint", null);
     prefs.edit().putString("endpoint", endpoint).putString("status", "on").remove("reason").apply();
     if (alive) event("endpoint", endpoint);

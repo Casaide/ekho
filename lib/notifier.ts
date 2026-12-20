@@ -67,7 +67,9 @@ export default class Notifier {
   // The conversation a notification is for, once it's tapped.
   contact(id: number): Contact | null {
     const contactId = this._contacts.get(id)
-    return contactId === undefined ? null : this.messenger.contacts.get(contactId)
+    if (contactId !== undefined) return this.messenger.contacts.get(contactId)
+    // One shown before this run, from here or while ekho was closed.
+    return this.messenger.contacts.all().find((c) => this.id(c) === id) ?? null
   }
 
   // Read: its notification goes, even one shown while ekho was closed (the
@@ -110,7 +112,7 @@ export default class Notifier {
     if (network !== 'irc') return
     const contact = this.messenger.contacts.byNick(address)
     if (contact === null) {
-      if (wake.quiet) return
+      if (wake.quiet) return this._wakeRequest(wake)
       this.sink.show(notificationId(wake.conversation), {
         title: wake.channel ? wake.from + ' in ' + address : wake.from,
         body: wake.text
@@ -119,23 +121,27 @@ export default class Notifier {
     }
     this._woken.push({ contact: contact.id, text: wake.text, at: Date.now() })
     if (this._woken.length > 50) this._woken.shift()
-    if (wake.quiet || this.messenger.isRequest(contact)) {
-      this._requests++
-      this.sink.show(REQUESTS, {
-        title: 'message request',
-        body: wake.from + ': ' + wake.text,
-        quiet: true
-      })
-      return
-    }
+    if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
     this._show(contact, wake.from, wake.text, false)
+  }
+
+  _wakeRequest(wake: Wake): void {
+    this._requests++
+    this.sink.show(REQUESTS, {
+      title: 'message request',
+      body: wake.from + ': ' + wake.text,
+      quiet: true
+    })
   }
 
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received') return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
-    const woken = this._woken.findIndex((w) => w.contact === contact.id && w.text === msg.text)
+    // A long message's wake-up carries its start, cut with '…'.
+    const woken = this._woken.findIndex(
+      (w) => w.contact === contact.id && msg.text.startsWith(w.text.replace(/…$/, ''))
+    )
     if (woken !== -1 && Date.now() - this._woken[woken].at < 10 * 60_000) {
       this._woken.splice(woken, 1)
       return

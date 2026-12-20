@@ -160,12 +160,16 @@ call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig,
   jstring args[3] = {NULL, NULL, NULL};
   for (size_t i = 0; i < argc; i++) args[i] = to_jstring(env, jni, argv[i]);
 
+  jvalue values[4];
+  values[0].l = (jobject) app;
+  for (size_t i = 0; i < 3; i++) values[i + 1].l = args[i];
+
   jmethodID method = jni->GetStaticMethodID(bridge_class_ref, name, sig);
   jstring out = NULL;
   if (returns) {
-    out = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, method, (jobject) app, args[0], args[1], args[2]);
+    out = (jstring) jni->CallStaticObjectMethodA(bridge_class_ref, method, values);
   } else {
-    jni->CallStaticVoidMethod(bridge_class_ref, method, (jobject) app, args[0], args[1], args[2]);
+    jni->CallStaticVoidMethodA(bridge_class_ref, method, values);
   }
   for (size_t i = 0; i < argc; i++) jni->DeleteLocalRef(args[i]);
   if (rethrow(env, jni)) return NULL;
@@ -174,6 +178,22 @@ call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig,
   js_value_t *result = to_js(env, from_jstring(jni, out));
   jni->DeleteLocalRef(out);
   return result;
+}
+
+// The JS environment is going: wake-ups are shown from Java again, and the
+// callback into JS is released.
+static void
+teardown(void *data) {
+  WITH_JNI
+
+  jmethodID stop = jni->GetStaticMethodID(bridge_class_ref, "stop", "()V");
+  jni->CallStaticVoidMethod(bridge_class_ref, stop);
+  jni->ExceptionClear();
+
+  if (event_tsfn != NULL) {
+    js_release_threadsafe_function(event_tsfn, js_threadsafe_function_release);
+    event_tsfn = NULL;
+  }
 }
 
 // init(onevent)
@@ -191,6 +211,9 @@ bare_unifiedpush_android_init(js_env_t *env, js_callback_info_t *info) {
   err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, event_cb, &event_tsfn);
   assert(err == 0);
   err = js_unref_threadsafe_function(env, event_tsfn);
+  assert(err == 0);
+
+  err = js_add_teardown_callback(env, teardown, NULL);
   assert(err == 0);
 
   WITH_JNI

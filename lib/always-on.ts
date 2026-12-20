@@ -170,6 +170,9 @@ export default class AlwaysOn extends EventEmitter {
     // how its push is going.
     this.paths.add(wakes as never)
     this.recorder = new Recorder(this.paths, this.devices.history)
+    // How to wake the phone, as last saved, before anything is read: what's
+    // owed from the last run goes out as soon as it can.
+    wakes.set('phone', 'phone', this._state.push ?? null)
     wakes.update()
     if (hub.history === undefined || hub.asks === undefined) return
     const history = await this.devices.remoteLog<Record>(hub.history)

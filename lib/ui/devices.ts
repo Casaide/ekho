@@ -94,7 +94,10 @@ export default class Devices {
         )
         break
       case 'starting':
-        say('connecting to ' + app + '…', colors.muted)
+        say(
+          'connecting to ' + app + '… if this stays, update ekho on ' + keeper + '.',
+          colors.muted
+        )
         break
       case 'on':
         say('on · ' + keeper + ' wakes this phone through ' + app + ' when a message comes.')

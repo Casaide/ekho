@@ -11,7 +11,7 @@ export interface UnifiedPush extends EventEmitter {
     distributor: string | null
     endpoint: string | null
     p256dh?: string
-    auth?: string
+    auth?: string | null
     status: string
   }
   register(distributor: string, vapid: string, about?: string): void
@@ -84,6 +84,9 @@ export default class Waking extends EventEmitter {
     if (current.endpoint === null) return 'starting'
     const remote = this.remote()
     if (remote === 'gone' || remote === 'failing') return 'stopped'
+    // Until the device that stays on says it has it (an older one never
+    // does: it needs updating).
+    if (remote === null) return 'starting'
     return 'on'
   }
 
@@ -102,8 +105,11 @@ export default class Waking extends EventEmitter {
     this.emit('change')
   }
 
-  // The user picked a push app, or turned it on.
+  // The user picked a push app, or turned it on, or is setting it up again
+  // after it stopped: then from scratch, for a new endpoint and keys, as the
+  // old endpoint is likely the one that's gone.
   use(distributor: string): void {
+    if (this.status() === 'stopped') this.push.unregister()
     this.state.on = true
     this._register(distributor)
     this.emit('change')
@@ -123,7 +129,7 @@ export default class Waking extends EventEmitter {
     if (!this.state.on || current.endpoint === null || this.state.vapid === null) {
       return void this.emit('change')
     }
-    if (current.p256dh === undefined || current.auth === undefined) return
+    if (current.p256dh === undefined || current.auth === undefined || current.auth === null) return
     this.hand({
       endpoint: current.endpoint,
       p256dh: current.p256dh,

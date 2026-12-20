@@ -163,11 +163,12 @@ export default class Linker extends EventEmitter {
   // As the hub: tell every linked device that stays on how to wake this
   // phone, or (null) not to. Only when it changed: each goes in the feed.
   push(setup: PushSetup | null): void {
+    if (this.hub === null) return
     const json = JSON.stringify(setup)
     for (const device of this.devices.saved.devices) {
       if (!device.keeps?.includes('irc') || this._pushed.get(device.swarm) === json) continue
       this._pushed.set(device.swarm, json)
-      this.hub?.push(device.swarm, setup)
+      this.hub.push(device.swarm, setup)
     }
   }
 

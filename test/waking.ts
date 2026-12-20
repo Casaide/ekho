@@ -76,12 +76,14 @@ test('no push app: it says to install one', (t) => {
 })
 
 test('one push app is used without asking; the endpoint goes to the keeper', (t) => {
-  const { w, push, handed } = waking(['ntfy'])
+  const { w, push, handed, setRemote } = waking(['ntfy'])
   w.start()
   t.equal(push.registered[0].distributor, 'ntfy')
   t.equal(push.registered[0].vapid, w.state.vapid!.publicKey, 'signed with our own key')
   t.equal(w.status(), 'starting')
   push.give('https://push.example.net/up/1')
+  t.equal(w.status(), 'starting', 'until the keeper says it has it')
+  setRemote('waiting')
   t.equal(w.status(), 'on')
   t.deepStrictEqual(handed, [
     {
@@ -109,6 +111,8 @@ test('stopped when the push app or the keeper says so', (t) => {
   push.give('https://push.example.net/up/1')
   setRemote('gone')
   t.equal(w.status(), 'stopped')
+  w.use('ntfy')
+  t.equal(push.unregistered, 1, 'set up again from scratch, for a new endpoint')
   setRemote('on')
   push.current.status = 'gone'
   push.emit('unregistered')

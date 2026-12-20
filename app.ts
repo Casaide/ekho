@@ -1160,6 +1160,9 @@ if (Bare.platform === 'android') {
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
   waking?.on('change', keepRunning)
+  // The always-on device's IRC coming and going changes whether to stay
+  // awake for it.
+  linker.on('change', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

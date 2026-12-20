@@ -47,6 +47,7 @@ add_dex(
   SOURCES
     android/PushBridge.java
     android/PushReceiver.java
+    android/RaiseService.java
     android/WebPush.java
   INCLUDE_JARS
     ${android_jar}

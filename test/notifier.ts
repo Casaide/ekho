@@ -164,3 +164,44 @@ test('reading a conversation clears a notification shown while ekho was closed',
   notifier.clear(georgi)
   t.deepStrictEqual(cancelled, [notifier.id(georgi)])
 })
+
+test('a long message’s wake-up, cut short, still stands for the message', async (t) => {
+  const { stream, notifier, shown } = setup()
+  notifier.foreground = false
+  const long = 'x'.repeat(1200)
+  notifier.wake({
+    v: 1,
+    id: 'abcd:8',
+    conversation: 'irc:georgi',
+    from: 'georgi',
+    text: long.slice(0, 1000) + '…',
+    channel: false,
+    quiet: false,
+    count: 1,
+    at: Date.now()
+  })
+  stream.serve(':georgi!u@h PRIVMSG dom :' + long + '\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 1)
+})
+
+test('a tap finds its conversation after a restart, and a stranger’s wake-up is a request', (t) => {
+  const { messenger, notifier, shown } = setup()
+  const georgi = messenger.contacts.byNick('georgi')!
+  const again = new Notifier(messenger, { show: () => {}, cancel: () => {} })
+  t.equal(again.contact(notifier.id(georgi))?.id, georgi.id)
+
+  notifier.foreground = false
+  notifier.wake({
+    v: 1,
+    id: 'abcd:9',
+    conversation: 'irc:nobody',
+    from: 'nobody',
+    text: 'hello?',
+    channel: false,
+    quiet: true,
+    count: 1,
+    at: Date.now()
+  })
+  t.equal(shown.at(-1)?.title, 'message request')
+})

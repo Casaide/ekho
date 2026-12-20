@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import type { Caps, CarrierState, Incoming, Peer, Seen, Sent } from 'anypath'
 import type { Log, Record } from 'anypath/history'
 import { send, topic } from './push.ts'
-import type { Post, Subscription, Urgency, Vapid } from './push.ts'
+import type { Outcome, Post, Subscription, Urgency, Vapid } from './push.ts'
 import { wakes } from './wake.ts'
 import type { Rules, Wake } from './wake.ts'
 
@@ -67,6 +67,7 @@ export default class Wakes extends EventEmitter {
   synced: () => boolean
   retry: number[]
   ttl: number
+  timeout: number
   read: number
   pending: Pending[]
   setups: Map<string, { name: string; setup: PushSetup }>
@@ -90,6 +91,7 @@ export default class Wakes extends EventEmitter {
       synced?: () => boolean
       retry?: number[]
       ttl?: number
+      timeout?: number
     }
   ) {
     super()
@@ -118,6 +120,7 @@ export default class Wakes extends EventEmitter {
     this.synced = opts.synced ?? (() => this.now() > Date.UTC(2026, 0, 1))
     this.retry = opts.retry ?? [10_000, 60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
     this.ttl = opts.ttl ?? 12 * 60 * 60_000
+    this.timeout = opts.timeout ?? 15_000
     this.read = opts.state?.read ?? log.length
     this.pending = opts.state?.pending ?? []
     this.setups = new Map()
@@ -142,6 +145,12 @@ export default class Wakes extends EventEmitter {
       this.pending = this.pending.filter((p) => p.device !== device)
     } else {
       this.setups.set(device, { name, setup })
+      // Only the endpoint in use can be gone: older ones are forgotten.
+      for (const key of this.gone) {
+        if (key.startsWith(device + ' ') && key !== endpointKey(device, setup)) {
+          this.gone.delete(key)
+        }
+      }
       if (this.gone.has(endpointKey(device, setup))) this.states.set(device, 'gone')
       else if (!this.states.has(device) || this.states.get(device) === 'gone') {
         this.states.set(device, 'waiting')
@@ -155,13 +164,18 @@ export default class Wakes extends EventEmitter {
   async update(): Promise<void> {
     if (this._reading) return
     this._reading = true
-    while (!this._closed && this.read < this.log.length) {
-      const index = this.read
-      const record = await this.log.get(index)
-      this.read++
-      if (record.type === 'message') this._message(record.message, record.at, index)
+    const from = this.read
+    try {
+      while (!this._closed && this.read < this.log.length) {
+        const index = this.read
+        const record = await this.log.get(index)
+        this.read++
+        if (record.type === 'message') this._message(record.message, record.at, index)
+      }
+    } finally {
+      this._reading = false
     }
-    this._reading = false
+    if (this.read === from) return
     this._changed()
     this._schedule()
   }
@@ -266,7 +280,8 @@ export default class Wakes extends EventEmitter {
     const now = this.now()
     for (const pending of this.pending.filter((p) => p.due <= now)) {
       if (this._closed) break
-      await this._try(pending)
+      // Gone while an earlier one was out: its phone turned push off, say.
+      if (this.pending.includes(pending)) await this._try(pending)
     }
     this._sending = false
     this._changed()
@@ -274,42 +289,77 @@ export default class Wakes extends EventEmitter {
   }
 
   async _try(pending: Pending): Promise<void> {
-    const drop = () => {
-      this.pending = this.pending.filter((p) => p !== pending)
-    }
-    const known = this.setups.get(pending.device)
     if (pending.first === 0) pending.first = this.now()
-    if (known === undefined || this.now() - pending.first > this.ttl) return drop()
+    if (this.now() - pending.first > this.ttl) return this._drop(pending)
+    const known = this.setups.get(pending.device)
+    // Not told how to reach that phone yet this run: it's still owed.
+    if (known === undefined) return this._later(pending, null)
     const { setup } = known
-    const plaintext = b4a.from(JSON.stringify(pending.wake))
+    const sent = pending.wake
+    const plaintext = b4a.from(JSON.stringify(sent))
     let after: number | null = null
     try {
-      const outcome = await send(this.post, setup, setup.vapid, plaintext, {
-        now: this.now(),
-        ttl: Math.max(1000, this.ttl - (this.now() - pending.first)),
-        urgency: pending.urgency,
-        topic: topic(pending.wake.conversation, setup.auth),
-        pad: PAD
-      })
+      const outcome = await this._post(setup, plaintext, pending)
+      // What it says is about this endpoint: the phone may have sent a new
+      // one meanwhile.
+      const current = this.setups.get(pending.device)?.setup === setup
       if (outcome.result === 'sent') {
-        drop()
-        return this._state(pending.device, 'on')
+        if (current) this._state(pending.device, 'on')
+        // A newer message came into it while this one was out: that one is
+        // still owed, at once.
+        if (pending.wake !== sent) {
+          pending.wake = { ...pending.wake, count: pending.wake.count - sent.count }
+          pending.tries = 0
+          pending.due = this.now()
+          return
+        }
+        return this._drop(pending)
       }
       if (outcome.result === 'gone') {
+        if (!current) return this._later(pending, null)
         this.gone.add(endpointKey(pending.device, setup))
         this.pending = this.pending.filter((p) => p.device !== pending.device)
         return this._state(pending.device, 'gone')
       }
+      if (outcome.result === 'refused') {
+        // The push server won't take it as it is: trying again won't help.
+        if (current) this._state(pending.device, 'failing')
+        return this._drop(pending)
+      }
       after = outcome.after
     } catch {
-      // Offline, or the push server is: try again later.
+      // Offline, or the push server is, or it didn't answer in time.
     }
-    // The setup may have changed while it was out; this one is still owed.
+    this._later(pending, after)
+  }
+
+  _later(pending: Pending, after: number | null): void {
     if (!this.pending.includes(pending)) return
     pending.tries++
     pending.due =
       this.now() + (after ?? this.retry[Math.min(pending.tries - 1, this.retry.length - 1)])
-    this._state(pending.device, 'failing')
+    if (this.setups.has(pending.device)) this._state(pending.device, 'failing')
+  }
+
+  _drop(pending: Pending): void {
+    this.pending = this.pending.filter((p) => p !== pending)
+  }
+
+  // One push, given up on after `timeout`: a push server that never answers
+  // mustn't hold up every other wake-up.
+  _post(setup: PushSetup, plaintext: Uint8Array, pending: Pending): Promise<Outcome> {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('no answer')), this.timeout)
+    })
+    const sending = send(this.post, setup, setup.vapid, plaintext, {
+      now: this.now(),
+      ttl: Math.max(1000, this.ttl - (this.now() - pending.first)),
+      urgency: pending.urgency,
+      topic: topic(pending.wake.conversation, setup.auth),
+      pad: PAD
+    })
+    return Promise.race([sending, late]).finally(() => clearTimeout(timer!))
   }
 
   _state(device: string, state: PushState): void {

@@ -86,7 +86,7 @@ test('a direct message heard while the phone is away wakes it, encrypted', async
   k.wakes.set('phone', 'pixel', k.setup)
   k.stream.serve(':bo!u@h PRIVMSG kai :call me\r\n')
   await settle()
-  await until(() => k.posts.length === 1)
+  await until(() => k.wakes.states.get('phone') === 'on')
   t.equal(k.posts.length, 1)
   t.equal(k.posts[0].url, k.setup.endpoint)
   t.equal(k.posts[0].headers.urgency, 'high')
@@ -121,7 +121,7 @@ test('retries until the push server takes it, then says it got through', async (
   k.wakes.set('phone', 'pixel', k.setup)
   k.stream.serve(':bo!u@h PRIVMSG kai :are you up?\r\n')
   await settle()
-  await until(() => k.posts.length === 1)
+  await until(() => k.wakes.states.get('phone') === 'failing')
   t.equal(k.wakes.states.get('phone'), 'failing')
   await until(() => k.posts.length === 3 && k.wakes.pending.length === 0)
   t.equal(k.posts.length, 3, 'offline, busy, then through')
@@ -221,5 +221,92 @@ test('waits for the clock before signing anything', async (t) => {
   await k.wakes._flush()
   t.equal(k.posts.length, 1)
   k.wakes.close()
+  k.recorder.close()
+})
+
+test('a message that comes in while the last one is still out is not lost', async (t) => {
+  const k = keeper()
+  let release: (() => void) | null = null
+  const bodies: Uint8Array[] = []
+  k.wakes.post = (_url, init) => {
+    bodies.push(init.body)
+    if (bodies.length > 1) return Promise.resolve({ status: 201, headers: { get: () => null } })
+    return new Promise((resolve) => {
+      release = () => resolve({ status: 201, headers: { get: () => null } })
+    })
+  }
+  k.wakes.set('phone', 'pixel', k.setup)
+  k.stream.serve(':bo!u@h PRIVMSG kai :first\r\n')
+  await settle()
+  await until(() => release !== null)
+  k.stream.serve(':bo!u@h PRIVMSG kai :second\r\n')
+  await settle()
+  await k.wakes.update()
+  release!()
+  await until(() => bodies.length === 2 && k.wakes.pending.length === 0)
+  t.equal(bodies.length, 2, 'the second goes too')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a push server that never answers does not hold up the rest', async (t) => {
+  const k = keeper()
+  let calls = 0
+  k.wakes.timeout = 20
+  k.wakes.retry = [5]
+  k.wakes.post = () => {
+    calls++
+    if (calls === 1) return new Promise(() => {})
+    return Promise.resolve({ status: 201, headers: { get: () => null } })
+  }
+  k.wakes.set('phone', 'pixel', k.setup)
+  k.stream.serve(':bo!u@h PRIVMSG kai :hello\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'on')
+  t.equal(k.wakes.states.get('phone'), 'on')
+  t.equal(calls, 2, 'tried again after the timeout')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('owed wake-ups wait for the phone’s setup after a restart, rather than going', async (t) => {
+  const k = keeper()
+  k.wakes.close()
+  const posts: Uint8Array[] = []
+  const pending = [
+    {
+      device: 'phone',
+      wake: {
+        v: 1 as const,
+        id: 'abcd:1',
+        conversation: 'irc:bo',
+        from: 'bo',
+        text: 'hi',
+        channel: false,
+        quiet: false,
+        count: 1,
+        at: Date.now()
+      },
+      urgency: 'high' as const,
+      tries: 0,
+      due: 0,
+      first: Date.now()
+    }
+  ]
+  const again = new Wakes(
+    k.history,
+    (_url, init) => {
+      posts.push(init.body)
+      return Promise.resolve({ status: 201, headers: { get: () => null } })
+    },
+    { core: 'abcd', retry: [10], state: { read: k.history.length, pending, gone: [] } }
+  )
+  await again.update()
+  await new Promise((r) => setTimeout(r, 30))
+  t.equal(again.pending.length, 1, 'still owed')
+  again.set('phone', 'pixel', k.setup)
+  await until(() => posts.length === 1)
+  t.equal(posts.length, 1)
+  again.close()
   k.recorder.close()
 })

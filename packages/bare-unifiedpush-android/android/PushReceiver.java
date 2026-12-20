@@ -16,7 +16,9 @@ public class PushReceiver extends BroadcastReceiver {
     switch (action) {
       case PushBridge.CONNECTOR + "NEW_ENDPOINT":
         String endpoint = intent.getStringExtra("endpoint");
-        if (endpoint != null) PushBridge.onEndpoint(app, token, endpoint);
+        if (endpoint != null) {
+          PushBridge.onEndpoint(app, token, endpoint, intent.getStringExtra("id"));
+        }
         break;
       case PushBridge.CONNECTOR + "REGISTRATION_FAILED":
         PushBridge.onFailed(app, token, intent.getStringExtra("reason"));

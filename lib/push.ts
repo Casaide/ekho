@@ -147,11 +147,13 @@ export function authorization(endpoint: string, vapid: Vapid, expires: number): 
 }
 
 // What a push server said: `sent` once it took the message, `gone` if the
-// endpoint no longer exists (the device unregistered), `retry` with when to
+// endpoint no longer exists (the device unregistered), `refused` if it won't
+// take this message at all (bad signature, too big), `retry` with when to
 // try again (ms from now) if the server is busy or failing.
 export type Outcome =
   | { result: 'sent' }
   | { result: 'gone'; status: number }
+  | { result: 'refused'; status: number }
   | { result: 'retry'; after: number | null; status: number }
 
 export async function send(
@@ -174,6 +176,9 @@ export async function send(
   const { status } = answer
   if (status >= 200 && status < 300) return { result: 'sent' }
   if (status === 404 || status === 410) return { result: 'gone', status }
+  if (status === 400 || status === 401 || status === 403 || status === 413) {
+    return { result: 'refused', status }
+  }
   const after = Number(answer.headers.get('retry-after'))
   return { result: 'retry', after: after > 0 ? after * 1000 : null, status }
 }

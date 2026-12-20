@@ -34,6 +34,13 @@ Declare the receiver, and that the app looks for push apps:
       <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
     </intent-filter>
   </receiver>
+  <service
+    android:name="bare.unifiedpush.android.RaiseService"
+    android:exported="true">
+    <intent-filter>
+      <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+    </intent-filter>
+  </service>
 </application>
 ```
 
