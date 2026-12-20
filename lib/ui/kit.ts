@@ -83,8 +83,10 @@ class Scroll extends ScrollView {
 // a desktop it stays, faint, and can be dragged, or clicked to jump.
 const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
 const BAR = 3
-// What holds the bar: wide enough for a mouse to grab, and for a glow.
-const RAIL = 14
+// What holds the bar: room for its glow on a phone, where it takes no
+// touches; on a desktop, a narrow strip a mouse can grab, so rows and the
+// wheel keep the rest.
+const RAIL = DESKTOP ? 8 : 14
 // Kept from the ends, and never shorter than this.
 const INSET = 4
 const SHORTEST = 28
@@ -100,8 +102,9 @@ export function thumb(
   content: number,
   offset: number
 ): { top: number; length: number } | null {
-  if (content <= height + 1) return null
   const track = height - INSET * 2
+  // Nothing to scroll, or no room to show where.
+  if (content <= height + 1 || track < SHORTEST) return null
   const length = Math.min(track, Math.max(SHORTEST, (track * height) / content))
   // Clamped: a list pulled past its ends bounces, and the bar stays put.
   const along = Math.min(1, Math.max(0, offset / (content - height)))
@@ -138,12 +141,14 @@ class Scroller extends View {
     this._bar = view({
       position: 'absolute',
       top: 0,
-      right: INSET,
+      right: DESKTOP ? (RAIL - BAR) / 2 : INSET,
       width: BAR,
       height: 0,
       backgroundColor: colors.accent,
       opacity: RESTING,
       display: 'none',
+      // Presses go to the rail around it, which handles the drag.
+      pointerEvents: 'none',
       ...(glows()
         ? {
             shadowColor: colors.accent,
@@ -160,7 +165,7 @@ class Scroller extends View {
         bottom: 0,
         right: 0,
         width: RAIL,
-        pointerEvents: DESKTOP ? 'auto' : 'none'
+        pointerEvents: 'none'
       },
       [this._bar]
     )
@@ -207,6 +212,11 @@ class Scroller extends View {
   // Its length and place, when the list or the viewport changed size.
   _size(): void {
     this._at = thumb(this._height, this._content, this._offset)
+    // Grabbable only while there's a bar, and only by a mouse.
+    const grab = DESKTOP && this._at !== null ? 'auto' : 'none'
+    if (this._rail.style.pointerEvents !== grab) {
+      this._rail.style = { ...this._rail.style, pointerEvents: grab }
+    }
     if (this._at === null) {
       this._bar.style = { ...this._bar.style, display: 'none' }
       return
@@ -245,7 +255,8 @@ class Scroller extends View {
       if (this._at === null) return
       const { top, length } = this._at
       if (e.y < top || e.y > top + length) {
-        const to = e.y - length / 2
+        const room = this._height - INSET * 2 - length
+        const to = INSET + Math.min(room, Math.max(0, e.y - length / 2 - INSET))
         this.contentOffset = { y: offsetAt(this._height, this._content, to, length) }
         this._grab = { y: e.y, top: to }
       } else {

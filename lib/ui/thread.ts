@@ -628,6 +628,8 @@ export default class Thread {
   close(): void {
     for (const timer of this._timers) clearTimeout(timer)
     this._timers = []
+    if (this._typing !== null) clearTimeout(this._typing)
+    this._typing = null
   }
 
   // To the end now, as the content is laid out.

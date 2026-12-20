@@ -43,6 +43,7 @@ test('the scrollbar is as long as the share shown, and follows the offset', (t) 
   t.equal(thumb(400, 1600, 1300)!.top, end.top, 'and past the end')
 
   t.equal(thumb(400, 100000, 0)!.length, 28, 'never too short to see')
+  t.equal(thumb(20, 1600, 0), null, 'no bar in a viewport too small for one')
 })
 
 test('dragging the bar to a place scrolls to what it stands for', (t) => {
