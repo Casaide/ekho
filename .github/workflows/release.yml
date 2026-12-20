@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    runs-on: ubuntu-24.04 # the pinned setup-ruby has no Ruby 3.3 for ubuntu-26.04; unpin once it does
+    runs-on: ubuntu-latest
     name: Release with APK
     # Creates the release and its tag.
     permissions:
@@ -147,7 +147,7 @@ jobs:
           aab=$(ls bundle/*.aab 2>/dev/null || true)
           gh release create "v$VERSION" "build/ekho-v$VERSION.apk" $aab \
             --target "$GITHUB_SHA" --title "ekho v$VERSION" --generate-notes $PRERELEASE
-      - uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         if: env.TO_PLAY == 'true'
         with:
           ruby-version: '3.3'
