@@ -1,0 +1,37 @@
+package bare.unifiedpush.android;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+// What the push app sends: declared in the manifest, so it arrives even when
+// the app isn't running, and Android starts its process for it.
+public class PushReceiver extends BroadcastReceiver {
+  @Override
+  public void onReceive(Context context, Intent intent) {
+    String action = intent.getAction();
+    String token = intent.getStringExtra("token");
+    if (action == null || token == null) return;
+    Context app = context.getApplicationContext();
+    switch (action) {
+      case PushBridge.CONNECTOR + "NEW_ENDPOINT":
+        String endpoint = intent.getStringExtra("endpoint");
+        if (endpoint != null) {
+          PushBridge.onEndpoint(app, token, endpoint, intent.getStringExtra("id"));
+        }
+        break;
+      case PushBridge.CONNECTOR + "REGISTRATION_FAILED":
+        PushBridge.onFailed(app, token, intent.getStringExtra("reason"));
+        break;
+      case PushBridge.CONNECTOR + "UNREGISTERED":
+        PushBridge.onUnregistered(app, token);
+        break;
+      case PushBridge.CONNECTOR + "MESSAGE":
+        byte[] body = intent.getByteArrayExtra("bytesMessage");
+        if (body != null) PushBridge.onMessage(app, token, body, intent.getStringExtra("id"));
+        break;
+      default:
+        break;
+    }
+  }
+}
