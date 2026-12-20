@@ -37,6 +37,7 @@ function actions(own = {}) {
     unfollowPlace() {},
     linkPlace() {},
     unlinkPlace() {},
+    keepApart() {},
     openLink() {},
     closeLink() {},
     joinLink() {},
@@ -1339,7 +1340,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   const kinds: [string, string, string | null, string, string[]][] = [
     [
       'geo:sx2ty',
-      'bitchat location channel · city',
+      'public chat for this area · city-sized',
       'bitchat',
       'via bitchat · public chat in a place',
       ['bitchat', '#sx2ty']
@@ -1446,14 +1447,15 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const offer = texts(ui.root)
   t.ok(
     offer.includes(
-      'a bridge copies this bitchat place to the irc channel #town and back, so the same messages show in both chats.'
+      'this place and the irc channel #town are joined by a bridge, a bot on the irc server: everything said in one shows in the other.'
     ),
     'what bridged means, where it is offered'
   )
   t.ok(offer.includes('show as one chat'))
+  t.ok(offer.includes('keep apart'), 'and a way to say no')
 
   ui.select(messenger.contacts.get('#town')!)
-  t.ok(texts(ui.root).includes('yours · copied here by a bridge'), 'your echo is yours')
+  t.ok(texts(ui.root).includes('yours · copied from bitchat #sx2ty'), 'your echo is yours')
 
   ui.actions.linkPlace('#town', 'sx2ty')
   t.deepStrictEqual(linked, [['#town', 'sx2ty']])
@@ -1464,21 +1466,13 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   ui.render()
   const room = texts(ui.root)
   t.ok(room.includes('[bitchat]'), 'each line says where it came from')
-  t.ok(
-    room.some(
-      (v) => v.startsWith('via irc') && v.includes('a bridge copies it to the bitchat place #sx2ty')
-    ),
-    'and where yours will go'
-  )
-  t.ok(
-    room.some((v) => v.includes('bitchat too')),
-    'its header says bitchat is in it'
-  )
+  t.ok(room.includes('via irc · the bridge passes it on to bitchat #sx2ty'), 'and where yours go')
+  t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
 
   ui.open('contact')
   const info = texts(ui.root)
   t.ok(info.includes('// bitchat places in this chat'))
-  t.ok(info.includes('show apart'))
+  t.ok(info.includes('split off'))
 })
 
 // Every piece of text under a node, in order.

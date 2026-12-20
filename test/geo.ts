@@ -251,3 +251,97 @@ test('unfollowing a linked place takes it out of the channel', (t) => {
   t.deepStrictEqual(channel.places, [])
   t.deepStrictEqual(geo.cells, [])
 })
+
+test('a stranger with your nick is not you', (t) => {
+  const { geo, stream, messenger, channel } = bridged()
+  geo.say(TOWN, KUKU, 'hello all', 'Dom')
+  stream.serve(':Dom|ns!u@h PRIVMSG #town :hello all\r\n')
+
+  const [line] = messenger.thread(channel)
+  t.equal(line.state, 'received', 'theirs, though it has our name')
+  t.equal(line.bridged, undefined)
+  t.equal(messenger.bridgedTo(TOWN), '#town', 'still a sign of the bridge')
+})
+
+test('no name, another network’s mark, or no mark at all is no sign of a bridge', (t) => {
+  const { geo, stream, messenger } = bridged()
+  geo.say(TOWN, KUKU, 'hi')
+  stream.serve(':Anon|mt!u@h PRIVMSG #town :hi\r\n')
+  stream.serve(':anon!u@h PRIVMSG #town :hi\r\n')
+  geo.say(TOWN, KUKU, 'morning', 'ivan')
+  stream.serve(':ivan|mt!u@h PRIVMSG #town :morning\r\n')
+  stream.serve(':ivan!u@h PRIVMSG #town :morning\r\n')
+  t.equal(messenger.bridgedTo(TOWN), null)
+})
+
+test('kept apart, a place is not offered again', (t) => {
+  const { geo, stream, messenger } = bridged()
+  geo.say(TOWN, KUKU, 'check one', 'kuku')
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check one\r\n')
+  messenger.keepApart(TOWN)
+  t.equal(messenger.bridgedTo(TOWN), null)
+  geo.say(TOWN, KUKU, 'check two', 'kuku')
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check two\r\n')
+  t.equal(messenger.bridgedTo(TOWN), null)
+})
+
+test('your IRC line copied into the place is yours there, saying where you wrote it', (t) => {
+  const { geo, messenger, channel, place } = bridged()
+  messenger.send(channel, 'see you up top')
+  geo.say(TOWN, 'd'.repeat(64), 'see you up top', 'Dom')
+  const [echo] = messenger.thread(place()!)
+  t.equal(echo.state, 'sent')
+  t.equal(echo.bridged, '#town')
+})
+
+test('leaving a linked channel gives its places their own chats back', (t) => {
+  const { geo, messenger, channel, place } = bridged({ linked: true })
+  messenger.removeChannel(channel.id)
+  t.ok(place(), 'a chat of its own again')
+  geo.say(TOWN, KUKU, 'still here', 'kuku')
+  t.equal(messenger.thread(place()!).length, 1, 'and its lines land there')
+})
+
+test('a place keeps its name through linking and splitting off', (t) => {
+  const { messenger, channel, place } = bridged()
+  messenger.followPlace(TOWN, 'Bansko')
+  messenger.linkPlace(channel, TOWN)
+  t.equal(messenger.placeName(TOWN), 'Bansko')
+  t.equal(channel.alias, null, 'the channel keeps its own name')
+  messenger.followPlace(TOWN, 'Bansko south')
+  t.equal(messenger.placeName(TOWN), 'Bansko south', 'renamed while linked')
+  t.equal(channel.alias, null)
+  messenger.unlinkPlace(channel, TOWN)
+  t.equal(place()!.alias, 'Bansko south')
+})
+
+test('what a linked place said stays in the channel after a restart', (t) => {
+  const { geo, messenger, channel } = bridged()
+  geo.say(TOWN, KUKU, 'before', 'kuku')
+  messenger.linkPlace(channel, TOWN)
+  const again = new Messenger({
+    geo: new FakeGeo() as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    state: messenger.toJSON()
+  })
+  t.deepStrictEqual(
+    again.thread(again.contacts.get('#town')!).map((m) => m.text),
+    ['before']
+  )
+})
+
+test('linking keeps what was read as read', (t) => {
+  const c = clock(1_000_000)
+  const { geo, stream, messenger, channel, place } = bridged({ now: c.now })
+  geo.say(TOWN, KUKU, 'old', 'kuku')
+  c.tick(1000)
+  messenger.markRead(place()!)
+  c.tick(1000)
+  stream.serve(':georgi!u@h PRIVMSG #town :new\r\n')
+  messenger.markRead(channel)
+  c.tick(1000)
+  geo.say(TOWN, KUKU, 'unread', 'kuku')
+  messenger.linkPlace(channel, TOWN)
+  t.equal(messenger.unread(channel), 1)
+})

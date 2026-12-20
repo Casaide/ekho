@@ -21,11 +21,11 @@ A place is the public chat of everyone in an area, the same one [Bitchat](https:
 
 #### Places a bridge copies onto a channel
 
-Some IRC servers run a bridge that copies a place into one of their channels and back: everything said in the place shows in the channel, and the other way round. Bitchat users then show in the channel with `|ns` after their name. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with a **show as one chat** button. ekho never joins them by itself.
+Some IRC servers run a bridge, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the bridge's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **show as one chat** and **keep apart**. ekho never joins them by itself.
 
-As one chat, every message is marked with where it came from (`[bitchat]`, `[irc]`, `[lora]`), and a message that arrived both ways shows once, marked with both (`[bitchat + irc]`). What you write goes once, through the channel, and the bridge passes it on to the place: the line above the message box says so. Your own messages that the bridge copies back fold into the one you sent. To have them apart again, open the channel's details and tap **show apart** beside the place.
+As one chat, the place moves into the channel, and every message is marked with where it came from (`[lora]`, `[irc]`, `[bitchat]`). A message that arrived both ways shows once, marked with both (`[irc + bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the bridge passes it on to the place: the line above the message box says so. Your own messages that the bridge copies back fold into the one you sent. **split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
 
-If you haven't joined them, your message in the place still shows in the channel as yours, marked **copied here by a bridge**.
+If you haven't joined them, your message in the place still shows in the channel as yours, marked **copied from** the place, and the same the other way round.
 
 ### Nostr
 

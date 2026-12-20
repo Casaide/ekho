@@ -130,6 +130,8 @@ export default class Messenger extends EventEmitter {
   // Places seen copied onto a channel by a bridge, and not linked yet: the
   // channel's id for each cell.
   _bridges: Map<string, string>
+  // Places the user chose to keep apart from their bridged channel.
+  _apart: Set<string>
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -164,6 +166,7 @@ export default class Messenger extends EventEmitter {
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this._bridges = new Map()
+    this._apart = new Set()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -638,11 +641,11 @@ export default class Messenger extends EventEmitter {
   // A place linked into a channel stays there.
   followPlace(cell: string, name?: string): Contact {
     const id = PLACE + cell
+    const linked = this._linkedTo(cell)
     const contact =
-      this._linkedTo(cell) ??
-      this.contacts.get(id) ??
-      this.contacts.add({ id, name: '#' + cell, channel: true })
-    if (name !== undefined) contact.alias = name
+      linked ?? this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+    if (name !== undefined && linked !== null) linked.placeNames[cell] = name
+    else if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
     this.emit('contacts')
     return contact
@@ -653,7 +656,10 @@ export default class Messenger extends EventEmitter {
     const contact = this.contacts.get(PLACE + cell)
     if (contact !== null) this.contacts.remove(contact)
     const channel = this._linkedTo(cell)
-    if (channel !== null) channel.places = channel.places.filter((c) => c !== cell)
+    if (channel !== null) {
+      channel.places = channel.places.filter((c) => c !== cell)
+      delete channel.placeNames[cell]
+    }
     this._bridges.delete(cell)
     this.emit('contacts')
   }
@@ -673,19 +679,36 @@ export default class Messenger extends EventEmitter {
     channel.places.push(cell)
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
+      if (place.alias !== null) channel.placeNames[cell] = place.alias
       const moved = this.thread(place)
       for (const msg of moved) msg.contact = channel.id
       if (moved.length > 0) {
+        const before = this.thread(channel)
+        // Read as far as the later of the two was.
+        const marks = [this._read.get(channel.id), this._read.get(place.id)]
+        const read = [...before, ...moved]
+          .filter((m) => marks.includes(m.id))
+          .sort((a, b) => a.time - b.time)
+          .at(-1)
         this._threads.set(
           channel.id,
-          [...this.thread(channel), ...moved].sort((a, b) => a.time - b.time)
+          [...before, ...moved].sort((a, b) => a.time - b.time)
         )
+        if (read !== undefined) this._read.set(channel.id, read.id)
       }
       this.contacts.remove(place)
       this._threads.delete(place.id)
       this._read.delete(place.id)
     }
     this._bridges.delete(cell)
+    this.emit('contacts')
+    this.emit('linked')
+  }
+
+  // Not a bridge, or not wanted as one chat: not offered again this run.
+  keepApart(cell: string): void {
+    this._bridges.delete(cell)
+    this._apart.add(cell)
     this.emit('contacts')
   }
 
@@ -694,8 +717,17 @@ export default class Messenger extends EventEmitter {
   unlinkPlace(channel: Contact, cell: string): void {
     if (!channel.places.includes(cell)) return
     channel.places = channel.places.filter((c) => c !== cell)
-    this.contacts.add({ id: PLACE + cell, name: '#' + cell, channel: true })
+    const alias = channel.placeNames[cell] ?? null
+    delete channel.placeNames[cell]
+    this.contacts.add({ id: PLACE + cell, name: '#' + cell, alias, channel: true })
     this.emit('contacts')
+    this.emit('linked')
+  }
+
+  // A place as the user knows it: the name they gave it, else its code.
+  placeName(cell: string): string {
+    const own = this.contacts.get(PLACE + cell)?.alias
+    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? '#' + cell
   }
 
   _linkedTo(cell: string): Contact | null {
@@ -712,6 +744,8 @@ export default class Messenger extends EventEmitter {
   removeChannel(name: string): void {
     const contact = this.contacts.get(name)
     if (contact === null || contact === this.channel) return
+    // Its places go back to being chats of their own.
+    for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
     this.contacts.remove(contact)
     this.emit('contacts')
   }
@@ -1009,24 +1043,26 @@ export default class Messenger extends EventEmitter {
   // Whether a line is a bridge's copy, between a place and a channel, of
   // one already here: the same words, just now, from the same name however
   // the bridge writes it (`kuku#cc3e` in the place, `kuku|ns` on IRC), or
-  // from ours, copying what we wrote.
+  // from our name, copying what we wrote.
   //
   // In a room the user linked, the copy folds into the line it copies,
   // which shows both paths, and is dropped. Elsewhere it stays, ours shown
-  // as ours, and the place is noted as bridged onto that channel.
+  // as ours, and the place is noted as bridged onto that channel: only on
+  // the bridge's own mark (`|ns`) or our own words coming back, and never
+  // for someone with no name, so a chance match offers nothing.
   _copied(contact: Contact, msg: Message): boolean {
     const from = who(msg.from!)
+    if (from === 'anon') return false
     const mine = this._names().includes(from)
     const words = same(msg.text)
     const copy = (m: Message) =>
       (m.via === 'geo') !== (msg.via === 'geo') &&
       m.also === undefined &&
-      Math.abs(msg.time - m.time) <= TWIN_WINDOW &&
       same(m.text) === words &&
       (m.state === 'received' ? m.from !== null && who(m.from) === from : mine)
 
     if (contact.places.length > 0) {
-      const twin = this.thread(contact).findLast(copy)
+      const twin = recent(this.thread(contact), msg.time, copy)
       if (twin === undefined) return false
       twin.also = msg.via
       this.emit('update', twin)
@@ -1036,22 +1072,26 @@ export default class Messenger extends EventEmitter {
     const place = msg.via === 'geo'
     for (const other of this.contacts.all()) {
       if (!other.channel || other.places.length > 0) continue
-      if (place ? other.nicks.length === 0 : !isPlace(other)) continue
-      if (this.thread(other).findLast(copy) === undefined) continue
-      this._bridge(place ? contact : other, place ? other : contact)
-      if (mine) {
-        msg.address = msg.via === 'irc' ? msg.from : msg.address
+      if (place ? other.nicks.length === 0 || isTopic(other) : !isPlace(other)) continue
+      const twin = recent(this.thread(other), msg.time, copy)
+      if (twin === undefined) continue
+      const ours = twin.state !== 'received'
+      const irc = place ? twin : msg
+      if (!ours && !/\|ns$/i.test(irc.from ?? '')) continue
+      const cell = (place ? contact : other).id.slice(PLACE.length)
+      if (!this._apart.has(cell)) this._bridge(cell, place ? other : contact)
+      if (ours) {
+        if (msg.via === 'irc') msg.address = msg.from
         msg.state = 'sent'
         msg.from = null
-        msg.bridged = true
+        msg.bridged = place ? other.id : 'bitchat ' + this.placeName(cell)
       }
       break
     }
     return false
   }
 
-  _bridge(place: Contact, channel: Contact): void {
-    const cell = place.id.slice(PLACE.length)
+  _bridge(cell: string, channel: Contact): void {
     if (this._bridges.get(cell) === channel.id) return
     this._bridges.set(cell, channel.id)
     this.emit('contacts')
@@ -1144,10 +1184,26 @@ export default class Messenger extends EventEmitter {
 function who(name: string): string {
   return name
     .replace(/#[0-9a-f]{4}$/i, '')
-    .replace(/\|[a-z]{2}$/i, '')
+    .replace(/\|ns$/i, '')
     .replace(/_/g, ' ')
     .trim()
     .toLowerCase()
+}
+
+// The last message in a thread, from the bridge's window around `time`,
+// that `match` says is a copy: read from the end, and only as far back as
+// the window goes.
+function recent(
+  thread: Message[],
+  time: number,
+  match: (m: Message) => boolean
+): Message | undefined {
+  for (let i = thread.length - 1; i >= 0; i--) {
+    const m = thread[i]
+    if (Math.abs(time - m.time) <= TWIN_WINDOW && match(m)) return m
+    if (time - m.time > TWIN_WINDOW) return undefined
+  }
+  return undefined
 }
 
 // Bitchat's location channels, through anypath's GeoCarrier.

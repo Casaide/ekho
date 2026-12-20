@@ -661,6 +661,11 @@ const ui = new Ui(
       ui.render()
     },
 
+    keepApart(cell: string) {
+      messenger.keepApart(cell)
+      ui.render()
+    },
+
     unfollowTopic(url: string) {
       setup.ntfy = setup.ntfy.filter((t) => t !== url)
       messenger.unfollowTopic(url)

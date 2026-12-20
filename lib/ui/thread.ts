@@ -67,8 +67,8 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 // What a state means, for the details of a message.
 function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + pathName(msg.via)
-  if (msg.bridged) {
-    return 'you wrote this in a bitchat place; a bridge copied it into this channel'
+  if (msg.bridged !== undefined) {
+    return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
   }
   if (msg.via === 'ble') {
     if (msg.state === 'delivered') return 'one of their devices has it'
@@ -369,7 +369,9 @@ export default class Thread {
     if (key === this._requestKey) return
     this._requestKey = key
     clear(this._request)
-    if (bridged !== null) return this._renderBridge(contact, cell!, bridged)
+    if (bridged !== null && messenger.relay === null) {
+      return this._renderBridge(contact, cell!, bridged)
+    }
     if (!request) return
     this._request.appendChild(
       view(
@@ -407,17 +409,19 @@ export default class Thread {
         },
         [
           text(
-            'a bridge copies this bitchat place to the irc channel ' +
+            'this place and the irc channel ' +
               channel +
-              ' and back, so the same messages show in both chats.',
+              ' are joined by a bridge, a bot on the irc server: everything said in one shows in the other.',
             { color: colors.soft, fontSize: 12, lineHeight: 18 }
           ),
           text(
-            'as one chat, each message says where it came from, and yours go once, through ' +
-              channel +
-              '; the bridge passes them on to ' +
+            'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
               name +
-              '.',
+              ' moves into ' +
+              channel +
+              '; you can split it off again from ' +
+              channel +
+              "'s details.",
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           ),
           view({ flexDirection: 'row', gap: 8 }, [
@@ -425,7 +429,8 @@ export default class Thread {
               'show as one chat',
               () => this.ui.actions.linkPlace(channel, cell),
               chip(colors.accent)
-            )
+            ),
+            button('keep apart', () => this.ui.actions.keepApart(cell), chip(colors.muted))
           ])
         ]
       )
@@ -752,15 +757,22 @@ export default class Thread {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
       const sender = this.ui.messenger.sender(msg)
-      const name = text(sender === null ? msg.from! : displayName(sender), {
+      // In a room with a bridged place, a Bitchat user's IRC copy without
+      // the bridge's mark, so they go by one name.
+      const from =
+        contact.places.length > 0 && msg.via === 'irc' ? msg.from!.replace(/\|ns$/i, '') : msg.from!
+      const name = text(sender === null ? from : displayName(sender), {
         color: colors.text,
         fontSize: 11,
         fontWeight: 'bold'
       })
       // In a channel, their name opens them: their conversation and info,
       // where two of them can be joined into one person.
+      // A Bitchat name is no node or nick to open.
       head.push(
-        contact.channel ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg)) : name
+        contact.channel && msg.via !== 'geo'
+          ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
+          : name
       )
     }
     // The path shows where it changes (a line between messages) and in the
@@ -774,7 +786,11 @@ export default class Thread {
       const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
       head.push(
         text(
-          failed ? 'failed · ' + todo : msg.bridged ? 'yours · copied here by a bridge' : msg.state,
+          failed
+            ? 'failed · ' + todo
+            : msg.bridged !== undefined
+              ? 'yours · copied from ' + msg.bridged
+              : msg.state,
           {
             color: failed
               ? colors.failed
@@ -1136,7 +1152,13 @@ export default class Thread {
 
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
-    if (msg.also !== undefined) return pathName(msg.via) + ' + ' + pathName(msg.also)
+    if (msg.also !== undefined) {
+      // One order, whichever copy came first.
+      return [msg.via, msg.also]
+        .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
+        .map(pathName)
+        .join(' + ')
+    }
     if (msg.via !== 'lora') return pathName(msg.via)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
@@ -1155,10 +1177,7 @@ export default class Thread {
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
       if (contact.places.length > 0 && via !== 'geo') {
-        why =
-          (why === '' ? '' : why + ' · ') +
-          'a bridge copies it to ' +
-          bridgedPlaces(messenger, contact)
+        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact)
       }
     } else if (via !== messenger.route()) {
       why =
@@ -1498,6 +1517,9 @@ function page(url: string, kind: Media): string {
 }
 
 // A path as people call it.
+// The order paths are named in, where a message came more than one way.
+const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo']
+
 function pathName(via: Via): string {
   return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
 }

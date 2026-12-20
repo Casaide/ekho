@@ -181,18 +181,33 @@ export default class ContactScreen {
         content.appendChild(label('bitchat places in this chat'))
         content.appendChild(
           text(
-            'a bridge copies these places and this channel both ways. you write once, through the channel, and the bridge passes it on; copies that come back are folded into one message.',
+            'a bridge, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the bridge passes it on.',
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           )
         )
         for (const cell of contact.places) {
+          const named = messenger.placeName(cell)
           content.appendChild(
             view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-              text('#' + cell, { color: colors.geo, fontSize: 12, flex: 1 }),
-              link('show apart', () => this.ui.actions.unlinkPlace(contact.id, cell))
+              text(named, { color: colors.geo, fontSize: 12 }),
+              text(named === '#' + cell ? '' : cell, {
+                color: colors.muted,
+                fontSize: 11,
+                flex: 1
+              }),
+              ...(messenger.relay === null
+                ? [link('split off', () => this.ui.actions.unlinkPlace(contact.id, cell))]
+                : [])
             ])
           )
         }
+        content.appendChild(
+          text('splitting gives a place its own chat again; what was said so far stays here.', {
+            color: colors.muted,
+            fontSize: 11,
+            lineHeight: 16
+          })
+        )
       }
 
       const here = this.ui.presence.inChannel(contact.id)

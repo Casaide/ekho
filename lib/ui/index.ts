@@ -75,6 +75,8 @@ export interface UiActions {
   // or apart again.
   linkPlace(channel: string, cell: string): void
   unlinkPlace(channel: string, cell: string): void
+  // Not offered as one chat again this run.
+  keepApart(cell: string): void
   // Linking devices (lib/ui/linking.ts).
   openLink(): void
   closeLink(): void
