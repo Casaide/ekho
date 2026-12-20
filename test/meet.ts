@@ -133,3 +133,24 @@ test('our own Nostr signature sent back to us proves nothing', async (t) => {
   mine.close()
   b.destroy()
 })
+
+test('a card carries their IRC login, and a malformed one ends the meeting', async (t) => {
+  const login = { server: 'irc.example.net', account: 'mo' }
+  {
+    const { a, b } = pair()
+    const mine = new Meeting(a, SAM)
+    const theirs = new Meeting(b, { ...MO, irc: login })
+    await once(mine, 'card')
+    t.deepStrictEqual(mine.card!.irc, login)
+    mine.close()
+    theirs.close()
+  }
+  {
+    const { a, b } = pair()
+    const mine = new Meeting(a, SAM)
+    const theirs = new Meeting(b, { ...MO, irc: { server: 'a b', account: 'mo' } })
+    await once(mine, 'close')
+    t.equal(mine.card, null)
+    theirs.close()
+  }
+})

@@ -48,6 +48,8 @@ export interface IrcMessage {
   to: string
   text: string
   direct: boolean
+  // The account the server says sent it: its word, not a check.
+  account?: string
 }
 
 export interface Contact {
@@ -92,8 +94,10 @@ export interface Contact {
 // key that signs their Nostr messages, `ble` their phone's identity key,
 // `log` the log one of their devices writes in your conversation.
 export interface Proof {
-  path: 'nostr' | 'ble' | 'log'
+  path: 'nostr' | 'ble' | 'log' | 'irc'
+  // A key, or for `irc` the account they log in with on `server`.
   key: string
+  server?: string
   // `met`: handed over in person, the words matched.
   how: 'met'
   since: number
@@ -106,6 +110,8 @@ export interface SenderProof {
   key: string
   // The path that carried it.
   via: Via
+  // For an account, the IRC server that named it.
+  server?: string
 }
 
 export interface ContactLog {

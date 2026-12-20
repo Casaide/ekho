@@ -140,6 +140,7 @@ const messenger = new Messenger({
   ...(geo === null ? {} : { geo }),
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
+  ircServer: setup.server.host || null,
   ircChannels: linkedAtStart
     ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
     : setup.channels,
@@ -212,7 +213,13 @@ const nearby =
           name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
           node: messenger.node,
           nick: setup.nick || null,
-          nostr: nostr?.publicKey ?? null
+          nostr: nostr?.publicKey ?? null,
+          // Logged in, the nick is the account; without a password it's
+          // anyone's.
+          irc:
+            setup.password && setup.nick && setup.server.host
+              ? { server: setup.server.host, account: setup.nick }
+              : null
         })
       })
 if (bt !== null) {
@@ -614,6 +621,7 @@ const ui = new Ui(
 
     connectIrc({ server, nick, password, register }) {
       setup.server = server
+      messenger.ircServer = server.host || null
       setup.nick = nick
       if (geo !== null) geo.nick = nick || null
       setup.password = password
