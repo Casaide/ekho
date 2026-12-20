@@ -11,7 +11,7 @@
 
 The first time you open ekho, it walks you through each choice. **Nothing public is joined unless you pick it**, and you can change all of it later in **settings**.
 
-1. **Paths:** turn on the radio, IRC, or both. With both on, messages go over the radio while other radios are heard, and over IRC when none are. **Bluetooth** reaches your contacts' phones close by, with no radio or internet; with it on, the first run ends by offering to add a friend in person (see [[Bluetooth]]). Internet and sound paths are coming later.
+1. **Paths:** turn on the radio, IRC, or both. With both on, messages go over the radio while other radios are heard, and over IRC when none are. **Bluetooth** reaches your contacts' phones close by, with no radio or internet; with it on, the first run ends by offering to add a friend in person (see [[Bluetooth]]). Sound is coming later; Nostr relays, ntfy topics and places are added in settings afterwards.
 2. **Radio:** disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect t1000-e**. Allow Bluetooth when asked.
    - **mesh** shows or hides your radio's channels, where everyone in range talks, strangers included. It starts hidden. Direct messages to you always arrive.
 3. **IRC:** enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. ekho logs in with SASL from then on.
