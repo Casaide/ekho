@@ -53,10 +53,11 @@ export default class Irc extends EventEmitter {
   _reclaiming: boolean
   _sasl: 'none' | 'asking' | 'done'
   _caps: string[]
-  // CAP REQs not yet answered, and whether the server tags messages with
-  // the sender's account.
+  // Whether the server labels messages with the sender's account: a
+  // message without one then says they're not logged in.
+  accounts: boolean
+  // CAP REQs not yet answered.
   _asked: number
-  _accountTag: boolean
   _watchdog: ReturnType<typeof setTimeout> | null
   _listing: { name: string; users: number; topic: string }[]
   _names: Map<string, string[]>
@@ -96,7 +97,7 @@ export default class Irc extends EventEmitter {
     this._sasl = 'none'
     this._caps = []
     this._asked = 0
-    this._accountTag = false
+    this.accounts = false
     this._watchdog = null
     this._listing = []
     this._names = new Map()
@@ -243,7 +244,7 @@ export default class Irc extends EventEmitter {
     const caps = last.trim().split(' ')
     if (sub === 'ACK') {
       this._asked--
-      if (caps.includes('account-tag')) this._accountTag = true
+      if (caps.includes('account-tag')) this.accounts = true
       if (caps.includes('sasl')) return this._send('AUTHENTICATE PLAIN')
       return this._endCaps()
     }
@@ -447,7 +448,7 @@ export default class Irc extends EventEmitter {
         if (action !== null) text = '* ' + msg.nick + ' ' + action[1]
         // The account is the server's word, and only when we asked for it:
         // a nick alone says nothing about who's typing.
-        const account = this._accountTag ? msg.tags.account : undefined
+        const account = this.accounts ? msg.tags.account : undefined
         this.emit('message', {
           from: msg.nick,
           to,

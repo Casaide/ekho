@@ -775,6 +775,117 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
+test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  // Kept, not cleared, so each case swipes the same row again; it slides
+  // back to where it was before the next.
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+
+  const row = () => pressable(ui.root, '#sofia')!
+  // A touch is reported where it lands on the row, which moves with the
+  // finger: `at` gives where the finger is on screen, made relative.
+  const touch = (
+    moves: [number, number][],
+    end: 'pointerup' | 'pointercancel',
+    pointerType = 'mouse'
+  ) => {
+    const node = row()
+    node.style = { ...node.style, transform: [], opacity: 1 }
+    let shift = 0
+    const at = (x: number, y: number) => {
+      const e = { x: x - shift, y, pointerType }
+      return e
+    }
+    node.emit('pointerdown', at(200, 100))
+    for (const [x, y] of moves) {
+      node.emit('pointermove', at(x, y))
+      if (pointerType === 'touch') shift = node.style.transform?.[0]?.translateX ?? 0
+    }
+    const [x, y] = moves.at(-1)!
+    node.emit(end, at(x, y))
+  }
+  const wait = () => new Promise((r) => setTimeout(r, 600))
+
+  // Up first, which settles it as a scroll, then sideways: never a swipe.
+  touch(
+    [
+      [199, 92],
+      [150, 95],
+      [100, 96]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, [], 'a scroll that turns sideways removes nothing')
+  t.notOk(row().style.transform?.length, 'and the row never moved')
+
+  // Sideways first, then drifting down, as a thumb does.
+  touch(
+    [
+      [192, 101],
+      [140, 120],
+      [100, 150]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
+
+  // The same on a phone, where the row moves under the finger.
+  touch(
+    [
+      [192, 101],
+      [150, 104],
+      [100, 110]
+    ],
+    'pointerup',
+    'touch'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
+
+  // Sideways half way, then the list takes the touch as it drifts.
+  touch(
+    [
+      [192, 101],
+      [160, 110]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
+
+  // Not far enough before the list took it: it slides back.
+  touch(
+    [
+      [192, 101],
+      [185, 112]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a short one taken by the list does nothing')
+
+  touch(
+    [
+      [192, 101],
+      [180, 102]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'nor does a short one let go')
+})
+
 test('a sound link with a stray % opens its conversation', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -922,7 +1033,7 @@ test('the status line follows the route, and paths say which is in use', (t) => 
     direct: true
   })
   t.equal(ui.overview().tone, 'lora')
-  t.equal(ui.overview().why, '1 node heard')
+  t.equal(ui.overview().why, '1 radio heard')
   t.equal(ui.role('lora'), 'in use')
   t.equal(ui.role('irc'), 'ready')
   ui.render()
@@ -1146,7 +1257,17 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
   t.ok(devices.some((value) => value.includes('keeps irc while this phone sleeps')))
 
   ui.open('setup')
-  t.ok(texts(ui.root).some((value) => value.includes('kept by pi')))
+  const setup = texts(ui.root)
+  t.ok(setup.some((value) => value.includes('kept by pi')))
+  t.ok(
+    setup.some((value) => value.startsWith('logged in via pi')),
+    'logged in through it, not "not logged in"'
+  )
+  t.notOk(setup.includes('log in'), 'and no log in to fight it with')
+
+  const line = ui.overview()
+  t.equal(line.head, 'irc', 'the status line counts it as a path')
+  t.ok(line.why.startsWith('via pi'))
 })
 
 test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {

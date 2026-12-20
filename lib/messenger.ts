@@ -991,6 +991,10 @@ export default class Messenger extends EventEmitter {
       time: at ?? this.now(),
       ...proofOf(m, 'irc', at === undefined ? this.ircServer : null)
     }
+    // Only live: a linked device's history doesn't say whether its server
+    // labelled accounts.
+    const labels = at === undefined && this.irc !== null && this.irc.accounts
+    if (labels && m.proof === undefined && this.ircServer !== null) msg.unnamed = this.ircServer
     if (!m.direct && this._copied(contact, msg)) return
     this._push(contact, msg)
   }
@@ -1117,6 +1121,9 @@ export default class Messenger extends EventEmitter {
   _copied(contact: Contact, msg: Message): boolean {
     const from = who(msg.from!)
     if (from === 'anon') return false
+    // Never a line that may not be them: its warning would be lost.
+    const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
+    if (sender !== null && trust(sender, msg) === 'suspect') return false
     const mine = this._names().includes(from)
     const words = same(msg.text)
     const copy = (m: Message) =>

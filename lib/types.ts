@@ -189,6 +189,9 @@ export interface Message {
   // The same, as the linked device first numbered its own message, before
   // the feed had it.
   local?: number
+  // Over IRC, from a server that labels messages with accounts but named
+  // none: its host. The server's word that the sender isn't logged in.
+  unnamed?: string
 }
 
 // What a linked device asks of the one holding the radio and IRC.

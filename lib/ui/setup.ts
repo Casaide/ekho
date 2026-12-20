@@ -72,12 +72,10 @@ export default class Setup {
     detach(this.ui.form.root)
     clear(content)
 
-    content.appendChild(
-      text('irc fallback', { color: colors.text, fontSize: 16, fontWeight: 'bold' })
-    )
+    content.appendChild(text('irc', { color: colors.text, fontSize: 16, fontWeight: 'bold' }))
     content.appendChild(
       text(
-        'Any IRC server you choose. With the radio on too, used when no LoRa nodes are heard; a server that bridges to the mesh reaches radios from there. If it wants a registered nick, register once, and ekho logs you in after.',
+        "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
         { color: colors.soft, fontSize: 13, lineHeight: 19 }
       )
     )
@@ -105,7 +103,7 @@ export default class Setup {
     content.appendChild(this.chips())
     content.appendChild(
       text(
-        '"radio": your radio has a public channel of that name, so the two are one conversation. private radio channels never show here.',
+        '"radio" means your radio has it too: one conversation for both. private radio channels never show here.',
         { color: colors.muted, fontSize: 11, lineHeight: 16 }
       )
     )

@@ -5,7 +5,8 @@ import type { Contact, Message, Proof } from './types.ts'
 // you met, over a path that can't tell who sent it (an IRC nick, a radio's
 // name, a bridge). Null when there's nothing to say: your own messages, and
 // people you've never met, who are unverified anyway. `suspect`: the IRC
-// server says someone else's account sent it, not the one they gave you.
+// server says someone else's account sent it, or nobody logged in, not the
+// account they gave you.
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
 
 // The path whose keys prove a message that came over each carrier.
@@ -15,18 +16,27 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.state !== 'received' || sender === null || sender.verified === null) return null
   if (proves(sender, msg)) return 'proven'
   const given = accounts(sender, msg)
-  if (given.length > 0 && !given.some((a) => same(a, msg.proof!.key))) return 'suspect'
+  if (given.length > 0 && !given.some((a) => same(a, named(msg)!))) return 'suspect'
   return 'unproven'
 }
 
-// The IRC accounts they gave you for the server that named this message's
-// sender, with the nick it came from. None when no server named one.
+// The account the server says sent it: '' when it says nobody's logged in,
+// null when it says nothing.
+function named(msg: Message): string | null {
+  if (msg.unnamed !== undefined) return ''
+  return msg.proof?.kind === 'server' ? msg.proof.key : null
+}
+
+// The IRC accounts they gave you, by the time it arrived, for the server
+// that said who sent it (an account, or nobody logged in), with the nick it
+// came from. None when no server said. Logins given later don't make older
+// lines a warning: they may have chatted before registering.
 function accounts(sender: Contact, msg: Message): string[] {
-  const proof = msg.proof
-  if (proof === undefined || proof.kind !== 'server' || proof.server === undefined) return []
+  const server = msg.unnamed ?? (msg.proof?.kind === 'server' ? msg.proof.server : undefined)
+  if (server === undefined) return []
   const nick = msg.from ?? msg.address ?? ''
   return sender.logins
-    .filter((l) => l.server === proof.server && same(l.nick, nick))
+    .filter((l) => l.server === server && same(l.nick, nick) && l.since <= msg.time)
     .map((l) => l.account)
 }
 
@@ -59,6 +69,17 @@ export function explain(
     )
   }
   const given = sender === null ? [] : accounts(sender, msg)
+  if (trust === 'suspect' && msg.unnamed !== undefined) {
+    return (
+      "The server says this nick isn't logged in, but " +
+      name +
+      ' gave you the account ' +
+      given[0] +
+      ' when you met. It may not be ' +
+      name +
+      '.'
+    )
+  }
   if (trust === 'suspect') {
     return (
       'The server says this came from the account ' +

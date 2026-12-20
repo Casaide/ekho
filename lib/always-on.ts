@@ -3,6 +3,7 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
 import Irc from './irc.ts'
+import Turn from './turn.ts'
 import Link, { FatalError } from './link.ts'
 import Devices from './devices.ts'
 import type { Saved } from './devices.ts'
@@ -38,6 +39,9 @@ export default class AlwaysOn extends EventEmitter {
   devices: Devices
   keeping: Keeping | null
   irc: Link<Irc>
+  // Whose turn the nick is: this one connects only while the phone's isn't
+  // up, after a moment to hear from it (lib/turn.ts).
+  turn: Turn
   paths: AnyPath
   carrier: IrcCarrier
   recorder: Recorder | null
@@ -52,7 +56,7 @@ export default class AlwaysOn extends EventEmitter {
   constructor(
     dir: string,
     dial: Dial,
-    opts: { name?: string; bootstrap?: unknown[]; retry?: number[] } = {}
+    opts: { name?: string; bootstrap?: unknown[]; retry?: number[]; grace?: number } = {}
   ) {
     super()
     this.dir = dir
@@ -76,6 +80,12 @@ export default class AlwaysOn extends EventEmitter {
     this.phone = null
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
+    })
+    // The phone may always hold the nick, so always give it the moment.
+    this.turn = new Turn(this.irc, {
+      elsewhere: () => this.phone?.live() === true,
+      others: () => true,
+      grace: opts.grace
     })
 
     this.devices.on('change', () => this._save())
@@ -122,7 +132,7 @@ export default class AlwaysOn extends EventEmitter {
     this.keeping?.removeAllListeners()
     this.keeping = null
     this.phone?.removeAllListeners('update')
-    this.irc.stop()
+    this.turn.want(false)
     this.recorder?.close()
     await this.recorder?.flushed()
     await this.devices.destroy()
@@ -150,7 +160,7 @@ export default class AlwaysOn extends EventEmitter {
       hub.history!.read = read
       this._save()
     })
-    phone.on('update', () => this._turn())
+    phone.on('update', () => this.turn.update())
     this.recorder.on('done', (_key: string, done: number) => {
       hub.asks!.done = done
       this._save()
@@ -159,24 +169,13 @@ export default class AlwaysOn extends EventEmitter {
     await phone.update()
   }
 
-  // One connection per nick: while the phone's IRC is up, this one waits;
-  // once it isn't, this one connects.
-  _turn(): void {
-    if (this.keeping?.setup?.on !== true) return
-    if (this.phone?.live() === true) {
-      if (this.irc.state !== 'on' && this.irc.state !== 'off') this.irc.stop()
-    } else if (this.irc.state === 'off') {
-      this.irc.start()
-    }
-  }
-
   // What the phone said to connect with: start over with it, or stop.
   _follow(setup: KeepSetup | null): void {
     this._state.setup = setup
     this._save()
     this.irc.stop()
-    if (setup?.on === true) this._turn()
-    else this.emit('log', 'irc: off until the phone turns it on')
+    this.turn.want(setup?.on === true)
+    if (setup?.on !== true) this.emit('log', 'irc: off until the phone turns it on')
   }
 
   _open(detail: (text: string) => void): Promise<Irc> {
