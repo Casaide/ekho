@@ -132,6 +132,8 @@ test('retries until the push server takes it, then says it got through', async (
 })
 
 test('a burst in one conversation is one wake-up with a count', async (t) => {
+  // The retry waits long enough for the next two lines to join it, even
+  // on a slow runner: at 40 ms it sometimes went before they arrived.
   const k = keeper({ status: [503, 201], retry: [300] })
   k.wakes.set('phone', 'pixel', k.setup)
   k.stream.serve(':bo!u@h PRIVMSG kai :one\r\n')
