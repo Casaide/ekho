@@ -1,7 +1,6 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
-import Contacts from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
 import { explain } from '../lib/trust.ts'
