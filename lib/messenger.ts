@@ -70,6 +70,8 @@ export interface SavedState {
   threads: Record<string, Message[]>
   // The last message read in each conversation; missing in older state.
   read?: Record<string, number>
+  // When each node was last heard on LoRa; missing in older state.
+  heard?: Record<string, number>
   // Senders muted in public chats, and senders in places always shown: by
   // `senderKey`, with the name they went by. Missing in older state.
   muted?: Sender[]
@@ -512,7 +514,8 @@ export default class Messenger extends EventEmitter {
       threads,
       read: Object.fromEntries(this._read),
       muted: senders(this._muted),
-      always: senders(this._always)
+      always: senders(this._always),
+      heard: this.heard.toJSON()
     }
   }
 
@@ -1383,6 +1386,9 @@ export default class Messenger extends EventEmitter {
       // v0.5 saved a time here, which matches no message: all count as unread.
       this._read.set(id, last)
     }
+    // The radio reconnects in seconds, but a quiet mesh can take minutes to
+    // send a packet, and its node list doesn't say when it last heard each.
+    this.heard.load(state.heard ?? {})
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {

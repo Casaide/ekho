@@ -18,6 +18,16 @@ export default class Heard {
     this._last.set(node, at)
   }
 
+  // Times saved last run, keeping only those inside the window, so a
+  // restart forgets nothing recent and the list doesn't grow forever. A time
+  // ahead of the clock (it was set back since) counts as now.
+  load(saved: Record<string, number>): void {
+    const now = this.now()
+    for (const [node, at] of Object.entries(saved)) {
+      if (now - at <= this.window) this.mark(node, Math.min(at, now))
+    }
+  }
+
   // When each node was last heard, as times.
   toJSON(): Record<string, number> {
     return Object.fromEntries(this._last)
