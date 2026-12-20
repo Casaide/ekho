@@ -166,6 +166,9 @@ let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
 let translate: boolean = saved?.translate ?? false
+// How ekho looks on this device, by theme name (lib/theme.ts): a device's
+// own choice, never sent to linked devices.
+let theme: string | null = saved?.theme ?? null
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
 // Open a link in the browser: set where an addon for it exists.
@@ -311,6 +314,7 @@ function saveNow() {
       askedNotifications,
       askedUnrestricted,
       translate,
+      theme,
       cleared: ui.cleared,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
@@ -762,6 +766,7 @@ const ui = new Ui(
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
+    theme: theme ?? undefined,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -791,6 +796,10 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+ui.on('theme', (name) => {
+  theme = name as string
+  saveNow()
+})
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())

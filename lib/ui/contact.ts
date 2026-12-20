@@ -124,7 +124,7 @@ export default class ContactScreen {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
-            color: PROOF_COLORS[proof.path],
+            color: colors[PROOF_COLORS[proof.path]],
             fontSize: 12,
             fontWeight: 'bold',
             width: 44
@@ -428,10 +428,11 @@ export default class ContactScreen {
 
 const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }
 
-const PROOF_COLORS: Record<string, string> = {
-  nostr: colors.nostr,
-  ble: colors.ble,
-  log: colors.ble
+// Each proof's colour key, read when drawn so a theme change shows.
+const PROOF_COLORS: Record<string, 'nostr' | 'ble'> = {
+  nostr: 'nostr',
+  ble: 'ble',
+  log: 'ble'
 }
 
 // Met in person, and when, or not.

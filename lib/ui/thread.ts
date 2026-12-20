@@ -623,6 +623,13 @@ export default class Thread {
     this._place(Number.MAX_SAFE_INTEGER)
   }
 
+  // No longer shown anywhere (a theme change built a new one): nothing
+  // pending may touch its views.
+  close(): void {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers = []
+  }
+
   // To the end now, as the content is laid out.
   _toBottom(): void {
     this._quiet = Date.now() + 300

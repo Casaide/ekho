@@ -6,6 +6,11 @@ import type Link from '../link.ts'
 const { View, Text, TextInput, ScrollView, ActivityIndicator } = native
 export const { colors, font } = theme
 
+// Whether the theme on now makes lit things glow.
+export function glows(): boolean {
+  return theme.current.theme.glow
+}
+
 // The small set of pieces every screen is built from, in the mockups' style:
 // dark, monospace, boxes with one-point borders.
 
@@ -62,6 +67,10 @@ class Scroll extends ScrollView {
     super()
     this._inner = view(contentStyle)
     super.appendChild(this._inner)
+    // ekho draws its own bar (Scroller). AppKit's is the one platform bar
+    // that can be turned off from here; Android's is off in the app's theme
+    // (android/res/values/themes.xml), and Linux keeps GTK's, for tests.
+    if (Bare.platform === 'darwin') (this.native as any).hasVerticalScroller = false
   }
 
   get content(): any {
@@ -69,10 +78,198 @@ class Scroll extends ScrollView {
   }
 }
 
+// The scrollbar: a thin bar in the theme's accent, square like the rest.
+// On a phone it shows only while the list moves, as the platform's does; on
+// a desktop it stays, faint, and can be dragged, or clicked to jump.
+const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
+const BAR = 3
+// What holds the bar: wide enough for a mouse to grab, and for a glow.
+const RAIL = 14
+// Kept from the ends, and never shorter than this.
+const INSET = 4
+const SHORTEST = 28
+// How long it stays lit after the list stops.
+const REST = 900
+const LIT = 0.9
+const RESTING = DESKTOP ? 0.3 : 0
+
+// Where the bar goes for a viewport `height` tall over `content`, scrolled
+// to `offset`: its top and length, or null when everything fits.
+export function thumb(
+  height: number,
+  content: number,
+  offset: number
+): { top: number; length: number } | null {
+  if (content <= height + 1) return null
+  const track = height - INSET * 2
+  const length = Math.min(track, Math.max(SHORTEST, (track * height) / content))
+  // Clamped: a list pulled past its ends bounces, and the bar stays put.
+  const along = Math.min(1, Math.max(0, offset / (content - height)))
+  return { top: INSET + along * (track - length), length }
+}
+
+// The offset a bar dragged to `top` stands for: `thumb` the other way.
+export function offsetAt(height: number, content: number, top: number, length: number): number {
+  const room = height - INSET * 2 - length
+  const along = room <= 0 ? 0 : Math.min(1, Math.max(0, (top - INSET) / room))
+  return along * (content - height)
+}
+
+// The scroll view with ekho's bar over its right edge. It passes on what
+// screens use of a scroll view: `content`, `contentOffset` and `scroll`
+// events; `layout` is its own, the same frame.
+class Scroller extends View {
+  _view: Scroll
+  _rail: any
+  _bar: any
+  _height: number
+  _content: number
+  _offset: number
+  _at: { top: number; length: number } | null
+  _rest: ReturnType<typeof setTimeout> | null
+  // Where a drag started: the pointer, and the bar's top then.
+  _grab: { y: number; top: number } | null
+
+  constructor(contentStyle: object, style: object) {
+    super()
+    this.style = style
+    this._view = new Scroll(contentStyle)
+    this._view.style = { flex: 1 }
+    this._bar = view({
+      position: 'absolute',
+      top: 0,
+      right: INSET,
+      width: BAR,
+      height: 0,
+      backgroundColor: colors.accent,
+      opacity: RESTING,
+      display: 'none',
+      ...(glows()
+        ? {
+            shadowColor: colors.accent,
+            shadowOpacity: 0.9,
+            shadowRadius: 6,
+            shadowOffset: { width: 0, height: 0 }
+          }
+        : {})
+    })
+    this._rail = view(
+      {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: RAIL,
+        pointerEvents: DESKTOP ? 'auto' : 'none'
+      },
+      [this._bar]
+    )
+    super.appendChild(this._view)
+    super.appendChild(this._rail)
+
+    this._height = 0
+    this._content = 0
+    this._offset = 0
+    this._at = null
+    this._rest = null
+    this._grab = null
+
+    this._view.on('layout', (frame: { height: number }) => {
+      this._height = frame.height
+      this._size()
+    })
+    this._view.content.on('layout', (frame: { height: number }) => {
+      this._content = frame.height
+      this._size()
+    })
+    this._view.on('scroll', (offset: { x: number; y: number }) => {
+      this._offset = offset.y
+      this._move()
+      this._light()
+      this.emit('scroll' as any, offset as any)
+    })
+
+    if (DESKTOP) this._draggable()
+  }
+
+  get content(): any {
+    return this._view.content
+  }
+
+  get contentOffset(): { x: number; y: number } {
+    return this._view.contentOffset
+  }
+
+  set contentOffset(value: { x?: number; y?: number }) {
+    this._view.contentOffset = value
+  }
+
+  // Its length and place, when the list or the viewport changed size.
+  _size(): void {
+    this._at = thumb(this._height, this._content, this._offset)
+    if (this._at === null) {
+      this._bar.style = { ...this._bar.style, display: 'none' }
+      return
+    }
+    this._bar.style = {
+      ...this._bar.style,
+      display: 'flex',
+      height: this._at.length,
+      transform: [{ translateY: this._at.top }]
+    }
+  }
+
+  // Its place alone, as the list scrolls: a transform, so nothing is laid
+  // out again.
+  _move(): void {
+    const at = thumb(this._height, this._content, this._offset)
+    if (at === null || this._at === null || at.length !== this._at.length) return this._size()
+    this._at = at
+    this._bar.style = { ...this._bar.style, transform: [{ translateY: at.top }] }
+  }
+
+  _light(): void {
+    if (this._bar.style.opacity !== LIT) this._bar.style = { ...this._bar.style, opacity: LIT }
+    if (this._rest !== null) clearTimeout(this._rest)
+    this._rest = setTimeout(() => {
+      this._rest = null
+      if (this._grab !== null || this._bar.destroyed) return
+      this._bar.style = { ...this._bar.style, opacity: RESTING }
+    }, REST)
+  }
+
+  // A mouse on the rail: drag the bar, or click above or below it to bring
+  // it there.
+  _draggable(): void {
+    this._rail.on('pointerdown', (e: { y: number }) => {
+      if (this._at === null) return
+      const { top, length } = this._at
+      if (e.y < top || e.y > top + length) {
+        const to = e.y - length / 2
+        this.contentOffset = { y: offsetAt(this._height, this._content, to, length) }
+        this._grab = { y: e.y, top: to }
+      } else {
+        this._grab = { y: e.y, top }
+      }
+      this._light()
+    })
+    this._rail.on('pointermove', (e: { y: number }) => {
+      if (this._grab === null || this._at === null) return
+      const to = this._grab.top + e.y - this._grab.y
+      this.contentOffset = { y: offsetAt(this._height, this._content, to, this._at.length) }
+    })
+    const release = () => {
+      if (this._grab === null) return
+      this._grab = null
+      this._light()
+    }
+    this._rail.on('pointerup', release)
+    this._rail.on('pointercancel', release)
+  }
+}
+
 export function scroll(contentStyle: object, style: object = { flex: 1 }): any {
-  const s = new Scroll(contentStyle)
-  s.style = style
-  return s
+  return new Scroller(contentStyle, style)
 }
 
 export function chip(color: string): { color: string } & object {

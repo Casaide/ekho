@@ -7,7 +7,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
-import { press, view } from '../lib/ui/kit.ts'
+import { press, view, scroll } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
@@ -687,6 +687,75 @@ test('a redraw waits while a finger is down, so the tap still lands', async (t) 
   row.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(ui.page, 'ntfy', 'the tap opened it')
+})
+
+test('settings switches the theme: every screen is built again in it, where you were', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    window.hide()
+    ui.setTheme('phosphor')
+  })
+  const saved: string[] = []
+  ui.on('theme', (name: string) => saved.push(name))
+
+  t.equal(ui.theme, 'phosphor', 'the first look unless chosen')
+  ui.open('settings')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('// look'), 'a section for it')
+  t.ok(shown.includes('electric blue on black'), 'each theme says what it looks like')
+
+  const row = pressable(ui.root, 'lumen')!
+  row.emit('pointerdown', { x: 10, y: 10 })
+  row.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+
+  t.equal(ui.theme, 'lumen')
+  t.deepStrictEqual(saved, ['lumen'], 'told, to be saved')
+  t.equal(ui.page, 'settings', 'still in settings')
+  t.equal(ui.root.style.backgroundColor, '#05070A', 'in its colours')
+  t.ok(row.destroyed, 'the old screen is gone')
+  const rows = texts(ui.root)
+  t.equal(rows[rows.indexOf('lumen') + 2], 'on', 'and it says which is on')
+
+  ui.goBack()
+  t.equal(ui.page, 'chats', 'back still works')
+})
+
+test('a theme chosen before shows from the start', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, theme: 'lumen' })
+  t.teardown(() => ui.setTheme('phosphor'))
+  t.equal(ui.theme, 'lumen')
+  t.equal(ui.root.style.backgroundColor, '#05070A')
+})
+
+test('a long list has a bar to show where you are, and a mouse can drag it', async (t) => {
+  const list = scroll({ gap: 0 })
+  const window = new Window(380, 400)
+  window.content(view({ flex: 1 }, [list]))
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (let i = 0; i < 40; i++) list.content.appendChild(view({ height: 40 }))
+  await new Promise((r) => setTimeout(r, 100))
+
+  const [, rail] = list.children
+  const [bar] = rail.children
+  t.equal(bar.style.display, 'flex', 'shown when there is more than fits')
+  t.ok(bar.style.height < 400 / 2, 'as long as the share shown')
+
+  rail.emit('pointerdown', { x: 5, y: 380 })
+  t.ok(list.contentOffset.y > 0, 'a click near the bottom scrolls down')
+  rail.emit('pointermove', { x: 5, y: 0 })
+  rail.emit('pointerup', { x: 5, y: 0 })
+  t.equal(list.contentOffset.y, 0, 'dragged to the top, it is at the top')
+
+  for (const child of [...list.content.children].slice(2)) child.destroy()
+  await new Promise((r) => setTimeout(r, 100))
+  t.equal(bar.style.display, 'none', 'gone once it all fits')
 })
 
 // Whether the text saying `label` is put away.

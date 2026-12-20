@@ -11,6 +11,7 @@ import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
+import { apply } from '../theme.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
   colors,
@@ -167,11 +168,14 @@ export default class Ui extends EventEmitter {
   selected: Contact | null
   // Adding someone in person, while it lasts.
   meeting: Meeting | null
+  // The theme on, by name (lib/theme.ts).
+  theme: string
   root: any
 
-  device: DeviceCard
-  form: IrcForm
-  linkCard: LinkCard
+  // Built by _build, from the constructor and again on a theme change.
+  device!: DeviceCard
+  form!: IrcForm
+  linkCard!: LinkCard
   linking: LinkState
 
   _history: Page[]
@@ -185,21 +189,22 @@ export default class Ui extends EventEmitter {
   _pending: ReturnType<typeof setTimeout> | null
   _redraw: () => void
 
-  _chats: Chats
-  _thread: Thread
-  _contact: ContactScreen
-  _side: ContactScreen
-  _settings: Settings
-  _radio: RadioScreen
-  _devices: Devices
-  _nostr: NostrScreen
-  _ntfy: NtfyScreen
-  _places: PlacesScreen
-  _meet: MeetScreen
-  _bluetooth: BluetoothScreen
-  _setup: Setup
-  _log: LogScreen
-  _onboarding: Onboarding
+  // Built by _build too.
+  _chats!: Chats
+  _thread!: Thread
+  _contact!: ContactScreen
+  _side!: ContactScreen
+  _settings!: Settings
+  _radio!: RadioScreen
+  _devices!: Devices
+  _nostr!: NostrScreen
+  _ntfy!: NtfyScreen
+  _places!: PlacesScreen
+  _meet!: MeetScreen
+  _bluetooth!: BluetoothScreen
+  _setup!: Setup
+  _log!: LogScreen
+  _onboarding!: Onboarding
 
   constructor(
     messenger: Messenger,
@@ -217,6 +222,8 @@ export default class Ui extends EventEmitter {
       cleared?: Record<string, number>
       toBulgarian?: Translator
       nearby?: Nearby
+      // The theme by name; the first one when not given.
+      theme?: string
     } = {}
   ) {
     super()
@@ -244,9 +251,6 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
 
-    this.device = new DeviceCard(this)
-    this.form = new IrcForm(this)
-    this.linkCard = new LinkCard(this)
     this.linking = {
       role: 'alone',
       code: null,
@@ -258,50 +262,17 @@ export default class Ui extends EventEmitter {
     }
 
     this._history = []
-    this._chats = new Chats(this)
-    this._thread = new Thread(this)
-    this._contact = new ContactScreen(this)
-    this._side = new ContactScreen(this, { side: true })
-    this._settings = new Settings(this)
-    this._radio = new RadioScreen(this)
-    this._devices = new Devices(this)
-    this._nostr = new NostrScreen(this)
-    this._ntfy = new NtfyScreen(this)
-    this._places = new PlacesScreen(this)
-    this._meet = new MeetScreen(this)
-    this._bluetooth = new BluetoothScreen(this)
-    this._setup = new Setup(this)
-    this._log = new LogScreen(this)
-    this._onboarding = new Onboarding(this)
-
-    // Errors show here, above an app that keeps working.
-    this._banner = view({ display: 'none' })
     this._pending = null
     this._redraw = () => this.render()
-    // Swiping right on empty space goes back, as on any pressable thing.
-    this._stage = swipeable(view({ flex: 1 }))
     setSwipeBack(() => this.swipeBack())
-    this._left = view({ width: 320 })
-    this._center = swipeable(view({ flex: 1 }))
-    this._right = view({ width: 320 })
-    this._hint = text('pick a chat', { color: colors.muted, fontSize: 13, padding: 24 })
-    this._panes = view({ flex: 1, flexDirection: 'row' }, [
-      this._left,
-      view({ width: 1, backgroundColor: colors.line }),
-      this._center,
-      view({ width: 1, backgroundColor: colors.line }),
-      this._right
-    ])
-
-    this.root = view(
-      {
-        flex: 1,
-        backgroundColor: colors.ground,
-        paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)'
-      },
-      [this._banner, this._stage, this._panes]
-    )
+    this.theme = apply(opts.theme).name
+    this.root = view({
+      flex: 1,
+      backgroundColor: colors.ground,
+      paddingTop: 'env(safe-area-inset-top)',
+      paddingBottom: 'env(safe-area-inset-bottom)'
+    })
+    this._build()
 
     // Lift everything above the on-screen keyboard while it's open.
     Keyboard.on('change', ({ height }: { height: number }) => {
@@ -342,6 +313,70 @@ export default class Ui extends EventEmitter {
       if (this.page === 'setup') this._setup.render()
     })
 
+    this.render()
+  }
+
+  // Every screen and the frame around them, built in the theme's colours.
+  _build(): void {
+    this.device = new DeviceCard(this)
+    this.form = new IrcForm(this)
+    this.linkCard = new LinkCard(this)
+    this._chats = new Chats(this)
+    this._thread = new Thread(this)
+    this._contact = new ContactScreen(this)
+    this._side = new ContactScreen(this, { side: true })
+    this._settings = new Settings(this)
+    this._radio = new RadioScreen(this)
+    this._devices = new Devices(this)
+    this._nostr = new NostrScreen(this)
+    this._ntfy = new NtfyScreen(this)
+    this._places = new PlacesScreen(this)
+    this._meet = new MeetScreen(this)
+    this._bluetooth = new BluetoothScreen(this)
+    this._setup = new Setup(this)
+    this._log = new LogScreen(this)
+    this._onboarding = new Onboarding(this)
+
+    // Errors show here, above an app that keeps working.
+    this._banner = view({ display: 'none' })
+    // Swiping right on empty space goes back, as on any pressable thing.
+    this._stage = swipeable(view({ flex: 1 }))
+    this._left = view({ width: 320 })
+    this._center = swipeable(view({ flex: 1 }))
+    this._right = view({ width: 320 })
+    this._hint = text('pick a chat', { color: colors.muted, fontSize: 13, padding: 24 })
+    this._panes = view({ flex: 1, flexDirection: 'row' }, [
+      this._left,
+      view({ width: 1, backgroundColor: colors.line }),
+      this._center,
+      view({ width: 1, backgroundColor: colors.line }),
+      this._right
+    ])
+
+    this.root.appendChild(this._banner)
+    this.root.appendChild(this._stage)
+    this.root.appendChild(this._panes)
+  }
+
+  // Switch to a theme by name, and build every screen again in it: each
+  // reads the colours as it's built. Where you are stays: the page, the open
+  // conversation, what IRC listed. `theme` tells whoever saves it.
+  setTheme(name: string): void {
+    this.theme = apply(name).name
+    const old = [...this._screens(), this.device, this.form, this.linkCard]
+    const channels = this._setup.channels
+    const joined = this._setup.joined
+    const requests = this._chats.requests
+    this._log.close()
+    this._thread.close()
+    clear(this.root)
+    for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
+    this.root.style = { ...this.root.style, backgroundColor: colors.ground }
+    this._build()
+    this._setup.channels = channels
+    this._setup.joined = joined
+    this._chats.requests = requests
+    this.emit('theme', this.theme)
     this.render()
   }
 

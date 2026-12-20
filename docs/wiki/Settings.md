@@ -25,6 +25,17 @@ On: everything said on your radio's channels shows, strangers included. Off: onl
 
 Link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
 
+## Look
+
+How ekho looks on this device. Each theme's name is shown in its own colour; tap one to switch, and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
+
+- **phosphor**: green on black, the first look and the default.
+- **lumen**: electric blue on black, with thin lit borders and a glowing scrollbar.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="A conversation in the lumen theme: electric blue on black">
+
+Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
+
 ## Messages and help
 
 - **translate**: messages translated on this device. See [[Translation]].
