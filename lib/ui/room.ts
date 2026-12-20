@@ -28,8 +28,8 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
       tag: { name: 'bitchat', color: colors.geo },
       reach: 'bitchat location channel' + (size === null ? '' : ' · ' + size),
       info: '#' + cell + ' · bitchat location channel · public',
-      paths: [{ network: 'geo', address: '#' + cell, color: colors.geo }],
-      why: 'bitchat location channel'
+      paths: [{ network: 'bitchat', address: '#' + cell, color: colors.geo }],
+      why: 'public chat in a place'
     }
   }
   if (isTopic(contact)) {
@@ -50,6 +50,11 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     paths.push({ network: 'lora', address: 'radio channel ' + index, color: colors.lora })
   }
   if (irc) paths.push({ network: 'irc', address: contact.id, color: colors.irc })
+  // Places a bridge copies into this channel: read here, reached through it.
+  for (const cell of contact.places) {
+    paths.push({ network: 'bitchat', address: placeName(messenger, cell), color: colors.geo })
+  }
+  const bridged = contact.places.length === 0 ? '' : ' · bitchat too'
   // Neither yet: the mesh channel before the radio says its channels, or
   // when none of them can be paired.
   const reach =
@@ -63,9 +68,23 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   const ircOnly = index === null && irc
   return {
     tag: ircOnly ? { name: 'irc', color: colors.irc } : null,
-    reach,
-    info: (contact.alias === null ? '' : contact.id + ' · ') + 'channel · ' + reach,
+    reach: reach + bridged,
+    info: (contact.alias === null ? '' : contact.id + ' · ') + 'channel · ' + reach + bridged,
     paths,
     why: ircOnly ? 'irc-only channel' : index !== null && !irc ? 'radio channel only' : ''
   }
+}
+
+// A place as the user knows it: the name they gave it, else its code.
+export function placeName(messenger: Messenger, cell: string): string {
+  const place = messenger.contacts.get('geo:' + cell)
+  return place?.alias ?? '#' + cell
+}
+
+// Where a bridge copies a linked room's messages, said plainly: `the
+// bitchat place #sx2ty`, or `the bitchat places #sx2ty and #sx2wn`.
+export function bridgedPlaces(messenger: Messenger, contact: Contact): string {
+  const names = contact.places.map((cell) => placeName(messenger, cell))
+  if (names.length === 1) return 'the bitchat place ' + names[0]
+  return 'the bitchat places ' + names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 }

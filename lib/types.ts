@@ -71,6 +71,9 @@ export interface Contact {
   // writes in it.
   conversations: ContactLog[]
   channel: boolean
+  // For a channel: the places (geohash cells) a bridge copies into it,
+  // linked by the user, whose lines show here and not on their own.
+  places: string[]
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
@@ -122,6 +125,9 @@ export interface Message {
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
+  // Ours, written on the other side of a bridge and copied here by it, as
+  // our words in a place showing up in the channel it's bridged to.
+  bridged?: boolean
   // The exact address it came from or went to: a node ID, a nick or a
   // channel. Shown in message info, since one person can have several.
   address: string | null

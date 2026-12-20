@@ -2,7 +2,8 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { roomOf } from './room.ts'
+import { roomOf, bridgedPlaces } from './room.ts'
+import { isPlace } from '../messenger.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -66,6 +67,9 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 // What a state means, for the details of a message.
 function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + pathName(msg.via)
+  if (msg.bridged) {
+    return 'you wrote this in a bitchat place; a bridge copied it into this channel'
+  }
   if (msg.via === 'ble') {
     if (msg.state === 'delivered') return 'one of their devices has it'
     if (msg.state === 'relayed') {
@@ -359,10 +363,13 @@ export default class Thread {
   _renderRequest(contact: Contact): void {
     const { messenger } = this.ui
     const request = messenger.isRequest(contact)
-    const key = request ? contact.id : ''
+    const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
+    const bridged = cell === null ? null : messenger.bridgedTo(cell)
+    const key = request ? contact.id : bridged !== null ? contact.id + '\u0000' + bridged : ''
     if (key === this._requestKey) return
     this._requestKey = key
     clear(this._request)
+    if (bridged !== null) return this._renderBridge(contact, cell!, bridged)
     if (!request) return
     this._request.appendChild(
       view(
@@ -380,6 +387,45 @@ export default class Thread {
           view({ flexDirection: 'row', gap: 8 }, [
             button('save to contacts', () => messenger.save(contact, true), chip(colors.accent)),
             button('delete', () => messenger.forget(contact), chip(colors.failed))
+          ])
+        ]
+      )
+    )
+  }
+
+  // A place a bridge copies onto a channel: what that means, and the offer
+  // to read and write them as one chat.
+  _renderBridge(contact: Contact, cell: string, channel: string): void {
+    const name = displayName(contact)
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(
+            'a bridge copies this bitchat place to the irc channel ' +
+              channel +
+              ' and back, so the same messages show in both chats.',
+            { color: colors.soft, fontSize: 12, lineHeight: 18 }
+          ),
+          text(
+            'as one chat, each message says where it came from, and yours go once, through ' +
+              channel +
+              '; the bridge passes them on to ' +
+              name +
+              '.',
+            { color: colors.muted, fontSize: 11, lineHeight: 16 }
+          ),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button(
+              'show as one chat',
+              () => this.ui.actions.linkPlace(channel, cell),
+              chip(colors.accent)
+            )
           ])
         ]
       )
@@ -453,7 +499,7 @@ export default class Thread {
       }
       // A line where the path changes: a conversation that stays on one
       // has none. The first message's path is the status line's to say.
-      if (via !== null && msg.via !== via) {
+      if (via !== null && msg.via !== via && contact.places.length === 0) {
         const turn = '── now over ' + pathName(msg.via) + ' ──'
         wanted.push(
           reuse('via\u0000' + msg.id + turn, () =>
@@ -718,22 +764,26 @@ export default class Thread {
       )
     }
     // The path shows where it changes (a line between messages) and in the
-    // details; here only when one message came both ways.
-    if (msg.also !== undefined) {
-      head.push(text('[' + this._path(msg) + ']', { color: colors.lora, fontSize: 11 }))
+    // details; here only when one message came both ways. In a channel with
+    // a bridged place, on every message, as they mix.
+    if (msg.also !== undefined || contact.places.length > 0) {
+      head.push(text('[' + this._path(msg) + ']', { color: pathColor(msg.via), fontSize: 11 }))
     }
     if (mine) {
       // Failed says what to do; why is in the details.
       const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
       head.push(
-        text(failed ? 'failed · ' + todo : msg.state, {
-          color: failed
-            ? colors.failed
-            : msg.state === 'delivered' || msg.state === 'relayed'
-              ? colors.accent
-              : colors.muted,
-          fontSize: 11
-        })
+        text(
+          failed ? 'failed · ' + todo : msg.bridged ? 'yours · copied here by a bridge' : msg.state,
+          {
+            color: failed
+              ? colors.failed
+              : msg.state === 'delivered' || msg.state === 'relayed'
+                ? colors.accent
+                : colors.muted,
+            fontSize: 11
+          }
+        )
       )
     }
 
@@ -1104,6 +1154,12 @@ export default class Thread {
       const room = roomOf(messenger, contact)
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
+      if (contact.places.length > 0 && via !== 'geo') {
+        why =
+          (why === '' ? '' : why + ' · ') +
+          'a bridge copies it to ' +
+          bridgedPlaces(messenger, contact)
+      }
     } else if (via !== messenger.route()) {
       why =
         via === 'irc'
@@ -1443,7 +1499,7 @@ function page(url: string, kind: Media): string {
 
 // A path as people call it.
 function pathName(via: Via): string {
-  return via === 'ble' ? 'bluetooth' : via
+  return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
 }
 
 // The colour a path is tagged with.

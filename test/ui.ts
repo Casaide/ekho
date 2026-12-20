@@ -35,6 +35,8 @@ function actions(own = {}) {
     unfollowTopic() {},
     followPlace() {},
     unfollowPlace() {},
+    linkPlace() {},
+    unlinkPlace() {},
     openLink() {},
     closeLink() {},
     joinLink() {},
@@ -1298,7 +1300,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'ntfy')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('via geo · bitchat location channel'))
+  t.ok(texts(ui.root).includes('via bitchat · public chat in a place'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -1339,8 +1341,8 @@ test('every kind of channel says its own paths, the same in chats, its header, i
       'geo:sx2ty',
       'bitchat location channel · city',
       'bitchat',
-      'via geo · bitchat location channel',
-      ['geo', '#sx2ty']
+      'via bitchat · public chat in a place',
+      ['bitchat', '#sx2ty']
     ],
     [
       'https://ntfy.example.org/alerts',
@@ -1405,6 +1407,78 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+})
+
+test('a place a bridge copies onto a channel says so in plain words, and joins it in one tap', (t) => {
+  const geo = new FakeGeo()
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  const messenger = new Messenger({ geo: geo as never, places: ['sx2ty'], ircChannels: ['#town'] })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const linked: string[][] = []
+  const ui = new Ui(
+    messenger,
+    actions({
+      linkPlace: (channel: string, cell: string) => {
+        linked.push([channel, cell])
+        messenger.linkPlace(messenger.contacts.get(channel)!, cell)
+      }
+    }),
+    { compact: true, setup: fresh() }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const place = messenger.contacts.get('geo:sx2ty')!
+  ui.select(place)
+  t.notOk(
+    texts(ui.root).some((v) => v.includes('a bridge copies')),
+    'nothing offered before a copy is seen'
+  )
+
+  messenger.send(place, 'Works!')
+  stream.serve(':dom|ns!u@h PRIVMSG #town :Works!\r\n')
+  ui.render()
+  const offer = texts(ui.root)
+  t.ok(
+    offer.includes(
+      'a bridge copies this bitchat place to the irc channel #town and back, so the same messages show in both chats.'
+    ),
+    'what bridged means, where it is offered'
+  )
+  t.ok(offer.includes('show as one chat'))
+
+  ui.select(messenger.contacts.get('#town')!)
+  t.ok(texts(ui.root).includes('yours · copied here by a bridge'), 'your echo is yours')
+
+  ui.actions.linkPlace('#town', 'sx2ty')
+  t.deepStrictEqual(linked, [['#town', 'sx2ty']])
+
+  const town = messenger.contacts.get('#town')!
+  ui.select(town)
+  geo.say('sx2ty', 'b'.repeat(64), 'check one', 'kuku')
+  ui.render()
+  const room = texts(ui.root)
+  t.ok(room.includes('[bitchat]'), 'each line says where it came from')
+  t.ok(
+    room.some(
+      (v) => v.startsWith('via irc') && v.includes('a bridge copies it to the bitchat place #sx2ty')
+    ),
+    'and where yours will go'
+  )
+  t.ok(
+    room.some((v) => v.includes('bitchat too')),
+    'its header says bitchat is in it'
+  )
+
+  ui.open('contact')
+  const info = texts(ui.root)
+  t.ok(info.includes('// bitchat places in this chat'))
+  t.ok(info.includes('show apart'))
 })
 
 // Every piece of text under a node, in order.

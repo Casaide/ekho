@@ -41,6 +41,7 @@ export default class Contacts {
       ble,
       conversations: entry.conversations ?? [],
       channel,
+      places: entry.places ?? [],
       saved: entry.saved ?? false
     }
 
@@ -157,6 +158,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   ble?: string[]
   conversations?: ContactLog[]
   channel?: boolean
+  // Saved before places were linked, none.
+  places?: string[]
   saved?: boolean
 }
 

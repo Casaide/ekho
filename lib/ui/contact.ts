@@ -20,7 +20,8 @@ import {
   avatar,
   label,
   ago,
-  back
+  back,
+  link
 } from './kit.ts'
 
 // People listed under a channel; the contacts tab has everyone.
@@ -172,6 +173,26 @@ export default class ContactScreen {
     if (contact.channel) {
       for (const path of roomOf(messenger, contact).paths) {
         content.appendChild(row(path.network, path.address, '', path.color))
+      }
+
+      // Places a bridge copies into this channel, each one tap from its own
+      // chat again.
+      if (contact.places.length > 0) {
+        content.appendChild(label('bitchat places in this chat'))
+        content.appendChild(
+          text(
+            'a bridge copies these places and this channel both ways. you write once, through the channel, and the bridge passes it on; copies that come back are folded into one message.',
+            { color: colors.muted, fontSize: 11, lineHeight: 16 }
+          )
+        )
+        for (const cell of contact.places) {
+          content.appendChild(
+            view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+              text('#' + cell, { color: colors.geo, fontSize: 12, flex: 1 }),
+              link('show apart', () => this.ui.actions.unlinkPlace(contact.id, cell))
+            ])
+          )
+        }
       }
 
       const here = this.ui.presence.inChannel(contact.id)
