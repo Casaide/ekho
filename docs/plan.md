@@ -68,7 +68,7 @@ Upstream, in bare-meshtastic (see `docs/design.md` for detail):
 - [ ] An event when a packet is sent over the air
 - [ ] Whether a packet was encrypted per contact
 
-- [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every release boots on an emulator with old, damaged and wrong-typed state first
+- [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every PR boots the Linux build with old, damaged and wrong-typed state (an Android emulator does the same by hand before a store release)
 
 ## Phase 2a: your devices share one history (design in docs/design.md)
 
