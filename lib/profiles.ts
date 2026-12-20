@@ -247,8 +247,8 @@ export default class Profiles extends EventEmitter {
     }
     for (const [key, v] of json.held) profiles._held.set(key, v)
     for (const [key, v] of json.sent) profiles._sent.set(key, v)
-    for (const [key, at] of json.heard) profiles._heard.set(key, at)
-    profiles._said = json.said
+    for (const [key, at] of json.heard ?? []) profiles._heard.set(key, at)
+    profiles._said = json.said ?? 0
     return profiles
   }
 }
@@ -266,8 +266,9 @@ export interface ProfilesJSON {
   theirs: [string, SavedProfile][]
   held: [string, number][]
   sent: [string, number][]
-  heard: [string, number][]
-  said: number
+  // Not in files saved before replays were guarded against.
+  heard?: [string, number][]
+  said?: number
 }
 
 function toJSON(p: Profile): SavedProfile {

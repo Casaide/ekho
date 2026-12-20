@@ -273,6 +273,34 @@ test('over Nostr, a relay that takes nothing is tried again later, not at once',
   t.notOk(a.due(IVAN), 'sent once the wait is over')
 })
 
+test('over Nostr, no relay up holds nothing back for when one is', async (t) => {
+  const c = clock()
+  const a = new Profiles({ now: c.now })
+  let live = false
+  const sent: string[] = []
+  const na = new ProfileNostr(
+    a,
+    (to) => {
+      if (!live) return null
+      sent.push(to)
+      return true
+    },
+    { allowed: () => true, now: c.now }
+  )
+  a.set({ name: 'Ana', about: '', picture: null })
+  await na.sync([IVAN])
+  live = true
+  await na.sync([IVAN])
+  t.deepStrictEqual(sent, [IVAN], 'sent as soon as a relay is up')
+})
+
+test('older saved profiles still load', (t) => {
+  const json = new Profiles().toJSON() as any
+  delete json.heard
+  delete json.said
+  t.ok(Profiles.from(json))
+})
+
 test('over Nostr, a body too long or broken is dropped', async (t) => {
   const { b, nb } = nostrPair()
   await nb.ondata(ANA, { type: TYPE, body: 'A'.repeat(20_000) })

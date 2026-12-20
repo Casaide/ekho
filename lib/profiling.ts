@@ -165,8 +165,12 @@ export default class Profiling {
 }
 
 // Seal data to a key and wait for a relay to take it.
-function sealed(carrier: any, key: string, data: { type: string; body: string }): Promise<boolean> {
-  if (!carrier.live()) return Promise.resolve(false)
+function sealed(
+  carrier: any,
+  key: string,
+  data: { type: string; body: string }
+): Promise<boolean | null> {
+  if (!carrier.live()) return Promise.resolve(null)
   const sent = carrier.send({ addresses: { nostr: [key] } }, { text: '', data })
   if (sent.state !== 'sending') return Promise.resolve(sent.state === 'sent')
   return new Promise((resolve) => {

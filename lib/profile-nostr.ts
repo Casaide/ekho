@@ -2,8 +2,12 @@ import b4a from 'b4a'
 import { FRAME, HAVE, TYPE, decode, encode } from './profiles.ts'
 import type Profiles from './profiles.ts'
 
-// Sends `data` sealed to a Nostr key; true once a relay took it.
-export type Send = (key: string, data: { type: string; body: string }) => Promise<boolean> | boolean
+// Sends `data` sealed to a Nostr key; true once a relay took it, false if
+// none did, null if no relay was up to try (a relay coming up syncs again).
+export type Send = (
+  key: string,
+  data: { type: string; body: string }
+) => Promise<boolean | null> | boolean | null
 
 export interface ProfileNostrOptions {
   // Whether a Nostr key is a saved contact's.
@@ -81,7 +85,7 @@ export default class ProfileNostr {
     this._giving.add(key)
     const mine = this.profiles.mine!
     const body = b4a.toString(encode(mine), 'base64')
-    let ok = false
+    let ok: boolean | null = false
     try {
       ok = await this.send(key, { type: TYPE, body })
     } finally {
@@ -92,7 +96,7 @@ export default class ProfileNostr {
       this.profiles.sent(key, mine.v)
       // Changed again while that went: the newer one goes too.
       if (this.profiles.due(key)) await this._give(key)
-    } else {
+    } else if (ok === false) {
       const wait = Math.min((this._failed.get(key)?.wait ?? RETRY / 2) * 2, MOST)
       this._failed.set(key, { at: this.now() + wait, wait })
     }
