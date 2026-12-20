@@ -18,7 +18,7 @@ interface Link {
 }
 
 // Profiles over P2P links whose identity is already proved (Bluetooth now,
-// any other later): an `ekho/profile` channel on each, where both sides say
+// any other later): an `ekho/profile/1` channel on each, where both sides say
 // which version of the other's they hold, and the newer profile is sent.
 // Nothing is kept on the link, so whoever was offline or restarted catches
 // up at the next link with nothing to remember.
@@ -43,7 +43,7 @@ export default class ProfileLinks {
     const mux = Protomux.from(conn)
     const link = { key, theirs: Infinity } as Link
     const channel = mux.createChannel({
-      protocol: 'ekho/profile',
+      protocol: 'ekho/profile/1',
       onopen: () => {
         this._links.add(link)
         this._say(link)
@@ -53,6 +53,7 @@ export default class ProfileLinks {
     link.have = channel.addMessage({
       encoding: c.uint,
       onmessage: (v: number) => {
+        if (!this._allowed(link.key)) return
         link.theirs = v
         this.profiles.held(link.key, v)
         this._offer(link)

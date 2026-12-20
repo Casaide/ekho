@@ -31,8 +31,9 @@ export const AHEAD = 24 * 60 * 60 * 1000
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
 
+// Copied out, so the frame it came in isn't kept alive with it.
 function picture(data: Uint8Array): Uint8Array | null {
-  return data.byteLength === 0 ? null : data
+  return data.byteLength === 0 ? null : b4a.from(data)
 }
 
 const wire = {
@@ -81,8 +82,16 @@ export function valid(p: Profile): boolean {
     p.v > 0 &&
     b4a.byteLength(p.name) <= NAME &&
     [...p.about].length <= ABOUT &&
+    plain(p.name) &&
+    plain(p.about) &&
     (p.picture === null || (p.picture.byteLength <= PICTURE && jpeg(p.picture)))
   )
+}
+
+// No control characters, and no marks that reverse the text around them,
+// which could make "calls themself …" read as something else.
+function plain(value: string): boolean {
+  return !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)
 }
 
 // A JPEG starts FF D8 FF.
@@ -98,7 +107,8 @@ export interface ProfilesOptions {
 // key, not by person: a friend's new phone starts fresh instead of being
 // ignored for an older version. Which keys are whose is the contacts'.
 //
-// Events: mine (Profile) when yours changes, update (key) when theirs does.
+// Events: mine (Profile) when yours changes, update (key) when theirs does,
+// change when anything else to save does.
 export default class Profiles extends EventEmitter {
   mine: Profile | null
   now: () => number
@@ -109,6 +119,11 @@ export default class Profiles extends EventEmitter {
   // The version of ours last handed to a relay for each key: done, as a
   // relay keeps it for them, unless they ask again.
   _sent: Map<string, number>
+  // When each key last said what it holds, by its own clock: relays replay
+  // old answers in any order, so only a newer one counts.
+  _heard: Map<string, number>
+  // Our own clock for saying what we hold: it only goes up.
+  _said: number
 
   constructor(opts: ProfilesOptions = {}) {
     super()
@@ -118,6 +133,8 @@ export default class Profiles extends EventEmitter {
     this._theirs = new Map()
     this._held = new Map()
     this._sent = new Map()
+    this._heard = new Map()
+    this._said = 0
   }
 
   // Change yours. Its version is the time, or one more than the last if
@@ -157,10 +174,23 @@ export default class Profiles extends EventEmitter {
     return newest
   }
 
-  // What a key said it holds of ours, last: lower than before when they
-  // lost it, which asks for ours again.
-  held(key: string, v: number): void {
+  // What a key said it holds of ours, at `at` by its clock: lower than
+  // before when they lost it, which asks for ours again. An answer older
+  // than the last one heard from that key is a replay, and ignored: false.
+  held(key: string, v: number, at = Infinity): boolean {
+    if (at !== Infinity) {
+      if (at <= (this._heard.get(key) ?? 0)) return false
+      this._heard.set(key, at)
+    }
     this._held.set(key, v)
+    this.emit('change')
+    return true
+  }
+
+  // When we say what we hold now, by our clock: never twice the same.
+  said(): number {
+    this._said = Math.max(this._said + 1, this.now())
+    return this._said
   }
 
   // Whether a key is still behind on ours.
@@ -171,6 +201,21 @@ export default class Profiles extends EventEmitter {
   // Ours went to a relay for that key.
   sent(key: string, v: number): void {
     if (v > (this._sent.get(key) ?? 0)) this._sent.set(key, v)
+    this.emit('change')
+  }
+
+  // Forget every key but these: a contact removed takes their profile and
+  // what we knew of them with them.
+  keep(keys: Set<string>): void {
+    let changed = false
+    for (const map of [this._theirs, this._held, this._sent, this._heard]) {
+      for (const key of map.keys()) {
+        if (keys.has(key)) continue
+        map.delete(key)
+        changed = true
+      }
+    }
+    if (changed) this.emit('change')
   }
 
   // Whether ours is still to go to that key: behind, and not sent yet.
@@ -184,13 +229,15 @@ export default class Profiles extends EventEmitter {
       mine: this.mine === null ? null : toJSON(this.mine),
       theirs: [...this._theirs].map(([key, p]) => [key, toJSON(p)]),
       held: [...this._held],
-      sent: [...this._sent]
+      sent: [...this._sent],
+      heard: [...this._heard],
+      said: this._said
     }
   }
 
   // Saved profiles. Ones that break a limit are left out.
   static from(json: ProfilesJSON, opts: ProfilesOptions = {}): Profiles {
-    if (json.format !== 1) throw new Error('Profiles saved by a newer ekho')
+    if (json.format !== 1) throw new NewerError()
     const profiles = new Profiles(opts)
     const mine = json.mine === null ? null : fromJSON(json.mine)
     if (mine !== null && valid(mine)) profiles.mine = mine
@@ -200,6 +247,8 @@ export default class Profiles extends EventEmitter {
     }
     for (const [key, v] of json.held) profiles._held.set(key, v)
     for (const [key, v] of json.sent) profiles._sent.set(key, v)
+    for (const [key, at] of json.heard) profiles._heard.set(key, at)
+    profiles._said = json.said
     return profiles
   }
 }
@@ -217,6 +266,8 @@ export interface ProfilesJSON {
   theirs: [string, SavedProfile][]
   held: [string, number][]
   sent: [string, number][]
+  heard: [string, number][]
+  said: number
 }
 
 function toJSON(p: Profile): SavedProfile {
@@ -225,4 +276,12 @@ function toJSON(p: Profile): SavedProfile {
 
 function fromJSON(p: SavedProfile): Profile {
   return { ...p, picture: p.picture === null ? null : b4a.from(p.picture, 'base64') }
+}
+
+// Saved by a newer ekho: kept as it is, with profiles off, rather than
+// replaced by an older format.
+export class NewerError extends Error {
+  constructor() {
+    super('Profiles saved by a newer ekho')
+  }
 }

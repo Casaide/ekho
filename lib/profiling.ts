@@ -22,6 +22,8 @@ export interface ProfilingOptions {
   // Where pictures are written for the screen to show: the image view
   // reads files.
   dir?: string
+  // A device linked to a phone: profiles are the phone's, not set here.
+  linked?: boolean
 }
 
 // Profiles in the app: yours and your contacts', swapped on every proved
@@ -31,6 +33,7 @@ export default class Profiling {
   profiles: Profiles
   links: ProfileLinks
   nostr: ProfileNostr | null
+  linked: boolean
 
   _messenger: Messenger
   _dir: string | null
@@ -44,6 +47,7 @@ export default class Profiling {
     const contacts = messenger.contacts
 
     this._messenger = messenger
+    this.linked = opts.linked ?? false
     this._dir = opts.dir ?? null
     this._files = new Map()
     this._picks = 0
@@ -62,7 +66,8 @@ export default class Profiling {
       carrier === null
         ? null
         : new ProfileNostr(this.profiles, (key, data) => sealed(carrier, key, data), {
-            allowed: (key) => contacts.byNostr(key)?.saved === true
+            allowed: (key) => contacts.byNostr(key)?.saved === true,
+            now
           })
 
     opts.nearby?.on('link', (conn, key) => this.links.add(conn, key))
@@ -73,6 +78,7 @@ export default class Profiling {
     // link, and send to their Nostr key.
     messenger.on('contacts', () => {
       this.links.announce()
+      this._keep()
       this.sync()
     })
     carrier?.on('update', () => this.sync())
@@ -81,6 +87,17 @@ export default class Profiling {
       save()
     })
     this.profiles.on('update', save)
+    this.profiles.on('change', save)
+  }
+
+  // Only saved contacts' keys are kept: a contact removed takes their
+  // profile with them.
+  _keep(): void {
+    const keys = new Set<string>()
+    for (const c of this._messenger.contacts.all()) {
+      if (c.saved) for (const key of [...c.ble, ...c.nostr]) keys.add(key)
+    }
+    this.profiles.keep(keys)
   }
 
   // A person's profile and where it came from: their phone over a P2P
@@ -133,9 +150,11 @@ export default class Profiling {
   // Ours to every saved contact's Nostr key that hasn't had it.
   sync(): void {
     if (this.nostr === null || this.profiles.mine === null) return
+    // Someone who has ours already from any of their keys, as over a link
+    // close by, doesn't get it again over Nostr.
     const keys = this._messenger.contacts
       .all()
-      .filter((c) => c.saved)
+      .filter((c) => c.saved && [...c.ble, ...c.nostr].every((k) => this.profiles.behind(k)))
       .flatMap((c) => c.nostr)
     this.nostr.sync(keys).catch(noop)
   }

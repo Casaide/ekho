@@ -18,7 +18,12 @@ public class PickActivity extends Activity {
     if (state != null) return;
     Intent pick = new Intent(MediaStore.ACTION_PICK_IMAGES);
     pick.setType("image/*");
-    startActivityForResult(pick, PICK);
+    try {
+      startActivityForResult(pick, PICK);
+    } catch (android.content.ActivityNotFoundException e) {
+      PickBridge.done(null);
+      finish();
+    }
   }
 
   @Override

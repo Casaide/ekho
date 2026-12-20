@@ -15,11 +15,15 @@ public class PickBridge {
   static native void nativeOnPicked(byte[] jpeg);
 
   private static Application app;
+  // Set once the addon is loaded and its native method registered: a
+  // process the system started again just to deliver a pick has neither.
+  private static volatile boolean registered = false;
   static int size = 160;
   static int max = 10 * 1024;
 
   public static void init(Application a) {
     app = a;
+    registered = true;
   }
 
   public static void pick(int s, int m) {
@@ -31,7 +35,7 @@ public class PickBridge {
   }
 
   static void done(byte[] jpeg) {
-    nativeOnPicked(jpeg);
+    if (registered) nativeOnPicked(jpeg);
   }
 
   // The middle square of the picture, `size` across, as a JPEG of at most
@@ -56,11 +60,17 @@ public class PickBridge {
         Bitmap.createBitmap(
             decoded, (decoded.getWidth() - side) / 2, (decoded.getHeight() - side) / 2, side, side);
     Bitmap small = Bitmap.createScaledBitmap(square, size, size, true);
+    if (square != decoded) decoded.recycle();
+    if (small != square) square.recycle();
     for (int quality = 85; quality >= 20; quality -= 10) {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       small.compress(Bitmap.CompressFormat.JPEG, quality, out);
-      if (out.size() <= max) return out.toByteArray();
+      if (out.size() <= max) {
+        small.recycle();
+        return out.toByteArray();
+      }
     }
+    small.recycle();
     return null;
   }
 }

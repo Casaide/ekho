@@ -127,7 +127,11 @@ on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg) {
     picked->data = (uint8_t *) malloc(picked->len);
     jni->GetByteArrayRegion(jpeg, 0, (jsize) picked->len, (jbyte *) picked->data);
   }
-  js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
+  int err = js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
+  if (err != 0) {
+    free(picked->data);
+    free(picked);
+  }
 }
 
 // init(onpicked)
@@ -183,6 +187,11 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
     WITH_JNI
 
     jclass bridge_class = load_app_class(jni, "bare.pick.image.android.PickBridge");
+    // Its classes missing from the app: a JS error, not an abort.
+    if (jni->ExceptionCheck() || bridge_class == NULL) {
+      rethrow(env, jni);
+      return NULL;
+    }
 
     JNINativeMethod native_methods[] = {
       {"nativeOnPicked", "([B)V", (void *) on_picked_jni},
@@ -195,6 +204,10 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
     auto app = get_application(jni);
     jmethodID init = jni->GetStaticMethodID(bridge_class_ref, "init", "(Landroid/app/Application;)V");
     jni->CallStaticVoidMethod(bridge_class_ref, init, (jobject) app);
+    if (jni->ExceptionCheck()) {
+      rethrow(env, jni);
+      return NULL;
+    }
   }
 
 #define V(name, fn) \

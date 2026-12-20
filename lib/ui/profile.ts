@@ -1,3 +1,4 @@
+import b4a from 'b4a'
 import type Ui from './index.ts'
 import { ABOUT, NAME } from '../profiles.ts'
 import {
@@ -32,6 +33,10 @@ export default class ProfileScreen {
   // The picture picked and not yet saved: undefined while unchanged, null
   // to remove it.
   _picture: Uint8Array | null | undefined
+  // The file showing the picked picture, made once per pick.
+  _preview: string | null
+  // Whether the fields were filled from your profile yet.
+  _filled: boolean
   _error: string | null
 
   constructor(ui: Ui) {
@@ -42,6 +47,8 @@ export default class ProfileScreen {
     this._about = input('a line about you', { multiline: true })
     this._about.autoCapitalize = 'sentences'
     this._picture = undefined
+    this._preview = null
+    this._filled = false
     this._error = null
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [titleBar(this._back, 'profile'), rule(), this._body])
@@ -66,8 +73,17 @@ export default class ProfileScreen {
       return
     }
 
+    // A linked device shows the phone's people; your profile is set there.
+    if (profiling.linked) {
+      content.appendChild(
+        text('your profile is set on your phone.', { color: colors.muted, fontSize: 12 })
+      )
+      return
+    }
+
     const mine = profiling.profiles.mine
-    if (this._name.value === '' && this._picture === undefined) {
+    if (!this._filled) {
+      this._filled = true
       this._name.value = mine?.name ?? this.ui.radioInfo.longName ?? this.ui.setup.nick
       this._about.value = mine?.about ?? ''
     }
@@ -77,7 +93,7 @@ export default class ProfileScreen {
     content.appendChild(
       view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
         avatar(this._name.value || '?', 120, {
-          picture: picked ? profiling.preview(this._picture as Uint8Array) : shown
+          picture: picked ? this._preview : shown
         }),
         view({ flexDirection: 'row', gap: 16 }, [
           link('change picture', () => this._pick()),
@@ -141,11 +157,15 @@ export default class ProfileScreen {
 
   async _pick(): Promise<void> {
     this._error = null
+    let picture: Uint8Array | null = null
     try {
-      const picture = await this.ui.actions.pickPicture()
-      if (picture !== null) this._picture = picture
+      picture = await this.ui.actions.pickPicture()
     } catch {
-      this._error = "pictures aren't available on this device"
+      this._error = "couldn't open your pictures here"
+    }
+    if (picture !== null) {
+      this._picture = picture
+      this._preview = this.ui.profiling?.preview(picture) ?? null
     }
     this.ui.schedule()
   }
@@ -157,21 +177,33 @@ export default class ProfileScreen {
 
   _save(): void {
     const profiling = this.ui.profiling!
-    const name = this._name.value.trim()
-    const about = this._about.value.trim()
+    // One line each, with no characters that don't show.
+    const name = line(this._name.value)
+    const about = line(this._about.value)
     if (bytes(name) > NAME || [...about].length > ABOUT) {
       this._error = 'shorten your name or the line about you'
       this.ui.schedule()
       return
     }
     const mine = profiling.profiles.mine
-    profiling.profiles.set({
-      name,
-      about,
-      picture: this._picture === undefined ? (mine?.picture ?? null) : this._picture
-    })
+    const picture = this._picture === undefined ? (mine?.picture ?? null) : this._picture
+    // Nothing changed: nothing to send everyone again.
+    const same =
+      mine !== null &&
+      mine.name === name &&
+      mine.about === about &&
+      (mine.picture === picture ||
+        (mine.picture !== null && picture !== null && b4a.equals(mine.picture, picture)))
+    if (!same) profiling.profiles.set({ name, about, picture })
     this._picture = undefined
     this._error = null
     this.ui.schedule()
   }
+}
+
+function line(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }

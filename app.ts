@@ -13,7 +13,7 @@ import LogCarrier from 'anypath/log'
 import BluetoothSwarm from 'ble-swarm'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
-import { PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
+import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -847,16 +847,20 @@ try {
     nearby: linkedAtStart ? null : nearby,
     nostr,
     save: saveProfiles,
-    dir: path.join(DATA, 'pictures')
+    dir: path.join(DATA, 'pictures'),
+    linked: linkedAtStart
   })
   ui.setProfiles(profiling)
 } catch (err) {
   log.warn('profiles: ' + (err as Error).message)
-  // Set aside, so the next start begins fresh: contacts' profiles come
-  // back over the next link, and yours keeps going up by the clock.
-  try {
-    fs.renameSync(profilesStore.file, profilesStore.file + '.broken')
-  } catch {}
+  // Damaged: set aside, so the next start begins fresh; contacts' profiles
+  // come back over the next link, and yours keeps going up by the clock.
+  // Saved by a newer ekho: kept as it is, for when that one's back.
+  if (!(err instanceof NewerError)) {
+    try {
+      fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
+    } catch {}
+  }
 }
 let profilesTimer: ReturnType<typeof setTimeout> | null = null
 function saveProfiles() {

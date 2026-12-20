@@ -18,6 +18,7 @@ target_link_libraries(
     "-framework Foundation"
     "-framework AppKit"
     "-framework UniformTypeIdentifiers"
+    "-framework ImageIO"
 )
 
 target_compile_options(

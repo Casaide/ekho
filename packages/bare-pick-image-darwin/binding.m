@@ -5,6 +5,7 @@
 #import <string.h>
 
 #import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static js_threadsafe_function_t *picked_tsfn = NULL;
@@ -43,21 +44,35 @@ picked_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
 static void
 done(NSData *jpeg) {
   id value = jpeg == nil ? (id) [NSNull null] : jpeg;
-  js_call_threadsafe_function(picked_tsfn, (__bridge_retained void *) value, js_threadsafe_function_nonblocking);
+  void *data = (__bridge_retained void *) value;
+  if (js_call_threadsafe_function(picked_tsfn, data, js_threadsafe_function_nonblocking) != 0) {
+    CFRelease(data);
+  }
 }
 
 // The middle square of the picture, `size` across, as a JPEG of at most
 // `max` bytes, lowering the quality until it fits; nil if it never does.
-// Drawn from pixels, so the photo's metadata stays behind.
+// Image I/O makes a small copy turned the way the camera was held, without
+// decoding the whole photo; drawn from pixels, the photo's metadata stays
+// behind.
 static NSData *
 shrink(NSURL *url, int size, int max) {
-  NSImage *image = [[NSImage alloc] initWithContentsOfURL:url];
-  if (image == nil) return nil;
+  CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef) url, NULL);
+  if (source == NULL) return nil;
+  NSDictionary *opts = @{
+    (id) kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+    (id) kCGImageSourceCreateThumbnailWithTransform : @YES,
+    (id) kCGImageSourceThumbnailMaxPixelSize : @(size * 4)
+  };
+  CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef) opts);
+  CFRelease(source);
+  if (thumb == NULL) return nil;
 
-  NSSize natural = image.size;
-  CGFloat side = MIN(natural.width, natural.height);
-  if (side <= 0) return nil;
-  NSRect from = NSMakeRect((natural.width - side) / 2, (natural.height - side) / 2, side, side);
+  size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
+  size_t side = MIN(w, h);
+  CGImageRef square = CGImageCreateWithImageInRect(thumb, CGRectMake((w - side) / 2, (h - side) / 2, side, side));
+  CGImageRelease(thumb);
+  if (square == NULL) return nil;
 
   NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
                                                                   pixelsWide:size
@@ -69,15 +84,14 @@ shrink(NSURL *url, int size, int max) {
                                                               colorSpaceName:NSDeviceRGBColorSpace
                                                                  bytesPerRow:0
                                                                 bitsPerPixel:0];
-  rep.size = NSMakeSize(size, size);
-
-  [NSGraphicsContext saveGraphicsState];
-  NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
-  NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
-  [[NSColor whiteColor] setFill];
-  NSRectFill(NSMakeRect(0, 0, size, size));
-  [image drawInRect:NSMakeRect(0, 0, size, size) fromRect:from operation:NSCompositingOperationSourceOver fraction:1.0];
-  [NSGraphicsContext restoreGraphicsState];
+  NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+  CGContextRef cg = context.CGContext;
+  CGContextSetInterpolationQuality(cg, kCGInterpolationHigh);
+  CGContextSetRGBFillColor(cg, 1, 1, 1, 1);
+  CGContextFillRect(cg, CGRectMake(0, 0, size, size));
+  CGContextDrawImage(cg, CGRectMake(0, 0, size, size), square);
+  CGContextFlush(cg);
+  CGImageRelease(square);
 
   for (int quality = 85; quality >= 20; quality -= 10) {
     NSData *jpeg = [rep representationUsingType:NSBitmapImageFileTypeJPEG

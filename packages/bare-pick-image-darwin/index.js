@@ -15,9 +15,16 @@ module.exports = function pick({ size = 160, max = 10 * 1024 } = {}) {
       if (resolve !== null) resolve(data === null ? null : new Uint8Array(data))
     })
   }
-  if (waiting !== null) return Promise.reject(new Error('Already picking'))
-  return new Promise((resolve) => {
+  // A pick that never came back (its screen was closed without an answer)
+  // gives way to the new one.
+  if (waiting !== null) waiting(null)
+  return new Promise((resolve, reject) => {
     waiting = resolve
-    binding.pick(size, max)
+    try {
+      binding.pick(size, max)
+    } catch (err) {
+      waiting = null
+      reject(err)
+    }
   })
 }

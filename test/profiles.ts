@@ -47,6 +47,7 @@ test('a profile breaking a limit is refused before or as it is decoded', (t) => 
   t.equal(decode(encode({ ...profile(1), picture: picture(PICTURE + 1) })), null, 'big picture')
   t.equal(decode(encode({ ...profile(1), picture: b4a.alloc(100, 1) })), null, 'not a JPEG')
   t.equal(decode(encode(profile(0))), null, 'no version')
+  t.equal(decode(encode({ ...profile(1), name: 'Ana\u202e' })), null, 'text turned around')
 })
 
 test('your version is the time, and never goes back', (t) => {
@@ -80,6 +81,17 @@ test('the newest profile wins, per key', (t) => {
   t.ok(profiles.accept(IVAN, profile(1, 'Ana, new phone')))
   t.equal(profiles.of([ANA, IVAN])!.name, 'Ana P', 'the newest of their keys')
   t.deepStrictEqual(updates, [ANA, ANA, IVAN])
+})
+
+test('only kept keys stay', (t) => {
+  const profiles = new Profiles()
+  profiles.accept(ANA, profile(3))
+  profiles.accept(IVAN, profile(3))
+  profiles.held(IVAN, 1)
+  profiles.keep(new Set([ANA]))
+  t.ok(profiles.get(ANA))
+  t.equal(profiles.get(IVAN), null)
+  t.ok(profiles.toJSON().held.length === 0)
 })
 
 test('profiles are saved and come back', (t) => {
@@ -174,7 +186,7 @@ function nostrPair() {
       if (relay.on) nb.ondata(ANA, data)
       return relay.on
     },
-    { allowed: () => true }
+    { allowed: () => true, now: c.now }
   )
   const nb: ProfileNostr = new ProfileNostr(
     b,
@@ -183,7 +195,7 @@ function nostrPair() {
       if (relay.on) na.ondata(IVAN, data)
       return relay.on
     },
-    { allowed: () => true }
+    { allowed: () => true, now: c.now }
   )
   return { c, a, b, na, nb, wire, relay }
 }
@@ -203,17 +215,18 @@ test('over Nostr a profile goes once, and they answer with what they hold', asyn
 })
 
 test('over Nostr, sent but lost: their answer asks again', async (t) => {
-  const { a, b, na, wire, relay } = nostrPair()
+  const { a, b, na, wire, relay, c } = nostrPair()
   a.set({ name: 'Ana', about: '', picture: null })
   await na.sync([IVAN])
   t.equal(b.get(ANA)!.name, 'Ana')
 
   // b lost everything and says it holds nothing of a's.
   wire.length = 0
-  await na.ondata(IVAN, { type: HAVE, body: '0' })
+  await na.ondata(IVAN, { type: HAVE, body: '0:' + (Date.now() + 5) })
+  // (Here b still has it, so it takes it as a replay and doesn't answer.)
   t.deepStrictEqual(
     wire.map((w) => w.type),
-    [TYPE, HAVE],
+    [TYPE],
     'sent again'
   )
 
@@ -223,9 +236,41 @@ test('over Nostr, sent but lost: their answer asks again', async (t) => {
   await na.sync([IVAN])
   t.ok(a.due(IVAN))
   relay.on = true
+  c.tick(61_000)
   await na.sync([IVAN])
   t.notOk(a.due(IVAN))
   t.equal(b.get(ANA)!.name, 'Ana P')
+})
+
+test('over Nostr, replays change nothing and send nothing', async (t) => {
+  const { a, b, na, nb, wire } = nostrPair()
+  a.set({ name: 'Ana', about: '', picture: null })
+  await na.sync([IVAN])
+  wire.length = 0
+
+  // The relay replays a's profile to b: already held, so no answer.
+  const body = b4a.toString(encode(a.mine!), 'base64')
+  await nb.ondata(ANA, { type: TYPE, body })
+  t.equal(wire.length, 0, 'no answer to a replay')
+
+  // And replays an answer older than the last from b: not asked again.
+  await na.ondata(IVAN, { type: HAVE, body: '0:1' })
+  t.equal(wire.length, 0, 'an old answer asks for nothing')
+  t.notOk(a.behind(IVAN))
+  t.equal(b.get(ANA)!.name, 'Ana')
+})
+
+test('over Nostr, a relay that takes nothing is tried again later, not at once', async (t) => {
+  const { a, na, wire, relay, c } = nostrPair()
+  relay.on = false
+  a.set({ name: 'Ana', about: '', picture: null })
+  await na.sync([IVAN])
+  await na.sync([IVAN])
+  t.equal(wire.length, 1, 'once, then waits')
+  relay.on = true
+  c.tick(61_000)
+  await na.sync([IVAN])
+  t.notOk(a.due(IVAN), 'sent once the wait is over')
 })
 
 test('over Nostr, a body too long or broken is dropped', async (t) => {
@@ -233,6 +278,7 @@ test('over Nostr, a body too long or broken is dropped', async (t) => {
   await nb.ondata(ANA, { type: TYPE, body: 'A'.repeat(20_000) })
   await nb.ondata(ANA, { type: TYPE, body: '!!!' })
   await nb.ondata(ANA, { type: HAVE, body: 'lots' })
+  await nb.ondata(ANA, { type: HAVE, body: '-1:5' })
   t.equal(b.get(ANA), null)
 })
 
