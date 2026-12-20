@@ -1,6 +1,7 @@
 package bare.notifications.android;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -77,6 +78,13 @@ public class NotificationsBridge {
           @Override
           public void onActivityResumed(Activity a) {
             opened();
+            // An ask that came while ekho was off screen: Android doesn't
+            // start an activity for an app in the background.
+            if (waiting != null && !(a instanceof AskActivity)) {
+              String[] names = waiting;
+              waiting = null;
+              ask(names);
+            }
           }
 
           @Override
@@ -107,7 +115,7 @@ public class NotificationsBridge {
 
   // Ask for the permissions, through an invisible activity of our own. The
   // answer (all granted or not) arrives as nativeOnPermission once the dialog
-  // closes.
+  // closes. Off screen, it waits until ekho is opened again.
   public static void request(String names) {
     main.post(
         () -> {
@@ -116,15 +124,31 @@ public class NotificationsBridge {
             nativeOnPermission(true);
             return;
           }
-          try {
-            Intent intent = new Intent(app, AskActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            intent.putExtra("names", asking);
-            app.startActivity(intent);
-          } catch (RuntimeException e) {
-            nativeOnPermission(false);
+          ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
+          ActivityManager.getMyMemoryState(info);
+          if (info.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+            if (waiting != null) {
+              // One ask at a time: the one before it is answered no.
+              nativeOnPermission(false);
+            }
+            waiting = asking;
+            return;
           }
+          ask(asking);
         });
+  }
+
+  private static String[] waiting = null;
+
+  private static void ask(String[] names) {
+    try {
+      Intent intent = new Intent(app, AskActivity.class);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      intent.putExtra("names", names);
+      app.startActivity(intent);
+    } catch (RuntimeException e) {
+      nativeOnPermission(false);
+    }
   }
 
   static void answer(boolean granted) {

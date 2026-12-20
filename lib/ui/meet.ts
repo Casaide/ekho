@@ -47,7 +47,9 @@ export default class MeetScreen {
     const content = this._body.content
     clear(content)
     if (meeting === null) {
-      const problem = this.ui.bluetoothProblem()
+      const problem = this.ui.setup.bluetooth
+        ? this.ui.bluetoothProblem()
+        : 'bluetooth is off in ekho'
       content.appendChild(
         say(
           this.ui.nearby === null

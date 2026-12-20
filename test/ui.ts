@@ -1277,6 +1277,25 @@ test('bluetooth off on the phone, or not allowed, is said where bluetooth is', (
   t.notOk(texts(ui.root).some((s) => s.includes('bluetooth is off')))
 })
 
+test('onboarding: bluetooth refused on the add-a-friend step still lets it finish', (t) => {
+  const setup = fresh()
+  let finished = 0
+  const nearby = { radio: 'on', linked: () => [], look() {}, stop() {} }
+  const ui = new Ui(new Messenger(), actions({ finishOnboarding: () => finished++ }), {
+    compact: true,
+    onboarded: false,
+    setup,
+    nearby: nearby as never
+  })
+  ui.onboarding.goTo('nearby')
+  setup.bluetooth = false // refused: the app turns it off
+  t.equal(ui.onboarding.back(), true)
+  t.equal(ui.onboarding.step, 'ways', 'back to the page before')
+  ui.onboarding.goTo('nearby')
+  ui.onboarding.next()
+  t.equal(finished, 1, 'later finishes')
+})
+
 test('onboarding: nostr and bluetooth are on from the start, and turning nostr off says what is lost', (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)

@@ -67,7 +67,10 @@ export default class Onboarding {
       'welcome',
       ...(profiles ? (['you'] as Step[]) : []),
       'ways',
-      ...(this.ui.nearby !== null && this.ui.setup.bluetooth ? (['nearby'] as Step[]) : [])
+      // Kept while on it, so Bluetooth refused there still lets it finish.
+      ...(this.ui.nearby !== null && (this.ui.setup.bluetooth || this.step === 'nearby')
+        ? (['nearby'] as Step[])
+        : [])
     ]
   }
 

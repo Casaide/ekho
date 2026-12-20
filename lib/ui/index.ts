@@ -421,7 +421,10 @@ export default class Ui extends EventEmitter {
     if (this._taps < TAPS) return
     this._taps = 0
     this.developer = !this.developer
-    if (!this.developer && this.page === 'log') this.page = this.tab
+    if (!this.developer && this.page === 'log') {
+      this.page = this.tab
+      this._history = []
+    }
     this.emit('developer', this.developer)
     this.render()
   }
