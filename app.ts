@@ -38,6 +38,8 @@ import type { RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import Log from './lib/log.ts'
+import Towns from './lib/towns.ts'
+import townList from './lib/towns.txt' with { type: 'binary' }
 import { background } from './lib/background.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
@@ -134,10 +136,14 @@ const savedChannels: string[] = (saved?.messenger?.contacts ?? [])
   .map((c: { id: string }) => c.id)
 const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
+// Places are named for their towns, from a list built into the app.
+const towns = new Towns(townList)
+
 const messenger = new Messenger({
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
   ...(geo === null ? {} : { geo }),
+  towns,
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
   ircChannels: linkedAtStart

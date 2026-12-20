@@ -54,15 +54,24 @@ export default class PlacesScreen {
       )
     }
     for (const cell of places) {
+      // By its name or town, with its code and size after.
+      const name = this.ui.messenger.placeName(cell)
+      const code = name === '#' + cell ? '' : '#' + cell + ' · '
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text('#' + cell, { color: colors.geo, fontSize: 12 }),
-          text(level(cell) ?? '', { color: colors.muted, fontSize: 11, flex: 1 }),
+          text(name, { color: colors.geo, fontSize: 12 }),
+          text(code + (level(cell) ?? ''), { color: colors.muted, fontSize: 11, flex: 1 }),
           link('unfollow', () => this.ui.actions.unfollowPlace(cell))
         ])
       )
     }
     content.appendChild(this._cell)
+    content.appendChild(
+      text('town names from GeoNames (geonames.org), CC BY 4.0', {
+        color: colors.muted,
+        fontSize: 11
+      })
+    )
   }
 
   _add(): void {

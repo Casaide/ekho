@@ -27,7 +27,13 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     return {
       tag: { name: 'bitchat', color: colors.geo },
       reach: 'public chat for this area' + (size === null ? '' : ' · ' + size + '-sized'),
-      info: '#' + cell + ' · bitchat · public chat for this area · anyone can read it',
+      info: [
+        messenger.towns?.where(cell),
+        '#' + cell,
+        'bitchat · public chat for this area · anyone can read it'
+      ]
+        .filter((part) => part !== null && part !== undefined)
+        .join(' · '),
       paths: [{ network: 'bitchat', address: '#' + cell, color: colors.geo }],
       why: 'public chat in a place'
     }

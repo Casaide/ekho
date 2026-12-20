@@ -14,6 +14,8 @@ import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import Towns from '../lib/towns.ts'
+import townList from '../lib/towns.txt' with { type: 'binary' }
 
 const { test } = tap
 const { Window } = native
@@ -1302,6 +1304,39 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
   t.ok(texts(ui.root).includes('via bitchat · public chat in a place'))
+})
+
+test('a place shows by its town everywhere, with its code in its details', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({
+    geo: geo as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList)
+  })
+  const setup = fresh()
+  setup.places = ['sx2ty']
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('chats')
+  const shown = texts(ui.root)
+  t.equal(shown[shown.indexOf('near Bansko') + 1], 'bitchat', 'in chats, by its town')
+  t.notOk(shown.includes('#sx2ty'), 'not by its code')
+
+  const place = messenger.contacts.get('geo:sx2ty')!
+  t.equal(
+    roomOf(messenger, place).info,
+    'Blagoevgrad, BG · #sx2ty · bitchat · public chat for this area · anyone can read it'
+  )
+
+  ui.open('places')
+  const listed = texts(ui._places.root)
+  t.ok(listed.includes('near Bansko'))
+  t.ok(listed.includes('#sx2ty · city'))
+  t.ok(listed.includes('town names from GeoNames (geonames.org), CC BY 4.0'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {

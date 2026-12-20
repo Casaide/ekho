@@ -1,4 +1,5 @@
 import EventEmitter from 'bare-events'
+import type Towns from './towns.ts'
 import Contacts, { type Address, type ContactEntry } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
@@ -44,6 +45,8 @@ export interface MessengerOptions {
   // places (geohash cells) followed.
   geo?: Geo
   places?: string[]
+  // What to call a place when the user hasn't named it: its town.
+  towns?: Towns
   topics?: string[]
   // What toJSON() returned last run: contacts and threads.
   state?: SavedState | null
@@ -127,6 +130,8 @@ export default class Messenger extends EventEmitter {
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
   ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
   geo: Geo | null
+  // Town names for places, when the app has its list.
+  towns: Towns | null
   // Places seen copied onto a channel by a bridge, and not linked yet: the
   // channel's id for each cell.
   _bridges: Map<string, string>
@@ -165,6 +170,7 @@ export default class Messenger extends EventEmitter {
     this.nostr = opts.nostr ?? null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
+    this.towns = opts.towns ?? null
     this._bridges = new Map()
     this._apart = new Set()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
@@ -635,15 +641,18 @@ export default class Messenger extends EventEmitter {
     return contact
   }
 
-  // A place (a geohash cell): Bitchat's public chat there, named as Bitchat
-  // names it, `#sx8dc`.
+  // A place (a geohash cell): Bitchat's public chat there, named for its
+  // town (`near Bansko`), else as Bitchat names it (`#sx8dc`).
   // `name`, if given, is what the user calls it (Bitchat's name for the area).
   // A place linked into a channel stays there.
   followPlace(cell: string, name?: string): Contact {
     const id = PLACE + cell
     const linked = this._linkedTo(cell)
+    const own = this.contacts.get(id)
+    // Named again each time, so one saved under its code gets its town.
+    if (own !== null) own.name = this._town(cell)
     const contact =
-      linked ?? this.contacts.get(id) ?? this.contacts.add({ id, name: '#' + cell, channel: true })
+      linked ?? own ?? this.contacts.add({ id, name: this._town(cell), channel: true })
     if (name !== undefined && linked !== null) linked.placeNames[cell] = name
     else if (name !== undefined) contact.alias = name
     this.geo?.follow(cell)
@@ -719,15 +728,20 @@ export default class Messenger extends EventEmitter {
     channel.places = channel.places.filter((c) => c !== cell)
     const alias = channel.placeNames[cell] ?? null
     delete channel.placeNames[cell]
-    this.contacts.add({ id: PLACE + cell, name: '#' + cell, alias, channel: true })
+    this.contacts.add({ id: PLACE + cell, name: this._town(cell), alias, channel: true })
     this.emit('contacts')
     this.emit('linked')
   }
 
-  // A place as the user knows it: the name they gave it, else its code.
+  // A place as the user knows it: the name they gave it, else its town,
+  // else its code.
   placeName(cell: string): string {
     const own = this.contacts.get(PLACE + cell)?.alias
-    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? '#' + cell
+    return own ?? this._linkedTo(cell)?.placeNames[cell] ?? this._town(cell)
+  }
+
+  _town(cell: string): string {
+    return this.towns?.name(cell) ?? '#' + cell
   }
 
   _linkedTo(cell: string): Contact | null {
