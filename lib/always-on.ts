@@ -73,6 +73,7 @@ export default class AlwaysOn extends EventEmitter {
       bootstrap?: unknown[]
       retry?: number[]
       grace?: number
+      again?: number
       // How to POST a push: fetch in keeper.ts, a fake in tests. Without
       // one, the phone is never woken.
       post?: Post
@@ -104,10 +105,12 @@ export default class AlwaysOn extends EventEmitter {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
     // The phone may always hold the nick, so always give it the moment.
+    // Waits as lib/turn.ts says: long after a restart, short after a drop.
     this.turn = new Turn(this.irc, {
       elsewhere: () => this.phone?.live() === true,
       others: () => true,
-      grace: opts.grace
+      grace: opts.grace,
+      again: opts.again
     })
 
     this.devices.on('change', () => this._save())
