@@ -22,12 +22,15 @@ export interface Log<T> {
 // answer the hub asked its IRC for; around (around), with
 // what the hub sees around it (lib/hub.ts); profile (key, profile), yours
 // (key null) or a contact's, as the phone has it; newer,
-// when the feed comes from a newer ekho, and applying stops there.
+// when the feed comes from a newer ekho, and applying stops there; older,
+// when something done here needs a newer ekho on the phone, and isn't sent.
 export default class Mirror extends EventEmitter {
   messenger: Messenger
   feed: Log<Entry>
   outbox: Log<Command>
   applied: number
+  // The phone's feed format, as its last entry said; 0 until known.
+  format: number
 
   _applying: boolean
   _tail: Promise<unknown>
@@ -43,11 +46,18 @@ export default class Mirror extends EventEmitter {
     this.feed = feed
     this.outbox = outbox
     this.applied = opts.applied ?? 0
+    this.format = 0
 
     this._applying = false
     this._tail = Promise.resolve()
 
     messenger.relay = (command: Command) => {
+      // A phone too old to do it would skip it, and the change here would
+      // be undone without a word: said instead.
+      if (this.format !== 0 && this.format < needs(command)) {
+        this.emit('older')
+        return
+      }
       this._tail = this._tail.then(() => outbox.append(command))
     }
     feed.on('append', () => this.update())
@@ -57,12 +67,17 @@ export default class Mirror extends EventEmitter {
   async update(): Promise<void> {
     if (this._applying) return
     this._applying = true
+    // After a restart the format is the last entry's.
+    if (this.format === 0 && this.feed.length > 0) {
+      this.format = (await this.feed.get(this.feed.length - 1)).format ?? 1
+    }
     while (this.applied < this.feed.length) {
       const entry = await this.feed.get(this.applied)
       if ((entry.format ?? FORMAT) > FORMAT) {
         this.emit('newer')
         break
       }
+      this.format = entry.format ?? 1
       this._apply(entry)
       this.applied++
       this.emit('applied', this.applied)
@@ -82,6 +97,8 @@ export default class Mirror extends EventEmitter {
   // Back to a device of its own: sends go out its own radio and IRC again.
   close(): void {
     this.messenger.relay = null
+    this.messenger.mirrored = false
+    this.messenger.near = new Set()
     this.messenger.setRemote(null)
   }
 
@@ -89,6 +106,10 @@ export default class Mirror extends EventEmitter {
     const { messenger } = this
     if (entry.type === 'state') {
       messenger.adopt(entry.state)
+      for (const [id, lines] of Object.entries(entry.hidden ?? {})) {
+        const contact = messenger.contacts.get(id)
+        if (contact !== null) messenger.setHidden(contact, lines)
+      }
       messenger.setRemote(entry.status)
       this.emit('synced')
     } else if (entry.type === 'message') {
@@ -99,7 +120,14 @@ export default class Mirror extends EventEmitter {
       messenger.setContacts(entry.contacts)
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
+      messenger.near = new Set(entry.around.near ?? [])
+      messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
+    } else if (entry.type === 'read' || entry.type === 'hidden') {
+      const contact = messenger.contacts.get(entry.contact)
+      if (contact === null) return
+      if (entry.type === 'read') messenger.readTo(contact, entry.id)
+      else messenger.setHidden(contact, entry.lines)
     } else if (entry.type === 'whois') {
       this.emit('whois', entry.nick, entry.info)
     } else if (entry.type === 'profile') {
@@ -111,6 +139,12 @@ export default class Mirror extends EventEmitter {
       messenger.setRemote(entry.status)
     }
   }
+}
+
+// The feed format a phone needs to do a command: 6 brought everything but
+// sending, retries, joins, whois and asking for the state.
+function needs(command: Command): number {
+  return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
 }
 
 // A profile entry, checked like anything from another device's core: one

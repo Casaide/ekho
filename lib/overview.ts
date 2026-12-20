@@ -99,5 +99,17 @@ export function linkedOverview(linked: Linked): Overview {
     const why = remote.radio ? 'no radios heard' : 'radio off'
     return { tone: 'irc', head: 'irc', why: 'via your phone · ' + why, action: null }
   }
+  const others = (remote.live ?? []).filter((via) => via !== 'lora' && via !== 'irc')
+  if (others.length > 0) {
+    return {
+      tone: 'other',
+      head: others.map((via) => LABELS[via as string] ?? via).join(' · '),
+      why: 'via your phone · no radio or irc',
+      action: null
+    }
+  }
   return { tone: 'off', head: 'offline', why: 'your phone has no radio or irc', action: null }
 }
+
+// Paths as people know them.
+const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }

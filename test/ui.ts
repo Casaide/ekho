@@ -1304,6 +1304,70 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   t.deepStrictEqual(toggled, [], 'still nothing joined')
 })
 
+test('onboarding: a device links to one set up already instead, and setup is done', (t) => {
+  const asked: string[] = []
+  let finished = false
+  const ui = new Ui(
+    new Messenger(),
+    actions({
+      joinLink: (code: string) => asked.push(code),
+      finishOnboarding() {
+        finished = true
+      }
+    }),
+    { onboarded: false, setup: fresh() }
+  )
+  const onboarding = ui.onboarding
+  const window = new Window(380, 800)
+  window.content(ui.root)
+
+  onboarding.goTo('link')
+  t.equal(onboarding.step, 'link')
+  onboarding._code.value = 'nope'
+  onboarding.join()
+  t.equal(ui.linking.error, 'a code is ten letters and numbers')
+  onboarding._code.value = 'ABCDE-FGHJK'
+  onboarding.join()
+  t.deepStrictEqual(asked, ['abcdefghjk'])
+
+  t.ok(ui.goBack(), 'back to the welcome')
+  t.equal(onboarding.step, 'welcome')
+
+  onboarding.goTo('link')
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  t.ok(finished, 'linked: setup is done')
+  t.equal(ui.page, 'chats')
+})
+
+test('linked: settings shows what the phone can send on, and places and topics to follow', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  messenger.setRemote({
+    radio: true,
+    irc: true,
+    heard: 2,
+    route: 'lora',
+    live: ['lora', 'nostr', 'irc']
+  })
+
+  t.equal(ui.proxied()!.state, 'radio + nostr + irc')
+  t.equal(ui.pathsUp(), 3)
+  ui.open('settings')
+  ui.open('places')
+  ui.open('ntfy')
+
+  const ivan = messenger.addContact({ name: 'ivan', nick: 'ivanp', saved: true })
+  messenger.near = new Set([ivan.id])
+  t.deepStrictEqual(
+    ui.closeBy().map((c) => c.name),
+    ['ivan'],
+    "the phone's contacts close by"
+  )
+})
+
 test('onboarding: skip setup goes straight to chats; skip moves past a step', (t) => {
   const setup = fresh()
   let finished = 0

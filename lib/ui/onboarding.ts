@@ -14,19 +14,23 @@ import {
   pathRow,
   link,
   press,
-  phones
+  phones,
+  input
 } from './kit.ts'
 import { ProfileForm } from './profile.ts'
+import { parse } from '../code.ts'
 import { mark } from './echo.ts'
 
-export type Step = 'welcome' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
+export type Step = 'welcome' | 'link' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
 // The first run, kept short: what ekho is, you, the ways to reach people on
 // one page, then adding a friend close by. Nostr and Bluetooth are on, as
 // they need nothing set up; the radio and IRC are off, each set up from the
 // ways page on a step of its own that comes back to it. No server is
 // suggested and no channel joined unless the user picks it. Every step can
-// be skipped, the whole of it too, and changed later in settings.
+// be skipped, the whole of it too, and changed later in settings. Or, with
+// ekho on another device already, this one links to it instead and none of
+// the rest is asked: its paths are that device's.
 export default class Onboarding {
   ui: Ui
   root: any
@@ -37,11 +41,16 @@ export default class Onboarding {
   _skip: any
   _body: any
   _profile: ProfileForm
+  // The code from the other device, built once so typing survives a redraw.
+  _code: any
 
   constructor(ui: Ui) {
     this.ui = ui
     this.step = 'welcome'
     this._profile = new ProfileForm(ui, { short: true })
+    this._code = input('code from your other device: xxxxx-xxxxx')
+    this._code.returnKeyType = 'go'
+    this._code.on('submit', () => this.join())
 
     this._count = text('', { color: colors.muted, fontSize: 12, flex: 1, textAlign: 'center' })
     this._skip = link('skip', () => this.next())
@@ -87,6 +96,10 @@ export default class Onboarding {
     // Choosing a picture's square: back to the step.
     if (this._profile.cropping) {
       this._profile.cancelCrop()
+      return true
+    }
+    if (this.step === 'link') {
+      this.goTo('welcome')
       return true
     }
     if (this.step === 'channels') {
@@ -138,6 +151,7 @@ export default class Onboarding {
     detach(this.ui.device.root)
     detach(this.ui.form.root)
     detach(this._profile.root)
+    detach(this._code)
     clear(content)
     if (this._profile.showCrop(this._body)) return
 
@@ -145,9 +159,13 @@ export default class Onboarding {
     const at = steps.indexOf(this.step)
     this._header.style = { display: this.step === 'welcome' ? 'none' : 'flex' }
     this._count.text = at < 0 ? '' : at + 1 + ' of ' + steps.length
-    this._skip.style = { ...this._skip.style, display: this._within() ? 'none' : 'flex' }
+    this._skip.style = {
+      ...this._skip.style,
+      display: this._within() || this.step === 'link' ? 'none' : 'flex'
+    }
 
     if (this.step === 'welcome') this._welcome(content)
+    else if (this.step === 'link') this._link(content)
     else if (this.step === 'you') this._you(content)
     else if (this.step === 'ways') this._ways(content)
     else if (this.step === 'radio') this._radio(content)
@@ -166,6 +184,44 @@ export default class Onboarding {
     content.appendChild(view({ height: 60 }))
     content.appendChild(wide(button('get started', () => this.next(), primary())))
     content.appendChild(wide(button('skip setup', () => this.skipAll(), chip(colors.muted))))
+    content.appendChild(view({ height: 10 }))
+    content.appendChild(note('ekho on another device already?', 'center'))
+    content.appendChild(
+      view({ flexDirection: 'row', justifyContent: 'center' }, [
+        link('link this one to it ›', () => this.goTo('link'))
+      ])
+    )
+  }
+
+  // Linking to a device that has ekho set up: its code, typed here. Once
+  // linked, setup is done; everything goes through that device.
+  _link(content: any): void {
+    const { linking } = this.ui
+    content.appendChild(title('link to your other device'))
+    content.appendChild(
+      big('On the device that has ekho, open settings, devices, link a device. Type its code here.')
+    )
+    content.appendChild(this._code)
+    content.appendChild(
+      linking.joining
+        ? note('linking… keep ekho open on the other device')
+        : wide(button('link', () => this.join(), primary()))
+    )
+    if (linking.error !== null) {
+      content.appendChild(text(linking.error, { color: colors.failed, fontSize: 12 }))
+    }
+    content.appendChild(note('Messages then come and go through that device, on all its paths.'))
+  }
+
+  join(): void {
+    const code = parse(this._code.value)
+    if (code === null) {
+      this.ui.linking = { ...this.ui.linking, error: 'a code is ten letters and numbers' }
+      this.ui.render()
+      return
+    }
+    this._code.value = ''
+    this.ui.actions.joinLink(code)
   }
 
   // How your saved contacts see you: a picture and a name.

@@ -161,6 +161,9 @@ export default class Settings {
     const { messenger, linking } = this.ui
     const proxied = this.ui.proxied()
     if (proxied !== null) {
+      // What to follow is chosen here as well; the phone follows it.
+      const { places, ntfy } = this.ui.setup
+      const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
       return [
         pathRow(
           'phone',
@@ -168,6 +171,22 @@ export default class Settings {
           proxied.on ? 'on' : 'off',
           colors.accent,
           () => this.ui.open('devices')
+        ),
+        pathRow(
+          'places',
+          places.length === 0
+            ? 'public chat by area, with bitchat'
+            : count(places.length, 'place', 'places'),
+          '›',
+          colors.geo,
+          () => this.ui.open('places')
+        ),
+        pathRow(
+          'ntfy',
+          ntfy.length === 0 ? 'follow a topic' : count(ntfy.length, 'topic', 'topics'),
+          '›',
+          colors.ntfy,
+          () => this.ui.open('ntfy')
         )
       ]
     }
