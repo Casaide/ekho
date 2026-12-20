@@ -134,8 +134,9 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : (contact.saved ? 'in your contacts' : 'not in your contacts') +
-                  ' · linked by you · unverified',
+              : (this.ui.isOnline(contact) ? 'online' : 'offline') +
+                  ' · ' +
+                  (contact.saved ? 'in your contacts' : 'not in your contacts'),
             { color: colors.muted, fontSize: 11 }
           )
         ])
@@ -148,7 +149,7 @@ export default class ContactScreen {
       content.appendChild(this._alias)
     }
 
-    content.appendChild(label('reach ' + name + ' on · tried in order'))
+    content.appendChild(label('how ekho reaches ' + name + ' · first that works'))
 
     let order = 1
     const row = (network: string, address: string, seen: string, color: string) =>
@@ -226,13 +227,18 @@ export default class ContactScreen {
       }
     } else {
       for (const node of contact.nodes) {
-        content.appendChild(row('lora', node, ago(messenger.heard.since(node)), colors.lora))
+        const since = messenger.heard.since(node)
+        content.appendChild(
+          row('radio', node, since === Infinity ? 'not heard' : 'heard ' + ago(since), colors.lora)
+        )
       }
       for (const key of contact.nostr) {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
       for (const nick of contact.nicks) {
-        content.appendChild(row('irc', nick, this.ui.online(nick) ? 'online' : '', colors.irc))
+        content.appendChild(
+          row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc)
+        )
       }
       // Who each nick is, asked of IRC: a tap away, the answer under it.
       if (contact.nicks.length > 0) {

@@ -4,7 +4,7 @@ import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
-import { privacy } from './privacy.ts'
+import { privacy, lineLock } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -31,7 +31,8 @@ import {
   dayLabel,
   dayIndex,
   bytes,
-  back
+  back,
+  lock as padlock
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -40,11 +41,11 @@ const LIMIT = { lora: 200, irc: 150 }
 
 // Failure reasons, in words.
 const REASONS: Record<string, string> = {
-  MAX_RETRANSMIT: 'no ack after 3 tries',
+  MAX_RETRANSMIT: 'no answer after 3 tries',
   NO_RESPONSE: 'no response',
   TIMEOUT: 'timed out',
   RADIO_OFFLINE: 'radio not connected',
-  NO_NODE: 'their node is unknown to the radio',
+  NO_NODE: "their radio hasn't been heard",
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
@@ -111,8 +112,12 @@ export default class Thread {
   _request: any
   _requestKey: string
   _list: any
+  // Above the message box: ekho's lock, `private` or `not private`, and
+  // the path, e.g. `via irc`.
+  _lock: any
+  _word: any
   _route: any
-  // What the lock on the route line means, shown on tapping it.
+  // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
   _explained: string | null
   _input: any
@@ -190,6 +195,8 @@ export default class Thread {
       this._shown = ''
       this.ui.schedule()
     })
+    this._lock = view({})
+    this._word = text('', { color: colors.muted, fontSize: 11 })
     this._route = text('', { color: colors.muted, fontSize: 11 })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
     this._explained = null
@@ -327,7 +334,11 @@ export default class Thread {
         },
         [
           this._back,
-          view({ flex: 1, gap: 2 }, [this._title, this._sub]),
+          // Their name and whether they're online: a tap shows how they're
+          // reached, in their info.
+          press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
+            this.ui.toggleInfo()
+          ),
           button('info', () => this.ui.toggleInfo(), chip(colors.text))
         ]
       ),
@@ -338,7 +349,15 @@ export default class Thread {
       rule(),
       view({ paddingHorizontal: 14, paddingTop: 8, gap: 6 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 6 }, [
-          press(view({ cursor: 'pointer' }, [this._route]), () => this._explainRoute()),
+          press(
+            view({ flexDirection: 'row', alignItems: 'center', gap: 6, cursor: 'pointer' }, [
+              this._lock,
+              this._word,
+              this._route,
+              more()
+            ]),
+            () => this._explainRoute()
+          ),
           view({ flex: 1 }),
           this._toBg,
           this._count
@@ -451,6 +470,10 @@ export default class Thread {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     this._sub.text = this.ui.reachLine(contact)
+    this._sub.style = {
+      ...this._sub.style,
+      color: !contact.channel && this.ui.isOnline(contact) ? colors.accent : colors.muted
+    }
     this._renderRequest(contact)
 
     const thread = this.ui.messenger.thread(contact)
@@ -665,7 +688,9 @@ export default class Thread {
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
     const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
-    this._detail.appendChild(row(lock.locked ? 'locked' : 'open', lock.icon + ' ' + lock.says))
+    this._detail.appendChild(
+      row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
+    )
     this._detail.appendChild(
       row(
         'state',
@@ -761,10 +786,11 @@ export default class Thread {
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
-    const head = [
-      text(clock(msg.time), { color: colors.muted, fontSize: 11 }),
-      text(privacy(this.ui.messenger, contact, msg.via, msg.also).icon, { fontSize: 9 })
-    ]
+    const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    // The lock above the message box says it for the whole chat; a line
+    // carries its own only when it differs, a private one in an open chat.
+    const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
+    if (locked !== null) head.push(padlock(locked, 10))
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -1177,34 +1203,39 @@ export default class Thread {
     return 'lora · direct'
   }
 
-  // `via lora`, coloured by the path. Why only when this conversation goes
-  // another way than the status line says: `via irc · irc-only channel`.
+  // ekho's lock, `private` or `not private`, and `via lora`, coloured by
+  // the path. Who can read it, and why it goes this way when that isn't
+  // plain, only on tapping it: a line of its own, never squeezed in here.
   _renderRoute(contact: Contact): void {
     const via = this._via(contact)
     const { messenger } = this.ui
     let why = ''
-    // A channel's reason is its own; the rest are about a person's node.
+    // A channel's reason is its own; the rest are about a person's radio.
     if (contact.channel) {
       const room = roomOf(messenger, contact)
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
       if (contact.places.length > 0 && via !== 'geo') {
-        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact)
+        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact) + '.'
       }
     } else if (via !== messenger.route()) {
       why =
         via === 'irc'
-          ? "the radio doesn't know their node"
+          ? "their radio hasn't been heard, so it goes over irc."
           : via === 'nostr'
-            ? 'private, over a relay'
+            ? 'it goes over the internet, through a relay.'
             : via === 'ble'
-              ? 'close by, or waiting until they are'
-              : 'their node was heard'
+              ? 'it goes straight to their phone when it is close by.'
+              : 'their radio was heard, so it goes by radio.'
     }
     const lock = privacy(messenger, contact, via)
-    this._route.text = lock.icon + ' via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
-    this._route.style = { color: pathColor(via), fontSize: 11 }
-    this._privacy.text = lock.says
+    clear(this._lock)
+    this._lock.appendChild(padlock(lock.locked, 11))
+    this._word.text = lock.word
+    this._word.style = { ...this._word.style, color: lockColor(lock.locked) }
+    this._route.text = '· via ' + pathName(via)
+    this._route.style = { ...this._route.style, color: pathColor(via) }
+    this._privacy.text = lock.says + (why === '' ? '' : '\n' + why)
     this._privacy.style = {
       ...this._privacy.style,
       display: this._explained === contact.id ? 'flex' : 'none'
@@ -1481,6 +1512,27 @@ const INPUT_SIZE = 14
 const INPUT_LINE = 19
 const INPUT_PAD = 7
 const MAX_LINES = 3
+
+// The colour of `private` and `not private`, the same as ekho's lock.
+function lockColor(locked: boolean): string {
+  return locked ? colors.accent : colors.irc
+}
+
+// A small `?` in a box: tap the line it ends for more.
+function more(): any {
+  return view(
+    {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    [text('?', { color: colors.muted, fontSize: 9 })]
+  )
+}
 
 // A picture in a box of a fixed size it never draws outside of. bare-native
 // doesn't clip a view's contents (as on the web), and on Android a picture

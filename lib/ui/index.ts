@@ -22,7 +22,6 @@ import {
   setSwipeBack,
   clear,
   detach,
-  ago,
   whenUntouched
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
@@ -673,19 +672,22 @@ export default class Ui extends EventEmitter {
 
   // Words shared by screens.
 
-  // Under a name: whether they're around, in words. `heard 2m ago on lora ·
-  // on irc now`. Their node and nick are in their info.
+  // Under a name: a channel's paths, or a person `online` or `offline`,
+  // one word for every path. How they're reached, and on which, is a tap
+  // away in their info.
   reachLine(contact: Contact): string {
-    const { messenger } = this
-    if (contact.channel) return roomOf(messenger, contact).reach
-    const parts: string[] = []
-    if (contact.nodes.length > 0) {
-      const heard = Math.min(...contact.nodes.map((n) => messenger.heard.since(n)))
-      parts.push(heard === Infinity ? 'not heard on lora' : 'heard ' + ago(heard) + ' on lora')
-    }
-    if (contact.nicks.some((n) => this.online(n))) parts.push('on irc now')
-    else if (contact.nicks.length > 0 && contact.nodes.length === 0) parts.push('not on irc now')
-    return parts.join(' · ')
+    if (contact.channel) return roomOf(this.messenger, contact).reach
+    return this.isOnline(contact) ? 'online' : 'offline'
+  }
+
+  // Around now on any path: their radio heard lately, a nick of theirs in
+  // our channels, or their phone close by over Bluetooth. Nostr can't say
+  // who's there; it keeps messages until they're back.
+  isOnline(contact: Contact): boolean {
+    const { heard } = this.messenger
+    if (contact.nodes.some((n) => heard.since(n) < heard.window)) return true
+    if (contact.nicks.some((n) => this.online(n))) return true
+    return this.closeBy().includes(contact)
   }
 
   // Channels to open: the server's list once logged in, busiest first, or
