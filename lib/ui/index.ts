@@ -45,6 +45,7 @@ import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
+import MutedScreen from './muted.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
 import type { LinkState } from './linking.ts'
@@ -113,7 +114,8 @@ const PAGES = [
   'thread',
   'contact',
   'setup',
-  'log'
+  'log',
+  'muted'
 ] as const
 
 export type Page = (typeof PAGES)[number]
@@ -222,6 +224,7 @@ export default class Ui extends EventEmitter {
   _bluetooth!: BluetoothScreen
   _setup!: Setup
   _log!: LogScreen
+  _muted!: MutedScreen
   _onboarding!: Onboarding
 
   constructor(
@@ -314,6 +317,7 @@ export default class Ui extends EventEmitter {
     messenger.on('update', () => this.schedule())
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
+    messenger.on('hidden', () => this.schedule())
     this.radio.on('change', () => this.schedule())
     this.irc.on('change', () => this.schedule())
     this.presence.on('change', () => this.schedule())
@@ -354,6 +358,7 @@ export default class Ui extends EventEmitter {
     this._bluetooth = new BluetoothScreen(this)
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
+    this._muted = new MutedScreen(this)
     this._onboarding = new Onboarding(this)
 
     // Errors show here, above an app that keeps working.
@@ -902,6 +907,7 @@ export default class Ui extends EventEmitter {
       this._meet,
       this._setup,
       this._log,
+      this._muted,
       this._onboarding
     ]
   }
@@ -921,7 +927,8 @@ export default class Ui extends EventEmitter {
       thread: this._thread,
       contact: this._contact,
       setup: this._setup,
-      log: this._log
+      log: this._log,
+      muted: this._muted
     }
     return screens[page]
   }

@@ -43,6 +43,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] A typed code as a fallback for adding in person
 - [ ] QR as another fallback, once there's a camera addon
 - [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
+- [x] Spam in public chats: per-sender limits, floods, mute, folded repeats, plain links from strangers, look-alike names
+- [ ] Proof of work in places, as a pass during floods, and on our own place messages
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)

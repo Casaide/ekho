@@ -1,0 +1,22 @@
+# Public chats
+
+Places, IRC channels and radio channels are open to anyone, so ekho keeps spam out of your way without hiding the people you know.
+
+- **People you know are never hidden.** Someone proven to be a saved contact, or a sender in a place you chose to **always show**, always gets through.
+- **Too fast:** someone you haven't saved gets five lines a minute in a chat. More than that are hidden.
+- **Floods:** when lots of new people suddenly post in a chat, ekho hides people new to it until things calm down (ten quiet minutes). People who were talking before still show, at two lines a minute. Someone using a saved contact's nick isn't hidden by a flood, but is still held to five a minute: anyone can type a nick.
+- **Repeats:** the same long message (or one with a link) from several people within ten minutes shows once, with **+2 more said this** under it. Short ones like "hi" are never folded.
+- **Links from anyone not proven** (strangers, or someone just using a contact's nick) show as plain words: tapping the message doesn't open them, and no preview is fetched, since that would tell their server where you are. Tap **show link** to make it work for that message.
+- **Look-alike names:** someone you haven't saved whose name looks like a contact's (with letters from another alphabet, say) shows **not your Ivan** (or whoever they look like) beside the name.
+- **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They never notify you or count as unread, and they aren't kept after ekho closes.
+- **Mentions:** someone you haven't saved naming you notifies you at most once a minute per chat.
+
+## Mute
+
+Hold a message and tap **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
+
+In a place, everyone gets a new key, so even a friend looks like a stranger. Hold their message and tap **always show**, and they're never hidden there.
+
+Muting works on the phone, where messages arrive; a linked Mac shows what the phone shows. Unmuting brings their hidden messages back. The bridge's radio, which repeats IRC lines on the mesh, is never limited or muted: it speaks for everyone on IRC.
+
+Direct messages from people you haven't saved already wait apart, as requests: see [[People]].
