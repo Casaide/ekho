@@ -5,6 +5,7 @@ import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
+import { privacy } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
@@ -1298,7 +1299,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'ntfy')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('via geo · bitchat location channel'))
+  t.ok(texts(ui.root).includes('🔓 via geo · bitchat location channel'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -1339,17 +1340,17 @@ test('every kind of channel says its own paths, the same in chats, its header, i
       'geo:sx2ty',
       'bitchat location channel · city',
       'bitchat',
-      'via geo · bitchat location channel',
+      '🔓 via geo · bitchat location channel',
       ['geo', '#sx2ty']
     ],
     [
       'https://ntfy.example.org/alerts',
       'ntfy topic · ntfy.example.org',
       'ntfy',
-      'via ntfy · ntfy topic',
+      '🔓 via ntfy · ntfy topic',
       ['ntfy']
     ],
-    ['#sofia', 'irc only', 'irc', 'via irc · irc-only channel', ['irc', '#sofia']]
+    ['#sofia', 'irc only', 'irc', '🔓 via irc · irc-only channel', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
@@ -1405,6 +1406,51 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+})
+
+test('each path says whether it is encrypted: a lock, and what it means', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never, ircChannels: ['#sofia'] })
+  const ivan = messenger.contacts.add({ nostr: 'c'.repeat(64), nick: 'ivan', saved: true })
+  const sofia = messenger.contacts.get('#sofia')!
+
+  t.equal(privacy(messenger, ivan, 'nostr').locked, true)
+  t.ok(privacy(messenger, ivan, 'nostr').says.includes('only they can read'))
+  t.equal(privacy(messenger, ivan, 'ble').locked, true)
+  t.equal(privacy(messenger, ivan, 'irc').locked, false)
+  t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
+  t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
+  t.equal(privacy(messenger, sofia, 'geo').locked, false)
+
+  const mesh = new Messenger({ mesh: true })
+  mesh.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
+  const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
+  t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
+
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.select(sofia)
+  const shown = texts(ui.root)
+  t.ok(
+    shown.some((v) => v.startsWith('🔓 via irc')),
+    'the route line shows it'
+  )
+  ui._thread._explainRoute()
+  t.ok(
+    texts(ui.root).some((v) => v.includes('not encrypted')),
+    'and says what it means on tap'
+  )
+
+  messenger.send(ivan, 'hi')
+  ui.select(ivan)
+  t.ok(texts(ui.root).includes('🔒'), 'each message carries its lock')
 })
 
 // Every piece of text under a node, in order.

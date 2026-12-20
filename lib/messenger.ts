@@ -460,6 +460,11 @@ export default class Messenger extends EventEmitter {
     return this.radioChannelOf(contact.id)
   }
 
+  // Whether a radio channel has its own key, so only those with it can read it.
+  radioChannelPrivate(index: number): boolean {
+    return this._channels.some((c) => c.index === index && c.private === true)
+  }
+
   // The same, by IRC channel name, for channels not joined.
   radioChannelOf(name: string): number | null {
     return this._radioChannels.get(name.toLowerCase()) ?? null
