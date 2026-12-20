@@ -131,7 +131,8 @@ public class PushBridge {
               .putExtra("pi", identity(context));
       broadcast(context, intent);
     }
-    prefs.edit().clear().commit();
+    String force = prefs.getString("force", null);
+    prefs.edit().clear().putString("force", force).commit();
     Keys.forget();
   }
 
@@ -162,7 +163,7 @@ public class PushBridge {
 
   static void onEndpoint(Context context, String token, String endpoint, String id) {
     SharedPreferences prefs = prefs(context);
-    if (!token.equals(prefs.getString("token", null))) return;
+    if (!ours(prefs, token)) return;
     if (id != null) ack(context, token, id);
     String before = prefs.getString("endpoint", null);
     prefs.edit().putString("endpoint", endpoint).putString("status", "on").remove("reason").apply();
@@ -174,14 +175,14 @@ public class PushBridge {
 
   static void onFailed(Context context, String token, String reason) {
     SharedPreferences prefs = prefs(context);
-    if (!token.equals(prefs.getString("token", null))) return;
+    if (!ours(prefs, token)) return;
     prefs.edit().putString("status", "failed").putString("reason", reason).apply();
     if (alive) event("failed", reason == null ? "" : reason);
   }
 
   static void onUnregistered(Context context, String token) {
     SharedPreferences prefs = prefs(context);
-    if (!token.equals(prefs.getString("token", null))) return;
+    if (!ours(prefs, token)) return;
     prefs.edit().putString("status", "gone").remove("endpoint").apply();
     if (alive) event("unregistered", "");
     else notice(context);
@@ -189,7 +190,7 @@ public class PushBridge {
 
   static void onMessage(Context context, String token, byte[] body, String id) {
     SharedPreferences prefs = prefs(context);
-    if (!token.equals(prefs.getString("token", null))) return;
+    if (!ours(prefs, token)) return;
     byte[] plain = null;
     try {
       plain = decrypt(context, body);
@@ -205,6 +206,13 @@ public class PushBridge {
       }
     }
     if (id != null) ack(context, token, id);
+  }
+
+  // A registration of ours: its token, with a key made for it. ekho 0.54
+  // saved the token before the key, and its registrations are left alone
+  // (the push app's messages to them dropped) until the user turns this on.
+  private static boolean ours(SharedPreferences prefs, String token) {
+    return token.equals(prefs.getString("token", null)) && prefs.getString("key", null) != null;
   }
 
   // --- Showing ---

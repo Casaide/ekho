@@ -36,14 +36,46 @@ final class Keys {
   private static final String WRAP = "bare.unifiedpush.wrap";
   private static final String STORE = "AndroidKeyStore";
 
+  // The public key once looked up: settings ask for it often, and the
+  // Keystore is a call to another process each time.
+  private static volatile PublicKey cached = null;
+
   private Keys() {}
 
+  // Made now if there's none, or if the one saved can't be used any more
+  // (the Keystore was reset, or a save was cut short): the next
+  // registration hands the new one over.
   static PublicKey publicKey(SharedPreferences prefs) throws Exception {
+    PublicKey known = cached;
+    if (known != null && prefs.getString("key", null) != null) return known;
+    cached = null;
     String kind = prefs.getString("key", null);
+    if (kind != null && !usable(prefs, kind)) kind = null;
     if (kind == null) kind = make(prefs);
-    if (kind.equals("keystore")) return store().getCertificate(KEY).getPublicKey();
-    return KeyFactory.getInstance("EC")
-        .generatePublic(new X509EncodedKeySpec(PushBridge.unb64(prefs.getString("public", ""))));
+    PublicKey key =
+        kind.equals("keystore")
+            ? store().getCertificate(KEY).getPublicKey()
+            : KeyFactory.getInstance("EC")
+                .generatePublic(
+                    new X509EncodedKeySpec(PushBridge.unb64(prefs.getString("public", ""))));
+    cached = key;
+    return key;
+  }
+
+  // Whether the saved key opens messages: its parts are all still there.
+  private static boolean usable(SharedPreferences prefs, String kind) {
+    try {
+      if (prefs.getString("auth", null) == null) return false;
+      if (kind.equals("keystore")) {
+        KeyStore store = store();
+        return store.getCertificate(KEY) != null && store.getKey(KEY, null) != null;
+      }
+      if (prefs.getString("public", null) == null) return false;
+      softwarePrivate(prefs, kind);
+      return true;
+    } catch (Throwable e) {
+      return false;
+    }
   }
 
   // The plaintext of a Web Push message to this key, or an exception.
@@ -61,6 +93,7 @@ final class Keys {
 
   // Gone with the registration: the next one gets a new key.
   static void forget() {
+    cached = null;
     try {
       store().deleteEntry(KEY);
     } catch (Throwable e) {
@@ -73,26 +106,31 @@ final class Keys {
     String kind;
     String publicKey = null;
     String privateKey = null;
-    if (keystore()) {
+    // `force`: only the boot test sets it, to run a fallback on an emulator
+    // whose Keystore would take the first way.
+    String force = prefs.getString("force", "");
+    if (force.isEmpty() && keystore()) {
       kind = "keystore";
     } else {
       KeyPair pair = software();
       publicKey = PushBridge.b64(pair.getPublic().getEncoded());
       byte[] encoded = pair.getPrivate().getEncoded();
-      byte[] wrapped = wrap(encoded);
+      byte[] wrapped = force.equals("plain") ? null : wrap(encoded);
       kind = wrapped == null ? "plain" : "wrapped";
       privateKey = PushBridge.b64(wrapped == null ? encoded : wrapped);
     }
     byte[] auth = new byte[16];
     new SecureRandom().nextBytes(auth);
     // Committed before it's used: a key half saved would decrypt nothing.
-    prefs
-        .edit()
-        .putString("key", kind)
-        .putString("public", publicKey)
-        .putString("private", privateKey)
-        .putString("auth", PushBridge.b64(auth))
-        .commit();
+    boolean saved =
+        prefs
+            .edit()
+            .putString("key", kind)
+            .putString("public", publicKey)
+            .putString("private", privateKey)
+            .putString("auth", PushBridge.b64(auth))
+            .commit();
+    if (!saved) throw new IllegalStateException("push: the key couldn't be saved");
     return kind;
   }
 

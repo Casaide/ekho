@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <atomic>
 #include <bare.h>
 #include <jnitl.h>
 #include <js.h>
@@ -6,7 +7,8 @@
 #include <stdlib.h>
 #include <string>
 
-static js_threadsafe_function_t *event_tsfn = NULL;
+// Read on Java threads, released on the JS thread when it goes.
+static std::atomic<js_threadsafe_function_t *> event_tsfn{NULL};
 static jclass bridge_class_ref = NULL;
 
 // An event from Java on its way to JS: both strings kept as UTF-16, so emoji
@@ -108,9 +110,12 @@ event_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
 
 static void
 on_event_jni(JNIEnv *jni, jclass, jstring type, jstring json) {
-  if (event_tsfn == NULL) return;
+  js_threadsafe_function_t *tsfn = event_tsfn.load();
+  if (tsfn == NULL) return;
   event_t *event = new event_t{from_jstring(jni, type), from_jstring(jni, json)};
-  js_call_threadsafe_function(event_tsfn, event, js_threadsafe_function_nonblocking);
+  if (js_call_threadsafe_function(tsfn, event, js_threadsafe_function_nonblocking) != 0) {
+    delete event;
+  }
 }
 
 #define WITH_JNI \
@@ -228,10 +233,8 @@ teardown(void *data) {
     jni->ExceptionClear();
   }
 
-  if (event_tsfn != NULL) {
-    js_release_threadsafe_function(event_tsfn, js_threadsafe_function_release);
-    event_tsfn = NULL;
-  }
+  js_threadsafe_function_t *tsfn = event_tsfn.exchange(NULL);
+  if (tsfn != NULL) js_release_threadsafe_function(tsfn, js_threadsafe_function_release);
 }
 
 // init(onevent)
@@ -247,10 +250,12 @@ bare_unifiedpush_android_init(js_env_t *env, js_callback_info_t *info) {
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
 
-  err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, event_cb, &event_tsfn);
+  js_threadsafe_function_t *tsfn;
+  err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, event_cb, &tsfn);
   assert(err == 0);
-  err = js_unref_threadsafe_function(env, event_tsfn);
+  err = js_unref_threadsafe_function(env, tsfn);
   assert(err == 0);
+  event_tsfn.store(tsfn);
 
   err = js_add_teardown_callback(env, teardown, NULL);
   assert(err == 0);

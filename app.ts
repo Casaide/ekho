@@ -1400,7 +1400,11 @@ if (Bare.platform === 'android' && notifier !== null) {
           push.conversations(notifier.directory())
           current.update()
         })
+      let said: string | null = null
       current.on('change', () => {
+        // Said once per reason, so the boot test and errors.log see it.
+        if (current.error !== null && current.error !== said) log.warn('push: ' + current.error)
+        said = current.error
         guard('push: save', save)
         show()
       })
@@ -1412,10 +1416,14 @@ if (Bare.platform === 'android' && notifier !== null) {
         void current.start()
         show()
       })
-      linked.then(() => {
+      const begin = () => {
+        // 0.54 handed the always-on device where to push without asking:
+        // told to stop, until the user turns it on here.
+        if (saved?.waking && !saved?.wakeups) guard('push: 0.54', () => linker.push(null))
         show()
         void current.start()
-      })
+      }
+      linked.then(begin, begin)
     },
     undefined
   )

@@ -80,6 +80,11 @@ for state in "$states"/*; do
     echo "FAIL $name: an error got past the feature that threw it"
     printf '%s\n' "$errors" | tail -30
     failed=1
+  elif [ -f "test/boot-prefs/${name%.json}.xml" ] && printf '%s\n' "$errors" | grep -q 'push: '; then
+    # Push is set up in these: it must start, not just fail quietly.
+    echo "FAIL $name: notifications when closed didn't start"
+    printf '%s\n' "$errors" | grep 'push: ' | tail -10
+    failed=1
   else
     echo "ok   $name"
     printf '%s\n' "$errors" | grep 'start: ' | sed 's/^/       /' || true

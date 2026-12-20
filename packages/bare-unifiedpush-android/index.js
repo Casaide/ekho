@@ -15,17 +15,18 @@ const binding = require('./binding')
 class UnifiedPush extends EventEmitter {
   constructor() {
     super()
-    this._ready = false
+    this._inited = false
     this.error = null
   }
 
+  // Started once; one that failed is tried again on the next call.
   ready() {
-    if (this._ready) return this.error === null
-    this._ready = true
-    return this._call(() => {
+    if (this._inited) return true
+    this._inited = this._call(() => {
       binding.init((type, json) => this._event(type, json))
       return true
     }, false)
+    return this._inited
   }
 
   // The push apps installed: [{ id, name }].
@@ -79,7 +80,9 @@ class UnifiedPush extends EventEmitter {
 
   _call(fn, fallback) {
     try {
-      return fn()
+      const result = fn()
+      this.error = null
+      return result
     } catch (err) {
       this._broke(err)
       return fallback
