@@ -39,8 +39,20 @@ export function input(
   i.autoCapitalize = 'none'
   i.autoCorrect = false
   i.style = field()
+  // The system's focus ring is another colour and shape on every platform:
+  // the field's own border lights in the accent instead.
+  i.focusRing = false
+  i.on('focus', () => (i.style = { ...i.style, borderColor: colors.accent }))
+  i.on('blur', () => (i.style = { ...i.style, borderColor: colors.edge }))
   return i
 }
+
+// A text field of `lines` lines: a multiline input has no height of its own.
+export function lines(count: number): object {
+  return { ...field(), height: count * FIELD_LINE + 20 }
+}
+
+const FIELD_LINE = 18
 
 // A text field's look; `box` is the same for a view holding text.
 export function field(): object {

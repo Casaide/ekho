@@ -4,6 +4,7 @@ import os from 'bare-os'
 import path from 'bare-path'
 import native from 'bare-native'
 import Ui from '../lib/ui/index.ts'
+import { colors } from '../lib/ui/kit.ts'
 import Profiling from '../lib/profiling.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
@@ -405,6 +406,13 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   ui.open('profile')
   ui.render()
   const screen = (ui as any)._profile.form
+  // About is a few lines tall, not a sliver, and lights its own border.
+  t.ok(screen._about.style.height >= 60, 'about has room for lines')
+  t.equal(screen._about.focusRing, false, 'no system focus ring')
+  screen._about.emit('focus')
+  t.equal(screen._about.style.borderColor, colors.accent, 'lit while typing')
+  screen._about.emit('blur')
+  t.equal(screen._about.style.borderColor, colors.edge)
   picked.push(picture())
   await screen._pick()
   screen._name.value = 'Ana'

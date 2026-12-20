@@ -180,6 +180,8 @@ export default class Ui extends EventEmitter {
   // Conversations swiped off the chats list, by id, with when: each comes
   // back with a newer message.
   cleared: Record<string, number>
+  // The chats pinned to the top of the list, by contact id. Saved (`pin`).
+  pinned: string[]
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
@@ -261,6 +263,7 @@ export default class Ui extends EventEmitter {
       previews?: Previews
       translator?: Translator
       cleared?: Record<string, number>
+      pinned?: string[]
       toBulgarian?: Translator
       nearby?: Nearby
       // The theme by name; the first one when not given.
@@ -279,6 +282,7 @@ export default class Ui extends EventEmitter {
     this.previews = opts.previews ?? null
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
+    this.pinned = opts.pinned ?? []
     this.toBulgarian = opts.toBulgarian ?? null
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
@@ -600,10 +604,26 @@ export default class Ui extends EventEmitter {
 
   // Swiped off the chats list until a newer message. Saved (`clear`).
   clear(contact: Contact): void {
+    // A pinned chat stays: unpin it first.
+    if (this.isPinned(contact)) return
     this.cleared[contact.id] = this.messenger.thread(contact).at(-1)?.time ?? 0
     if (this.selected !== null && this.selected.id === contact.id) this.select(null)
     this.emit('clear', contact)
     this.render()
+  }
+
+  // Pinned to the top of chats, or not. Saved (`pin`).
+  pin(contact: Contact, on: boolean): void {
+    this.pinned = this.pinned.filter((id) => id !== contact.id)
+    if (on) this.pinned.push(contact.id)
+    // Back in the list, if it was swiped away.
+    if (on) delete this.cleared[contact.id]
+    this.emit('pin', contact)
+    this.render()
+  }
+
+  isPinned(contact: Contact): boolean {
+    return this.pinned.includes(contact.id)
   }
 
   // A conversation's info: its own page on a phone; on a desktop, a pane

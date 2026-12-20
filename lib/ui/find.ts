@@ -8,6 +8,8 @@ import { personRow, contactOf } from './people.ts'
 import { roomOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
+import { mark } from './echo.ts'
+import style from './style.ts'
 
 // Rows of people shown at first, and added by each "show more": the bridge
 // alone can put well over a hundred people on screen.
@@ -90,25 +92,10 @@ export default class Find {
     if (!typed) {
       // The way to add someone, first and plain to see.
       if (this.ui.nearby !== null) {
+        const look = style.action()
         content.appendChild(
-          press(
-            view(
-              {
-                alignItems: 'center',
-                padding: 14,
-                borderRadius: 6,
-                backgroundColor: colors.ble,
-                cursor: 'pointer'
-              },
-              [
-                text('+ add someone in person', {
-                  color: colors.ground,
-                  fontSize: 14,
-                  fontWeight: 'bold'
-                })
-              ]
-            ),
-            () => this.ui.lookNearby()
+          press(view(look.box, [mark(28), text('+ add someone in person', look.label)]), () =>
+            this.ui.lookNearby()
           )
         )
       }

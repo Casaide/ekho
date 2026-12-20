@@ -823,6 +823,45 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
+test('a chat pinned from its info stays at the top of chats, swiped or not', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const ui = new Ui(messenger, actions(), { compact: true, pinned: [] })
+  const saved: string[][] = []
+  ui.on('pin', () => saved.push([...ui.pinned]))
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const varna = messenger.contacts.get('#varna')!
+  messenger.send(varna, 'older')
+  messenger.send(messenger.contacts.get('#sofia')!, 'newer')
+  const order = () => {
+    ui.open('chats')
+    ui.render()
+    const shown = texts(ui.root)
+    return shown.indexOf('#varna') < shown.indexOf('#sofia') ? 'varna first' : 'sofia first'
+  }
+  t.equal(order(), 'sofia first', 'newest first')
+
+  ui.select(varna)
+  ui.open('contact')
+  ui.render()
+  const pin = pressable(ui.root, 'pin to the top of chats')!
+  pin.emit('pointerdown', { x: 5, y: 5 })
+  pin.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(saved, [['#varna']], 'saved')
+  t.ok(texts(ui.root).includes('unpin from the top of chats'), 'the button turns round')
+  t.equal(order(), 'varna first', 'pinned goes to the top')
+
+  ui.clear(varna)
+  t.equal(order(), 'varna first', 'a swipe leaves a pinned chat where it is')
+
+  ui.pin(varna, false)
+  t.deepStrictEqual(saved.at(-1), [], 'unpinned')
+  t.equal(order(), 'sofia first')
+})
+
 test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const cleared: string[] = []
@@ -1793,8 +1832,8 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'ntfy')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('· via bitchat'))
-  t.ok(texts(ui.root).includes('not private'))
+  t.ok(texts(ui.root).includes('via bitchat'))
+  t.ok(texts(ui.root).some((v) => v.startsWith('not private: ')))
 })
 
 test('a place shows by its town everywhere, with its code in its details', (t) => {
@@ -1926,9 +1965,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   t.teardown(() => window.hide())
 
   const kinds: [string, string, string | null, string, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', 'bitchat', '· via bitchat', ['bitchat', '#sx2ty']],
-    ['https://ntfy.example.org/alerts', 'ntfy topic', 'ntfy', '· via ntfy', ['ntfy']],
-    ['#sofia', 'irc only', 'irc', '· via irc', ['irc', '#sofia']]
+    ['geo:sx2ty', 'bitchat place', 'bitchat', 'via bitchat', ['bitchat', '#sx2ty']],
+    ['https://ntfy.example.org/alerts', 'ntfy topic', 'ntfy', 'via ntfy', ['ntfy']],
+    ['#sofia', 'irc only', 'irc', 'via irc', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
@@ -1941,7 +1980,10 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     const thread = texts(ui.root)
     t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
     t.ok(thread.includes(route), id + ': ' + route)
-    t.ok(thread.includes('not private'), id + ': not private')
+    t.ok(
+      thread.some((v) => v.startsWith('not private: ')),
+      id + ': not private'
+    )
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
@@ -2034,13 +2076,17 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   ui.select(sofia)
   const shown = texts(ui.root)
-  t.ok(shown.includes('not private') && shown.includes('· via irc'), 'the route line says it')
+  t.ok(shown.includes('via irc'), 'the route line says it')
+  t.ok(
+    shown.some((v) => v.startsWith('not private: ')),
+    'and its lock, in words on tap'
+  )
   t.notOk(
     shown.some((v) => v.includes('🔓') || v.includes('🔒')),
     "with ekho's own lock, not an emoji"
   )
   t.ok(hidden(ui.root, 'everyone in the channel'), 'who can read it waits for a tap')
-  const route = pressable(ui.root, 'not private')!
+  const route = pressable(ui.root, 'via irc')!
   route.emit('pointerdown', { x: 10, y: 10 })
   route.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
@@ -2049,7 +2095,10 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   messenger.send(ivan, 'hi')
   ui.select(ivan)
-  t.ok(texts(ui.root).includes('private'), 'a private conversation says so')
+  t.ok(
+    texts(ui.root).some((v) => v.startsWith('private: ')),
+    'a private conversation says so'
+  )
   t.ok(hidden(ui.root, 'only the two of you'), 'another conversation starts with it put away')
 })
 
@@ -2067,7 +2116,7 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   const lena = messenger.contacts.add({ node: '!a7c3e91f', nick: 'lena', name: 'Lena' })
   ui.select(lena)
   const shown = texts(ui.root)
-  t.ok(shown.includes('· via irc'))
+  t.ok(shown.includes('via irc'))
   t.notOk(
     shown.some((v) => v.includes('node') && !hiddenText(ui.root, v)),
     'no word about nodes on screen'
@@ -2168,7 +2217,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   ui.render()
   const room = texts(ui.root)
   t.ok(room.includes('[bitchat]'), 'each line says where it came from')
-  t.ok(room.includes('· via irc'), 'yours go over irc')
+  t.ok(room.includes('via irc'), 'yours go over irc')
   t.ok(
     room.some((v) => v.includes('the bridge passes it on to bitchat #sx2ty')),
     'and the bridge passes them on, said on tapping the line'
@@ -2368,6 +2417,11 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(composer._tools.children.length, 0, 'nothing to clear yet')
   const empty = lit()
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
+  const row = composer._send.parent
+  t.ok(
+    texts(row).some((v: string) => v.startsWith('via ')),
+    'how it goes sits in the row with send, not on a line of its own'
+  )
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
