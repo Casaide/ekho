@@ -86,7 +86,30 @@ export default {
       // Painted borders are all round, so the line is a view of its own.
       line: { height: 1, backgroundColor: colors.line },
       slash: { color: colors.accent, fontSize: 13, fontWeight: 'bold' },
-      hint: { color: colors.muted, fontSize: 13 }
+      hint: { color: colors.muted, fontSize: 13 },
+      field: { fontFamily: theme.font, color: colors.text, fontSize: 13, padding: 0 },
+      cancel: { color: colors.soft, fontSize: 13, paddingHorizontal: 8, paddingVertical: 10 }
+    }
+  },
+
+  // The one thing a screen asks you to do, plain to see: a lit panel in
+  // the accent, not a block of colour.
+  action() {
+    return {
+      box: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.accent,
+        backgroundColor: colors.well,
+        cursor: 'pointer',
+        ...glow(colors.accent, 10)
+      },
+      label: { color: colors.accent, fontSize: 14, fontWeight: 'bold', flex: 1 }
     }
   },
 
