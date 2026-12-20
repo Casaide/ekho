@@ -48,7 +48,7 @@ export default class Contacts {
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? [],
       logins: entry.logins ?? [],
-      keysSeq: entry.keysSeq ?? 0,
+      seqs: entry.seqs ?? {},
       told: entry.told ?? 0
     }
 
@@ -187,7 +187,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   verified?: number | null
   proofs?: Proof[]
   logins?: Login[]
-  keysSeq?: number
+  seqs?: Record<string, number>
   told?: number
 }
 

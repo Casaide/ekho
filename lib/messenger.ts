@@ -13,6 +13,7 @@ import type {
   IrcMessage,
   Login,
   Message,
+  Proof,
   Radio,
   RadioChannel,
   RadioMessage,
@@ -157,7 +158,7 @@ export default class Messenger extends EventEmitter {
   // Your announcement for the current `seq`, signed once, and the sends of
   // it still under way, by carrier and id.
   _body: string | null
-  _telling: Map<string, { contact: string; seq: number }>
+  _telling: Map<string, { contact: string; via: string; seq: number }>
   // Places the user chose to keep apart from their bridged channel.
   _apart: Set<string>
 
@@ -411,7 +412,9 @@ export default class Messenger extends EventEmitter {
       }
     }
     for (const login of other.logins) addLogin(contact, login)
-    contact.keysSeq = Math.max(contact.keysSeq, other.keysSeq)
+    for (const [anchor, seq] of Object.entries(other.seqs)) {
+      contact.seqs[anchor] = Math.max(contact.seqs[anchor] ?? 0, seq)
+    }
     contact.told = Math.max(contact.told, other.told)
 
     this.emit('contacts')
@@ -456,8 +459,15 @@ export default class Messenger extends EventEmitter {
     contact.verified = since
     for (const path of ['nostr', 'ble', 'log'] as const) {
       const key = keys[path] ?? null
-      if (key === null || contact.proofs.some((p) => p.path === path && p.key === key)) continue
-      contact.proofs.push({ path, key, how: 'met', since })
+      if (key === null) continue
+      // Shown in person: met, even if it came before or was stopped.
+      const known = contact.proofs.find((p) => p.path === path && p.key === key)
+      const proof: Proof = known ?? { path, key, how: 'met', since }
+      proof.how = 'met'
+      proof.since = since
+      delete proof.retired
+      if (path === 'nostr' && keys.ble) proof.anchor = keys.ble
+      if (known === undefined) contact.proofs.push(proof)
     }
     // The card they got carries your keys as they are now.
     contact.told = Math.max(contact.told, this._mine.seq)
@@ -482,8 +492,9 @@ export default class Messenger extends EventEmitter {
     const was = this._mine
     this._own = own
     if (was.nostr !== now.nostr || was.ble !== now.ble || !sameLogin(was.irc, now.irc)) {
-      // A time, so a reinstall, starting again, still goes above the last.
-      this._mine = { seq: Math.max(was.seq + 1, this.now()), ...now }
+      // Seeded from the time, so a reinstall, starting again, goes above the
+      // last; one up from there, so a clock that jumps can't stall it.
+      this._mine = { seq: was.seq === 0 ? this.now() : was.seq + 1, ...now }
       this._body = null
       this.emit('contacts')
     }
@@ -501,17 +512,20 @@ export default class Messenger extends EventEmitter {
   _announce(): void {
     if (this._own === null || this.mirrored) return
     const { seq } = this._mine
-    const telling = new Set([...this._telling.values()].map((t) => t.contact))
+    const telling = new Set([...this._telling.values()].map((t) => t.contact + ':' + t.via))
     for (const contact of this.contacts.all()) {
       if (contact.verified === null || contact.channel || contact.told >= seq) continue
-      if (telling.has(contact.id)) continue
+      // Only over a path that reaches them now, one not already carrying it:
+      // one that might, later, could hold it for days.
       const peer = this.peerOf(contact)
-      if (this.paths.options(peer, { data: true }).length === 0) continue
+      const now = this.paths.options(peer, { data: true }).find((o) => o.reach === 'now')
+      if (now === undefined || telling.has(contact.id + ':' + now.carrier)) continue
       this._body ??= announce(seq, this._own)
-      const sent = this.paths.send(peer, { text: '', data: { type: KEYS, body: this._body } })
+      const out = { text: '', data: { type: KEYS, body: this._body } }
+      const sent = this.paths.send(peer, out, { via: now.carrier })
       if (sent.via === null || sent.state === 'failed') continue
       if (sent.state === 'sending') {
-        this._telling.set(sent.via + ':' + sent.id, { contact: contact.id, seq })
+        this._telling.set(sent.via + ':' + sent.id, { contact: contact.id, via: sent.via, seq })
       } else {
         this._told(contact.id, seq)
       }
@@ -538,9 +552,13 @@ export default class Messenger extends EventEmitter {
     // Over Bluetooth, only in a conversation with them.
     if (via === 'ble' && from !== contact) return
     if (!contact.proofs.some((p) => p.path === 'ble' && p.key === a.anchor)) return
-    if (a.seq <= contact.keysSeq) return
+    if (a.seq <= (contact.seqs[a.anchor] ?? 0)) return
 
-    contact.keysSeq = a.seq
+    contact.seqs[a.anchor] = a.seq
+    // Nostr keys from this phone; one from before keys were tied to a phone
+    // is its, when they have only the one.
+    const single = contact.proofs.filter((p) => p.path === 'ble').length === 1
+    const its = (p: Proof) => p.anchor === a.anchor || (p.anchor === undefined && single)
     const since = this.now()
     const said: string[] = []
     const listed = a.nostr.map((s) => s.key)
@@ -559,13 +577,12 @@ export default class Messenger extends EventEmitter {
       this.contacts.link(contact, { nostr: key })
       // Sent to first from now on.
       contact.nostr = [key, ...contact.nostr.filter((k) => k !== key)]
-      contact.proofs.push({ path: 'nostr', key, how: 'sent', since })
+      contact.proofs.push({ path: 'nostr', key, how: 'sent', since, anchor: a.anchor })
       said.push('a new Nostr key')
     }
     for (const proof of contact.proofs) {
-      if (proof.path !== 'nostr' || proof.retired !== undefined || listed.includes(proof.key)) {
-        continue
-      }
+      if (proof.path !== 'nostr' || proof.retired !== undefined || !its(proof)) continue
+      if (listed.includes(proof.key)) continue
       proof.retired = since
       this.contacts.forget(contact, { nostr: proof.key })
       said.push('stopped using a Nostr key')
@@ -1084,6 +1101,7 @@ export default class Messenger extends EventEmitter {
     if (telling === undefined || sent.state === 'sending') return
     this._telling.delete(key)
     if (sent.state !== 'failed') this._told(telling.contact, telling.seq)
+    else this._announce()
   }
 
   _onsent(sent: Sent): void {
@@ -1406,6 +1424,7 @@ export default class Messenger extends EventEmitter {
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (
       sender !== null &&
+      msg.notice !== true &&
       sender.nodes.length > 0 &&
       sender.nicks.length > 0 &&
       trust(sender, msg) !== 'suspect'
@@ -1414,6 +1433,7 @@ export default class Messenger extends EventEmitter {
       const twin = thread.findLast(
         (m) =>
           m.state === 'received' &&
+          m.notice !== true &&
           m.via !== msg.via &&
           m.also === undefined &&
           Math.abs(msg.time - m.time) <= TWIN_WINDOW &&

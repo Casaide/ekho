@@ -117,7 +117,7 @@ test('keys: an older or repeated announcement is ignored', (t) => {
   fromNostr(nostr, maya.nostr!.publicKey, announce(2, maya))
   const length = messenger.thread(contact).length
   fromNostr(nostr, maya.nostr!.publicKey, announce(1, { ...maya, nostr: nostrKeys() }))
-  t.equal(contact.keysSeq, 2)
+  t.equal(contact.seqs[hex(maya.ble.publicKey)], 2)
   t.equal(messenger.thread(contact).length, length, 'nothing new')
 })
 
@@ -126,7 +126,7 @@ test('keys: a leaked Nostr key alone changes nothing', (t) => {
   // Everything but her phone: the announcement is signed by another one.
   const thief = { ...maya, ble: crypto.keyPair() }
   fromNostr(nostr, maya.nostr!.publicKey, announce(1, { ...thief, nostr: nostrKeys() }))
-  t.equal(contact.keysSeq, 0)
+  t.deepStrictEqual(contact.seqs, {})
 })
 
 test('keys: a stranger announcing keys starts nothing', (t) => {
@@ -207,14 +207,13 @@ test('keys: over Bluetooth, only in a conversation with them', (t) => {
     },
     'ble'
   )
-  t.equal(contact.keysSeq, 0)
+  t.deepStrictEqual(contact.seqs, {})
 })
 
 test('keys: yours go to everyone you met once a path carries them, once', (t) => {
   const { c, nostr, messenger, contact } = setup()
   const me = own()
   messenger.setKeys(me)
-  t.equal(nostr.sends.length, 1, 'tried while the relay is off')
   t.equal(contact.told, 0, 'not told yet')
 
   nostr.relay(true)
@@ -269,4 +268,38 @@ test('keys: a linked device announces nothing', (t) => {
   messenger.mirrored = true
   messenger.setKeys(own())
   t.equal(nostr.sends.length, 0)
+})
+
+test('keys: each of their phones speaks only for its own Nostr key', (t) => {
+  const { nostr, maya, contact, messenger } = setup()
+  // Met again on her laptop, its own install with its own keys.
+  const laptop = own()
+  messenger.link(contact, { nostr: laptop.nostr!.publicKey, ble: hex(laptop.ble.publicKey) })
+  messenger.met(contact, { nostr: laptop.nostr!.publicKey, ble: hex(laptop.ble.publicKey) })
+  fromNostr(nostr, maya.nostr!.publicKey, announce(5, maya))
+  const kept = contact.proofs.find((p) => p.key === laptop.nostr!.publicKey)!
+  t.equal(kept.retired, undefined, "the phone doesn't retire the laptop's key")
+  fromNostr(nostr, laptop.nostr!.publicKey, announce(3, laptop))
+  t.equal(contact.seqs[hex(laptop.ble.publicKey)], 3, "the laptop's own order")
+})
+
+test('keys: meeting again brings a stopped key back, as met', (t) => {
+  const { c, nostr, messenger, maya, contact } = setup()
+  const old = maya.nostr!.publicKey
+  fromNostr(nostr, old, announce(1, { ...maya, nostr: nostrKeys() }))
+  c.tick(1000)
+  messenger.link(contact, { nostr: old })
+  messenger.met(contact, { nostr: old, ble: hex(maya.ble.publicKey) })
+  const proof = contact.proofs.find((p) => p.key === old)!
+  t.equal(proof.retired, undefined)
+  t.equal(proof.how, 'met')
+})
+
+test('keys: sent only over a path that reaches them now, the one that does', (t) => {
+  const { nostr, messenger, contact } = setup()
+  messenger.setKeys(own())
+  t.equal(nostr.sends.length, 0, 'nothing reaches them now: nothing sent')
+  nostr.relay(true)
+  t.equal(nostr.sends.length, 1)
+  t.equal(contact.told, messenger.mine.seq)
 })

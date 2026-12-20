@@ -45,6 +45,8 @@ export interface Signed {
 // anchor, so neither a leaked Nostr key nor someone else's key can be
 // passed off.
 export interface Announce {
+  // The format: one this build doesn't know is refused.
+  v: 1
   seq: number
   anchor: string
   nostr: Signed[]
@@ -60,7 +62,7 @@ export function announce(seq: number, own: Own): string {
     nostr.push({ key: own.nostr.publicKey, sig: hex(sig) })
   }
   const irc = own.irc !== null && isLogin(own.irc) ? [own.irc] : []
-  const body = { seq, anchor, nostr, irc }
+  const body = { v: 1 as const, seq, anchor, nostr, irc }
   const sig = hex(crypto.sign(whole(body), own.ble.secretKey))
   return JSON.stringify({ ...body, sig })
 }
@@ -84,7 +86,7 @@ export function read(body: string, now: number): Announce | null {
     account: l.account,
     nick: l.nick
   }))
-  const signed = { seq: a.seq, anchor: a.anchor, nostr, irc }
+  const signed = { v: 1 as const, seq: a.seq, anchor: a.anchor, nostr, irc }
   if (!verify(whole(signed), a.sig, a.anchor, 'ble')) return null
   for (const { key, sig } of nostr) {
     if (!verify(owned(key, a.anchor), sig, key, 'nostr')) return null
@@ -122,6 +124,7 @@ function isAnnounce(a: any): boolean {
     typeof a === 'object' &&
     a !== null &&
     Number.isSafeInteger(a.seq) &&
+    a.v === 1 &&
     a.seq > 0 &&
     isKey(a.anchor) &&
     isSig(a.sig) &&

@@ -92,9 +92,10 @@ export interface Contact {
   // account is only the server's word, so never proof: someone else's
   // account under their nick is a warning.
   logins: Login[]
-  // The last announcement of their keys you took (lib/keys.ts), and the
-  // last of yours they have: theirs older than this is a replay.
-  keysSeq: number
+  // The last announcement of their keys you took from each of their phones
+  // (lib/keys.ts, by phone key), and the last of yours they have: theirs
+  // older than this is a replay.
+  seqs: Record<string, number>
   told: number
 }
 
@@ -121,6 +122,9 @@ export interface Proof {
   since: number
   // When they stopped using it: it proves only what came before.
   retired?: number
+  // For a Nostr key, the phone key it came with (met, or announced): one of
+  // their installs only ever retires its own.
+  anchor?: string
 }
 
 // What proved who sent a message, as its carrier said: a key only they
