@@ -54,6 +54,7 @@ export interface MessengerOptions {
 // Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
 export type Logs = Carrier & {
   follow(id: string, follow: { logs: LogKeys[]; devices: string[] }): void
+  unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
 }
 
 export interface SavedState {
@@ -129,6 +130,8 @@ export default class Messenger extends EventEmitter {
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
+  // The conversations followed, and what with.
+  _followed: Map<string, string>
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -199,6 +202,7 @@ export default class Messenger extends EventEmitter {
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
+    this._followed = new Map()
     this._unradio = null
     this._unirc = null
 
@@ -340,9 +344,9 @@ export default class Messenger extends EventEmitter {
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
     for (const ble of other.ble) this.contacts.link(contact, { ble })
-    if (contact.log === null && other.log !== null) {
-      for (const log of other.log.logs) this.addLog(contact, other.log.id, log)
-      if (other.log.logs.length === 0) this.addLog(contact, other.log.id)
+    for (const conversation of other.conversations) {
+      this.addLog(contact, conversation.id)
+      for (const log of conversation.logs) this.addLog(contact, conversation.id, log)
     }
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
@@ -362,12 +366,18 @@ export default class Messenger extends EventEmitter {
     this._follow()
   }
 
-  // Your conversation with them as replicated logs, from meeting them in
+  // A conversation with them as replicated logs, from meeting them in
   // person: its id, and each of their devices' logs as you learn of them.
-  // Meeting again starts a new one.
+  // Meeting again starts another; the older ones are kept.
   addLog(contact: Contact, id: string, log: LogKeys | null = null): void {
-    if (contact.log?.id !== id) contact.log = { id, logs: [] }
-    if (log !== null && !contact.log.logs.some((l) => l.key === log.key)) contact.log.logs.push(log)
+    let conversation = contact.conversations.find((c) => c.id === id)
+    if (conversation === undefined) {
+      conversation = { id, logs: [] }
+      contact.conversations.push(conversation)
+    }
+    if (log !== null && !conversation.logs.some((l) => l.key === log.key)) {
+      conversation.logs.push(log)
+    }
     this.contacts.link(contact, {})
     this.emit('contacts')
   }
@@ -534,7 +544,7 @@ export default class Messenger extends EventEmitter {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
-        ble: contact.log === null ? [] : [contact.log.id],
+        ble: contact.conversations.map((c) => c.id).reverse(),
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -742,7 +752,9 @@ export default class Messenger extends EventEmitter {
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
     if (sent.id !== 0) {
-      if (sent.via === 'lora') msg.id = sent.id
+      // On LoRa the packet ID; on Bluetooth the log's own, which it keeps
+      // across a restart.
+      if (sent.via === 'lora' || sent.via === 'ble') msg.id = sent.id
       this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
@@ -835,6 +847,7 @@ export default class Messenger extends EventEmitter {
   _onble(m: Incoming): void {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
+    if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
 
     this._push(contact, {
       id: randomId(),
@@ -845,15 +858,32 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      time: m.at ?? this.now()
+      time: m.at ?? this.now(),
+      ...(m.id === undefined ? {} : { origin: m.id })
     })
   }
 
+  // Only what changed: a conversation that's new or has new logs or
+  // devices is followed, and one no contact has any more is deleted.
   _follow(): void {
+    const now = new Map<string, string>()
     for (const contact of this.contacts.all()) {
-      if (contact.log === null) continue
-      this.ble!.follow(contact.log.id, { logs: contact.log.logs, devices: contact.ble })
+      for (const conversation of contact.conversations) {
+        const follow = { logs: conversation.logs, devices: contact.ble }
+        const seen = JSON.stringify(follow)
+        now.set(conversation.id, seen)
+        if (this._followed.get(conversation.id) !== seen) this.ble!.follow(conversation.id, follow)
+      }
     }
+    for (const id of this._followed.keys()) {
+      if (!now.has(id)) this.ble!.unfollow(id, { purge: true }).catch(noop)
+    }
+    this._followed = now
+  }
+
+  // The conversations kept, for the carrier to delete the rest.
+  conversations(): string[] {
+    return this.contacts.all().flatMap((contact) => contact.conversations.map((c) => c.id))
   }
 
   // A Nostr direct message: from whoever holds that key, or someone new,
@@ -937,7 +967,11 @@ export default class Messenger extends EventEmitter {
       for (const msg of thread) {
         // Its ack can't arrive any more: the radio session it was sent in is
         // gone. Shown as failed, so it can be retried.
-        if (msg.state === 'sending') {
+        // On Bluetooth it's in your log and goes when they're near: it
+        // waits for its answer again.
+        if (msg.via === 'ble' && (msg.state === 'sending' || msg.state === 'relayed')) {
+          this._pending.set('ble:' + msg.id, msg)
+        } else if (msg.state === 'sending') {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
         }
@@ -1021,3 +1055,5 @@ function quote(text: string): string {
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
 }
+
+function noop() {}

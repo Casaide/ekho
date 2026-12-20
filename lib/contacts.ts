@@ -39,7 +39,7 @@ export default class Contacts {
       nicks,
       nostr,
       ble,
-      log: entry.log ?? null,
+      conversations: entry.conversations ?? [],
       channel,
       saved: entry.saved ?? false
     }
@@ -75,8 +75,8 @@ export default class Contacts {
     for (const key of contact.ble) {
       if (this._byBle.get(key) === contact) this._byBle.delete(key)
     }
-    if (contact.log !== null && this._byLog.get(contact.log.id) === contact) {
-      this._byLog.delete(contact.log.id)
+    for (const { id } of contact.conversations) {
+      if (this._byLog.get(id) === contact) this._byLog.delete(id)
     }
   }
 
@@ -131,7 +131,7 @@ export default class Contacts {
     for (const nick of contact.nicks) this._byNick.set(nick.toLowerCase(), contact)
     for (const key of contact.nostr) this._byNostr.set(key, contact)
     for (const key of contact.ble) this._byBle.set(key, contact)
-    if (contact.log !== null) this._byLog.set(contact.log.id, contact)
+    for (const { id } of contact.conversations) this._byLog.set(id, contact)
   }
 }
 
@@ -155,7 +155,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   nostr?: string | string[] | null
   // Saved before Bluetooth, none.
   ble?: string[]
-  log?: ContactLog | null
+  conversations?: ContactLog[]
   channel?: boolean
   saved?: boolean
 }

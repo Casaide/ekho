@@ -7,34 +7,66 @@ import Meeting from './meet.ts'
 import type { Card } from './meet.ts'
 
 // The slice of anypath's LogCarrier this uses: conversations to start for
-// a meeting, and links to replicate over.
+// a meeting, and links to replicate over, under the identity proved on them.
 export interface Logs {
   follow(id: string, follow: { logs: never[]; devices: string[] }): void
-  unfollow(id: string): void
+  unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
   mine(id: string): Promise<{ key: string; encryption: string }>
-  add(conn: unknown): void
+  add(conn: unknown, key?: Uint8Array): void
+}
+
+export interface KeyPair {
+  publicKey: Uint8Array
+  secretKey: Uint8Array
 }
 
 export interface NearbyOptions {
-  // Whose phones may link while not looking: saved contacts, by key (hex).
+  // Whose phones may stay linked while not looking: saved contacts, by
+  // identity key (hex).
   known?: (key: string) => boolean
   // This phone's card as it is now, without the Bluetooth key and log,
   // which are added here.
   card?: () => Omit<Card, 'ble' | 'log'>
+  // How long a link has to prove who it is, in ms.
+  timeout?: number
 }
 
 interface Connection extends EventEmitter {
   remotePublicKey: Uint8Array
   handshakeHash: Uint8Array
+  isInitiator: boolean
   destroyed: boolean
   destroy(): void
 }
 
-// Phones close by, over a ble-swarm: every link replicates the
-// conversations (anypath's LogCarrier), so messages to and from saved
-// contacts move while they're near. Only saved contacts' phones may link,
-// except while the user is looking for someone to add: then any phone may,
-// and two phones both looking meet (lib/meet.ts) on their own channel.
+// At most this many links at once still proving who they are.
+export const UNPROVEN = 4
+
+// What this phone is known by close by, and the secret its conversations'
+// logs are keyed from, both from the install's Bluetooth seed. Met phones
+// save the identity key, and logs' keys are handed over in person, so
+// neither may ever change.
+export function identity(seed: Uint8Array): KeyPair {
+  return crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), seed]))
+}
+
+export function logSecret(seed: Uint8Array): Uint8Array {
+  return crypto.hash([b4a.from('ekho logs'), seed])
+}
+
+// The key pair a Bluetooth session links with: new every time, so the key
+// a phone advertises can't be followed from one day to the next.
+export function sessionKeyPair(): KeyPair {
+  return crypto.keyPair()
+}
+
+// Phones close by, over a ble-swarm whose key pair is new each session.
+// Inside each link both phones prove their identity key by signing the
+// link's handshake; until then the link carries nothing. Only saved
+// contacts' phones stay linked, except while the user is looking for
+// someone to add: then any phone may, and two phones both looking meet
+// (lib/meet.ts) on their own channel. Every proved link replicates the
+// conversations (anypath's LogCarrier) that phone is in.
 //
 // Events: meeting (Meeting), update.
 export default class Nearby extends EventEmitter {
@@ -42,65 +74,108 @@ export default class Nearby extends EventEmitter {
   logs: Logs
   key: string
   looking: boolean
+  timeout: number
 
+  _identity: KeyPair
   _known: (key: string) => boolean
   _card: () => Omit<Card, 'ble' | 'log'>
-  _links: Set<Connection>
+  // Links proved, with the identity behind each.
+  _links: Map<Connection, string>
+  _unproven: Set<Connection>
 
-  constructor(bt: EventEmitter, logs: Logs, key: Uint8Array, opts: NearbyOptions = {}) {
+  constructor(bt: EventEmitter, logs: Logs, identity: KeyPair, opts: NearbyOptions = {}) {
     super()
     this.bt = bt
     this.logs = logs
-    this.key = b4a.toString(key, 'hex')
+    this.key = b4a.toString(identity.publicKey, 'hex')
     this.looking = false
+    this.timeout = opts.timeout ?? 10_000
 
+    this._identity = identity
     this._known = opts.known ?? (() => false)
     this._card = opts.card ?? (() => ({ name: 'someone', node: null, nick: null, nostr: null }))
-    this._links = new Set()
+    this._links = new Map()
+    this._unproven = new Set()
 
     bt.on('connection', (conn) => this._onconnection(conn as Connection))
   }
 
-  // For ble-swarm's own check, before the handshake.
-  shouldConnect(key: Uint8Array): boolean {
-    return this.looking || this._known(b4a.toString(key, 'hex'))
+  // For ble-swarm's own check, before the handshake: the key it sees says
+  // nothing about who it is, so only how many links are still proving.
+  shouldConnect(): boolean {
+    return this._unproven.size < UNPROVEN
   }
 
   // Looking for someone to add: any phone may link, and meets once theirs
   // is looking too.
   look(): void {
     this.looking = true
-    for (const conn of this._links) this._meet(conn)
+    for (const conn of this._links.keys()) this._meet(conn)
     this.emit('update')
   }
 
   // Done looking: phones that aren't saved contacts are dropped.
   stop(): void {
     this.looking = false
-    for (const conn of this._links) {
-      if (!this._known(b4a.toString(conn.remotePublicKey, 'hex'))) conn.destroy()
-    }
+    for (const [conn, key] of this._links) if (!this._known(key)) conn.destroy()
     this.emit('update')
   }
 
-  // A meeting that ended without both confirming: its conversation goes.
+  // A meeting that ended without both confirming: its conversation and its
+  // log are deleted.
   forget(meeting: Meeting): void {
-    if (meeting.log !== null) this.logs.unfollow(meeting.log)
+    if (meeting.log !== null) this.logs.unfollow(meeting.log, { purge: true }).catch(noop)
   }
 
-  // Saved contacts' phones linked now, by key.
+  // Phones linked now, by identity key.
   linked(): string[] {
-    return [...this._links].map((conn) => b4a.toString(conn.remotePublicKey, 'hex'))
+    return [...this._links.values()]
   }
 
   _onconnection(conn: Connection): void {
-    this._links.add(conn)
+    this._unproven.add(conn)
     conn.on('error', noop)
+    const timer = setTimeout(() => conn.destroy(), this.timeout)
     conn.on('close', () => {
+      clearTimeout(timer)
+      this._unproven.delete(conn)
       this._links.delete(conn)
       this.emit('update')
     })
-    this.logs.add(conn)
+
+    const mux = Protomux.from(conn)
+    const channel = mux.createChannel({
+      protocol: 'ekho/who',
+      onopen: () =>
+        message.send(b4a.concat([this._identity.publicKey, proof(this._identity, conn)]))
+    })
+    const message = channel.addMessage({
+      encoding: c.raw,
+      onmessage: (data: Uint8Array) => {
+        clearTimeout(timer)
+        this._onproof(conn, data)
+      }
+    })
+    channel.open()
+  }
+
+  // Their identity key and its signature of this link's handshake. A link
+  // that proves nothing, or someone not saved while not looking, is dropped.
+  _onproof(conn: Connection, data: Uint8Array): void {
+    if (!this._unproven.delete(conn)) return
+    const key = data.subarray(0, 32)
+    const signature = data.subarray(32)
+    if (
+      data.byteLength !== 96 ||
+      b4a.equals(key, this._identity.publicKey) ||
+      !crypto.verify(signed(conn, false), signature, key)
+    ) {
+      return conn.destroy()
+    }
+    const hex = b4a.toString(key, 'hex')
+    if (!this.looking && !this._known(hex)) return conn.destroy()
+    this._links.set(conn, hex)
+    this.logs.add(conn, key)
     if (this.looking) this._meet(conn)
     this.emit('update')
   }
@@ -113,7 +188,7 @@ export default class Nearby extends EventEmitter {
     const pipe = new Pipe(conn)
     const channel = mux.createChannel({
       protocol: 'ekho/meet',
-      onopen: () => this._onmeet(pipe),
+      onopen: () => this._onmeet(pipe, this._links.get(conn)!),
       onclose: () => pipe.closed()
     })
     pipe.message = channel.addMessage({
@@ -124,14 +199,27 @@ export default class Nearby extends EventEmitter {
     channel.open()
   }
 
-  async _onmeet(pipe: Pipe): Promise<void> {
+  // Their card must carry the identity their phone proved.
+  async _onmeet(pipe: Pipe, theirs: string): Promise<void> {
     const id = b4a.toString(crypto.randomBytes(16), 'hex')
     this.logs.follow(id, { logs: [], devices: [] })
     const log = await this.logs.mine(id)
-    const meeting = new Meeting(pipe, { ...this._card(), ble: this.key, log }, { log: id })
+    const card = { ...this._card(), ble: this.key, log }
+    const meeting = new Meeting(pipe, card, { log: id, ble: theirs })
     this.emit('meeting', meeting)
     pipe.opened()
   }
+}
+
+// What each side signs: the link's handshake, and which side it is, so a
+// signature can't be sent back as the other's.
+function signed(conn: Connection, mine: boolean): Uint8Array {
+  const initiator = mine ? conn.isInitiator : !conn.isInitiator
+  return crypto.hash([b4a.from('ekho who'), b4a.from([initiator ? 1 : 0]), conn.handshakeHash])
+}
+
+function proof(identity: KeyPair, conn: Connection): Uint8Array {
+  return crypto.sign(signed(conn, true), identity.secretKey)
 }
 
 // A meeting's channel, shaped like the Noise stream Meeting takes: it opens

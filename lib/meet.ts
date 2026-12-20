@@ -114,15 +114,19 @@ export default class Meeting extends EventEmitter {
 
   // The conversation started for this meeting, by its id, if one was.
   log: string | null
+  // The identity key their phone proved on the link, if it did: their card
+  // must carry the same.
+  ble: string | null
 
   _mine: Card
   _yes: boolean
   _theirYes: boolean
 
-  constructor(stream: any, card: Card, opts: { log?: string | null } = {}) {
+  constructor(stream: any, card: Card, opts: { log?: string | null; ble?: string | null } = {}) {
     super()
     this.stream = stream
     this.log = opts.log ?? null
+    this.ble = opts.ble ?? null
     this.state = 'opening'
     this.words = null
     this.card = null
@@ -172,6 +176,7 @@ export default class Meeting extends EventEmitter {
       return this.close()
     }
     if (msg?.type === 'card' && this.card === null && isCard(msg.card)) {
+      if (this.ble !== null && msg.card.ble !== this.ble) return this.close()
       this.card = msg.card
       this.emit('card', this.card)
     } else if (msg?.type === 'yes') {

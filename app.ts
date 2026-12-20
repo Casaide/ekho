@@ -11,7 +11,7 @@ import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
 import BluetoothSwarm from 'ble-swarm'
-import Nearby from './lib/nearby.ts'
+import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -179,29 +179,33 @@ const linker = new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null
 // Phones close by: conversations met in person as replicated logs (anypath's
 // LogCarrier), in the linking store, carried over Bluetooth by ble-swarm
 // while the user has it on. A linked device has none of its own; the
-// phone's paths are its own. The Bluetooth key pair and the logs' secret
-// come from one seed, made once.
+// phone's paths are its own. The identity key and the logs' secret come
+// from one seed, made once; the key Bluetooth links with is new each run,
+// and the identity is proved inside each link.
 const bleSeed: Uint8Array = saved?.ble ? b4a.from(saved.ble, 'hex') : crypto.randomBytes(32)
-const bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), bleSeed]))
 const logs = linkedAtStart
   ? null
-  : new LogCarrier(linker.devices.store, crypto.hash([b4a.from('ekho logs'), bleSeed]), {
+  : new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
       name: 'ble',
-      positions: saved?.logPositions ?? {}
+      state: saved?.logs
     })
-if (logs !== null) messenger.setLogs(logs)
+if (logs !== null) {
+  messenger.setLogs(logs)
+  // A meeting cut short last run, or a contact deleted, leaves no logs.
+  logs.prune(messenger.conversations()).catch(noop)
+}
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? new BluetoothSwarm({
-      keyPair: bleKeyPair,
+      keyPair: sessionKeyPair(),
       topic: crypto.hash(b4a.from('ekho nearby')),
-      shouldConnect: (key: Uint8Array) => nearby!.shouldConnect(key)
+      shouldConnect: () => nearby!.shouldConnect()
     })
   : null
 const nearby =
   bt === null
     ? null
-    : new Nearby(bt, logs!, bleKeyPair.publicKey, {
+    : new Nearby(bt, logs!, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
         card: () => ({
           name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
@@ -292,7 +296,7 @@ function save() {
         nostr: b4a.toString(nostrSecret, 'hex'),
         geo: b4a.toString(geoSeed, 'hex'),
         ble: b4a.toString(bleSeed, 'hex'),
-        logPositions: logs?.positions() ?? {}
+        logs: logs?.toJSON()
       })
     } catch (err) {
       console.error('save:', (err as Error).message)
@@ -1084,3 +1088,5 @@ if (Bare.platform === 'android') {
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.
 }
+
+function noop() {}

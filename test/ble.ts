@@ -24,7 +24,7 @@ function phone(t: any, name: string) {
   const c = clock()
   const store = new Corestore(dir(name))
   const keyPair = NoiseSecretStream.keyPair()
-  const ble = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble' })
+  const ble = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble', answer: 10 })
   const radio = new FakeRadio()
   const messenger = new Messenger({
     heard: new Heard({ window: 60_000, now: c.now }),
@@ -95,7 +95,7 @@ test('contacts: a Bluetooth key is an address like a node or a key', (t) => {
   const ana = contacts.add({
     name: 'Ana',
     ble: [key],
-    log: { id: 'x', key: null, encryption: null }
+    conversations: [{ id: 'x', logs: [] }]
   })
 
   t.deepStrictEqual(ana.ble, [key])
@@ -104,7 +104,7 @@ test('contacts: a Bluetooth key is an address like a node or a key', (t) => {
 
   const ivan = contacts.add({ name: 'Ivan', node: IVAN })
   t.deepStrictEqual(ivan.ble, [], 'none unless given')
-  t.equal(ivan.log, null)
+  t.deepStrictEqual(ivan.conversations, [])
   contacts.link(ivan, { ble: 'f'.repeat(64) })
   t.equal(contacts.byBle('f'.repeat(64)), ivan)
 
@@ -116,7 +116,7 @@ test('contacts: a Bluetooth key is an address like a node or a key', (t) => {
 test('contacts saved before Bluetooth come back with no keys', (t) => {
   const contacts = new Contacts([{ id: IVAN, name: 'Ivan', nodes: [IVAN], nicks: [] }])
   t.deepStrictEqual(contacts.get(IVAN)!.ble, [])
-  t.equal(contacts.get(IVAN)!.log, null)
+  t.deepStrictEqual(contacts.get(IVAN)!.conversations, [])
 })
 
 test('a friend close by gets messages over Bluetooth, delivered', async (t) => {
@@ -188,16 +188,83 @@ test('Bluetooth never sets the route for everyone else', async (t) => {
   unlink()
 })
 
-test('joining two contacts keeps both sets of Bluetooth keys and the log', (t) => {
+test('joining two contacts keeps both sets of Bluetooth keys and both conversations', (t) => {
   const { messenger } = phone(t, 'a')
   const a = messenger.addContact({ name: 'Ana', ble: ['1'.repeat(64)] })
   messenger.addLog(a, 'l1')
   const b: Contact = messenger.addContact({ name: 'Ana', node: IVAN, ble: ['2'.repeat(64)] })
+  messenger.addLog(b, 'l2')
 
   messenger.link(b, { ble: '1'.repeat(64) })
 
   t.equal(messenger.contacts.byBle('1'.repeat(64)), b)
   t.equal(messenger.contacts.byBle('2'.repeat(64)), b)
   t.equal(messenger.contacts.byLog('l1'), b)
+  t.equal(messenger.contacts.byLog('l2'), b)
   t.equal(messenger.contacts.get(a.id), null)
+})
+
+test('meeting again adds a conversation and keeps the first; the newest is tried first', (t) => {
+  const { messenger } = phone(t, 'a')
+  const friend = messenger.addContact({ name: 'Friend', ble: ['1'.repeat(64)], saved: true })
+  messenger.addLog(friend, 'f1')
+  messenger.addLog(friend, 'f2')
+  t.deepStrictEqual(
+    friend.conversations.map((c) => c.id),
+    ['f1', 'f2']
+  )
+  t.equal(messenger.contacts.byLog('f1'), friend, 'what comes on the first still lands')
+  t.deepStrictEqual(messenger.peerOf(friend).addresses.ble, ['f2', 'f1'])
+})
+
+test('sent while apart, delivered after a restart', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend } = await meet(mine, theirs)
+  const sent = mine.messenger.send(friend, 'before the restart')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  const saved = JSON.parse(JSON.stringify(mine.messenger.toJSON()))
+  const state = mine.ble.toJSON()
+  await mine.ble.close()
+
+  const ble = new LogCarrier(mine.store, b4a.alloc(32, 'a'), { name: 'ble', state, answer: 10 })
+  const messenger = new Messenger({ heard: new Heard(), state: saved, ble: ble as never })
+  const again = messenger.thread(messenger.contacts.get(friend.id)!).at(-1)!
+  t.equal(again.state, 'sending', 'still waiting, not failed')
+  t.equal(again.id, sent.id)
+  await ble.ready()
+  mine.ble = ble
+  const delivered = once(messenger, 'update', (m) => m.state === 'delivered')
+  const unlink = await link(mine, theirs)
+  t.equal((await delivered).text, 'before the restart')
+  unlink()
+})
+
+test('a message that arrives twice is kept once', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend } = await meet(mine, theirs)
+  const entry = { via: 'ble', from: 'f1', id: 'abc:0', text: 'once', direct: true, at: 1 }
+  mine.ble.emit('message', entry)
+  mine.ble.emit('message', { ...entry })
+  t.equal(mine.messenger.thread(friend).filter((m) => m.text === 'once').length, 1)
+})
+
+test('only conversations that changed are followed again; a deleted one is deleted', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  await meet(mine, theirs)
+  const follow = mine.ble.follow.bind(mine.ble)
+  let follows = 0
+  mine.ble.follow = (id: string, f: any) => {
+    follows++
+    follow(id, f)
+  }
+  mine.messenger.emit('contacts')
+  t.equal(follows, 0, 'nothing changed')
+
+  mine.messenger.setContacts([])
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  t.notOk('f1' in mine.ble.toJSON().written, 'its log deleted')
+  t.equal(mine.ble.reaches({ channel: false, addresses: { ble: ['f1'] } }), 'no')
 })

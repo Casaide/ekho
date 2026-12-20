@@ -63,12 +63,13 @@ export interface Contact {
   nicks: string[]
   // Every Nostr public key (hex) known to be this person.
   nostr: string[]
-  // The Bluetooth key (hex) of each phone of theirs met in person: what
-  // their phone is known by when it's close by.
+  // The identity key (hex) of each phone of theirs met in person: what
+  // their phone proves it is when it's close by.
   ble: string[]
-  // Your conversation as replicated logs, met in person: its id here, and
-  // the log each of their devices writes in it.
-  log: ContactLog | null
+  // Your conversations as replicated logs, one per time you met in person,
+  // oldest first: each one's id here, and the log each of their devices
+  // writes in it.
+  conversations: ContactLog[]
   channel: boolean
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
@@ -111,6 +112,9 @@ export interface Message {
   state: State
   reason: string | null
   hops?: number
+  // The carrier's own name for a message received, the same however often
+  // it arrives (Bluetooth logs: the log and index), so it's kept once.
+  origin?: string
   // Ours, sent translated: what was typed.
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.

@@ -29,7 +29,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] One search on chats in place of the contacts and channels tabs: close by first (Bluetooth, radio heard, saved), then people and rooms on every path; no tab bar, settings from a gear
 - [x] Meeting someone in person over any Noise stream: three words from the handshake on both phones, both confirm, cards swapped and saved (`lib/meet.ts`, `lib/ui/meet.ts`)
 - [x] Carry it over Bluetooth (ble-swarm, on an `ekho/meet` protomux channel opened only while both phones are looking), close-by contacts in search, the onboarding step (`lib/nearby.ts`)
-- [x] Chat over Bluetooth by replication: each conversation met in person is a set of logs, one per device (anypath `LogCarrier`), replicated over every Bluetooth link, so messages wait while apart and spread through any device in the conversation; tried first while their phone is linked
+- [x] Chat over Bluetooth by replication: each conversation met in person is a set of logs, one per device (anypath `LogCarrier`), replicated over each Bluetooth link to a phone in that conversation, so messages wait while apart and spread through any device in the conversation; tried first while their phone is linked
+- [x] Bluetooth links use a key new each run, with each phone's identity proved inside the link; pending sends survive a restart; meetings cut short and deleted contacts leave no logs; Android backup off
 - [ ] Try it on two phones, and alongside the radio's own Bluetooth link
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log

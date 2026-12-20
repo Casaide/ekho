@@ -6,7 +6,10 @@ import EventEmitter from 'bare-events'
 import Corestore from 'corestore'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
 import LogCarrier from 'anypath/log'
-import Nearby from '../lib/nearby.ts'
+import Protomux from 'protomux'
+import c from 'compact-encoding'
+import crypto from 'hypercore-crypto'
+import Nearby, { UNPROVEN, identity, logSecret } from '../lib/nearby.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import native from 'bare-native'
@@ -25,28 +28,37 @@ function dir(name: string): string {
 // ble-swarm as Nearby sees it: links come in once their handshake is done.
 class FakeBluetooth extends EventEmitter {}
 
-function phone(t: any, name: string) {
+// A phone: its identity key pair, which it proves on each link, and its
+// conversations as logs.
+function phone(t: any, name: string, opts = {}) {
   const store = new Corestore(dir(name))
   t.teardown(() => store.close())
   const keyPair = NoiseSecretStream.keyPair()
-  const logs = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble' })
+  const logs = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble', answer: 10 })
   const messenger = new Messenger({ heard: new Heard(), ble: logs as never })
   const bt = new FakeBluetooth()
-  const nearby = new Nearby(bt, logs, keyPair.publicKey, {
+  const nearby = new Nearby(bt, logs, keyPair, {
     known: (key) => messenger.contacts.byBle(key)?.saved === true,
-    card: () => ({ name, node: null, nick: name, nostr: null })
+    card: () => ({ name, node: null, nick: name, nostr: null }),
+    ...opts
   })
   return { bt, keyPair, logs, messenger, nearby, key: b4a.toString(keyPair.publicKey, 'hex') }
 }
 
 type Phone = ReturnType<typeof phone>
 
-async function link(a: Phone, b: Phone) {
-  const x = new NoiseSecretStream(true, null, { keyPair: a.keyPair })
-  const y = new NoiseSecretStream(false, null, { keyPair: b.keyPair })
+// A Bluetooth link, with keys new to this session on both ends.
+async function streams() {
+  const x = new NoiseSecretStream(true, null)
+  const y = new NoiseSecretStream(false, null)
   for (const s of [x, y, x.rawStream, y.rawStream]) s.on('error', () => {})
   x.rawStream.pipe(y.rawStream).pipe(x.rawStream)
   await Promise.all([x.opened, y.opened])
+  return { x, y }
+}
+
+async function link(a: Phone, b: Phone) {
+  const { x, y } = await streams()
   a.bt.emit('connection', x)
   b.bt.emit('connection', y)
   return { x, y }
@@ -64,15 +76,66 @@ function save(p: Phone, meeting: Meeting, card: Card) {
   return contact
 }
 
-test('only saved contacts may link, unless looking for someone to add', (t) => {
-  const p = phone(t, 'a')
-  const stranger = b4a.alloc(32, 1)
-  t.notOk(p.nearby.shouldConnect(stranger))
-  p.messenger.addContact({ name: 'Friend', ble: [b4a.toString(stranger, 'hex')], saved: true })
-  t.ok(p.nearby.shouldConnect(stranger), 'a saved contact')
-  t.ok(p.nearby.shouldConnect(b4a.alloc(32, 2)) === false)
-  p.nearby.look()
-  t.ok(p.nearby.shouldConnect(b4a.alloc(32, 2)), 'anyone while looking')
+test('what a phone is known by and its logs are keyed from never change', (t) => {
+  const seed = b4a.alloc(32, 1)
+  t.equal(
+    b4a.toString(identity(seed).publicKey, 'hex'),
+    '7d96f6c51332304a0739255235f9af19bd2bec640c0cb8203849671dc6333c35'
+  )
+  t.equal(
+    b4a.toString(logSecret(seed), 'hex'),
+    '526ea19615c53798a220f7398135e5fce59c8a33b327d2bdba222586ceb41f56'
+  )
+})
+
+test("a saved contact's phone proves who it is and stays linked, whatever key it links with", async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  a.messenger.addContact({ name: 'Bo', ble: [b.key], saved: true })
+  b.messenger.addContact({ name: 'Ana', ble: [a.key], saved: true })
+  const { x } = await link(a, b)
+  t.notEqual(b4a.toString(x.remotePublicKey, 'hex'), b.key, 'not the key it is known by')
+  while (a.nearby.linked().length === 0) await once(a.nearby, 'update')
+  t.deepStrictEqual(a.nearby.linked(), [b.key])
+})
+
+test('a phone that is not a contact is dropped once it says who it is', async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  const { x } = await link(a, b)
+  await once(x, 'close')
+  t.deepStrictEqual(a.nearby.linked(), [])
+})
+
+test('a link that never says who it is is dropped', async (t) => {
+  const a = phone(t, 'ana', { timeout: 50 })
+  const { x } = await streams()
+  a.bt.emit('connection', x)
+  await once(x, 'close')
+  t.pass('dropped')
+})
+
+test("a link that proves someone else's key is dropped", async (t) => {
+  const a = phone(t, 'ana')
+  const b = phone(t, 'bo')
+  a.messenger.addContact({ name: 'Bo', ble: [b.key], saved: true })
+  const { x, y } = await streams()
+  a.bt.emit('connection', x)
+  // Bo's key, but signed for another link.
+  const channel = Protomux.from(y).createChannel({ protocol: 'ekho/who' })
+  const message = channel.addMessage({ encoding: c.raw })
+  channel.open()
+  const signature = crypto.sign(crypto.randomBytes(32), b.keyPair.secretKey)
+  message.send(b4a.concat([b.keyPair.publicKey, signature]))
+  await once(x, 'close')
+  t.deepStrictEqual(a.nearby.linked(), [])
+})
+
+test('only a few links at once may still be proving who they are', async (t) => {
+  const a = phone(t, 'ana')
+  t.ok(a.nearby.shouldConnect())
+  for (let i = 0; i < UNPROVEN; i++) a.bt.emit('connection', (await streams()).x)
+  t.notOk(a.nearby.shouldConnect(), 'no more until those prove or go')
 })
 
 test('two phones both looking meet, swap keys, and then talk over Bluetooth', async (t) => {
@@ -113,7 +176,9 @@ test('done looking, a phone that is not a contact is dropped', async (t) => {
   const a = phone(t, 'ana')
   const b = phone(t, 'bo')
   a.nearby.look()
+  b.nearby.look()
   const { x } = await link(a, b)
+  while (a.nearby.linked().length === 0) await once(a.nearby, 'update')
   t.equal(a.nearby.linked().length, 1)
   const closed = once(x, 'close')
   a.nearby.stop()
@@ -226,7 +291,10 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
 
   const friend = a.messenger.contacts.byBle(b.key)!
   t.ok(friend.saved, 'saved, with their phone')
-  t.ok(friend.log !== null && friend.log.logs.length === 1, 'and their log')
+  t.ok(
+    friend.conversations.length === 1 && friend.conversations[0].logs.length === 1,
+    'and their log'
+  )
   t.equal(ui.page, 'thread', 'their conversation opens')
   t.notOk(a.nearby.looking, 'done looking')
   t.deepStrictEqual(
