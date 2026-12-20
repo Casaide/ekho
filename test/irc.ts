@@ -437,3 +437,13 @@ test('an account tag the client never asked for is ignored', (t) => {
   t.equal(got[0].account, undefined)
   irc.quit()
 })
+
+test('says whether the server labels messages with accounts', (t) => {
+  const { stream, irc } = client()
+  irc.connect()
+  t.equal(irc.accounts, false)
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  t.equal(irc.accounts, true)
+  irc.quit()
+})
