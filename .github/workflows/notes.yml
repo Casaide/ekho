@@ -1,0 +1,29 @@
+name: Release notes
+# Every merge to main can be a release, and its notes are the pull request's
+# "What's new" section. This fails a PR without one, or with items that don't
+# lead with a few words in bold (Play's "what's new" is made from those).
+# Editing the description runs it again.
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, edited, reopened, synchronize]
+permissions: {}
+jobs:
+  whats-new:
+    runs-on: ubuntu-latest
+    name: What's new
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      - name: Check the description
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/release-notes.ts check
