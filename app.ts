@@ -9,6 +9,9 @@ import Messenger from './lib/messenger.ts'
 import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
+import LogCarrier from 'anypath/log'
+import BluetoothSwarm from 'ble-swarm'
+import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -173,6 +176,49 @@ const linker = new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null
   name: Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
 })
 
+// Phones close by: conversations met in person as replicated logs (anypath's
+// LogCarrier), in the linking store, carried over Bluetooth by ble-swarm
+// while the user has it on. A linked device has none of its own; the
+// phone's paths are its own. The identity key and the logs' secret come
+// from one seed, made once; the key Bluetooth links with is new each run,
+// and the identity is proved inside each link.
+const bleSeed: Uint8Array = saved?.ble ? b4a.from(saved.ble, 'hex') : crypto.randomBytes(32)
+const logs = linkedAtStart
+  ? null
+  : new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
+      name: 'ble',
+      state: saved?.logs
+    })
+if (logs !== null) {
+  messenger.setLogs(logs)
+  // A meeting cut short last run, or a contact deleted, leaves no logs.
+  logs.prune(messenger.conversations()).catch(noop)
+}
+const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
+const bt = nearbyHere
+  ? new BluetoothSwarm({
+      keyPair: sessionKeyPair(),
+      topic: crypto.hash(b4a.from('ekho nearby')),
+      shouldConnect: () => nearby!.shouldConnect()
+    })
+  : null
+const nearby =
+  bt === null
+    ? null
+    : new Nearby(bt, logs!, identity(bleSeed), {
+        known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        card: () => ({
+          name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+          node: messenger.node,
+          nick: setup.nick || null,
+          nostr: nostr?.publicKey ?? null
+        })
+      })
+if (bt !== null) {
+  bt.on('update', () => shownUi?.schedule())
+  if (setup.bluetooth) bt.start().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+}
+
 // One model per direction, each downloaded when first wanted.
 // `--translations=<file>`: translations from a file instead of a model, for
 // screenshots on any platform (scripts/demo-translations.json).
@@ -231,32 +277,42 @@ if (translates && (translate || demo !== null)) translator.start()
 let timer: ReturnType<typeof setTimeout> | null = null
 function save() {
   if (timer !== null) return
-  timer = setTimeout(() => {
-    timer = null
-    try {
-      // The open conversation too, to reopen on start.
-      const open = ui.selected?.id ?? null
-      store.save({
-        messenger,
-        setup,
-        wanted,
-        onboarded,
-        open,
-        askedNotifications,
-        askedUnrestricted,
-        translate,
-        cleared: ui.cleared,
-        link: linker.devices.saved,
-        nostr: b4a.toString(nostrSecret, 'hex'),
-        geo: b4a.toString(geoSeed, 'hex')
-      })
-    } catch (err) {
-      console.error('save:', (err as Error).message)
-    }
-  }, 1000)
+  timer = setTimeout(saveNow, 1000)
+}
+
+// At once, when ekho is paused or closing too.
+function saveNow() {
+  if (timer !== null) clearTimeout(timer)
+  timer = null
+  try {
+    // The open conversation too, to reopen on start.
+    const open = ui.selected?.id ?? null
+    store.save({
+      messenger,
+      setup,
+      wanted,
+      onboarded,
+      open,
+      askedNotifications,
+      askedUnrestricted,
+      translate,
+      cleared: ui.cleared,
+      link: linker.devices.saved,
+      nostr: b4a.toString(nostrSecret, 'hex'),
+      geo: b4a.toString(geoSeed, 'hex'),
+      ble: b4a.toString(bleSeed, 'hex'),
+      logs: logs?.toJSON()
+    })
+  } catch (err) {
+    console.error('save:', (err as Error).message)
+  }
 }
 
 messenger.on('message', save)
+// What the Bluetooth logs read, wrote and still wait on.
+logs?.on('update', save)
+Bare.on('suspend', saveNow)
+Bare.on('exit', saveNow)
 messenger.on('update', save)
 messenger.on('contacts', save)
 
@@ -644,6 +700,16 @@ const ui = new Ui(
       setup.mesh = on
       messenger.setMesh(on)
       save()
+    },
+
+    setBluetooth(on) {
+      setup.bluetooth = on
+      save()
+      if (bt !== null) {
+        const done = on ? bt.start() : bt.stop()
+        done.catch((err: Error) => log.warn('bluetooth: ' + err.message))
+      }
+      ui.render()
     }
   },
   {
@@ -659,6 +725,7 @@ const ui = new Ui(
     cleared: saved?.cleared ?? {},
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
+    nearby: nearby ?? undefined,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -688,6 +755,9 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+// Two phones both looking to add someone: the meeting shows on screen.
+nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
+nearby?.on('update', () => ui.schedule())
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1026,3 +1096,5 @@ if (Bare.platform === 'android') {
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.
 }
+
+function noop() {}

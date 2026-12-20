@@ -21,6 +21,8 @@ const colors = {
   ntfy: '#7FC8F8',
   // Bitchat location channels: public chat in a place.
   geo: '#F5A97F',
+  // Bluetooth: phones close by.
+  ble: '#E58BD0',
   failed: '#F07178'
 }
 

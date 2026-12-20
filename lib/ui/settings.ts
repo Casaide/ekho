@@ -3,9 +3,9 @@ import { colors, view, text, scroll, pathRow, clear, heading, label, back } from
 
 // Paths still to come, shown so people see what's planned, each with what
 // it's for. A path ekho has gets its own row instead.
-const COMING: [string, string][] = [
-  ['nostr', 'private messages through relays'],
-  ['bluetooth', 'phones nearby, no radio needed']
+const COMING: [string, string, string][] = [
+  ['nostr', 'nostr', 'private messages through relays'],
+  ['ble', 'bluetooth', 'phones nearby, no radio needed']
 ]
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
@@ -98,8 +98,8 @@ export default class Settings {
       have.add(carrier.name)
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
-    for (const [name, what] of COMING) {
-      if (have.has(name)) continue
+    for (const [carrier, name, what] of COMING) {
+      if (have.has(carrier)) continue
       rows.push(pathRow(name, what, 'coming', colors.muted))
     }
     return rows
@@ -120,6 +120,17 @@ export default class Settings {
       const detail =
         relays === 0 ? 'add a relay to start' : relays + (relays === 1 ? ' relay' : ' relays')
       return pathRow('nostr', detail, role, colors.nostr, () => this.ui.open('nostr'))
+    }
+    if (name === 'ble') {
+      const near = this.ui.closeBy().length
+      const detail = !this.ui.setup.bluetooth
+        ? 'phones close by, no radio or internet'
+        : near === 0
+          ? 'on · no contacts in range'
+          : 'on · ' + near + ' close by'
+      return pathRow('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
+        this.ui.open('bluetooth')
+      )
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length

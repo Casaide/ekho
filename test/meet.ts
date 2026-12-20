@@ -75,3 +75,14 @@ test('a card that is too long or not a card ends the meeting', async (t) => {
   t.equal(mine.card, null)
   t.equal(mine.state, 'closed')
 })
+
+test('over Bluetooth, a card must carry the key their phone proved on the link', async (t) => {
+  const { a, b } = pair()
+  const mine = new Meeting(a, SAM, { ble: 'c'.repeat(64) })
+  const theirs = new Meeting(b, { ...MO, ble: 'd'.repeat(64) })
+  let shown = false
+  mine.on('card', () => (shown = true))
+  await once(mine, 'close')
+  t.notOk(shown, 'not shown, the meeting ends')
+  theirs.close()
+})

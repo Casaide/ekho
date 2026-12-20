@@ -35,6 +35,9 @@ export interface Setup {
   // Bitchat location channels followed, as geohash cells: none until the
   // user adds one.
   places: string[]
+  // Phones close by: off until the user turns it on, as it says to anyone
+  // near that an ekho phone is here.
+  bluetooth: boolean
 }
 
 export function fresh(): Setup {
@@ -49,7 +52,8 @@ export function fresh(): Setup {
     meshChannel: null,
     relays: [],
     ntfy: [],
-    places: []
+    places: [],
+    bluetooth: false
   }
 }
 

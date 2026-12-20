@@ -5,6 +5,7 @@
 - [[Channels]]
 - [[People]]
 - [[Settings]]
+- [[Bluetooth]]
 - [[Translation]]
 - [[IRC commands]]
 - [[Linking a Mac]]

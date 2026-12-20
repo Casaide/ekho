@@ -7,6 +7,7 @@ import LoraCarrier from 'anypath/lora'
 import type { Carrier, Incoming, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
+  LogKeys,
   Command,
   Contact,
   IrcMessage,
@@ -32,6 +33,9 @@ export interface MessengerOptions {
   ircChannel?: string | null
   // Every other IRC channel joined.
   ircChannels?: string[]
+  // Conversations as replicated logs (anypath's LogCarrier), carried over
+  // Bluetooth between phones close by, and on by any device that has them.
+  ble?: Logs
   // Nostr direct messages, through anypath's NostrCarrier with its relays.
   nostr?: Carrier & { known: (pub: string) => boolean }
   // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
@@ -45,6 +49,12 @@ export interface MessengerOptions {
   state?: SavedState | null
   // Messages kept per thread when saving.
   keep?: number
+}
+
+// Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
+export type Logs = Carrier & {
+  follow(id: string, follow: { logs: LogKeys[]; devices: string[] }): void
+  unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
 }
 
 export interface SavedState {
@@ -113,12 +123,17 @@ export default class Messenger extends EventEmitter {
   paths: AnyPath
   lora: LoraCarrier
   ircCarrier: IrcCarrier
+  ble: Logs | null
   nostr: (Carrier & { known: (pub: string) => boolean }) | null
   ntfy: (Carrier & { follow(url: string): void; unfollow(url: string): void }) | null
   geo: (Carrier & { follow(cell: string): void; unfollow(cell: string): void }) | null
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
+  // The conversations followed, and what with.
+  _followed: Map<string, string>
+  // Mirroring another device, whose contacts these are now.
+  mirrored: boolean
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -141,10 +156,12 @@ export default class Messenger extends EventEmitter {
     this._channels = []
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
+    this.ble = null
     this.nostr = opts.nostr ?? null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
-    // Nostr before IRC: private, where both reach someone.
+    // Bluetooth first for whoever is close by: no airtime, no internet, and
+    // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
       [
         this.lora,
@@ -154,7 +171,7 @@ export default class Messenger extends EventEmitter {
         ...(this.geo === null ? [] : [this.geo])
       ],
       {
-        prefer: ['lora', 'nostr', 'irc', 'ntfy', 'geo'],
+        prefer: ['ble', 'lora', 'nostr', 'irc', 'ntfy', 'geo'],
         now: this.now,
         // A node, nick or key belongs to the contact that has it.
         identify: (carrier, address) => {
@@ -163,7 +180,9 @@ export default class Messenger extends EventEmitter {
               ? this.contacts.byNode(address)
               : carrier === 'nostr'
                 ? this.contacts.byNostr(address)
-                : this.contacts.byNick(address)
+                : carrier === 'ble'
+                  ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
+                  : this.contacts.byNick(address)
           return contact?.id ?? null
         }
       }
@@ -174,6 +193,7 @@ export default class Messenger extends EventEmitter {
     this.paths.on('message', (msg) => {
       const m = msg as Incoming
       if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
+      else if (m.via === 'ble') this._onble(m)
     })
     if (this.nostr !== null) {
       // Saved contacts write freely; anyone else is a stranger, and limited.
@@ -184,10 +204,13 @@ export default class Messenger extends EventEmitter {
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
+    this._followed = new Map()
+    this.mirrored = false
     this._unradio = null
     this._unirc = null
 
     if (opts.state) this._restore(opts.state)
+    if (opts.ble) this.setLogs(opts.ble)
 
     // The mesh channel goes by its IRC channel's name when it has one.
     this._meshIrc = opts.ircChannel ?? null
@@ -292,7 +315,8 @@ export default class Messenger extends EventEmitter {
     const others = [
       address.node ? this.contacts.byNode(address.node) : null,
       address.nick ? this.contacts.byNick(address.nick) : null,
-      address.nostr ? this.contacts.byNostr(address.nostr) : null
+      address.nostr ? this.contacts.byNostr(address.nostr) : null,
+      address.ble ? this.contacts.byBle(address.ble) : null
     ]
 
     for (const other of others) {
@@ -322,12 +346,38 @@ export default class Messenger extends EventEmitter {
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
+    for (const ble of other.ble) this.contacts.link(contact, { ble })
+    // All moved before anyone hears of it, so none looks dropped.
+    for (const conversation of other.conversations) {
+      for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
+      if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
+    }
+    this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
 
     this.emit('contacts')
 
     return contact
+  }
+
+  // Conversations as replicated logs, once the app has a store for them:
+  // every one met in person is followed, with the keys their devices
+  // connect by.
+  setLogs(ble: Logs): void {
+    this.ble = ble
+    this.paths.add(ble)
+    this.on('contacts', () => this._follow())
+    this._follow()
+  }
+
+  // A conversation with them as replicated logs, from meeting them in
+  // person: its id, and each of their devices' logs as you learn of them.
+  // Meeting again starts another; the older ones are kept.
+  addLog(contact: Contact, id: string, log: LogKeys | null = null): void {
+    mergeLog(contact, id, log)
+    this.contacts.link(contact, {})
+    this.emit('contacts')
   }
 
   // Save someone to the user's contacts, or take them out: their
@@ -431,6 +481,7 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
     this._threads.delete(contact.id)
     this._read.delete(contact.id)
@@ -473,10 +524,13 @@ export default class Messenger extends EventEmitter {
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
+  // Bluetooth reaches only the phones in the room, so it never sets the
+  // route for everyone else.
   route(): Via {
     if (this.remote !== null) return this.remote.route
-    const name = this.paths.route()
-    return (name === null ? null : networkOf(this.paths.get(name)!)) as Via
+    const on = this.paths.carriers.filter((c) => c !== this.ble && this.paths.enabled(c.name))
+    const carrier = on.find((c) => c.live()) ?? on.at(-1)
+    return (carrier === undefined ? null : networkOf(carrier)) as Via
   }
 
   // A contact as the carriers address them: their nodes, or the radio
@@ -489,6 +543,7 @@ export default class Messenger extends EventEmitter {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
+        ble: contact.conversations.map((c) => c.id).reverse(),
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -633,6 +688,7 @@ export default class Messenger extends EventEmitter {
   // list and status as they come.
 
   adopt(state: SavedState): void {
+    this.mirrored = true
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
@@ -677,6 +733,7 @@ export default class Messenger extends EventEmitter {
   }
 
   setContacts(contacts: Contact[]): void {
+    this.mirrored = true
     for (const contact of this.contacts.all()) this.contacts.remove(contact)
     for (const contact of contacts) this.contacts.add(contact)
     this._keepChannel()
@@ -696,7 +753,9 @@ export default class Messenger extends EventEmitter {
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
     if (sent.id !== 0) {
-      if (sent.via === 'lora') msg.id = sent.id
+      // On LoRa the packet ID; on Bluetooth the log's own, which it keeps
+      // across a restart.
+      if (sent.via === 'lora' || sent.via === 'ble') msg.id = sent.id
       this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
@@ -784,6 +843,53 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // An entry in their log to you: only conversations met in person are
+  // followed, so it's always someone you know. Dated when they wrote it.
+  _onble(m: Incoming): void {
+    const contact = this.contacts.byLog(m.from)
+    if (contact === null) return
+    if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'ble',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      time: m.at ?? this.now(),
+      ...(m.id === undefined ? {} : { origin: m.id })
+    })
+  }
+
+  // Only what changed: a conversation that's new or has new logs or
+  // devices is followed, and one no contact has any more stops; its logs
+  // are deleted at the next start (`conversations()`). A device mirroring
+  // another follows none: those contacts' conversations are the other's.
+  _follow(): void {
+    if (this.mirrored) return
+    const now = new Map<string, string>()
+    for (const contact of this.contacts.all()) {
+      for (const conversation of contact.conversations) {
+        const follow = { logs: conversation.logs, devices: contact.ble }
+        const seen = JSON.stringify(follow)
+        now.set(conversation.id, seen)
+        if (this._followed.get(conversation.id) !== seen) this.ble!.follow(conversation.id, follow)
+      }
+    }
+    for (const id of this._followed.keys()) {
+      if (!now.has(id)) this.ble!.unfollow(id).catch(noop)
+    }
+    this._followed = now
+  }
+
+  // The conversations kept, for the carrier to delete the rest.
+  conversations(): string[] {
+    return this.contacts.all().flatMap((contact) => contact.conversations.map((c) => c.id))
+  }
+
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: { from: string; text: string }): void {
@@ -865,7 +971,11 @@ export default class Messenger extends EventEmitter {
       for (const msg of thread) {
         // Its ack can't arrive any more: the radio session it was sent in is
         // gone. Shown as failed, so it can be retried.
-        if (msg.state === 'sending') {
+        // On Bluetooth it's in your log and goes when they're near: it
+        // waits for its answer again.
+        if (msg.via === 'ble' && (msg.state === 'sending' || msg.state === 'relayed')) {
+          this._pending.set('ble:' + msg.id, msg)
+        } else if (msg.state === 'sending') {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
         }
@@ -949,3 +1059,15 @@ function quote(text: string): string {
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
 }
+
+// A conversation with them, added to or new, with that log if given.
+function mergeLog(contact: Contact, id: string, log: LogKeys | null): void {
+  let conversation = contact.conversations.find((c) => c.id === id)
+  if (conversation === undefined) {
+    conversation = { id, logs: [] }
+    contact.conversations.push(conversation)
+  }
+  if (log !== null && !conversation.logs.some((l) => l.key === log.key)) conversation.logs.push(log)
+}
+
+function noop() {}
