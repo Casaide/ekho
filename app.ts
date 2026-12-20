@@ -43,6 +43,7 @@ import fetch from 'bare-fetch'
 import type { RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
+import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
 import Towns from './lib/towns.ts'
@@ -62,11 +63,12 @@ log.info('ekho starting on ' + Bare.platform + '-' + Bare.arch)
 let shownUi: Ui | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
+// The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
 function crash(err: unknown) {
   const message = err instanceof Error ? (err.stack ?? err.message) : String(err)
   log.error('uncaught:', message)
   try {
-    shownUi!.showError(message)
+    shownUi!.showError(plain(err))
   } catch {
     showCrash(message, shownWindow)
   }
@@ -393,9 +395,45 @@ const nearby =
           }),
         null
       )
+// Android asks the user before an app may find, link to or be found by
+// phones close by (one "nearby devices" permission, three names). Asked
+// before Bluetooth starts: started without it, the first advertise throws.
+const NEARBY = [
+  'android.permission.BLUETOOTH_SCAN',
+  'android.permission.BLUETOOTH_CONNECT',
+  'android.permission.BLUETOOTH_ADVERTISE'
+]
+
+async function allowNearby(): Promise<boolean> {
+  if (Bare.platform !== 'android') return true
+  try {
+    const permissions = (await import('bare-notifications-android')).default
+    return permissions.allowed(NEARBY) || (await permissions.request(NEARBY))
+  } catch (err) {
+    log.warn('bluetooth: ' + (err as Error).message)
+    return false
+  }
+}
+
+// Started once allowed; refused, Bluetooth goes off and says why, in a line.
+async function startBluetooth(): Promise<void> {
+  if (bt === null) return
+  if (!(await allowNearby())) {
+    log.warn('bluetooth: nearby devices not allowed')
+    setup.bluetooth = false
+    save()
+    shownUi?.showError(
+      "bluetooth is off: ekho isn't allowed to find nearby devices. allow it in android settings, apps, ekho, permissions."
+    )
+    shownUi?.render()
+    return
+  }
+  if (setup.bluetooth) await bt.start()
+}
+
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
-  if (setup.bluetooth) bt.start().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
 }
 
 // One model per direction, each downloaded when first wanted.
@@ -633,45 +671,50 @@ ircLink.on('change', () => {
 // Open the radio, for the radio link.
 function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
   detail('looking for your radio: keep it close and on')
-  return connectRadio({
-    onstatus: (status) => {
-      log.info('radio:', status)
-      detail(status)
-    },
-    onlog: (line) => log.info('radio:', line)
-  }).then((connection) => {
-    const client = connection.client
-    const state = client as unknown as RadioState
-    messenger.node = client.id
-    messenger.setRadio(client)
-    log.info('radio: connected as', client.id)
-
-    // What the radio knows: its channels, paired with IRC ones by name;
-    // the nodes it has heard of, by name, for contacts; and itself.
-    radioChannels = [...state.channels.values()].map(radioChannel)
-    messenger.setRadioChannels(radioChannels)
-    presence.self.node = client.id
-    for (const node of state.nodes.values()) presence.node(nodeOf(node))
-    client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
-
-    const self = state.nodes.get(state.nodeNum)?.user ?? null
-    radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
-    ui.setRadioInfo({
-      longName: self?.longName ?? null,
-      shortName: self?.shortName ?? null,
-      region: state.config?.region ?? null,
-      preset: state.config?.preset ?? null,
-      channels: radioChannels
-    })
-    log.info(
-      'radio: channels ' +
-        radioChannels
-          .filter((c) => c.role !== 0)
-          .map((c) => c.index + ':' + (c.name || 'primary'))
-          .join(', ')
+  // Asked first; refused, connecting fails and says how to allow it.
+  return allowNearby()
+    .then(() =>
+      connectRadio({
+        onstatus: (status) => {
+          log.info('radio:', status)
+          detail(status)
+        },
+        onlog: (line) => log.info('radio:', line)
+      })
     )
-    return connection
-  })
+    .then((connection) => {
+      const client = connection.client
+      const state = client as unknown as RadioState
+      messenger.node = client.id
+      messenger.setRadio(client)
+      log.info('radio: connected as', client.id)
+
+      // What the radio knows: its channels, paired with IRC ones by name;
+      // the nodes it has heard of, by name, for contacts; and itself.
+      radioChannels = [...state.channels.values()].map(radioChannel)
+      messenger.setRadioChannels(radioChannels)
+      presence.self.node = client.id
+      for (const node of state.nodes.values()) presence.node(nodeOf(node))
+      client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
+
+      const self = state.nodes.get(state.nodeNum)?.user ?? null
+      radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
+      ui.setRadioInfo({
+        longName: self?.longName ?? null,
+        shortName: self?.shortName ?? null,
+        region: state.config?.region ?? null,
+        preset: state.config?.preset ?? null,
+        channels: radioChannels
+      })
+      log.info(
+        'radio: channels ' +
+          radioChannels
+            .filter((c) => c.role !== 0)
+            .map((c) => c.index + ':' + (c.name || 'primary'))
+            .join(', ')
+      )
+      return connection
+    })
 }
 
 // A node from the radio's list, with its names, as presence keeps it.
@@ -952,7 +995,7 @@ const ui = new Ui(
       setup.bluetooth = on
       save()
       if (bt !== null) {
-        const done = on ? bt.start() : bt.stop()
+        const done = on ? startBluetooth() : bt.stop()
         done.catch((err: Error) => log.warn('bluetooth: ' + err.message))
       }
       ui.render()

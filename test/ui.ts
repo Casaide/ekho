@@ -131,7 +131,7 @@ test('every screen renders: chats, thread, contact info, join, compact', (t) => 
   t.equal(messenger.contacts.get(georgi.id), null)
 })
 
-test('errors show as a banner, NickServ notices show, and the log copies', (t) => {
+test('errors show as a banner, NickServ notices show, and the log copies', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions())
 
@@ -152,6 +152,12 @@ test('errors show as a banner, NickServ notices show, and the log copies', (t) =
   ui.showError('Error: boom')
   ui.hideError()
   ui.showError('Error: again')
+  t.deepStrictEqual(texts(ui._banner), ['Error: again', 'ok'], 'one line and a way to dismiss it')
+  const ok = ui._banner.children[1]
+  ok.emit('pointerdown', { x: 2, y: 2 })
+  ok.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui._banner.style.display, 'none', 'ok hides it')
 
   ui.log.warn('something odd')
   ui.show('settings')

@@ -41,6 +41,8 @@ public class NotificationsBridge {
   // answer due when the activity comes back.
   private static boolean pending = false;
   private static boolean waiting = false;
+  // The permissions the open request is for.
+  private static String[] asking = {PERMISSION};
 
   // Shown and not yet gone, in order; and those swiped away.
   private static final List<Integer> shown = new ArrayList<>();
@@ -84,7 +86,7 @@ public class NotificationsBridge {
             current = a;
             if (waiting) {
               waiting = false;
-              nativeOnPermission(granted());
+              nativeOnPermission(granted(asking));
             } else if (pending) {
               pending = false;
               ask(a);
@@ -108,16 +110,26 @@ public class NotificationsBridge {
         });
   }
 
-  public static boolean granted() {
-    return app.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
+  // `names`: runtime permissions, comma separated; true if all are granted.
+  public static boolean granted(String names) {
+    return granted(names.split(","));
   }
 
-  // Ask for the permission now if an activity is on screen, else when one
-  // comes back. The answer arrives as nativeOnPermission once it closes.
-  public static void request() {
+  private static boolean granted(String[] names) {
+    for (String name : names) {
+      if (app.checkSelfPermission(name) != PackageManager.PERMISSION_GRANTED) return false;
+    }
+    return true;
+  }
+
+  // Ask for the permissions now if an activity is on screen, else when one
+  // comes back. The answer (all granted or not) arrives as nativeOnPermission
+  // once the dialog closes.
+  public static void request(String names) {
     main.post(
         () -> {
-          if (granted()) {
+          asking = names.split(",");
+          if (granted(asking)) {
             nativeOnPermission(true);
             return;
           }
@@ -130,7 +142,7 @@ public class NotificationsBridge {
   // The dialog pauses the activity: its next resume is the answer.
   private static void ask(Activity a) {
     waiting = true;
-    a.requestPermissions(new String[] {PERMISSION}, 0x6e6f);
+    a.requestPermissions(asking, 0x6e6f);
   }
 
   // With a person (`key` not empty), a conversation notification: Android

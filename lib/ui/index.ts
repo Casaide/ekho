@@ -18,8 +18,7 @@ import {
   colors,
   view,
   text,
-  button,
-  chip,
+  link,
   swipeable,
   setSwipeBack,
   clear,
@@ -789,11 +788,22 @@ export default class Ui extends EventEmitter {
     this.form.notice(value)
   }
 
+  // A short plain line over the working app, never a stack: what went
+  // wrong in a few words, dismissed with a tap. The details are in the log.
   showError(message: string): void {
     clear(this._banner)
-    this._banner.style = { padding: 14, gap: 8, backgroundColor: colors.panel }
-    this._banner.appendChild(text(message, { color: colors.failed, fontSize: 12 }))
-    this._banner.appendChild(button('dismiss', () => this.hideError(), chip(colors.failed)))
+    this._banner.style = {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: colors.panel
+    }
+    this._banner.appendChild(
+      text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
+    )
+    this._banner.appendChild(link('ok', () => this.hideError(), { color: colors.accent }))
   }
 
   hideError(): void {
