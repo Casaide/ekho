@@ -167,3 +167,16 @@ test('finding in the town list built into ekho', (t) => {
   t.ok(real.find('lon').length <= 8, 'a few at most')
   t.equal(real.find('london')[0].name, 'London', 'the biggest London first')
 })
+
+test('a town is found in Cyrillic, and by the Latin spelling Bulgarians use', (t) => {
+  const real = new Towns(data)
+  t.equal(real.find('Русе')[0].name, 'Ruse')
+  t.equal(real.find('велико търново')[0].name, 'Veliko Tŭrnovo')
+  t.equal(real.find('tarnovo')[0].name, 'Veliko Tŭrnovo')
+  t.equal(real.find('sofia,')[0].name, 'Sofia', 'punctuation typed after is ignored')
+})
+
+test('a region already called one is not called a region again', (t) => {
+  const real = new Towns(data)
+  t.notOk(real.find('bursa')[0].where.includes('Province region'))
+})

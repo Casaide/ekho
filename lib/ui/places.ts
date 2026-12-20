@@ -15,20 +15,23 @@ export default class PlacesScreen {
   _body: any
   _cell: any
   _typing: ReturnType<typeof setTimeout> | null
+  _results: any
 
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
-    this._cell = input('+ follow a place: type a town, or a bitchat code (sx2ty)')
+    this._cell = input('+ type a town, or a bitchat code')
     this._cell.returnKeyType = 'done'
     this._cell.on('submit', () => this._add())
-    // Towns are looked up once typing pauses.
+    // Towns are looked up once typing pauses, under the field, which
+    // stays where it is so the keyboard does too.
     this._typing = null
+    this._results = view({ gap: 10 })
     this._cell.on('change', () => {
-      if (this._typing !== null) clearTimeout(this._typing)
+      this._stop()
       this._typing = setTimeout(() => {
         this._typing = null
-        this.render()
+        this._renderFound()
       }, 250)
     })
     this._body = scroll({ padding: 18, gap: 10 })
@@ -41,6 +44,7 @@ export default class PlacesScreen {
 
     // Built once, so typing survives a redraw.
     detach(this._cell)
+    detach(this._results)
     clear(content)
 
     content.appendChild(
@@ -77,18 +81,8 @@ export default class PlacesScreen {
       )
     }
     content.appendChild(this._cell)
-    for (const town of this._found()) {
-      const following = places.includes(town.cell)
-      content.appendChild(
-        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-          text(town.name, { color: colors.text, fontSize: 12 }),
-          text(town.where, { color: colors.muted, fontSize: 11, flex: 1 }),
-          following
-            ? text('following', { color: colors.muted, fontSize: 11 })
-            : link('follow', () => this._follow(town.cell))
-        ])
-      )
-    }
+    content.appendChild(this._results)
+    this._renderFound()
     content.appendChild(
       text('town names adapted from geonames.org (cc by 4.0)', {
         color: colors.muted,
@@ -97,32 +91,91 @@ export default class PlacesScreen {
     )
   }
 
-  // Towns named like what's typed, when it isn't a code.
+  // Towns named like what's typed, and the code it could also be: `ruse`
+  // is a town and a code, so both are offered, the town first.
+  _renderFound(): void {
+    clear(this._results)
+    const typed = this._cell.value.trim()
+    const found = this._found()
+    const following = this.ui.setup.places
+    for (const town of found) {
+      this._results.appendChild(
+        row(town.name, town.where, following.includes(town.cell), () => this._followTown(town))
+      )
+    }
+    const code = this._code()
+    if (code !== null && found.length > 0) {
+      this._results.appendChild(
+        row('#' + code, 'as a bitchat code', following.includes(code), () => this._add(true))
+      )
+    }
+    if (code === null && found.length === 0 && typed.length >= 2) {
+      this._results.appendChild(
+        text(
+          'no town called ' +
+            typed +
+            ". try another spelling, or paste a place's code from the bitchat app",
+          { color: colors.muted, fontSize: 12, lineHeight: 18 }
+        )
+      )
+    }
+  }
+
+  // Towns found for what's typed, unless it's clearly a code: a digit, a #
+  // or a geohash.org link.
   _found(): Found[] {
     const typed = this._cell.value.trim()
     const towns = this.ui.messenger.towns
-    if (towns === null || place(typed.split(/\s+/)[0] ?? '') !== null) return []
+    if (towns === null || /\d|^#|geohash\.org/i.test(typed)) return []
     return towns.find(typed)
   }
 
-  _follow(cell: string): void {
-    this._cell.value = ''
-    this.ui.actions.followPlace(cell)
+  // The code typed as the first word, if it is one.
+  _code(): string | null {
+    return place(this._cell.value.trim().split(/\s+/)[0] ?? '')
   }
 
-  _add(): void {
-    // The geohash, then a name for it if one is typed: `sx2ty bansko`;
-    // else the first town found.
-    const [typed, ...rest] = this._cell.value.trim().split(/\s+/)
-    const cell = place(typed ?? '')
-    if (cell === null) {
-      const town = this._found()[0]
-      if (town !== undefined) this._follow(town.cell)
+  // A town's place, named for the town when the place would otherwise be
+  // named for a bigger one: following Banya shouldn't show Razlog.
+  _followTown(town: Found): void {
+    this._stop()
+    this._cell.value = ''
+    if (this.ui.messenger.towns?.name(town.cell) === town.name) {
+      this.ui.actions.followPlace(town.cell)
+    } else {
+      this.ui.actions.followPlace(town.cell, town.name)
+    }
+  }
+
+  _stop(): void {
+    if (this._typing !== null) clearTimeout(this._typing)
+    this._typing = null
+  }
+
+  // Done: the first town found, else the code, then a name for it if one is
+  // typed (`sx2ty bansko`). `code` takes the code even when a town matches.
+  _add(code = false): void {
+    const town = code ? undefined : this._found()[0]
+    if (town !== undefined) {
+      this._followTown(town)
       return
     }
+    const [typed, ...rest] = this._cell.value.trim().split(/\s+/)
+    const cell = place(typed ?? '')
+    if (cell === null) return
     const name = rest.join(' ')
+    this._stop()
     this._cell.value = ''
     if (name === '') this.ui.actions.followPlace(cell)
     else this.ui.actions.followPlace(cell, name)
   }
+}
+
+// A town or code to follow, or followed already.
+function row(name: string, detail: string, following: boolean, follow: () => void): any {
+  return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+    text(name, { color: colors.text, fontSize: 12 }),
+    text(detail, { color: colors.muted, fontSize: 11, flex: 1 }),
+    following ? text('following', { color: colors.muted, fontSize: 11 }) : link('follow', follow)
+  ])
 }

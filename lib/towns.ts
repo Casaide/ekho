@@ -25,6 +25,9 @@ export interface Found {
 }
 
 const NEWLINE = 10
+// Province names that already say what they are.
+const KIND =
+  /\b(region|province|oblast|county|state|district|prefecture|governorate|department|municipality)$/i
 // Towns shown for what's typed.
 const FOUND = 8
 // Letters of geohash kept for each town.
@@ -69,13 +72,15 @@ export default class Towns {
   _where(town: Town): string {
     const country = town.province.split('.')[0]
     const province = this._province(town.province)
-    return province === null ? country : province + ' region, ' + country
+    if (province === null) return country
+    // `Blagoevgrad region`, but not `Bursa Province region`.
+    return (KIND.test(province) ? province : province + ' region') + ', ' + country
   }
 
   // Towns by name as typed, any case or accents, by the start of the name
   // or of a later word in it: a whole name first, then the biggest.
   find(typed: string): Found[] {
-    const query = fold(typed.trim())
+    const query = fold(typed).trim()
     if (query.length < 2) return []
     if (this._lines === null) {
       this._lines = b4a.toString(this._data, 'utf8', this._start).split('\n')
@@ -231,14 +236,52 @@ function distance(a: { lat: number; lon: number }, b: { lat: number; lon: number
   return x * x + y * y
 }
 
-// Lower case, accents dropped, and words split on anything but letters and
-// digits: `Sant Julià de Lòria` is `sant julia de loria`.
+// Lower case, accents dropped, Cyrillic in Bulgarian Latin, and words split
+// on anything but letters and digits: `Sant Julià de Lòria` is
+// `sant julia de loria`, `Русе` is `ruse`. GeoNames writes Bulgarian ъ as
+// ŭ (`Veliko Tŭrnovo`), where Bulgarian Latin has a.
 function fold(name: string): string {
   return name
+    .toLowerCase()
+    .replace(/ŭ/g, 'a')
+    .replace(/[\u0400-\u04ff]/g, (c) => CYRILLIC[c] ?? c)
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
+}
+
+// Bulgarian's official Latin spelling, the one GeoNames uses for Bulgaria.
+const CYRILLIC: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ж: 'zh',
+  з: 'z',
+  и: 'i',
+  й: 'y',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sht',
+  ъ: 'a',
+  ь: 'y',
+  ю: 'yu',
+  я: 'ya'
 }
 
 // A line of the file: `sx2wn2r\t9232\tBansko\tBG.38`.

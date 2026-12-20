@@ -1710,6 +1710,40 @@ test('a place is found by typing its town', (t) => {
   ui._places._cell.value = 'sx2ty'
   ui._places.render()
   t.notOk(texts(ui._places.root).includes('follow'), 'a code is a code, not a town')
+
+  // Ruse is a town, and also letters a code can be.
+  ui._places._cell.value = 'ruse'
+  ui._places.render()
+  const both = texts(ui._places.root)
+  t.ok(both.includes('Ruse'), 'the town')
+  t.equal(both[both.indexOf('#ruse') + 1], 'as a bitchat code', 'and the code, after it')
+  ui._places._add()
+  t.equal(followed.at(-1), messenger.towns!.find('ruse')[0].cell, 'done follows the town')
+
+  ui._places._cell.value = 'qaqaqa'
+  ui._places.render()
+  t.ok(
+    texts(ui._places.root).some((line) => line.startsWith('no town called qaqaqa')),
+    'nothing found says so'
+  )
+})
+
+test('following a small town names its place for it, not for a bigger town in it', (t) => {
+  const messenger = new Messenger({ geo: new FakeGeo() as never, towns: new Towns(townList) })
+  const followed: string[][] = []
+  const ui = new Ui(
+    messenger,
+    actions({ followPlace: (cell: string, name?: string) => followed.push([cell, name ?? '']) }),
+    { compact: true, setup: fresh() }
+  )
+  ui.open('places')
+  // Aheloy shares its place with Ravda, which is bigger.
+  ui._places._cell.value = 'aheloy'
+  ui._places._add()
+  t.deepStrictEqual(followed, [['sxedt', 'Aheloy']])
+  ui._places._cell.value = 'ravda'
+  ui._places._add()
+  t.deepStrictEqual(followed[1], ['sxedt', ''], 'the biggest needs no name of its own')
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
