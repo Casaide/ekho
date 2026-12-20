@@ -783,6 +783,8 @@ test('the bar lights when the reader scrolls, not when a chat is put at its end'
 
   await new Promise((r) => setTimeout(r, 300))
   const [inner] = list.children
+  inner.emit('scroll', list.contentOffset)
+  t.equal(bar.style.opacity, resting, 'a late scroll landing where it was put is still unlit')
   inner.emit('scroll', { x: 0, y: 10 })
   t.ok(bar.style.opacity > resting, 'lit once the reader scrolls')
 })

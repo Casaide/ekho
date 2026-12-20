@@ -94,6 +94,8 @@ const SHORTEST = 28
 const REST = 900
 const LIT = 0.9
 const RESTING = DESKTOP ? 0.3 : 0
+// How long scrolls after ekho places the list count as its own.
+const PLACING = 300
 
 // Where the bar goes for a viewport `height` tall over `content`, scrolled
 // to `offset`: its top and length, or null when everything fits.
@@ -130,7 +132,9 @@ class Scroller extends View {
   _offset: number
   _at: { top: number; length: number } | null
   _rest: ReturnType<typeof setTimeout> | null
-  // Until when scrolls are ekho's own placing, not the reader's.
+  // Where ekho last put the list, and until when scrolls are taken as its
+  // placing settling, not the reader's.
+  _target: number | null
   _placed: number
   // Where a drag started: the pointer, and the bar's top then.
   _grab: { y: number; top: number } | null
@@ -179,6 +183,7 @@ class Scroller extends View {
     this._offset = 0
     this._at = null
     this._rest = null
+    this._target = null
     this._placed = 0
     this._grab = null
 
@@ -196,7 +201,7 @@ class Scroller extends View {
       // Only the reader's scrolls light it. Opening a chat puts it at its
       // end, and a lit bar there, long over a short chat, reads as a line
       // running down from the last message.
-      if (Date.now() >= this._placed) this._light()
+      if (!this._ours(offset.y)) this._light()
       this.emit('scroll' as any, offset as any)
     })
 
@@ -214,8 +219,21 @@ class Scroller extends View {
   // Placed by ekho, not the reader: the bar moves but stays unlit, through
   // the scrolls the layout catching up makes after it.
   set contentOffset(value: { x?: number; y?: number }) {
-    this._placed = Date.now() + 300
+    this._target = value.y ?? null
+    this._placed = Date.now() + PLACING
     this._view.contentOffset = value
+  }
+
+  // A scroll ekho made: soon after placing the list, or landing where it was
+  // put (clamped to the content), however late a busy start delivers it.
+  // Anywhere else is the reader's, and the place is forgotten.
+  _ours(y: number): boolean {
+    if (Date.now() < this._placed) return true
+    if (this._target === null) return false
+    const end = Math.max(0, this._content - this._height)
+    if (Math.abs(y - Math.min(this._target, end)) < 1) return true
+    this._target = null
+    return false
   }
 
   // Its length and place, when the list or the viewport changed size.
