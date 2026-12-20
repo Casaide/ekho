@@ -15,7 +15,9 @@ From then on, every message from them is marked:
 - **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
 
-People you haven't met show neither: their info says **not verified**.
+People you haven't met show neither: their info says **not verified**. In channels, only the check shows.
+
+If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 
 ## Let someone through Do Not Disturb (Android)
 

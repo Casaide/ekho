@@ -140,10 +140,23 @@ export default class ContactScreen {
     }
     content.appendChild(
       text(
-        '// messages signed by these show a check. their nick and node only say where to reach them: anyone can use those.',
+        '// messages signed or written with these show a check. their nick and node only say where to reach them: anyone can use those.',
         { color: colors.muted, fontSize: 11 }
       )
     )
+    const unchecked = contact.nostr.filter(
+      (key) => !contact.proofs.some((p) => p.path === 'nostr' && p.key === key)
+    )
+    if (unchecked.length > 0) {
+      content.appendChild(
+        text(
+          '// their nostr key wasn\'t checked when you met, so their nostr messages show "not proven". meet ' +
+            name +
+            ' again (add in person) to check it.',
+          { color: colors.muted, fontSize: 11 }
+        )
+      )
+    }
   }
 
   render(): void {

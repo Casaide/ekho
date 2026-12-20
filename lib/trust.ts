@@ -15,20 +15,22 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   return proves(sender, msg) ? 'proven' : 'unproven'
 }
 
-// A folded message's proof may be its copy's, from the other path.
-function proves(sender: Contact, msg: Message): boolean {
+// Whether a message's proof is one of their keys for the path it came
+// over: a folded message's may be its copy's, from the other path.
+export function proves(sender: Contact, msg: Message): boolean {
   const proof = msg.proof
   if (proof === undefined || proof.kind !== 'key') return false
-  const paths = [PATH[msg.via], msg.also === undefined ? undefined : PATH[msg.also]]
-  return sender.proofs.some((p) => paths.includes(p.path) && p.key === proof.key)
+  const path = PATH[proof.via]
+  return sender.proofs.some((p) => p.path === path && p.key === proof.key)
 }
 
 // What a mark means, said once in plain words when it's tapped.
 export function explain(trust: Trust, name: string, msg: Message): string {
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
-    const via = PATH[msg.via] === undefined ? msg.also! : msg.via
-    return 'Proven to be from ' + name + ': ' + PROVED[via] + ', which you got when you met.'
+    return (
+      'Proven to be from ' + name + ': ' + PROVED[msg.proof!.via] + ', which you got when you met.'
+    )
   }
   if (trust === 'unproven') return (UNPROVEN[msg.via] ?? UNPROVEN.irc).replace('NAME', name)
   return ''

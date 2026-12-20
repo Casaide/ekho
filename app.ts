@@ -207,6 +207,7 @@ const nearby =
     ? null
     : new Nearby(bt, logs!, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
           node: messenger.node,

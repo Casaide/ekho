@@ -457,38 +457,45 @@ export default class Ui extends EventEmitter {
       if (this.meeting !== meeting) return
       this.meeting = null
       // Saved first, so their phone stays linked once looking stops.
-      const contact = this.saveMet(card, meeting.log)
+      const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
       this.select(contact)
     })
     this.open('meet')
   }
 
-  // Saved from their card: added to whoever already has one of its
-  // addresses, so a radio node heard before becomes the same contact. With
-  // their phone's key and their log, in the conversation started for the
-  // meeting (`log`), you can talk over Bluetooth.
-  saveMet(card: Card, log: string | null = null): Contact {
+  // Saved from their card. Only what the meeting proved picks an existing
+  // contact: their phone's key, or a Nostr key that signed the meeting. A
+  // node or nick on the card is only a claim, so it never decides who gets
+  // verified: it's added where nobody else has it, and "same person as" on
+  // their info joins the rest, as the user decides. With their phone's key
+  // and their log, in the conversation started for the meeting (`log`), you
+  // can talk over Bluetooth.
+  saveMet(card: Card, log: string | null = null, opts: { nostrProven?: boolean } = {}): Contact {
     const { messenger } = this
     const { contacts } = messenger
     const ble = card.ble ?? null
+    const nostr = opts.nostrProven === true ? card.nostr : null
     const known =
-      (card.node === null ? null : contacts.byNode(card.node)) ??
-      (card.nick === null ? null : contacts.byNick(card.nick)) ??
-      (card.nostr === null ? null : contacts.byNostr(card.nostr)) ??
-      (ble === null ? null : contacts.byBle(ble))
+      (ble === null ? null : contacts.byBle(ble)) ??
+      (nostr === null ? null : contacts.byNostr(nostr))
+    const free = <T>(value: T | null, holder: Contact | null): T | null =>
+      value === null || (holder !== null && holder !== known) ? null : value
+    const node = free(card.node, card.node === null ? null : contacts.byNode(card.node))
+    const nick = free(card.nick, card.nick === null ? null : contacts.byNick(card.nick))
+    const key = free(card.nostr, card.nostr === null ? null : contacts.byNostr(card.nostr))
     const contact =
       known === null
         ? messenger.addContact({
             name: card.name,
-            nodes: card.node === null ? [] : [card.node],
-            nicks: card.nick === null ? [] : [card.nick],
-            nostr: card.nostr === null ? [] : [card.nostr],
+            nodes: node === null ? [] : [node],
+            nicks: nick === null ? [] : [nick],
+            nostr: key === null ? [] : [key],
             ble: ble === null ? [] : [ble]
           })
-        : messenger.link(known, { node: card.node, nick: card.nick, nostr: card.nostr, ble })
+        : messenger.link(known, { node, nick, nostr: key, ble })
     if (log !== null && card.log) messenger.addLog(contact, log, card.log)
-    messenger.met(contact, { nostr: card.nostr, ble, log: card.log?.key ?? null })
+    messenger.met(contact, { nostr, ble, log: card.log?.key ?? null })
     messenger.save(contact, true)
     return contact
   }

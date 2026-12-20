@@ -99,6 +99,8 @@ export interface Proof {
 export interface SenderProof {
   kind: 'key' | 'server'
   key: string
+  // The path that carried it.
+  via: Via
 }
 
 export interface ContactLog {

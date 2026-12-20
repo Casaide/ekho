@@ -723,11 +723,12 @@ export default class Thread {
       head.push(
         contact.channel ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg)) : name
       )
-      // Whether it's proven to be them, for someone you met: a check, or
-      // words saying it isn't. Tapping the message says why.
+      // Whether it's proven to be them, for someone you met: a check, or,
+      // in your conversation with them, words saying it isn't (channels are
+      // public, and full of such lines). Tapping the message says why.
       const proven = this.ui.messenger.trust(msg)
       if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
-      else if (proven === 'unproven') {
+      else if (proven === 'unproven' && !contact.channel) {
         head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
       }
     }

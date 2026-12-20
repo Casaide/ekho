@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
+import { schnorr } from '@noble/curves/secp256k1.js'
 
 // What two people swap on meeting: how to reach each other on each path.
 export interface Card {
@@ -10,6 +11,9 @@ export interface Card {
   nick: string | null
   // Nostr public key, hex.
   nostr: string | null
+  // That key's signature of this meeting's handshake, hex: proof the card's
+  // sender holds it, not only claims it.
+  nostrSig?: string | null
   // The phone's Bluetooth key, hex: how it's known when close by.
   ble?: string | null
   // Your log in the conversation you start, for them to follow (anypath's
@@ -117,20 +121,31 @@ export default class Meeting extends EventEmitter {
   // The identity key their phone proved on the link, if it did: their card
   // must carry the same.
   ble: string | null
+  // Whether their card's Nostr key signed this meeting: only then is it
+  // theirs, and not just a key they typed onto their card.
+  nostrProven: boolean
 
   _mine: Card
+  _nostr: Uint8Array | null
   _yes: boolean
   _theirYes: boolean
 
-  constructor(stream: any, card: Card, opts: { log?: string | null; ble?: string | null } = {}) {
+  // `nostr`: the secret key for the card's Nostr key, to sign the meeting.
+  constructor(
+    stream: any,
+    card: Card,
+    opts: { log?: string | null; ble?: string | null; nostr?: Uint8Array | null } = {}
+  ) {
     super()
     this.stream = stream
     this.log = opts.log ?? null
     this.ble = opts.ble ?? null
+    this.nostrProven = false
     this.state = 'opening'
     this.words = null
     this.card = null
     this._mine = card
+    this._nostr = opts.nostr ?? null
     this._yes = false
     this._theirYes = false
 
@@ -169,7 +184,12 @@ export default class Meeting extends EventEmitter {
     this.words = words(this.stream.handshakeHash)
     this.state = 'comparing'
     this.emit('words', this.words)
-    this._send({ type: 'card', card: this._mine })
+    const hash = this.stream.handshakeHash
+    const card =
+      this._mine.nostr === null || this._nostr === null
+        ? this._mine
+        : { ...this._mine, nostrSig: b4a.toString(signNostr(hash, this._nostr), 'hex') }
+    this._send({ type: 'card', card })
   }
 
   _ondata(data: Uint8Array): void {
@@ -183,6 +203,7 @@ export default class Meeting extends EventEmitter {
     if (msg?.type === 'card' && this.card === null && isCard(msg.card)) {
       if (this.ble !== null && msg.card.ble !== this.ble) return this.close()
       this.card = msg.card
+      this.nostrProven = provesNostr(msg.card, this.stream.handshakeHash)
       this.emit('card', this.card)
     } else if (msg?.type === 'yes') {
       this._theirYes = true
@@ -218,6 +239,29 @@ export default class Meeting extends EventEmitter {
   }
 }
 
+// What a card's Nostr key signs: this meeting's handshake, under ekho's own
+// name, so the signature means nothing anywhere else.
+function nostrMessage(handshakeHash: Uint8Array): Uint8Array {
+  return crypto.hash([b4a.from('ekho meet nostr'), handshakeHash])
+}
+
+function signNostr(handshakeHash: Uint8Array, secret: Uint8Array): Uint8Array {
+  return schnorr.sign(nostrMessage(handshakeHash), secret, crypto.randomBytes(32))
+}
+
+function provesNostr(card: Card, handshakeHash: Uint8Array): boolean {
+  if (card.nostr === null || typeof card.nostrSig !== 'string') return false
+  try {
+    return schnorr.verify(
+      b4a.from(card.nostrSig, 'hex'),
+      nostrMessage(handshakeHash),
+      b4a.from(card.nostr, 'hex')
+    )
+  } catch {
+    return false
+  }
+}
+
 function isCard(card: any): card is Card {
   return (
     typeof card === 'object' &&
@@ -230,6 +274,9 @@ function isCard(card: any): card is Card {
     (card.nostr === null ||
       (typeof card.nostr === 'string' && /^[0-9a-f]{64}$/.test(card.nostr))) &&
     (card.ble === undefined || card.ble === null || isKey(card.ble)) &&
+    (card.nostrSig === undefined ||
+      card.nostrSig === null ||
+      (typeof card.nostrSig === 'string' && /^[0-9a-f]{128}$/.test(card.nostrSig))) &&
     (card.log === undefined ||
       card.log === null ||
       (typeof card.log === 'object' && isKey(card.log.key) && isKey(card.log.encryption))) &&

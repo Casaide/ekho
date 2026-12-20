@@ -33,6 +33,7 @@
   },
   "homepage": "https://github.com/Casaide/ekho#readme",
   "dependencies": {
+    "@noble/curves": "^2.5.1",
     "@qvac/translation-nmtcpp": "^0.28.0",
     "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/8e84176156a7171ac9289e837f5db553ea557b3a",
     "b4a": "^1.9.0",

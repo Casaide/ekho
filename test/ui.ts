@@ -14,6 +14,8 @@ import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import b4a from 'b4a'
+import { schnorr } from '@noble/curves/secp256k1.js'
 
 const { test } = tap
 const { Window } = native
@@ -1119,13 +1121,16 @@ test('adding someone in person: both see the words, both confirm, and they are s
   window.show()
   t.teardown(() => window.hide())
 
-  // Their radio was heard already: meeting them makes that the same contact.
-  messenger.addContact({ name: 'MO01', node: '!a1b2c3d4' })
+  // Their radio was heard already. A card only claims a node, so it stays
+  // where it was: "same person as" joins them, as the user decides.
+  const heard = messenger.addContact({ name: 'MO01', node: '!a1b2c3d4' })
 
   const { a, b } = noisePair()
+  const secret = schnorr.utils.randomSecretKey()
+  const key = b4a.toString(schnorr.getPublicKey(secret), 'hex')
   const me = { name: 'Sam', node: null, nick: 'sam', nostr: null }
-  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: 'e'.repeat(64) }
-  const theirs = new Meeting(b, mo)
+  const mo = { name: 'Mo', node: '!a1b2c3d4', nick: 'mo', nostr: key }
+  const theirs = new Meeting(b, mo, { nostr: secret })
   const meeting = new Meeting(a, me)
   ui.meet(meeting)
   t.equal(ui.page, 'meet')
@@ -1143,20 +1148,47 @@ test('adding someone in person: both see the words, both confirm, and they are s
   theirs.confirm()
   await met
 
-  const contact = messenger.contacts.byNode('!a1b2c3d4')!
+  const contact = messenger.contacts.byNostr(key)!
   t.equal(contact.saved, true, 'saved')
-  t.ok(contact.nicks.includes('mo'), 'with every address on their card')
+  t.ok(contact.nicks.includes('mo'), 'with the addresses on their card nobody else has')
   t.notEqual(contact.verified, null, 'verified: met in person')
   t.deepStrictEqual(
     contact.proofs.map((p) => p.path),
     ['nostr'],
-    'the key on their card proves their messages; the nick and node do not'
+    'the key that signed the meeting proves their messages; the nick and node do not'
   )
-  t.equal(messenger.contacts.all().filter((c) => c.nodes.includes('!a1b2c3d4')).length, 1)
+  t.equal(messenger.contacts.byNode('!a1b2c3d4'), heard, 'the radio heard stays its own')
+  t.equal(heard.verified, null)
+  t.equal(ui.selected, contact)
   t.equal(ui.page, 'thread', 'their conversation opens')
   t.equal(ui.meeting, null)
   meeting.close()
   theirs.close()
+})
+
+test("a card claiming someone's nick or Nostr key doesn't make them verified", (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], nostr: ['a'.repeat(64)] })
+
+  const card = {
+    name: 'Maya',
+    node: null,
+    nick: 'maya',
+    nostr: 'a'.repeat(64),
+    ble: 'c'.repeat(64)
+  }
+  const met = ui.saveMet(card, null, { nostrProven: false })
+
+  t.notEqual(met, maya, 'someone new')
+  t.equal(maya.verified, null, 'the real one is untouched')
+  t.deepStrictEqual(maya.proofs, [])
+  t.equal(messenger.contacts.byNick('maya'), maya, 'her nick stays hers')
+  t.deepStrictEqual(
+    met.proofs.map((p) => p.path),
+    ['ble'],
+    'only what the meeting proved'
+  )
 })
 
 test('back while adding someone in person ends it, with nothing saved', async (t) => {

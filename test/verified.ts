@@ -69,7 +69,7 @@ test('verified: a Nostr message signed by the key you got in person is proven', 
   fromNostr(nostr, MAYA, 'leaving now')
   const [msg] = messenger.thread(maya)
 
-  t.deepStrictEqual(msg.proof, { kind: 'key', key: MAYA }, 'kept with the message')
+  t.deepStrictEqual(msg.proof, { kind: 'key', key: MAYA, via: 'nostr' }, 'kept with the message')
   t.equal(messenger.trust(msg), 'proven')
   t.equal(
     explain('proven', 'Maya', msg),
@@ -122,31 +122,59 @@ test('verified: strangers and your own messages get no mark', (t) => {
 })
 
 test('verified: saved before proofs, a contact with a phone key was met', (t) => {
-  const contacts = new Contacts([
-    {
-      id: 'ble:' + PHONE,
-      name: 'Maya',
-      ble: [PHONE],
-      conversations: [{ id: 'chat', logs: [{ key: LOG, encryption: OTHER }] }],
-      saved: true
-    },
-    { name: 'Ivan', nicks: ['ivan'], saved: true }
-  ])
-  const [maya, ivan] = contacts.all()
+  const state = {
+    contacts: [
+      {
+        id: 'ble:' + PHONE,
+        name: 'Maya',
+        ble: [PHONE],
+        nostr: [MAYA],
+        conversations: [{ id: 'chat', logs: [{ key: LOG, encryption: OTHER }] }],
+        saved: true
+      },
+      { id: 'irc:ivan', name: 'Ivan', nicks: ['ivan'], saved: true }
+    ],
+    threads: {}
+  }
+  const messenger = new Messenger({ state: state as never })
+  const maya = messenger.contacts.get('ble:' + PHONE)!
+  const ivan = messenger.contacts.get('irc:ivan')!
 
-  t.equal(maya.verified, 0)
+  t.equal(maya.verified, 0, 'met, on a day not kept')
   t.deepStrictEqual(
     maya.proofs.map((p) => [p.path, p.key]),
     [
       ['ble', PHONE],
       ['log', LOG]
-    ]
+    ],
+    'their phone and log, not a Nostr key that may have been typed in'
   )
   t.equal(ivan.verified, null)
   t.deepStrictEqual(ivan.proofs, [])
 
-  const again = new Contacts(JSON.parse(JSON.stringify(contacts.toJSON())))
-  t.deepStrictEqual(again.all()[0].proofs, maya.proofs, 'saved and restored as they are')
+  const again = new Messenger({ state: JSON.parse(JSON.stringify(messenger)) })
+  t.deepStrictEqual(again.contacts.get('ble:' + PHONE)!.proofs, maya.proofs, 'kept as they are')
+})
+
+test('verified: a new contact with a phone key is not verified until met', (t) => {
+  const { messenger } = setup()
+  const someone = messenger.addContact({ name: 'Someone', ble: [PHONE] })
+  t.equal(someone.verified, null)
+  t.deepStrictEqual(someone.proofs, [])
+})
+
+test('verified: joining two contacts keeps who was met, and every key', (t) => {
+  const { messenger, maya } = setup()
+  const phone = messenger.addContact({ name: 'Maya phone', ble: [PHONE] })
+  messenger.met(phone, { ble: PHONE })
+
+  messenger.join(maya, phone)
+
+  t.equal(maya.verified, 1000)
+  t.deepStrictEqual(
+    maya.proofs.map((p) => p.path),
+    ['ble']
+  )
 })
 
 test('verified: only a proven message from them breaks through Do Not Disturb', (t) => {
