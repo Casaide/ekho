@@ -8,7 +8,6 @@ import {
   press,
   clear,
   detach,
-  rule,
   label,
   back,
   topBar,
@@ -29,7 +28,7 @@ export default class RadioScreen {
     this.ui = ui
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), this._body])
   }
 
   render(): void {

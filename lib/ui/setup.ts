@@ -9,7 +9,6 @@ import {
   chip,
   clear,
   detach,
-  rule,
   label,
   back,
   topBar,
@@ -55,7 +54,6 @@ export default class Setup {
           ])
         )
       ]),
-      rule(),
       this._body
     ])
   }

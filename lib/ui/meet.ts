@@ -9,7 +9,6 @@ import {
   chip,
   primary,
   clear,
-  rule,
   back,
   avatar,
   box,
@@ -38,7 +37,6 @@ export default class MeetScreen {
           ])
         )
       ]),
-      rule(),
       this._body
     ])
   }

@@ -672,6 +672,16 @@ export default class Ui extends EventEmitter {
     })
   }
 
+  // How many paths can send now, for the mark beside the title. A linked
+  // device has one, its phone, while that's reachable and has a path.
+  pathsUp(): number {
+    if (this.linking.role === 'linked') {
+      const tone = this.overview().tone
+      return tone === 'lora' || tone === 'irc' ? 1 : 0
+    }
+    return this.messenger.paths.carriers.filter((c) => c.live()).length
+  }
+
   // The linked device whose IRC is up for us (`pi`), or null.
   ircVia(): string | null {
     const remote = this.messenger.paths.carriers.find((c) => this._remote(c) && c.live())

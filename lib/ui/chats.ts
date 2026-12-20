@@ -19,7 +19,10 @@ import {
   box,
   when,
   topBar,
-  barButton
+  barButton,
+  glows,
+  Echo,
+  drop
 } from './kit.ts'
 
 // What colour each tone of the status line takes.
@@ -159,41 +162,42 @@ export default class Chats {
     if (on) this._search.focus()
   }
 
-  // How messages go out, once for the whole app: `● irc · radio off   connect ›`.
-  // Coloured by the path; opens the radio screen, or IRC setup when that's
-  // what's missing.
+  // How messages go out, once for the whole app. Beside the title, the
+  // ekho mark and the path: its dot lit while something can send, an arc
+  // more for each other path up, red and unlit when nothing can. A tap
+  // opens a panel saying why, with the one thing to do about it.
   _renderRadio(): void {
     const line = this.ui.overview()
+    const up = this.ui.pathsUp()
     clear(this._radio)
     clear(this._status)
     const color = colors[TONES[line.tone]]
-    const dot = () =>
-      view({
-        width: 9,
-        height: 9,
-        borderRadius: 5,
-        borderWidth: 1,
-        borderColor: line.tone === 'busy' ? colors.muted : color,
-        backgroundColor:
-          line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
-            ? color
-            : colors.panel
+    const echo = (size: number) => {
+      const e = new Echo(size)
+      const live = line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
+      e.paint(color, live ? Math.min(3, Math.max(0, up - 1)) : 0, {
+        dim: line.tone === 'busy' ? 0.6 : 1,
+        glow: live && glows()
       })
-    // Beside the title, a dot; a tap says what it means and what to do.
+      return e
+    }
     this._status.appendChild(
       press(
         view(
           {
             flexDirection: 'row',
             alignItems: 'center',
-            padding: 10,
+            gap: 6,
+            paddingVertical: 8,
+            paddingHorizontal: 8,
             cursor: 'pointer'
           },
-          [dot()]
+          [echo(20), text(line.head, { color, fontSize: 12 })]
         ),
         () => {
           this._why = !this._why
           this._renderRadio()
+          if (this._why) drop(this._radio)
         }
       )
     )
@@ -203,30 +207,32 @@ export default class Chats {
     }
     this._radio.style = {}
     const children = [
-      text(line.head, { color, fontSize: 12 }),
-      text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 2)
+      echo(32),
+      view({ flex: 1, gap: 3 }, [
+        text(line.head, { color, fontSize: 15, fontWeight: 'bold' }),
+        text(line.why, { color: colors.soft, fontSize: 12 }, 3)
+      ])
     ]
     if (line.action !== null) {
       children.push(
-        text(line.action === 'setup' ? 'set up irc ›' : 'connect ›', {
-          color: colors.accent,
-          fontSize: 12
-        })
+        button(
+          line.action === 'setup' ? 'set up irc ›' : 'connect ›',
+          () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio'),
+          chip(colors.accent)
+        )
       )
     }
     this._radio.appendChild(
-      press(
-        view(
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            paddingVertical: 4,
-            cursor: 'pointer'
-          },
-          children
-        ),
-        () => this.ui.open(line.action === 'setup' ? 'setup' : 'radio')
+      view(
+        {
+          ...box(),
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 14,
+          padding: 14,
+          marginTop: 12
+        },
+        children
       )
     )
   }

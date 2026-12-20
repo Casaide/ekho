@@ -16,7 +16,6 @@ import {
   primary,
   clear,
   detach,
-  rule,
   avatar,
   label,
   ago,
@@ -81,7 +80,6 @@ export default class ContactScreen {
         titled(view({ flexDirection: 'row' }, [this._where, this._crumb])),
         this._editButton
       ]),
-      rule(),
       this._body
     ])
   }

@@ -675,10 +675,13 @@ export function topBar(children: any[]): any {
       child.style = { ...child.style, alignSelf: 'center' }
     }
   }
-  return view(
-    { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
-    children
-  )
+  return view({}, [
+    view(
+      { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
+      children
+    ),
+    horizon()
+  ])
 }
 
 // A top bar's title, and the line under it where a screen has one.
@@ -694,7 +697,7 @@ export function barButton(label: string, onpress: () => void): any {
 // `~/chats`: a path-like heading, the prefix muted.
 export function heading(prefix: string, name: string): any {
   return view({ flexDirection: 'row', alignItems: 'baseline' }, [
-    text(prefix, { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+    text(prefix, { color: colors.accent, fontSize: 18, fontWeight: 'bold' }),
     text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
   ])
 }
@@ -807,16 +810,128 @@ export function status(label: any, wheel: any, link: Link, value: string): void 
   }
 }
 
-// The ekho mark, a node and its echo: a dot and three widening bars.
-export function mark(): any {
-  const bar = (height: number, opacity: number) =>
-    view({ width: 3, height, borderRadius: 2, backgroundColor: colors.accent, opacity })
-  return view({ flexDirection: 'row', alignItems: 'center', gap: 3 }, [
-    view({ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent }),
-    bar(9, 1),
-    bar(14, 0.6),
-    bar(19, 0.3)
-  ])
+// The ekho mark, a node and its echo, drawn as the logo is: a dot and three
+// arcs, fading out. In a 64 unit box like the logo's, scaled to `size`.
+// Each arc is a ring cut by a box that shows only its right side.
+const ARCS = [
+  { r: 12, cut: 24 },
+  { r: 22, cut: 32 },
+  { r: 32, cut: 40 }
+]
+const ECHO = [1, 0.6, 0.3]
+
+export class Echo extends View {
+  _size: number
+  _dot: any
+  _arcs: any[]
+
+  constructor(size: number) {
+    super()
+    this._size = size
+    const s = size / 64
+    const stroke = Math.max(1.5, 5 * s)
+    const centre = 20.5
+    this.style = { width: size, height: size }
+    this._dot = view({
+      position: 'absolute',
+      left: (14 - 6) * s,
+      top: (32 - 6) * s,
+      width: 12 * s,
+      height: 12 * s,
+      borderRadius: 6 * s
+    })
+    this.appendChild(this._dot)
+    this._arcs = []
+    for (const { r, cut } of ARCS) {
+      const ring = view({
+        position: 'absolute',
+        left: (centre - r - cut) * s - stroke / 2,
+        top: (32 - r) * s - stroke / 2,
+        width: 2 * r * s + stroke,
+        height: 2 * r * s + stroke,
+        borderRadius: r * s + stroke / 2,
+        borderWidth: stroke
+      })
+      this._arcs.push(ring)
+      this.appendChild(
+        view(
+          {
+            position: 'absolute',
+            left: cut * s,
+            top: 0,
+            width: (64 - cut) * s,
+            height: size,
+            overflow: 'hidden'
+          },
+          [ring]
+        )
+      )
+    }
+  }
+
+  // `arcs` of the three are lit, at the logo's 100, 60 and 30%; the rest
+  // stay faint. `dim` fades the whole mark, for something not live.
+  paint(color: string, arcs = 3, opts: { dim?: number; glow?: boolean } = {}): void {
+    const { dim = 1, glow = false } = opts
+    const shine = glow
+      ? {
+          shadowColor: color,
+          shadowOpacity: 0.9,
+          shadowRadius: Math.max(4, this._size / 4),
+          shadowOffset: { width: 0, height: 0 }
+        }
+      : { shadowOpacity: 0 }
+    this._dot.style = { ...this._dot.style, backgroundColor: color, opacity: dim, ...shine }
+    this._arcs.forEach((ring, i) => {
+      ring.style = {
+        ...ring.style,
+        borderColor: color,
+        opacity: dim * (i < arcs ? ECHO[i] : 0.12)
+      }
+    })
+  }
+}
+
+export function mark(size = 22, color = colors.accent): any {
+  const echo = new Echo(size)
+  echo.paint(color, 3, { glow: glows() })
+  return echo
+}
+
+// Under a screen's top bar: a hairline in the accent, faintly lit, so the
+// bar reads as a horizon rather than a box edge.
+export function horizon(): any {
+  return view({
+    height: 1,
+    backgroundColor: colors.accent,
+    opacity: 0.35,
+    ...(glows()
+      ? {
+          shadowColor: colors.accent,
+          shadowOpacity: 0.9,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 0 }
+        }
+      : {})
+  })
+}
+
+// Something appearing under where it was asked for: easing down into place
+// and fading up, over a few frames, paint only.
+export function drop(node: any): void {
+  let frame = 0
+  const step = () => {
+    if (node.destroyed) return
+    frame++
+    const t = 1 - (1 - frame / ENTER_FRAMES) ** 3
+    node.style = {
+      ...node.style,
+      transform: [{ translateY: -10 * (1 - t) }],
+      opacity: t
+    }
+    if (frame < ENTER_FRAMES) setTimeout(step, 16)
+  }
+  step()
 }
 
 export function ago(ms: number): string {
