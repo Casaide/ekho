@@ -212,7 +212,12 @@ const nostrSecret: Uint8Array = part(
   () => crypto.randomBytes(32)
 )
 // Made once unlinked, at start or later.
-const makeNostr = () => starts.run('nostr', () => new NostrCarrier(nostrSecret), null)
+const makeNostr = () =>
+  starts.run(
+    'nostr',
+    () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
+    null
+  )
 let nostr = linkedAtStart ? null : makeNostr()
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
@@ -303,6 +308,9 @@ let theme: string | null = saved?.theme ?? null
 let developer: boolean = saved?.developer ?? false
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
+// What keeps ekho running in the background, checked again whenever the
+// setup is saved: set on Android, by the foreground service below.
+let setupChanged = () => {}
 // Open a link in the browser: set where an addon for it exists.
 let openUrl: ((url: string) => void) | null = null
 
@@ -551,6 +559,7 @@ function save() {
 function saveNow() {
   if (timer !== null) clearTimeout(timer)
   timer = null
+  setupChanged()
   try {
     // The open conversation too, to reopen on start.
     const open = ui.selected?.id ?? null
@@ -569,6 +578,8 @@ function saveNow() {
       pinned: ui.pinned,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
+      // What relays already gave us, so a restart doesn't take it twice.
+      nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
@@ -1714,6 +1725,13 @@ if (Bare.platform === 'android' && notifier !== null) {
   )
 }
 
+// On Android, ekho is in front until paused: told apart from the
+// background service, so notifications work even if that won't start.
+if (Bare.platform === 'android' && notifier !== null) {
+  Bare.on('suspend', () => (notifier.foreground = false))
+  Bare.on('resume', () => (notifier.foreground = true))
+}
+
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
   window.native.on('didBecomeKey', () => (notifier.foreground = true))
@@ -1741,10 +1759,17 @@ if (service !== null) {
     const woken = waking?.status() === 'on' && linker.remoteIrc()
     // Started, not just wanted: refused or unsupported, nothing runs.
     const bluetooth = bt !== null && bt.supported && bt.started
+    // Nostr and ntfy deliver to you too: without the service Android
+    // freezes ekho off screen, and nothing arrives until it's opened.
+    const relays =
+      onboarded &&
+      !linker.linked &&
+      ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
+        (ntfy !== null && setup.ntfy.length > 0))
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },
-      { woken, bluetooth }
+      { woken, bluetooth, relays }
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
@@ -1757,13 +1782,17 @@ if (service !== null) {
     }
     // Battery optimisation, Doze and vendors' app killers end a backgrounded
     // app even with a foreground service, so ask once to be left alone.
-    if (kept !== null && onboarded && !askedUnrestricted && !service.unrestricted()) {
-      askedUnrestricted = true
-      save()
-      service.askUnrestricted()
-    }
+    guard('app: battery', () => {
+      if (kept !== null && onboarded && !askedUnrestricted && !service.unrestricted()) {
+        askedUnrestricted = true
+        save()
+        service.askUnrestricted()
+      }
+    })
   }
   keptRunning = () => shown !== null
+  // Relays and topics turned on or off are saved, so checked then.
+  setupChanged = keepRunning
   const close = leave
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
@@ -1778,11 +1807,9 @@ if (service !== null) {
 
   Bare.on('suspend', () => {
     onScreen = false
-    if (notifier !== null) notifier.foreground = false
   })
   Bare.on('resume', () => {
     onScreen = true
-    if (notifier !== null) notifier.foreground = true
     keepRunning()
   })
   // No stop on exit: the system restarts a service whose process died, and

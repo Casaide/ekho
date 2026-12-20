@@ -2,7 +2,8 @@ name: Release
 # Every merge to main that changes the app is a release. The version comes from the Conventional
 # Commits since the last tag: a breaking change bumps minor while we're on 0.x
 # (major after 1.0), feat bumps minor, anything else bumps patch. The first
-# release takes the version in package.json.
+# release takes the version in package.json. What's new comes from the pull
+# requests' own "What's new" sections, for GitHub and for Play.
 on:
   push:
     branches:
@@ -27,9 +28,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     name: Release with APK
-    # Creates the release and its tag.
+    # Creates the release and its tag; reads the pull requests it ships.
     permissions:
       contents: write
+      pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
@@ -75,8 +77,34 @@ jobs:
             next="$major.$minor.$patch"
           fi
           echo "Releasing v$next (last release: ${last:-none})"
+          echo "LAST=$last" >> "$GITHUB_ENV"
           echo "VERSION=$next" >> "$GITHUB_ENV"
           echo "version=$next" >> "$GITHUB_OUTPUT"
+      # What testers are told, from the "What's new" section of each pull
+      # request since the last release (the PR template has it, and the PR
+      # check makes sure it's there). Done before building, so a release with
+      # nothing to say stops here rather than shipping "feat: ... in #120".
+      - name: Release notes
+        env:
+          PLAY_LANGUAGE: ${{ vars.PLAY_LANGUAGE || 'en-US' }}
+        # Fails when the range has no merged PR (a direct push to main), since
+        # then there's nothing to tell testers; a failed API call fails it too.
+        run: |
+          set -o pipefail
+          range=${LAST:+$LAST..}HEAD
+          prs=$(git log --format=%H "$range" | while read -r sha; do
+            gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
+              --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number' || exit 1
+          done | sort -un)
+          for n in $prs; do gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '{number, body}'; done \
+            | jq -s . > "$RUNNER_TEMP/prs.json"
+          play="fastlane/metadata/android/$PLAY_LANGUAGE/changelogs"
+          mkdir -p "$play"
+          node scripts/release-notes.ts release "$RUNNER_TEMP/prs.json" "$RUNNER_TEMP/notes.md" "$play/default.txt"
+          if [ -n "$LAST" ]; then
+            printf '\n**Full Changelog**: %s/%s/compare/%s...v%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$LAST" "$VERSION" >> "$RUNNER_TEMP/notes.md"
+          fi
       - name: Android SDK platform and build tools
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
       # Our own addons (packages/), compiled here: they aren't on npm.
@@ -153,7 +181,7 @@ jobs:
           mv build/ekho.apk "build/ekho-v$VERSION.apk"
           aab=$(ls bundle/*.aab 2>/dev/null || true)
           gh release create "v$VERSION" "build/ekho-v$VERSION.apk" $aab \
-            --target "$GITHUB_SHA" --title "ekho v$VERSION" --generate-notes $PRERELEASE
+            --target "$GITHUB_SHA" --title "ekho v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         if: env.TO_PLAY == 'true'
         with:

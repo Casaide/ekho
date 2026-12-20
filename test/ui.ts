@@ -7,6 +7,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
+import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
 import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
@@ -977,6 +978,14 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     node.emit(end, at(x, y))
   }
   const wait = () => new Promise((r) => setTimeout(r, 600))
+  // A swipe that counts slides away over a few frames first: waited for,
+  // not timed, since a busy runner's frames run late.
+  const removed = async (n: number) => {
+    for (let i = 0; i < 50 && cleared.length < n; i++) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await wait()
+  }
 
   // Up first, which settles it as a scroll, then sideways: never a swipe.
   touch(
@@ -1000,7 +1009,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     ],
     'pointerup'
   )
-  await wait()
+  await removed(1)
   t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
 
   // The same on a phone, where the row moves under the finger.
@@ -1013,7 +1022,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     'pointerup',
     'touch'
   )
-  await wait()
+  await removed(2)
   t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
 
   // Sideways half way, then the list takes the touch as it drifts.
@@ -1025,7 +1034,7 @@ test('a chat slides away only on a sideways swipe, never while the list scrolls'
     'pointercancel',
     'touch'
   )
-  await wait()
+  await removed(3)
   t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
 
   // Not far enough before the list took it: it slides back.
@@ -1389,6 +1398,23 @@ test('onboarding: skip setup goes straight to chats; skip moves past a step', (t
   ui.onboarding.skipAll()
   t.equal(finished, 1)
   t.equal(ui.page, 'chats')
+})
+
+test('onboarding: past the welcome, the steps keep their header: back, which step, skip', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, onboarded: false, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.onboarding.next()
+  const header = ui.onboarding._header
+  t.equal(header.style.display, 'flex')
+  t.equal(header.style.flexDirection, 'row', 'back, the count and skip on one line')
+  t.ok(
+    texts(ui.root).some((s) => / of \d$/.test(s)),
+    'which step of how many'
+  )
 })
 
 test('bluetooth off on the phone, or not allowed, is said where bluetooth is', (t) => {
@@ -2696,4 +2722,159 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   ui.goBack()
   ui.select(contact)
   t.equal(finished, 1, 'and only once')
+})
+
+test('a swipe still takes a chat off when its row is rebuilt as it slides', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+  const row = pressable(ui.root, '#sofia')!
+  row.emit('pointerdown', { x: 200, y: 100 })
+  row.emit('pointermove', { x: 150, y: 101 })
+  row.emit('pointermove', { x: 60, y: 102 })
+  row.emit('pointerup', { x: 60, y: 102 })
+  // A redraw that waited for the touch rebuilds the row mid-slide.
+  row.destroy()
+  for (let i = 0; i < 50 && cleared.length === 0; i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  t.deepStrictEqual(cleared, ['#sofia'])
+})
+
+test('the message box counts a line as soon as a word wraps onto it', (t) => {
+  t.equal(wrapped('', 10), 1, 'empty is one line')
+  t.equal(wrapped('on my way', 10), 1)
+  t.equal(wrapped('on my way to', 10), 2, 'the word that does not fit starts line two')
+  t.equal(wrapped('see you at the hut', 10), 2)
+  t.equal(wrapped('see you at the hut at 9', 10), 3)
+  t.equal(wrapped('on my\nway', 10), 2, 'a new line is a line')
+  t.equal(wrapped('on my way to\nthe hut', 10), 3)
+  t.equal(wrapped('a'.repeat(25), 10), 3, 'a word longer than a line breaks across lines')
+  t.equal(wrapped('hi ' + 'a'.repeat(25), 10), 4)
+})
+
+// The English to Bulgarian translator, as the thread uses it.
+class FakeToBulgarian extends EventEmitter {
+  state = 'off'
+  progress = 0
+  error: string | null = null
+  done = new Map<string, string>()
+  start() {
+    this.state = 'on'
+    this.emit('change')
+  }
+  translate(text: string) {
+    this.done.set(text, 'bg:' + text)
+    this.emit('translated', [text])
+  }
+  translation(text: string) {
+    return this.done.get(text) ?? null
+  }
+}
+
+test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
+  const sent: string[] = []
+  messenger.on('send', (_contact: unknown, text: string) => sent.push(text))
+  const tr = new FakeToBulgarian()
+  const ui = new Ui(messenger, actions(), { compact: true, toBulgarian: tr as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #bansko :Някой ще ходи ли до хижата?\r\n')
+  stream.serve(':kal!u@h PRIVMSG #bansko :Аз, утре\r\n')
+  stream.serve(':sam!u@h PRIVMSG #travel :anyone at the hut?\r\n')
+  const thread = ui._thread
+  const type = (value: string) => {
+    thread._input.value = value
+    thread._input.emit('change', value)
+  }
+  const offer = () => (hidden(ui.root, 'send yours in Bulgarian?') ? null : 'shown')
+
+  ui.select(messenger.contacts.get('#travel')!)
+  type('on my way')
+  t.equal(
+    texts(ui.root).includes('send yours in Bulgarian?'),
+    false,
+    'not where they write English'
+  )
+
+  ui.select(messenger.contacts.get('#bansko')!)
+  type('')
+  t.equal(
+    texts(ui.root).includes('send yours in Bulgarian?'),
+    false,
+    'nothing typed, nothing offered'
+  )
+  type('on my way')
+  t.equal(offer(), 'shown', 'offered where they write Bulgarian')
+  t.notOk(texts(ui.root).includes('translate'), 'and no translate button in the row')
+
+  const tap = (label: string) => {
+    const node = pressable(ui.root, label)!
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+  }
+  tap('TRANSLATE')
+  // Translated once typing pauses (400 ms): waited for, not timed, since a
+  // busy runner's timers run late.
+  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:on my way'); i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  t.equal(tr.state, 'on', 'the first tap gets the translator')
+  t.ok(texts(ui.root).includes('bg:on my way'), 'then the Bulgarian shows as you type')
+
+  tap('SEND THIS')
+  await new Promise((r) => setTimeout(r, 50))
+  const last = messenger.thread(messenger.contacts.get('#bansko')!).at(-1)!
+  t.equal(last.text, 'bg:on my way', 'it goes out in Bulgarian')
+  t.equal(last.wrote, 'on my way', 'keeping what you typed')
+  t.equal(thread._input.value, '', 'and the box empties')
+  ui.render()
+  const shown = texts(ui.root)
+  const at = shown.lastIndexOf('in Bulgarian')
+  t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
+  t.notOk(shown.includes('sent in bg'))
+})
+
+test('same person as: a search, not a list of everyone', async (t) => {
+  const messenger = new Messenger({})
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const dom = messenger.addContact({ name: 'Dom', nicks: ['dom'], saved: true })
+  for (let i = 0; i < 20; i++) messenger.addContact({ name: 'Person ' + i, nicks: ['p' + i] })
+  const mt = messenger.addContact({ name: 'Dom radio', nicks: ['Dom|mt'] })
+
+  ui.select(dom)
+  ui.open('contact')
+  ui.render()
+  t.notOk(texts(ui.root).includes('Person 3'), 'nobody listed before typing')
+
+  ui._contact._same.value = 'dom'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('Dom radio'), 'found by name')
+  t.notOk(texts(ui.root).includes('Person 3'))
+  const join = pressable(ui.root, 'Dom radio')!
+  join.emit('pointerdown', { x: 5, y: 5 })
+  join.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.ok(dom.nicks.includes('Dom|mt'), 'joined into one')
+  t.equal(messenger.contacts.get(mt.id), null)
+
+  ui._contact._same.value = 'zz'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('nobody by that name'))
 })

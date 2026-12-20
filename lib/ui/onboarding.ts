@@ -157,7 +157,10 @@ export default class Onboarding {
 
     const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
     const at = steps.indexOf(this.step)
-    this._header.style = { display: this.step === 'welcome' ? 'none' : 'flex' }
+    this._header.style = {
+      ...this._header.style,
+      display: this.step === 'welcome' ? 'none' : 'flex'
+    }
     this._count.text = at < 0 ? '' : at + 1 + ' of ' + steps.length
     this._skip.style = {
       ...this._skip.style,

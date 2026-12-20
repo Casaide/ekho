@@ -1,0 +1,539 @@
+{
+  "pinned": ["#hilltops"],
+  "messenger": {
+    "contacts": [
+      {
+        "id": "#mesh",
+        "name": "#mesh",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["#mesh"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": true,
+        "saved": false
+      },
+      {
+        "id": "#hilltops",
+        "name": "#hilltops",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["#hilltops"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": true,
+        "saved": false
+      },
+      {
+        "id": "https://ntfy.example.net/trail-weather",
+        "name": "trail-weather",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["https://ntfy.example.net/trail-weather"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": true,
+        "saved": false
+      },
+      {
+        "id": "geo:u10j0",
+        "name": "#u10j0",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["geo:u10j0"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": true,
+        "saved": false
+      },
+      {
+        "id": "#hiking",
+        "name": "#hiking",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["#hiking"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": true,
+        "saved": false
+      },
+      {
+        "id": "!a7c3e91f",
+        "name": "Lena Novak",
+        "alias": "Lena",
+        "nodes": ["!a7c3e91f"],
+        "nicks": ["Lena_Novak|mt"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true
+      },
+      {
+        "id": "!5b0d2c44",
+        "name": "Tomas",
+        "alias": null,
+        "nodes": ["!5b0d2c44"],
+        "nicks": [],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true
+      },
+      {
+        "id": "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "name": "aiko",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": ["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true
+      },
+      {
+        "id": "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+        "name": "Noor",
+        "alias": null,
+        "nodes": [],
+        "nicks": [],
+        "nostr": [],
+        "ble": ["b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"],
+        "conversations": [],
+        "channel": false,
+        "saved": true
+      },
+      {
+        "id": "irc:jules",
+        "name": "jules",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["jules"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": false
+      }
+    ],
+    "threads": {
+      "!a7c3e91f": [
+        {
+          "id": 101,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "are you coming to the meetup on saturday?",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "hops": 2,
+          "address": "!a7c3e91f",
+          "time": 1797679065949
+        },
+        {
+          "id": 102,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "yes! bringing the spare T-Beam",
+          "via": "lora",
+          "state": "delivered",
+          "reason": null,
+          "hops": null,
+          "address": "!a7c3e91f",
+          "time": 1797679665949
+        },
+        {
+          "id": 103,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "great, the hut has power now",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "hops": 2,
+          "address": "!a7c3e91f",
+          "time": 1797766545949
+        },
+        {
+          "id": 104,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "nice, solar finally in?",
+          "via": "lora",
+          "state": "delivered",
+          "reason": null,
+          "hops": null,
+          "address": "!a7c3e91f",
+          "time": 1797766665949
+        },
+        {
+          "id": 105,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "200W panel and a 100Ah battery, relay runs all night",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "hops": 1,
+          "address": "!a7c3e91f",
+          "time": 1797768345949
+        },
+        {
+          "id": 106,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "the app I use: https://github.com/Casaide/ekho",
+          "via": "lora",
+          "state": "delivered",
+          "reason": null,
+          "hops": null,
+          "address": "!a7c3e91f",
+          "time": 1797768585949
+        },
+        {
+          "id": 107,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "from the hut: https://example.org/hut.mp3",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "!a7c3e91f",
+          "time": 1797768765949
+        },
+        {
+          "id": 108,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "leaving at 9, see you at the hut",
+          "via": "lora",
+          "state": "failed",
+          "reason": "MAX_RETRANSMIT",
+          "hops": null,
+          "address": "!a7c3e91f",
+          "time": 1797768885949
+        }
+      ],
+      "!5b0d2c44": [
+        {
+          "id": 109,
+          "contact": "!5b0d2c44",
+          "from": null,
+          "text": "node on the roof is up, can you hear me?",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "hops": 0,
+          "address": "!5b0d2c44",
+          "time": 1797763365949
+        },
+        {
+          "id": 110,
+          "contact": "!5b0d2c44",
+          "from": null,
+          "text": "loud and clear, -97 dBm",
+          "via": "lora",
+          "state": "delivered",
+          "reason": null,
+          "hops": null,
+          "address": "!5b0d2c44",
+          "time": 1797763485949
+        }
+      ],
+      "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": [
+        {
+          "id": 111,
+          "contact": "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "from": null,
+          "text": "sent you the trail map, check your files",
+          "via": "nostr",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "time": 1797758265949
+        },
+        {
+          "id": 112,
+          "contact": "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "from": null,
+          "text": "got it, thanks!",
+          "via": "nostr",
+          "state": "sent",
+          "reason": null,
+          "hops": null,
+          "address": "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "time": 1797758565949
+        }
+      ],
+      "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2": [
+        {
+          "id": 113,
+          "contact": "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "from": null,
+          "text": "no signal down here, are you near the car park?",
+          "via": "ble",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "time": 1797767565949
+        },
+        {
+          "id": 114,
+          "contact": "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "from": null,
+          "text": "two minutes away",
+          "via": "ble",
+          "state": "delivered",
+          "reason": null,
+          "hops": null,
+          "address": "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "time": 1797767625949
+        }
+      ],
+      "irc:jules": [
+        {
+          "id": 115,
+          "contact": "irc:jules",
+          "from": null,
+          "text": "saw your node on the map, nice coverage",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "jules",
+          "time": 1797751065949
+        },
+        {
+          "id": 116,
+          "contact": "irc:jules",
+          "from": null,
+          "text": "thanks! it is a T1000-E in my jacket pocket",
+          "via": "irc",
+          "state": "sent",
+          "reason": null,
+          "hops": null,
+          "address": "jules",
+          "time": 1797751185949
+        }
+      ],
+      "#mesh": [
+        {
+          "id": 117,
+          "contact": "#mesh",
+          "from": "Ridge relay",
+          "text": "ridge relay back up after the storm",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "hops": 3,
+          "address": "channel 0",
+          "time": 1797767265949
+        },
+        {
+          "id": 118,
+          "contact": "#mesh",
+          "from": "Harbour_GW|mt",
+          "text": "anyone hearing the valley tonight?",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#mesh",
+          "time": 1797768585949
+        }
+      ],
+      "#hilltops": [
+        {
+          "id": 119,
+          "contact": "#hilltops",
+          "from": "ana",
+          "text": "meetup moved to the hut, 10:00",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#hilltops",
+          "time": 1797765465949
+        }
+      ],
+      "https://ntfy.example.net/trail-weather": [
+        {
+          "id": 120,
+          "contact": "https://ntfy.example.net/trail-weather",
+          "from": null,
+          "text": "wind 40 km/h on the ridge after 14:00",
+          "via": "ntfy",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "https://ntfy.example.net/trail-weather",
+          "time": 1797766065949
+        }
+      ],
+      "geo:u10j0": [
+        {
+          "id": 121,
+          "contact": "geo:u10j0",
+          "from": "kit",
+          "text": "anyone at the market? stall 12 has antennas",
+          "via": "geo",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#u10j0",
+          "time": 1797768165949
+        }
+      ],
+      "#hiking": [
+        {
+          "id": 122,
+          "contact": "#hiking",
+          "from": "Petar|mt",
+          "text": "\u041d\u044f\u043a\u043e\u0439 \u0447\u0443\u0432\u0430 \u043b\u0438 \u0440\u0435\u0442\u0440\u0430\u043d\u0441\u043b\u0430\u0442\u043e\u0440\u0430 \u043d\u0430 \u0432\u044a\u0440\u0445\u0430?",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#hiking",
+          "time": 1797764865949
+        },
+        {
+          "id": 123,
+          "contact": "#hiking",
+          "from": "nikola",
+          "text": "\u0414\u0430, \u0441\u0438\u0433\u043d\u0430\u043b\u044a\u0442 \u0435 \u0441\u0438\u043b\u0435\u043d \u043e\u0442 \u0446\u0435\u043d\u0442\u044a\u0440\u0430",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#hiking",
+          "time": 1797765105949
+        },
+        {
+          "id": 124,
+          "contact": "#hiking",
+          "from": "Petar|mt",
+          "text": "\u041a\u043e\u043b\u043a\u043e \u0445\u043e\u043f\u0430 \u0441\u0430 \u0434\u043e \u0433\u0435\u0439\u0442\u0443\u0435\u044f?",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#hiking",
+          "time": 1797766065949
+        },
+        {
+          "id": 125,
+          "contact": "#hiking",
+          "from": null,
+          "text": "\u0429\u0435 \u0434\u043e\u043d\u0435\u0441\u0430 \u0440\u0435\u0437\u0435\u0440\u0432\u043d\u0430\u0442\u0430 \u0430\u043d\u0442\u0435\u043d\u0430 \u0432 \u0441\u044a\u0431\u043e\u0442\u0430",
+          "via": "irc",
+          "state": "sent",
+          "reason": null,
+          "hops": null,
+          "address": "#hiking",
+          "time": 1797767865949,
+          "wrote": "I'll bring the spare antenna on Saturday"
+        },
+        {
+          "id": 126,
+          "contact": "#hiking",
+          "from": "nikola",
+          "text": "\u0421\u0443\u043f\u0435\u0440, \u0431\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u044f! \u0429\u0435 \u0441\u0435 \u0432\u0438\u0434\u0438\u043c \u0442\u0430\u043c",
+          "via": "irc",
+          "state": "received",
+          "reason": null,
+          "hops": null,
+          "address": "#hiking",
+          "time": 1797767985949
+        }
+      ]
+    },
+    "read": {
+      "#mesh": 118,
+      "#hilltops": 119,
+      "https://ntfy.example.net/trail-weather": 120,
+      "#hiking": 126,
+      "nostr:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1": 112,
+      "ble:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2": 114,
+      "irc:jules": 116,
+      "!a7c3e91f": 105
+    }
+  },
+  "wanted": {
+    "radio": false,
+    "irc": false
+  },
+  "onboarded": true,
+  "open": null,
+  "setup": {
+    "lora": true,
+    "irc": true,
+    "server": {
+      "host": "irc.example.net",
+      "port": 6697,
+      "tls": true
+    },
+    "nick": "maya",
+    "password": "",
+    "channels": ["#mesh", "#hilltops", "#hiking"],
+    "mesh": true,
+    "meshChannel": "#mesh",
+    "relays": ["wss://relay.example.net"],
+    "ntfy": ["https://ntfy.example.net/trail-weather"],
+    "places": ["u10j0"],
+    "bluetooth": true
+  },
+  "link": {
+    "version": 2,
+    "seed": "2fb0e71c22ac0e93314ac1b44b866cf37540ec7e276cb7818335ec5989a6b0dc",
+    "feed": "4da7c0ab40a3826f130add5969fc6f93c4cf8babbaa70c83966f5e1554fef1a4",
+    "outbox": "90738be8e13196b531b41d62b76acfe5f9c16ed6e71c03176e4243dfa59d9ea1",
+    "history": "95c1b8b49bbecfb45598368a8c60363669ba6b543cd2a8232889cb16197ce03b",
+    "asks": "5a3ab6bc2e36f1a51c6e92fc057a829fbc4694d065e6d23b93677321b2975553",
+    "devices": [
+      {
+        "name": "pi",
+        "outbox": {
+          "key": "9f78cc3c4842f65d44562a6d953b1467a92d5122b6b12f372439b31afbe28f81",
+          "encryption": "85083ee4a67f7afc67716fa76ed8dce0f88a98f76a319551bb22390a4a575548"
+        },
+        "swarm": "c3cc41db7833c6aad6cd3e5aad45c007036a4578d7b48f0e8165723488b5dd97",
+        "keeps": ["irc"],
+        "history": {
+          "key": "e701636a8609282511a31472efee9678c342100eac569584494fcbb672d7226b",
+          "encryption": "8dd4929d9face82da4f2c2bd6dbabfae9a74311d14962a809285580366b7fdda",
+          "read": 0
+        },
+        "asks": {
+          "key": "3205e86c4d85f26c216a2fc50827c5ed937eeed8906bac65bc4eed3c49987af6",
+          "encryption": "7c4ff55b7e745876ee668fe139eaf1fd7a62a766fc060fb26a4a8625e25bf865",
+          "done": 0
+        },
+        "done": 0
+      }
+    ],
+    "hub": null
+  },
+  "wakeups": {
+    "on": true,
+    "vapid": null
+  },
+  "waking": {
+    "on": true,
+    "vapid": null
+  },
+  "nostrSeen": {
+    "since": "yesterday",
+    "seen": [[1, "x"]]
+  }
+}

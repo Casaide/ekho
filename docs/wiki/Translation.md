@@ -18,11 +18,11 @@ Only the latest messages translate as you open a conversation; older ones transl
 
 ## Writing in Bulgarian
 
-Tap **translate** in the row under what you're writing. The first time, the English→Bulgarian model downloads. Then:
+In a chat where people write Bulgarian, start typing in English and ekho offers it in Bulgarian just above the box. There's no button to find.
 
-1. Type in English. The Bulgarian shows above the box as you type.
-2. **translate** and **SEND** turn amber.
-3. What goes out is the Bulgarian. In your conversation it shows what you typed, labelled **sent in bg**, and its details show the Bulgarian that was sent.
+1. The first time, tap **TRANSLATE** on the offer: the English→Bulgarian model downloads, once.
+2. From then on the Bulgarian shows on the offer as you type. Tap **SEND THIS** to send it, or **SEND** to send your English as typed.
+3. Sent in Bulgarian, what goes out is the Bulgarian. In your conversation it shows what you typed, marked **in Bulgarian** after its state (**sent in Bulgarian**), and its details show the Bulgarian that was sent.
 
 ## Where it works
 
