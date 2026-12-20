@@ -569,16 +569,17 @@ const ui = new Ui(
 
     followTopic(url: string) {
       if (setup.ntfy.includes(url)) return
-      setup.ntfy = [...setup.ntfy, url]
+      // Followed first: if it can't be, it isn't saved either.
       messenger.followTopic(url)
+      setup.ntfy = [...setup.ntfy, url]
       save()
       ui.render()
     },
 
-    followPlace(cell: string) {
+    followPlace(cell: string, name?: string) {
       if (setup.places.includes(cell)) return
+      messenger.followPlace(cell, name)
       setup.places = [...setup.places, cell]
-      messenger.followPlace(cell)
       syncGeo()
       save()
       ui.render()

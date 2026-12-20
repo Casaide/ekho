@@ -17,7 +17,7 @@ export default class PlacesScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
-    this._cell = input('+ follow a place (a geohash, like sx8dc)')
+    this._cell = input('+ follow a place: geohash, then a name (sx2ty bansko)')
     this._cell.returnKeyType = 'done'
     this._cell.on('submit', () => this._add())
     this._body = scroll({ padding: 18, gap: 10 })
@@ -66,9 +66,13 @@ export default class PlacesScreen {
   }
 
   _add(): void {
-    const cell = place(this._cell.value)
+    // The geohash, then a name for it if one is typed: `sx2ty bansko`.
+    const [typed, ...rest] = this._cell.value.trim().split(/\s+/)
+    const cell = place(typed ?? '')
     if (cell === null) return
+    const name = rest.join(' ')
     this._cell.value = ''
-    this.ui.actions.followPlace(cell)
+    if (name === '') this.ui.actions.followPlace(cell)
+    else this.ui.actions.followPlace(cell, name)
   }
 }

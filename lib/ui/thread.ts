@@ -2,6 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { isPlace, isTopic } from '../messenger.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -1090,7 +1091,11 @@ export default class Thread {
     const via = this._via(contact)
     const { messenger } = this.ui
     let why = ''
-    if (contact.channel && messenger.radioChannel(contact) === null) {
+    if (isPlace(contact)) {
+      why = 'bitchat location channel'
+    } else if (isTopic(contact)) {
+      why = 'ntfy topic'
+    } else if (contact.channel && messenger.radioChannel(contact) === null) {
       why = 'irc-only channel'
     } else if (via !== messenger.route()) {
       why =
