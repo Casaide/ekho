@@ -935,6 +935,13 @@ const ui = new Ui(
       save()
     },
 
+    setNostr(on) {
+      setup.nostr = on
+      syncRelays()
+      save()
+      ui.render()
+    },
+
     setMesh(on) {
       setup.mesh = on
       messenger.setMesh(on)
@@ -1075,8 +1082,10 @@ function openRelay(url: string): Promise<Connection> {
 
 // The relay links match the setup: new ones started, removed ones stopped.
 function syncRelays() {
-  if (nostr === null) return
-  for (const url of setup.relays) {
+  // A linked device sends through the phone: no relays of its own.
+  if (nostr === null || linker.linked) return
+  const wanted = setup.nostr ? setup.relays : []
+  for (const url of wanted) {
     if (relayLinks.has(url)) continue
     const link = new Link('nostr', () => openRelay(url), { retry: [0, 5_000, 15_000, 60_000] })
     link.on('change', () => {
@@ -1087,7 +1096,7 @@ function syncRelays() {
     link.start()
   }
   for (const [url, link] of relayLinks) {
-    if (setup.relays.includes(url)) continue
+    if (wanted.includes(url)) continue
     link.stop()
     relayLinks.delete(url)
   }

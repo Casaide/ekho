@@ -1,0 +1,18 @@
+{
+  "onboarded": true,
+  "setup": {
+    "lora": true,
+    "irc": true,
+    "server": { "host": "irc.example.net", "port": 6697, "tls": true },
+    "nick": "tester",
+    "password": "",
+    "channels": [],
+    "mesh": false,
+    "meshChannel": null,
+    "relays": [],
+    "ntfy": [],
+    "places": [],
+    "bluetooth": false
+  },
+  "wanted": { "radio": false, "irc": false }
+}

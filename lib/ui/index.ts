@@ -70,6 +70,8 @@ export interface UiActions {
   setMesh(on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
+  // Private messages over the internet, on or off; off keeps the relays.
+  setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
   removeRelay(url: string): void

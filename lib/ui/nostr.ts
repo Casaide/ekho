@@ -2,13 +2,26 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import { npub } from '../npub.ts'
 import { relay, SUGGESTED_RELAYS } from '../setup.ts'
-import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  input,
+  clear,
+  detach,
+  rule,
+  label,
+  back,
+  link,
+  pathRow
+} from './kit.ts'
 import { titleBar } from './radio.ts'
 
 const { Clipboard } = native
 
-// `~/settings/nostr`: your key to share, and the relays you chose. None is
-// added for you.
+// `~/settings/nostr`: on or off, your key to share, and the relays: the
+// well-known public ones to begin with, then whatever you choose.
 export default class NostrScreen {
   ui: Ui
   root: any
@@ -37,13 +50,32 @@ export default class NostrScreen {
 
     content.appendChild(
       text(
-        'private messages through relays. used for contacts with a nostr key when no radio node is heard, before irc.',
+        "private messages over the internet, for people you save. relays pass them on but can't read them.",
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
 
     const nostr = this.ui.messenger.nostr as unknown as { publicKey: string } | null
     if (nostr === null) return
+
+    const on = this.ui.setup.nostr
+    content.appendChild(
+      pathRow(
+        'nostr',
+        on ? 'tap to turn off' : 'tap to turn on',
+        on ? 'on' : 'off',
+        colors.nostr,
+        () => this.ui.actions.setNostr(!on)
+      )
+    )
+    if (!on) {
+      content.appendChild(
+        text(
+          "while it's off, messages sent to you over nostr wait until you turn it back on, and your picture reaches people you save only close by, with bluetooth on.",
+          { color: colors.muted, fontSize: 12, lineHeight: 18 }
+        )
+      )
+    }
 
     const key = npub(nostr.publicKey)
     content.appendChild(label('your key · share it with contacts'))

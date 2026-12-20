@@ -13,15 +13,19 @@ import {
   label,
   rule,
   back,
-  pathRow
+  pathRow,
+  avatar,
+  link
 } from './kit.ts'
+import { ProfileForm } from './profile.ts'
 
-export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
+export type Step = 'welcome' | 'you' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
 
-// The first run: what ekho is, then each choice in turn. The paths turned on
-// decide the steps: the radio's, then the IRC server and its channels. No
-// server is suggested and no channel joined unless the user picks it; all of
-// it can be changed later in settings.
+// The first run: what ekho is, how your saved contacts see you, then each
+// choice in turn. The paths turned on decide the steps: the radio's, then the
+// IRC server and its channels. Private messages over Nostr are on unless
+// turned off; no server is suggested and no channel joined unless the user
+// picks it. All of it can be skipped and changed later in settings.
 export default class Onboarding {
   ui: Ui
   root: any
@@ -31,10 +35,15 @@ export default class Onboarding {
   _name: any
   _count: any
   _body: any
+  _profile: ProfileForm
+  // The step to come back to after editing one from the summary.
+  _return: Step | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this.step = 'welcome'
+    this._profile = new ProfileForm(ui)
+    this._return = null
 
     this._name = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold', flex: 1 })
     this._count = text('', { color: colors.muted, fontSize: 11 })
@@ -63,8 +72,10 @@ export default class Onboarding {
   // The steps for the paths turned on.
   steps(): Step[] {
     const { lora, irc } = this.ui.setup
+    const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
     return [
       'welcome',
+      ...(profiles ? (['you'] as Step[]) : []),
       'paths',
       ...(lora ? (['radio'] as Step[]) : []),
       ...(irc ? (['irc', 'channels'] as Step[]) : []),
@@ -75,6 +86,7 @@ export default class Onboarding {
 
   next(): void {
     if (this.step === 'ready') return this.ui.finishOnboarding()
+    if (this._return !== null) return this.goTo(this._return)
     const steps = this.steps()
     this.step = steps[steps.indexOf(this.step) + 1]
     this.ui.render()
@@ -82,12 +94,22 @@ export default class Onboarding {
 
   // The step before, or false on the first one.
   back(): boolean {
+    if (this._return !== null) {
+      this.goTo(this._return)
+      return true
+    }
     const steps = this.steps()
     const at = steps.indexOf(this.step)
     if (at <= 0) return false
     this.step = steps[at - 1]
     this.ui.render()
     return true
+  }
+
+  goTo(step: Step): void {
+    this._return = step === 'you' && this.step === 'ready' ? 'ready' : null
+    this.step = step
+    this.ui.render()
   }
 
   togglePath(name: 'lora' | 'irc'): void {
@@ -103,6 +125,7 @@ export default class Onboarding {
     const content = this._body.content
     detach(this.ui.device.root)
     detach(this.ui.form.root)
+    detach(this._profile.root)
     clear(content)
 
     const steps = this.steps()
@@ -113,6 +136,7 @@ export default class Onboarding {
     this._count.text = this.step === 'ready' ? '' : at + '/' + (steps.length - 2)
 
     if (this.step === 'welcome') this._welcome(content)
+    else if (this.step === 'you') this._you(content)
     else if (this.step === 'paths') this._paths(content)
     else if (this.step === 'radio') this._radio(content)
     else if (this.step === 'irc') this._irc(content)
@@ -131,10 +155,16 @@ export default class Onboarding {
         "Message people, not networks. ekho reaches each person the best way it can: your LoRa radio, an IRC server, Nostr or Bluetooth. They don't need ekho."
       )
     )
+    if (this.ui.messenger.nostr !== null) {
+      content.appendChild(label('private messages are on'))
+      content.appendChild(
+        note(
+          "Messages to people you save who use ekho or Nostr go privately over the internet, through Nostr relays. Turn it off on the next steps if you'd rather not."
+        )
+      )
+    }
     content.appendChild(label('nothing public until you choose'))
-    content.appendChild(
-      note('ekho joins nothing by itself. You choose each server and channel next.')
-    )
+    content.appendChild(note('ekho joins no server or channel by itself.'))
     content.appendChild(
       buttons([
         button('set up', () => this.next(), primary()),
@@ -143,13 +173,33 @@ export default class Onboarding {
     )
   }
 
+  // How your saved contacts see you: a picture, a name, a line.
+  _you(content: any): void {
+    content.appendChild(say('How people you save see you. Skip it if you like.'))
+    this._profile.render()
+    content.appendChild(this._profile.root)
+    content.appendChild(
+      note('Only people you save see this. Public chats see your nick or radio name.')
+    )
+    content.appendChild(
+      buttons([
+        button('next', () => this.saveProfile(), primary()),
+        button('skip', () => this.next(), chip(colors.muted))
+      ])
+    )
+  }
+
+  // Saves the profile, if anything was put in, and moves on.
+  saveProfile(): void {
+    // Something put in, or a saved profile cleared.
+    const saved = this.ui.profiling!.profiles.mine !== null
+    if ((this._profile.filled || saved) && !this._profile.save()) return
+    this.next()
+  }
+
   _paths(content: any): void {
     const { lora, irc } = this.ui.setup
-    content.appendChild(
-      say(
-        "Turn on what you'll use. With both, ekho uses the radio while other radios are heard, and IRC when they aren't."
-      )
-    )
+    content.appendChild(say("Turn on what you'll use. ekho picks the best one for each person."))
     content.appendChild(label('paths · tap to turn on or off'))
     content.appendChild(
       pathRow('lora', 'a Meshtastic radio over bluetooth', lora ? 'on' : 'off', colors.lora, () =>
@@ -161,6 +211,7 @@ export default class Onboarding {
         this.togglePath('irc')
       )
     )
+    if (this.ui.messenger.nostr !== null) this._nostr(content)
     if (this.ui.nearby !== null) {
       const on = this.ui.setup.bluetooth
       content.appendChild(
@@ -178,8 +229,47 @@ export default class Onboarding {
     }
     content.appendChild(label('coming later'))
     content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
-    if (!lora && !irc) content.appendChild(note('With no path on, nothing can be sent.'))
+    const { nostr, bluetooth } = this.ui.setup
+    if (!lora && !irc && !(nostr && this.ui.messenger.nostr !== null) && !bluetooth) {
+      content.appendChild(note('With no path on, nothing can be sent.'))
+    }
     content.appendChild(buttons([button('next', () => this.next(), primary())]))
+  }
+
+  // Nostr, on from the start: what it is, and what's lost without it.
+  _nostr(content: any): void {
+    const { nostr, relays, irc } = this.ui.setup
+    content.appendChild(
+      pathRow(
+        'nostr',
+        'private messages over the internet' +
+          (nostr ? ' · ' + relays.length + (relays.length === 1 ? ' relay' : ' relays') : ''),
+        nostr ? 'on' : 'off',
+        colors.nostr,
+        () => this.ui.actions.setNostr(!nostr)
+      )
+    )
+    if (nostr) {
+      content.appendChild(
+        note("Relays pass messages on but can't read them. Choose your own in settings.")
+      )
+      return
+    }
+    content.appendChild(
+      view({ gap: 6, padding: 12, borderWidth: 1, borderColor: colors.irc, borderRadius: 6 }, [
+        text('without nostr', { color: colors.irc, fontSize: 12, fontWeight: 'bold' }),
+        note('· messages sent to you over nostr wait until you turn it back on'),
+        note(
+          irc
+            ? "· far from your radio, you reach people only over IRC, which isn't private"
+            : "· far from your radio, you can't reach people you save"
+        ),
+        note(
+          "· your picture and name reach people you save only when they're close by, with Bluetooth on"
+        ),
+        link('turn it back on', () => this.ui.actions.setNostr(true))
+      ])
+    )
   }
 
   _radio(content: any): void {
@@ -257,8 +347,33 @@ export default class Onboarding {
   }
 
   _ready(content: any): void {
-    const { setup, radio, irc, messenger } = this.ui
-    content.appendChild(say("That's everything. Change it any time in settings."))
+    const { setup, radio, irc, messenger, profiling } = this.ui
+    content.appendChild(say("That's everything. Change any of it in settings."))
+    const mine = profiling !== null && !profiling.linked ? profiling.profiles.mine : null
+    if (mine !== null && profiling !== null) {
+      content.appendChild(label('you'))
+      content.appendChild(
+        view(
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            padding: 12,
+            borderWidth: 1,
+            borderColor: colors.line,
+            borderRadius: 6
+          },
+          [
+            avatar(mine.name || '?', 36, { picture: profiling.mine() }),
+            view({ flex: 1 }, [
+              text(mine.name, { color: colors.text, fontSize: 13 }, 1),
+              ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 }, 1)] : [])
+            ]),
+            link('edit', () => this.goTo('you'))
+          ]
+        )
+      )
+    }
     content.appendChild(label('ways to send'))
     if (setup.lora) {
       const name = this.ui.radioInfo.longName
@@ -290,12 +405,24 @@ export default class Onboarding {
         )
       )
     }
-    if (setup.bluetooth) {
-      content.appendChild(pathRow('bluetooth', 'phones close by', 'on', colors.ble))
+    if (messenger.nostr !== null) {
+      const n = setup.relays.length
+      content.appendChild(
+        pathRow(
+          'nostr',
+          setup.nostr ? 'private · ' + n + (n === 1 ? ' relay' : ' relays') : 'off',
+          setup.nostr ? 'on' : 'off',
+          colors.nostr
+        )
+      )
     }
-    content.appendChild(
-      pathRow('sound', 'short notes, speaker to mic · coming later', 'soon', colors.muted)
-    )
+    if (this.ui.nearby !== null) {
+      content.appendChild(
+        pathRow('bluetooth', 'phones close by', setup.bluetooth ? 'on' : 'off', colors.ble)
+      )
+    }
+    content.appendChild(label('more in settings'))
+    content.appendChild(note('places near you, ntfy alerts, themes'))
     content.appendChild(buttons([button('start messaging', () => this.next(), primary())]))
   }
 }

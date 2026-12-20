@@ -143,9 +143,14 @@ export default class Settings {
     }
     if (name === 'nostr') {
       const relays = this.ui.setup.relays.length
-      const detail =
-        relays === 0 ? 'add a relay to start' : relays + (relays === 1 ? ' relay' : ' relays')
-      return pathRow('nostr', detail, role, colors.nostr, () => this.ui.open('nostr'))
+      const detail = !this.ui.setup.nostr
+        ? 'private messages over the internet'
+        : relays === 0
+          ? 'add a relay to start'
+          : relays + (relays === 1 ? ' relay' : ' relays')
+      return pathRow('nostr', detail, this.ui.setup.nostr ? role : 'off', colors.nostr, () =>
+        this.ui.open('nostr')
+      )
     }
     if (name === 'ble') {
       const near = this.ui.closeBy().length
