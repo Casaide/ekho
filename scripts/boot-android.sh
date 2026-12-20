@@ -29,7 +29,7 @@ esac
 adb install -r "$apk"
 # As a set-up user has them. Refused permissions are a case of their own,
 # not yet covered here.
-for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN POST_NOTIFICATIONS; do
+for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
   adb shell pm grant $app android.permission.$permission
 done
 
@@ -44,6 +44,11 @@ failed=0
 for state in "$states"/*; do
   name=$(basename "$state")
   adb shell am force-stop $app
+  # Gone before its files are swapped, so the next start is a fresh one.
+  for _ in $(seq 20); do
+    [ -z "$(adb shell pidof $app | tr -d '\r')" ] && break
+    sleep 1
+  done
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   [ "$name" = none ] || adb push "$state" "$files/state.json" > /dev/null
