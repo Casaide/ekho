@@ -130,6 +130,8 @@ class Scroller extends View {
   _offset: number
   _at: { top: number; length: number } | null
   _rest: ReturnType<typeof setTimeout> | null
+  // Until when scrolls are ekho's own placing, not the reader's.
+  _placed: number
   // Where a drag started: the pointer, and the bar's top then.
   _grab: { y: number; top: number } | null
 
@@ -177,6 +179,7 @@ class Scroller extends View {
     this._offset = 0
     this._at = null
     this._rest = null
+    this._placed = 0
     this._grab = null
 
     this._view.on('layout', (frame: { height: number }) => {
@@ -190,7 +193,10 @@ class Scroller extends View {
     this._view.on('scroll', (offset: { x: number; y: number }) => {
       this._offset = offset.y
       this._move()
-      this._light()
+      // Only the reader's scrolls light it. Opening a chat puts it at its
+      // end, and a lit bar there, long over a short chat, reads as a line
+      // running down from the last message.
+      if (Date.now() >= this._placed) this._light()
       this.emit('scroll' as any, offset as any)
     })
 
@@ -205,7 +211,10 @@ class Scroller extends View {
     return this._view.contentOffset
   }
 
+  // Placed by ekho, not the reader: the bar moves but stays unlit, through
+  // the scrolls the layout catching up makes after it.
   set contentOffset(value: { x?: number; y?: number }) {
+    this._placed = Date.now() + 300
     this._view.contentOffset = value
   }
 
@@ -257,7 +266,7 @@ class Scroller extends View {
       if (e.y < top || e.y > top + length) {
         const room = this._height - INSET * 2 - length
         const to = INSET + Math.min(room, Math.max(0, e.y - length / 2 - INSET))
-        this.contentOffset = { y: offsetAt(this._height, this._content, to, length) }
+        this._view.contentOffset = { y: offsetAt(this._height, this._content, to, length) }
         this._grab = { y: e.y, top: to }
       } else {
         this._grab = { y: e.y, top }
@@ -267,7 +276,7 @@ class Scroller extends View {
     this._rail.on('pointermove', (e: { y: number }) => {
       if (this._grab === null || this._at === null) return
       const to = this._grab.top + e.y - this._grab.y
-      this.contentOffset = { y: offsetAt(this._height, this._content, to, this._at.length) }
+      this._view.contentOffset = { y: offsetAt(this._height, this._content, to, this._at.length) }
     })
     const release = () => {
       if (this._grab === null) return
