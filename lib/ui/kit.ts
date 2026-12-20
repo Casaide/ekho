@@ -469,7 +469,12 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
   const from = at.x
   let frame = 0
   const step = () => {
-    if (node.destroyed) return
+    // Rebuilt under it as a redraw waiting for the touch to end ran: the
+    // swipe was made, so it still counts.
+    if (node.destroyed) {
+      if (done) setTimeout(done, 0)
+      return
+    }
     frame++
     const t = 1 - (1 - frame / FRAMES) ** 3
     shift(node, at, from + (to - from) * t)
