@@ -1,7 +1,7 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
-import Notifier from '../lib/notifier.ts'
+import Notifier, { notificationId } from '../lib/notifier.ts'
 import { FakeStream } from './helpers.ts'
 
 const { test } = tap
@@ -102,7 +102,7 @@ test('message requests share one quiet notification, cleared once they are opene
   t.deepStrictEqual(shown.at(-1)!.title, 'kestrel')
 })
 
-test('a saved contact notifies as their own conversation; others and channels do not', (t) => {
+test('a saved contact never met in person is no priority conversation, as anyone can use a nick', (t) => {
   const { stream, messenger, notifier } = setup()
   const people: unknown[] = []
   notifier.sink = { show: (_id, opts) => people.push(opts.person ?? null), cancel: () => {} }
@@ -116,5 +116,92 @@ test('a saved contact notifies as their own conversation; others and channels do
   stream.serve(':kestrel!u@h PRIVMSG dom :not saved\r\n')
   stream.serve(':maria!u@h PRIVMSG #bulgaria :dom, a channel\r\n')
 
-  t.deepStrictEqual(people, [{ key: georgi.id, name: 'Georgi K' }, null, null])
+  t.deepStrictEqual(people, [null, null, null])
+})
+
+test('ids are the same every run, and match the push addon’s for a conversation', (t) => {
+  const { messenger, notifier } = setup()
+  const bo = messenger.addContact({ nicks: ['bo'], saved: true })
+  const again = new Notifier(messenger, { show: () => {}, cancel: () => {} })
+  t.equal(notifier.id(bo), again.id(bo))
+  t.ok(notifier.id(bo) >= 16, 'clear of the fixed ones')
+  t.deepStrictEqual(notifier.directory()['irc:bo'], { id: notifier.id(bo), name: 'bo' })
+  // What the Java side works out for the same (PushBridge.hash).
+  t.equal(notificationId('irc:#mesh'), 918379574)
+  t.equal(notificationId('irc:ünï'), 39249304)
+})
+
+test('a wake-up while off screen shows at once, and the message itself not again', async (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  notifier.wake({
+    v: 1,
+    id: 'abcd:7',
+    conversation: 'irc:georgi',
+    from: 'georgi',
+    text: 'on my way',
+    channel: false,
+    quiet: false,
+    count: 1,
+    at: Date.now()
+  })
+  t.equal(shown.length, 1)
+  t.equal(shown[0].title, 'georgi')
+  t.equal(shown[0].body, 'on my way')
+  t.equal(shown[0].id, notifier.id(messenger.contacts.byNick('georgi')!))
+
+  stream.serve(':georgi!u@h PRIVMSG dom :on my way\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 1, 'not shown twice')
+  stream.serve(':georgi!u@h PRIVMSG dom :here now\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 2, 'the next one is')
+})
+
+test('reading a conversation clears a notification shown while ekho was closed', (t) => {
+  const { messenger, notifier, cancelled } = setup()
+  const georgi = messenger.contacts.byNick('georgi')!
+  notifier.clear(georgi)
+  t.deepStrictEqual(cancelled, [notifier.id(georgi)])
+})
+
+test('a long message’s wake-up, cut short, still stands for the message', async (t) => {
+  const { stream, notifier, shown } = setup()
+  notifier.foreground = false
+  const long = 'x'.repeat(1200)
+  notifier.wake({
+    v: 1,
+    id: 'abcd:8',
+    conversation: 'irc:georgi',
+    from: 'georgi',
+    text: long.slice(0, 1000) + '…',
+    channel: false,
+    quiet: false,
+    count: 1,
+    at: Date.now()
+  })
+  stream.serve(':georgi!u@h PRIVMSG dom :' + long + '\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 1)
+})
+
+test('a tap finds its conversation after a restart, and a stranger’s wake-up is a request', (t) => {
+  const { messenger, notifier, shown } = setup()
+  const georgi = messenger.contacts.byNick('georgi')!
+  const again = new Notifier(messenger, { show: () => {}, cancel: () => {} })
+  t.equal(again.contact(notifier.id(georgi))?.id, georgi.id)
+
+  notifier.foreground = false
+  notifier.wake({
+    v: 1,
+    id: 'abcd:9',
+    conversation: 'irc:nobody',
+    from: 'nobody',
+    text: 'hello?',
+    channel: false,
+    quiet: true,
+    count: 1,
+    at: Date.now()
+  })
+  t.equal(shown.at(-1)?.title, 'message request')
 })

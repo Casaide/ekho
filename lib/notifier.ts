@@ -1,15 +1,19 @@
+import b4a from 'b4a'
 import type Messenger from './messenger.ts'
 import type { Contact, Message } from './types.ts'
 import { displayName } from './contacts.ts'
+import { names } from './wake.ts'
+import type { Wake } from './wake.ts'
 
 // The one notification all message requests share.
 const REQUESTS = 1
 
 // Where notifications go: the system's, on Android.
 export interface Sink {
-  // `quiet`: shown without sound or vibration. `person`: a saved contact it's
-  // from, so the system shows it as their conversation, one the user can
-  // make a priority to get through Do Not Disturb.
+  // `quiet`: shown without sound or vibration. `person`: someone you met,
+  // proven to be who it's from, so the system shows it as their
+  // conversation, one the user can make a priority to get through Do Not
+  // Disturb.
   show(
     id: number,
     opts: { title: string; body: string; quiet?: boolean; person?: { key: string; name: string } }
@@ -33,9 +37,11 @@ export default class Notifier {
   _ids: Map<string, number>
   _contacts: Map<number, string>
   _counts: Map<string, number>
-  _next: number
   // Messages in the requests notification, since it was last cleared.
   _requests: number
+  // Shown from a wake-up before the message itself arrived from the device
+  // that stays on: it's not shown again then.
+  _woken: { contact: string; text: string; at: number }[]
 
   constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
     this.messenger = messenger
@@ -46,8 +52,8 @@ export default class Notifier {
     this._ids = new Map()
     this._contacts = new Map()
     this._counts = new Map()
-    this._next = REQUESTS + 1
     this._requests = 0
+    this._woken = []
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('read', (contact: Contact) => this.clear(contact))
@@ -61,37 +67,101 @@ export default class Notifier {
   // The conversation a notification is for, once it's tapped.
   contact(id: number): Contact | null {
     const contactId = this._contacts.get(id)
-    return contactId === undefined ? null : this.messenger.contacts.get(contactId)
+    if (contactId !== undefined) return this.messenger.contacts.get(contactId)
+    // One shown before this run, from here or while ekho was closed.
+    return this.messenger.contacts.all().find((c) => this.id(c) === id) ?? null
   }
 
+  // Read: its notification goes, even one shown while ekho was closed (the
+  // same id, lib/wake.ts).
   clear(contact: Contact): void {
-    const id = this._ids.get(contact.id)
-    if (id === undefined || !this._counts.has(contact.id)) return
     this._counts.delete(contact.id)
-    this.sink.cancel(id)
+    this.sink.cancel(this.id(contact))
+  }
+
+  // A conversation's notification id: the same every run, and the same the
+  // push addon uses for it while ekho is closed.
+  id(contact: Contact): number {
+    let id = this._ids.get(contact.id)
+    if (id === undefined) {
+      id = notificationId(contact.id)
+      this._ids.set(contact.id, id)
+      this._contacts.set(id, contact.id)
+    }
+    return id
+  }
+
+  // For the push addon, while ekho is closed: each conversation's address
+  // (`irc:#channel`, `irc:nick`) with its notification id and name.
+  directory(): Record<string, { id: number; name: string }> {
+    const map: Record<string, { id: number; name: string }> = {}
+    for (const contact of this.messenger.contacts.all()) {
+      for (const nick of contact.nicks) {
+        map['irc:' + nick.toLowerCase()] = { id: this.id(contact), name: displayName(contact) }
+      }
+    }
+    return map
+  }
+
+  // A wake-up from the device that stays on, while ekho runs off screen:
+  // shown now, as the message itself may take a while to replicate, and not
+  // again when it does.
+  wake(wake: Wake): void {
+    if (this.foreground) return
+    const [network, address] = split(wake.conversation)
+    if (network !== 'irc') return
+    const contact = this.messenger.contacts.byNick(address)
+    if (contact === null) {
+      if (wake.quiet) return this._wakeRequest(wake)
+      this.sink.show(notificationId(wake.conversation), {
+        title: wake.channel ? wake.from + ' in ' + address : wake.from,
+        body: wake.text
+      })
+      return
+    }
+    this._woken.push({ contact: contact.id, text: wake.text, at: Date.now() })
+    if (this._woken.length > 50) this._woken.shift()
+    if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
+    this._show(contact, wake.from, wake.text, false)
+  }
+
+  _wakeRequest(wake: Wake): void {
+    this._requests++
+    this.sink.show(REQUESTS, {
+      title: 'message request',
+      body: wake.from + ': ' + wake.text,
+      quiet: true
+    })
   }
 
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received') return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
-    if (this.messenger.isRequest(contact)) return this._request(msg, contact)
-
-    let id = this._ids.get(contact.id)
-    if (id === undefined) {
-      id = this._next++
-      this._ids.set(contact.id, id)
-      this._contacts.set(id, contact.id)
+    // A long message's wake-up carries its start, cut with '…'.
+    const woken = this._woken.findIndex(
+      (w) => w.contact === contact.id && msg.text.startsWith(w.text.replace(/…$/, ''))
+    )
+    if (woken !== -1 && Date.now() - this._woken[woken].at < 10 * 60_000) {
+      this._woken.splice(woken, 1)
+      return
     }
+    if (this.messenger.isRequest(contact)) return this._request(msg, contact)
+    // Through Do Not Disturb only when it's proven to be from someone you
+    // met: anyone can use their nick.
+    const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
+    this._show(contact, msg.from, msg.text, proven)
+  }
 
+  _show(contact: Contact, from: string | null, text: string, proven: boolean): void {
+    const id = this.id(contact)
     const count = (this._counts.get(contact.id) ?? 0) + 1
     this._counts.set(contact.id, count)
 
     const name = displayName(contact)
-    const title =
-      (contact.channel ? msg.from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
-    const person = contact.saved ? { person: { key: contact.id, name } } : {}
-    this.sink.show(id, { title, body: msg.text, ...person })
+    const title = (contact.channel ? from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
+    const person = proven ? { person: { key: contact.id, name } } : {}
+    this.sink.show(id, { title, body: text, ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
@@ -109,7 +179,22 @@ export default class Notifier {
   }
 
   _mentions(text: string): boolean {
-    const lower = text.toLowerCase()
-    return this.names().some((name) => name.length > 1 && lower.includes(name.toLowerCase()))
+    return names(text, this.names())
   }
+}
+
+// FNV-1a, 32 bits, kept above the fixed ids (the requests one): the push
+// addon works out the same for a conversation it wasn't told about.
+export function notificationId(text: string): number {
+  let h = 0x811c9dc5
+  for (const byte of b4a.from(text)) {
+    h ^= byte
+    h = Math.imul(h, 0x01000193)
+  }
+  return 16 + ((h >>> 1) % 1_000_000_000)
+}
+
+function split(conversation: string): [string, string] {
+  const colon = conversation.indexOf(':')
+  return [conversation.slice(0, colon), conversation.slice(colon + 1)]
 }

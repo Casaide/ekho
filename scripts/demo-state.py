@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# A believable ekho state for screenshots: a few people reached over LoRa
-# and IRC, the mesh channel and a regional one, with every message state.
+# A believable ekho state for screenshots: made-up people reached over LoRa,
+# IRC, Nostr and Bluetooth, an IRC channel, an ntfy topic and a place, with
+# every message state. No real nicks, servers or topics.
 # Usage: demo-state.py [open-contact-id] [--first-run] > ~/.ekho/state.json
 import json, sys, time
 
@@ -20,69 +21,106 @@ def msg(contact, text, via, state, ago, sender=None, hops=None, reason=None, add
         m['wrote'] = wrote
     return m
 
-ivan = {'id': '!a7c3e91f', 'name': 'Ivan Petrov', 'alias': 'Ivan', 'nodes': ['!a7c3e91f'], 'nicks': ['Ivan_Petrov|mt'], 'channel': False}
-maria = {'id': '!5b0d2c44', 'name': 'Maria', 'alias': None, 'nodes': ['!5b0d2c44'], 'nicks': [], 'channel': False}
-georgi = {'id': 'irc:georgi', 'name': 'georgi', 'alias': None, 'nodes': [], 'nicks': ['georgi'], 'channel': False}
-mesh = {'id': '#bulgaria', 'name': '#bulgaria', 'alias': None, 'nodes': [], 'nicks': ['#bulgaria'], 'channel': True}
-sofia = {'id': '#sofia', 'name': '#sofia', 'alias': None, 'nodes': [], 'nicks': ['#sofia'], 'channel': True}
+def person(id, name, nodes=(), nicks=(), nostr=(), ble=(), saved=True, alias=None):
+    return {'id': id, 'name': name, 'alias': alias, 'nodes': list(nodes), 'nicks': list(nicks),
+            'nostr': list(nostr), 'ble': list(ble), 'conversations': [], 'channel': False, 'saved': saved}
+
+def room(id, name=None):
+    return {'id': id, 'name': name or id, 'alias': None, 'nodes': [], 'nicks': [id], 'nostr': [], 'ble': [],
+            'conversations': [], 'channel': True, 'saved': False}
+
+lena = person('!a7c3e91f', 'Lena Novak', nodes=['!a7c3e91f'], nicks=['Lena_Novak|mt'], alias='Lena')
+tomas = person('!5b0d2c44', 'Tomas', nodes=['!5b0d2c44'])
+aiko = person('nostr:' + 'a1' * 32, 'aiko', nostr=['a1' * 32])
+noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
+jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
+mesh = room('#mesh')
+hills = room('#hilltops')
+topic = room('https://ntfy.example.net/trail-weather', 'trail-weather')
+place = room('geo:u10j0', '#u10j0')
 # In Bulgarian, for the translation screenshot: shown in English with
 # --translations=scripts/demo-translations.json.
-rila = {'id': '#blagoevgrad', 'name': '#blagoevgrad', 'alias': None, 'nodes': [], 'nicks': ['#blagoevgrad'], 'channel': True}
+hike = room('#hiking')
 
 threads = {
-    ivan['id']: [
-        msg(ivan['id'], 'are you coming to the meetup on saturday?', 'lora', 'received', 1500, hops=2),
-        msg(ivan['id'], 'yes! bringing the spare T-Beam', 'lora', 'delivered', 1490),
-        msg(ivan['id'], 'great, the hut has power now', 'lora', 'received', 42, hops=2),
-        msg(ivan['id'], 'nice, solar finally in?', 'lora', 'delivered', 40),
-        msg(ivan['id'], '200W panel and a 100Ah battery, relay runs all night', 'lora', 'received', 12, hops=1),
-        msg(ivan['id'], 'the app I use: https://github.com/Casaide/ekho', 'lora', 'delivered', 8),
-        msg(ivan['id'], 'from the hut: https://example.org/hut.mp3', 'irc', 'received', 5),
-        msg(ivan['id'], 'leaving at 9, see you at the hut', 'lora', 'failed', 3, reason='MAX_RETRANSMIT'),
+    lena['id']: [
+        msg(lena['id'], 'are you coming to the meetup on saturday?', 'lora', 'received', 1500, hops=2),
+        msg(lena['id'], 'yes! bringing the spare T-Beam', 'lora', 'delivered', 1490),
+        msg(lena['id'], 'great, the hut has power now', 'lora', 'received', 42, hops=2),
+        msg(lena['id'], 'nice, solar finally in?', 'lora', 'delivered', 40),
+        msg(lena['id'], '200W panel and a 100Ah battery, relay runs all night', 'lora', 'received', 12, hops=1),
+        msg(lena['id'], 'the app I use: https://github.com/Casaide/ekho', 'lora', 'delivered', 8),
+        msg(lena['id'], 'from the hut: https://example.org/hut.mp3', 'irc', 'received', 5),
+        msg(lena['id'], 'leaving at 9, see you at the hut', 'lora', 'failed', 3, reason='MAX_RETRANSMIT'),
     ],
-    maria['id']: [
-        msg(maria['id'], 'node on the roof is up, can you hear me?', 'lora', 'received', 95, hops=0),
-        msg(maria['id'], 'loud and clear, -97 dBm', 'lora', 'delivered', 93),
+    tomas['id']: [
+        msg(tomas['id'], 'node on the roof is up, can you hear me?', 'lora', 'received', 95, hops=0),
+        msg(tomas['id'], 'loud and clear, -97 dBm', 'lora', 'delivered', 93),
     ],
-    georgi['id']: [
-        msg(georgi['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='georgi'),
-        msg(georgi['id'], 'thanks! it is a T1000-E in my jacket pocket', 'irc', 'sent', 298, address='georgi'),
+    aiko['id']: [
+        msg(aiko['id'], 'sent you the trail map, check your files', 'nostr', 'received', 180),
+        msg(aiko['id'], 'got it, thanks!', 'nostr', 'sent', 175),
+    ],
+    noor['id']: [
+        msg(noor['id'], 'no signal down here, are you near the car park?', 'ble', 'received', 25),
+        msg(noor['id'], 'two minutes away', 'ble', 'delivered', 24),
+    ],
+    jules['id']: [
+        msg(jules['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='jules'),
+        msg(jules['id'], 'thanks! it is a T1000-E in my jacket pocket', 'irc', 'sent', 298, address='jules'),
     ],
     mesh['id']: [
-        msg(mesh['id'], 'Vitosha relay back up after the storm', 'lora', 'received', 30, sender='Vitosha relay', hops=3, address='channel 0'),
-        msg(mesh['id'], 'anyone hearing Varna tonight?', 'irc', 'received', 8, sender='Plovdiv_GW|mt', address='#bulgaria'),
+        msg(mesh['id'], 'ridge relay back up after the storm', 'lora', 'received', 30, sender='Ridge relay', hops=3, address='channel 0'),
+        msg(mesh['id'], 'anyone hearing the valley tonight?', 'irc', 'received', 8, sender='Harbour_GW|mt', address='#mesh'),
     ],
-    sofia['id']: [
-        msg(sofia['id'], 'meetup moved to the hut, 10:00', 'irc', 'received', 60, sender='ana', address='#sofia'),
+    hills['id']: [
+        msg(hills['id'], 'meetup moved to the hut, 10:00', 'irc', 'received', 60, sender='ana', address='#hilltops'),
     ],
-    rila['id']: [
-        msg(rila['id'], 'Някой чува ли ретранслатора на Рила?', 'irc', 'received', 70, sender='Petar|mt', address='#blagoevgrad'),
-        msg(rila['id'], 'Да, сигналът е силен от центъра', 'irc', 'received', 66, sender='nikola', address='#blagoevgrad'),
-        msg(rila['id'], 'В Банско колко е hop to gw?', 'irc', 'received', 50, sender='Petar|mt', address='#blagoevgrad'),
-        msg(rila['id'], 'Ще донеса резервната антена в събота', 'irc', 'sent', 20, address='#blagoevgrad', wrote="I'll bring the spare antenna on Saturday"),
-        msg(rila['id'], 'Супер, благодаря! Ще се видим там', 'irc', 'received', 18, sender='nikola', address='#blagoevgrad'),
+    topic['id']: [
+        msg(topic['id'], 'wind 40 km/h on the ridge after 14:00', 'ntfy', 'received', 50, address=topic['id']),
+    ],
+    place['id']: [
+        msg(place['id'], 'anyone at the market? stall 12 has antennas', 'geo', 'received', 15, sender='kit', address='#u10j0'),
+    ],
+    hike['id']: [
+        msg(hike['id'], 'Някой чува ли ретранслатора на върха?', 'irc', 'received', 70, sender='Petar|mt', address='#hiking'),
+        msg(hike['id'], 'Да, сигналът е силен от центъра', 'irc', 'received', 66, sender='nikola', address='#hiking'),
+        msg(hike['id'], 'Колко хопа са до гейтуея?', 'irc', 'received', 50, sender='Petar|mt', address='#hiking'),
+        msg(hike['id'], 'Ще донеса резервната антена в събота', 'irc', 'sent', 20, address='#hiking', wrote="I'll bring the spare antenna on Saturday"),
+        msg(hike['id'], 'Супер, благодаря! Ще се видим там', 'irc', 'received', 18, sender='nikola', address='#hiking'),
     ],
 }
 
+contacts = [mesh, hills, topic, place, hike, lena, tomas, aiko, noor, jules]
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
+# Lena's last three messages, Tomas's and the place's are unread.
+unread = {lena['id'], tomas['id'], place['id']}
 state = {
     'messenger': {
-        'contacts': [mesh, sofia, rila, ivan, maria, georgi],
+        'contacts': contacts,
         'threads': threads,
-        # Ivan's last message and Maria's are unread.
-        'read': {georgi['id']: threads[georgi['id']][-1]['id'], mesh['id']: threads[mesh['id']][0]['id'], sofia['id']: threads[sofia['id']][-1]['id'], rila['id']: threads[rila['id']][-1]['id']},
+        'read': {**{c['id']: threads[c['id']][-1]['id'] for c in contacts if c['id'] not in unread},
+                 lena['id']: threads[lena['id']][4]['id']},
     },
     'wanted': {'radio': False, 'irc': False},
     'onboarded': '--first-run' not in sys.argv,
     'open': args[0] if args else None,
 }
+# `--theme=<name>`: the app in that theme (lib/theme.ts).
+theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
+if theme:
+    state['theme'] = theme
 # A first run starts with nothing chosen.
 if '--first-run' not in sys.argv:
     state['setup'] = {
         'lora': True, 'irc': True,
         'server': {'host': 'irc.example.net', 'port': 6697, 'tls': True},
         'nick': 'maya', 'password': '',
-        'channels': ['#bulgaria', '#sofia', '#blagoevgrad'],
-        'mesh': True, 'meshChannel': '#bulgaria',
+        'channels': ['#mesh', '#hilltops', '#hiking'],
+        'mesh': True, 'meshChannel': '#mesh',
+        'relays': ['wss://relay.example.net'],
+        'ntfy': [topic['id']],
+        'places': ['u10j0'],
+        'bluetooth': True,
     }
 json.dump(state, sys.stdout, ensure_ascii=False, indent=1)

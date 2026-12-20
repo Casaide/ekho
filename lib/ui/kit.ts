@@ -6,6 +6,11 @@ import type Link from '../link.ts'
 const { View, Text, TextInput, ScrollView, ActivityIndicator } = native
 export const { colors, font } = theme
 
+// Whether the theme on now makes lit things glow.
+export function glows(): boolean {
+  return theme.current.theme.glow
+}
+
 // The small set of pieces every screen is built from, in the mockups' style:
 // dark, monospace, boxes with one-point borders.
 
@@ -50,11 +55,232 @@ export function box(): object {
   }
 }
 
+// A scrolling box. Its padding goes on a view inside it, `content`: Android
+// and Linux size what scrolls from its children's frames alone (bare-native
+// 0.3.8, scroll-view/android.js and linux.js), so padding set on the scroll
+// view's own content is lost at the bottom, and the last row stops flush
+// against the edge, or under the navigation bar.
+class Scroll extends ScrollView {
+  _inner: any
+
+  constructor(contentStyle: object) {
+    super()
+    this._inner = view(contentStyle)
+    super.appendChild(this._inner)
+    // ekho draws its own bar (Scroller). AppKit's is the one platform bar
+    // that can be turned off from here; Android's is off in the app's theme
+    // (android/res/values/themes.xml), and Linux keeps GTK's, for tests.
+    if (Bare.platform === 'darwin') (this.native as any).hasVerticalScroller = false
+  }
+
+  get content(): any {
+    return this._inner
+  }
+}
+
+// The scrollbar: a thin bar in the theme's accent, square like the rest.
+// On a phone it shows only while the list moves, as the platform's does; on
+// a desktop it stays, faint, and can be dragged, or clicked to jump.
+const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
+const BAR = 3
+// What holds the bar: room for its glow on a phone, where it takes no
+// touches; on a desktop, a narrow strip a mouse can grab, so rows and the
+// wheel keep the rest.
+const RAIL = DESKTOP ? 8 : 14
+// Kept from the ends, and never shorter than this.
+const INSET = 4
+const SHORTEST = 28
+// How long it stays lit after the list stops.
+const REST = 900
+const LIT = 0.9
+const RESTING = DESKTOP ? 0.3 : 0
+
+// Where the bar goes for a viewport `height` tall over `content`, scrolled
+// to `offset`: its top and length, or null when everything fits.
+export function thumb(
+  height: number,
+  content: number,
+  offset: number
+): { top: number; length: number } | null {
+  const track = height - INSET * 2
+  // Nothing to scroll, or no room to show where.
+  if (content <= height + 1 || track < SHORTEST) return null
+  const length = Math.min(track, Math.max(SHORTEST, (track * height) / content))
+  // Clamped: a list pulled past its ends bounces, and the bar stays put.
+  const along = Math.min(1, Math.max(0, offset / (content - height)))
+  return { top: INSET + along * (track - length), length }
+}
+
+// The offset a bar dragged to `top` stands for: `thumb` the other way.
+export function offsetAt(height: number, content: number, top: number, length: number): number {
+  const room = height - INSET * 2 - length
+  const along = room <= 0 ? 0 : Math.min(1, Math.max(0, (top - INSET) / room))
+  return along * (content - height)
+}
+
+// The scroll view with ekho's bar over its right edge. It passes on what
+// screens use of a scroll view: `content`, `contentOffset` and `scroll`
+// events; `layout` is its own, the same frame.
+class Scroller extends View {
+  _view: Scroll
+  _rail: any
+  _bar: any
+  _height: number
+  _content: number
+  _offset: number
+  _at: { top: number; length: number } | null
+  _rest: ReturnType<typeof setTimeout> | null
+  // Where a drag started: the pointer, and the bar's top then.
+  _grab: { y: number; top: number } | null
+
+  constructor(contentStyle: object, style: object) {
+    super()
+    this.style = style
+    this._view = new Scroll(contentStyle)
+    this._view.style = { flex: 1 }
+    this._bar = view({
+      position: 'absolute',
+      top: 0,
+      right: DESKTOP ? (RAIL - BAR) / 2 : INSET,
+      width: BAR,
+      height: 0,
+      backgroundColor: colors.accent,
+      opacity: RESTING,
+      display: 'none',
+      // Presses go to the rail around it, which handles the drag.
+      pointerEvents: 'none',
+      ...(glows()
+        ? {
+            shadowColor: colors.accent,
+            shadowOpacity: 0.9,
+            shadowRadius: 6,
+            shadowOffset: { width: 0, height: 0 }
+          }
+        : {})
+    })
+    this._rail = view(
+      {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: RAIL,
+        pointerEvents: 'none'
+      },
+      [this._bar]
+    )
+    super.appendChild(this._view)
+    super.appendChild(this._rail)
+
+    this._height = 0
+    this._content = 0
+    this._offset = 0
+    this._at = null
+    this._rest = null
+    this._grab = null
+
+    this._view.on('layout', (frame: { height: number }) => {
+      this._height = frame.height
+      this._size()
+    })
+    this._view.content.on('layout', (frame: { height: number }) => {
+      this._content = frame.height
+      this._size()
+    })
+    this._view.on('scroll', (offset: { x: number; y: number }) => {
+      this._offset = offset.y
+      this._move()
+      this._light()
+      this.emit('scroll' as any, offset as any)
+    })
+
+    if (DESKTOP) this._draggable()
+  }
+
+  get content(): any {
+    return this._view.content
+  }
+
+  get contentOffset(): { x: number; y: number } {
+    return this._view.contentOffset
+  }
+
+  set contentOffset(value: { x?: number; y?: number }) {
+    this._view.contentOffset = value
+  }
+
+  // Its length and place, when the list or the viewport changed size.
+  _size(): void {
+    this._at = thumb(this._height, this._content, this._offset)
+    // Grabbable only while there's a bar, and only by a mouse.
+    const grab = DESKTOP && this._at !== null ? 'auto' : 'none'
+    if (this._rail.style.pointerEvents !== grab) {
+      this._rail.style = { ...this._rail.style, pointerEvents: grab }
+    }
+    if (this._at === null) {
+      this._bar.style = { ...this._bar.style, display: 'none' }
+      return
+    }
+    this._bar.style = {
+      ...this._bar.style,
+      display: 'flex',
+      height: this._at.length,
+      transform: [{ translateY: this._at.top }]
+    }
+  }
+
+  // Its place alone, as the list scrolls: a transform, so nothing is laid
+  // out again.
+  _move(): void {
+    const at = thumb(this._height, this._content, this._offset)
+    if (at === null || this._at === null || at.length !== this._at.length) return this._size()
+    this._at = at
+    this._bar.style = { ...this._bar.style, transform: [{ translateY: at.top }] }
+  }
+
+  _light(): void {
+    if (this._bar.style.opacity !== LIT) this._bar.style = { ...this._bar.style, opacity: LIT }
+    if (this._rest !== null) clearTimeout(this._rest)
+    this._rest = setTimeout(() => {
+      this._rest = null
+      if (this._grab !== null || this._bar.destroyed) return
+      this._bar.style = { ...this._bar.style, opacity: RESTING }
+    }, REST)
+  }
+
+  // A mouse on the rail: drag the bar, or click above or below it to bring
+  // it there.
+  _draggable(): void {
+    this._rail.on('pointerdown', (e: { y: number }) => {
+      if (this._at === null) return
+      const { top, length } = this._at
+      if (e.y < top || e.y > top + length) {
+        const room = this._height - INSET * 2 - length
+        const to = INSET + Math.min(room, Math.max(0, e.y - length / 2 - INSET))
+        this.contentOffset = { y: offsetAt(this._height, this._content, to, length) }
+        this._grab = { y: e.y, top: to }
+      } else {
+        this._grab = { y: e.y, top }
+      }
+      this._light()
+    })
+    this._rail.on('pointermove', (e: { y: number }) => {
+      if (this._grab === null || this._at === null) return
+      const to = this._grab.top + e.y - this._grab.y
+      this.contentOffset = { y: offsetAt(this._height, this._content, to, this._at.length) }
+    })
+    const release = () => {
+      if (this._grab === null) return
+      this._grab = null
+      this._light()
+    }
+    this._rail.on('pointerup', release)
+    this._rail.on('pointercancel', release)
+  }
+}
+
 export function scroll(contentStyle: object, style: object = { flex: 1 }): any {
-  const s = new ScrollView()
-  s.style = style
-  s.contentStyle = contentStyle
-  return s
+  return new Scroller(contentStyle, style)
 }
 
 export function chip(color: string): { color: string } & object {
@@ -130,6 +356,9 @@ export function back(onpress: () => void, glyph = '‹'): any {
 // How far a finger may drift and still tap; how far right a swipe must go,
 // mostly sideways, to go back.
 const SLOP = 12
+// How far a finger moves before its direction is settled: under the 8 dp
+// after which Android's scrolling list takes a touch that goes up or down.
+const AXIS = 6
 const SWIPE = 70
 // How long a finger rests on something to hold it rather than tap it.
 const HOLD = 450
@@ -261,6 +490,10 @@ function gesture(
 ): void {
   let start: { x: number; y: number } | null = null
   let moved = false
+  // Which way the touch is going, decided once it has moved past SLOP and
+  // kept for the rest of it: sideways drags and swipes, up or down scrolls
+  // and nothing else, so a row never slides while the list scrolls.
+  let axis: 'x' | 'y' | null = null
   // How far it's been dragged: a touch is reported where it is on the
   // moved view, so this is added back to know where the finger is.
   let dragged = 0
@@ -291,6 +524,7 @@ function gesture(
     live((e: { x: number; y: number }) => {
       start = { x: e.x, y: e.y }
       moved = false
+      axis = null
       dragged = 0
       touchStart()
       on.down?.()
@@ -311,14 +545,18 @@ function gesture(
     live((e: { x: number; y: number }) => {
       if (start === null) return
       const dx = where(e) - start.x
-      if (Math.abs(dx) > SLOP || Math.abs(e.y - start.y) > SLOP) {
+      const dy = e.y - start.y
+      if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
+        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      }
+      if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
       }
-      if (on.drag && dx < -SLOP && Math.abs(e.y - start.y) < -dx / 2) {
-        dragged = dx
-        on.drag(dx)
+      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
+        dragged = Math.min(0, dx)
+        on.drag(dragged)
       }
     })
   )
@@ -329,7 +567,12 @@ function gesture(
       touchEnd()
       unhold()
       on.cancel?.()
-      if (dragged !== 0) on.back?.()
+      // Android's scrolling list takes the touch once the finger drifts up
+      // or down, even mid swipe, and nothing here can stop it (bare-ndk's
+      // ScrollGroup has no way to refuse): a sideways swipe half way there
+      // still counts, rather than snap back under the thumb.
+      if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
+      else if (dragged !== 0) on.back?.()
       dragged = 0
     })
   )
@@ -340,14 +583,13 @@ function gesture(
       touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
-      const dy = e.y - start.y
       start = null
-      if (dx > SWIPE && Math.abs(dy) < dx / 2) {
+      if (axis === 'x' && dx > SWIPE) {
         on.cancel?.()
         setTimeout(swipeBack, 0)
         return
       }
-      if (on.left && -dx > SWIPE && Math.abs(dy) < -dx / 2) {
+      if (on.left && axis === 'x' && -dx > SWIPE) {
         dragged = 0
         on.left()
         return
@@ -412,9 +654,52 @@ export function heading(prefix: string, name: string): any {
   ])
 }
 
-// `// section`: a muted comment line above a group.
+// ekho's own lock, drawn rather than an emoji, so it looks the same on every
+// phone and reads at a glance. Private: a solid body in green, the shackle
+// shut. Not private: an empty body in amber, the shackle lifted off it.
+export function lock(locked: boolean, size = 12): any {
+  const color = locked ? colors.accent : colors.irc
+  const line = size >= 12 ? 1.5 : 1
+  const width = Math.round(size * 0.8)
+  const body = Math.round(size * 0.55)
+  const arch = Math.round(width * 0.62)
+  const tall = size - body
+  // Only the top half of a rounded ring shows: an arch on two legs.
+  const shackle = view(
+    {
+      width: arch,
+      height: locked ? tall : tall - 2,
+      overflow: 'hidden',
+      marginBottom: locked ? -line : 2,
+      transform: locked ? [] : [{ translateX: Math.round(arch * 0.35) }]
+    },
+    [
+      view({
+        width: arch,
+        height: tall * 2,
+        borderWidth: line,
+        borderColor: color,
+        borderRadius: arch / 2
+      })
+    ]
+  )
+  return view({ width, height: size, alignItems: 'center' }, [
+    shackle,
+    view({
+      width,
+      height: body,
+      borderRadius: 1.5,
+      borderWidth: line,
+      borderColor: color,
+      backgroundColor: locked ? color : colors.ground
+    })
+  ])
+}
+
+// `// section`: a muted comment line above a group, with room above it so
+// groups read apart.
 export function label(value: string): any {
-  return text('// ' + value, { color: colors.muted, fontSize: 11 })
+  return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
 }
 
 // A square with initials, or `#` for a channel.

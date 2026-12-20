@@ -1,0 +1,39 @@
+{
+  "name": "bare-unifiedpush-android",
+  "version": "0.0.0",
+  "private": true,
+  "description": "UnifiedPush for the Bare runtime on Android",
+  "exports": {
+    "./package": "./package.json",
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "binding.cc",
+    "binding.js",
+    "CMakeLists.txt",
+    "android/",
+    "prebuilds"
+  ],
+  "addon": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Casaide/ekho.git",
+    "directory": "packages/bare-unifiedpush-android"
+  },
+  "author": "Dominic Cassidy",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "bare-events": "^2.9.2"
+  },
+  "devDependencies": {
+    "cmake-android": "^0.1.9",
+    "cmake-bare": "^1.19.1",
+    "cmake-fetch": "^1.6.0",
+    "cmake-java": "^0.1.3"
+  }
+}

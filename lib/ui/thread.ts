@@ -2,8 +2,10 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
+import { privacy, lineLock } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -30,7 +32,8 @@ import {
   dayLabel,
   dayIndex,
   bytes,
-  back
+  back,
+  lock as padlock
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -39,11 +42,11 @@ const LIMIT = { lora: 200, irc: 150 }
 
 // Failure reasons, in words.
 const REASONS: Record<string, string> = {
-  MAX_RETRANSMIT: 'no ack after 3 tries',
+  MAX_RETRANSMIT: 'no answer after 3 tries',
   NO_RESPONSE: 'no response',
   TIMEOUT: 'timed out',
   RADIO_OFFLINE: 'radio not connected',
-  NO_NODE: 'their node is unknown to the radio',
+  NO_NODE: "their radio hasn't been heard",
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
@@ -110,7 +113,14 @@ export default class Thread {
   _request: any
   _requestKey: string
   _list: any
+  // Above the message box: ekho's lock, `private` or `not private`, and
+  // the path, e.g. `via irc`.
+  _lock: any
+  _word: any
   _route: any
+  // Who can read it and why it goes that way, shown on tapping the line.
+  _privacy: any
+  _explained: string | null
   _input: any
   _count: any
   // The box around the message input, lit while typing, and how many
@@ -186,7 +196,11 @@ export default class Thread {
       this._shown = ''
       this.ui.schedule()
     })
+    this._lock = view({})
+    this._word = text('', { color: colors.muted, fontSize: 11 })
     this._route = text('', { color: colors.muted, fontSize: 11 })
+    this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
+    this._explained = null
     this._count = text('', { color: colors.muted, fontSize: 11 })
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -321,7 +335,11 @@ export default class Thread {
         },
         [
           this._back,
-          view({ flex: 1, gap: 2 }, [this._title, this._sub]),
+          // Their name and whether they're online: a tap shows how they're
+          // reached, in their info.
+          press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
+            this.ui.toggleInfo()
+          ),
           button('info', () => this.ui.toggleInfo(), chip(colors.text))
         ]
       ),
@@ -332,11 +350,20 @@ export default class Thread {
       rule(),
       view({ paddingHorizontal: 14, paddingTop: 8, gap: 6 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 6 }, [
-          this._route,
+          press(
+            view({ flexDirection: 'row', alignItems: 'center', gap: 6, cursor: 'pointer' }, [
+              this._lock,
+              this._word,
+              this._route,
+              more()
+            ]),
+            () => this._explainRoute()
+          ),
           view({ flex: 1 }),
           this._toBg,
           this._count
         ]),
+        this._privacy,
         this._replying,
         this._complete,
         this._note,
@@ -444,6 +471,10 @@ export default class Thread {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     this._sub.text = this.ui.reachLine(contact)
+    this._sub.style = {
+      ...this._sub.style,
+      color: !contact.channel && this.ui.isOnline(contact) ? colors.accent : colors.muted
+    }
     this._renderRequest(contact)
 
     const thread = this.ui.messenger.thread(contact)
@@ -467,6 +498,8 @@ export default class Thread {
       contact.id,
       dayIndex(now),
       this._open?.id ?? '',
+      // Each line's lock is against the chat's, which follows the route.
+      this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? ''))
     ].join('|')
     if (shown === this._shown) return
@@ -590,6 +623,15 @@ export default class Thread {
     this._place(Number.MAX_SAFE_INTEGER)
   }
 
+  // No longer shown anywhere (a theme change built a new one): nothing
+  // pending may touch its views.
+  close(): void {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers = []
+    if (this._typing !== null) clearTimeout(this._typing)
+    this._typing = null
+  }
+
   // To the end now, as the content is laid out.
   _toBottom(): void {
     this._quiet = Date.now() + 300
@@ -650,12 +692,24 @@ export default class Thread {
     const now = this.ui.messenger.now()
     this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time)))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    const proven = this.ui.messenger.trust(msg)
+    if (proven !== null) {
+      const sender = this.ui.messenger.sender(msg)!
+      const why = explain(proven, displayName(sender), msg, sender)
+      const color =
+        proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
+      this._detail.appendChild(row('who', why, color))
+    }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     }
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
+    )
+    const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
+    this._detail.appendChild(
+      row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
     )
     this._detail.appendChild(
       row(
@@ -753,6 +807,10 @@ export default class Thread {
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    // The lock above the message box says it for the whole chat; a line
+    // carries its own only when it differs, a private one in an open chat.
+    const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
+    if (locked !== null) head.push(padlock(locked, 10))
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -774,6 +832,17 @@ export default class Thread {
           ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
           : name
       )
+      // Whether it's proven to be them, for someone you met: a check, or,
+      // in your conversation with them, words saying it isn't (channels are
+      // public, and full of such lines). Someone else's account under their
+      // nick is a warning everywhere. Tapping the message says why.
+      const proven = this.ui.messenger.trust(msg)
+      if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
+      else if (proven === 'suspect') {
+        head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
+      } else if (proven === 'unproven' && !contact.channel) {
+        head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
+      }
     }
     // The path shows where it changes (a line between messages) and in the
     // details; here only when one message came both ways. In a channel with
@@ -1106,7 +1175,8 @@ export default class Thread {
       this._original.has(msg.id) ? 'original' : '',
       english ?? '',
       cards.join(','),
-      Math.round(this._width)
+      Math.round(this._width),
+      this._via(contact)
     ].join('\u0000')
   }
 
@@ -1165,32 +1235,51 @@ export default class Thread {
     return 'lora · direct'
   }
 
-  // `via lora`, coloured by the path. Why only when this conversation goes
-  // another way than the status line says: `via irc · irc-only channel`.
+  // ekho's lock, `private` or `not private`, and `via lora`, coloured by
+  // the path. Who can read it, and why it goes this way when that isn't
+  // plain, only on tapping it: a line of its own, never squeezed in here.
   _renderRoute(contact: Contact): void {
     const via = this._via(contact)
     const { messenger } = this.ui
     let why = ''
-    // A channel's reason is its own; the rest are about a person's node.
+    // A channel's reason is its own; the rest are about a person's radio.
     if (contact.channel) {
       const room = roomOf(messenger, contact)
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
       if (contact.places.length > 0 && via !== 'geo') {
-        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact)
+        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact) + '.'
       }
     } else if (via !== messenger.route()) {
       why =
         via === 'irc'
-          ? "the radio doesn't know their node"
+          ? "their radio hasn't been heard, so it goes over irc."
           : via === 'nostr'
-            ? 'private, over a relay'
+            ? 'it goes over the internet, through a relay.'
             : via === 'ble'
-              ? 'close by, or waiting until they are'
-              : 'their node was heard'
+              ? 'it goes straight to their phone when it is close by.'
+              : 'their radio was heard, so it goes by radio.'
     }
-    this._route.text = 'via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
-    this._route.style = { color: pathColor(via), fontSize: 11 }
+    const lock = privacy(messenger, contact, via)
+    clear(this._lock)
+    this._lock.appendChild(padlock(lock.locked, 11))
+    this._word.text = lock.word
+    this._word.style = { ...this._word.style, color: lockColor(lock.locked) }
+    this._route.text = '· via ' + pathName(via)
+    this._route.style = { ...this._route.style, color: pathColor(via) }
+    this._privacy.text = lock.says + (why === '' ? '' : '\n' + why)
+    this._privacy.style = {
+      ...this._privacy.style,
+      display: this._explained === contact.id ? 'flex' : 'none'
+    }
+  }
+
+  // The lock on the route line, said in words, or put away again.
+  _explainRoute(): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    this._explained = this._explained === contact.id ? null : contact.id
+    this._renderRoute(contact)
   }
 
   _via(contact: Contact): Via {
@@ -1395,7 +1484,7 @@ export default class Thread {
       if (channel === null) return this._say('use it as /part #channel, or in the channel')
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
-        return this._say(channel + ' is the mesh channel: hide it on the radio tab')
+        return this._say(channel + ' is the mesh channel: hide it in settings')
       }
       const joined = messenger.contacts.get(channel) !== null
       if (joined === (asked.name === 'join')) {
@@ -1455,6 +1544,27 @@ const INPUT_SIZE = 14
 const INPUT_LINE = 19
 const INPUT_PAD = 7
 const MAX_LINES = 3
+
+// The colour of `private` and `not private`, the same as ekho's lock.
+function lockColor(locked: boolean): string {
+  return locked ? colors.accent : colors.irc
+}
+
+// A small `?` in a box: tap the line it ends for more.
+function more(): any {
+  return view(
+    {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      alignItems: 'center',
+      justifyContent: 'center'
+    },
+    [text('?', { color: colors.muted, fontSize: 9 })]
+  )
+}
 
 // A picture in a box of a fixed size it never draws outside of. bare-native
 // doesn't clip a view's contents (as on the web), and on Android a picture

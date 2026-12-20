@@ -104,6 +104,80 @@ export default class ContactScreen {
     this.render()
   }
 
+  // What proves a message is theirs, in words: the keys from meeting them,
+  // or how to get them.
+  _proofs(contact: Contact, name: string): void {
+    const content = this._body.content
+    if (contact.verified === null) {
+      content.appendChild(
+        text(
+          '// not verified: anyone can use a nick or a radio name. meet ' +
+            name +
+            ' in person (add in person, from chats) and messages proven to be theirs show a check.',
+          { color: colors.muted, fontSize: 11 }
+        )
+      )
+      return
+    }
+    content.appendChild(label("what proves it's " + name))
+    for (const proof of contact.proofs) {
+      content.appendChild(
+        view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
+          text(PROOF_NAMES[proof.path], {
+            color: colors[PROOF_COLORS[proof.path]],
+            fontSize: 12,
+            fontWeight: 'bold',
+            width: 44
+          }),
+          view({ flex: 1, gap: 2 }, [
+            text(proof.path === 'nostr' ? shortNpub(proof.key) : shortKey(proof.key), {
+              color: colors.text,
+              fontSize: 12
+            }),
+            text('from meeting ' + name, { color: colors.muted, fontSize: 11 })
+          ])
+        ])
+      )
+    }
+    content.appendChild(
+      text(
+        '// messages signed or written with these show a check. their nick and node only say where to reach them: anyone can use those.',
+        { color: colors.muted, fontSize: 11 }
+      )
+    )
+    // Their IRC login: no check, only a warning when it's someone else's.
+    for (const login of contact.logins) {
+      content.appendChild(
+        view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
+          text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
+          view({ flex: 1, gap: 2 }, [
+            text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
+            text(
+              "the server's word, not a check: warns if someone else's account uses their nick",
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
+          ])
+        ])
+      )
+    }
+    const unchecked = contact.nostr.filter(
+      (key) => !contact.proofs.some((p) => p.path === 'nostr' && p.key === key)
+    )
+    if (unchecked.length > 0) {
+      content.appendChild(
+        text(
+          '// their nostr key wasn\'t checked when you met, so their nostr messages show "not proven". meet ' +
+            name +
+            ' again (add in person) to check it.',
+          { color: colors.muted, fontSize: 11 }
+        )
+      )
+    }
+  }
+
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -134,9 +208,12 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : (contact.saved ? 'in your contacts' : 'not in your contacts') +
-                  ' · linked by you · unverified',
-            { color: colors.muted, fontSize: 11 }
+              : (this.ui.isOnline(contact) ? 'online' : 'offline') +
+                  ' · ' +
+                  (contact.saved ? 'in your contacts' : 'not in your contacts') +
+                  ' · ' +
+                  verifiedText(contact),
+            { color: contact.verified === null ? colors.muted : colors.accent, fontSize: 11 }
           )
         ])
       ])
@@ -148,7 +225,7 @@ export default class ContactScreen {
       content.appendChild(this._alias)
     }
 
-    content.appendChild(label('reach ' + name + ' on · tried in order'))
+    content.appendChild(label('how ekho reaches ' + name + ' · first that works'))
 
     let order = 1
     const row = (network: string, address: string, seen: string, color: string) =>
@@ -226,13 +303,18 @@ export default class ContactScreen {
       }
     } else {
       for (const node of contact.nodes) {
-        content.appendChild(row('lora', node, ago(messenger.heard.since(node)), colors.lora))
+        const since = messenger.heard.since(node)
+        content.appendChild(
+          row('radio', node, since === Infinity ? 'not heard' : 'heard ' + ago(since), colors.lora)
+        )
       }
       for (const key of contact.nostr) {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
       for (const nick of contact.nicks) {
-        content.appendChild(row('irc', nick, this.ui.online(nick) ? 'online' : '', colors.irc))
+        content.appendChild(
+          row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc)
+        )
       }
       // Who each nick is, asked of IRC: a tap away, the answer under it.
       if (contact.nicks.length > 0) {
@@ -266,6 +348,7 @@ export default class ContactScreen {
         }
       }
       content.appendChild(this._link)
+      this._proofs(contact, name)
 
       // The few most recent: a list of everyone would be long and slow.
       const recent = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
@@ -341,4 +424,27 @@ export default class ContactScreen {
     this.ui.selected = contact
     this.render()
   }
+}
+
+const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }
+
+// Each proof's colour key, read when drawn so a theme change shows.
+const PROOF_COLORS: Record<string, 'nostr' | 'ble'> = {
+  nostr: 'nostr',
+  ble: 'ble',
+  log: 'ble'
+}
+
+// Met in person, and when, or not.
+function verifiedText(contact: Contact): string {
+  if (contact.verified === null) return 'not verified'
+  if (contact.verified === 0) return '✓ met in person'
+  const date = new Date(contact.verified)
+  return '✓ met in person · ' + date.getDate() + ' ' + MONTHS[date.getMonth()]
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function shortKey(key: string): string {
+  return key.slice(0, 4) + '…' + key.slice(-4)
 }

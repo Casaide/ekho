@@ -32,6 +32,11 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Chat over Bluetooth by replication: each conversation met in person is a set of logs, one per device (anypath `LogCarrier`), replicated over each Bluetooth link to a phone in that conversation, so messages wait while apart and spread through any device in the conversation; tried first while their phone is linked
 - [x] Bluetooth links use a key new each run, with each phone's identity proved inside the link; pending sends survive a restart; meetings cut short and deleted contacts leave no logs; Android backup off
 - [ ] Try it on two phones, and alongside the radio's own Bluetooth link
+- [x] Verified contacts: met in person, their card's keys kept as proofs per path; each message from them marked proven (✓) or not proven, explained in its details; only proven ones are priority conversations
+- [x] Their IRC login on the card, IRC account-tag, and "may not be them" when the server names someone else's account
+- [ ] Their radio's public key on the card; keys added later over a proven path; warnings when a key changes
+- [ ] Retiring a key (a lost phone) and un-verifying someone: retired keys kept as such, so they stop proving
+- [ ] LoRa direct messages proven by the radio's PKI, once bare-meshtastic reports `pki_encrypted` and the sender's public key
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
 - [ ] A typed code as a fallback for adding in person
@@ -40,7 +45,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [ ] Typing a town to find its place
 - [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
-- [ ] Mockup fidelity: light mode
+- [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
+- [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone
 - [x] Stay running: back sends ekho to the background, a wake lock while IRC is wanted, ask once for unrestricted battery, and a notification when it stopped; untested on a phone
 - [ ] Survive being swiped from recents: needs bare-ndk to keep the runtime when its activity is destroyed
@@ -64,6 +70,10 @@ First step, built (not yet tried on devices):
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
 - [ ] Try the always-on device on a Raspberry Pi
+- [x] The always-on device wakes a closed ekho on Android through UnifiedPush: encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
+- [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
+- [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
+- [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)
 - [ ] History from trusted contacts, for conversations you shared (anypath `docs/history.md`)
 - [x] Each device has its own Bluetooth key pair, swapped when linking; a link gives up if the other device never answers

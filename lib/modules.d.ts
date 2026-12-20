@@ -7,6 +7,7 @@ declare module 'blind-pairing'
 declare module 'hypercore-crypto'
 declare module 'hyperdht/testnet'
 declare module 'bare-fetch'
+declare module 'sodium-universal'
 
 // Files imported whole, as bytes (`with { type: 'binary' }`).
 declare module '*.txt' {

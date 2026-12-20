@@ -1,16 +1,19 @@
 # Settings
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-settings.png" width="260" align="right" alt="Settings: bluetooth, radio, nostr, irc, ntfy and places, in the order messages try them">
+
 **settings**, from the button at the top of chats, is where every choice from the first run lives, and where you see how ekho reaches people.
 
 ## Paths
 
 Every way ekho can send a message, in the order it tries them. The one sending now says **in use**; the others say **ready** or **off**. Tap one for its own screen.
 
-- **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on. See [[Bluetooth]].
+- **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on, from this row. Desktops without Bluetooth don't show it. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, switch **show radio channel messages** on or off, and see the radio's channels. A public channel says which IRC channel it shares (`also on irc · #name`, or `not on irc yet`). A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
 - **nostr**: your key to share with contacts, and your relays. ekho adds no relay for you.
 - **irc**: the server and your login, its log, and the channels to join or leave.
-- Paths still to come are marked **coming**.
+- **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
+- **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
 
 If an always-on device keeps IRC for you, the IRC row says **via** it (for example `via pi`). It isn't a path of its own: your messages still go over IRC.
 
@@ -21,6 +24,17 @@ On: everything said on your radio's channels shows, strangers included. Off: onl
 ## Your devices
 
 Link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
+
+## Look
+
+How ekho looks on this device. Each theme's name is shown in its own colour; tap one to switch, and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
+
+- **phosphor**: green on black, the first look and the default.
+- **lumen**: electric blue on black, with thin lit borders and a glowing scrollbar.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="A conversation in the lumen theme: electric blue on black">
+
+Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
 
 ## Messages and help
 

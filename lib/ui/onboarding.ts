@@ -21,7 +21,7 @@ export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby'
 // The first run: what ekho is, then each choice in turn. The paths turned on
 // decide the steps: the radio's, then the IRC server and its channels. No
 // server is suggested and no channel joined unless the user picks it; all of
-// it can be changed later on the radio tab and in IRC setup.
+// it can be changed later in settings.
 export default class Onboarding {
   ui: Ui
   root: any
@@ -128,14 +128,12 @@ export default class Onboarding {
     )
     content.appendChild(
       say(
-        'Message people, not networks. ekho reaches each person over whatever path works: a LoRa radio, an IRC server, and later the internet, Bluetooth or sound. Nobody you message needs this app.'
+        "Message people, not networks. ekho reaches each person the best way it can: your LoRa radio, an IRC server, Nostr or Bluetooth. They don't need ekho."
       )
     )
     content.appendChild(label('nothing public until you choose'))
     content.appendChild(
-      note(
-        'ekho joins no server and no channel by itself. You pick each one next, and can change them any time.'
-      )
+      note('ekho joins nothing by itself. You choose each server and channel next.')
     )
     content.appendChild(
       buttons([
@@ -149,7 +147,7 @@ export default class Onboarding {
     const { lora, irc } = this.ui.setup
     content.appendChild(
       say(
-        'Turn on the paths you will use. With both on, messages go over the radio while nodes are heard, and over IRC when none are.'
+        "Turn on what you'll use. With both, ekho uses the radio while other radios are heard, and IRC when they aren't."
       )
     )
     content.appendChild(label('paths · tap to turn on or off'))
@@ -168,7 +166,7 @@ export default class Onboarding {
       content.appendChild(
         pathRow(
           'bluetooth',
-          'ekho phones close by, no radio or internet',
+          'phones close by, no internet needed',
           on ? 'on' : 'off',
           colors.ble,
           () => {
@@ -179,12 +177,6 @@ export default class Onboarding {
       )
     }
     content.appendChild(label('coming later'))
-    content.appendChild(pathRow('p2p', 'other ekho users, over the internet', 'soon', colors.muted))
-    if (this.ui.nearby === null) {
-      content.appendChild(
-        pathRow('bluetooth', 'ekho phones close by, no radio', 'soon', colors.muted)
-      )
-    }
     content.appendChild(pathRow('sound', 'short notes, speaker to mic', 'soon', colors.muted))
     if (!lora && !irc) content.appendChild(note('With no path on, nothing can be sent.'))
     content.appendChild(buttons([button('next', () => this.next(), primary())]))
@@ -210,7 +202,7 @@ export default class Onboarding {
     const on = this.ui.irc.state === 'on'
     content.appendChild(
       say(
-        'Any IRC server works. A local mesh group may run one that bridges to the radios, so it reaches them when yours is out of range.'
+        "Any IRC server works. Some pass messages on to the radios, so they reach people when your radio can't."
       )
     )
     content.appendChild(this.ui.form.root)
@@ -229,13 +221,11 @@ export default class Onboarding {
     }
     content.appendChild(
       say(
-        'Channels are open to anyone on the server: join only the ones you want. You can message people directly without joining any.'
+        'Channels are public: join only the ones you want. You can message people without joining any.'
       )
     )
     content.appendChild(
-      note(
-        'If the server puts you in a channel when you connect, ekho leaves it unless you join it here.'
-      )
+      note('ekho leaves any channel the server puts you in, unless you join it here.')
     )
     content.appendChild(label('channels · tap to join or leave'))
     content.appendChild(this.ui.channelChips())
@@ -255,7 +245,7 @@ export default class Onboarding {
   _nearby(content: any): void {
     content.appendChild(
       say(
-        'If a friend with ekho is next to you, add each other now: both open add in person, and check your phones show the same three words. Then you can talk over Bluetooth with no radio or internet, and on every other path you share.'
+        'Is a friend with ekho next to you? Add each other now, and you can chat over Bluetooth with no internet.'
       )
     )
     content.appendChild(
@@ -268,10 +258,8 @@ export default class Onboarding {
 
   _ready(content: any): void {
     const { setup, radio, irc, messenger } = this.ui
-    content.appendChild(
-      say('This is everything ekho will use. Change any of it later on the radio tab.')
-    )
-    content.appendChild(label('paths · tried in this order'))
+    content.appendChild(say("That's everything. Change it any time in settings."))
+    content.appendChild(label('ways to send'))
     if (setup.lora) {
       const name = this.ui.radioInfo.longName
       content.appendChild(
@@ -305,7 +293,9 @@ export default class Onboarding {
     if (setup.bluetooth) {
       content.appendChild(pathRow('bluetooth', 'phones close by', 'on', colors.ble))
     }
-    content.appendChild(pathRow('p2p', 'internet, sound too · coming later', 'soon', colors.muted))
+    content.appendChild(
+      pathRow('sound', 'short notes, speaker to mic · coming later', 'soon', colors.muted)
+    )
     content.appendChild(buttons([button('start messaging', () => this.next(), primary())]))
   }
 }

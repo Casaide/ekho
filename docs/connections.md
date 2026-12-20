@@ -68,6 +68,10 @@ Messages to you, and channel lines that name you, then show as notifications (`l
 
 Both are native addons in C++ with a little Java, built like bare-navigation-android. They live in this repo until they have their own; `scripts/build-addons.sh` compiles them in CI before `npm install` copies them in (`install-links` in `.npmrc`). Neither has run on a phone yet.
 
+## When Android kills ekho anyway
+
+The foreground service keeps ekho running, but Android can still end it (memory, a force stop, some vendors' killers). Then a linked always-on device wakes it: it pushes an encrypted wake-up through the user's UnifiedPush app, and the push addon shows the notification without ekho running (docs/design.md, Notifications when ekho is closed). While that works and the always-on device holds the IRC nick, the service no longer holds a wake lock for IRC (`background()` with `woken`); it holds one again as soon as the phone's own IRC connects.
+
 ## Testing
 
 - `test/link.ts`: every state change, with timers run by hand.

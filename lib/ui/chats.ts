@@ -36,12 +36,14 @@ function badge(count: number): any {
   )
 }
 
+// Each tone's colour key, read when drawn so a theme change shows.
 const TONES = {
-  lora: colors.lora,
-  irc: colors.irc,
-  busy: colors.muted,
-  off: colors.failed
-}
+  lora: 'lora',
+  irc: 'irc',
+  other: 'soft',
+  busy: 'muted',
+  off: 'failed'
+} as const
 
 // `~/chats`, the home screen: how messages go out, one search over every
 // path, and every conversation, the most recent first, each with who, when
@@ -153,7 +155,7 @@ export default class Chats {
   _renderRadio(): void {
     const line = this.ui.overview()
     clear(this._radio)
-    const color = TONES[line.tone]
+    const color = colors[TONES[line.tone]]
     const children = [
       view({
         width: 7,
@@ -161,7 +163,10 @@ export default class Chats {
         borderRadius: 4,
         borderWidth: 1,
         borderColor: line.tone === 'busy' ? colors.muted : color,
-        backgroundColor: line.tone === 'lora' || line.tone === 'irc' ? color : colors.panel
+        backgroundColor:
+          line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
+            ? color
+            : colors.panel
       }),
       text(line.head, { color, fontSize: 12 }),
       text('· ' + line.why, { color: colors.muted, fontSize: 12, flex: 1 }, 1)

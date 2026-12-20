@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: the status line on top, an irc mark on IRC-only channels, unread counts">
 
-The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 nodes heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
+The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 radios heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
 
 1. **A radio heard in the last 15 minutes:** over LoRa.
 2. **None heard:** over IRC, which the bridge carries into the mesh.
@@ -35,9 +35,24 @@ Nostr carries private messages over the internet, encrypted so only the person y
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
-Above the message box, `via lora` or `via irc` says which way the next message in this conversation goes. It adds why only when the conversation goes another way than the status line, for example `via irc · irc-only channel`.
+Above the message box, a line like `private · via nostr` says how the next message in this conversation goes. Tap it to see who can read it and, when it isn't plain, why it goes that way (for example, their radio hasn't been heard, so it goes over IRC).
 
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
+
+## Private or not
+
+ekho's own lock shows whether only the people in the conversation can read a message. It sits on the line above the message box, with one word: **private** (a solid green lock) or **not private** (an open amber lock). Tap the line for who can read it, in one sentence.
+
+| Lock        | Path                                                              | Who can read it                                                       |
+| ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a radio direct message, a private radio channel | Only the people in the conversation.                                  |
+| not private | IRC, a public radio channel, places, ntfy                         | The server, the bridge, or anyone listening: write as if it's public. |
+
+A single message carries its own lock only when it differs from the conversation, for example a private radio message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
+
+A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it's not private.
+
+A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead, and ekho can't tell which happened, so the lock assumes current radios. A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
 
 ## What the labels mean
 

@@ -1,12 +1,6 @@
 import type Ui from './index.ts'
-import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
-
-// Paths still to come, shown so people see what's planned, each with what
-// it's for. A path ekho has gets its own row instead.
-const COMING: [string, string, string][] = [
-  ['nostr', 'nostr', 'private messages through relays'],
-  ['ble', 'bluetooth', 'phones nearby, no radio needed']
-]
+import { colors, view, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+import { themes } from '../theme.ts'
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
@@ -39,11 +33,10 @@ export default class Settings {
     const content = this._body.content
     clear(content)
 
-    content.appendChild(label('paths · tried in this order'))
+    // Top to bottom is the order messages try them; the first that's up
+    // takes it.
+    content.appendChild(label('ways to send · tried top to bottom'))
     for (const row of this._paths()) content.appendChild(row)
-    content.appendChild(
-      note("messages go the first way that's up. if one fails, you choose whether to try another.")
-    )
 
     content.appendChild(label('your devices'))
     content.appendChild(
@@ -62,6 +55,17 @@ export default class Settings {
         () => this.ui.open('radio')
       )
     )
+
+    // Each theme's name in its own accent, so the list shows what you'd get.
+    content.appendChild(label('look'))
+    for (const theme of themes) {
+      const on = theme.name === this.ui.theme
+      content.appendChild(
+        pathRow(theme.name, theme.about, on ? 'on' : 'try', theme.colors.accent, () => {
+          if (!on) this.ui.setTheme(theme.name)
+        })
+      )
+    }
 
     content.appendChild(label('help'))
     content.appendChild(
@@ -87,20 +91,18 @@ export default class Settings {
 
     // In the order anypath tries them, each opening its own screen.
     const rows: any[] = []
-    const have = new Set<string>()
     // A linked device's IRC (`irc via pi`) is not a path of its own: its
     // messages still go over IRC, so it shows on the IRC row.
     const remote = messenger.paths.carriers.filter(
       (c) => (c as { network?: string }).network === 'irc'
     )
+    // Bluetooth needs this device to have it (Android, macOS): elsewhere
+    // its logs still replicate, but there's nothing to turn on.
+    const bluetooth = this.ui.nearby !== null
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
-      have.add(carrier.name)
+      if (carrier.name === 'ble' && !bluetooth) continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
-    }
-    for (const [carrier, name, what] of COMING) {
-      if (have.has(carrier)) continue
-      rows.push(pathRow(name, what, 'coming', colors.muted))
     }
     return rows
   }
@@ -213,8 +215,4 @@ export default class Settings {
       this.ui.actions.toggleTranslate()
     )
   }
-}
-
-function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }

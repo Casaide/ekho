@@ -25,3 +25,18 @@ test('says how to start again if it stops', (t) => {
   const kept = background({ radio: false, irc: true }, { radio: 'off', irc: 'on' })
   t.equal(kept?.stopped, 'Stopped listening for messages. Tap to start again.')
 })
+
+test('not kept awake for IRC while another device keeps it and wakes this one', (t) => {
+  const wanted = { radio: true, irc: true }
+  const kept = background(wanted, { radio: 'on', irc: 'off' }, { woken: true })
+  t.equal(kept?.awake, false)
+  t.equal(
+    kept?.stopped,
+    'Stopped listening to the radio. IRC still reaches you. Tap to start again.'
+  )
+  t.equal(
+    background(wanted, { radio: 'on', irc: 'on' }, { woken: true })?.awake,
+    true,
+    'awake again once this phone holds IRC itself'
+  )
+})

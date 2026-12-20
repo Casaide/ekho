@@ -344,3 +344,106 @@ test('channels joined and left later are kept as ours', (t) => {
   t.deepStrictEqual(irc.channels, [])
   irc.quit()
 })
+
+test('asks for account tags, with or without a password', (t) => {
+  const { stream, irc } = client()
+  irc.connect()
+  t.equal(stream.lines[0], 'CAP LS 302', 'even without a password')
+
+  stream.serve(':irc.example.net CAP * LS :multi-prefix account-tag sasl\r\n')
+  t.equal(stream.lines.at(-1), 'CAP REQ :account-tag', 'no password: no sasl asked')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  t.equal(stream.lines.at(-1), 'CAP END')
+  irc.quit()
+})
+
+test('account tags and SASL together end negotiation once both are done', (t) => {
+  const { stream, irc } = client({ password: 'secret' })
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :account-tag sasl=PLAIN\r\n')
+  t.deepStrictEqual(stream.lines.slice(-2), ['CAP REQ :account-tag', 'CAP REQ :sasl'])
+
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :sasl\r\n')
+  t.equal(stream.lines.at(-1), 'AUTHENTICATE PLAIN')
+  stream.serve('AUTHENTICATE +\r\n')
+  stream.serve(':irc.example.net 900 dom dom!~dom@host dom :You are now logged in as dom\r\n')
+  t.notOk(stream.lines.includes('CAP END'), 'not before the login is through')
+  stream.serve(':irc.example.net 903 dom :SASL authentication successful\r\n')
+  t.equal(stream.lines.filter((l) => l === 'CAP END').length, 1)
+  irc.quit()
+})
+
+test('login names the account the server logged us in to', (t) => {
+  const { stream, irc } = client({ password: 'secret' })
+  const logins: string[] = []
+  irc.on('login', (account: string) => logins.push(account))
+  irc.connect()
+  stream.serve(':irc.example.net 900 dom dom!~dom@host domgroup :You are now logged in\r\n')
+  t.deepStrictEqual(logins, ['domgroup'])
+  irc.quit()
+})
+
+test('an aborted SASL still ends negotiation', (t) => {
+  const { stream, irc } = client({ password: 'secret' })
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :sasl\r\n')
+  stream.serve(':irc.example.net CAP * ACK :sasl\r\n')
+  stream.serve(':irc.example.net 906 dom :SASL authentication aborted\r\n')
+  t.equal(stream.lines.at(-1), 'CAP END')
+  irc.quit()
+})
+
+test('a refused account tag still ends negotiation', (t) => {
+  const { stream, irc } = client()
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * NAK :account-tag\r\n')
+  t.equal(stream.lines.at(-1), 'CAP END')
+  irc.quit()
+})
+
+test('a message says the account the server names, and only that', (t) => {
+  const { stream, irc } = client()
+  const got: any[] = []
+  irc.on('message', (m: any) => got.push(m))
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+
+  stream.serve('@account=maya;time=2026-12-20T10:00:00Z :maya!m@host PRIVMSG dom :hi\r\n')
+  stream.serve(':maya!m@host PRIVMSG dom :not logged in\r\n')
+  // A tag a client chose starts with +: never the server's word.
+  stream.serve('@+account=maya :mallory!m@host PRIVMSG dom :trust me\r\n')
+  stream.serve('@account=a\\sb\\:c :x!x@host PRIVMSG dom :escaped\r\n')
+
+  t.equal(got[0].account, 'maya')
+  t.equal(got[0].text, 'hi')
+  t.equal(got[1].account, undefined)
+  t.equal(got[2].account, undefined)
+  t.equal(got[3].account, 'a b;c')
+  irc.quit()
+})
+
+test('an account tag the client never asked for is ignored', (t) => {
+  const { stream, irc } = client()
+  const got: any[] = []
+  irc.on('message', (m: any) => got.push(m))
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :multi-prefix\r\n')
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve('@account=maya :maya!m@host PRIVMSG dom :hi\r\n')
+  t.equal(got[0].account, undefined)
+  irc.quit()
+})
+
+test('says whether the server labels messages with accounts', (t) => {
+  const { stream, irc } = client()
+  irc.connect()
+  t.equal(irc.accounts, false)
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  t.equal(irc.accounts, true)
+  irc.quit()
+})

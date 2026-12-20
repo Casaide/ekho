@@ -22,11 +22,13 @@ import { load as loadSetup, canConnect } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import type { RadioConnection } from './lib/radio.ts'
+import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
+import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -146,6 +148,7 @@ const messenger = new Messenger({
   towns,
   mesh: setup.mesh,
   ircChannel: setup.meshChannel,
+  ircServer: setup.server.host || null,
   ircChannels: linkedAtStart
     ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
     : setup.channels,
@@ -167,10 +170,15 @@ let radioNames: string[] = []
 let askedNotifications: boolean = saved?.askedNotifications ?? false
 // Asked once to run unrestricted by battery optimisation, on Android.
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
+// Woken while ekho is closed, on Android (set up below).
+let waking: Waking | null = null
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
 let translate: boolean = saved?.translate ?? false
+// How ekho looks on this device, by theme name (lib/theme.ts): a device's
+// own choice, never sent to linked devices.
+let theme: string | null = saved?.theme ?? null
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
 // Open a link in the browser: set where an addon for it exists.
@@ -200,6 +208,16 @@ if (logs !== null) {
   // A meeting cut short last run, or a contact deleted, leaves no logs.
   logs.prune(messenger.conversations()).catch(noop)
 }
+// The IRC account to put on the card: the one the server last logged us in
+// to, else the nick, when there's a password. Without one the nick is
+// anyone's.
+let loggedIn: { server: string; account: string } | null = null
+function login() {
+  if (!setup.password || !setup.nick || !setup.server.host) return null
+  const server = setup.server.host.toLowerCase()
+  const account = loggedIn?.server === server ? loggedIn.account : setup.nick
+  return { server, account, nick: setup.nick }
+}
 const nearbyHere = logs !== null && (Bare.platform === 'android' || Bare.platform === 'darwin')
 const bt = nearbyHere
   ? new BluetoothSwarm({
@@ -213,11 +231,15 @@ const nearby =
     ? null
     : new Nearby(bt, logs!, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
           node: messenger.node,
           nick: setup.nick || null,
-          nostr: nostr?.publicKey ?? null
+          nostr: nostr?.publicKey ?? null,
+          // Logged in, the nick is the account; without a password it's
+          // anyone's.
+          irc: login()
         })
       })
 if (bt !== null) {
@@ -302,12 +324,14 @@ function saveNow() {
       askedNotifications,
       askedUnrestricted,
       translate,
+      theme,
       cleared: ui.cleared,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
-      logs: logs?.toJSON()
+      logs: logs?.toJSON(),
+      waking: waking?.state ?? saved?.waking ?? null
     })
   } catch (err) {
     console.error('save:', (err as Error).message)
@@ -339,7 +363,10 @@ function keepSetup(): KeepSetup {
 
 // What the app does with an IRC client's events.
 function wireIrc(current: Irc): void {
-  current.on('login', (account: string) => log.info('irc: logged in to account ' + account))
+  current.on('login', (account: string) => {
+    log.info('irc: logged in to account ' + account)
+    loggedIn = { server: setup.server.host.toLowerCase(), account }
+  })
   current.on('nick', (nick: string) => {
     log.info('irc: now ' + nick)
     ui.render()
@@ -438,6 +465,14 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 // The first retry is immediate: a drop is most often found on coming back to
 // the app, when the server has given up on us meanwhile.
 const ircLink = new Link('irc', openIrc, { retry: [0, 5_000, 15_000, 60_000] })
+// Ours waits to hear from a linked device that runs IRC before taking the
+// nick, so a restart doesn't fight it.
+// A phone's swarm can take a while to find the other device after launch.
+const ircTurn = new Turn(ircLink, {
+  elsewhere: () => linker.remoteIrc(),
+  others: () => linker.runsIrc(),
+  grace: 30_000
+})
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
   if (ircLink.state !== 'on') irc = null
@@ -505,6 +540,12 @@ radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
   ui.render()
 })
+// Positions and telemetry mark nodes heard without a message to save on, and
+// an update ends ekho without an exit: save the heard times once a minute
+// while the radio is up, so a restart finds them.
+setInterval(() => {
+  if (radioLink.state === 'on') save()
+}, 60_000)
 
 function want(link: 'radio' | 'irc', on: boolean) {
   wanted = { ...wanted, [link]: on }
@@ -598,6 +639,12 @@ const ui = new Ui(
       linker.forget(name)
     },
 
+    usePushApp(id: string) {
+      waking?.use(id)
+    },
+    pushOff() {
+      waking?.turnOff()
+    },
     openUrl(url: string) {
       if (openUrl === null) {
         Clipboard.setString(url)
@@ -619,14 +666,17 @@ const ui = new Ui(
 
     connectIrc({ server, nick, password, register }) {
       setup.server = server
+      messenger.ircServer = server.host.toLowerCase() || null
       setup.nick = nick
       if (geo !== null) geo.nick = nick || null
       setup.password = password
       registering = register
       want('irc', true)
-      // New details: close what's open and start over with them.
+      // New details: close what's open and start over with them, here or on
+      // the linked device that holds the nick.
       ircLink.stop()
-      ircLink.start()
+      ircTurn.now()
+      linker.keep(keepSetup())
     },
 
     followTopic(url: string) {
@@ -698,7 +748,7 @@ const ui = new Ui(
 
     logOutIrc() {
       want('irc', false)
-      ircLink.stop()
+      ircTurn.want(false)
       // A keeper logs out too.
       linker.keep(keepSetup())
     },
@@ -713,7 +763,7 @@ const ui = new Ui(
       }
       if (!paths.irc) {
         want('irc', false)
-        ircLink.stop()
+        ircTurn.want(false)
         linker.keep(keepSetup())
       }
       save()
@@ -749,6 +799,7 @@ const ui = new Ui(
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
+    theme: theme ?? undefined,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -778,6 +829,10 @@ window.on('resize', () => ui.setWidth(window.size.width))
 // Reopen the conversation that was open last time.
 ui.on('select', save)
 ui.on('clear', save)
+ui.on('theme', (name) => {
+  theme = name as string
+  saveNow()
+})
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())
@@ -896,7 +951,7 @@ if (geo !== null) setInterval(() => geo.announce(), 60_000)
 // and IRC for this one.
 function startLinks() {
   if (wanted.radio) radioLink.start()
-  if (wanted.irc && canConnect(setup)) ircLink.start()
+  if (wanted.irc && canConnect(setup)) ircTurn.want(true)
   syncRelays()
   syncGeo()
 }
@@ -937,15 +992,10 @@ linker.on('around', (around: Around) => {
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
 // One connection per nick, held by whichever device has it, for all of
-// them. While a linked device has IRC up, ours doesn't try (and sends go
-// through it); once none has, ours connects again.
+// them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
+// sends go through it; once none has, ours connects.
 messenger.paths.on('update', () => {
-  if (linker.linked || !wanted.irc || !canConnect(setup)) return
-  if (linker.remoteIrc()) {
-    if (ircLink.state !== 'on' && ircLink.state !== 'off') ircLink.stop()
-  } else if (ircLink.state === 'off') {
-    ircLink.start()
-  }
+  if (!linker.linked) ircTurn.update()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
@@ -961,7 +1011,7 @@ linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
     radioLink.stop()
-    ircLink.stop()
+    ircTurn.want(false)
     stopRelays()
     for (const url of setup.ntfy) ntfy?.unfollow(url)
     for (const cell of setup.places) geo?.unfollow(cell)
@@ -972,7 +1022,7 @@ linker.on('role', (role: string) => {
     for (const cell of setup.places) geo?.follow(cell)
   }
 })
-linker.ready().then(
+const linked = linker.ready().then(
   () => {
     log.info('link: ready' + (linker.linked ? ', linked to a phone' : ''))
     ui.setLinking(linker.state())
@@ -1064,6 +1114,54 @@ if (notifications !== null && notifier !== null) {
   if (onboarded) askToNotify()
 }
 
+// Woken while ekho is closed: a linked device that stays on pushes a
+// wake-up through the user's push app (UnifiedPush) when a message comes,
+// and the push addon shows it even if ekho isn't running. Android only.
+if (Bare.platform === 'android' && notifier !== null) {
+  const push = (await import('bare-unifiedpush-android')).default
+  const current = new Waking(push, (s) => linker.push(s), {
+    state: saved?.waking ?? null,
+    rules: () => ({
+      names: [setup.nick, ...radioNames, ...(messenger.node === null ? [] : [messenger.node])],
+      saved: messenger.contacts
+        .all()
+        .filter((c) => c.saved && !c.channel)
+        .flatMap((c) => c.nicks)
+    }),
+    keeper: () => !linker.linked && linker.runsIrc(),
+    remote: () => linker.pushState()
+  })
+  waking = current
+  const show = () => {
+    const state = push.state()
+    ui.setWaking({ status: current.status(), app: state.distributor, apps: push.distributors() })
+  }
+  current.on('change', () => {
+    save()
+    show()
+  })
+  push.on('wake', (wake: any) => notifier.wake(wake))
+  // Names and notification ids for wake-ups shown while ekho is closed,
+  // and who counts as saved, kept up to date.
+  const contacts = () => {
+    push.conversations(notifier.directory())
+    current.update()
+  }
+  messenger.on('contacts', contacts)
+  linker.on('runner', () => current.start())
+  linker.on('change', show)
+  // Back from installing a push app, or its settings.
+  Bare.on('resume', () => {
+    current.start()
+    show()
+  })
+  linked.then(() => {
+    contacts()
+    current.start()
+    show()
+  })
+}
+
 // On a Mac, ekho is in front while its window is the key window.
 if (Bare.platform === 'darwin' && notifier !== null) {
   window.native.on('didBecomeKey', () => (notifier.foreground = true))
@@ -1082,7 +1180,8 @@ if (Bare.platform === 'android') {
   // catches up on coming back.
   const keepRunning = () => {
     if (!onScreen) return
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state })
+    const woken = waking?.status() === 'on' && linker.remoteIrc()
+    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1105,6 +1204,10 @@ if (Bare.platform === 'android') {
   leave = () => (keptRunning() ? service.background() : close())
   radioLink.on('change', keepRunning)
   ircLink.on('change', keepRunning)
+  waking?.on('change', keepRunning)
+  // The always-on device's IRC coming and going changes whether to stay
+  // awake for it.
+  linker.on('change', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

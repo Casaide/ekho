@@ -11,6 +11,7 @@ import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
+import { apply } from '../theme.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
   colors,
@@ -22,7 +23,6 @@ import {
   setSwipeBack,
   clear,
   detach,
-  ago,
   whenUntouched
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
@@ -38,6 +38,7 @@ import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
+import type { WakingStatus } from '../waking.ts'
 import type Nearby from '../nearby.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
@@ -85,11 +86,18 @@ export interface UiActions {
   forgetDevice(name: string): void
   // Open a link in the browser.
   openUrl(url: string): void
+  // Being woken while ekho is closed (lib/waking.ts): the push app to use,
+  // or off.
+  usePushApp(id: string): void
+  pushOff(): void
   // Translating Bulgarian messages into English, on or off.
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
 }
+
+// Paths as settings names them.
+const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
 
 const PAGES = [
   'onboarding',
@@ -112,6 +120,14 @@ export type Page = (typeof PAGES)[number]
 
 // The two screens at the bottom of the stack: chats, the home, and settings.
 const TABS: Page[] = ['chats', 'settings']
+
+// Being woken while ekho is closed, as the devices screen shows it: where
+// it stands, the push app in use, and those installed.
+export interface Waking {
+  status: WakingStatus
+  app: string | null
+  apps: { id: string; name: string }[]
+}
 
 // What the radio told us about itself, for the radio screen.
 export interface RadioInfo {
@@ -168,12 +184,17 @@ export default class Ui extends EventEmitter {
   selected: Contact | null
   // Adding someone in person, while it lasts.
   meeting: Meeting | null
+  // The theme on, by name (lib/theme.ts).
+  theme: string
   root: any
 
-  device: DeviceCard
-  form: IrcForm
-  linkCard: LinkCard
+  // Built by _build, from the constructor and again on a theme change.
+  device!: DeviceCard
+  form!: IrcForm
+  linkCard!: LinkCard
   linking: LinkState
+  // Being woken while ekho is closed, on Android; null elsewhere.
+  waking: Waking | null
 
   _history: Page[]
   _banner: any
@@ -186,21 +207,22 @@ export default class Ui extends EventEmitter {
   _pending: ReturnType<typeof setTimeout> | null
   _redraw: () => void
 
-  _chats: Chats
-  _thread: Thread
-  _contact: ContactScreen
-  _side: ContactScreen
-  _settings: Settings
-  _radio: RadioScreen
-  _devices: Devices
-  _nostr: NostrScreen
-  _ntfy: NtfyScreen
-  _places: PlacesScreen
-  _meet: MeetScreen
-  _bluetooth: BluetoothScreen
-  _setup: Setup
-  _log: LogScreen
-  _onboarding: Onboarding
+  // Built by _build too.
+  _chats!: Chats
+  _thread!: Thread
+  _contact!: ContactScreen
+  _side!: ContactScreen
+  _settings!: Settings
+  _radio!: RadioScreen
+  _devices!: Devices
+  _nostr!: NostrScreen
+  _ntfy!: NtfyScreen
+  _places!: PlacesScreen
+  _meet!: MeetScreen
+  _bluetooth!: BluetoothScreen
+  _setup!: Setup
+  _log!: LogScreen
+  _onboarding!: Onboarding
 
   constructor(
     messenger: Messenger,
@@ -218,6 +240,8 @@ export default class Ui extends EventEmitter {
       cleared?: Record<string, number>
       toBulgarian?: Translator
       nearby?: Nearby
+      // The theme by name; the first one when not given.
+      theme?: string
     } = {}
   ) {
     super()
@@ -245,9 +269,6 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
 
-    this.device = new DeviceCard(this)
-    this.form = new IrcForm(this)
-    this.linkCard = new LinkCard(this)
     this.linking = {
       role: 'alone',
       code: null,
@@ -257,52 +278,20 @@ export default class Ui extends EventEmitter {
       online: false,
       error: null
     }
+    this.waking = null
 
     this._history = []
-    this._chats = new Chats(this)
-    this._thread = new Thread(this)
-    this._contact = new ContactScreen(this)
-    this._side = new ContactScreen(this, { side: true })
-    this._settings = new Settings(this)
-    this._radio = new RadioScreen(this)
-    this._devices = new Devices(this)
-    this._nostr = new NostrScreen(this)
-    this._ntfy = new NtfyScreen(this)
-    this._places = new PlacesScreen(this)
-    this._meet = new MeetScreen(this)
-    this._bluetooth = new BluetoothScreen(this)
-    this._setup = new Setup(this)
-    this._log = new LogScreen(this)
-    this._onboarding = new Onboarding(this)
-
-    // Errors show here, above an app that keeps working.
-    this._banner = view({ display: 'none' })
     this._pending = null
     this._redraw = () => this.render()
-    // Swiping right on empty space goes back, as on any pressable thing.
-    this._stage = swipeable(view({ flex: 1 }))
     setSwipeBack(() => this.swipeBack())
-    this._left = view({ width: 320 })
-    this._center = swipeable(view({ flex: 1 }))
-    this._right = view({ width: 320 })
-    this._hint = text('pick a chat', { color: colors.muted, fontSize: 13, padding: 24 })
-    this._panes = view({ flex: 1, flexDirection: 'row' }, [
-      this._left,
-      view({ width: 1, backgroundColor: colors.line }),
-      this._center,
-      view({ width: 1, backgroundColor: colors.line }),
-      this._right
-    ])
-
-    this.root = view(
-      {
-        flex: 1,
-        backgroundColor: colors.ground,
-        paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)'
-      },
-      [this._banner, this._stage, this._panes]
-    )
+    this.theme = apply(opts.theme).name
+    this.root = view({
+      flex: 1,
+      backgroundColor: colors.ground,
+      paddingTop: 'env(safe-area-inset-top)',
+      paddingBottom: 'env(safe-area-inset-bottom)'
+    })
+    this._build()
 
     // Lift everything above the on-screen keyboard while it's open.
     Keyboard.on('change', ({ height }: { height: number }) => {
@@ -343,6 +332,70 @@ export default class Ui extends EventEmitter {
       if (this.page === 'setup') this._setup.render()
     })
 
+    this.render()
+  }
+
+  // Every screen and the frame around them, built in the theme's colours.
+  _build(): void {
+    this.device = new DeviceCard(this)
+    this.form = new IrcForm(this)
+    this.linkCard = new LinkCard(this)
+    this._chats = new Chats(this)
+    this._thread = new Thread(this)
+    this._contact = new ContactScreen(this)
+    this._side = new ContactScreen(this, { side: true })
+    this._settings = new Settings(this)
+    this._radio = new RadioScreen(this)
+    this._devices = new Devices(this)
+    this._nostr = new NostrScreen(this)
+    this._ntfy = new NtfyScreen(this)
+    this._places = new PlacesScreen(this)
+    this._meet = new MeetScreen(this)
+    this._bluetooth = new BluetoothScreen(this)
+    this._setup = new Setup(this)
+    this._log = new LogScreen(this)
+    this._onboarding = new Onboarding(this)
+
+    // Errors show here, above an app that keeps working.
+    this._banner = view({ display: 'none' })
+    // Swiping right on empty space goes back, as on any pressable thing.
+    this._stage = swipeable(view({ flex: 1 }))
+    this._left = view({ width: 320 })
+    this._center = swipeable(view({ flex: 1 }))
+    this._right = view({ width: 320 })
+    this._hint = text('pick a chat', { color: colors.muted, fontSize: 13, padding: 24 })
+    this._panes = view({ flex: 1, flexDirection: 'row' }, [
+      this._left,
+      view({ width: 1, backgroundColor: colors.line }),
+      this._center,
+      view({ width: 1, backgroundColor: colors.line }),
+      this._right
+    ])
+
+    this.root.appendChild(this._banner)
+    this.root.appendChild(this._stage)
+    this.root.appendChild(this._panes)
+  }
+
+  // Switch to a theme by name, and build every screen again in it: each
+  // reads the colours as it's built. Where you are stays: the page, the open
+  // conversation, what IRC listed. `theme` tells whoever saves it.
+  setTheme(name: string): void {
+    this.theme = apply(name).name
+    const old = [...this._screens(), this.device, this.form, this.linkCard]
+    const channels = this._setup.channels
+    const joined = this._setup.joined
+    const requests = this._chats.requests
+    this._log.close()
+    this._thread.close()
+    clear(this.root)
+    for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
+    this.root.style = { ...this.root.style, backgroundColor: colors.ground }
+    this._build()
+    this._setup.channels = channels
+    this._setup.joined = joined
+    this._chats.requests = requests
+    this.emit('theme', this.theme)
     this.render()
   }
 
@@ -463,37 +516,47 @@ export default class Ui extends EventEmitter {
       if (this.meeting !== meeting) return
       this.meeting = null
       // Saved first, so their phone stays linked once looking stops.
-      const contact = this.saveMet(card, meeting.log)
+      const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
       this.select(contact)
     })
     this.open('meet')
   }
 
-  // Saved from their card: added to whoever already has one of its
-  // addresses, so a radio node heard before becomes the same contact. With
-  // their phone's key and their log, in the conversation started for the
-  // meeting (`log`), you can talk over Bluetooth.
-  saveMet(card: Card, log: string | null = null): Contact {
+  // Saved from their card. Only what the meeting proved picks an existing
+  // contact: their phone's key, or a Nostr key that signed the meeting. A
+  // node or nick on the card is only a claim, so it never decides who gets
+  // verified: it's added where nobody else has it, and "same person as" on
+  // their info joins the rest, as the user decides. With their phone's key
+  // and their log, in the conversation started for the meeting (`log`), you
+  // can talk over Bluetooth.
+  saveMet(card: Card, log: string | null = null, opts: { nostrProven?: boolean } = {}): Contact {
     const { messenger } = this
     const { contacts } = messenger
     const ble = card.ble ?? null
+    const nostr = opts.nostrProven === true ? card.nostr : null
     const known =
-      (card.node === null ? null : contacts.byNode(card.node)) ??
-      (card.nick === null ? null : contacts.byNick(card.nick)) ??
-      (card.nostr === null ? null : contacts.byNostr(card.nostr)) ??
-      (ble === null ? null : contacts.byBle(ble))
+      (ble === null ? null : contacts.byBle(ble)) ??
+      (nostr === null ? null : contacts.byNostr(nostr))
+    const free = <T>(value: T | null, holder: Contact | null): T | null =>
+      value === null || (holder !== null && holder !== known) ? null : value
+    const node = free(card.node, card.node === null ? null : contacts.byNode(card.node))
+    const nick = free(card.nick, card.nick === null ? null : contacts.byNick(card.nick))
+    // A Nostr key that signed the meeting is theirs, like their phone's key:
+    // whoever else holds it is them, and joins them.
+    const key = nostr ?? free(card.nostr, card.nostr === null ? null : contacts.byNostr(card.nostr))
     const contact =
       known === null
         ? messenger.addContact({
             name: card.name,
-            nodes: card.node === null ? [] : [card.node],
-            nicks: card.nick === null ? [] : [card.nick],
-            nostr: card.nostr === null ? [] : [card.nostr],
+            nodes: node === null ? [] : [node],
+            nicks: nick === null ? [] : [nick],
+            nostr: key === null ? [] : [key],
             ble: ble === null ? [] : [ble]
           })
-        : messenger.link(known, { node: card.node, nick: card.nick, nostr: card.nostr, ble })
+        : messenger.link(known, { node, nick, nostr: key, ble })
     if (log !== null && card.log) messenger.addLog(contact, log, card.log)
+    messenger.met(contact, { nostr, ble, log: card.log?.key ?? null, irc: card.irc ?? null })
     messenger.save(contact, true)
     return contact
   }
@@ -587,13 +650,32 @@ export default class Ui extends EventEmitter {
       return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
     }
     const paths = this.messenger.paths
+    const own = paths.get('irc')!.live()
+    const via = own ? null : this.ircVia()
+    const others = paths
+      .list()
+      .map((c) => paths.get(c.name)!)
+      .filter((c) => c.live() && !['lora', 'irc'].includes(c.name) && !this._remote(c))
+      .map((c) => LABELS[c.name] ?? c.name)
     return overview({
       radio: this.radio.state,
       irc: this.irc.state,
       lora: paths.get('lora')!.live(),
-      ircLive: paths.get('irc')!.live(),
+      ircLive: own || via !== null,
+      via,
+      others,
       heard: this.messenger.heard.count()
     })
+  }
+
+  // The linked device whose IRC is up for us (`pi`), or null.
+  ircVia(): string | null {
+    const remote = this.messenger.paths.carriers.find((c) => this._remote(c) && c.live())
+    return remote === undefined ? null : remote.name.replace(/^irc via /, '')
+  }
+
+  _remote(carrier: { name: string }): boolean {
+    return carrier.name !== 'irc' && (carrier as { network?: string }).network === 'irc'
   }
 
   // What a path is doing: `in use` for the route, `ready` if it could send,
@@ -606,6 +688,11 @@ export default class Ui extends EventEmitter {
 
   setLinking(state: LinkState): void {
     this.linking = state
+    this.schedule()
+  }
+
+  setWaking(state: Waking | null): void {
+    this.waking = state
     this.schedule()
   }
 
@@ -673,19 +760,28 @@ export default class Ui extends EventEmitter {
 
   // Words shared by screens.
 
-  // Under a name: whether they're around, in words. `heard 2m ago on lora ·
-  // on irc now`. Their node and nick are in their info.
+  // Under a name: a channel's paths, or a person `online` or `offline`,
+  // one word for every path. How they're reached, and on which, is a tap
+  // away in their info.
   reachLine(contact: Contact): string {
-    const { messenger } = this
-    if (contact.channel) return roomOf(messenger, contact).reach
-    const parts: string[] = []
-    if (contact.nodes.length > 0) {
-      const heard = Math.min(...contact.nodes.map((n) => messenger.heard.since(n)))
-      parts.push(heard === Infinity ? 'not heard on lora' : 'heard ' + ago(heard) + ' on lora')
+    if (contact.channel) return roomOf(this.messenger, contact).reach
+    return this.isOnline(contact) ? 'online' : 'offline'
+  }
+
+  // Around now on any path: their radio heard lately, a nick of theirs in
+  // our channels, or their phone close by over Bluetooth. Nostr can't say
+  // who's there; it keeps messages until they're back.
+  isOnline(contact: Contact): boolean {
+    const { heard } = this.messenger
+    if (contact.nodes.some((n) => heard.since(n) < heard.window)) return true
+    if (contact.nicks.some((n) => this.online(n))) return true
+    // Seen as someone presence joins to them: a bridged `name|mt` nick for
+    // their node, say.
+    const seen = this.presence.people().filter((p) => this.messenger.contacts.of(p) === contact)
+    if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
+      return true
     }
-    if (contact.nicks.some((n) => this.online(n))) parts.push('on irc now')
-    else if (contact.nicks.length > 0 && contact.nodes.length === 0) parts.push('not on irc now')
-    return parts.join(' · ')
+    return this.closeBy().includes(contact)
   }
 
   // Channels to open: the server's list once logged in, busiest first, or
@@ -706,7 +802,8 @@ export default class Ui extends EventEmitter {
   }
 
   online(nick: string): boolean {
-    return this.presence.people().some((p) => p.nicks.some((n) => n.nick === nick))
+    const lower = nick.toLowerCase()
+    return this.presence.people().some((p) => p.nicks.some((n) => n.nick.toLowerCase() === lower))
   }
 
   // Drawing.

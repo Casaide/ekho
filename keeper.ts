@@ -6,15 +6,27 @@
 //
 // Give it a linking code from the phone the first time; after that it starts
 // linked. The phone then sends it the IRC login and goes through it, and
-// reads what it saw from where it stopped.
+// reads what it saw from where it stopped. When the phone turns on
+// notifications, it also wakes the phone for messages while ekho there is
+// closed.
+//
+// Several people can share one always-on device: each runs their own, with
+// their own --data and --name (a service each, `ekho-keeper@<name>`).
 import tls from 'bare-tls'
+import fetch from 'bare-fetch'
 import tcp from 'bare-tcp'
 import os from 'bare-os'
 import path from 'bare-path'
 import AlwaysOn from './lib/always-on.ts'
 import { parse } from './lib/code.ts'
 
+const USAGE = 'Usage: bare keeper.ts [--name pi] [--data <folder>] [code]'
+
 const args = Bare.argv.slice(2)
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(USAGE)
+  Bare.exit(0)
+}
 const option = (name: string) => {
   const i = args.indexOf('--' + name)
   return i === -1 ? null : args.splice(i, 2)[1]
@@ -22,6 +34,12 @@ const option = (name: string) => {
 const name = option('name') ?? os.hostname().slice(0, 40)
 const data = option('data') ?? path.join(os.homedir(), '.ekho-keeper')
 const typed = args[0] ?? null
+// Anything else starting with a dash is an option we don't know, not a code.
+if (typed !== null && typed.startsWith('-')) {
+  console.error('Unknown option: ' + typed)
+  console.error(USAGE)
+  Bare.exit(1)
+}
 
 const keeper = new AlwaysOn(
   data,
@@ -29,7 +47,15 @@ const keeper = new AlwaysOn(
     const socket = secure ? tls.connect({ host, port }) : tcp.createConnection(port, host)
     return { stream: socket, destroy: () => socket.destroy() }
   },
-  { name }
+  {
+    name,
+    // Wake-ups for the phone, to the push server its push app uses.
+    post: async (url, init) => {
+      const res = await fetch(url, init)
+      await res.arrayBuffer()
+      return res
+    }
+  }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
 

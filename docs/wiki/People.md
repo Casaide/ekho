@@ -1,19 +1,35 @@
 # People
 
-Find anyone from the search at the top of **chats**. Tap it before typing and it shows who's **close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), a button to **add someone in person** (see [[Bluetooth]]), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person with every path that reaches them (radio, IRC, and the network a bridge marks on a nick: `|mt` Meshtastic, `|mc` MeshCore, `|bc` Bitchat, `|ns` Nostr). Tap someone to open your conversation with them. **cancel** or back leaves search.
+Find anyone from the search at the top of **chats**. Tap it before typing and it shows a button to **add someone in person** (see [[Bluetooth]]), then who's **close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **online** or **offline**, with the ways they're around now (radio, IRC, Bluetooth). Tap someone to open your conversation with them. **cancel** or back leaves search.
 
 ## Save to contacts
 
 Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
 
+## Verified: people you met in person
+
+Anyone can use any IRC nick or radio name, so a name alone doesn't prove who wrote something. Add someone in person (see [[Bluetooth]]) and they become **verified**: their info shows **✓ met in person**, and lists **what proves it's them**, the keys their phone handed over (their Nostr key, their phone's key, their Bluetooth chat).
+
+From then on, every message from them is marked:
+
+- **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
+- **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
+- **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
+
+People you haven't met show none of these: their info says **not verified**. In channels, only the check and the warning show.
+
+If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
+
+If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
+
 ## Let someone through Do Not Disturb (Android)
 
-Messages from people in your contacts arrive as their own conversation, listed under **Conversations** in the notification shade. To let one person through Do Not Disturb:
+Messages proven to be from someone you met in person arrive as their own conversation, listed under **Conversations** in the notification shade. Messages that aren't proven, even from them, arrive as ordinary notifications, so nobody using their nick can get through. To let one person through Do Not Disturb:
 
 1. When a message from them arrives, long-press the notification and choose **Priority**.
 2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
 
-Nobody else, and no channel, gets through. ekho doesn't need access to your phone's contacts for this.
+Nobody else, no channel, and no unproven message gets through. ekho doesn't need access to your phone's contacts for this.
 
 ## Message requests
 
@@ -35,3 +51,7 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 ## Who is this nick?
 
 In a person's info, tap **whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle. Typing `/whois nick` does the same (see [[IRC commands]]).
+
+## Online or offline
+
+Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so it doesn't count; it keeps your message until they're back.
