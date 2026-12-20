@@ -763,6 +763,32 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.equal(bar.style.display, 'none', 'gone once it all fits')
 })
 
+test('the bar lights when the reader scrolls, not when a chat is put at its end', async (t) => {
+  const list = scroll({ gap: 0 })
+  const window = new Window(380, 400)
+  window.content(view({ flex: 1 }, [list]))
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (let i = 0; i < 12; i++) list.content.appendChild(view({ height: 40 }))
+  await new Promise((r) => setTimeout(r, 100))
+  const [, rail] = list.children
+  const [bar] = rail.children
+  const resting = bar.style.opacity
+
+  list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(list.contentOffset.y > 0, 'at the end')
+  t.equal(bar.style.opacity, resting, 'unlit: a long bar there reads as a line down the chat')
+
+  await new Promise((r) => setTimeout(r, 300))
+  const [inner] = list.children
+  inner.emit('scroll', list.contentOffset)
+  t.equal(bar.style.opacity, resting, 'a late scroll landing where it was put is still unlit')
+  inner.emit('scroll', { x: 0, y: 10 })
+  t.ok(bar.style.opacity > resting, 'lit once the reader scrolls')
+})
+
 // Whether the text saying `label` is put away.
 function hidden(node: any, label: string): boolean {
   if (typeof node.text === 'string' && node.text.includes(label)) {
