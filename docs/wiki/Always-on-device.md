@@ -22,7 +22,7 @@ After the first time, start it with `bare keeper.ts` and no code; it's still lin
 
 ## What changes
 
-- **One connection for your nick.** Whichever device holds it keeps it, and the other sends and receives through it. They never kick each other off. Logging out on the phone logs it out too.
+- **One connection for your nick.** Whichever device holds it keeps it, and the other sends and receives through it. They never kick each other off: after a restart, each waits a few seconds to hear from the other first. Your phone's IRC settings then say "logged in via pi". Logging out on the phone logs it out too.
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** LoRa still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.

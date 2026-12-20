@@ -91,6 +91,9 @@ export interface UiActions {
   setBluetooth(on: boolean): void
 }
 
+// Paths as settings names them.
+const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
+
 const PAGES = [
   'onboarding',
   'chats',
@@ -601,13 +604,32 @@ export default class Ui extends EventEmitter {
       return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
     }
     const paths = this.messenger.paths
+    const own = paths.get('irc')!.live()
+    const via = own ? null : this.ircVia()
+    const others = paths
+      .list()
+      .map((c) => paths.get(c.name)!)
+      .filter((c) => c.live() && !['lora', 'irc'].includes(c.name) && !this._remote(c))
+      .map((c) => LABELS[c.name] ?? c.name)
     return overview({
       radio: this.radio.state,
       irc: this.irc.state,
       lora: paths.get('lora')!.live(),
-      ircLive: paths.get('irc')!.live(),
+      ircLive: own || via !== null,
+      via,
+      others,
       heard: this.messenger.heard.count()
     })
+  }
+
+  // The linked device whose IRC is up for us (`pi`), or null.
+  ircVia(): string | null {
+    const remote = this.messenger.paths.carriers.find((c) => this._remote(c) && c.live())
+    return remote === undefined ? null : remote.name.replace(/^irc via /, '')
+  }
+
+  _remote(carrier: { name: string }): boolean {
+    return carrier.name !== 'irc' && (carrier as { network?: string }).network === 'irc'
   }
 
   // What a path is doing: `in use` for the route, `ready` if it could send,

@@ -14,7 +14,7 @@ From then on, every message from them is marked:
 
 - **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
-- **⚠ may not be them**: the IRC server says someone else's account sent it, not the one they gave you when you met. This shows in channels too.
+- **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
 
 People you haven't met show none of these: their info says **not verified**. In channels, only the check and the warning show.
 

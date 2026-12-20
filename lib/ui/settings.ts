@@ -34,7 +34,7 @@ export default class Settings {
 
     // Top to bottom is the order messages try them; the first that's up
     // takes it.
-    content.appendChild(label('ways to send · first one up is used'))
+    content.appendChild(label('ways to send · tried top to bottom'))
     for (const row of this._paths()) content.appendChild(row)
 
     content.appendChild(label('your devices'))
