@@ -3,6 +3,7 @@ import b4a from 'b4a'
 import theme from '../theme.ts'
 import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
 import type Link from '../link.ts'
+import style from './style.ts'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors, font } = theme
@@ -341,7 +342,7 @@ export function primary(): { color: string } & object {
 export function button(
   label: string,
   onpress: () => void,
-  style: { color: string; fontSize?: number; fontWeight?: string } & object
+  style: { color: string; fontSize?: number; fontWeight?: string; [key: string]: unknown }
 ): any {
   const { color, fontSize = 12, fontWeight = 'normal', ...box } = style
   return press(
@@ -462,6 +463,28 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
     shift(node, at, from + (to - from) * t)
     if (frame < FRAMES) setTimeout(step, 16)
     else if (done) setTimeout(done, 0)
+  }
+  step()
+}
+
+// A screen coming in: from the right going forward (`from` 1), from the
+// left coming back (-1), easing out over a few frames and fading up. Only
+// paint changes, so nothing is laid out again while it moves.
+const ENTER = 48
+const ENTER_FRAMES = 14
+
+export function enter(node: any, from: 1 | -1): void {
+  let frame = 0
+  const step = () => {
+    if (node.destroyed) return
+    frame++
+    const t = 1 - (1 - frame / ENTER_FRAMES) ** 3
+    node.style = {
+      ...node.style,
+      transform: [{ translateX: from * ENTER * (1 - t) }],
+      opacity: 0.35 + 0.65 * t
+    }
+    if (frame < ENTER_FRAMES) setTimeout(step, 16)
   }
   step()
 }
@@ -651,7 +674,8 @@ export function pathRow(
   detail: string,
   state: string,
   color: string,
-  onpress?: () => void
+  onpress?: () => void,
+  lead: any = null
 ): any {
   const on = state === 'in use' || state === 'on' || state.startsWith('shown')
   const row = view(
@@ -659,13 +683,11 @@ export function pathRow(
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: 6,
+      paddingVertical: 12,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
+      ...(lead === null ? [] : [lead]),
       text(name, { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
       text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 2),
       text(state, { color: on ? colors.accent : colors.muted, fontSize: 12 })
@@ -674,11 +696,48 @@ export function pathRow(
   return onpress ? press(row, onpress) : row
 }
 
+// Every screen's top bar is the same shape, so opening a screen changes
+// what the bar says, not its size: one height, the same sides, titles the
+// same size, any action on the right.
+export function topBar(children: any[]): any {
+  // Buttons sit at the top of a row elsewhere; here they're centred.
+  for (const child of children) {
+    if (child.style?.alignSelf === 'flex-start') {
+      child.style = { ...child.style, alignSelf: 'center' }
+    }
+  }
+  return view({}, [
+    view(
+      { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
+      children
+    ),
+    horizon()
+  ])
+}
+
+// A top bar's title, and the line under it where a screen has one.
+export function titled(title: any, sub: any = null): any {
+  return view({ flex: 1, gap: 2, justifyContent: 'center' }, sub === null ? [title] : [title, sub])
+}
+
+// A top bar's button, in one quiet colour on every screen.
+// A top bar's word button, unboxed: `edit`, `copy`.
+export function barButton(label: string, onpress: () => void): any {
+  return button(label, onpress, {
+    color: colors.soft,
+    fontSize: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    alignSelf: 'center'
+  })
+}
+
 // `~/chats`: a path-like heading, the prefix muted.
 export function heading(prefix: string, name: string): any {
+  const look = style.title()
   return view({ flexDirection: 'row', alignItems: 'baseline' }, [
-    text(prefix, { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-    text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
+    text(prefix, look.prompt),
+    text(name, look.name)
   ])
 }
 
@@ -751,15 +810,7 @@ export function avatar(
   size = 38,
   opts: { picture?: string | null; color?: string } = {}
 ): any {
-  const box = {
-    width: size,
-    height: size,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.panel,
-    overflow: 'hidden'
-  }
+  const box = style.avatar(size).box
   const face = signal(seed, size, opts.color ?? colors.accent)
   if (!opts.picture) return view(box, face)
 
@@ -841,16 +892,28 @@ export function status(label: any, wheel: any, link: Link, value: string): void 
   }
 }
 
-// The ekho mark, a node and its echo: a dot and three widening bars.
-export function mark(): any {
-  const bar = (height: number, opacity: number) =>
-    view({ width: 3, height, borderRadius: 2, backgroundColor: colors.accent, opacity })
-  return view({ flexDirection: 'row', alignItems: 'center', gap: 3 }, [
-    view({ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent }),
-    bar(9, 1),
-    bar(14, 0.6),
-    bar(19, 0.3)
-  ])
+// Under a screen's top bar: a hairline in the accent, faintly lit, so the
+// bar reads as a horizon rather than a box edge.
+export function horizon(): any {
+  return view(style.horizon())
+}
+
+// Something appearing under where it was asked for: easing down into place
+// and fading up, over a few frames, paint only.
+export function drop(node: any): void {
+  let frame = 0
+  const step = () => {
+    if (node.destroyed) return
+    frame++
+    const t = 1 - (1 - frame / ENTER_FRAMES) ** 3
+    node.style = {
+      ...node.style,
+      transform: [{ translateY: -10 * (1 - t) }],
+      opacity: t
+    }
+    if (frame < ENTER_FRAMES) setTimeout(step, 16)
+  }
+  step()
 }
 
 export function ago(ms: number): string {

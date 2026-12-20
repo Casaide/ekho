@@ -10,7 +10,6 @@ import {
   input,
   clear,
   detach,
-  rule,
   label,
   back,
   link,
@@ -37,7 +36,7 @@ export default class NostrScreen {
     this._relay.returnKeyType = 'done'
     this._relay.on('submit', () => this._addRelay())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'nostr'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'nostr'), this._body])
   }
 
   render(): void {

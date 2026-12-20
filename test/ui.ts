@@ -8,6 +8,7 @@ import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view, scroll } from '../lib/ui/kit.ts'
+import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
@@ -711,7 +712,7 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'phosphor', 'the first look unless chosen')
   ui.open('settings')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// look'), 'a section for it')
+  t.ok(shown.includes('// colour'), 'a section for it')
   t.ok(shown.includes('electric blue on black'), 'each theme says what it looks like')
 
   const row = pressable(ui.root, 'lumen')!
@@ -722,7 +723,7 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'lumen')
   t.deepStrictEqual(saved, ['lumen'], 'told, to be saved')
   t.equal(ui.page, 'settings', 'still in settings')
-  t.equal(ui.root.style.backgroundColor, '#05070A', 'in its colours')
+  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground, 'in its colours')
   t.ok(row.destroyed, 'the old screen is gone')
   const rows = texts(ui.root)
   t.equal(rows[rows.indexOf('lumen') + 2], 'on', 'and it says which is on')
@@ -735,7 +736,7 @@ test('a theme chosen before shows from the start', (t) => {
   const ui = new Ui(new Messenger(), actions(), { compact: true, theme: 'lumen' })
   t.teardown(() => ui.setTheme('phosphor'))
   t.equal(ui.theme, 'lumen')
-  t.equal(ui.root.style.backgroundColor, '#05070A')
+  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground)
 })
 
 test('a long list has a bar to show where you are, and a mouse can drag it', async (t) => {
@@ -799,6 +800,15 @@ function hidden(node: any, label: string): boolean {
 }
 
 // The innermost view that reacts to touch with `label` in it.
+function withIcon(node: any, kind: string): any {
+  if (node.icon === kind) return node
+  for (const child of node.children ?? []) {
+    const found = withIcon(child, kind)
+    if (found !== null) return found
+  }
+  return null
+}
+
 function pressable(node: any, label: string): any {
   for (const child of node.children ?? []) {
     const found = pressable(child, label)
@@ -1301,7 +1311,7 @@ test('settings lists every path in the order tried, then devices, messages and h
   t.teardown(() => window.hide())
 
   const home = texts(ui.root)
-  t.ok(home.includes('settings'), 'settings opens from chats')
+  t.ok(withIcon(ui.root, 'settings'), 'settings opens from chats')
   for (const tab of ['channels', 'contacts', 'radio']) {
     t.notOk(home.includes(tab), 'no ' + tab + ' tab')
   }
@@ -1764,7 +1774,8 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
 
   ui.open('chats')
   const shown = texts(ui.root)
-  const after = (name: string) => shown[shown.indexOf(name) + 1]
+  // A row's mark follows its name, after a `·`.
+  const after = (name: string) => shown[shown.indexOf(name) + 2]
   t.equal(after('#sofia'), 'irc')
   t.equal(after('#sx2ty'), 'bitchat')
   t.equal(after('alerts'), 'ntfy')
@@ -1791,7 +1802,7 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
 
   ui.open('chats')
   const shown = texts(ui.root)
-  t.equal(shown[shown.indexOf('near Bansko') + 1], 'bitchat', 'in chats, by its town')
+  t.equal(shown[shown.indexOf('near Bansko') + 2], 'bitchat', 'in chats, by its town')
   t.notOk(shown.includes('#sx2ty'), 'not by its code')
 
   const place = messenger.contacts.get('geo:sx2ty')!
@@ -1912,7 +1923,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    t.equal(rows[rows.indexOf(name) + 1], tag, id + ': its mark in chats')
+    t.equal(rows[rows.indexOf(name) + 2], tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -2316,4 +2327,52 @@ test('whois goes through the always-on device while it holds the nick', async (t
 
   pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
   t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')
+})
+
+test('the message box: send lights once there is something to send, the cross clears it, the line fills', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'kestrel',
+    text: 'hello',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  ui.select(messenger.contacts.byNode('!a1b2c3d4')!)
+  const thread = ui._thread
+  const composer = thread._composer
+  const lit = () => composer._send.style.backgroundColor
+
+  t.equal(composer._tools.children.length, 0, 'nothing to clear yet')
+  const empty = lit()
+  t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
+
+  thread._input.value = 'on my way'
+  thread._input.emit('change', 'on my way')
+  t.ok(lit() !== empty, 'send lights with something to send')
+  t.ok(composer._used.style.flex > 0, 'the line along the bottom fills')
+  t.ok(
+    texts(composer.root).some((v: string) => /^\d+\/\d+$/.test(v)),
+    'and the count shows'
+  )
+
+  // The cross is a drawn glyph, so its tool is the one without words.
+  const tools = composer._tools.children
+  const cross = tools[tools.length - 1]
+  cross.emit('pointerdown', { x: 5, y: 5 })
+  cross.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(thread._input.value, '', 'the cross clears what was typed')
+  t.equal(lit(), empty, 'and send goes quiet')
+  t.equal(composer._tools.children.length, 0, 'nothing left to clear')
 })

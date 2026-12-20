@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
-import { colors, view, text, scroll, clear, rule, label, back, button, primary } from './kit.ts'
+import { colors, view, text, scroll, clear, label, back, button, primary } from './kit.ts'
 import { titleBar, switchRow } from './radio.ts'
 
 // `~/settings/bluetooth`: phones close by. The switch, who of your contacts
@@ -16,7 +16,7 @@ export default class BluetoothScreen {
     this.ui = ui
     this._back = back(() => this.ui.goBack())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'bluetooth'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'bluetooth'), this._body])
   }
 
   render(): void {

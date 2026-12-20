@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import { across } from './room.ts'
 import { place } from '../setup.ts'
-import { colors, view, text, scroll, input, clear, detach, rule, label, back, link } from './kit.ts'
+import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
 import type { Found } from '../towns.ts'
 
@@ -35,7 +35,7 @@ export default class PlacesScreen {
       }, 250)
     })
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'places'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'places'), this._body])
   }
 
   render(): void {

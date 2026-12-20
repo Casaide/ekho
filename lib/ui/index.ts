@@ -24,7 +24,8 @@ import {
   setSwipeBack,
   clear,
   detach,
-  whenUntouched
+  whenUntouched,
+  enter
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
@@ -214,6 +215,8 @@ export default class Ui extends EventEmitter {
   waking: Waking | null
 
   _history: Page[]
+  // How deep the screen last shown was, to slide the next one the right way.
+  _depth: number
   _banner: any
   _stage: any
   _left: any
@@ -301,6 +304,7 @@ export default class Ui extends EventEmitter {
     this.waking = null
 
     this._history = []
+    this._depth = 0
     this._pending = null
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
@@ -691,6 +695,16 @@ export default class Ui extends EventEmitter {
     })
   }
 
+  // How many paths can send now, for the mark beside the title. A linked
+  // device has one, its phone, while that's reachable and has a path.
+  pathsUp(): number {
+    if (this.linking.role === 'linked') {
+      const tone = this.overview().tone
+      return tone === 'lora' || tone === 'irc' ? 1 : 0
+    }
+    return this.messenger.paths.carriers.filter((c) => c.live()).length
+  }
+
   // The linked device whose IRC is up for us (`pi`), or null.
   ircVia(): string | null {
     const remote = this.messenger.paths.carriers.find((c) => this._remote(c) && c.live())
@@ -920,7 +934,16 @@ export default class Ui extends EventEmitter {
           [this._center, []],
           [this._right, []]
         ]
+    // What comes into view slides in: from the right going deeper, from the
+    // left coming back.
+    const showing = split ? this._center : this._stage
+    const before = showing.children[0] ?? null
     this._place(layout)
+    const after = showing.children[0] ?? null
+    if (after !== null && before !== null && after !== before && after !== this._hint) {
+      enter(after, this._history.length >= this._depth ? 1 : -1)
+    }
+    this._depth = this._history.length
     this._right.style = { width: 320, display: side ? 'flex' : 'none' }
 
     if (split) this._screenFor(this.tab).render()

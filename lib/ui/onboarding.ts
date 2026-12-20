@@ -9,7 +9,6 @@ import {
   primary,
   clear,
   detach,
-  mark,
   label,
   rule,
   back,
@@ -18,6 +17,7 @@ import {
   link
 } from './kit.ts'
 import { ProfileForm } from './profile.ts'
+import { mark } from './echo.ts'
 
 export type Step = 'welcome' | 'you' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
 

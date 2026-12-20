@@ -6,7 +6,6 @@ import {
   scroll,
   clear,
   detach,
-  rule,
   label,
   back,
   button,
@@ -29,7 +28,7 @@ export default class Devices {
     this.ui = ui
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'devices'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'devices'), this._body])
   }
 
   render(): void {

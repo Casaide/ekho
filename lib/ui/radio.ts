@@ -1,6 +1,18 @@
 import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
-import { colors, view, text, scroll, press, clear, detach, rule, label, back } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  press,
+  clear,
+  detach,
+  label,
+  back,
+  topBar,
+  titled
+} from './kit.ts'
 
 // `~/settings/radio`: the radio (the T1000-E is LoRa's path), whether its
 // channels' messages show, each channel with the IRC channel it shares or
@@ -16,7 +28,7 @@ export default class RadioScreen {
     this.ui = ui
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), rule(), this._body])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), this._body])
   }
 
   render(): void {
@@ -80,22 +92,15 @@ export default class RadioScreen {
 
 // `‹ ~/settings/radio`: back, and where this screen is.
 export function titleBar(backButton: any, name: string): any {
-  return view(
-    {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 10
-    },
-    [
-      backButton,
-      view({ flexDirection: 'row', flex: 1 }, [
-        text('~/settings/', { color: colors.muted, fontSize: 15, fontWeight: 'bold' }),
-        text(name, { color: colors.text, fontSize: 15, fontWeight: 'bold' })
+  return topBar([
+    backButton,
+    titled(
+      view({ flexDirection: 'row' }, [
+        text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+        text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
       ])
-    ]
-  )
+    )
+  ])
 }
 
 // A channel as the radio names it: the primary one may have no name.
