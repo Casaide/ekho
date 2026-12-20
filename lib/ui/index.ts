@@ -107,6 +107,9 @@ export interface UiActions {
   setBluetooth(on: boolean): void
 }
 
+// Taps on the app's name that turn developer options on or off.
+const TAPS = 7
+
 // Paths as settings names them.
 const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
 
@@ -203,6 +206,9 @@ export default class Ui extends EventEmitter {
   profiling: Profiling | null
   // The theme on, by name (lib/theme.ts).
   theme: string
+  // Developer options (the log) shown: hidden from everyone else, turned on
+  // by tapping the app's name in settings seven times.
+  developer: boolean
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -216,6 +222,8 @@ export default class Ui extends EventEmitter {
   _history: Page[]
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Taps on the app's name in settings, towards developer options.
+  _taps: number
   _banner: any
   _stage: any
   _left: any
@@ -263,6 +271,7 @@ export default class Ui extends EventEmitter {
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
+      developer?: boolean
     } = {}
   ) {
     super()
@@ -308,6 +317,8 @@ export default class Ui extends EventEmitter {
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
+    this.developer = opts.developer ?? false
+    this._taps = 0
     this.root = view({
       flex: 1,
       backgroundColor: colors.ground,
@@ -403,6 +414,18 @@ export default class Ui extends EventEmitter {
     this.root.appendChild(this._panes)
   }
 
+  // A tap on the app's name in settings: the seventh turns developer
+  // options on or off, as on Android. `developer` tells whoever saves it.
+  tapName(): void {
+    this._taps++
+    if (this._taps < TAPS) return
+    this._taps = 0
+    this.developer = !this.developer
+    if (!this.developer && this.page === 'log') this.page = this.tab
+    this.emit('developer', this.developer)
+    this.render()
+  }
+
   // Switch to a theme by name, and build every screen again in it: each
   // reads the colours as it's built. Where you are stays: the page, the open
   // conversation, what IRC listed. `theme` tells whoever saves it.
@@ -434,7 +457,6 @@ export default class Ui extends EventEmitter {
     } else if (page !== this.page && this.page !== 'onboarding') {
       this._history.push(this.page)
     }
-    if (page === 'log' && this.page === 'onboarding') this._history = ['onboarding']
     this.page = page
     this.render()
   }

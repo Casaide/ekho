@@ -165,12 +165,7 @@ export default class Onboarding {
     }
     content.appendChild(label('nothing public until you choose'))
     content.appendChild(note('ekho joins no server or channel by itself.'))
-    content.appendChild(
-      buttons([
-        button('set up', () => this.next(), primary()),
-        button('view log', () => this.ui.open('log'), chip(colors.muted))
-      ])
-    )
+    content.appendChild(buttons([button('set up', () => this.next(), primary())]))
   }
 
   // How your saved contacts see you: a picture, a name, a line.

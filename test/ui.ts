@@ -193,9 +193,7 @@ test('first run opens on onboarding, then chats; settings and its screens follow
   t.teardown(() => window.hide())
 
   t.equal(ui.page, 'onboarding')
-  ui.show('log')
-  ui.back()
-  t.equal(ui.page, 'onboarding', 'the log closes back to onboarding')
+  t.notOk(texts(ui.root).includes('view log'), 'no log in onboarding')
   ui.finishOnboarding()
   t.ok(finished)
   t.equal(ui.page, 'chats')
@@ -208,6 +206,50 @@ test('first run opens on onboarding, then chats; settings and its screens follow
   ui.back()
   t.equal(ui.page, 'settings', 'the radio goes back to settings')
   ui.show('chats')
+})
+
+test('the log is for developers: seven taps on the name show it, seven more hide it', (t) => {
+  const saved: boolean[] = []
+  const ui = new Ui(new Messenger(), actions(), { compact: true })
+  ui.on('developer', (on: boolean) => saved.push(on))
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('connection log'))
+  ui.open('setup')
+  t.notOk(texts(ui.root).includes('// log'), 'no IRC log either')
+  ui.goBack()
+
+  for (let i = 0; i < 6; i++) ui.tapName()
+  t.notOk(ui.developer, 'six taps do nothing')
+  ui.tapName()
+  t.ok(ui.developer)
+  t.deepStrictEqual(saved, [true], 'kept')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('connection log'))
+  t.ok(shown.includes('ekho · developer options on'))
+  ui.open('setup')
+  t.ok(texts(ui.root).includes('// log'))
+  ui.goBack()
+
+  ui.open('log')
+  for (let i = 0; i < 7; i++) ui.tapName()
+  t.notOk(ui.developer)
+  t.deepStrictEqual(saved, [true, false])
+  t.ok(ui.page !== 'log', 'the log closes')
+})
+
+test('developer options come back as saved', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, developer: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('connection log'))
 })
 
 test('the radio and IRC sections follow their links through every state', async (t) => {
@@ -1327,10 +1369,10 @@ test('settings lists every path in the order tried, then devices, messages and h
   t.ok(shown.indexOf('radio') < shown.indexOf('irc'), 'radio, then irc, in the order tried')
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
   t.notOk(shown.includes('bluetooth'), 'no bluetooth row on a device without Bluetooth')
-  for (const section of ['your devices', 'messages', 'help']) {
+  for (const section of ['your devices', 'messages']) {
     t.ok(shown.includes('// ' + section), section)
   }
-  t.ok(shown.includes('connection log'))
+  t.notOk(shown.includes('connection log'), 'the log is hidden')
   t.ok(shown.includes('radio channel messages'))
 
   // Each path's own screen, back to settings.

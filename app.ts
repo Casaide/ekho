@@ -281,6 +281,9 @@ let translate: boolean = saved?.translate ?? false
 // How ekho looks on this device, by theme name (lib/theme.ts): a device's
 // own choice, never sent to linked devices.
 let theme: string | null = saved?.theme ?? null
+// Developer options (the log): hidden until the app's name in settings is
+// tapped seven times, and kept per device.
+let developer: boolean = saved?.developer ?? false
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
 // Open a link in the browser: set where an addon for it exists.
@@ -514,6 +517,7 @@ function saveNow() {
       askedUnrestricted,
       translate,
       theme,
+      developer,
       cleared: ui.cleared,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
@@ -1016,6 +1020,7 @@ const ui = new Ui(
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
+    developer,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -1049,6 +1054,10 @@ ui.on('select', save)
 ui.on('clear', save)
 ui.on('theme', (name) => {
   theme = name as string
+  saveNow()
+})
+ui.on('developer', (on) => {
+  developer = on as boolean
   saveNow()
 })
 // Profiles: yours and your contacts', in a file of their own, started only
