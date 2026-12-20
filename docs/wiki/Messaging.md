@@ -101,6 +101,8 @@ A conversation opens on its latest 40 messages, so a busy channel opens quickly.
 
 ## Tidy up
 
+A lit dot on the corner of a picture in chats means that person is online now (their radio heard lately, their nick on IRC, or their phone close by), or that room is live (a path that carries it is up). No dot: offline, and messages wait or go the slower way.
+
 Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.
 
 To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **pin to the top of chats**. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.

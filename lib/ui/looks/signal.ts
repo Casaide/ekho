@@ -75,6 +75,19 @@ export default {
       preview: { color: colors.soft, fontSize: 12 },
       time: { color: colors.muted, fontSize: 11 },
       count: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
+      // On the corner of a face: someone online, a room live.
+      here: {
+        position: 'absolute',
+        right: -3,
+        bottom: -3,
+        width: 13,
+        height: 13,
+        borderRadius: 7,
+        borderWidth: 2,
+        borderColor: colors.ground,
+        backgroundColor: colors.accent,
+        ...glow(colors.accent, 6)
+      },
       divider: { height: 1, backgroundColor: colors.line, marginLeft: 18 }
     }
   },
