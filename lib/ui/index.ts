@@ -7,6 +7,7 @@ import Link from '../link.ts'
 import Presence from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
 import type { Overview } from '../overview.ts'
+import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import type { Whois } from '../irc.ts'
@@ -60,7 +61,11 @@ const { Keyboard } = native
 export interface UiActions {
   // A picture chosen by the user, cut square, small and as JPEG; null if
   // they cancelled. Throws where pictures can't be picked.
+  // A picture picked whole (lib/crop.ts), or null if cancelled.
   pickPicture(): Promise<Uint8Array | null>
+  // The square chosen of it, made small enough to send, or null if it won't
+  // go that small.
+  cropPicture(picture: Uint8Array, square: Square): Promise<Uint8Array | null>
   connectRadio(): void
   disconnectRadio(): void
   connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }): void

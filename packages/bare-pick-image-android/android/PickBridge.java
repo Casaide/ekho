@@ -4,13 +4,14 @@ import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.net.Uri;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 // Between the addon and PickActivity: starts a pick, makes the picture small,
-// and hands it back.
+// and hands it back; then cuts the square the user chose from it.
 public class PickBridge {
   static native void nativeOnPicked(byte[] jpeg);
 
@@ -18,8 +19,8 @@ public class PickBridge {
   // Set once the addon is loaded and its native method registered: a
   // process the system started again just to deliver a pick has neither.
   private static volatile boolean registered = false;
-  static int size = 160;
-  static int max = 10 * 1024;
+  static int size = 640;
+  static int max = 300 * 1024;
 
   public static void init(Application a) {
     app = a;
@@ -38,9 +39,10 @@ public class PickBridge {
     if (registered) nativeOnPicked(jpeg);
   }
 
-  // The middle square of the picture, `size` across, as a JPEG of at most
+  // The whole picture, fitted within `size` by `size`, as a JPEG of at most
   // `max` bytes, lowering the quality until it fits; null if it never does.
-  // ImageDecoder turns the picture the way its camera said it was held.
+  // ImageDecoder turns the picture the way its camera said it was held, and
+  // decodes it at the size wanted, not at full size.
   static byte[] shrink(Context context, Uri uri) throws IOException {
     ImageDecoder.Source source = ImageDecoder.createSource(context.getContentResolver(), uri);
     Bitmap decoded =
@@ -49,28 +51,39 @@ public class PickBridge {
             (decoder, info, s) -> {
               int w = info.getSize().getWidth();
               int h = info.getSize().getHeight();
-              // Decoded at about twice the size wanted, not at full size.
-              float scale = Math.min(1f, size * 2f / Math.min(w, h));
+              float scale = Math.min(1f, (float) size / Math.max(w, h));
               decoder.setTargetSize(
                   Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
               decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             });
-    int side = Math.min(decoded.getWidth(), decoded.getHeight());
-    Bitmap square =
-        Bitmap.createBitmap(
-            decoded, (decoded.getWidth() - side) / 2, (decoded.getHeight() - side) / 2, side, side);
+    return jpeg(decoded, max);
+  }
+
+  // The square at `x`, `y`, `side` pixels across, of a picture `shrink`
+  // made, scaled to `size` across, as a JPEG of at most `max` bytes; null if
+  // it never fits or the picture doesn't decode.
+  public static byte[] crop(byte[] picture, int x, int y, int side, int size, int max) {
+    Bitmap decoded = BitmapFactory.decodeByteArray(picture, 0, picture.length);
+    if (decoded == null) return null;
+    Bitmap square = Bitmap.createBitmap(decoded, x, y, side, side);
     Bitmap small = Bitmap.createScaledBitmap(square, size, size, true);
     if (square != decoded) decoded.recycle();
     if (small != square) square.recycle();
+    return jpeg(small, max);
+  }
+
+  // Drawn from pixels, the photo's metadata (where and when it was taken)
+  // stays behind. Recycles the bitmap.
+  private static byte[] jpeg(Bitmap bitmap, int max) {
     for (int quality = 85; quality >= 20; quality -= 10) {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
-      small.compress(Bitmap.CompressFormat.JPEG, quality, out);
+      bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out);
       if (out.size() <= max) {
-        small.recycle();
+        bitmap.recycle();
         return out.toByteArray();
       }
     }
-    small.recycle();
+    bitmap.recycle();
     return null;
   }
 }

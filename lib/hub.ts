@@ -8,6 +8,9 @@ import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
 import { seal } from './seal.ts'
+import { toJSON } from './profiles.ts'
+import type Profiles from './profiles.ts'
+import type { SavedProfile } from './profiles.ts'
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
@@ -17,7 +20,9 @@ import { seal } from './seal.ts'
 // 5 added `sealed`: what only one linked device may read, the IRC login and
 // where to push to, sealed to it (lib/seal.ts), so others reading the feed
 // can't.
-export const FORMAT = 5
+// 6 added `profile`: yours (key null) or a contact's, newest per key, so a
+// linked device shows the pictures the phone has.
+export const FORMAT = 6
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with
@@ -44,6 +49,10 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'keep'; to: string; setup: KeepSetup }
   // The same, sealed to `to`: a Sealed inside (lib/keeping.ts).
   | { type: 'sealed'; to: string; box: string }
+  // Yours (key null) or a saved contact's, by the key it came from. Each
+  // version is written once; a device linking later reads them from the
+  // start of the feed like everything else.
+  | { type: 'profile'; key: string | null; profile: SavedProfile }
 )
 
 // What a sealed entry holds: the IRC login, or how to wake this phone
@@ -63,6 +72,8 @@ export default class Hub extends EventEmitter {
   // At most one `around` per this many milliseconds: IRC joins and parts in
   // a busy channel would otherwise fill the feed.
   every: number
+  // Yours and your contacts', written as each changes.
+  profiles: Profiles | null
 
   _next: number
   // The linked device's own number for the message being sent for it.
@@ -74,12 +85,18 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  _onprofile: () => void
 
-  constructor(messenger: Messenger, feed: Log<Entry>, opts: { every?: number } = {}) {
+  constructor(
+    messenger: Messenger,
+    feed: Log<Entry>,
+    opts: { every?: number; profiles?: Profiles | null } = {}
+  ) {
     super()
     this.messenger = messenger
     this.feed = feed
     this.every = opts.every ?? 15_000
+    this.profiles = opts.profiles ?? null
 
     this._next = 1
     this._local = null
@@ -116,11 +133,16 @@ export default class Hub extends EventEmitter {
       ['status', () => this._appendStatus()]
     ]
     for (const [name, fn] of this._listeners) messenger.on(name, fn)
+    this._onprofile = () => this._appendProfiles()
+    this.profiles?.on('mine', this._onprofile)
+    this.profiles?.on('update', this._onprofile)
   }
 
   // Stop writing the feed: this device is linking to another instead.
   close(): void {
     for (const [name, fn] of this._listeners) this.messenger.off(name, fn)
+    this.profiles?.off('mine', this._onprofile)
+    this.profiles?.off('update', this._onprofile)
     if (this._aroundTimer !== null) clearTimeout(this._aroundTimer)
   }
 
@@ -152,6 +174,9 @@ export default class Hub extends EventEmitter {
       }
     }
     if (this.feed.length === 0 || unnumbered) this.snapshot()
+    // Changed while no feed was being written, as before this ekho wrote
+    // them at all.
+    this._appendProfiles()
     return this.flushed()
   }
 
@@ -274,6 +299,14 @@ export default class Hub extends EventEmitter {
     this._aroundJson = json
     this._aroundAt = Date.now()
     this._append({ type: 'around', around: this._around! })
+  }
+
+  // Each profile newer than the feed has, once.
+  _appendProfiles(): void {
+    for (const { key, profile } of this.profiles?.unfed() ?? []) {
+      this._append({ type: 'profile', key, profile: toJSON(profile) })
+      this.profiles!.fed(key, profile.v)
+    }
   }
 
   // In order: each append waits for the one before.

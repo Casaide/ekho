@@ -14,6 +14,8 @@ import BluetoothSwarm from 'ble-swarm'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
+import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
+import type { Square } from './lib/crop.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -779,14 +781,12 @@ const ui = new Ui(
     // The picker is our own addon per platform (packages/), loaded only
     // when asked, so a broken one can never stop ekho starting.
     async pickPicture() {
-      const pick =
-        Bare.platform === 'android'
-          ? (await import('bare-pick-image-android')).default
-          : Bare.platform === 'darwin'
-            ? (await import('bare-pick-image-darwin')).default
-            : null
-      if (pick === null) throw new Error('No picture picker here')
-      return pick({ size: PICTURE_SIZE, max: PICTURE })
+      const pick = await picker()
+      return pick({ size: WHOLE, max: WHOLE_MAX })
+    },
+    async cropPicture(picture: Uint8Array, square: Square) {
+      const pick = await picker()
+      return pick.crop(picture, square, { size: PICTURE_SIZE, max: PICTURE })
     },
     openUrl(url: string) {
       if (openUrl === null) {
@@ -994,6 +994,9 @@ try {
     linked: linkedAtStart
   })
   ui.setProfiles(profiling)
+  // Written to linked devices as they change, or, linked, taken from the
+  // phone.
+  linker.profiles = profiling.profiles
 } catch (err) {
   // Said in the banner like any feature that didn't start.
   starts.run(
@@ -1017,6 +1020,18 @@ function saveProfiles() {
   if (profilesTimer !== null) return
   profilesTimer = setTimeout(saveProfilesNow, 1000)
 }
+// The picture picker for this platform (packages/bare-pick-image-*).
+async function picker() {
+  const pick =
+    Bare.platform === 'android'
+      ? (await import('bare-pick-image-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-pick-image-darwin')).default
+        : null
+  if (pick === null) throw new Error('No picture picker here')
+  return pick
+}
+
 function saveProfilesNow() {
   if (profilesTimer !== null) clearTimeout(profilesTimer)
   profilesTimer = null
