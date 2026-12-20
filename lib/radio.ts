@@ -51,15 +51,29 @@ export default function connectRadio(
     let hint: ReturnType<typeof setTimeout> | null = null
     let settled = false
 
+    // Hangs up the radio and ends the Bluetooth central, once. The client's
+    // mailbox asks again as it closes, a tick later or never (a write the
+    // radio never answers holds it open): that second time does nothing,
+    // where it used to hang up on a destroyed central, thrown where
+    // nothing catches it ("Central is destroyed").
+    let hungUp = false
+    const hangUp = () => {
+      if (hungUp) return
+      hungUp = true
+      try {
+        if (peripheral !== null) central.disconnect(peripheral)
+        central.stopScan()
+        central.destroy()
+      } catch {
+        // Already gone on the radio's side.
+      }
+    }
+
     const disconnect = () => {
       if (hint !== null) clearTimeout(hint)
       hint = null
       if (client !== null) client.destroy()
-      else if (peripheral !== null) central.disconnect(peripheral)
-      if (central !== null) {
-        central.stopScan()
-        central.destroy()
-      }
+      if (central !== null) hangUp()
     }
 
     const fail = (cause: Error) => {
@@ -174,7 +188,7 @@ export default function connectRadio(
             const mailbox = new Mailbox(
               peripheral,
               { toRadio, fromRadio, fromNum },
-              { close: () => central.disconnect(peripheral) }
+              { close: hangUp }
             )
 
             client = new Client(mailbox)
