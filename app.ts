@@ -22,6 +22,7 @@ import { load as loadSetup, canConnect } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import type { RadioConnection } from './lib/radio.ts'
+import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
@@ -454,6 +455,14 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 // The first retry is immediate: a drop is most often found on coming back to
 // the app, when the server has given up on us meanwhile.
 const ircLink = new Link('irc', openIrc, { retry: [0, 5_000, 15_000, 60_000] })
+// Ours waits to hear from a linked device that runs IRC before taking the
+// nick, so a restart doesn't fight it.
+// A phone's swarm can take a while to find the other device after launch.
+const ircTurn = new Turn(ircLink, {
+  elsewhere: () => linker.remoteIrc(),
+  others: () => linker.runsIrc(),
+  grace: 30_000
+})
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
   if (ircLink.state !== 'on') irc = null
@@ -647,9 +656,11 @@ const ui = new Ui(
       setup.password = password
       registering = register
       want('irc', true)
-      // New details: close what's open and start over with them.
+      // New details: close what's open and start over with them, here or on
+      // the linked device that holds the nick.
       ircLink.stop()
-      ircLink.start()
+      ircTurn.now()
+      linker.keep(keepSetup())
     },
 
     followTopic(url: string) {
@@ -721,7 +732,7 @@ const ui = new Ui(
 
     logOutIrc() {
       want('irc', false)
-      ircLink.stop()
+      ircTurn.want(false)
       // A keeper logs out too.
       linker.keep(keepSetup())
     },
@@ -736,7 +747,7 @@ const ui = new Ui(
       }
       if (!paths.irc) {
         want('irc', false)
-        ircLink.stop()
+        ircTurn.want(false)
         linker.keep(keepSetup())
       }
       save()
@@ -919,7 +930,7 @@ if (geo !== null) setInterval(() => geo.announce(), 60_000)
 // and IRC for this one.
 function startLinks() {
   if (wanted.radio) radioLink.start()
-  if (wanted.irc && canConnect(setup)) ircLink.start()
+  if (wanted.irc && canConnect(setup)) ircTurn.want(true)
   syncRelays()
   syncGeo()
 }
@@ -960,15 +971,10 @@ linker.on('around', (around: Around) => {
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
 // One connection per nick, held by whichever device has it, for all of
-// them. While a linked device has IRC up, ours doesn't try (and sends go
-// through it); once none has, ours connects again.
+// them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
+// sends go through it; once none has, ours connects.
 messenger.paths.on('update', () => {
-  if (linker.linked || !wanted.irc || !canConnect(setup)) return
-  if (linker.remoteIrc()) {
-    if (ircLink.state !== 'on' && ircLink.state !== 'off') ircLink.stop()
-  } else if (ircLink.state === 'off') {
-    ircLink.start()
-  }
+  if (!linker.linked) ircTurn.update()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
@@ -984,7 +990,7 @@ linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
     radioLink.stop()
-    ircLink.stop()
+    ircTurn.want(false)
     stopRelays()
     for (const url of setup.ntfy) ntfy?.unfollow(url)
     for (const cell of setup.places) geo?.unfollow(cell)

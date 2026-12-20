@@ -20,7 +20,13 @@ import path from 'bare-path'
 import AlwaysOn from './lib/always-on.ts'
 import { parse } from './lib/code.ts'
 
+const USAGE = 'Usage: bare keeper.ts [--name pi] [--data <folder>] [code]'
+
 const args = Bare.argv.slice(2)
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(USAGE)
+  Bare.exit(0)
+}
 const option = (name: string) => {
   const i = args.indexOf('--' + name)
   return i === -1 ? null : args.splice(i, 2)[1]
@@ -28,6 +34,12 @@ const option = (name: string) => {
 const name = option('name') ?? os.hostname().slice(0, 40)
 const data = option('data') ?? path.join(os.homedir(), '.ekho-keeper')
 const typed = args[0] ?? null
+// Anything else starting with a dash is an option we don't know, not a code.
+if (typed !== null && typed.startsWith('-')) {
+  console.error('Unknown option: ' + typed)
+  console.error(USAGE)
+  Bare.exit(1)
+}
 
 const keeper = new AlwaysOn(
   data,
