@@ -93,6 +93,11 @@ export interface Contact {
   // account is only the server's word, so never proof: someone else's
   // account under their nick is a warning.
   logins: Login[]
+  // The last announcement of their keys you took from each of their phones
+  // (lib/keys.ts, by phone key), and the last of yours they have: theirs
+  // older than this is a replay.
+  seqs: Record<string, number>
+  told: number
 }
 
 // A key that proves a message came from someone, on one path: `nostr` the
@@ -112,9 +117,15 @@ export interface Login {
 export interface Proof {
   path: 'nostr' | 'ble' | 'log'
   key: string
-  // `met`: handed over in person, the words matched.
-  how: 'met'
+  // `met`: handed over in person, the words matched. `sent`: sent later by
+  // them over a path already proven, signed by the new key itself.
+  how: 'met' | 'sent'
   since: number
+  // When they stopped using it: it proves only what came before.
+  retired?: number
+  // For a Nostr key, the phone key it came with (met, or announced): one of
+  // their installs only ever retires its own.
+  anchor?: string
 }
 
 // What proved who sent a message, as its carrier said: a key only they
@@ -200,6 +211,9 @@ export interface Message {
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.
   unnamed?: string
+  // Something that happened in the conversation, not words of theirs: a key
+  // they added later. Never unread, never notified.
+  notice?: true
 }
 
 // What a linked device asks of the one holding the radio and IRC.

@@ -1,4 +1,3 @@
-import { level } from 'anypath/geohash'
 import type Messenger from '../messenger.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type { Contact } from '../types.ts'
@@ -24,16 +23,17 @@ export interface Room {
 export function roomOf(messenger: Messenger, contact: Contact): Room {
   if (isPlace(contact)) {
     const cell = contact.id.slice(contact.id.indexOf(':') + 1)
-    const size = level(cell)
     return {
       tag: { name: 'bitchat', color: colors.geo },
       reach: 'bitchat place',
-      info:
-        '#' +
-        cell +
-        ' · bitchat · public chat for this area' +
-        (size === null ? '' : ', ' + size + '-sized') +
-        ' · anyone can read it',
+      info: [
+        messenger.towns?.where(cell),
+        across(cell),
+        '#' + cell + ' in bitchat',
+        'public chat for this area · anyone can read it'
+      ]
+        .filter((part) => part !== null && part !== undefined)
+        .join(' · '),
       paths: [{ network: 'bitchat', address: '#' + cell, color: colors.geo }],
       why: 'a public chat for this area.'
     }
@@ -90,3 +90,10 @@ export function bridgedPlaces(messenger: Messenger, contact: Contact): string {
   if (names.length === 1) return 'bitchat ' + names[0]
   return 'bitchat ' + names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 }
+
+// How big a place is, by its code's length, said as a distance.
+export function across(cell: string): string {
+  return 'about ' + ACROSS[Math.min(cell.length, ACROSS.length - 1)] + ' across'
+}
+
+const ACROSS = ['', '5000 km', '1000 km', '150 km', '40 km', '5 km', '1 km', '150 m', '40 m', '5 m']

@@ -20,6 +20,8 @@ People you haven't met show none of these: their info says **not verified**. In 
 
 If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
 
+If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and their messages over it get the check from then on. A key they stop using proves only what came before. A new phone can't vouch for itself: meet again.
+
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 
 ## Let someone through Do Not Disturb (Android)

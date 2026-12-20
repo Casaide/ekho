@@ -138,7 +138,7 @@ export default class Notifier {
   }
 
   _onmessage(msg: Message, contact: Contact): void {
-    if (this.foreground || msg.state !== 'received') return
+    if (this.foreground || msg.state !== 'received' || msg.notice === true) return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
