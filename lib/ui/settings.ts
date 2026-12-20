@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import { colors, view, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+import { colors, view, scroll, pathRow, clear, heading, label, back, topBar } from './kit.ts'
 import { themes } from '../theme.ts'
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
@@ -15,16 +15,7 @@ export default class Settings {
     this._body = scroll({ padding: 18, gap: 10 })
     // Back to chats, the home screen.
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          paddingHorizontal: 14,
-          paddingTop: 8
-        },
-        [back(() => this.ui.goBack()), heading('~/', 'settings')]
-      ),
+      topBar([back(() => this.ui.goBack()), heading('~/', 'settings')]),
       this._body
     ])
   }

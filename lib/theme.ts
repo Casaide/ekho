@@ -66,24 +66,24 @@ const phosphor: Theme = {
   }
 }
 
-// Near black with electric blue light: thin luminous borders and a
-// glowing accent, like lines lit in the dark. ntfy moves to teal, as its
+// Deep blue with electric blue light: a glowing accent, like lines lit
+// in the dark. ntfy moves to teal, as its
 // light blue would read as LoRa here; the other paths keep their colours.
 const lumen: Theme = {
   name: 'lumen',
   about: 'electric blue on black',
   glow: true,
   colors: {
-    ground: '#05070A',
-    panel: '#0A0F16',
-    line: '#174560',
-    faint: '#0D1C28',
-    edge: '#1F6F9A',
-    text: '#DDF4FF',
-    soft: '#A7C4D6',
-    muted: '#6F8CA0',
-    accent: '#2FD8FF',
-    lora: '#8CCBE8',
+    ground: '#0B1422',
+    panel: '#13213A',
+    line: '#1E3150',
+    faint: '#172842',
+    edge: '#2D4A72',
+    text: '#E4F2FF',
+    soft: '#B2C6DC',
+    muted: '#8399B3',
+    accent: '#38C8FF',
+    lora: '#93CDEE',
     irc: '#E8B04B',
     nostr: '#B79CFF',
     ntfy: '#6FDCC8',

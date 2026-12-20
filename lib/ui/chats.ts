@@ -17,13 +17,15 @@ import {
   heading,
   avatar,
   box,
-  when
+  when,
+  tint,
+  topBar
 } from './kit.ts'
 
 // What colour each tone of the status line takes.
 // A small boxed word after a name: `irc` on a channel only IRC reaches.
 function mark(word: string, color: string): any {
-  return view({ borderWidth: 1, borderColor: color, borderRadius: 3, paddingHorizontal: 4 }, [
+  return view({ backgroundColor: tint(color, '26'), borderRadius: 3, paddingHorizontal: 4 }, [
     text(word, { color, fontSize: 10 })
   ])
 }
@@ -106,11 +108,14 @@ export default class Chats {
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
-      view({ paddingHorizontal: 18, paddingTop: 16, gap: 14 }, [
-        view({ flexDirection: 'row', alignItems: 'center' }, [
-          view({ flex: 1 }, [heading('~/', 'chats')]),
-          button('settings', () => this.ui.open('settings'), chip(colors.muted))
-        ]),
+      topBar([
+        view({ flex: 1 }, [heading('~/', 'chats')]),
+        button('settings', () => this.ui.open('settings'), {
+          ...chip(colors.muted),
+          alignSelf: 'center'
+        })
+      ]),
+      view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           view({ flex: 1 }, [this._tap, this._search]),
@@ -189,8 +194,6 @@ export default class Chats {
             paddingVertical: 10,
             paddingHorizontal: 12,
             backgroundColor: colors.panel,
-            borderWidth: 1,
-            borderColor: colors.line,
             borderRadius: 6,
             cursor: 'pointer'
           },
@@ -338,7 +341,7 @@ export default class Chats {
               ]),
               unread > 0 ? badge(unread) : view({})
             ]),
-            view({ height: 1, backgroundColor: colors.faint, marginTop: 8 })
+            view({ height: 8 })
           ])
         ]
       ),

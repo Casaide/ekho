@@ -45,11 +45,15 @@ export function field(): object {
   return { fontFamily: font, fontSize: 13, color: colors.text, ...box() }
 }
 
+// A colour faint enough to fill behind text of that colour: how ekho shows
+// colour, rather than with outlines.
+export function tint(color: string, alpha = '1F'): string {
+  return color + alpha
+}
+
 export function box(): object {
   return {
     backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.edge,
     borderRadius: 6,
     padding: 10
   }
@@ -288,8 +292,7 @@ export function chip(color: string): { color: string } & object {
     color,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: color,
+    backgroundColor: tint(color),
     borderRadius: 4
   }
 }
@@ -632,8 +635,7 @@ export function pathRow(
       alignItems: 'center',
       gap: 10,
       padding: 12,
-      borderWidth: 1,
-      borderColor: colors.line,
+      backgroundColor: colors.panel,
       borderRadius: 6,
       cursor: onpress ? 'pointer' : 'auto'
     },
@@ -644,6 +646,16 @@ export function pathRow(
     ]
   )
   return onpress ? press(row, onpress) : row
+}
+
+// Every screen's top bar is the same shape, so opening a screen changes
+// what the bar says, not its size: one height, the same sides, titles the
+// same size, any action on the right.
+export function topBar(children: any[]): any {
+  return view(
+    { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, paddingHorizontal: 18 },
+    children
+  )
 }
 
 // `~/chats`: a path-like heading, the prefix muted.
@@ -709,15 +721,13 @@ export function avatar(name: string, size = 38): any {
       width: size,
       height: size,
       borderRadius: 6,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      backgroundColor: colors.panel,
+      backgroundColor: tint(colors.accent, '1A'),
       alignItems: 'center',
       justifyContent: 'center'
     },
     [
       text(initials(name), {
-        color: colors.text,
+        color: colors.accent,
         fontSize: size > 40 ? 16 : 12,
         fontWeight: 'bold'
       })

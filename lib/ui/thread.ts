@@ -33,7 +33,8 @@ import {
   dayIndex,
   bytes,
   back,
-  lock as padlock
+  lock as padlock,
+  topBar
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -182,7 +183,7 @@ export default class Thread {
     this.ui = ui
 
     this._back = back(() => this.ui.back())
-    this._title = text('', { color: colors.text, fontSize: 15, fontWeight: 'bold' }, 1)
+    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
     this._request = view({})
     this._requestKey = ''
@@ -325,24 +326,15 @@ export default class Thread {
     this._grow()
 
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          this._back,
-          // Their name and whether they're online: a tap shows how they're
-          // reached, in their info.
-          press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
-            this.ui.toggleInfo()
-          ),
-          button('info', () => this.ui.toggleInfo(), chip(colors.text))
-        ]
-      ),
+      topBar([
+        this._back,
+        // Their name and whether they're online: a tap shows how they're
+        // reached, in their info.
+        press(view({ flex: 1, gap: 2, cursor: 'pointer' }, [this._title, this._sub]), () =>
+          this.ui.toggleInfo()
+        ),
+        button('info', () => this.ui.toggleInfo(), { ...chip(colors.muted), alignSelf: 'center' })
+      ]),
       rule(),
       this._request,
       this._list,
