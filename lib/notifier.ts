@@ -79,8 +79,9 @@ export default class Notifier {
     if (this.foreground || msg.state !== 'received') return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
-    // A stranger naming you, at most once a minute a channel: anyone can.
-    if (contact.channel && this.messenger.standing(contact, msg) === 'stranger') {
+    // Anyone not proven naming you, at most once a minute a channel: anyone
+    // can type a name.
+    if (contact.channel && this.messenger.standing(contact, msg) !== 'trusted') {
       const now = this.messenger.now()
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)

@@ -553,7 +553,8 @@ export default class Thread {
     const hiddenRow = (at: string) => {
       const lines = hidden.get(at)
       if (lines === undefined) return
-      const key = 'hidden\u0000' + at + '\u0000' + lines.length + this._unhidden.has(at)
+      const key =
+        'hidden\u0000' + at + '\u0000' + lines.length + lines.at(-1)!.id + this._unhidden.has(at)
       wanted.push(reuse(key, () => this._hidden(at, lines)))
     }
     hiddenRow('')
@@ -851,7 +852,7 @@ export default class Thread {
     // Anyone in a public chat can be muted, here where lines are judged;
     // someone you know in a place, shown always.
     const { messenger } = this.ui
-    if (!mine && contact.channel && msg.via !== 'ntfy' && !messenger.mirrored) {
+    if (!mine && messenger.judged(contact, msg) && !messenger.mirrored) {
       if (messenger.standing(contact, msg) !== 'trusted' || messenger.isAlways(msg)) {
         actions.push(
           button(
@@ -919,8 +920,9 @@ export default class Thread {
       // public, and full of such lines). Someone else's account under their
       // nick is a warning everywhere. Tapping the message says why.
       // A stranger named like someone you saved.
-      if (this.ui.messenger.lookalike(contact, msg) !== null) {
-        head.push(text('not saved', { color: colors.failed, fontSize: 11 }))
+      const looks = this.ui.messenger.lookalike(contact, msg)
+      if (looks !== null) {
+        head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
       const proven = this.ui.messenger.trust(msg)
       if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
@@ -1274,7 +1276,7 @@ export default class Thread {
       msg.state === 'received' &&
       !this._unlocked.has(msg.id) &&
       links(msg.text).length > 0 &&
-      this.ui.messenger.standing(contact, msg) === 'stranger'
+      this.ui.messenger.standing(contact, msg) !== 'trusted'
     )
   }
 

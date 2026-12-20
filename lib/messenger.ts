@@ -193,7 +193,7 @@ export default class Messenger extends EventEmitter {
     this.geo = opts.geo ?? null
     this._bridges = new Map()
     this._apart = new Set()
-    this.shield = new Shield({ now: this.now })
+    this.shield = new Shield({ now: () => this.now() })
     this.hiddenKept = opts.hiddenKept ?? 200
     this._hidden = new Map()
     this._muted = new Map()
@@ -521,12 +521,20 @@ export default class Messenger extends EventEmitter {
   // a saved contact's nick or node, unproven; or a stranger. Direct
   // conversations, our own lines and ntfy topics (no sender) aren't judged.
   standing(contact: Contact, msg: Message): Standing {
-    if (!contact.channel || msg.state !== 'received' || msg.via === 'ntfy') return 'trusted'
+    if (!this.judged(contact, msg)) return 'trusted'
     if (this._always.has(senderKey(msg))) return 'trusted'
     const sender = this._senderOf(contact, msg)
     if (sender === null || !sender.saved) return 'stranger'
     if (proves(sender, msg) || named(sender, msg)) return 'trusted'
     return 'claimed'
+  }
+
+  // Whether a line is one public chats judge: received in a channel, and
+  // not an ntfy topic (no sender) or the bridge's radio, which repeats
+  // every IRC line, from everyone, as its own.
+  judged(contact: Contact, msg: Message): boolean {
+    if (!contact.channel || msg.state !== 'received' || msg.via === 'ntfy') return false
+    return !(msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE)
   }
 
   // A stranger whose name looks like a saved contact's: that contact.
@@ -557,6 +565,8 @@ export default class Messenger extends EventEmitter {
 
   // Hide everything from a line's sender in public chats, on the path it
   // came by: their lines already shown are hidden too.
+  //
+  // Anyone you know who goes by the same nick stays: their lines are proven.
   mute(msg: Message): void {
     const key = senderKey(msg)
     this._muted.set(key, msg.from ?? key)
@@ -564,23 +574,57 @@ export default class Messenger extends EventEmitter {
     for (const [id, thread] of this._threads) {
       const contact = this.contacts.get(id)
       if (contact === null || !contact.channel) continue
-      const kept = thread.filter((m) => m.state !== 'received' || senderKey(m) !== key)
-      if (kept.length === thread.length) continue
+      const gone = (m: Message) =>
+        senderKey(m) === key && this.judged(contact, m) && this.standing(contact, m) !== 'trusted'
+      if (!thread.some(gone)) continue
+      const kept: Message[] = []
       let after: number | null = null
+      const read = this._read.get(id)
       for (const m of thread) {
-        if (kept.includes(m)) after = m.id
-        else this._hide(contact, m, 'muted', after)
+        if (!gone(m)) {
+          kept.push(m)
+          after = m.id
+          continue
+        }
+        this._hide(contact, m, 'muted', after)
+        // Read up to a line now hidden: read up to the one before it.
+        if (m.id === read) {
+          if (after === null) this._read.delete(id)
+          else this._read.set(id, after)
+        }
       }
       this._threads.set(id, kept)
       this.emit('hidden', contact)
     }
     this.emit('contacts')
+    // Lines left the threads: linked devices take the whole state again.
+    this.emit('linked')
   }
 
+  // Their muted lines go back where they were.
   unmute(key: string): void {
     this._muted.delete(key)
     this.shield.muted.delete(key)
+    for (const [id, hidden] of this._hidden) {
+      const back = hidden.filter((m) => m.hidden === 'muted' && senderKey(m) === key)
+      if (back.length === 0) continue
+      this._hidden.set(
+        id,
+        hidden.filter((m) => !back.includes(m))
+      )
+      const thread = this.thread(this.contacts.get(id)!)
+      // Last first, so lines after the same one keep their order.
+      for (const m of back.reverse()) {
+        const after = m.after ?? null
+        const i = after === null ? -1 : thread.findIndex((t) => t.id === after)
+        delete m.hidden
+        delete m.after
+        thread.splice(after === null ? 0 : i === -1 ? thread.length : i + 1, 0, m)
+      }
+      this.emit('hidden', this.contacts.get(id))
+    }
     this.emit('contacts')
+    this.emit('linked')
   }
 
   alwaysShown(): Sender[] {
@@ -590,6 +634,7 @@ export default class Messenger extends EventEmitter {
   stopAlways(key: string): void {
     this._always.delete(key)
     this.emit('contacts')
+    this.emit('linked')
   }
 
   isAlways(msg: Message): boolean {
@@ -604,6 +649,7 @@ export default class Messenger extends EventEmitter {
     if (!on) return this.stopAlways(key)
     this._always.set(key, msg.from ?? key)
     this.emit('contacts')
+    this.emit('linked')
   }
 
   // The radio's channels, as its index for each IRC channel the bridge pairs
@@ -1248,7 +1294,8 @@ export default class Messenger extends EventEmitter {
 
     if (contact.places.length > 0) {
       const twin = recent(this.thread(contact), msg.time, copy)
-      if (twin === undefined) return false
+      // A copy of a line hidden here is hidden with it: dropped.
+      if (twin === undefined) return recent(this.hidden(contact), msg.time, copy) !== undefined
       twin.also = msg.via
       this.emit('update', twin)
       return true
@@ -1346,13 +1393,17 @@ export default class Messenger extends EventEmitter {
 
     if (foldable(msg.text)) {
       const words = same(msg.text).toLowerCase()
+      // A contact joined across paths saying it over the other one is a
+      // twin, folded as one message in _push, not a repeat.
+      const sender = this._senderOf(contact, msg)
       const first = latest(
         this.thread(contact),
         msg.time - REPEAT_WINDOW,
         (m) =>
           m.state === 'received' &&
           same(m.text).toLowerCase() === words &&
-          this.standing(contact, m) !== 'trusted'
+          this.standing(contact, m) !== 'trusted' &&
+          (sender === null || m.via === msg.via || this._senderOf(contact, m) !== sender)
       )
       if (first !== null) {
         first.repeats = (first.repeats ?? 0) + 1
@@ -1430,7 +1481,7 @@ const REPEAT_WINDOW = 10 * 60_000
 // came over and their address there. A place's key, a nick (any case), or
 // a radio node.
 export function senderKey(msg: Message): string {
-  if (msg.via === 'irc') return 'irc:' + (msg.from ?? msg.address ?? '').toLowerCase()
+  if (msg.via === 'irc') return 'irc:' + ircLower(msg.from ?? msg.address ?? '')
   return msg.via + ':' + (msg.address ?? msg.from ?? '')
 }
 
@@ -1441,6 +1492,17 @@ function latest(thread: Message[], since: number, match: (m: Message) => boolean
     if (match(thread[i])) return thread[i]
   }
   return null
+}
+
+// A nick as IRC compares them (rfc1459): any case, and `[]\~` the same as
+// `{}|^`.
+function ircLower(nick: string): string {
+  return nick
+    .toLowerCase()
+    .replace(/\[/g, '{')
+    .replace(/\]/g, '}')
+    .replace(/\\/g, '|')
+    .replace(/~/g, '^')
 }
 
 function senders(map: Map<string, string>): Sender[] {

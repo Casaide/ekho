@@ -4,7 +4,7 @@ import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
 import Shield, { foldable, skeleton } from '../lib/spam.ts'
-import { FakeGeo, FakeStream, clock } from './helpers.ts'
+import { FakeGeo, FakeRadio, FakeStream, clock } from './helpers.ts'
 
 const { test } = tap
 
@@ -269,4 +269,116 @@ test('spam: what folds, and names that look alike', (t) => {
   t.equal(skeleton('lvan'), skeleton('Ivan'))
   t.equal(skeleton('Dobrí'), skeleton('dobri'))
   t.notEqual(skeleton('maria'), skeleton('marta'))
+})
+
+test('spam: muting the last line read keeps what was read', (t) => {
+  const { geo, messenger, place } = setup()
+  geo.say(SOFIA, key(2), 'hello', 'maria')
+  geo.say(SOFIA, key(1), 'buy now', 'kuku')
+  messenger.markRead(place)
+  messenger.mute(messenger.thread(place)[1])
+  t.equal(messenger.unread(place), 0)
+  geo.say(SOFIA, key(2), 'new', 'maria')
+  t.equal(messenger.unread(place), 1)
+})
+
+test('spam: muting an impersonator keeps the proven lines of the contact whose nick they used', (t) => {
+  const { stream, messenger, hills } = setup()
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
+  messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
+  irc(stream, 'maya', 'real', 'maya')
+  irc(stream, 'maya', 'fake')
+  messenger.mute(messenger.thread(hills)[1])
+  t.deepStrictEqual(
+    messenger.thread(hills).map((m) => m.text),
+    ['real']
+  )
+  irc(stream, 'maya', 'real again', 'maya')
+  t.equal(messenger.thread(hills).at(-1)!.text, 'real again')
+})
+
+test('spam: unmuting puts their lines back where they were, and linked devices are told', (t) => {
+  const { geo, messenger, place, shown } = setup()
+  let linked = 0
+  messenger.on('linked', () => linked++)
+  geo.say(SOFIA, key(1), 'one', 'kuku')
+  geo.say(SOFIA, key(2), 'two', 'maria')
+  geo.say(SOFIA, key(1), 'three', 'kuku')
+  messenger.mute(messenger.thread(place)[0])
+  t.deepStrictEqual(shown(), ['two'])
+  messenger.unmute(messenger.muted()[0].key)
+  t.deepStrictEqual(shown(), ['one', 'two', 'three'])
+  t.equal(messenger.hidden(place).length, 0)
+  t.equal(linked, 2)
+})
+
+test('spam: IRC nicks compare as IRC does', (t) => {
+  const { stream, messenger, hills } = setup()
+  messenger.addChannel('#vale')
+  irc(stream, 'kuku[x]', 'hello')
+  messenger.mute(messenger.thread(hills)[0])
+  stream.serve(':KUKU{X}!u@h PRIVMSG #vale :again\r\n')
+  t.equal(messenger.thread(messenger.contacts.get('#vale')!).length, 0)
+})
+
+test("spam: the bridge's radio speaks for everyone on IRC, and is never limited", (t) => {
+  const radio = new FakeRadio()
+  const messenger = new Messenger({ mesh: true })
+  messenger.setRadio(radio as never)
+  for (let i = 0; i < 8; i++) {
+    radio.emit('message', {
+      from: '!0000beef',
+      name: 'irc',
+      text: 'someone: line ' + i,
+      snr: 1,
+      rssi: -90,
+      hops: 0,
+      direct: false
+    })
+  }
+  t.equal(messenger.thread(messenger.channel!).length, 8)
+  t.notOk(messenger.judged(messenger.channel!, messenger.thread(messenger.channel!)[0]))
+})
+
+test('spam: a contact joined across paths saying it twice is one message, not a repeat', (t) => {
+  const radio = new FakeRadio()
+  const stream = new FakeStream()
+  const c = clock(1_000_000)
+  const messenger = new Messenger({
+    heard: new Heard({ window: 60_000, now: c.now }),
+    now: c.now,
+    mesh: true,
+    ircChannel: '#hills'
+  })
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  const ircClient = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(ircClient)
+  ircClient.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  messenger.addContact({ name: 'Ivan', node: '!0000aaaa', nick: 'ivanp', saved: true })
+  radio.emit('message', {
+    from: '!0000aaaa',
+    name: 'Ivan',
+    text: 'anyone at the fountain today?',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: false
+  })
+  stream.serve(':ivanp!u@h PRIVMSG #hills :anyone at the fountain today?\r\n')
+  const thread = messenger.thread(messenger.channel!)
+  t.equal(thread.length, 1)
+  t.equal(thread[0].also, 'irc')
+  t.equal(thread[0].repeats, undefined)
+})
+
+test('spam: in a place linked into a channel, the copy of a hidden line stays hidden', (t) => {
+  const { geo, stream, messenger, hills } = setup()
+  messenger.linkPlace(hills, SOFIA)
+  geo.say(SOFIA, key(1), 'first line', 'kuku')
+  messenger.mute(messenger.thread(hills)[0])
+  geo.say(SOFIA, key(1), 'buy my thing today', 'kuku')
+  irc(stream, 'kuku|ns', 'buy my thing today')
+  t.equal(messenger.thread(hills).length, 0)
 })

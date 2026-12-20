@@ -60,20 +60,23 @@ export default class Shield {
   ): Hidden | null {
     if (standing === 'trusted') return null
     if (this.muted.has(sender)) return 'muted'
-    if (opts.old === true) return null
 
     const now = this.now()
     const c = this._chat(chat)
-    const s = c.senders.get(sender) ?? { first: now, times: [] }
+    // Heard from before we were listening: not new here.
+    const s = c.senders.get(sender) ?? { first: opts.old === true ? now - FRESH : now, times: [] }
     c.senders.delete(sender)
     c.senders.set(sender, s)
     if (c.senders.size > SENDERS) c.senders.delete(c.senders.keys().next().value!)
+    // Heard from before: here before any flood now, but counted nowhere.
+    if (opts.old === true) return null
 
-    s.times = s.times.filter((at) => now - at < MINUTE)
+    // Only as many times as a limit needs: a flood costs no more per line.
+    s.times = s.times.filter((at) => now - at < MINUTE).slice(-EACH)
     s.times.push(now)
     if (standing === 'claimed') return s.times.length > EACH ? 'fast' : null
 
-    c.lines = c.lines.filter((at) => now - at < MINUTE)
+    c.lines = c.lines.filter((at) => now - at < MINUTE).slice(-FLOOD)
     c.lines.push(now)
     if (c.lines.length > FLOOD) c.until = now + FRESH
     if (now < c.until) {
@@ -108,6 +111,19 @@ export function foldable(text: string): boolean {
 // alphabets or as digits all the same, so `Ivаn` (a Cyrillic а) and `lvan`
 // look like `ivan`.
 export function skeleton(name: string): string {
+  let found = SKELETONS.get(name)
+  if (found === undefined) {
+    if (SKELETONS.size >= 10_000) SKELETONS.clear()
+    found = shape(name)
+    SKELETONS.set(name, found)
+  }
+  return found
+}
+
+// Names seen, as they look: drawn again and again, worked out once.
+const SKELETONS = new Map<string, string>()
+
+function shape(name: string): string {
   return name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
