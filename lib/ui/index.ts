@@ -469,6 +469,10 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
+    if (this.page === 'profile' && this._profile.cropping) {
+      this._profile.cancelCrop()
+      return true
+    }
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true

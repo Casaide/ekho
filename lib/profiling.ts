@@ -127,8 +127,10 @@ export default class Profiling {
   }
 
   // A picture picked and not yet saved, to show.
-  preview(picture: Uint8Array): string | null {
-    return this._file('picked', ++this._picks, picture)
+  // `slot`: one file per kind of preview, so the whole picture being cut
+  // doesn't replace a square picked earlier.
+  preview(picture: Uint8Array, slot = 'picked'): string | null {
+    return this._file(slot, ++this._picks, picture)
   }
 
   _file(key: string, v: number, picture: Uint8Array | null): string | null {

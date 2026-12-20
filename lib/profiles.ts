@@ -124,8 +124,10 @@ export default class Profiles extends EventEmitter {
   _heard: Map<string, number>
   // Our own clock for saying what we hold: it only goes up.
   _said: number
-  // The version of each written to our own devices' feed, ours under ''.
+  // The version of each written to our own devices' feed, ours under '',
+  // and which feed that is: a different one has none of them.
   _fed: Map<string, number>
+  _feed: string | null
 
   constructor(opts: ProfilesOptions = {}) {
     super()
@@ -138,6 +140,7 @@ export default class Profiles extends EventEmitter {
     this._heard = new Map()
     this._said = 0
     this._fed = new Map()
+    this._feed = null
   }
 
   // Change yours. Its version is the time, or one more than the last if
@@ -221,6 +224,15 @@ export default class Profiles extends EventEmitter {
     if (changed) this.emit('change')
   }
 
+  // Written from now on to the feed with this key (hex): if it isn't the
+  // one written to before, it has none of them.
+  feed(key: string): void {
+    if (key === this._feed) return
+    this._feed = key
+    this._fed.clear()
+    this.emit('change')
+  }
+
   // What's newer than our own devices' feed has: ours (key null) and each
   // key's, for the phone to write there.
   unfed(): { key: string | null; profile: Profile }[] {
@@ -234,8 +246,17 @@ export default class Profiles extends EventEmitter {
     return unfed
   }
 
+  // Ours (key null) and every key's.
+  all(): { key: string | null; profile: Profile }[] {
+    const all: { key: string | null; profile: Profile }[] = []
+    if (this.mine !== null) all.push({ key: null, profile: this.mine })
+    for (const [key, profile] of this._theirs) all.push({ key, profile })
+    return all
+  }
+
   // Written to our own devices' feed.
   fed(key: string | null, v: number): void {
+    if (v <= (this._fed.get(key ?? '') ?? 0)) return
     this._fed.set(key ?? '', v)
     this.emit('change')
   }
@@ -264,7 +285,8 @@ export default class Profiles extends EventEmitter {
       sent: [...this._sent],
       heard: [...this._heard],
       said: this._said,
-      fed: [...this._fed]
+      fed: [...this._fed],
+      feed: this._feed
     }
   }
 
@@ -283,6 +305,7 @@ export default class Profiles extends EventEmitter {
     for (const [key, at] of json.heard ?? []) profiles._heard.set(key, at)
     profiles._said = json.said ?? 0
     for (const [key, v] of json.fed ?? []) profiles._fed.set(key, v)
+    profiles._feed = json.feed ?? null
     return profiles
   }
 }
@@ -305,6 +328,7 @@ export interface ProfilesJSON {
   said?: number
   // Not in files saved before profiles went to linked devices.
   fed?: [string, number][]
+  feed?: string | null
 }
 
 export function toJSON(p: Profile): SavedProfile {

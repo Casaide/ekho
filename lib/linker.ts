@@ -226,7 +226,10 @@ export default class Linker extends EventEmitter {
   }
 
   async _hub(): Promise<void> {
-    const hub = new Hub(this.messenger, this.devices.feed, { profiles: this.profiles })
+    const hub = new Hub(this.messenger, this.devices.feed, {
+      profiles: this.profiles,
+      feedKey: b4a.toString(this.devices.feed.key, 'hex')
+    })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)

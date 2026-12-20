@@ -10,7 +10,7 @@ import type { PushSetup } from './wakes.ts'
 import { seal } from './seal.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
-import type { SavedProfile } from './profiles.ts'
+import type { Profile, SavedProfile } from './profiles.ts'
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
@@ -86,17 +86,22 @@ export default class Hub extends EventEmitter {
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
   _onprofile: () => void
+  // Profiles on their way into the feed, by key ('' for yours): written,
+  // they count as fed.
+  _writing: Map<string, number>
 
   constructor(
     messenger: Messenger,
     feed: Log<Entry>,
-    opts: { every?: number; profiles?: Profiles | null } = {}
+    // `feedKey`: the feed's key, hex, for which profiles it has.
+    opts: { every?: number; profiles?: Profiles | null; feedKey?: string } = {}
   ) {
     super()
     this.messenger = messenger
     this.feed = feed
     this.every = opts.every ?? 15_000
     this.profiles = opts.profiles ?? null
+    if (opts.feedKey !== undefined) this.profiles?.feed(opts.feedKey)
 
     this._next = 1
     this._local = null
@@ -106,6 +111,7 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._writing = new Map()
 
     this._listeners = [
       [
@@ -191,6 +197,9 @@ export default class Hub extends EventEmitter {
     this._status = JSON.stringify(status)
     this._append({ type: 'state', state: this.messenger.toJSON(), status })
     if (this._around !== null) this._append({ type: 'around', around: this._around })
+    // Every profile again: a device that dropped one, as with profiles off
+    // that run, has them back from the whole state.
+    for (const entry of this.profiles?.all() ?? []) this._appendProfile(entry.key, entry.profile)
   }
 
   flushed(): Promise<unknown> {
@@ -304,9 +313,16 @@ export default class Hub extends EventEmitter {
   // Each profile newer than the feed has, once.
   _appendProfiles(): void {
     for (const { key, profile } of this.profiles?.unfed() ?? []) {
-      this._append({ type: 'profile', key, profile: toJSON(profile) })
-      this.profiles!.fed(key, profile.v)
+      if ((this._writing.get(key ?? '') ?? 0) >= profile.v) continue
+      this._appendProfile(key, profile)
     }
+  }
+
+  // Counted as fed only once it's in the feed.
+  _appendProfile(key: string | null, profile: Profile): void {
+    this._writing.set(key ?? '', Math.max(this._writing.get(key ?? '') ?? 0, profile.v))
+    this._append({ type: 'profile', key, profile: toJSON(profile) })
+    this._tail = this._tail.then(() => this.profiles!.fed(key, profile.v))
   }
 
   // In order: each append waits for the one before.

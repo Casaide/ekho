@@ -289,9 +289,10 @@ test('a linked device shows your profile and your contacts’ pictures, as the p
 })
 
 test('each version goes to linked devices once, and a newer one follows', async (t) => {
-  const { messenger, feed, phoneProfiles, macProfiles, outbox } = await withProfiles()
+  const { messenger, feed, phoneProfiles, macProfiles, outbox, hub } = await withProfiles()
 
   // The phone starting again writes nothing it wrote before.
+  hub.close()
   const again = new Hub(messenger, feed, { profiles: phoneProfiles })
   await again.ready()
   t.equal(profileEntries(feed).length, 2, 'not written again')
@@ -335,4 +336,27 @@ test('a profile entry that breaks a limit is skipped, and the feed goes on', asy
   await settle()
   t.equal(macProfiles.get('bo-key'), null)
   t.ok(macProfiles.mine, 'what came before is still there')
+})
+
+test('a new feed gets every profile, and a whole state carries them again', async (t) => {
+  const { messenger, phoneProfiles, feed, hub: first } = await withProfiles()
+  first.close()
+  // The same profiles, written to a feed that isn't the one before.
+  const fresh = new FakeLog<Entry>()
+  const hub = new Hub(messenger, fresh, { profiles: phoneProfiles, feedKey: 'other' })
+  await hub.ready()
+  t.equal(profileEntries(fresh).length, 2, 'all of them, though the old feed has them')
+  // Back to the first: it's taken as new too, so nothing is ever missed.
+  const before = profileEntries(feed).length
+  hub.close()
+  const again = new Hub(messenger, feed, { profiles: phoneProfiles, feedKey: 'first' })
+  await again.ready()
+  t.equal(profileEntries(feed).length, before + 2)
+
+  // A whole state asked for (a device that dropped one) has them all again.
+  again.snapshot()
+  await again.flushed()
+  t.equal(profileEntries(feed).length, before + 4)
+  // And nothing is left owed.
+  t.deepStrictEqual(phoneProfiles.unfed(), [])
 })

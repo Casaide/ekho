@@ -201,19 +201,22 @@ bare_pick_image_darwin_crop(js_env_t *env, js_callback_info_t *info) {
     assert(err == 0);
   }
 
-  NSData *picture = [NSData dataWithBytesNoCopy:bytes length:len freeWhenDone:NO];
-  NSData *data = crop(picture, n[0], n[1], n[2], n[3], n[4]);
-
+  // On the JS thread, which drains no pool of its own.
   js_value_t *result;
-  if (data == nil) {
-    err = js_get_null(env, &result);
-    assert(err == 0);
-    return result;
+  @autoreleasepool {
+    NSData *picture = [NSData dataWithBytesNoCopy:bytes length:len freeWhenDone:NO];
+    NSData *data = crop(picture, n[0], n[1], n[2], n[3], n[4]);
+
+    if (data == nil) {
+      err = js_get_null(env, &result);
+      assert(err == 0);
+    } else {
+      void *out;
+      err = js_create_arraybuffer(env, data.length, &out, &result);
+      assert(err == 0);
+      memcpy(out, data.bytes, data.length);
+    }
   }
-  void *out;
-  err = js_create_arraybuffer(env, data.length, &out, &result);
-  assert(err == 0);
-  memcpy(out, data.bytes, data.length);
   return result;
 }
 

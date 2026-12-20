@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
 import os from 'bare-os'
+import fs from 'bare-fs'
 import path from 'bare-path'
 import native from 'bare-native'
 import Ui from '../lib/ui/index.ts'
@@ -491,11 +492,34 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   t.ok(texts(ui.root).includes('drag to choose what shows'))
   t.equal(cropped.length, 1)
 
-  screen._cancelCrop()
+  screen.cancelCrop()
   ui.render()
   t.notOk(texts(ui.root).includes('drag to choose what shows'))
   t.equal(screen._picture, undefined, 'nothing picked')
   t.equal(profiling.profiles.mine, null)
+
+  // Back while choosing goes back to the profile, not out of it.
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'profile')
+  t.notOk(screen.cropping)
+})
+
+test('a square picked and not saved keeps showing when another pick is cancelled', async (t) => {
+  const { ui, picked } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  await screen._useCrop()
+  const shown = screen._preview
+  picked.push(jpegOf(640, 480))
+  await screen._pick()
+  screen.cancelCrop()
+  t.equal(screen._preview, shown)
+  t.ok(fs.existsSync(shown), 'its file is still there')
 })
 
 test('a picture that is not a JPEG is said, not cropped', async (t) => {

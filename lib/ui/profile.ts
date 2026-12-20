@@ -63,7 +63,8 @@ export default class ProfileScreen {
 
   constructor(ui: Ui) {
     this.ui = ui
-    this._back = back(() => this.ui.back())
+    // Back while choosing the square goes back to the profile.
+    this._back = back(() => (this.cropping ? this.cancelCrop() : this.ui.back()))
     this._name = input('your name')
     this._name.autoCapitalize = 'words'
     this._about = input('a line about you', { multiline: true })
@@ -96,7 +97,7 @@ export default class ProfileScreen {
     detach(this._about)
     clear(content)
     clear(this._cropView)
-    const cropping = this._cropping !== null && this.ui.profiling !== null
+    const cropping = this.cropping && this.ui.profiling !== null
     this._body.style = { ...this._body.style, display: cropping ? 'none' : 'flex' }
     this._cropView.style = { ...this._cropView.style, display: cropping ? 'flex' : 'none' }
     if (cropping) return this._renderCrop()
@@ -219,7 +220,8 @@ export default class ProfileScreen {
       } else {
         this._cropping = {
           picture,
-          file: this.ui.profiling?.preview(picture) ?? null,
+          // Its own file: a picked square not yet saved keeps showing.
+          file: this.ui.profiling?.preview(picture, 'whole') ?? null,
           crop: new Crop(size.width, size.height)
         }
       }
@@ -321,7 +323,7 @@ export default class ProfileScreen {
     }
     shown.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 20 }, [
-        link('cancel', () => this._cancelCrop()),
+        link('cancel', () => this.cancelCrop()),
         button('use this', () => this._useCrop(), primary())
       ])
     )
@@ -349,7 +351,11 @@ export default class ProfileScreen {
     set(this._knob, { left: along(crop.zoom) * (TRACK - KNOB) })
   }
 
-  _cancelCrop(): void {
+  get cropping(): boolean {
+    return this._cropping !== null
+  }
+
+  cancelCrop(): void {
     this._cropping = null
     this._error = null
     this.ui.schedule()
