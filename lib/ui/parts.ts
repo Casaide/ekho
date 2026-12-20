@@ -80,7 +80,9 @@ export class DeviceCard {
     const words: Record<string, string> = {
       off: 'not connected',
       connecting: radio.detail || 'connecting',
-      on: 'connected · ' + (Bare.platform === 'android' || Bare.platform === 'ios' ? 'ble' : 'usb'),
+      on:
+        'connected · ' +
+        (Bare.platform === 'android' || Bare.platform === 'ios' ? 'bluetooth' : 'usb'),
       waiting: radio.detail,
       failed: radio.detail
     }
@@ -96,8 +98,8 @@ export class DeviceCard {
       this._details.appendChild(
         row('node', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
       )
-      this._details.appendChild(row('nodes heard', messenger.heard.count() + ' · last 15m'))
-      if (info.region) this._details.appendChild(row('lora', info.region + ' · ' + info.preset))
+      this._details.appendChild(row('radios heard', messenger.heard.count() + ' · last 15m'))
+      if (info.region) this._details.appendChild(row('region', info.region + ' · ' + info.preset))
     }
 
     clear(this._buttons)
@@ -137,7 +139,7 @@ export class DeviceCard {
     if (this.ui.linking.online) {
       this._details.appendChild(row('radio', status.radio ? 'connected' : 'not connected'))
       this._details.appendChild(row('irc', status.irc ? 'connected' : 'not connected'))
-      this._details.appendChild(row('nodes heard', status.heard + ' · last 15m'))
+      this._details.appendChild(row('radios heard', status.heard + ' · last 15m'))
       this._details.appendChild(row('route', status.route))
     }
     clear(this._buttons)

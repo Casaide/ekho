@@ -21,6 +21,10 @@ export interface Card {
   // Your log in the conversation you start, for them to follow (anypath's
   // LogCarrier): its key and the key its entries are encrypted with, hex.
   log?: { key: string; encryption: string } | null
+  // The IRC account they log in with, and on which server: only set when
+  // they have one, so a server naming someone else's under their nick
+  // shows as a warning.
+  irc?: { server: string; account: string; nick?: string } | null
 }
 
 export type MeetState = 'opening' | 'comparing' | 'waiting' | 'met' | 'refused' | 'closed'
@@ -290,8 +294,25 @@ function isCard(card: any): card is Card {
     (card.log === undefined ||
       card.log === null ||
       (typeof card.log === 'object' && isKey(card.log.key) && isKey(card.log.encryption))) &&
+    (card.irc === undefined || card.irc === null || isLogin(card.irc)) &&
     (card.node !== null || card.nick !== null || card.nostr !== null || isKey(card.ble))
   )
+}
+
+// Shown as text, so only what a host and a nick can be: no control or
+// direction characters.
+function isLogin(irc: any): boolean {
+  return (
+    typeof irc === 'object' &&
+    typeof irc.server === 'string' &&
+    /^[A-Za-z0-9.-]{1,253}$/.test(irc.server) &&
+    isNick(irc.account) &&
+    (irc.nick === undefined || isNick(irc.nick))
+  )
+}
+
+function isNick(value: unknown): boolean {
+  return typeof value === 'string' && /^[A-Za-z0-9[\]\\`_^{|}-]{1,30}$/.test(value)
 }
 
 function isKey(value: unknown): boolean {

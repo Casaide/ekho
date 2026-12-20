@@ -4,47 +4,24 @@ import type { Person } from '../presence.ts'
 import { displayName } from '../contacts.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
 
-// What a bridged nick's suffix means, in words.
-const BRIDGED: Record<string, string> = {
-  meshtastic: 'meshtastic via irc',
-  meshcore: 'meshcore via irc',
-  bitchat: 'bitchat via irc',
-  nostr: 'nostr via irc'
-}
-
-// Someone seen, with where: tapping opens their conversation, starting one
-// if there wasn't one.
+// Someone seen, `online` or `offline` in one word, with the ways they're
+// around: tapping opens their conversation, starting one if there wasn't
+// one. Their nodes and nicks are in their info.
 export function personRow(ui: Ui, person: Person, contact: Contact | null): any {
   const { messenger } = ui
   const name = contact !== null ? displayName(contact) : person.name
-  const heardRecently = person.nodes.some((n) => n.heard < messenger.heard.window)
-  const lines: any[] = []
-
-  for (const node of person.nodes) {
-    lines.push(
-      text(
-        'lora · ' +
-          node.id +
-          ' · ' +
-          (node.heard === Infinity ? 'not heard yet' : 'heard ' + ago(node.heard)),
-        {
-          color: node.heard < messenger.heard.window ? colors.lora : colors.muted,
-          fontSize: 11
-        },
-        1
-      )
-    )
-  }
-  for (const nick of person.nicks) {
-    lines.push(
-      text(
-        (BRIDGED[nick.network] ?? 'irc') + ' · ' + nick.nick + ' · ' + nick.channels.join(' '),
-        { color: colors.irc, fontSize: 11 },
-        1
-      )
-    )
-  }
-  if (lines.length === 0) lines.push(text('not seen', { color: colors.muted, fontSize: 11 }))
+  const window = messenger.heard.window
+  const heard = Math.min(Infinity, ...person.nodes.map((n) => n.heard))
+  const ways: string[] = []
+  if (heard < window) ways.push('radio')
+  if (person.nicks.length > 0) ways.push('irc')
+  if (contact !== null && ui.closeBy().includes(contact)) ways.push('bluetooth')
+  const online = ways.length > 0
+  const line = online
+    ? 'online · ' + ways.join(', ')
+    : heard === Infinity
+      ? 'offline'
+      : 'offline · heard ' + ago(heard)
 
   return press(
     view(
@@ -59,12 +36,9 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
             text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            dot(
-              heardRecently || person.nicks.length > 0,
-              heardRecently ? colors.accent : colors.irc
-            )
+            dot(online)
           ]),
-          ...lines
+          text(line, { color: online ? colors.accent : colors.muted, fontSize: 11 }, 1)
         ])
       ]
     ),

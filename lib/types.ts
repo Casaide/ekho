@@ -48,6 +48,8 @@ export interface IrcMessage {
   to: string
   text: string
   direct: boolean
+  // The account the server says sent it: its word, not a check.
+  account?: string
 }
 
 export interface Contact {
@@ -86,11 +88,26 @@ export interface Contact {
   // node IDs, nicks and Nostr keys above say where to reach them; only
   // these say who wrote something.
   proofs: Proof[]
+  // The IRC accounts they gave you in person, each on its server. An
+  // account is only the server's word, so never proof: someone else's
+  // account under their nick is a warning.
+  logins: Login[]
 }
 
 // A key that proves a message came from someone, on one path: `nostr` the
 // key that signs their Nostr messages, `ble` their phone's identity key,
 // `log` the log one of their devices writes in your conversation.
+export interface Login {
+  // The server's host, lowercase.
+  server: string
+  account: string
+  // The nick they use it with: a line from that nick logged in as someone
+  // else may not be them. Their other nicks (a bridge's `name|mt`) log in
+  // as whoever runs them.
+  nick: string
+  since: number
+}
+
 export interface Proof {
   path: 'nostr' | 'ble' | 'log'
   key: string
@@ -106,6 +123,8 @@ export interface SenderProof {
   key: string
   // The path that carried it.
   via: Via
+  // For an account, the IRC server that named it.
+  server?: string
 }
 
 export interface ContactLog {
@@ -170,6 +189,9 @@ export interface Message {
   // The same, as the linked device first numbered its own message, before
   // the feed had it.
   local?: number
+  // Over IRC, from a server that labels messages with accounts but named
+  // none: its host. The server's word that the sender isn't logged in.
+  unnamed?: string
 }
 
 // What a linked device asks of the one holding the radio and IRC.

@@ -5,7 +5,7 @@ import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
-import { privacy } from '../lib/ui/privacy.ts'
+import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
 import { press, view } from '../lib/ui/kit.ts'
 import showCrash from '../lib/crash.ts'
@@ -343,7 +343,7 @@ test('typing searches rooms and people on every path; back leaves search', (t) =
   t.ok(shown.includes('georgi'))
 
   type('zzz')
-  t.ok(results().includes('nothing matches on any path'))
+  t.ok(results().includes('nothing found'))
 
   // A room you're not in is joined on opening.
   type('geol')
@@ -706,6 +706,117 @@ function pressable(node: any, label: string): any {
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
 
+test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const cleared: string[] = []
+  const ui = new Ui(messenger, actions(), { compact: true })
+  // Kept, not cleared, so each case swipes the same row again; it slides
+  // back to where it was before the next.
+  ui.clear = (contact: any) => cleared.push(contact.id)
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.render()
+
+  const row = () => pressable(ui.root, '#sofia')!
+  // A touch is reported where it lands on the row, which moves with the
+  // finger: `at` gives where the finger is on screen, made relative.
+  const touch = (
+    moves: [number, number][],
+    end: 'pointerup' | 'pointercancel',
+    pointerType = 'mouse'
+  ) => {
+    const node = row()
+    node.style = { ...node.style, transform: [], opacity: 1 }
+    let shift = 0
+    const at = (x: number, y: number) => {
+      const e = { x: x - shift, y, pointerType }
+      return e
+    }
+    node.emit('pointerdown', at(200, 100))
+    for (const [x, y] of moves) {
+      node.emit('pointermove', at(x, y))
+      if (pointerType === 'touch') shift = node.style.transform?.[0]?.translateX ?? 0
+    }
+    const [x, y] = moves.at(-1)!
+    node.emit(end, at(x, y))
+  }
+  const wait = () => new Promise((r) => setTimeout(r, 600))
+
+  // Up first, which settles it as a scroll, then sideways: never a swipe.
+  touch(
+    [
+      [199, 92],
+      [150, 95],
+      [100, 96]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, [], 'a scroll that turns sideways removes nothing')
+  t.notOk(row().style.transform?.length, 'and the row never moved')
+
+  // Sideways first, then drifting down, as a thumb does.
+  touch(
+    [
+      [192, 101],
+      [140, 120],
+      [100, 150]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
+
+  // The same on a phone, where the row moves under the finger.
+  touch(
+    [
+      [192, 101],
+      [150, 104],
+      [100, 110]
+    ],
+    'pointerup',
+    'touch'
+  )
+  await wait()
+  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
+
+  // Sideways half way, then the list takes the touch as it drifts.
+  touch(
+    [
+      [192, 101],
+      [160, 110]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
+
+  // Not far enough before the list took it: it slides back.
+  touch(
+    [
+      [192, 101],
+      [185, 112]
+    ],
+    'pointercancel',
+    'touch'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'a short one taken by the list does nothing')
+
+  touch(
+    [
+      [192, 101],
+      [180, 102]
+    ],
+    'pointerup'
+  )
+  await wait()
+  t.equal(cleared.length, 3, 'nor does a short one let go')
+})
+
 test('a sound link with a stray % opens its conversation', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -853,14 +964,14 @@ test('the status line follows the route, and paths say which is in use', (t) => 
     direct: true
   })
   t.equal(ui.overview().tone, 'lora')
-  t.equal(ui.overview().why, '1 node heard')
+  t.equal(ui.overview().why, '1 radio heard')
   t.equal(ui.role('lora'), 'in use')
   t.equal(ui.role('irc'), 'ready')
   ui.render()
 
   // Under a name: whether they're around, not their addresses.
   const ivan = messenger.contacts.byNode('!a1b2c3d4')!
-  t.equal(ui.reachLine(ivan), 'heard just now on lora')
+  t.equal(ui.reachLine(ivan), 'online', 'heard on the radio: online')
   ui.select(ivan)
   ui.open('chats')
 })
@@ -980,6 +1091,25 @@ test('the radio screen shows or hides the radio channels', (t) => {
   ui.toggleMesh()
   t.equal(setup.mesh, false)
   ui.show('chats')
+})
+
+test('a screen that scrolls keeps its padding below the last row', async (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 300)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const body = ui._settings._body
+  await new Promise((r) => setTimeout(r, 300))
+  body.contentOffset = { y: Number.MAX_SAFE_INTEGER }
+  await new Promise((r) => setTimeout(r, 100))
+  const viewport = body._layout.layout.height
+  const content = body.content._layout.layout.height
+  t.ok(content > viewport, 'settings is taller than a short window')
+  t.equal(body.contentOffset.y, content - viewport, 'scrolls to the very end, padding included')
 })
 
 test('settings lists every path in the order tried, then devices, messages and help', (t) => {
@@ -1273,6 +1403,24 @@ test('a Nostr key that signed the meeting joins whoever had it, typed in before'
   t.deepStrictEqual(met.proofs.map((p) => p.path).sort(), ['ble', 'nostr'])
 })
 
+test('their IRC login from the card is kept to warn of someone else under their nick', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const card = {
+    name: 'Maya',
+    node: null,
+    nick: 'maya',
+    nostr: null,
+    ble: 'c'.repeat(64),
+    irc: { server: 'irc.example.net', account: 'maya' }
+  }
+  const met = ui.saveMet(card)
+  t.deepStrictEqual(
+    met.logins.map((l) => [l.account, l.server]),
+    [['maya', 'irc.example.net']]
+  )
+})
+
 test('back while adding someone in person ends it, with nothing saved', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -1418,7 +1566,8 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.equal(after('alerts'), 'ntfy')
 
   ui.select(messenger.contacts.get('geo:sx2ty')!)
-  t.ok(texts(ui.root).includes('🔓 via bitchat · public chat in a place'))
+  t.ok(texts(ui.root).includes('· via bitchat'))
+  t.ok(texts(ui.root).includes('not private'))
 })
 
 test('a place can be named as it is followed: geohash, then a name', (t) => {
@@ -1455,21 +1604,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   t.teardown(() => window.hide())
 
   const kinds: [string, string, string | null, string, string[]][] = [
-    [
-      'geo:sx2ty',
-      'public chat for this area · city-sized',
-      'bitchat',
-      '🔓 via bitchat · public chat in a place',
-      ['bitchat', '#sx2ty']
-    ],
-    [
-      'https://ntfy.example.org/alerts',
-      'ntfy topic · ntfy.example.org',
-      'ntfy',
-      '🔓 via ntfy · ntfy topic',
-      ['ntfy']
-    ],
-    ['#sofia', 'irc only', 'irc', '🔓 via irc · irc-only channel', ['irc', '#sofia']]
+    ['geo:sx2ty', 'bitchat place', 'bitchat', '· via bitchat', ['bitchat', '#sx2ty']],
+    ['https://ntfy.example.org/alerts', 'ntfy topic', 'ntfy', '· via ntfy', ['ntfy']],
+    ['#sofia', 'irc only', 'irc', '· via irc', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
     const contact = messenger.contacts.get(id)!
@@ -1482,6 +1619,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     const thread = texts(ui.root)
     t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
     t.ok(thread.includes(route), id + ': ' + route)
+    t.ok(thread.includes('not private'), id + ': not private')
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
@@ -1527,7 +1665,7 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
 })
 
-test('each path says whether it is encrypted: a lock, and what it means', async (t) => {
+test('each path says whether it is private: a lock, one word, and who can read it on tap', async (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)
   const messenger = new Messenger({ nostr: nostr as never, ircChannels: ['#sofia'] })
@@ -1535,9 +1673,11 @@ test('each path says whether it is encrypted: a lock, and what it means', async 
   const sofia = messenger.contacts.get('#sofia')!
 
   t.equal(privacy(messenger, ivan, 'nostr').locked, true)
+  t.equal(privacy(messenger, ivan, 'nostr').word, 'private')
   t.ok(privacy(messenger, ivan, 'nostr').says.includes('only the two of you'))
   t.equal(privacy(messenger, ivan, 'ble').locked, true)
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
+  t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
   t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
   t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
   t.equal(privacy(messenger, sofia, 'geo').locked, false)
@@ -1548,16 +1688,21 @@ test('each path says whether it is encrypted: a lock, and what it means', async 
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
-  t.ok(privacy(mesh, node, 'lora').says.includes('older radio'), 'and when it is not')
+  t.ok(privacy(mesh, node, 'lora').says.includes('up to date'), 'and when it is not')
   t.equal(privacy(mesh, node, 'lora', 'irc').locked, false, 'unless it also came over irc')
   t.ok(privacy(mesh, node, 'lora', 'irc').says.includes('also came over irc'))
 
+  t.equal(lineLock(mesh, node, { via: 'irc' }, 'irc'), null, 'a line as open as its chat: no lock')
+  t.equal(lineLock(mesh, node, { via: 'lora' }, 'irc'), true, 'a private line in an open chat')
+  t.equal(lineLock(mesh, node, { via: 'irc' }, 'lora'), false, 'an open line in a private chat')
+  t.equal(lineLock(messenger, sofia, { via: 'irc' }, 'irc'), null)
+
   mesh.setRadioChannels([{ index: 0, name: 'home', role: 1, private: true }])
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, true, 'a primary channel with its own key')
-  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('own key'))
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes("channel's key"))
   mesh.setRadioChannels([])
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a channel not known: open')
-  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('not known to be private'))
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('may be able'))
 
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
   const window = new Window(380, 800)
@@ -1567,23 +1712,82 @@ test('each path says whether it is encrypted: a lock, and what it means', async 
 
   ui.select(sofia)
   const shown = texts(ui.root)
-  t.ok(
-    shown.some((v) => v.startsWith('🔓 via irc')),
-    'the route line shows it'
+  t.ok(shown.includes('not private') && shown.includes('· via irc'), 'the route line says it')
+  t.notOk(
+    shown.some((v) => v.includes('🔓') || v.includes('🔒')),
+    "with ekho's own lock, not an emoji"
   )
-  const route = pressable(
-    ui.root,
-    shown.find((v) => v.startsWith('🔓 via irc'))!
-  )!
+  t.ok(hidden(ui.root, 'everyone in the channel'), 'who can read it waits for a tap')
+  const route = pressable(ui.root, 'not private')!
   route.emit('pointerdown', { x: 10, y: 10 })
   route.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
-  t.notOk(hidden(ui.root, 'not encrypted'), 'and says what it means on tap')
+  t.notOk(hidden(ui.root, 'everyone in the channel'), 'and says it on tap')
+  t.notOk(hidden(ui.root, "isn't on your radio"), 'with why it goes over irc')
 
   messenger.send(ivan, 'hi')
   ui.select(ivan)
-  t.ok(texts(ui.root).includes('🔒'), 'each message carries its lock')
+  t.ok(texts(ui.root).includes('private'), 'a private conversation says so')
   t.ok(hidden(ui.root, 'only the two of you'), 'another conversation starts with it put away')
+})
+
+test('a person whose radio is not heard goes over irc, and the line says why only on tap', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannel: '#sofia' })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.setIrc(new Irc(new FakeStream() as never, { nick: 'dom' }))
+  messenger.heard.mark('!00000001')
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', nick: 'lena', name: 'Lena' })
+  ui.select(lena)
+  const shown = texts(ui.root)
+  t.ok(shown.includes('· via irc'))
+  t.notOk(
+    shown.some((v) => v.includes('node') && !hiddenText(ui.root, v)),
+    'no word about nodes on screen'
+  )
+  t.ok(hidden(ui.root, "their radio hasn't been heard"), 'why waits for a tap')
+  t.equal(ui.reachLine(lena), 'offline', 'one word under their name')
+  t.ok(texts(ui.root).includes('offline'))
+
+  ui.presence.names('#sofia', ['Lena'])
+  t.equal(ui.reachLine(lena), 'online', 'online once their nick is in a channel, in any case')
+
+  const ivo = messenger.contacts.add({ node: '!0000beef', name: 'Ivo' })
+  ui.presence.node({ id: '!0000beef', longName: 'Ivo', shortName: 'IV' })
+  t.equal(ui.reachLine(ivo), 'offline')
+  ui.presence.names('#sofia', ['Lena', 'Ivo|mt'])
+  t.equal(ui.reachLine(ivo), 'online', 'online when the bridge shows their node on irc')
+})
+
+test('search puts adding someone in person first, and says a place or topic you follow as itself', (t) => {
+  const messenger = new Messenger({
+    geo: new FakeGeo() as never,
+    places: ['sx2ty'],
+    ircChannels: ['#sofia']
+  })
+  messenger.followPlace('sx2ty', 'Bansko')
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    nearby: { linked: () => [], look() {}, stop() {} } as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui._chats.search(true)
+  const shown = texts(ui._chats._find.root.content)
+  t.equal(shown[0], '+ add someone in person', 'first, before who is close by')
+  t.equal(shown[1], '// close by now')
+  const after = (name: string) => shown[shown.indexOf(name) + 1]
+  t.equal(after('Bansko'), 'bitchat place', 'a place by its name, not irc')
+  t.equal(after('#sofia'), 'irc only')
 })
 
 test('a place a bridge copies onto a channel says so in plain words, and joins it in one tap', (t) => {
@@ -1642,9 +1846,10 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   ui.render()
   const room = texts(ui.root)
   t.ok(room.includes('[bitchat]'), 'each line says where it came from')
+  t.ok(room.includes('· via irc'), 'yours go over irc')
   t.ok(
-    room.includes('🔓 via irc · the bridge passes it on to bitchat #sx2ty'),
-    'and where yours go'
+    room.some((v) => v.includes('the bridge passes it on to bitchat #sx2ty')),
+    'and the bridge passes them on, said on tapping the line'
   )
   t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
 
@@ -1705,6 +1910,12 @@ test('someone met in person: a check on proven messages, "not proven" on the res
     'its details say why, in words'
   )
 })
+
+// Whether the node showing exactly `value` is hidden.
+function hiddenText(node: any, value: string): boolean {
+  if (node.text === value) return node.style?.display === 'none'
+  return (node.children ?? []).some((child: any) => hiddenText(child, value))
+}
 
 // Every piece of text under a node, in order.
 function texts(node: any): string[] {

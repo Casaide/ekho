@@ -50,10 +50,28 @@ export function box(): object {
   }
 }
 
+// A scrolling box. Its padding goes on a view inside it, `content`: Android
+// and Linux size what scrolls from its children's frames alone (bare-native
+// 0.3.8, scroll-view/android.js and linux.js), so padding set on the scroll
+// view's own content is lost at the bottom, and the last row stops flush
+// against the edge, or under the navigation bar.
+class Scroll extends ScrollView {
+  _inner: any
+
+  constructor(contentStyle: object) {
+    super()
+    this._inner = view(contentStyle)
+    super.appendChild(this._inner)
+  }
+
+  get content(): any {
+    return this._inner
+  }
+}
+
 export function scroll(contentStyle: object, style: object = { flex: 1 }): any {
-  const s = new ScrollView()
+  const s = new Scroll(contentStyle)
   s.style = style
-  s.contentStyle = contentStyle
   return s
 }
 
@@ -130,6 +148,9 @@ export function back(onpress: () => void, glyph = '‹'): any {
 // How far a finger may drift and still tap; how far right a swipe must go,
 // mostly sideways, to go back.
 const SLOP = 12
+// How far a finger moves before its direction is settled: under the 8 dp
+// after which Android's scrolling list takes a touch that goes up or down.
+const AXIS = 6
 const SWIPE = 70
 // How long a finger rests on something to hold it rather than tap it.
 const HOLD = 450
@@ -261,6 +282,10 @@ function gesture(
 ): void {
   let start: { x: number; y: number } | null = null
   let moved = false
+  // Which way the touch is going, decided once it has moved past SLOP and
+  // kept for the rest of it: sideways drags and swipes, up or down scrolls
+  // and nothing else, so a row never slides while the list scrolls.
+  let axis: 'x' | 'y' | null = null
   // How far it's been dragged: a touch is reported where it is on the
   // moved view, so this is added back to know where the finger is.
   let dragged = 0
@@ -291,6 +316,7 @@ function gesture(
     live((e: { x: number; y: number }) => {
       start = { x: e.x, y: e.y }
       moved = false
+      axis = null
       dragged = 0
       touchStart()
       on.down?.()
@@ -311,14 +337,18 @@ function gesture(
     live((e: { x: number; y: number }) => {
       if (start === null) return
       const dx = where(e) - start.x
-      if (Math.abs(dx) > SLOP || Math.abs(e.y - start.y) > SLOP) {
+      const dy = e.y - start.y
+      if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
+        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      }
+      if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
       }
-      if (on.drag && dx < -SLOP && Math.abs(e.y - start.y) < -dx / 2) {
-        dragged = dx
-        on.drag(dx)
+      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
+        dragged = Math.min(0, dx)
+        on.drag(dragged)
       }
     })
   )
@@ -329,7 +359,12 @@ function gesture(
       touchEnd()
       unhold()
       on.cancel?.()
-      if (dragged !== 0) on.back?.()
+      // Android's scrolling list takes the touch once the finger drifts up
+      // or down, even mid swipe, and nothing here can stop it (bare-ndk's
+      // ScrollGroup has no way to refuse): a sideways swipe half way there
+      // still counts, rather than snap back under the thumb.
+      if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
+      else if (dragged !== 0) on.back?.()
       dragged = 0
     })
   )
@@ -340,14 +375,13 @@ function gesture(
       touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
-      const dy = e.y - start.y
       start = null
-      if (dx > SWIPE && Math.abs(dy) < dx / 2) {
+      if (axis === 'x' && dx > SWIPE) {
         on.cancel?.()
         setTimeout(swipeBack, 0)
         return
       }
-      if (on.left && -dx > SWIPE && Math.abs(dy) < -dx / 2) {
+      if (on.left && axis === 'x' && -dx > SWIPE) {
         dragged = 0
         on.left()
         return
@@ -412,9 +446,52 @@ export function heading(prefix: string, name: string): any {
   ])
 }
 
-// `// section`: a muted comment line above a group.
+// ekho's own lock, drawn rather than an emoji, so it looks the same on every
+// phone and reads at a glance. Private: a solid body in green, the shackle
+// shut. Not private: an empty body in amber, the shackle lifted off it.
+export function lock(locked: boolean, size = 12): any {
+  const color = locked ? colors.accent : colors.irc
+  const line = size >= 12 ? 1.5 : 1
+  const width = Math.round(size * 0.8)
+  const body = Math.round(size * 0.55)
+  const arch = Math.round(width * 0.62)
+  const tall = size - body
+  // Only the top half of a rounded ring shows: an arch on two legs.
+  const shackle = view(
+    {
+      width: arch,
+      height: locked ? tall : tall - 2,
+      overflow: 'hidden',
+      marginBottom: locked ? -line : 2,
+      transform: locked ? [] : [{ translateX: Math.round(arch * 0.35) }]
+    },
+    [
+      view({
+        width: arch,
+        height: tall * 2,
+        borderWidth: line,
+        borderColor: color,
+        borderRadius: arch / 2
+      })
+    ]
+  )
+  return view({ width, height: size, alignItems: 'center' }, [
+    shackle,
+    view({
+      width,
+      height: body,
+      borderRadius: 1.5,
+      borderWidth: line,
+      borderColor: color,
+      backgroundColor: locked ? color : colors.ground
+    })
+  ])
+}
+
+// `// section`: a muted comment line above a group, with room above it so
+// groups read apart.
 export function label(value: string): any {
-  return text('// ' + value, { color: colors.muted, fontSize: 11 })
+  return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
 }
 
 // A square with initials, or `#` for a channel.

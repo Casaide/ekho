@@ -33,7 +33,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Bluetooth links use a key new each run, with each phone's identity proved inside the link; pending sends survive a restart; meetings cut short and deleted contacts leave no logs; Android backup off
 - [ ] Try it on two phones, and alongside the radio's own Bluetooth link
 - [x] Verified contacts: met in person, their card's keys kept as proofs per path; each message from them marked proven (✓) or not proven, explained in its details; only proven ones are priority conversations
-- [ ] Their radio's public key and IRC login on the card; keys added later over a proven path; warnings when a key changes; IRC account-tag
+- [x] Their IRC login on the card, IRC account-tag, and "may not be them" when the server names someone else's account
+- [ ] Their radio's public key on the card; keys added later over a proven path; warnings when a key changes
 - [ ] Retiring a key (a lost phone) and un-verifying someone: retired keys kept as such, so they stop proving
 - [ ] LoRa direct messages proven by the radio's PKI, once bare-meshtastic reports `pki_encrypted` and the sender's public key
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
