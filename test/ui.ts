@@ -1529,8 +1529,14 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   t.equal(ui.reachLine(lena), 'offline', 'one word under their name')
   t.ok(texts(ui.root).includes('offline'))
 
-  ui.presence.names('#sofia', ['lena'])
-  t.equal(ui.reachLine(lena), 'online', 'online once their nick is in a channel')
+  ui.presence.names('#sofia', ['Lena'])
+  t.equal(ui.reachLine(lena), 'online', 'online once their nick is in a channel, in any case')
+
+  const ivo = messenger.contacts.add({ node: '!0000beef', name: 'Ivo' })
+  ui.presence.node({ id: '!0000beef', longName: 'Ivo', shortName: 'IV' })
+  t.equal(ui.reachLine(ivo), 'offline')
+  ui.presence.names('#sofia', ['Lena', 'Ivo|mt'])
+  t.equal(ui.reachLine(ivo), 'online', 'online when the bridge shows their node on irc')
 })
 
 test('search puts adding someone in person first, and says a place or topic you follow as itself', (t) => {
@@ -1628,13 +1634,13 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   t.ok(info.includes('split off'))
 })
 
-// Every piece of text under a node, in order.
 // Whether the node showing exactly `value` is hidden.
 function hiddenText(node: any, value: string): boolean {
   if (node.text === value) return node.style?.display === 'none'
   return (node.children ?? []).some((child: any) => hiddenText(child, value))
 }
 
+// Every piece of text under a node, in order.
 function texts(node: any): string[] {
   const found: string[] = []
   if (typeof node.text === 'string') found.push(node.text)

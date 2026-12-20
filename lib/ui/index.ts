@@ -687,6 +687,12 @@ export default class Ui extends EventEmitter {
     const { heard } = this.messenger
     if (contact.nodes.some((n) => heard.since(n) < heard.window)) return true
     if (contact.nicks.some((n) => this.online(n))) return true
+    // Seen as someone presence joins to them: a bridged `name|mt` nick for
+    // their node, say.
+    const seen = this.presence.people().filter((p) => this.messenger.contacts.of(p) === contact)
+    if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
+      return true
+    }
     return this.closeBy().includes(contact)
   }
 
@@ -708,7 +714,8 @@ export default class Ui extends EventEmitter {
   }
 
   online(nick: string): boolean {
-    return this.presence.people().some((p) => p.nicks.some((n) => n.nick === nick))
+    const lower = nick.toLowerCase()
+    return this.presence.people().some((p) => p.nicks.some((n) => n.nick.toLowerCase() === lower))
   }
 
   // Drawing.

@@ -497,6 +497,8 @@ export default class Thread {
       contact.id,
       dayIndex(now),
       this._open?.id ?? '',
+      // Each line's lock is against the chat's, which follows the route.
+      this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? ''))
     ].join('|')
     if (shown === this._shown) return
@@ -1144,7 +1146,8 @@ export default class Thread {
       this._original.has(msg.id) ? 'original' : '',
       english ?? '',
       cards.join(','),
-      Math.round(this._width)
+      Math.round(this._width),
+      this._via(contact)
     ].join('\u0000')
   }
 

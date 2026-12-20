@@ -165,7 +165,10 @@ export default class Find {
   // One you're in says its paths as it does everywhere: a place `bitchat
   // only`, a topic `ntfy topic`.
   _room(room: Room): any {
-    const joined = this.ui.messenger.contacts.get(room.name)
+    const lower = room.name.toLowerCase()
+    const joined =
+      this.ui.messenger.contacts.all().find((c) => c.channel && c.id.toLowerCase() === lower) ??
+      null
     const reach = joined !== null ? roomOf(this.ui.messenger, joined) : null
     const name = joined !== null ? displayName(joined) : room.name
     const color = reach?.tag?.color ?? (room.radio ? colors.lora : colors.irc)
