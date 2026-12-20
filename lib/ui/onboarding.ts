@@ -9,12 +9,12 @@ import {
   primary,
   clear,
   detach,
-  mark,
   label,
   rule,
   back,
   pathRow
 } from './kit.ts'
+import { mark } from './echo.ts'
 
 export type Step = 'welcome' | 'paths' | 'radio' | 'irc' | 'channels' | 'nearby' | 'ready'
 

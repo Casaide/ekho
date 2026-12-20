@@ -18,10 +18,10 @@ Only the latest messages translate as you open a conversation; older ones transl
 
 ## Writing in Bulgarian
 
-Tap **→ bg** above the message box. The first time, the English→Bulgarian model downloads. Then:
+Tap **бг** in the row under what you're writing. The first time, the English→Bulgarian model downloads. Then:
 
 1. Type in English. The Bulgarian shows above the box as you type.
-2. The send button turns amber, **bg ➤**.
+2. **бг** and **SEND** turn amber.
 3. What goes out is the Bulgarian. In your conversation it shows what you typed, labelled **sent in bg**, and its details show the Bulgarian that was sent.
 
 ## Where it works

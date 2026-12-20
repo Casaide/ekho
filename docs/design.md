@@ -125,7 +125,7 @@ In:
 - IRC setup with nick registration, then direct messages and channels as a fallback.
 - One thread per person, with the path and delivery state on every message.
 - Contacts that link a node to an IRC nick.
-- Dark terminal look first, light mode later. Themes are named palettes with the same colour names (`lib/theme.ts`): phosphor (the first look, default) and lumen (electric blue on black); a device's own choice, saved locally, never synced. Switching rebuilds every screen in place. ekho draws its own scrollbar in the theme's accent, with the platform's turned off.
+- Dark terminal look first, light mode later. Themes are named palettes with the same colour names (`lib/theme.ts`): phosphor (the first look, default) and lumen (electric blue on black); a device's own choice, saved locally, never synced. Switching rebuilds every screen in place. The look (Signal: the logo's dot and fading arcs mark what's live, the accent lights only what needs you, boxes keep a thin border and a tinted ground) is apart from the colours: screens ask `lib/ui/style.ts` for sizes and styles, so another look is one module (`lib/ui/looks/`). The message box runs edge to edge: the route on top, the text, a row of tools (бг, clear) with SEND at the bottom right, and how much of the limit is used along its bottom edge. ekho draws its own scrollbar in the theme's accent, with the platform's turned off.
 - ekho replaces the Meshtastic app on the phone, since the T1000-E pairs with one device at a time.
 
 Principles:

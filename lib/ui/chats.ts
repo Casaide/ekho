@@ -15,39 +15,14 @@ import {
   clear,
   detach,
   heading,
-  box,
   when,
   topBar,
-  icon,
-  glows,
-  Echo,
   drop
 } from './kit.ts'
-
-// What colour each tone of the status line takes.
-// A small boxed word after a name: `irc` on a channel only IRC reaches.
-function mark(word: string, color: string): any {
-  return view({ borderWidth: 1, borderColor: color, borderRadius: 3, paddingHorizontal: 4 }, [
-    text(word, { color, fontSize: 10 })
-  ])
-}
-
-// How many are unread, on a chat's row.
-function badge(count: number): any {
-  return view(
-    { backgroundColor: colors.accent, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1 },
-    [text(String(count), { color: colors.ground, fontSize: 10, fontWeight: 'bold' })]
-  )
-}
-
-// Each tone's colour key, read when drawn so a theme change shows.
-const TONES = {
-  lora: 'lora',
-  irc: 'irc',
-  other: 'soft',
-  busy: 'muted',
-  off: 'failed'
-} as const
+import { Echo } from './echo.ts'
+import { icon } from './icons.ts'
+import style from './style.ts'
+import { statusEcho, paintStatus, toneColor } from './status.ts'
 
 // `~/chats`, the home screen: how messages go out, one search over every
 // path, and every conversation, the most recent first, each with who, when
@@ -59,6 +34,8 @@ export default class Chats {
   _radio: any
   // The status in the top bar, and whether its why shows below it.
   _status: any
+  _mark: Echo
+  _line: any
   _why: boolean
   _search: any
   // Until search is tapped, a button that looks like the field: a real
@@ -84,8 +61,22 @@ export default class Chats {
     this.ui = ui
 
     this._radio = view({})
-    this._status = view({})
+    this._mark = new Echo(30)
+    this._line = text('', { fontSize: 11 }, 1)
     this._why = false
+    // The logo, lit by what can send, beside the title; under it the path
+    // in use. A tap says why, and what to do.
+    this._status = press(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 10, cursor: 'pointer' }, [
+        this._mark,
+        view({ gap: 1 }, [heading('~/', 'chats'), this._line])
+      ]),
+      () => {
+        this._why = !this._why
+        this._renderRadio()
+        if (this._why) drop(this._radio)
+      }
+    )
     this._search = input('/ search people and rooms')
     this.searching = false
     this._find = new Find(ui)
@@ -101,9 +92,11 @@ export default class Chats {
       }, 250)
     })
     this._cancel = button('cancel', () => this.search(false), chip(colors.muted))
+    const look = style.search()
     this._tap = press(
-      view({ ...box(), cursor: 'pointer' }, [
-        text('/ search people and rooms', { color: colors.muted, fontSize: 13 })
+      view({ cursor: 'pointer' }, [
+        view(look.box, [text('/', look.slash), text('search people and rooms', look.hint)]),
+        view(look.line)
       ]),
       () => this.search(true)
     )
@@ -115,13 +108,7 @@ export default class Chats {
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
-      topBar([
-        view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }, [
-          heading('~/', 'chats'),
-          this._status
-        ]),
-        icon('settings', () => this.ui.open('settings'))
-      ]),
+      topBar([view({ flex: 1 }, [this._status]), icon('settings', () => this.ui.open('settings'))]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -161,54 +148,28 @@ export default class Chats {
     if (on) this._search.focus()
   }
 
-  // How messages go out, once for the whole app. Beside the title, the
-  // ekho mark and the path: its dot lit while something can send, an arc
-  // more for each other path up, red and unlit when nothing can. A tap
-  // opens a panel saying why, with the one thing to do about it.
+  // How messages go out, once for the whole app. The logo's dot is lit
+  // while something can send, an arc more for each other path up; red and
+  // unlit when nothing can. The line under the title names it; a tap opens a
+  // panel saying why, with the one thing to do about it.
   _renderRadio(): void {
     const line = this.ui.overview()
     const up = this.ui.pathsUp()
+    const color = toneColor(line)
+    // Repainted in place, so the title doesn't move.
+    paintStatus(this._mark, line, up)
+    this._line.text = line.head + (line.tone === 'lora' ? ' · ' + line.why : '')
+    this._line.style = { ...this._line.style, color }
     clear(this._radio)
-    clear(this._status)
-    const color = colors[TONES[line.tone]]
-    const echo = (size: number) => {
-      const e = new Echo(size)
-      const live = line.tone === 'lora' || line.tone === 'irc' || line.tone === 'other'
-      e.paint(color, live ? Math.min(3, Math.max(0, up - 1)) : 0, {
-        dim: line.tone === 'busy' ? 0.6 : 1,
-        glow: live && glows()
-      })
-      return e
-    }
-    this._status.appendChild(
-      press(
-        view(
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingVertical: 8,
-            paddingHorizontal: 8,
-            cursor: 'pointer'
-          },
-          [echo(20), text(line.head, { color, fontSize: 12 })]
-        ),
-        () => {
-          this._why = !this._why
-          this._renderRadio()
-          if (this._why) drop(this._radio)
-        }
-      )
-    )
     if (!this._why) {
       this._radio.style = { display: 'none' }
       return
     }
-    this._radio.style = {}
+    this._radio.style = { paddingTop: 12 }
     const children = [
-      echo(32),
-      view({ flex: 1, gap: 3 }, [
-        text(line.head, { color, fontSize: 15, fontWeight: 'bold' }),
+      statusEcho(line, up, 44),
+      view({ flex: 1, gap: 4 }, [
+        text(line.head, { color, fontSize: 16, fontWeight: 'bold' }),
         text(line.why, { color: colors.soft, fontSize: 12 }, 3)
       ])
     ]
@@ -222,17 +183,7 @@ export default class Chats {
       )
     }
     this._radio.appendChild(
-      view(
-        {
-          ...box(),
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 14,
-          padding: 14,
-          marginTop: 12
-        },
-        children
-      )
+      view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, children)
     )
   }
 
@@ -344,39 +295,44 @@ export default class Chats {
     const tag = contact.channel ? roomOf(messenger, contact).tag : null
     const failed = msg !== null && msg.state === 'failed'
 
+    const look = style.row(unread > 0)
+    const count = () => {
+      const echo = new Echo(16)
+      echo.paint(colors.accent, Math.min(3, unread), { glow: true })
+      return view({ flexDirection: 'row', alignItems: 'center', gap: 2 }, [
+        echo,
+        text(String(unread), look.count)
+      ])
+    }
+
     return press(
-      view(
-        {
-          flexDirection: 'row',
-          gap: 12,
-          paddingHorizontal: 18,
-          paddingTop: 12,
-          backgroundColor: selected ? colors.panel : colors.ground,
-          cursor: 'pointer'
-        },
-        [
-          this.ui.face(contact, name),
-          view({ flex: 1, gap: 4, paddingBottom: 12 }, [
-            view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-              text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-              tag === null ? view({}) : mark(tag.name, tag.color),
+      view({ backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' }, [
+        view(look.bar),
+        view({ ...look.box, paddingVertical: 12 }, [
+          this.ui.face(contact, name, 42),
+          view({ flex: 1, gap: 3 }, [
+            view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
+              text(name, look.name, 1),
+              tag === null
+                ? view({})
+                : view({ flexDirection: 'row', gap: 4 }, [
+                    text('·', { color: tag.color, fontSize: 11 }),
+                    text(tag.name, { color: tag.color, fontSize: 11 })
+                  ]),
               view({ flex: 1 }),
-              text(msg ? when(msg.time, messenger.now()) : '', {
-                color: colors.muted,
-                fontSize: 11
-              })
+              text(msg ? when(msg.time, messenger.now()) : '', look.time)
             ]),
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
               view({ flex: 1, flexDirection: 'row' }, [
-                failed ? text('failed · ', { color: colors.failed, fontSize: 13 }) : view({}),
-                text(preview, { color: colors.soft, fontSize: 13, flex: 1 }, 1)
+                failed ? text('failed · ', { ...look.preview, color: colors.failed }) : view({}),
+                text(preview, { ...look.preview, flex: 1 }, 1)
               ]),
-              unread > 0 ? badge(unread) : view({})
-            ]),
-            view({ height: 1, backgroundColor: colors.faint, marginTop: 8 })
+              unread > 0 ? count() : view({})
+            ])
           ])
-        ]
-      ),
+        ]),
+        view(look.divider)
+      ]),
       () => this.ui.select(contact),
       undefined,
       () => this.ui.clear(contact)

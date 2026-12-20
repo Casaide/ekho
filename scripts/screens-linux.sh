@@ -23,7 +23,11 @@ npx bare-build app.ts \
 
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
-mkdir -p "$home/.ekho" store/play
+mkdir -p "$home/.ekho" "$home/.config/gtk-4.0" store/play
+# GTK rings a focused field in its own blue, which no phone draws: off, so
+# the shots look like the app.
+echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
+  > "$home/.config/gtk-4.0/gtk.css"
 scale=2
 
 # shot <file> <width>x<height> <taps> <demo-state args> [app args]: taps

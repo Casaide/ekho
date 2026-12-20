@@ -2,6 +2,7 @@ import native from 'bare-native'
 import b4a from 'b4a'
 import theme from '../theme.ts'
 import type Link from '../link.ts'
+import style from './style.ts'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors, font } = theme
@@ -645,7 +646,8 @@ export function pathRow(
   detail: string,
   state: string,
   color: string,
-  onpress?: () => void
+  onpress?: () => void,
+  lead: any = null
 ): any {
   const on = state === 'in use' || state === 'on' || state.startsWith('shown')
   const row = view(
@@ -657,6 +659,7 @@ export function pathRow(
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
+      ...(lead === null ? [] : [lead]),
       text(name, { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
       text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 2),
       text(state, { color: on ? colors.accent : colors.muted, fontSize: 12 })
@@ -701,61 +704,12 @@ export function barButton(label: string, onpress: () => void): any {
   })
 }
 
-// A top bar's icon, drawn rather than a glyph so it looks the same on
-// every phone: `settings` as three sliders, `info` as an i in a ring. The
-// same 40 point target on every screen, so nothing jumps between them.
-export function icon(kind: 'settings' | 'info', onpress: () => void): any {
-  const color = colors.soft
-  let glyph
-  if (kind === 'info') {
-    glyph = view(
-      {
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        borderWidth: 1.5,
-        borderColor: color,
-        alignItems: 'center',
-        justifyContent: 'center'
-      },
-      [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
-    )
-  } else {
-    const slider = (at: number) =>
-      view({ width: 20, height: 6, justifyContent: 'center' }, [
-        view({ height: 1.5, borderRadius: 1, backgroundColor: color }),
-        view({
-          position: 'absolute',
-          left: at,
-          top: 0,
-          width: 6,
-          height: 6,
-          borderRadius: 3,
-          backgroundColor: color
-        })
-      ])
-    glyph = view({ gap: 3 }, [slider(3), slider(11), slider(6)])
-  }
-  return press(
-    view(
-      {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer'
-      },
-      [glyph]
-    ),
-    onpress
-  )
-}
-
 // `~/chats`: a path-like heading, the prefix muted.
 export function heading(prefix: string, name: string): any {
+  const look = style.title()
   return view({ flexDirection: 'row', alignItems: 'baseline' }, [
-    text(prefix, { color: colors.accent, fontSize: 18, fontWeight: 'bold' }),
-    text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
+    text(prefix, look.prompt),
+    text(name, look.name)
   ])
 }
 
@@ -827,20 +781,11 @@ export function avatar(
   size = 38,
   opts: { picture?: string | null; letters?: string | null } = {}
 ): any {
-  const box = {
-    width: size,
-    height: size,
-    borderRadius: Math.round(size * 0.22),
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: colors.well,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  }
+  const look = style.avatar(size)
+  const box = look.box
   const letters = opts.letters ?? initials(name)
   const face = text(letters, {
-    color: colors.accent,
+    ...look.letters,
     fontSize: letters.length > 2 ? Math.round(size / 4) : size > 40 ? 16 : 12,
     fontWeight: 'bold'
   })
@@ -899,110 +844,10 @@ export function status(label: any, wheel: any, link: Link, value: string): void 
   }
 }
 
-// The ekho mark, a node and its echo, drawn as the logo is: a dot and three
-// arcs, fading out. In a 64 unit box like the logo's, scaled to `size`.
-// Each arc is a ring cut by a box that shows only its right side.
-const ARCS = [
-  { r: 12, cut: 24 },
-  { r: 22, cut: 32 },
-  { r: 32, cut: 40 }
-]
-const ECHO = [1, 0.6, 0.3]
-
-export class Echo extends View {
-  _size: number
-  _dot: any
-  _arcs: any[]
-
-  constructor(size: number) {
-    super()
-    this._size = size
-    const s = size / 64
-    const stroke = Math.max(1.5, 5 * s)
-    const centre = 20.5
-    this.style = { width: size, height: size }
-    this._dot = view({
-      position: 'absolute',
-      left: (14 - 6) * s,
-      top: (32 - 6) * s,
-      width: 12 * s,
-      height: 12 * s,
-      borderRadius: 6 * s
-    })
-    this.appendChild(this._dot)
-    this._arcs = []
-    for (const { r, cut } of ARCS) {
-      const ring = view({
-        position: 'absolute',
-        left: (centre - r - cut) * s - stroke / 2,
-        top: (32 - r) * s - stroke / 2,
-        width: 2 * r * s + stroke,
-        height: 2 * r * s + stroke,
-        borderRadius: r * s + stroke / 2,
-        borderWidth: stroke
-      })
-      this._arcs.push(ring)
-      this.appendChild(
-        view(
-          {
-            position: 'absolute',
-            left: cut * s,
-            top: 0,
-            width: (64 - cut) * s,
-            height: size,
-            overflow: 'hidden'
-          },
-          [ring]
-        )
-      )
-    }
-  }
-
-  // `arcs` of the three are lit, at the logo's 100, 60 and 30%; the rest
-  // stay faint. `dim` fades the whole mark, for something not live.
-  paint(color: string, arcs = 3, opts: { dim?: number; glow?: boolean } = {}): void {
-    const { dim = 1, glow = false } = opts
-    const shine = glow
-      ? {
-          shadowColor: color,
-          shadowOpacity: 0.9,
-          shadowRadius: Math.max(4, this._size / 4),
-          shadowOffset: { width: 0, height: 0 }
-        }
-      : { shadowOpacity: 0 }
-    this._dot.style = { ...this._dot.style, backgroundColor: color, opacity: dim, ...shine }
-    this._arcs.forEach((ring, i) => {
-      ring.style = {
-        ...ring.style,
-        borderColor: color,
-        opacity: dim * (i < arcs ? ECHO[i] : 0.12)
-      }
-    })
-  }
-}
-
-export function mark(size = 22, color = colors.accent): any {
-  const echo = new Echo(size)
-  echo.paint(color, 3, { glow: glows() })
-  return echo
-}
-
 // Under a screen's top bar: a hairline in the accent, faintly lit, so the
 // bar reads as a horizon rather than a box edge.
 export function horizon(): any {
-  return view({
-    height: 1,
-    backgroundColor: colors.accent,
-    opacity: 0.35,
-    ...(glows()
-      ? {
-          shadowColor: colors.accent,
-          shadowOpacity: 0.9,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 0 }
-        }
-      : {})
-  })
+  return view(style.horizon())
 }
 
 // Something appearing under where it was asked for: easing down into place
