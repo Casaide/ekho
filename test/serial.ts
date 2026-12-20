@@ -1,0 +1,94 @@
+import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
+import connectSerial, { radioPorts } from '../lib/serial.ts'
+
+const { test } = tap
+
+// A serial port nobody answers on: what's written is kept.
+class QuietPort extends EventEmitter {
+  written: Uint8Array[]
+  destroyed: boolean
+
+  constructor() {
+    super()
+    this.written = []
+    this.destroyed = false
+  }
+
+  write(data: Uint8Array) {
+    this.written.push(data)
+    return true
+  }
+
+  resume() {}
+
+  destroy() {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.emit('close')
+  }
+}
+
+test('serial: a radio plugged in over usb is found by its port name', (t) => {
+  const dev = [
+    'cu.Bluetooth-Incoming-Port',
+    'cu.usbmodem1101',
+    'tty.usbmodem1101',
+    'cu.usbserial-10'
+  ]
+  t.deepStrictEqual(radioPorts(dev, 'darwin'), ['/dev/cu.usbmodem1101', '/dev/cu.usbserial-10'])
+  t.deepStrictEqual(radioPorts(['ttyACM0', 'ttyS0', 'ttyUSB1', 'tty'], 'linux'), [
+    '/dev/ttyACM0',
+    '/dev/ttyUSB1'
+  ])
+  t.deepStrictEqual(radioPorts(['cu.usbmodem1101'], 'win32'), [])
+})
+
+test('serial: a port where no radio answers wakes it, gives up, and is closed', async (t) => {
+  const port = new QuietPort()
+  const steps: string[] = []
+  try {
+    await connectSerial('/dev/cu.usbmodem1101', () => port, {
+      timeout: 50,
+      onstatus: (s) => steps.push(s)
+    })
+    t.fail('connected to nothing')
+  } catch (err) {
+    t.equal((err as Error).message, 'no meshtastic radio answered on /dev/cu.usbmodem1101')
+  }
+  t.equal(port.written[0].byteLength, 32, 'woken first')
+  t.ok(
+    port.written[0].every((b) => b === 0xc3),
+    'with the start byte'
+  )
+  t.ok(port.written.length > 1, 'then asked for its nodes')
+  t.ok(port.destroyed, 'closed')
+  t.deepStrictEqual(steps, ['connecting over usb'])
+})
+
+test('serial: a port another app holds says what to do, and stops trying', async (t) => {
+  try {
+    await connectSerial('/dev/cu.usbmodem1101', () => {
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    })
+    t.fail('opened')
+  } catch (err) {
+    t.ok((err as Error & { fatal?: boolean }).fatal, 'not retried')
+    t.equal(
+      (err as Error).message,
+      'another app has the radio open over usb: close it, then connect'
+    )
+  }
+})
+
+test('serial: a radio unplugged while connecting is said plainly', async (t) => {
+  const port = new QuietPort()
+  const connecting = connectSerial('/dev/cu.usbmodem1101', () => port, { timeout: 5000 })
+  port.emit('error', Object.assign(new Error('EIO'), { code: 'ENXIO' }))
+  try {
+    await connecting
+    t.fail('connected')
+  } catch (err) {
+    t.equal((err as Error).message, 'the radio was unplugged')
+  }
+})

@@ -40,6 +40,7 @@ export default class Profiling {
   // The file written for each key's picture, by version.
   _files: Map<string, { v: number; file: string }>
   _picks: number
+  _now: () => number
 
   constructor(messenger: Messenger, opts: ProfilingOptions = {}) {
     const now = opts.now ?? Date.now
@@ -51,6 +52,7 @@ export default class Profiling {
     this._dir = opts.dir ?? null
     this._files = new Map()
     this._picks = 0
+    this._now = now
     // Written again as they're shown, so none from an older run is left.
     if (this._dir !== null) {
       try {
@@ -61,16 +63,9 @@ export default class Profiling {
     this.links = new ProfileLinks(this.profiles, {
       allowed: (key) => contacts.byBle(key)?.saved === true
     })
-    const carrier = opts.nostr ?? null
-    this.nostr =
-      carrier === null
-        ? null
-        : new ProfileNostr(this.profiles, (key, data) => sealed(carrier, key, data), {
-            allowed: (key) => contacts.byNostr(key)?.saved === true,
-            now
-          })
-
-    opts.nearby?.on('link', (conn, key) => this.links.add(conn, key))
+    this.nostr = null
+    if (opts.nostr) this.useNostr(opts.nostr)
+    if (opts.nearby) this.useNearby(opts.nearby)
     messenger.on('data', (m: any) => {
       if (m.via === 'nostr' && this.nostr !== null) this.nostr.ondata(m.from, m.data).catch(noop)
     })
@@ -81,13 +76,28 @@ export default class Profiling {
       this._keep()
       this.sync()
     })
-    carrier?.on('update', () => this.sync())
     this.profiles.on('mine', () => {
       this.sync()
       save()
     })
     this.profiles.on('update', save)
     this.profiles.on('change', save)
+  }
+
+  // A Nostr carrier this device has from now, as when it stops being
+  // linked: profiles go sealed over it to saved contacts.
+  useNostr(carrier: any): void {
+    const contacts = this._messenger.contacts
+    this.nostr = new ProfileNostr(this.profiles, (key, data) => sealed(carrier, key, data), {
+      allowed: (key) => contacts.byNostr(key)?.saved === true,
+      now: this._now
+    })
+    carrier.on('update', () => this.sync())
+  }
+
+  // Phones close by, from now: profiles swapped on each proved link.
+  useNearby(nearby: NonNullable<ProfilingOptions['nearby']>): void {
+    nearby.on('link', (conn, key) => this.links.add(conn, key))
   }
 
   // Only saved contacts' keys are kept: a contact removed takes their
@@ -149,7 +159,8 @@ export default class Profiling {
 
   // Ours to every saved contact's Nostr key that hasn't had it.
   sync(): void {
-    if (this.nostr === null || this.profiles.mine === null) return
+    // Linked, the phone sends yours.
+    if (this.linked || this.nostr === null || this.profiles.mine === null) return
     // Someone who has ours already from any of their keys, as over a link
     // close by, doesn't get it again over Nostr.
     const keys = this._messenger.contacts

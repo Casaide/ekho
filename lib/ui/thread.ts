@@ -361,7 +361,7 @@ export default class Thread {
     if (key === this._requestKey) return
     this._requestKey = key
     clear(this._request)
-    if (bridged !== null && messenger.relay === null) {
+    if (bridged !== null) {
       return this._renderBridge(contact, cell!, bridged)
     }
     if (!request) return

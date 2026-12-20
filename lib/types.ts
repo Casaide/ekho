@@ -226,6 +226,8 @@ export type Command =
       via: Via | null
       // Sent as `/me`.
       action?: boolean
+      // What was typed, when `text` is its translation.
+      wrote?: string
     }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
@@ -235,3 +237,27 @@ export type Command =
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.
   | { type: 'whois'; nick: string }
+  // A contact saved or taken out, renamed, or forgotten with their
+  // conversation (a request deleted).
+  | { type: 'save'; contact: string; saved: boolean }
+  | { type: 'rename'; contact: string; alias: string | null }
+  // Forgotten only while still a request, with nothing newer than `last`,
+  // the message last seen: a request deleted, never someone saved since.
+  | { type: 'forget'; contact: string; last: number | null }
+  // Someone new, made on the linked device: the phone makes them too, under
+  // the same id. Another node or nick for someone; two people joined as one.
+  | { type: 'contact'; id: string; name: string | null; nodes: string[]; nicks: string[] }
+  | { type: 'address'; contact: string; node: string | null; nick: string | null }
+  | { type: 'join'; contact: string; other: string }
+  // Read up to a message, by its id.
+  | { type: 'read'; contact: string; id: number }
+  // A sender in public chats hidden or shown again, or always shown or not,
+  // by their key on their path.
+  | { type: 'mute'; key: string; name: string }
+  | { type: 'unmute'; key: string }
+  | { type: 'always'; key: string; name: string | null; on: boolean }
+  // A place or ntfy topic followed or not, and a place read in the channel
+  // a bridge copies it onto, or apart again.
+  | { type: 'place'; cell: string; follow: boolean; name: string | null }
+  | { type: 'topic'; url: string; follow: boolean }
+  | { type: 'link'; channel: string; cell: string; link: boolean }
