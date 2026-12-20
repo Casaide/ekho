@@ -17,6 +17,8 @@ The first time you open ekho, it asks a few quick things. **Nothing public is jo
    - **irc:** tap **set up**, then enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. Then pick channels to join, if any; none is joined for you, and if the server puts everyone in a channel, ekho leaves it unless you join it.
 3. **Add a friend:** if they're next to you, both tap **add someone** and check the three words match. Allow nearby devices and notifications when asked.
 
+Already use ekho on another device? Tap **link this one to it** on the welcome screen and type the code from that device's settings, devices, link a device.
+
 With no chats yet, the chats page offers **add someone in person** in the middle.
 
 Your password stays on the device and is never logged. If the radio doesn't connect, see [[Troubleshooting]].
