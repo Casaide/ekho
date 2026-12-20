@@ -1212,7 +1212,6 @@ export default class Messenger extends EventEmitter {
   _onble(m: Incoming): void {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
-    if (m.data !== undefined) return this._onkeys(contact, m, 'ble')
     if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
 
     this._push(contact, {
@@ -1258,6 +1257,8 @@ export default class Messenger extends EventEmitter {
 
   // Data for the app (anypath's `Outgoing.data`), from a saved contact's
   // key: anyone else's is dropped without making a contact or a request.
+  // Keys announced are the Messenger's own (`_onkeys`); the rest is passed
+  // on.
   _ondata(m: Incoming): void {
     const contact =
       m.via === 'nostr'
@@ -1265,6 +1266,11 @@ export default class Messenger extends EventEmitter {
         : m.via === 'ble'
           ? this.contacts.byLog(m.from)
           : null
+    if (m.data!.type === KEYS) {
+      if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
+      else if (contact !== null) this._onkeys(contact, m, 'ble')
+      return
+    }
     if (contact === null || !contact.saved) return
     this.emit('data', m, contact)
   }
@@ -1272,8 +1278,6 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    // Data is only for people you met: a stranger's starts nothing.
-    if (m.data !== undefined) return this._onkeys(this.contacts.byNostr(m.from), m, 'nostr')
     const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
