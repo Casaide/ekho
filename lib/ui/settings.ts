@@ -80,21 +80,18 @@ export default class Settings {
 
     // In the order anypath tries them, each opening its own screen.
     const rows: any[] = []
-    const have = new Set<string>()
     // A linked device's IRC (`irc via pi`) is not a path of its own: its
     // messages still go over IRC, so it shows on the IRC row.
     const remote = messenger.paths.carriers.filter(
       (c) => (c as { network?: string }).network === 'irc'
     )
+    // Bluetooth needs this device to have it (Android, macOS): elsewhere
+    // its logs still replicate, but there's nothing to turn on.
+    const bluetooth = this.ui.nearby !== null
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
-      have.add(carrier.name)
+      if (carrier.name === 'ble' && !bluetooth) continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
-    }
-    // Bluetooth is a carrier only while it's on; off, it still has its row
-    // to turn it on, wherever this device can do Bluetooth.
-    if (!have.has('ble') && this.ui.nearby !== null) {
-      rows.push(this._path('ble', 'off', linking.keeper))
     }
     return rows
   }

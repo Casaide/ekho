@@ -14,9 +14,22 @@ import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
 import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import os from 'bare-os'
+import path from 'bare-path'
+import b4a from 'b4a'
+import Corestore from 'corestore'
+import LogCarrier from 'anypath/log'
 
 const { test } = tap
 const { Window } = native
+
+// Conversations as logs, as every device that isn't linked has them.
+function logs(t: any): LogCarrier {
+  const dir = path.join(os.tmpdir(), 'ekho-ui-' + Math.random().toString(16).slice(2))
+  const store = new Corestore(dir)
+  t.teardown(() => store.close())
+  return new LogCarrier(store, b4a.alloc(32, 'ui'), { name: 'ble' })
+}
 
 // Actions that do nothing, with any overridden.
 function actions(own = {}) {
@@ -957,7 +970,7 @@ test('the radio screen shows or hides the radio channels', (t) => {
 })
 
 test('settings lists every path in the order tried, then devices, messages and help', (t) => {
-  const messenger = new Messenger()
+  const messenger = new Messenger({ ble: logs(t) as never })
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -974,7 +987,7 @@ test('settings lists every path in the order tried, then devices, messages and h
   const shown = texts(ui.root)
   t.ok(shown.indexOf('radio') < shown.indexOf('irc'), 'radio, then irc, in the order tried')
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
-  t.notOk(shown.includes('bluetooth'), 'no bluetooth row where this device has none')
+  t.notOk(shown.includes('bluetooth'), 'no bluetooth row on a device without Bluetooth')
   for (const section of ['your devices', 'messages', 'help']) {
     t.ok(shown.includes('// ' + section), section)
   }
@@ -1071,7 +1084,7 @@ test('the radio screen: private channels stay on the radio, public ones name the
 test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)
-  const messenger = new Messenger({ nostr: nostr as never })
+  const messenger = new Messenger({ nostr: nostr as never, ble: logs(t) as never })
   const setup = fresh()
   setup.relays = ['wss://relay.example.net']
   const added: string[] = []
@@ -1087,10 +1100,10 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const order = ['radio', 'nostr', 'irc', 'bluetooth'].map((name) => shown.indexOf(name))
+  const order = ['bluetooth', 'radio', 'nostr', 'irc'].map((name) => shown.indexOf(name))
   t.ok(
     order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
-    'radio, nostr, irc, then bluetooth'
+    'bluetooth, radio, nostr, then irc'
   )
   t.ok(shown.includes('1 relay'))
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
