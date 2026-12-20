@@ -69,6 +69,17 @@ export default class Settings {
       )
     )
 
+    const muted = this.ui.messenger.muted().length
+    content.appendChild(
+      pathRow(
+        'muted',
+        'people hidden in public chats',
+        muted === 0 ? 'nobody' : String(muted),
+        colors.muted,
+        () => this.ui.open('muted')
+      )
+    )
+
     // Each theme's name in its own accent, so the list shows what you'd get.
     content.appendChild(label('look'))
     for (const theme of themes) {

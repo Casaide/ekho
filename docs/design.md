@@ -137,6 +137,19 @@ Principles:
 
 Out: MQTT (including the client proxy), a hub, a second radio, MeshCore, and groups beyond existing Meshtastic and IRC channels.
 
+## Spam in public chats
+
+Anyone can write in a place, an IRC channel or a radio channel, and a place's keys cost nothing, so ekho judges each line it receives there (`lib/spam.ts`) and hides spam without ever hiding people the user knows.
+
+- **Who's judged.** Proven contacts and place senders the user chose to always show: never. A saved contact's nick or radio node without proof: only by the per-sender limit and repeats, since a nick is a claim (decision 11). Everyone else is a stranger.
+- **Rules.** Five lines a minute per stranger. A flood is over 20 strangers' lines a minute in a chat; during it and for ten minutes after, strangers first seen in the last ten minutes are hidden and earlier ones get two a minute. First seen is when a line arrived, never the time it claims; a place's replay at subscribe (anypath marks it `old`) and lines from another device's history count towards nothing. Mute hides a sender key on its path everywhere. The same words (20 characters or more, or a link) from strangers within ten minutes fold into the first line.
+- **Shown as a count.** Hidden lines go to a ring per chat (200), not the thread, so a flood never pushes saved history out and isn't saved. They never emit `message`, so they don't notify, count as unread or reach linked devices; the room shows "N hidden", expandable, each with why.
+- **Links from anyone not proven** are plain text, with no preview fetched (a fetch tells the sender's server our IP); "show link" opens one up.
+- **The bridge's radio** (long name `irc`) repeats every IRC line on the mesh as its own, so its lines are never judged or muted.
+- **Muting** keeps proven lines from someone you know under the same nick, moves the read marker off a line it hides, and sends linked devices the whole state again; unmuting puts the lines back.
+- **anypath's part.** `GeoCarrier` limits each key (10 a minute) besides each cell (300), so one key can't use a cell's allowance before ekho sees who sent what.
+- **Not done.** Proof of work: Bitchat's iOS app sends none on place chat and Android has it off by default, so it can only ever be a pass during floods, not a gate; left for later. Muting from a linked Mac (the phone judges; the Mac shows its result). Warmed-up keys: a spammer who talks quietly first still gets two lines a minute per key in a flood, bounded by the carrier's cap.
+
 ## Links
 
 Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags, or just where it goes until those arrive. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.
