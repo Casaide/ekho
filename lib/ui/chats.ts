@@ -319,7 +319,7 @@ export default class Chats {
           cursor: 'pointer'
         },
         [
-          this.ui.face(contact, name),
+          this.ui.face(contact),
           view({ flex: 1, gap: 4, paddingBottom: 12 }, [
             view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
               text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),

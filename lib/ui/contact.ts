@@ -208,7 +208,7 @@ export default class ContactScreen {
 
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
-        this.ui.face(contact, name, 52),
+        this.ui.face(contact, 52),
         view({ flex: 1, gap: 4 }, [
           text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }),
           text(

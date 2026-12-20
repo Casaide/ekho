@@ -364,7 +364,7 @@ export default class Onboarding {
             borderRadius: 6
           },
           [
-            avatar(mine.name || '?', 36, { picture: profiling.mine() }),
+            avatar(this.ui.ownSeed(), 36, { picture: profiling.mine() }),
             view({ flex: 1 }, [
               text(mine.name, { color: colors.text, fontSize: 13 }, 1),
               ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 }, 1)] : [])

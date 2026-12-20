@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import type Meeting from '../meet.ts'
+import { keysSeed } from '../sigil.ts'
 import {
   colors,
   view,
@@ -66,7 +67,7 @@ export default class MeetScreen {
     const name = meeting.card?.name ?? null
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-        avatar(name ?? '?'),
+        avatar(keysSeed(meeting.card ?? {})),
         view({ flex: 1, gap: 3 }, [
           text(name ?? 'connecting…', { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
           text('next to you', { color: colors.muted, fontSize: 11 })

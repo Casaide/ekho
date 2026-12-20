@@ -2,6 +2,7 @@ import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Person } from '../presence.ts'
 import { displayName } from '../contacts.ts'
+import { nameSeed } from '../sigil.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
 
 // Someone seen, `online` or `offline` in one word, with the ways they're
@@ -32,7 +33,9 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
         cursor: 'pointer'
       },
       [
-        avatar(name),
+        contact !== null
+          ? ui.face(contact)
+          : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name)),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
             text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
