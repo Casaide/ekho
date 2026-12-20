@@ -432,7 +432,14 @@ export default class ContactScreen {
     }
     for (const other of found) {
       this._matches.appendChild(
-        button(displayName(other), () => this.ui.messenger.join(contact, other), chip(colors.soft))
+        button(
+          displayName(other),
+          () => {
+            this._same.value = ''
+            this.ui.messenger.join(contact, other)
+          },
+          chip(colors.soft)
+        )
       )
     }
   }

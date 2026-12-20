@@ -417,17 +417,9 @@ test('a saved contact shows the picture and words they sent; a stranger shows le
   ui.open('contact')
   ui.render()
   const page = texts(ui.root)
-  t.ok(page.includes('Ana Petrova'), 'they go by the name they chose')
-  t.equal(ana.name, 'Ana Petrova')
-  t.notOk(
-    page.some((s) => s.startsWith('their name')),
-    'said once'
-  )
-
-  messenger.rename(ana, 'Annie')
-  ui.render()
-  t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside a name you gave them')
-  t.equal(stranger.name, 'Ivan', "a stranger's profile names nobody")
+  t.ok(page.includes('their name: Ana Petrova'), 'a key not met in person names nobody')
+  t.equal(ana.name, 'Ana')
+  t.equal(stranger.name, 'Ivan', "nor does a stranger's")
   t.ok(page.includes('radios and hills'))
   t.ok(
     page.some((s) => s.includes('from them over nostr') && s.includes('not met in person')),
@@ -667,4 +659,23 @@ test('your profile goes once to each saved contact over Nostr', async (t) => {
   profiling.sync()
   await tick()
   t.equal(nostr.sends.filter((s: any) => s.out.data?.type === TYPE).length, 1, 'once')
+})
+
+test('a contact met in person goes by the name their profile gives, unless you named them', (t) => {
+  const { c, messenger, ui, profiling } = screens(t)
+  const ana = messenger.addContact({ name: 'ekho', nostr: ANA, saved: true })
+  messenger.met(ana, { nostr: ANA })
+  profiling.profiles.accept(ANA, { ...profile(c.now()), name: 'Ana Petrova' })
+  t.equal(ana.name, 'Ana Petrova')
+
+  ui.select(ana)
+  ui.open('contact')
+  ui.render()
+  t.notOk(
+    texts(ui.root).some((s) => s.startsWith('their name')),
+    'said once'
+  )
+  messenger.rename(ana, 'Annie')
+  ui.render()
+  t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
 })
