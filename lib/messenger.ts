@@ -606,22 +606,41 @@ export default class Messenger extends EventEmitter {
     this._muted.delete(key)
     this.shield.muted.delete(key)
     for (const [id, hidden] of this._hidden) {
+      const contact = this.contacts.get(id)
+      // A chat since left: nothing to put back.
+      if (contact === null) {
+        this._hidden.delete(id)
+        continue
+      }
       const back = hidden.filter((m) => m.hidden === 'muted' && senderKey(m) === key)
       if (back.length === 0) continue
       this._hidden.set(
         id,
         hidden.filter((m) => !back.includes(m))
       )
-      const thread = this.thread(this.contacts.get(id)!)
-      // Last first, so lines after the same one keep their order.
-      for (const m of back.reverse()) {
+      let thread = this._threads.get(id)
+      if (thread === undefined) {
+        thread = []
+        this._threads.set(id, thread)
+      }
+      // After the line each came after, else by time; in order, after any
+      // put back there already.
+      const restored = new Set<Message>()
+      for (const m of back) {
         const after = m.after ?? null
-        const i = after === null ? -1 : thread.findIndex((t) => t.id === after)
+        let at = 0
+        if (after !== null) {
+          const anchor = thread.findIndex((t) => t.id === after)
+          at = anchor !== -1 ? anchor + 1 : thread.findIndex((t) => t.time > m.time)
+          if (at === -1) at = thread.length
+        }
+        while (at < thread.length && restored.has(thread[at])) at++
         delete m.hidden
         delete m.after
-        thread.splice(after === null ? 0 : i === -1 ? thread.length : i + 1, 0, m)
+        thread.splice(at, 0, m)
+        restored.add(m)
       }
-      this.emit('hidden', this.contacts.get(id))
+      this.emit('hidden', contact)
     }
     this.emit('contacts')
     this.emit('linked')

@@ -382,3 +382,17 @@ test('spam: in a place linked into a channel, the copy of a hidden line stays hi
   irc(stream, 'kuku|ns', 'buy my thing today')
   t.equal(messenger.thread(hills).length, 0)
 })
+
+test('spam: unmuting after the chat is gone, or when it was all hidden, loses nothing', (t) => {
+  const { geo, messenger, place, shown } = setup()
+  geo.say(SOFIA, key(1), 'one', 'kuku')
+  messenger.mute(messenger.thread(place)[0])
+  geo.say(SOFIA, key(1), 'two', 'kuku')
+  messenger.unmute(messenger.muted()[0].key)
+  t.deepStrictEqual(shown(), ['one', 'two'])
+
+  messenger.mute(messenger.thread(place)[0])
+  messenger.unfollowPlace(SOFIA)
+  messenger.unmute(messenger.muted()[0].key)
+  t.equal(messenger.contacts.get('geo:' + SOFIA), null)
+})
