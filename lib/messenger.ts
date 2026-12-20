@@ -401,6 +401,17 @@ export default class Messenger extends EventEmitter {
   addContact(entry: ContactEntry): Contact {
     const contact = this.contacts.add(entry)
     this.emit('contacts')
+    // Linked: the phone makes them too, under the same id, before anything
+    // is sent to them or said about them.
+    if (!contact.channel) {
+      this._ask({
+        type: 'contact',
+        id: contact.id,
+        name: contact.name,
+        nodes: contact.nodes,
+        nicks: contact.nicks
+      })
+    }
     return contact
   }
 
@@ -421,6 +432,14 @@ export default class Messenger extends EventEmitter {
 
     this.contacts.link(contact, address)
     this.emit('contacts')
+    if (address.node || address.nick) {
+      this._ask({
+        type: 'address',
+        contact: contact.id,
+        node: address.node ?? null,
+        nick: address.nick ?? null
+      })
+    }
 
     return contact
   }
@@ -468,16 +487,14 @@ export default class Messenger extends EventEmitter {
     contact.told = Math.max(contact.told, other.told)
 
     this.emit('contacts')
+    this._ask({ type: 'join', contact: contact.id, other: other.id })
 
     return contact
   }
 
-  // Conversations as replicated logs, once the app has a store for them:
-  // every one met in person is followed, with the keys their devices
-  // connect by.
   // Paths this device didn't have at start, as when it stops being linked
-  // to another: each joins the others, and follows the topics and places
-  // already here. One it has already is kept.
+  // to another: each joins the others. One it has already is kept; the
+  // app follows its topics and places on them.
   addPaths(paths: { nostr?: Nostr | null; ntfy?: Ntfy | null; geo?: Geo | null }): void {
     const { nostr = null, ntfy = null, geo = null } = paths
     if (nostr !== null && this.nostr === null) {
@@ -504,6 +521,9 @@ export default class Messenger extends EventEmitter {
     nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
   }
 
+  // Conversations as replicated logs, once the app has a store for them:
+  // every one met in person is followed, with the keys their devices
+  // connect by.
   setLogs(ble: Logs): void {
     this.ble = ble
     this.paths.add(ble)
@@ -845,7 +865,7 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
     // Lines left the threads: linked devices take the whole state again.
     this.emit('linked')
-    this._ask({ type: 'mute', key, name })
+    this._ask({ type: 'mute', key, name: name.slice(0, 200) })
   }
 
   // Their muted lines go back where they were.
@@ -920,7 +940,7 @@ export default class Messenger extends EventEmitter {
     else this._always.delete(key)
     this.emit('contacts')
     this.emit('linked')
-    this._ask({ type: 'always', key, name, on })
+    this._ask({ type: 'always', key, name: name?.slice(0, 200) ?? null, on })
   }
 
   // The radio's channels, as its index for each IRC channel the bridge pairs
@@ -986,12 +1006,13 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
     this._threads.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
-    this._ask({ type: 'forget', contact: contact.id })
+    this._ask({ type: 'forget', contact: contact.id, last: lastKnown(thread) })
   }
 
   // Messages received in a conversation since it was last read.
@@ -1014,9 +1035,8 @@ export default class Messenger extends EventEmitter {
     this.emit('read', contact)
     // Linked: as far as the phone knows the messages, which is up to the
     // last it numbered.
-    let known = thread.length - 1
-    while (known >= 0 && thread[known].ref === undefined) known--
-    if (known >= 0) this._ask({ type: 'read', contact: contact.id, id: thread[known].id })
+    const known = lastKnown(thread)
+    if (known !== null) this._ask({ type: 'read', contact: contact.id, id: known })
   }
 
   // Read up to a message, by its id, as another linked device said: never
@@ -1061,7 +1081,10 @@ export default class Messenger extends EventEmitter {
     for (const via of live) {
       const to = addresses[via as string] ?? []
       if (to.length === 0) continue
-      if (via === 'lora' && !contact.channel && !to.some((n) => this.heard.recent(n))) continue
+      // The radio for a channel while any radio's heard; for a person,
+      // while theirs is.
+      const heard = contact.channel ? this.heard.any() : to.some((n) => this.heard.recent(n))
+      if (via === 'lora' && !heard) continue
       if (via === 'ble' && !this.near.has(contact.id)) continue
       return via
     }
@@ -2066,3 +2089,10 @@ function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
 }
 
 function noop() {}
+
+// The last message both linked devices know, by its id: the last one the
+// phone numbered. Null if none is.
+export function lastKnown(thread: Message[]): number | null {
+  for (let i = thread.length - 1; i >= 0; i--) if (thread[i].ref !== undefined) return thread[i].id
+  return null
+}

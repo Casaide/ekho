@@ -373,6 +373,8 @@ starts.run('your keys for contacts', tellKeys, undefined)
 let bt: any = null
 let nearby: Nearby | null = null
 function makeNearby() {
+  // Made once: a swarm whose nearby failed is kept, not made again.
+  if (bt !== null) return
   if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
   const carrier = logs
   bt = starts.run(
@@ -680,13 +682,13 @@ ircLink.on('change', () => {
 })
 
 // Open the radio, for the radio link.
-// A radio plugged in over USB, on a desktop: its port, or null.
-function radioPortHere(): string | null {
-  if (Bare.platform !== 'darwin' && Bare.platform !== 'linux') return null
+// Ports a radio plugged in over USB could be on, on a desktop.
+function radioPortsHere(): string[] {
+  if (Bare.platform !== 'darwin' && Bare.platform !== 'linux') return []
   try {
-    return radioPorts(fs.readdirSync('/dev') as string[], Bare.platform)[0] ?? null
+    return radioPorts(fs.readdirSync('/dev') as string[], Bare.platform)
   } catch {
-    return null
+    return []
   }
 }
 
@@ -697,18 +699,23 @@ function connectAny(onstatus: (status: string) => void): Promise<RadioConnection
   const bluetooth = () =>
     // Asked first; refused, connecting fails and says how to allow it.
     allowNearby().then(() => connectRadio({ onstatus, onlog: (line) => log.info('radio:', line) }))
-  const port = radioPortHere()
-  if (port === null) return bluetooth()
+  const ports = radioPortsHere()
+  if (ports.length === 0) return bluetooth()
   onstatus('found a radio on usb')
-  return import('bare-serialport')
-    .then(({ default: SerialPort }) =>
-      connectSerial(port, (path, opts) => new SerialPort(path, opts), { onstatus })
-    )
-    .catch((err: Error & { fatal?: boolean }) => {
-      if (err.fatal) throw err
-      log.info('radio: usb: ' + err.message + ', trying bluetooth')
-      return bluetooth()
-    })
+  // Each port in turn: another USB device may come first.
+  const next = (i: number): Promise<RadioConnection> => {
+    if (i === ports.length) return bluetooth()
+    return import('bare-serialport')
+      .then(({ default: SerialPort }) =>
+        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus })
+      )
+      .catch((err: Error & { fatal?: boolean }) => {
+        if (err.fatal) throw err
+        log.info('radio: usb ' + ports[i] + ': ' + err.message)
+        return next(i + 1)
+      })
+  }
+  return next(0)
 }
 
 function openRadio(detail: (text: string) => void): Promise<RadioConnection> {

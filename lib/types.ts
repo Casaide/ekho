@@ -241,7 +241,14 @@ export type Command =
   // conversation (a request deleted).
   | { type: 'save'; contact: string; saved: boolean }
   | { type: 'rename'; contact: string; alias: string | null }
-  | { type: 'forget'; contact: string }
+  // Forgotten only while still a request, with nothing newer than `last`,
+  // the message last seen: a request deleted, never someone saved since.
+  | { type: 'forget'; contact: string; last: number | null }
+  // Someone new, made on the linked device: the phone makes them too, under
+  // the same id. Another node or nick for someone; two people joined as one.
+  | { type: 'contact'; id: string; name: string | null; nodes: string[]; nicks: string[] }
+  | { type: 'address'; contact: string; node: string | null; nick: string | null }
+  | { type: 'join'; contact: string; other: string }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
   // A sender in public chats hidden or shown again, or always shown or not,

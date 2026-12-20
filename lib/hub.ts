@@ -8,6 +8,11 @@ import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
 import { seal } from './seal.ts'
+import { lastKnown } from './messenger.ts'
+
+// Hidden lines sent for a chat at most: enough to see what was hidden,
+// never a flood's worth, since the feed keeps everything written to it.
+export const HIDDEN_SENT = 20
 
 // The feed's format: entries carry it, so a device reading a feed from a
 // newer ekho stops instead of guessing at what it doesn't know.
@@ -203,7 +208,7 @@ export default class Hub extends EventEmitter {
     const hidden: Record<string, Message[]> = {}
     for (const contact of this.messenger.contacts.all()) {
       const lines = this.messenger.hidden(contact)
-      if (lines.length > 0) hidden[contact.id] = lines
+      if (lines.length > 0) hidden[contact.id] = lines.slice(-HIDDEN_SENT)
     }
     this._hidden.clear()
     this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
@@ -276,18 +281,51 @@ export default class Hub extends EventEmitter {
     if (command.type === 'always') {
       return messenger.alwaysSender(command.key, command.name, command.on)
     }
+    if (command.type === 'contact') {
+      if (messenger.contacts.get(command.id) !== null) return
+      messenger.addContact({
+        id: command.id,
+        name: command.name,
+        nodes: command.nodes,
+        nicks: command.nicks
+      })
+      return
+    }
+    if (command.type === 'join') {
+      const contact = messenger.contacts.get(command.contact)
+      const other = messenger.contacts.get(command.other)
+      if (contact === null || other === null || contact === other) return
+      if (contact.channel || other.channel) return
+      messenger.join(contact, other)
+      return
+    }
     if (
       command.type === 'save' ||
       command.type === 'rename' ||
       command.type === 'forget' ||
-      command.type === 'read'
+      command.type === 'read' ||
+      command.type === 'address'
     ) {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
       if (command.type === 'save') messenger.save(contact, command.saved)
       else if (command.type === 'rename') messenger.rename(contact, command.alias)
-      else if (command.type === 'forget') messenger.forget(contact)
-      else messenger.readTo(contact, command.id)
+      else if (command.type === 'read') messenger.readTo(contact, command.id)
+      else if (command.type === 'address') {
+        if (contact.channel) return
+        messenger.link(contact, {
+          ...(command.node === null ? {} : { node: command.node }),
+          ...(command.nick === null ? {} : { nick: command.nick })
+        })
+      } else if (
+        // A request deleted, as it was when deleted: never someone saved
+        // since, nor a newer request under the same id (as when the same
+        // command is read again after a restart).
+        messenger.isRequest(contact) &&
+        lastKnown(messenger.thread(contact)) === command.last
+      ) {
+        messenger.forget(contact)
+      }
       return
     }
     if (command.type === 'send') {
@@ -360,7 +398,7 @@ export default class Hub extends EventEmitter {
     for (const id of this._hidden) {
       const contact = this.messenger.contacts.get(id)
       const lines = contact === null ? [] : this.messenger.hidden(contact)
-      this._append({ type: 'hidden', contact: id, lines })
+      this._append({ type: 'hidden', contact: id, lines: lines.slice(-HIDDEN_SENT) })
     }
     this._hidden.clear()
   }
@@ -404,7 +442,33 @@ function valid(command: any): boolean {
       (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
     )
   }
-  if (command?.type === 'forget') return typeof command.contact === 'string'
+  if (command?.type === 'forget') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.last === null || Number.isInteger(command.last))
+    )
+  }
+  if (command?.type === 'contact') {
+    return (
+      short(command.id) &&
+      !command.id.startsWith('#') &&
+      (command.name === null || short(command.name)) &&
+      addresses(command.nodes) &&
+      addresses(command.nicks) &&
+      command.nodes.length + command.nicks.length > 0
+    )
+  }
+  if (command?.type === 'address') {
+    return (
+      typeof command.contact === 'string' &&
+      (command.node === null || short(command.node)) &&
+      (command.nick === null || /^[^\s,#]{1,30}$/.test(command.nick)) &&
+      (command.node !== null || command.nick !== null)
+    )
+  }
+  if (command?.type === 'join') {
+    return typeof command.contact === 'string' && typeof command.other === 'string'
+  }
   if (command?.type === 'read') {
     return typeof command.contact === 'string' && Number.isInteger(command.id)
   }
@@ -459,4 +523,8 @@ function valid(command: any): boolean {
 
 function short(value: unknown): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= 200
+}
+
+function addresses(value: unknown): boolean {
+  return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
 }

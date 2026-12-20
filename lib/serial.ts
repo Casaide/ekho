@@ -8,8 +8,10 @@ const { Client, Framed } = meshtastic
 // Meshtastic radios talk at this rate over USB.
 const BAUD = 115200
 
-// A radio that hasn't answered in this long isn't one, or isn't listening.
-const TIMEOUT = 20_000
+// A port where nothing answers in this long isn't a radio, or the radio
+// isn't listening. Once it answers, syncing a big node list takes as long
+// as it takes.
+const TIMEOUT = 10_000
 
 // What official clients send first: enough of the frame's second start
 // byte to wake a radio that was asleep or printing its debug log.
@@ -51,9 +53,14 @@ export default function connectSerial(
     let port: any = null
     let client: any = null
     let settled = false
+    let closed = false
     let timer: ReturnType<typeof setTimeout> | null = null
 
+    // Once, however it ends: asked, failed, or the radio gone. The port is
+    // always freed, so the next attempt can open it.
     const close = () => {
+      if (closed) return
+      closed = true
       if (timer !== null) clearTimeout(timer)
       timer = null
       if (client !== null) client.destroy()
@@ -79,11 +86,16 @@ export default function connectSerial(
     } catch (err) {
       return fail(err as Error)
     }
-    port.on('error', (err: Error) => fail(err))
+    // Before it's ready these fail the attempt; after, they end the
+    // connection, and the client's close tells the link.
+    port.on('error', (err: Error) => (settled ? close() : fail(err)))
     client = new Client(new Framed(port))
 
     let nodes = 0
     client.on('node', () => {
+      // It answered: a radio, however long the sync.
+      if (timer !== null) clearTimeout(timer)
+      timer = null
       if (settled) return
       nodes++
       status('syncing: ' + nodes + (nodes === 1 ? ' node' : ' nodes') + ' so far')
@@ -91,7 +103,7 @@ export default function connectSerial(
     client.once('ready', () => {
       if (settled) return
       settled = true
-      clearTimeout(timer!)
+      if (timer !== null) clearTimeout(timer)
       timer = null
       status('synced')
       resolve({
@@ -100,8 +112,8 @@ export default function connectSerial(
         on: (event: 'close', fn: () => void) => client.on(event, fn)
       })
     })
-    client.on('error', (err: Error) => fail(err))
-    client.on('close', () => fail(new Error('the radio was unplugged')))
+    client.on('error', (err: Error) => (settled ? close() : fail(err)))
+    client.on('close', () => (settled ? close() : fail(new Error('the radio was unplugged'))))
 
     timer = setTimeout(() => fail(new Error('no meshtastic radio answered on ' + path)), timeout)
     status('connecting over usb')

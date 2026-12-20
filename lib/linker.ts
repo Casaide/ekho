@@ -10,6 +10,7 @@ import { Recorder, RemoteCarrier } from 'anypath/history'
 import type { Ask, Record } from 'anypath/history'
 import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
+import type { Command } from './types.ts'
 import type { PushSetup, PushState } from './wakes.ts'
 
 // Linking devices, as the app uses it: the P2P side (Devices), with this
@@ -46,6 +47,9 @@ export default class Linker extends EventEmitter {
   pushes: Map<string, RemoteCarrier>
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  // As a linked device, before its outbox is open: what was done here, to
+  // ask of the phone once it is.
+  _waiting: Command[]
 
   constructor(
     messenger: Messenger,
@@ -67,6 +71,8 @@ export default class Linker extends EventEmitter {
     this.pushes = new Map()
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this._waiting = []
+    if (this.linked) this._hold()
 
     this.devices.on('change', () => this.emit('change'))
     this.devices.on('closed', () => {
@@ -121,6 +127,7 @@ export default class Linker extends EventEmitter {
     this.emit('change')
     try {
       await this.devices.join(code, this.name)
+      this._hold()
       this.hub?.close()
       this.hub = null
       this.recorder?.close()
@@ -141,6 +148,9 @@ export default class Linker extends EventEmitter {
     this.online = false
     this.mirror?.close()
     this.mirror = null
+    // Unlinked before the outbox opened: nothing waits for it any more.
+    this.messenger.relay = null
+    this._waiting = []
     this.devices.unlink()
     await this._hub()
     this.emit('role', 'alone')
@@ -293,6 +303,13 @@ export default class Linker extends EventEmitter {
 
   // `catchUp`: on starting up already linked, rather than just linked, when
   // the hub has only now written its whole state.
+  // Linked, with the outbox not open yet: what's done here waits for it.
+  _hold(): void {
+    this.messenger.relay = (command: Command) => {
+      this._waiting.push(command)
+    }
+  }
+
   async _mirror(catchUp = false): Promise<void> {
     const link = this.devices.saved.hub!
     // Whether the phone is reachable: it's the only peer with its feed.
@@ -307,8 +324,13 @@ export default class Linker extends EventEmitter {
       applied: link.applied
     })
     this.mirror = mirror
+    for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
     mirror.on('newer', () => {
       this.error = 'your phone runs a newer ekho: update this one'
+      this.emit('change')
+    })
+    mirror.on('older', () => {
+      this.error = 'your phone runs an older ekho: update it, so what you change here reaches it'
       this.emit('change')
     })
     mirror.on('synced', () => {

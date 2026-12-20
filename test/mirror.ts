@@ -354,6 +354,13 @@ test('lines the phone hides in a public chat show as hidden on a linked device',
   t.equal(mac.thread(channel).length, 5)
   t.deepStrictEqual(
     mac.hidden(channel).map((m) => m.text),
+    ['line 5'],
+    'the first at once, the rest a while later'
+  )
+  hub.snapshot()
+  await settle()
+  t.deepStrictEqual(
+    mac.hidden(channel).map((m) => m.text),
     ['line 5', 'line 6']
   )
 
@@ -449,4 +456,78 @@ test('unlinked, a device has paths of its own again, without a restart', async (
   const sent = mac.send(maria, 'hi')
   t.equal(sent.via, 'nostr')
   t.equal(nostr.sends.length, 1, 'sent from here, not through the phone')
+})
+
+test('someone new on a linked device is made on the phone, and messages reach them', async (t) => {
+  const { stream, messenger, mac } = await linked()
+  const mirco = mac.addContact({ nicks: ['mirco'] })
+  const sent = mac.send(mirco, 'hello')
+  await settle()
+
+  t.ok(messenger.contacts.get(mirco.id) !== null, 'made on the phone, under the same id')
+  t.deepStrictEqual(stream.lines, ['PRIVMSG mirco :hello'])
+  t.equal(sent.state, 'sent')
+})
+
+test('joining two people as one, or adding a nick, on a linked device does it on the phone', async (t) => {
+  const { messenger, mac } = await linked()
+  const ivan = mac.addContact({ name: 'ivan', nodes: ['!a7c3e91f'] })
+  await settle()
+
+  mac.link(ivan, { nick: 'georgi' })
+  await settle()
+  const there = messenger.contacts.get(ivan.id)!
+  t.deepStrictEqual(there.nicks, ['georgi'], 'the nick joined them')
+  t.equal(messenger.contacts.byNick('georgi'), there)
+  t.deepStrictEqual(
+    messenger.thread(there).map((m) => m.text),
+    ['are you up?'],
+    'with what georgi said'
+  )
+  t.equal(mac.contacts.byNick('georgi')!.id, ivan.id, 'and stays so on the Mac')
+})
+
+test('a linked device deletes only a request, and only as it saw it', async (t) => {
+  const { stream, messenger, mac, outbox } = await linked()
+  const georgi = messenger.contacts.byNick('georgi')!
+  messenger.save(georgi, true)
+  await outbox.append({ type: 'forget', contact: georgi.id, last: null })
+  await settle()
+  t.ok(messenger.contacts.get(georgi.id) !== null, 'someone saved is never deleted')
+
+  stream.serve(':maria!u@h PRIVMSG dom :hi\r\n')
+  await settle()
+  const maria = mac.contacts.byNick('maria')!
+  const seen = mac.thread(maria).at(-1)!.id
+  stream.serve(':maria!u@h PRIVMSG dom :are you there?\r\n')
+  await settle()
+  await outbox.append({ type: 'forget', contact: maria.id, last: seen })
+  await settle()
+  t.ok(messenger.contacts.byNick('maria') !== null, 'not with something newer since')
+
+  mac.forget(mac.contacts.byNick('maria')!)
+  await settle()
+  t.equal(messenger.contacts.byNick('maria'), null, 'deleted as it was seen')
+})
+
+test('a phone on an older ekho is told to update, rather than changes being undone', async (t) => {
+  const { feed, mac, mirror } = await linked()
+  let older = 0
+  mirror.on('older', () => older++)
+  await feed.append({ format: 5, type: 'status', status: mac.status() } as never)
+  await settle()
+
+  mac.save(mac.contacts.byNick('georgi')!, true)
+  t.equal(older, 1)
+  const before = mirror.outbox.length
+  mac.send(mac.contacts.byNick('georgi')!, 'still sent')
+  await settle()
+  t.equal(mirror.outbox.length, before + 1, 'sending still goes')
+})
+
+test('a phone flooded in a public chat sends a linked device only its newest hidden lines', async (t) => {
+  const { stream, mac } = await linked()
+  for (let i = 0; i < 40; i++) stream.serve(':bot' + i + '!u@h PRIVMSG #bulgaria :' + i + '\r\n')
+  await settle()
+  t.ok(mac.hidden(mac.contacts.get('#bulgaria')!).length <= 20)
 })
