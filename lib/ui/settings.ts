@@ -1,13 +1,6 @@
 import type Ui from './index.ts'
 import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
 
-// Paths still to come, shown so people see what's planned, each with what
-// it's for. A path ekho has gets its own row instead.
-const COMING: [string, string, string][] = [
-  ['nostr', 'nostr', 'private messages through relays'],
-  ['ble', 'bluetooth', 'phones nearby, no radio needed']
-]
-
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
 export default class Settings {
@@ -98,9 +91,10 @@ export default class Settings {
       have.add(carrier.name)
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
-    for (const [carrier, name, what] of COMING) {
-      if (have.has(carrier)) continue
-      rows.push(pathRow(name, what, 'coming', colors.muted))
+    // Bluetooth is a carrier only while it's on; off, it still has its row
+    // to turn it on, wherever this device can do Bluetooth.
+    if (!have.has('ble') && this.ui.nearby !== null) {
+      rows.push(this._path('ble', 'off', linking.keeper))
     }
     return rows
   }

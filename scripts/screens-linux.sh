@@ -57,6 +57,19 @@ shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 
+# The first run, from the welcome screen, then each step side by side. A
+# Linux build has no Bluetooth, so its row isn't among the paths here.
+shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
+# Each step's tap, made after the ones before it.
+taps=''
+n=0
+for step in welcome:50,308 paths:44,411 radio:48,421 irc:48,538 channels:44,161 ready:; do
+  shot "$home/$n-${step%:*}.png" 390x844 "$taps" --first-run
+  taps="$taps ${step#*:}"
+  n=$((n + 1))
+done
+montage "$home"/[0-9]-*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
+
 shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' '!a7c3e91f'
 shot store/play/3-settings.png 405x810 347,32 ''

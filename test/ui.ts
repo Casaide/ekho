@@ -972,12 +972,9 @@ test('settings lists every path in the order tried, then devices, messages and h
   ui.open('settings')
 
   const shown = texts(ui.root)
-  const order = ['radio', 'irc', 'nostr', 'bluetooth'].map((name) => shown.indexOf(name))
-  t.ok(
-    order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
-    'radio, irc, nostr and bluetooth, in the order tried'
-  )
-  t.equal(shown.filter((value) => value === 'coming').length, 2, 'nostr and bluetooth are coming')
+  t.ok(shown.indexOf('radio') < shown.indexOf('irc'), 'radio, then irc, in the order tried')
+  t.notOk(shown.includes('coming'), 'nothing shown as coming')
+  t.notOk(shown.includes('bluetooth'), 'no bluetooth row where this device has none')
   for (const section of ['your devices', 'messages', 'help']) {
     t.ok(shown.includes('// ' + section), section)
   }
@@ -1080,7 +1077,8 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   const added: string[] = []
   const ui = new Ui(messenger, actions({ addRelay: (url: string) => added.push(url) }), {
     compact: true,
-    setup
+    setup,
+    nearby: { linked: () => [], look() {}, stop() {} } as never
   })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -1092,10 +1090,11 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
   const order = ['radio', 'nostr', 'irc', 'bluetooth'].map((name) => shown.indexOf(name))
   t.ok(
     order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
-    'radio, nostr, irc, then bluetooth to come'
+    'radio, nostr, irc, then bluetooth'
   )
   t.ok(shown.includes('1 relay'))
-  t.equal(shown.filter((value) => value === 'coming').length, 1, 'only bluetooth is coming')
+  t.notOk(shown.includes('coming'), 'nothing shown as coming')
+  t.ok(shown.includes('phones close by, no radio or internet'), 'bluetooth is off, to turn on')
 
   ui.open('nostr')
   const screen = texts(ui.root)
