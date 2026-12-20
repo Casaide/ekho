@@ -1684,6 +1684,34 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
   t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
 })
 
+test('a place is found by typing its town', (t) => {
+  const messenger = new Messenger({ geo: new FakeGeo() as never, towns: new Towns(townList) })
+  const followed: string[] = []
+  const ui = new Ui(messenger, actions({ followPlace: (cell: string) => followed.push(cell) }), {
+    compact: true,
+    setup: fresh()
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('places')
+  ui._places._cell.value = 'bansko'
+  ui._places.render()
+  const shown = texts(ui._places.root)
+  t.equal(shown[shown.indexOf('Bansko') + 1], 'Blagoevgrad region, BG', 'the town, and where it is')
+  t.ok(shown.includes('follow'))
+
+  ui._places._add()
+  t.deepStrictEqual(followed, ['sx2wn'], 'done follows the first town found')
+  t.equal(ui._places._cell.value, '')
+
+  ui._places._cell.value = 'sx2ty'
+  ui._places.render()
+  t.notOk(texts(ui._places.root).includes('follow'), 'a code is a code, not a town')
+})
+
 test('a place can be named as it is followed: geohash, then a name', (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({ geo: geo as never })

@@ -11,10 +11,13 @@ const { test } = tap
 const DATA = [
   'BG.38\tBlagoevgrad',
   'BG.42\tSofia-Capital',
+  'AD.06\tSant Julià de Loria',
   '',
+  'sp91f8u\t9000\tSant Julià de Lòria\tAD.06',
   'sx2rj8u\t71306\tBlagoevgrad\tBG.38',
   'sx2wn2r\t9232\tBansko\tBG.38',
   'sx2wq10\t12486\tRazlog\tBG.38',
+  'sx2wq4k\t1200\tBanya\tBG.38',
   'sx2y8qh\t3166\tBelitsa\tBG.38',
   'sx2z4fq\t6008\tYakoruda\tBG.38',
   'sx8dfub\t1152556\tSofia\tBG.42',
@@ -63,7 +66,7 @@ test('where a place is: the province and country of the town it is named for', (
 })
 
 test('the first and last towns in the file are found', (t) => {
-  t.equal(towns().name('sx2rj'), 'Blagoevgrad')
+  t.equal(towns().name('sp91f'), 'Sant Julià de Lòria')
   t.equal(towns().name('zzzzz'), 'Nowhere')
 })
 
@@ -118,4 +121,49 @@ test('the town list built into ekho names places around the world', (t) => {
   t.equal(real.where('sx2ty'), 'Blagoevgrad region, BG')
   t.equal(real.name('gcpvj'), 'London')
   t.equal(real.name('9q8yy'), 'San Francisco')
+})
+
+test('a town is found by the start of its name, the biggest first', (t) => {
+  const found = towns().find('ban')
+  t.deepStrictEqual(
+    found.map((f) => f.name),
+    ['Bansko', 'Banya']
+  )
+  t.equal(found[0].cell, 'sx2wn', 'its city-sized place')
+  t.equal(found[0].where, 'Blagoevgrad region, BG')
+})
+
+test('a town is found whatever the case and accents, and by a later word', (t) => {
+  t.deepStrictEqual(
+    towns()
+      .find('SANT JULIA')
+      .map((f) => f.name),
+    ['Sant Julià de Lòria']
+  )
+  t.deepStrictEqual(
+    towns()
+      .find('loria')
+      .map((f) => f.name),
+    ['Sant Julià de Lòria']
+  )
+})
+
+test('a whole name comes before towns it only starts', (t) => {
+  t.deepStrictEqual(
+    towns()
+      .find('sofia')
+      .map((f) => f.name),
+    ['Sofia']
+  )
+  t.equal(towns().find('x').length, 0, 'one letter finds nothing yet')
+  t.equal(towns().find('qqq').length, 0)
+})
+
+test('finding in the town list built into ekho', (t) => {
+  const real = new Towns(data)
+  const found = real.find('bansko')
+  t.equal(found[0].name, 'Bansko')
+  t.equal(found[0].cell, 'sx2wn')
+  t.ok(real.find('lon').length <= 8, 'a few at most')
+  t.equal(real.find('london')[0].name, 'London', 'the biggest London first')
 })

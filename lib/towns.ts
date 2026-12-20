@@ -17,7 +17,16 @@ export interface Town {
   province: string
 }
 
+// A town found by name: its city-sized place, and where it is.
+export interface Found {
+  name: string
+  where: string
+  cell: string
+}
+
 const NEWLINE = 10
+// Towns shown for what's typed.
+const FOUND = 8
 // Letters of geohash kept for each town.
 const LENGTH = 7
 
@@ -26,12 +35,18 @@ export default class Towns {
   _start: number
   _provinces: Map<string, string> | null
   _named: Map<string, Town | null>
+  // Every town's line and its name folded for search, read on the first
+  // search only.
+  _lines: string[] | null
+  _keys: string[] | null
 
   constructor(data: Uint8Array) {
     this._data = data
     this._start = b4a.indexOf(data, '\n\n') + 2
     this._provinces = null
     this._named = new Map()
+    this._lines = null
+    this._keys = null
   }
 
   // What to call a place: the biggest town in it, or the nearest one around
@@ -48,10 +63,40 @@ export default class Towns {
   // Where that town is: `Blagoevgrad region, BG`.
   where(cell: string): string | null {
     const town = this._town(cell)
-    if (town === null) return null
+    return town === null ? null : this._where(town)
+  }
+
+  _where(town: Town): string {
     const country = town.province.split('.')[0]
     const province = this._province(town.province)
     return province === null ? country : province + ' region, ' + country
+  }
+
+  // Towns by name as typed, any case or accents, by the start of the name
+  // or of a later word in it: a whole name first, then the biggest.
+  find(typed: string): Found[] {
+    const query = fold(typed.trim())
+    if (query.length < 2) return []
+    if (this._lines === null) {
+      this._lines = b4a.toString(this._data, 'utf8', this._start).split('\n')
+      this._keys = this._lines.map((line) => fold(line.split('\t')[2] ?? ''))
+    }
+    const found: { town: Town; rank: number }[] = []
+    for (let i = 0; i < this._keys!.length; i++) {
+      const key = this._keys![i]
+      const rank =
+        key === query ? 0 : key.startsWith(query) ? 1 : key.includes(' ' + query) ? 2 : -1
+      if (rank === -1) continue
+      found.push({ town: town(this._lines[i]), rank })
+    }
+    return found
+      .sort((a, b) => a.rank - b.rank || b.town.population - a.town.population)
+      .slice(0, FOUND)
+      .map(({ town }) => ({
+        name: town.name,
+        where: this._where(town),
+        cell: town.cell.slice(0, 5)
+      }))
   }
 
   // The towns in a cell, biggest first.
@@ -105,8 +150,7 @@ export default class Towns {
   }
 
   _read(at: number, end: number): Town {
-    const [cell, population, name, province] = b4a.toString(this._data, 'utf8', at, end).split('\t')
-    return { name, population: Number(population), cell, province }
+    return town(b4a.toString(this._data, 'utf8', at, end))
   }
 
   _nearest(cell: string): Town | null {
@@ -185,4 +229,20 @@ function distance(a: { lat: number; lon: number }, b: { lat: number; lon: number
   const x = lon * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180))
   const y = a.lat - b.lat
   return x * x + y * y
+}
+
+// Lower case, accents dropped, and words split on anything but letters and
+// digits: `Sant Julià de Lòria` is `sant julia de loria`.
+function fold(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+}
+
+// A line of the file: `sx2wn2r\t9232\tBansko\tBG.38`.
+function town(line: string): Town {
+  const [cell, population, name, province] = line.split('\t')
+  return { name, population: Number(population), cell, province }
 }
