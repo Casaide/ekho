@@ -718,13 +718,23 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Who a nick is, asked of IRC: this device's, or the phone's when linked.
-  // False when there's no IRC to ask; `done` gets the answer.
+  // Who a nick is, asked of IRC: this device's, the phone's when linked, or
+  // that of the device holding the nick (a Pi). False when there's no IRC
+  // to ask; `done` gets the answer, null when there was none.
   whois(nick: string, done: (info: Whois | null) => void): boolean {
     const { messenger } = this
     const irc = messenger.irc
     const linked = messenger.relay !== null
-    if (!linked && (irc === null || !irc.ready)) return false
+    if (!linked && (irc === null || !irc.ready)) {
+      const remote: any = messenger.paths.carriers.find((c) => this._remote(c) && c.live())
+      if (remote === undefined) return false
+      remote
+        .query('whois', nick)
+        .then((answer: { ok: boolean; value?: unknown }) =>
+          done(answer.ok ? (answer.value as Whois | null) : null)
+        )
+      return true
+    }
     const from: any = linked ? this : irc
     const wanted = nick.toLowerCase()
     const answer = (got: string, info: Whois | null) => {
