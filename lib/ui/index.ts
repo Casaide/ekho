@@ -26,6 +26,7 @@ import {
   whenUntouched
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
+import { roomOf } from './room.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
@@ -670,10 +671,7 @@ export default class Ui extends EventEmitter {
   // on irc now`. Their node and nick are in their info.
   reachLine(contact: Contact): string {
     const { messenger } = this
-    if (contact.channel) {
-      const index = messenger.radioChannel(contact)
-      return index === null ? 'irc only' : 'lora and irc'
-    }
+    if (contact.channel) return roomOf(messenger, contact).reach
     const parts: string[] = []
     if (contact.nodes.length > 0) {
       const heard = Math.min(...contact.nodes.map((n) => messenger.heard.since(n)))

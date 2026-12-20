@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { roomOf } from './room.ts'
 import Find from './find.ts'
 import {
   colors,
@@ -301,7 +301,7 @@ export default class Chats {
       msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + msg.text
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
-    const tag = pathTag(contact, messenger.radioChannel(contact) === null)
+    const tag = contact.channel ? roomOf(messenger, contact).tag : null
     const failed = msg !== null && msg.state === 'failed'
 
     return press(
@@ -342,14 +342,4 @@ export default class Chats {
       () => this.ui.clear(contact)
     )
   }
-}
-
-// The path a channel the radio can't reach goes by: a place is Bitchat's,
-// a topic ntfy's, the rest IRC's. Null for the rest, which go the way the
-// status line says.
-function pathTag(contact: Contact, offRadio: boolean): { name: string; color: string } | null {
-  if (!contact.channel || !offRadio) return null
-  if (isPlace(contact)) return { name: 'bitchat', color: colors.geo }
-  if (isTopic(contact)) return { name: 'ntfy', color: colors.ntfy }
-  return { name: 'irc', color: colors.irc }
 }

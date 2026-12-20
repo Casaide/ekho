@@ -2,7 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { roomOf } from './room.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -1099,12 +1099,11 @@ export default class Thread {
     const via = this._via(contact)
     const { messenger } = this.ui
     let why = ''
-    if (isPlace(contact)) {
-      why = 'bitchat location channel'
-    } else if (isTopic(contact)) {
-      why = 'ntfy topic'
-    } else if (contact.channel && messenger.radioChannel(contact) === null) {
-      why = 'irc-only channel'
+    // A channel's reason is its own; the rest are about a person's node.
+    if (contact.channel) {
+      const room = roomOf(messenger, contact)
+      // Off the radio, always said; otherwise only when it goes against the route.
+      if (room.tag !== null || via !== messenger.route()) why = room.why
     } else if (via !== messenger.route()) {
       why =
         via === 'irc'

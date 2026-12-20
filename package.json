@@ -34,7 +34,7 @@
   "homepage": "https://github.com/Casaide/ekho#readme",
   "dependencies": {
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/25788b0a9320c424f227697d178de978f550b3b6",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/dfc87693c3f2346bf9c69b5054e7cdc354ee7d56",
     "b4a": "^1.9.0",
     "bare-bluetooth": "^0.6.8",
     "bare-events": "^2.9.2",
