@@ -7,7 +7,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson } from '../lib/ui/people.ts'
-import { press, view, scroll } from '../lib/ui/kit.ts'
+import { press, view, scroll, colors } from '../lib/ui/kit.ts'
 import { find } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
@@ -866,6 +866,40 @@ function pressable(node: any, label: string): any {
   }
   return node.listenerCount?.('pointerdown') > 0 && texts(node).includes(label) ? node : null
 }
+
+test('chats light who is online and which rooms are live, on the corner of each face', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const ivan = messenger.contacts.add({ node: '!a1b2c3d4', name: 'Ivan' })
+  messenger.send(lena, 'hi')
+  messenger.send(ivan, 'hi')
+  // The lit dot: drawn on the face, ringed in the ground colour.
+  const lit = (name: string) => {
+    ui.render()
+    const found = (node: any): boolean =>
+      (node.style?.position === 'absolute' &&
+        node.style?.borderColor === colors.ground &&
+        node.style?.backgroundColor === colors.accent) ||
+      (node.children ?? []).some(found)
+    return found(pressable(ui.root, name)!)
+  }
+  t.notOk(lit('#sofia'), 'a room with irc down is not live')
+  t.notOk(lit('Lena'), 'nobody heard, nobody online')
+
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.heard.mark('!a7c3e91f')
+  t.ok(lit('#sofia'), 'live once irc is up')
+  t.ok(lit('Lena'), 'online once her radio is heard')
+  t.notOk(lit('Ivan'), 'and only her')
+})
 
 test('a chat pinned from its info stays at the top of chats, swiped or not', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })

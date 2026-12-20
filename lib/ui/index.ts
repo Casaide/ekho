@@ -965,6 +965,26 @@ export default class Ui extends EventEmitter {
     return this.closeBy().includes(contact)
   }
 
+  // A room is live when one of its paths could carry a line now: the
+  // radio connected for a radio channel, IRC up for a channel there, the
+  // relays for a place, the server for a topic.
+  isLive(contact: Contact): boolean {
+    const carrier: Record<string, string> = { lora: 'lora', irc: 'irc', bitchat: 'geo' }
+    return roomOf(this.messenger, contact).paths.some((path) =>
+      this.messenger.paths.carriers.some(
+        (c) =>
+          c.live() &&
+          ((c as { network?: string }).network ?? c.name) ===
+            (carrier[path.network] ?? path.network)
+      )
+    )
+  }
+
+  // Someone online, or a room live: lit in the chats list.
+  isHere(contact: Contact): boolean {
+    return contact.channel ? this.isLive(contact) : this.isOnline(contact)
+  }
+
   // Channels to open: the server's list once logged in, busiest first, or
   // just the ones joined before that.
   channels(): { name: string; users: number; joined: boolean }[] {

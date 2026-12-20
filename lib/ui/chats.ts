@@ -307,7 +307,8 @@ export default class Chats {
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
       messenger.radioChannel(contact),
-      this.ui.isPinned(contact)
+      this.ui.isPinned(contact),
+      this.ui.isHere(contact)
     ].join('\u0000')
   }
 
@@ -339,7 +340,11 @@ export default class Chats {
       view({ backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' }, [
         view(look.bar),
         view({ ...look.box, paddingVertical: 12 }, [
-          this.ui.face(contact, 42),
+          // Online, or a live room: a lit dot on the corner of its face.
+          view({}, [
+            this.ui.face(contact, 42),
+            this.ui.isHere(contact) ? view(look.here) : view({})
+          ]),
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
               text(name, look.name, 1),
