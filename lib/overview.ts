@@ -11,7 +11,7 @@ export interface Overview {
   tone: Tone
   // The path, or the state when there's none: `lora`, `irc`, `offline`.
   head: string
-  // Why, after the head: `5 nodes heard`, `radio off`.
+  // Why, after the head: `5 radios heard`, `radio off`.
   why: string
   // What a tap on the line's action does: open the radio, or IRC setup.
   action: 'radio' | 'setup' | null
@@ -40,7 +40,7 @@ export interface Linked {
 const busy = (state: LinkState) => state === 'connecting' || state === 'waiting'
 
 function nodes(count: number): string {
-  return count + (count === 1 ? ' node heard' : ' nodes heard')
+  return count + (count === 1 ? ' radio heard' : ' radios heard')
 }
 
 export function overview(local: Local): Overview {
@@ -49,7 +49,7 @@ export function overview(local: Local): Overview {
   if (local.ircLive) {
     const via = local.via === null ? '' : 'via ' + local.via + ' · '
     if (local.radio === 'on') {
-      return { tone: 'irc', head: 'irc', why: via + 'radio quiet, no nodes heard', action: null }
+      return { tone: 'irc', head: 'irc', why: via + 'no other radios heard', action: null }
     }
     if (busy(local.radio)) {
       return { tone: 'irc', head: 'irc', why: via + 'connecting to the radio', action: null }
@@ -63,7 +63,7 @@ export function overview(local: Local): Overview {
   const head = local.others.length > 0 ? local.others.join(' · ') : null
   const tone = head === null ? 'off' : 'other'
   if (local.radio === 'on') {
-    return { tone, head: head ?? 'no path', why: 'no nodes heard, irc off', action: 'setup' }
+    return { tone, head: head ?? 'no path', why: 'no radios heard, irc off', action: 'setup' }
   }
   return { tone, head: head ?? 'offline', why: 'no radio, irc off', action: 'radio' }
 }
@@ -86,7 +86,7 @@ export function linkedOverview(linked: Linked): Overview {
     }
   }
   if (remote.irc) {
-    const why = remote.radio ? 'radio quiet' : 'radio off'
+    const why = remote.radio ? 'no radios heard' : 'radio off'
     return { tone: 'irc', head: 'irc', why: 'via your phone · ' + why, action: null }
   }
   return { tone: 'off', head: 'offline', why: 'your phone has no radio or irc', action: null }
