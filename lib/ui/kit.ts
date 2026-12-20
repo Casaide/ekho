@@ -50,10 +50,28 @@ export function box(): object {
   }
 }
 
+// A scrolling box. Its padding goes on a view inside it, `content`: Android
+// and Linux size what scrolls from its children's frames alone (bare-native
+// 0.3.8, scroll-view/android.js and linux.js), so padding set on the scroll
+// view's own content is lost at the bottom, and the last row stops flush
+// against the edge, or under the navigation bar.
+class Scroll extends ScrollView {
+  _inner: any
+
+  constructor(contentStyle: object) {
+    super()
+    this._inner = view(contentStyle)
+    super.appendChild(this._inner)
+  }
+
+  get content(): any {
+    return this._inner
+  }
+}
+
 export function scroll(contentStyle: object, style: object = { flex: 1 }): any {
-  const s = new ScrollView()
+  const s = new Scroll(contentStyle)
   s.style = style
-  s.contentStyle = contentStyle
   return s
 }
 
@@ -412,9 +430,52 @@ export function heading(prefix: string, name: string): any {
   ])
 }
 
-// `// section`: a muted comment line above a group.
+// ekho's own lock, drawn rather than an emoji, so it looks the same on every
+// phone and reads at a glance. Private: a solid body in green, the shackle
+// shut. Not private: an empty body in amber, the shackle lifted off it.
+export function lock(locked: boolean, size = 12): any {
+  const color = locked ? colors.accent : colors.irc
+  const line = size >= 12 ? 1.5 : 1
+  const width = Math.round(size * 0.8)
+  const body = Math.round(size * 0.55)
+  const arch = Math.round(width * 0.62)
+  const tall = size - body
+  // Only the top half of a rounded ring shows: an arch on two legs.
+  const shackle = view(
+    {
+      width: arch,
+      height: locked ? tall : tall - 2,
+      overflow: 'hidden',
+      marginBottom: locked ? -line : 2,
+      transform: locked ? [] : [{ translateX: Math.round(arch * 0.35) }]
+    },
+    [
+      view({
+        width: arch,
+        height: tall * 2,
+        borderWidth: line,
+        borderColor: color,
+        borderRadius: arch / 2
+      })
+    ]
+  )
+  return view({ width, height: size, alignItems: 'center' }, [
+    shackle,
+    view({
+      width,
+      height: body,
+      borderRadius: 1.5,
+      borderWidth: line,
+      borderColor: color,
+      backgroundColor: locked ? color : colors.ground
+    })
+  ])
+}
+
+// `// section`: a muted comment line above a group, with room above it so
+// groups read apart.
 export function label(value: string): any {
-  return text('// ' + value, { color: colors.muted, fontSize: 11 })
+  return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
 }
 
 // A square with initials, or `#` for a channel.

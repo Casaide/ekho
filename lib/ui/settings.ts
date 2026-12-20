@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import { colors, view, text, scroll, pathRow, clear, heading, label, back } from './kit.ts'
+import { colors, view, scroll, pathRow, clear, heading, label, back } from './kit.ts'
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
 // own screen; then your devices, what to do with messages, and help.
@@ -32,11 +32,10 @@ export default class Settings {
     const content = this._body.content
     clear(content)
 
-    content.appendChild(label('paths · tried in this order'))
+    // Top to bottom is the order messages try them; the first that's up
+    // takes it.
+    content.appendChild(label('ways to send · first one up is used'))
     for (const row of this._paths()) content.appendChild(row)
-    content.appendChild(
-      note("messages go the first way that's up. if one fails, you choose whether to try another.")
-    )
 
     content.appendChild(label('your devices'))
     content.appendChild(
@@ -202,8 +201,4 @@ export default class Settings {
       this.ui.actions.toggleTranslate()
     )
   }
-}
-
-function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }

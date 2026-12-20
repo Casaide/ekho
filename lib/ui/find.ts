@@ -5,6 +5,7 @@ import search from '../search.ts'
 import type { Found, Room } from '../search.ts'
 import { displayName } from '../contacts.ts'
 import { personRow, contactOf } from './people.ts'
+import { roomOf } from './room.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
 
 // Rows of people shown at first, and added by each "show more": the bridge
@@ -86,25 +87,44 @@ export default class Find {
     clear(content)
 
     if (!typed) {
+      // The way to add someone, first and plain to see.
+      if (this.ui.nearby !== null) {
+        content.appendChild(
+          press(
+            view(
+              {
+                alignItems: 'center',
+                padding: 14,
+                borderRadius: 6,
+                backgroundColor: colors.ble,
+                cursor: 'pointer'
+              },
+              [
+                text('+ add someone in person', {
+                  color: colors.ground,
+                  fontSize: 14,
+                  fontWeight: 'bold'
+                })
+              ]
+            ),
+            () => this.ui.lookNearby()
+          )
+        )
+      }
       content.appendChild(label('close by now'))
       // Phones in the room first, then radios heard.
       const near = this.ui.closeBy()
       for (const c of near) content.appendChild(this._saved(c))
       for (const p of found.close) content.appendChild(personRow(this.ui, p, contactOf(this.ui, p)))
       if (found.close.length + near.length === 0) {
-        content.appendChild(note('nobody close by on bluetooth or heard on the radio lately'))
-      }
-      if (this.ui.nearby !== null) {
-        content.appendChild(
-          button('+ add someone in person', () => this.ui.lookNearby(), chip(colors.ble))
-        )
+        content.appendChild(note('nobody close by right now'))
       }
       const saved = found.saved.filter((c) => !near.includes(c))
       if (saved.length > 0) content.appendChild(label('saved contacts'))
       for (const c of saved) content.appendChild(this._saved(c))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))
       for (const room of found.rooms) content.appendChild(this._room(room))
-      content.appendChild(note('type to search everyone and every room on all your paths.'))
+      content.appendChild(note('type a name to find anyone, or any room.'))
       return
     }
 
@@ -131,7 +151,7 @@ export default class Find {
     for (const c of found.saved) content.appendChild(this._saved(c))
 
     if (found.rooms.length + found.people.length + found.saved.length === 0) {
-      content.appendChild(note('nothing matches on any path'))
+      content.appendChild(note('nothing found'))
     }
   }
 
@@ -141,11 +161,19 @@ export default class Find {
     return personRow(this.ui, seen ?? { name: displayName(contact), nodes: [], nicks: [] }, contact)
   }
 
-  // `# #hikers · 4 here · radio`, or `join` for one you're not in.
+  // `# #hikers · 4 here · radio and irc`, or `join` for one you're not in.
+  // One you're in says its paths as it does everywhere: a place `bitchat
+  // only`, a topic `ntfy topic`.
   _room(room: Room): any {
-    const where = [room.users > 0 ? room.users + ' here' : '', room.radio ? 'radio and irc' : 'irc']
-      .filter(Boolean)
-      .join(' · ')
+    const lower = room.name.toLowerCase()
+    const joined =
+      this.ui.messenger.contacts.all().find((c) => c.channel && c.id.toLowerCase() === lower) ??
+      null
+    const reach = joined !== null ? roomOf(this.ui.messenger, joined) : null
+    const name = joined !== null ? displayName(joined) : room.name
+    const color = reach?.tag?.color ?? (room.radio ? colors.lora : colors.irc)
+    const paths = reach !== null ? reach.reach : room.radio ? 'radio and irc' : 'irc'
+    const where = [room.users > 0 ? room.users + ' here' : '', paths].filter(Boolean).join(' · ')
     return press(
       view(
         {
@@ -158,8 +186,8 @@ export default class Find {
         [
           avatar('#'),
           view({ flex: 1, gap: 3 }, [
-            text(room.name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(where, { color: room.radio ? colors.lora : colors.irc, fontSize: 11 }, 1)
+            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+            text(where, { color, fontSize: 11 }, 1)
           ]),
           text(room.joined ? '' : 'join', { color: colors.irc, fontSize: 12 })
         ]

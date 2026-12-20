@@ -16,7 +16,8 @@ export interface Room {
   info: string
   // Its info's paths, in the order tried.
   paths: { network: string; address: string; color: string }[]
-  // After `via …` above the message box, when the radio can't reach it.
+  // Why it goes the way it does, said on tapping the line above the
+  // message box, when the radio can't reach it.
   why: string
 }
 
@@ -26,20 +27,25 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     const size = level(cell)
     return {
       tag: { name: 'bitchat', color: colors.geo },
-      reach: 'public chat for this area' + (size === null ? '' : ' · ' + size + '-sized'),
-      info: '#' + cell + ' · bitchat · public chat for this area · anyone can read it',
+      reach: 'bitchat place',
+      info:
+        '#' +
+        cell +
+        ' · bitchat · public chat for this area' +
+        (size === null ? '' : ', ' + size + '-sized') +
+        ' · anyone can read it',
       paths: [{ network: 'bitchat', address: '#' + cell, color: colors.geo }],
-      why: 'public chat in a place'
+      why: 'a public chat for this area.'
     }
   }
   if (isTopic(contact)) {
     const host = contact.id.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
     return {
       tag: { name: 'ntfy', color: colors.ntfy },
-      reach: 'ntfy topic · ' + host,
-      info: contact.id + ' · ntfy topic · the server reads it',
+      reach: 'ntfy topic',
+      info: contact.id + ' · ntfy topic on ' + host + ' · the server reads it',
       paths: [{ network: 'ntfy', address: contact.id, color: colors.ntfy }],
-      why: 'ntfy topic'
+      why: 'it goes to this ntfy topic.'
     }
   }
 
@@ -69,7 +75,11 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     reach,
     info: (contact.alias === null ? '' : contact.id + ' · ') + 'channel · ' + reach,
     paths,
-    why: ircOnly ? 'irc-only channel' : index !== null && !irc ? 'radio channel only' : ''
+    why: ircOnly
+      ? "this channel isn't on your radio, so it goes over irc."
+      : index !== null && !irc
+        ? 'this channel is only on your radio.'
+        : ''
   }
 }
 
