@@ -28,6 +28,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
+import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
@@ -796,14 +797,21 @@ export default class Ui extends EventEmitter {
   }
 
   // Someone's square: their picture if they're saved and sent one, else
-  // their radio's short name when known, else their initials.
-  face(contact: Contact, name: string, size = 38): any {
-    if (contact.channel) return avatar('#', size)
-    const short = contact.nodes.map((n) => this.presence.shortName(n)).find((s) => s) ?? null
-    return avatar(name, size, {
-      picture: this.profiling?.picture(contact) ?? null,
-      letters: short
-    })
+  // their signal, drawn from their key or nick. A channel's in its path's
+  // colour: a place's, a topic's, irc's when the radio can't reach it.
+  face(contact: Contact, size = 38): any {
+    if (contact.channel) {
+      const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
+      return avatar(seedOf(contact), size, { color })
+    }
+    return avatar(seedOf(contact), size, { picture: this.profiling?.picture(contact) ?? null })
+  }
+
+  // Your own signal, as the people you meet see it: drawn from your phone's
+  // key. Your picture until you pick one, and if you never do.
+  ownSeed(): string {
+    const { ble, nostr, irc } = this.messenger.mine
+    return keysSeed({ ble, nostr, nick: irc?.nick || this.setup.nick || null })
   }
 
   // Around now on any path: their radio heard lately, a nick of theirs in

@@ -68,7 +68,7 @@ export class ProfileForm {
     const picked = this._picture !== undefined && this._picture !== null
     this.root.appendChild(
       view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
-        avatar(this._name.value || '?', 120, {
+        avatar(this.ui.ownSeed(), 120, {
           picture: picked ? this._preview : shown
         }),
         view({ flexDirection: 'row', gap: 16 }, [

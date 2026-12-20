@@ -1,6 +1,7 @@
 import native from 'bare-native'
 import b4a from 'b4a'
 import theme from '../theme.ts'
+import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
 import type Link from '../link.ts'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
@@ -715,12 +716,13 @@ export function fitOnApple(image: any): void {
   }
 }
 
-// A square with initials, or `#` for a channel, or someone's picture when
-// there is one. `letters` in place of the initials, as a radio's short name.
+// A square with someone's picture when there is one, else their signal: five
+// columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
+// accent for people and a path's colour for a channel.
 export function avatar(
-  name: string,
+  seed: string,
   size = 38,
-  opts: { picture?: string | null; letters?: string | null } = {}
+  opts: { picture?: string | null; color?: string } = {}
 ): any {
   const box = {
     width: size,
@@ -729,20 +731,13 @@ export function avatar(
     borderWidth: 1,
     borderColor: colors.edge,
     backgroundColor: colors.panel,
-    alignItems: 'center',
-    justifyContent: 'center',
     overflow: 'hidden'
   }
-  const letters = opts.letters ?? initials(name)
-  const face = text(letters, {
-    color: colors.text,
-    fontSize: letters.length > 2 ? Math.round(size / 4) : size > 40 ? 16 : 12,
-    fontWeight: 'bold'
-  })
-  if (!opts.picture) return view(box, [face])
+  const face = signal(seed, size, opts.color ?? colors.accent)
+  if (!opts.picture) return view(box, face)
 
   // bare-native doesn't clip children, so the picture is sized to the box
-  // inside its border. One that won't decode leaves the letters.
+  // inside its border. One that won't decode leaves the signal.
   const image = new Image()
   image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
   image.source = opts.picture
@@ -750,17 +745,42 @@ export function avatar(
   const node = view(box, [image])
   image.on('error', () => {
     clear(node)
-    node.appendChild(face)
+    for (const cell of face) node.appendChild(cell)
   })
   return node
 }
 
-export function initials(name: string): string {
-  if (name.startsWith('#')) return '#'
-  const words = name.split(/[\s._-]+/).filter(Boolean)
-  const first = words[0] ?? name
-  const letters = words.length > 1 ? first[0] + words[1][0] : first.slice(0, 2)
-  return letters.toUpperCase()
+// The signal's cells, placed in a box `size` across: a faint grid, the lit
+// ones over it at the logo's steps, glowing where the theme does.
+export function signal(seed: string, size: number, color: string): any[] {
+  const pad = Math.round(size * 0.13)
+  const inner = size - 2 - pad * 2
+  const across = inner / COLUMNS
+  const down = inner / ROWS
+  const width = Math.max(2, Math.round(across * 0.72))
+  const height = Math.max(2, Math.round(down * 0.72))
+  const glow = glows()
+  return sigil(seed).map((light, i) => {
+    const lit = light > 0
+    return view({
+      position: 'absolute',
+      left: Math.round(pad + (i % COLUMNS) * across + (across - width) / 2),
+      top: Math.round(pad + Math.floor(i / COLUMNS) * down + (down - height) / 2),
+      width,
+      height,
+      borderRadius: 1,
+      backgroundColor: color,
+      opacity: lit ? LIGHT[light] : 0.07,
+      ...(glow && light === 1
+        ? {
+            shadowColor: color,
+            shadowOpacity: 0.8,
+            shadowRadius: 3,
+            shadowOffset: { width: 0, height: 0 }
+          }
+        : {})
+    })
+  })
 }
 
 // A dot that glows in the accent when on.
