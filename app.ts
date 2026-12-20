@@ -384,7 +384,12 @@ const nearby =
             known: (key) => messenger.contacts.byBle(key)?.saved === true,
             nostr: nostr === null ? null : nostrSecret,
             card: () => ({
-              name: shownUi?.radioInfo.longName ?? (setup.nick || 'ekho'),
+              // The name you gave your profile, else your radio's or nick.
+              name:
+                profiling?.profiles.mine?.name ||
+                shownUi?.radioInfo.longName ||
+                setup.nick ||
+                'ekho',
               node: messenger.node,
               nick: setup.nick || null,
               nostr: nostr?.publicKey ?? null,
@@ -431,6 +436,7 @@ async function startBluetooth(): Promise<void> {
   if (setup.bluetooth) await bt.start()
 }
 
+let btState = 'off'
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
   if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
@@ -1106,6 +1112,19 @@ Bare.on('exit', saveProfilesNow)
 // Two phones both looking to add someone: the meeting shows on screen.
 nearby?.on('meeting', (meeting) => ui.meet(meeting as never))
 nearby?.on('update', () => ui.schedule())
+// Who linked and when it went, for the connection log: Bluetooth links come
+// and go with distance and with phones leaving the screen.
+const nearName = (key: string) => {
+  const contact = messenger.contacts.byBle(key)
+  return contact === null ? 'a phone' : contact.name
+}
+nearby?.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
+nearby?.on('unlink', (_conn, key) =>
+  log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
+)
+bt?.on('update', () => {
+  if (bt.state !== btState) log.info('bluetooth: ' + (btState = bt.state))
+})
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1524,7 +1543,12 @@ if (service !== null) {
   const keepRunning = () => {
     if (!onScreen) return
     const woken = waking?.status() === 'on' && linker.remoteIrc()
-    const kept = background(wanted, { radio: radioLink.state, irc: ircLink.state }, { woken })
+    const bluetooth = bt !== null && setup.bluetooth
+    const kept = background(
+      wanted,
+      { radio: radioLink.state, irc: ircLink.state },
+      { woken, bluetooth }
+    )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
     try {
@@ -1551,6 +1575,8 @@ if (service !== null) {
   // The always-on device's IRC coming and going changes whether to stay
   // awake for it.
   linker.on('change', keepRunning)
+  // Bluetooth turned on or off.
+  bt?.on('update', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

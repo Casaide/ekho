@@ -14,7 +14,10 @@ export interface ProfilingOptions {
   // Saved profiles, if any. A format this ekho doesn't know throws.
   saved?: any
   // Phones close by, with each link once its identity is proved.
-  nearby?: { on(event: 'link', fn: (conn: unknown, key: string) => void): unknown } | null
+  nearby?: {
+    on(event: 'link', fn: (conn: unknown, key: string) => void): unknown
+    links(): [unknown, string][]
+  } | null
   // The Nostr carrier, if this device has one.
   nostr?: any
   save?: () => void
@@ -70,6 +73,8 @@ export default class Profiling {
             now
           })
 
+    // Profiles start once the window shows: links proved before then too.
+    for (const [conn, key] of opts.nearby?.links() ?? []) this.links.add(conn, key)
     opts.nearby?.on('link', (conn, key) => this.links.add(conn, key))
     messenger.on('data', (m: any) => {
       if (m.via === 'nostr' && this.nostr !== null) this.nostr.ondata(m.from, m.data).catch(noop)

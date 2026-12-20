@@ -690,7 +690,8 @@ export default class Ui extends EventEmitter {
       ircLive: own || via !== null,
       via,
       others,
-      heard: this.messenger.heard.count()
+      heard: this.messenger.heard.count(),
+      near: this.closeBy().length
     })
   }
 
@@ -717,9 +718,18 @@ export default class Ui extends EventEmitter {
   // What a path is doing: `in use` for the route, `ready` if it could send,
   // `off` otherwise.
   role(name: string): 'in use' | 'ready' | 'off' {
+    if (name === 'ble') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
+  }
+
+  // Bluetooth never sets the route for everyone: it's in use while a
+  // saved contact is close by, ready while on and looking for them.
+  _bluetoothRole(): 'in use' | 'ready' | 'off' {
+    if (this.closeBy().length > 0) return 'in use'
+    if (!this.setup.bluetooth || this.nearby === null) return 'off'
+    return (this.nearby.bt.state ?? 'on') === 'on' ? 'ready' : 'off'
   }
 
   setLinking(state: LinkState): void {
