@@ -316,7 +316,11 @@ export default class Messenger extends EventEmitter {
     for (const name of opts.ircChannels ?? []) if (name !== meshId) this.addChannel(name)
     for (const url of topics) this.followTopic(url)
     for (const cell of places) this.followPlace(cell)
-    this._recheck()
+    // Best effort over saved lines: an odd old one must cost only the
+    // recheck, never the saved messages (ekho starts this part as a whole).
+    try {
+      this._recheck()
+    } catch {}
 
     this.channel = null
     if (mesh) this.setMesh(true)

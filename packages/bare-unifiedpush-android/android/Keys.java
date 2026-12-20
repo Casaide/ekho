@@ -42,15 +42,18 @@ final class Keys {
 
   private Keys() {}
 
-  // Made now if there's none, or if the one saved can't be used any more
-  // (the Keystore was reset, or a save was cut short): the next
-  // registration hands the new one over.
-  static PublicKey publicKey(SharedPreferences prefs) throws Exception {
+  // Made now if there's none, or if a part of the one saved is gone (the
+  // Keystore was reset, or a save was cut short): the next registration
+  // hands the new one over. A Keystore that only fails for now throws, and
+  // the key is kept: a new one would leave the push app's endpoint sealing
+  // to the old key until ekho next runs. One caller at a time, so the JS
+  // thread and a receiver can't both make one.
+  static synchronized PublicKey publicKey(SharedPreferences prefs) throws Exception {
     PublicKey known = cached;
     if (known != null && prefs.getString("key", null) != null) return known;
     cached = null;
     String kind = prefs.getString("key", null);
-    if (kind != null && !usable(prefs, kind)) kind = null;
+    if (kind != null && gone(prefs, kind)) kind = null;
     if (kind == null) kind = make(prefs);
     PublicKey key =
         kind.equals("keystore")
@@ -62,20 +65,14 @@ final class Keys {
     return key;
   }
 
-  // Whether the saved key opens messages: its parts are all still there.
-  private static boolean usable(SharedPreferences prefs, String kind) {
-    try {
-      if (prefs.getString("auth", null) == null) return false;
-      if (kind.equals("keystore")) {
-        KeyStore store = store();
-        return store.getCertificate(KEY) != null && store.getKey(KEY, null) != null;
-      }
-      if (prefs.getString("public", null) == null) return false;
-      softwarePrivate(prefs, kind);
-      return true;
-    } catch (Throwable e) {
-      return false;
-    }
+  // Whether a part of the saved key is missing for good: its secret, its
+  // public half, or its Keystore entry. Throws if the Keystore can't be asked.
+  private static boolean gone(SharedPreferences prefs, String kind) throws Exception {
+    if (prefs.getString("auth", null) == null) return true;
+    if (kind.equals("keystore")) return !store().containsAlias(KEY);
+    if (prefs.getString("public", null) == null) return true;
+    if (prefs.getString("private", null) == null) return true;
+    return kind.equals("wrapped") && !store().containsAlias(WRAP);
   }
 
   // The plaintext of a Web Push message to this key, or an exception.
@@ -92,7 +89,7 @@ final class Keys {
   }
 
   // Gone with the registration: the next one gets a new key.
-  static void forget() {
+  static synchronized void forget() {
     cached = null;
     try {
       store().deleteEntry(KEY);
