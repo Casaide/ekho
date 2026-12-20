@@ -38,3 +38,8 @@ jobs:
       - if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkitgtk-6.0-4
       - run: npm test -- --platform ${{ matrix.platform }}
+      # ekho must never die on start: the built app, booted with old, damaged
+      # and wrong-typed saved state (test/boot/).
+      - if: matrix.platform == 'linux'
+        name: Boot with every saved state
+        run: sudo apt-get install -y xvfb && sh scripts/boot-linux.sh
