@@ -82,13 +82,21 @@ export default {
   // Search before it's tapped: a line to write on, not a box.
   search() {
     return {
-      box: { flexDirection: 'row', gap: 8, paddingVertical: 10 },
+      // A full row's height with room above it, so it never sits squeezed
+      // under the header.
+      box: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, marginTop: 6 },
       // Painted borders are all round, so the line is a view of its own.
       line: { height: 1, backgroundColor: colors.line },
-      slash: { color: colors.accent, fontSize: 13, fontWeight: 'bold' },
-      hint: { color: colors.muted, fontSize: 13 },
-      field: { fontFamily: theme.font, color: colors.text, fontSize: 13, padding: 0 },
-      cancel: { color: colors.soft, fontSize: 13, paddingHorizontal: 8, paddingVertical: 10 }
+      slash: { color: colors.accent, fontSize: 15, fontWeight: 'bold' },
+      hint: { color: colors.muted, fontSize: 14 },
+      field: { fontFamily: theme.font, color: colors.text, fontSize: 14, padding: 0 },
+      cancel: {
+        color: colors.soft,
+        fontSize: 14,
+        paddingHorizontal: 8,
+        paddingVertical: 14,
+        marginTop: 6
+      }
     }
   },
 
