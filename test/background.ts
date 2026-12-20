@@ -7,13 +7,14 @@ test('nothing wanted, nothing kept running', (t) => {
   t.equal(background({ radio: false, irc: false }, { radio: 'off', irc: 'off' }), null)
 })
 
-test('the notification says each wanted link and its state', (t) => {
+test('the notification says the radio, never IRC', (t) => {
   const kept = background({ radio: true, irc: true }, { radio: 'on', irc: 'waiting' })
-  t.equal(kept?.body, 'radio connected · irc waiting')
+  t.equal(kept?.body, 'radio connected')
   t.equal(
     background({ radio: true, irc: false }, { radio: 'connecting', irc: 'off' })?.body,
     'radio connecting'
   )
+  t.equal(background({ radio: false, irc: true }, { radio: 'off', irc: 'off' })?.body, '')
 })
 
 test('kept awake only while IRC is wanted, so its pings get answered', (t) => {
