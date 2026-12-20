@@ -1188,7 +1188,17 @@ test('an always-on device keeping IRC shows on the IRC path and under devices', 
   t.ok(devices.some((value) => value.includes('keeps irc while this phone sleeps')))
 
   ui.open('setup')
-  t.ok(texts(ui.root).some((value) => value.includes('kept by pi')))
+  const setup = texts(ui.root)
+  t.ok(setup.some((value) => value.includes('kept by pi')))
+  t.ok(
+    setup.some((value) => value.startsWith('logged in via pi')),
+    'logged in through it, not "not logged in"'
+  )
+  t.notOk(setup.includes('log in'), 'and no log in to fight it with')
+
+  const line = ui.overview()
+  t.equal(line.head, 'irc', 'the status line counts it as a path')
+  t.ok(line.why.startsWith('via pi'))
 })
 
 test('the radio screen: private channels stay on the radio, public ones name their IRC channel', (t) => {
