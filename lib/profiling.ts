@@ -83,8 +83,24 @@ export default class Profiling {
       this.sync()
       save()
     })
-    this.profiles.on('update', save)
+    this.profiles.on('update', (key) => {
+      const { contacts } = this._messenger
+      const contact = contacts.byBle(key as string) ?? contacts.byNostr(key as string)
+      if (contact !== null) this._named(contact)
+      save()
+    })
     this.profiles.on('change', save)
+    // Profiles held from before, as saved under the name their card gave.
+    for (const contact of messenger.contacts.all()) this._named(contact)
+  }
+
+  // A saved contact goes by the name their profile gives, as the people
+  // you meet choose it; a name you gave them stays. A linked device
+  // shows the phone's.
+  _named(contact: Contact): void {
+    if (this.linked || contact.alias !== null) return
+    const name = this.from(contact)?.profile.name ?? ''
+    if (name !== '' && name !== contact.name) this._messenger.named(contact, name)
   }
 
   // A Nostr carrier this device has from now, as when it stops being

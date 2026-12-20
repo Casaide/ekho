@@ -2697,3 +2697,35 @@ test('adding someone in person during onboarding comes back to it, and leaving i
   ui.select(contact)
   t.equal(finished, 1, 'and only once')
 })
+
+test('same person as: a search, not a list of everyone', async (t) => {
+  const messenger = new Messenger({})
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const dom = messenger.addContact({ name: 'Dom', nicks: ['dom'], saved: true })
+  for (let i = 0; i < 20; i++) messenger.addContact({ name: 'Person ' + i, nicks: ['p' + i] })
+  const mt = messenger.addContact({ name: 'Dom radio', nicks: ['Dom|mt'] })
+
+  ui.select(dom)
+  ui.open('contact')
+  ui.render()
+  t.notOk(texts(ui.root).includes('Person 3'), 'nobody listed before typing')
+
+  ui._contact._same.value = 'dom'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('Dom radio'), 'found by name')
+  t.notOk(texts(ui.root).includes('Person 3'))
+  const join = pressable(ui.root, 'Dom radio')!
+  join.emit('pointerdown', { x: 5, y: 5 })
+  join.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.ok(dom.nicks.includes('Dom|mt'), 'joined into one')
+  t.equal(messenger.contacts.get(mt.id), null)
+
+  ui._contact._same.value = 'zz'
+  ui._contact._match()
+  t.ok(texts(ui.root).includes('nobody by that name'))
+})

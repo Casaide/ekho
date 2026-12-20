@@ -41,6 +41,10 @@ export default class ContactScreen {
   _where: any
   _body: any
   _alias: any
+  // "Same person as": the search, what it found, and for whom.
+  _same: any
+  _matches: any
+  _for: Contact | null
   _link: any
   _editButton: any
   _editing: boolean
@@ -66,6 +70,12 @@ export default class ContactScreen {
     this._alias = input('alias, optional')
     this._alias.returnKeyType = 'done'
     this._alias.on('submit', () => this._edit())
+
+    this._same = input('search people')
+    this._same.returnKeyType = 'search'
+    this._same.on('change', () => this._match())
+    this._matches = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
+    this._for = null
 
     this._link = input('+ link a node (!a7c3e91f), nick or nostr key (npub1…)')
     this._link.returnKeyType = 'done'
@@ -193,6 +203,10 @@ export default class ContactScreen {
 
     detach(this._alias)
     detach(this._link)
+    detach(this._same)
+    detach(this._matches)
+    if (this._for !== contact) this._same.value = ''
+    this._for = contact
     const content = this._body.content
     clear(content)
 
@@ -222,7 +236,7 @@ export default class ContactScreen {
       const { profile, via } = told
       if (profile.name !== '' && profile.name !== name) {
         content.appendChild(
-          text('calls themself ' + profile.name, { color: colors.muted, fontSize: 11 })
+          text('their name: ' + profile.name, { color: colors.muted, fontSize: 11 })
         )
       }
       if (profile.about !== '') {
@@ -371,27 +385,12 @@ export default class ContactScreen {
       content.appendChild(this._link)
       this._proofs(contact, name)
 
-      // The few most recent: a list of everyone would be long and slow.
-      const recent = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
-      const others = messenger.contacts
-        .all()
-        .filter((c) => c !== contact && !c.channel)
-        .sort((a, b) => recent(b) - recent(a))
-        .slice(0, 8)
-      if (others.length > 0) {
-        content.appendChild(label('same person as… · joins them into one'))
-        const chips = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
-        for (const other of others) {
-          chips.appendChild(
-            button(
-              displayName(other),
-              () => this.ui.messenger.join(contact, other),
-              chip(colors.soft)
-            )
-          )
-        }
-        content.appendChild(chips)
-      }
+      // Found by name, nick or node as you type: a list of everyone
+      // wouldn't scale.
+      content.appendChild(label('same person as… · joins them into one'))
+      content.appendChild(this._same)
+      content.appendChild(this._matches)
+      this._match()
 
       content.appendChild(
         text(
@@ -417,6 +416,23 @@ export default class ContactScreen {
         contact.saved
           ? button('remove from contacts', () => this._save(false), chip(colors.muted))
           : button('save to contacts', () => this._save(true), chip(colors.accent))
+      )
+    }
+  }
+
+  // People matching what's typed in "same person as", nearest name first.
+  _match(): void {
+    clear(this._matches)
+    const contact = this._for
+    const typed = this._same.value.trim().toLowerCase()
+    if (contact === null || typed === '') return
+    const found = sameAs(this.ui.messenger.contacts.all(), contact, typed)
+    if (found.length === 0) {
+      this._matches.appendChild(text('nobody by that name', { color: colors.muted, fontSize: 11 }))
+    }
+    for (const other of found) {
+      this._matches.appendChild(
+        button(displayName(other), () => this.ui.messenger.join(contact, other), chip(colors.soft))
       )
     }
   }
@@ -476,4 +492,19 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 function shortKey(key: string): string {
   return key.slice(0, 4) + '…' + key.slice(-4)
+}
+
+// Other people whose name, nick or node has `typed` in it: names that start
+// with it first, at most eight.
+export function sameAs(all: Contact[], contact: Contact, typed: string): Contact[] {
+  const names = (c: Contact) =>
+    [displayName(c), c.name, ...c.nicks, ...c.nodes].map((n) => n.toLowerCase())
+  return all
+    .filter((c) => c !== contact && !c.channel && names(c).some((n) => n.includes(typed)))
+    .sort(
+      (a, b) =>
+        Number(names(b).some((n) => n.startsWith(typed))) -
+        Number(names(a).some((n) => n.startsWith(typed)))
+    )
+    .slice(0, 8)
 }

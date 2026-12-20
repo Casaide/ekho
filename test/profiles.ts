@@ -417,7 +417,17 @@ test('a saved contact shows the picture and words they sent; a stranger shows le
   ui.open('contact')
   ui.render()
   const page = texts(ui.root)
-  t.ok(page.includes('calls themself Ana Petrova'))
+  t.ok(page.includes('Ana Petrova'), 'they go by the name they chose')
+  t.equal(ana.name, 'Ana Petrova')
+  t.notOk(
+    page.some((s) => s.startsWith('their name')),
+    'said once'
+  )
+
+  messenger.rename(ana, 'Annie')
+  ui.render()
+  t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside a name you gave them')
+  t.equal(stranger.name, 'Ivan', "a stranger's profile names nobody")
   t.ok(page.includes('radios and hills'))
   t.ok(
     page.some((s) => s.includes('from them over nostr') && s.includes('not met in person')),
