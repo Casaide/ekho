@@ -135,9 +135,24 @@ export default class Settings {
       )
     }
 
-    content.appendChild(label('help'))
+    if (this.ui.developer) {
+      content.appendChild(label('developer'))
+      content.appendChild(
+        pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
+      )
+    }
+
+    // Tapped seven times, it shows or hides developer options.
     content.appendChild(
-      pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
+      press(
+        view({ alignItems: 'center', paddingVertical: 16 }, [
+          text('ekho' + (this.ui.developer ? ' · developer options on' : ''), {
+            color: colors.muted,
+            fontSize: 11
+          })
+        ]),
+        () => this.ui.tapName()
+      )
     )
   }
 

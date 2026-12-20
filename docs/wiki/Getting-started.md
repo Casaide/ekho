@@ -9,15 +9,15 @@
 
 ![Each step of the first run](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/onboarding.png)
 
-The first time you open ekho, it walks you through each choice. **Nothing public is joined unless you pick it**, and you can change all of it later in **settings**.
+The first time you open ekho, it asks a few quick things. **Nothing public is joined unless you pick it**, you can skip any step (or all of it with **skip setup**), and you can change everything later in **settings**.
 
-1. **You:** a picture, your name and a line about you. Only people you save see them; public chats see your nick or radio name. Skip it if you like, and change it later in **settings** › **profile**.
-2. **Paths:** turn on what you'll use. With the radio and IRC both on, messages go over the radio while other radios are heard, and over IRC when none are. **Nostr** is on from the start: private messages over the internet to people you save, through four well-known public relays that pass messages on but can't read them. Turn it off and ekho says what you lose: far from your radio, people reach you only over IRC, which isn't private, and your picture reaches them only when they're close by. **Bluetooth** reaches your contacts' phones close by, with no radio or internet; with it on, the first run ends by offering to add a friend in person (see [[Bluetooth]]). Sound is coming later; ntfy topics and places are added in settings afterwards.
-3. **Radio:** disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect t1000-e**. Allow Bluetooth when asked.
-   - **mesh** shows or hides your radio's channels, where everyone in range talks, strangers included. It starts hidden. Direct messages to you always arrive.
-4. **IRC:** enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. ekho logs in with SASL from then on.
-5. **Channels:** the server's channels, to join with a tap. None is joined for you. If the server puts everyone in a channel on connecting, ekho leaves it unless you join it here. You can message people directly without joining any.
-6. **Ready:** you and the ways ekho will use. Tap **start messaging**, and allow notifications when asked.
+1. **You:** a picture and your name. Only people you save see them; public chats see your nick or radio name.
+2. **Ways to reach people:** **internet** (private messages over Nostr, through four well-known public relays that pass messages on but can't read them) and **bluetooth** (your contacts' phones close by, no radio or internet) are on. Turn internet off and messages sent to you that way wait until it's back on. If your phone's Bluetooth is off, or ekho isn't allowed to use it, it says so here. Under **if you have them**:
+   - **lora radio:** tap **set up**. Disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect t1000-e**. **mesh** shows or hides your radio's channels, where everyone in range talks, strangers included; it starts hidden. Direct messages to you always arrive.
+   - **irc:** tap **set up**, then enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. Then pick channels to join, if any; none is joined for you, and if the server puts everyone in a channel, ekho leaves it unless you join it.
+3. **Add a friend:** if they're next to you, both tap **add someone** and check the three words match. Allow nearby devices and notifications when asked.
+
+With no chats yet, the chats page offers **add someone in person** in the middle.
 
 Your password stays on the device and is never logged. If the radio doesn't connect, see [[Troubleshooting]].
 

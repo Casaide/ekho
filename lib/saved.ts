@@ -24,6 +24,7 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   theme: string,
+  developer: boolean,
   cleared: object,
   pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>

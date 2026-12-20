@@ -107,6 +107,9 @@ export interface UiActions {
   setBluetooth(on: boolean): void
 }
 
+// Taps on the app's name that turn developer options on or off.
+const TAPS = 7
+
 // Paths as settings names them.
 const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
 
@@ -207,6 +210,9 @@ export default class Ui extends EventEmitter {
   profiling: Profiling | null
   // The theme on, by name (lib/theme.ts).
   theme: string
+  // Developer options (the log) shown: hidden from everyone else, turned on
+  // by tapping the app's name in settings seven times.
+  developer: boolean
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -220,6 +226,8 @@ export default class Ui extends EventEmitter {
   _history: Page[]
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Taps on the app's name in settings, towards developer options.
+  _taps: number
   _banner: any
   _stage: any
   _left: any
@@ -268,6 +276,7 @@ export default class Ui extends EventEmitter {
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
+      developer?: boolean
     } = {}
   ) {
     super()
@@ -315,6 +324,8 @@ export default class Ui extends EventEmitter {
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
+    this.developer = opts.developer ?? false
+    this._taps = 0
     this.root = view({
       flex: 1,
       backgroundColor: colors.ground,
@@ -410,6 +421,21 @@ export default class Ui extends EventEmitter {
     this.root.appendChild(this._panes)
   }
 
+  // A tap on the app's name in settings: the seventh turns developer
+  // options on or off, as on Android. `developer` tells whoever saves it.
+  tapName(): void {
+    this._taps++
+    if (this._taps < TAPS) return
+    this._taps = 0
+    this.developer = !this.developer
+    if (!this.developer && this.page === 'log') {
+      this.page = this.tab
+      this._history = []
+    }
+    this.emit('developer', this.developer)
+    this.render()
+  }
+
   // Switch to a theme by name, and build every screen again in it: each
   // reads the colours as it's built. Where you are stays: the page, the open
   // conversation, what IRC listed. `theme` tells whoever saves it.
@@ -438,7 +464,7 @@ export default class Ui extends EventEmitter {
     if (TABS.includes(page)) {
       this.tab = page
       this._history = []
-    } else if (page !== this.page && this.page !== 'onboarding') {
+    } else if (page !== this.page) {
       this._history.push(this.page)
     }
     // The log and adding someone in person sit over onboarding, and go back
@@ -528,11 +554,23 @@ export default class Ui extends EventEmitter {
     return [...near]
   }
 
+  // What stops Bluetooth working though it's on in ekho, in a few words;
+  // null when nothing does.
+  bluetoothProblem(): string | null {
+    if (this.nearby === null || !this.setup.bluetooth) return null
+    const radio = this.nearby.radio
+    if (radio === 'waiting') return "your phone's bluetooth is off"
+    if (radio === 'unauthorized') return "ekho isn't allowed to use bluetooth"
+    return null
+  }
+
   // Looking for someone to add, over Bluetooth: turned on if it wasn't,
   // and any phone may link until you leave the screen. Theirs must be
   // looking too; then the meeting shows here.
   lookNearby(): void {
-    if (!this.setup.bluetooth) this.actions.setBluetooth(true)
+    // On, and started if it wasn't yet (as on the first run), asking for
+    // the permission if it's needed.
+    this.actions.setBluetooth(true)
     this.meeting?.close()
     this.meeting = null
     this.nearby?.look()
@@ -559,6 +597,14 @@ export default class Ui extends EventEmitter {
       // Saved first, so their phone stays linked once looking stops.
       const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
+      // Their chat, with chats behind it, whatever led here; met on the
+      // first run, that's done too.
+      if (this.page === 'meet' && this._history.includes('onboarding')) {
+        this.actions.finishOnboarding()
+      }
+      this.tab = 'chats'
+      this.page = 'chats'
+      this._history = []
       this.select(contact)
     })
     this.open('meet')

@@ -457,15 +457,17 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'you', 'paths'])
+  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'you', 'ways'])
   onboarding.next()
   t.equal(onboarding.step, 'you')
   ui.render()
-  t.ok(texts(ui.root).includes('add picture'))
+  let shown = texts(ui.root)
+  t.ok(shown.includes('add picture'))
+  t.notOk(shown.includes('a line about you'), 'just a picture and a name')
 
   // Nothing put in: next saves nothing.
   onboarding.saveProfile()
-  t.equal(onboarding.step, 'paths')
+  t.equal(onboarding.step, 'ways')
   t.equal(profiling.profiles.mine, null, 'nothing saved')
 
   t.ok(ui.goBack())
@@ -473,9 +475,8 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   picked.push(picture())
   await form._pick()
   form._name.value = 'Ana'
-  form._about.value = 'out walking'
   onboarding.saveProfile()
-  t.equal(onboarding.step, 'paths')
+  t.equal(onboarding.step, 'ways')
   t.equal(profiling.profiles.mine!.name, 'Ana')
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
 
@@ -485,32 +486,11 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   onboarding.saveProfile()
   t.equal(onboarding.step, 'you', 'stays to fix it')
   ui.render()
-  t.ok(texts(ui.root).includes('shorten your name or the line about you'))
-  form._name.value = 'Ana'
-
-  // The summary shows you, and edit goes back.
-  onboarding.goTo('ready')
-  ui.render()
-  const ready = texts(ui.root)
-  t.ok(ready.includes('Ana'))
-  t.ok(ready.includes('out walking'))
-  t.equal(pictures(ui.root).length, 1, 'your picture')
-
-  // Edit from the summary comes back to it, saved or not.
-  t.ok(ready.includes('edit'), 'an edit link')
-  onboarding.goTo('you')
-  form._about.value = 'out climbing'
-  onboarding.saveProfile()
-  t.equal(onboarding.step, 'ready', 'back to the summary')
-  t.equal(profiling.profiles.mine!.about, 'out climbing')
-  onboarding.goTo('you')
-  t.ok(ui.goBack())
-  t.equal(onboarding.step, 'ready', 'back goes to the summary too')
+  shown = texts(ui.root)
+  t.ok(shown.includes('shorten your name'))
 
   // A saved profile cleared is saved cleared.
-  onboarding.goTo('you')
   form._name.value = ''
-  form._about.value = ''
   form._remove()
   onboarding.saveProfile()
   t.equal(profiling.profiles.mine!.name, '')

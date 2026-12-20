@@ -294,6 +294,9 @@ let translate: boolean = saved?.translate ?? false
 // How ekho looks on this device, by theme name (lib/theme.ts): a device's
 // own choice, never sent to linked devices.
 let theme: string | null = saved?.theme ?? null
+// Developer options (the log): hidden until the app's name in settings is
+// tapped seven times, and kept per device.
+let developer: boolean = saved?.developer ?? false
 // Ask for it: set where notifications exist, on Android.
 let askToNotify = () => {}
 // Open a link in the browser: set where an addon for it exists.
@@ -397,12 +400,7 @@ const nearby =
             known: (key) => messenger.contacts.byBle(key)?.saved === true,
             nostr: nostr === null ? null : nostrSecret,
             card: () => ({
-              // The name you gave your profile, else your radio's or nick.
-              name:
-                profiling?.profiles.mine?.name ||
-                shownUi?.radioInfo.longName ||
-                setup.nick ||
-                'ekho',
+              name: cardName(),
               node: messenger.node,
               nick: setup.nick || null,
               nostr: nostr?.publicKey ?? null,
@@ -413,6 +411,18 @@ const nearby =
           }),
         null
       )
+// The name on your card for someone met in person: the one you gave your
+// profile, else your radio's or your nick; with none, ekho and a few letters
+// of this phone's key, so two people who never named themselves differ.
+function cardName(): string {
+  const mine = shownUi?.profiling?.profiles.mine?.name
+  if (mine) return mine
+  const radio = shownUi?.radioInfo.longName
+  if (radio) return radio
+  if (setup.nick) return setup.nick
+  return 'ekho ' + b4a.toString(identity(bleSeed).publicKey, 'hex').slice(0, 4)
+}
+
 // Android asks the user before an app may find, link to or be found by
 // phones close by (one "nearby devices" permission, three names). Asked
 // before Bluetooth starts: started without it, the first advertise throws.
@@ -452,7 +462,11 @@ async function startBluetooth(): Promise<void> {
 let btState = 'off'
 if (bt !== null) {
   bt.on('update', () => shownUi?.schedule())
-  if (setup.bluetooth) startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  // On the first run it waits for onboarding to finish, or for adding
+  // someone, so the permission is asked when it means something.
+  if (setup.bluetooth && onboarded) {
+    startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+  }
 }
 
 // One model per direction, each downloaded when first wanted.
@@ -533,6 +547,7 @@ function saveNow() {
       askedUnrestricted,
       translate,
       theme,
+      developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
       link: linker.devices.saved,
@@ -891,6 +906,9 @@ const ui = new Ui(
       onboarded = true
       saveNow()
       askToNotify()
+      if (setup.bluetooth) {
+        startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+      }
     },
 
     connectIrc({ server, nick, password, register }) {
@@ -1037,6 +1055,7 @@ const ui = new Ui(
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
+    developer,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -1071,6 +1090,10 @@ ui.on('clear', save)
 ui.on('pin', save)
 ui.on('theme', (name) => {
   theme = name as string
+  saveNow()
+})
+ui.on('developer', (on) => {
+  developer = on as boolean
   saveNow()
 })
 // Profiles: yours and your contacts', in a file of their own, started only
@@ -1442,11 +1465,13 @@ if (notifications !== null && notifier !== null) {
 
   askToNotify = () => {
     if (askedNotifications || notifications.granted) return
-    askedNotifications = true
-    save()
-    notifications
-      .request()
-      .then((granted: boolean) => log.info('app: notifications ' + (granted ? 'on' : 'off')))
+    // Counted as asked only once answered, so a dialog that never showed is
+    // asked again next time.
+    notifications.request().then((granted: boolean) => {
+      log.info('app: notifications ' + (granted ? 'on' : 'off'))
+      askedNotifications = true
+      save()
+    })
   }
   if (onboarded) askToNotify()
 }

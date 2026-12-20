@@ -40,7 +40,6 @@ ekho's colour on this device. Each name is shown in its own colour; tap one to s
 
 Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
 
-## Messages and help
+## Messages
 
 - **translate**: messages translated on this device. See [[Translation]].
-- **connection log**: what ekho did, with times. Send it with any bug report.

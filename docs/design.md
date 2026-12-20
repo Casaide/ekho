@@ -95,13 +95,18 @@ The rest is left to the user, who knows who's who: once they join someone's radi
 
 ## Setup: nothing public until you choose
 
-ekho comes with no server, no channel and no radio channel switched on. Private messages over Nostr are on (see Nostr below). The first run walks through each choice, every step skippable, and the same choices stay in settings, on each path's screen (`lib/setup.ts`, `lib/ui/onboarding.ts`):
+ekho comes with no server, no channel and no radio channel switched on. Private messages over Nostr and Bluetooth to saved contacts close by are on, as they need nothing set up and reach only people you save (see Nostr below); the radio and IRC are off until set up, since both need something only the user knows. The first run is short and visual, every step skippable and the whole of it too (**skip setup** on the welcome), and the same choices stay in settings, on each path's screen (`lib/setup.ts`, `lib/ui/onboarding.ts`):
 
-0. **You:** a picture, name and a line about you, which only saved contacts see (see Profiles). Saved only if something was put in; not shown on a linked device, or if profiles failed to start.
-1. **Paths:** the radio, IRC, Nostr (on, with what's lost if turned off) and Bluetooth (off). The paths chosen decide the steps that follow. Sound shows as coming later. The last step shows your profile and the paths, and points to places, ntfy and themes in settings.
-2. **Radio:** pair it, and choose whether its channels show. Hidden by default: they're where everyone in range talks, strangers included. The radio can't yet say which of its channels a message came on (MeshPacket field 3, a bare-meshtastic gap), so it's all of them or none: one switch, **mesh**. Direct messages always arrive.
-3. **IRC:** any server, typed in (host, port, TLS), with no suggestion; then nick and password, registering if the server wants it.
-4. **Channels:** the server's list, none joined. Some servers join everyone to a channel on connecting (motaba does, to `#bulgaria`); ekho leaves any channel it didn't ask for at once (`lib/irc.ts`).
+0. **Welcome:** one line, **get started** or **skip setup**.
+1. **You:** a picture and a name, which only saved contacts see (see Profiles). Saved only if something was put in; not shown on a linked device, or if profiles failed to start. The line about you is in settings.
+2. **Ways to reach people:** one page. Internet (Nostr) and Bluetooth switch on and off there, Nostr saying in one line what waits if it's off, Bluetooth saying if the phone's Bluetooth is off or ekho isn't allowed to use it. Under "if you have them", the radio and IRC each open their own step, which comes back to this page:
+   - **Radio:** pair it, and choose whether its channels show. Hidden by default: they're where everyone in range talks, strangers included. The radio can't yet say which of its channels a message came on (MeshPacket field 3, a bare-meshtastic gap), so it's all of them or none: one switch, **mesh**. Direct messages always arrive.
+   - **IRC:** any server, typed in (host, port, TLS), with no suggestion; then nick and password, registering if the server wants it. Then the server's channels, none joined. Some servers join everyone to a channel on connecting (motaba does, to `#bulgaria`); ekho leaves any channel it didn't ask for at once (`lib/irc.ts`).
+3. **Add a friend:** two phones, one line, **add someone**, with Bluetooth on. Met there, onboarding ends in their chat.
+
+Android's permissions are asked when they mean something: Bluetooth's ("nearby devices") when Bluetooth starts, once onboarding is done or someone is being added, and notifications at the end of the first run. Each is asked from a small invisible activity of the notifications addon, started for the purpose, so the dialog shows at once (asking from the app's own activity waited for it to resume, which on the first run meant until the phone was locked and unlocked). A notifications ask counts only once answered, so one that never showed is asked again.
+
+With no chats yet, chats shows a big **add someone in person**, since that's the first thing anyone does; after adding someone their chat opens with chats behind it, whatever screen it was started from.
 
 Why: the app is global, not tied to one community's server, and a messenger that drops new users into public channels full of strangers rates as a social app for teens on Google Play. Where you join is your choice.
 
@@ -343,6 +348,8 @@ Most pieces exist; nobody has one phone app with one contact per person across n
 ## Mockups
 
 [Off-Grid Messenger Mockups](https://claude.ai/artifact/764MRSiCRXhoQuWgTLqC2b): dark, monospace, phosphor-green accent for LoRa and your own messages, amber for IRC, red for failures. Screens: chats, conversation (log style, route and state on every line, reactions, retry and send via IRC on failure), contact (linked node and nick), radio (T1000-E status, root key, LoRa and IRC paths), IRC setup (server, nick, password, NickServ log), and a three-pane desktop layout.
+
+**The log is for developers.** What ekho did, with times, is kept for whoever builds it, not shown to people using it: no log in onboarding, settings or the IRC screen until the app's name at the foot of settings is tapped seven times, as Android does for its own developer options. Seven more hide it again. It's kept per device (`developer` in the saved state).
 
 ## Status indicators
 
