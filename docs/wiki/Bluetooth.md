@@ -24,6 +24,8 @@ Each conversation is kept as a log on every device in it: one written by each ph
 
 ## Close by now
 
-Search on chats lists saved contacts whose phone is in range first, under **close by now**, before radios heard lately. The bluetooth screen lists them too.
+Search on chats lists saved contacts whose phone is in range first, under **close by now**, before radios heard lately. The bluetooth screen lists them too. While someone is close, they show **online**, the bluetooth path in settings says who and shows **in use**, and the status line adds **bluetooth** (for example **irc · bluetooth**). With nobody close it says **looking for your contacts**, or what's stopping it, such as your phone's own Bluetooth being off.
+
+While Bluetooth is on, ekho keeps running when you leave it, with a notification, as it does for the radio and IRC. Otherwise Android pauses ekho and your contacts close by would see you go offline.
 
 Range is roughly 10 to 30 metres, phone to phone. Nothing hops through a phone that isn't part of the conversation.

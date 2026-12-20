@@ -1,3 +1,4 @@
+import { displayName } from '../contacts.ts'
 import type Ui from './index.ts'
 import {
   colors,
@@ -194,15 +195,7 @@ export default class Settings {
       )
     }
     if (name === 'ble') {
-      const near = this.ui.closeBy().length
-      const detail = !this.ui.setup.bluetooth
-        ? 'phones close by, no radio or internet'
-        : near === 0
-          ? 'on · no contacts in range'
-          : 'on · ' + near + ' close by'
-      return way('bluetooth', detail, this.ui.setup.bluetooth ? role : 'off', colors.ble, () =>
-        this.ui.open('bluetooth')
-      )
+      return way('bluetooth', this._bluetooth(), role, colors.ble, () => this.ui.open('bluetooth'))
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length
@@ -241,6 +234,21 @@ export default class Settings {
     if (irc.state === 'off' && setup.server.host === '') return via + 'not set up'
     if (irc.state === 'off') return via + 'not logged in'
     return via + (irc.detail || irc.state)
+  }
+
+  // Who's close by, or why nobody can be: the phone's Bluetooth off, or
+  // ekho not allowed it.
+  _bluetooth(): string {
+    if (!this.ui.setup.bluetooth) return 'phones close by, no radio or internet'
+    const near = this.ui.closeBy()
+    if (near.length === 1) return displayName(near[0]) + ' close by'
+    if (near.length > 1) return near.length + ' contacts close by'
+    const state = this.ui.nearby?.bt.state ?? 'on'
+    if (state === 'waiting') return "turn on your phone's bluetooth"
+    if (state === 'unauthorized') return 'not allowed in android settings'
+    if (state === 'unsupported') return "this device can't"
+    if (state === 'starting' || state === 'off') return 'starting'
+    return 'looking for your contacts'
   }
 
   // In use or ready through this device's IRC or a linked device's.

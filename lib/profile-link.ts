@@ -52,9 +52,11 @@ export default class ProfileLinks {
     })
     link.have = channel.addMessage({
       encoding: c.uint,
+      // Kept even before they're saved, as when they saved you first: once
+      // you save them, `announce` sends what they're missing.
       onmessage: (v: number) => {
-        if (!this._allowed(link.key)) return
         link.theirs = v
+        if (!this._allowed(link.key)) return
         this.profiles.held(link.key, v)
         this._offer(link)
       }
@@ -66,10 +68,14 @@ export default class ProfileLinks {
     channel.open()
   }
 
-  // Say again what we hold, on every link: after someone was just saved,
-  // as on meeting, so profiles go both ways at once.
+  // Say again what we hold, and send ours where they said they're behind,
+  // on every link: after someone was just saved, as on meeting, so
+  // profiles go both ways whoever saved whom first.
   announce(): void {
-    for (const link of this._links) this._say(link)
+    for (const link of this._links) {
+      this._say(link)
+      this._offer(link)
+    }
   }
 
   _say(link: Link): void {

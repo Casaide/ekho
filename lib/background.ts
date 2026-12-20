@@ -27,13 +27,16 @@ const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 
 // `woken`: a device that stays on keeps IRC and wakes this phone by push
 // when a message comes (lib/waking.ts), so while this phone's own IRC is off
-// it needn't stay awake for it.
+// it needn't stay awake for it. `bluetooth`: on, so saved contacts close by
+// stay linked while ekho is off screen; Android freezes an app without a
+// service, and their phones would see you go offline. Bluetooth links
+// keep themselves alive, so no staying awake for them.
 export function background(
   wanted: Wanted,
   states: States,
-  opts: { woken?: boolean } = {}
+  opts: { woken?: boolean; bluetooth?: boolean } = {}
 ): Kept | null {
-  if (!wanted.radio && !wanted.irc) return null
+  if (!wanted.radio && !wanted.irc && opts.bluetooth !== true) return null
   const woken = opts.woken === true && states.irc === 'off'
   return {
     title: 'ekho is listening for messages',
