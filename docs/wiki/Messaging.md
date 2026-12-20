@@ -42,6 +42,8 @@ Every message, and the `via` line above the message box, shows whether the path 
 
 A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it shows 🔓.
 
+A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead, and ekho can't tell which happened, so the lock assumes current radios. A message that came both ways (`lora + irc`) shows 🔓, since one copy crossed IRC. A radio channel shows 🔒 only when ekho knows it has its own key.
+
 ## What the labels mean
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" align="right" alt="A conversation: a line where the path changes, and a failed message">

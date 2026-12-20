@@ -460,9 +460,12 @@ export default class Messenger extends EventEmitter {
     return this.radioChannelOf(contact.id)
   }
 
-  // Whether a radio channel has its own key, so only those with it can read it.
-  radioChannelPrivate(index: number): boolean {
-    return this._channels.some((c) => c.index === index && c.private === true)
+  // Whether a radio channel has its own key, so only those with it can read
+  // it ('private'), the public default key ('public'), or not known.
+  radioChannelKey(index: number): 'private' | 'public' | null {
+    const c = this._channels.find((c) => c.index === index)
+    if (c === undefined) return null
+    return c.private ? 'private' : 'public'
   }
 
   // The same, by IRC channel name, for channels not joined.

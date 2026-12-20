@@ -672,6 +672,14 @@ test('a redraw waits while a finger is down, so the tap still lands', async (t) 
   t.equal(ui.page, 'ntfy', 'the tap opened it')
 })
 
+// Whether the text saying `label` is put away.
+function hidden(node: any, label: string): boolean {
+  if (typeof node.text === 'string' && node.text.includes(label)) {
+    return node.style?.display === 'none'
+  }
+  return (node.children ?? []).some((child: any) => hidden(child, label))
+}
+
 // The innermost view that reacts to touch with `label` in it.
 function pressable(node: any, label: string): any {
   for (const child of node.children ?? []) {
@@ -1408,7 +1416,7 @@ test('radio channels say lora and irc, lora only, or not on the radio yet', (t) 
   t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
 })
 
-test('each path says whether it is encrypted: a lock, and what it means', (t) => {
+test('each path says whether it is encrypted: a lock, and what it means', async (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)
   const messenger = new Messenger({ nostr: nostr as never, ircChannels: ['#sofia'] })
@@ -1416,7 +1424,7 @@ test('each path says whether it is encrypted: a lock, and what it means', (t) =>
   const sofia = messenger.contacts.get('#sofia')!
 
   t.equal(privacy(messenger, ivan, 'nostr').locked, true)
-  t.ok(privacy(messenger, ivan, 'nostr').says.includes('only they can read'))
+  t.ok(privacy(messenger, ivan, 'nostr').says.includes('only the two of you'))
   t.equal(privacy(messenger, ivan, 'ble').locked, true)
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
@@ -1429,6 +1437,16 @@ test('each path says whether it is encrypted: a lock, and what it means', (t) =>
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
+  t.ok(privacy(mesh, node, 'lora').says.includes('older radio'), 'and when it is not')
+  t.equal(privacy(mesh, node, 'lora', 'irc').locked, false, 'unless it also came over irc')
+  t.ok(privacy(mesh, node, 'lora', 'irc').says.includes('also came over irc'))
+
+  mesh.setRadioChannels([{ index: 0, name: 'home', role: 1, private: true }])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, true, 'a primary channel with its own key')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('own key'))
+  mesh.setRadioChannels([])
+  t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a channel not known: open')
+  t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('not known to be private'))
 
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
   const window = new Window(380, 800)
@@ -1442,15 +1460,19 @@ test('each path says whether it is encrypted: a lock, and what it means', (t) =>
     shown.some((v) => v.startsWith('🔓 via irc')),
     'the route line shows it'
   )
-  ui._thread._explainRoute()
-  t.ok(
-    texts(ui.root).some((v) => v.includes('not encrypted')),
-    'and says what it means on tap'
-  )
+  const route = pressable(
+    ui.root,
+    shown.find((v) => v.startsWith('🔓 via irc'))!
+  )!
+  route.emit('pointerdown', { x: 10, y: 10 })
+  route.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.notOk(hidden(ui.root, 'not encrypted'), 'and says what it means on tap')
 
   messenger.send(ivan, 'hi')
   ui.select(ivan)
   t.ok(texts(ui.root).includes('🔒'), 'each message carries its lock')
+  t.ok(hidden(ui.root, 'only the two of you'), 'another conversation starts with it put away')
 })
 
 // Every piece of text under a node, in order.

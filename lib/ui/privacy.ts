@@ -13,27 +13,44 @@ export interface Privacy {
 const LOCKED = '🔒'
 const OPEN = '🔓'
 
-export function privacy(messenger: Messenger, contact: Contact, via: Via): Privacy {
+// A message that came both ways (`also`) is only as private as the open one.
+export function privacy(messenger: Messenger, contact: Contact, via: Via, also?: Via): Privacy {
+  const first = path(messenger, contact, via)
+  if (also === undefined || !first.locked) return first
+  const second = path(messenger, contact, also)
+  if (second.locked) return first
+  return open('the same words also came over ' + also + '. ' + second.says)
+}
+
+function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
   if (via === 'nostr') {
-    return locked('encrypted end to end: only they can read it. relays see when, not what.')
+    return locked(
+      'encrypted end to end: only the two of you can read it. relays see when, not what.'
+    )
   }
   if (via === 'ble') {
     return locked('encrypted between your device and theirs, close by.')
   }
   if (via === 'lora') {
-    const index = contact.channel ? messenger.radioChannel(contact) : null
     if (!contact.channel) {
       return locked(
         "encrypted to their radio by meshtastic (firmware 2.5 and later). an older radio uses the channel's key, which anyone with a radio can read."
       )
     }
-    if (index !== null && messenger.radioChannelPrivate(index)) {
-      return locked(
-        "encrypted with this private channel's key: everyone who has the key can read it."
+    // The radio doesn't say which channel a message came on, so the mesh
+    // channel's lines are taken as the primary channel's.
+    const index = messenger.radioChannel(contact) ?? (contact === messenger.channel ? 0 : null)
+    const key = index === null ? null : messenger.radioChannelKey(index)
+    if (key === 'private') {
+      return locked("encrypted with this channel's own key: everyone who has the key can read it.")
+    }
+    if (key === 'public') {
+      return open(
+        "not encrypted for you alone: the channel's key is public, so anyone with a radio can read it."
       )
     }
     return open(
-      "not encrypted for you alone: the channel's key is public, so anyone with a radio can read it."
+      'not known to be private: unless the channel has its own key, anyone with a radio can read it.'
     )
   }
   if (via === 'irc') {

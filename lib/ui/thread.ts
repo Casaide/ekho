@@ -110,7 +110,7 @@ export default class Thread {
   _route: any
   // What the lock on the route line means, shown on tapping it.
   _privacy: any
-  _explained: boolean
+  _explained: string | null
   _input: any
   _count: any
   // The box around the message input, lit while typing, and how many
@@ -188,7 +188,7 @@ export default class Thread {
     })
     this._route = text('', { color: colors.muted, fontSize: 11 })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
-    this._explained = false
+    this._explained = null
     this._count = text('', { color: colors.muted, fontSize: 11 })
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -613,7 +613,7 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
-    const lock = privacy(this.ui.messenger, contact, msg.via)
+    const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
     this._detail.appendChild(row(lock.locked ? 'locked' : 'open', lock.icon + ' ' + lock.says))
     this._detail.appendChild(
       row(
@@ -712,7 +712,7 @@ export default class Thread {
     // it is shows by the side, so only theirs carry a name.
     const head = [
       text(clock(msg.time), { color: colors.muted, fontSize: 11 }),
-      text(privacy(this.ui.messenger, contact, msg.via).icon, { fontSize: 9 })
+      text(privacy(this.ui.messenger, contact, msg.via, msg.also).icon, { fontSize: 9 })
     ]
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
@@ -1130,13 +1130,18 @@ export default class Thread {
     this._route.text = lock.icon + ' via ' + pathName(via) + (why === '' ? '' : ' · ' + why)
     this._route.style = { color: pathColor(via), fontSize: 11 }
     this._privacy.text = lock.says
-    this._privacy.style = { ...this._privacy.style, display: this._explained ? 'flex' : 'none' }
+    this._privacy.style = {
+      ...this._privacy.style,
+      display: this._explained === contact.id ? 'flex' : 'none'
+    }
   }
 
   // The lock on the route line, said in words, or put away again.
   _explainRoute(): void {
-    this._explained = !this._explained
-    if (this.ui.selected !== null) this._renderRoute(this.ui.selected)
+    const contact = this.ui.selected
+    if (contact === null) return
+    this._explained = this._explained === contact.id ? null : contact.id
+    this._renderRoute(contact)
   }
 
   _via(contact: Contact): Via {
