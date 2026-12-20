@@ -58,7 +58,9 @@ for state in "$states"/*; do
   [ "$name" = none ] || cp "$state" "$home/.ekho/state.json"
   # A display each, named: two `xvfb-run -a` started together can pick the same.
   display=$((display + 1))
-  HOME=$home xvfb-run -n $display "$app" > "$home/out.txt" 2>&1 &
+  # No shared session bus either: GTK makes one app of every ekho on it, so
+  # all but the first hand over to it and exit.
+  HOME=$home DBUS_SESSION_BUS_ADDRESS=disabled: xvfb-run -n $display "$app" > "$home/out.txt" 2>&1 &
   echo $! > "$home/pid"
 done
 # Until each has said it finished starting (app.ts) or died,
