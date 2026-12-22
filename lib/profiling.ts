@@ -1,10 +1,13 @@
 import fs from 'bare-fs'
 import path from 'bare-path'
-import Profiles from './profiles.ts'
+import b4a from 'b4a'
+import { sha256 } from '@noble/hashes/sha2.js'
+import Profiles, { roomKey } from './profiles.ts'
 import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
 import type { Profile } from './profiles.ts'
+import type { Member } from './rooms.ts'
 import type { Contact } from './types.ts'
 
 // How long a relay has to take a profile before it counts as not sent.
@@ -156,6 +159,26 @@ export default class Profiling {
     if (newest === null) return null
     const key = keys.find((k) => this.profiles.get(k) === newest)!
     return this._file(key, newest.v, newest.picture)
+  }
+
+  // The file of the picture on someone's card in a private channel.
+  member({ key, at, picture }: Member): string | null {
+    return this._file('member-' + key, at, picture)
+  }
+
+  // The file of the picture set for a room, or null for none.
+  room(contact: Contact): string | null {
+    const key = roomKey(contact.id)
+    const set = this.profiles.get(key)
+    // Hashed for the file: a room can be called anything.
+    const name = 'room-' + b4a.toString(sha256(b4a.from(key)), 'hex').slice(0, 32)
+    return set === null ? null : this._file(name, set.v, set.picture)
+  }
+
+  // Who set it (a Nostr key, hex) and when, or null for none.
+  roomSetBy(contact: Contact): { by: string; at: number } | null {
+    const set = this.profiles.get(roomKey(contact.id))
+    return set === null || set.picture === null ? null : { by: set.about, at: set.v }
   }
 
   // Yours, for your own profile screen.

@@ -21,6 +21,8 @@ export interface LinkState {
   role: 'alone' | 'hub' | 'linked'
   // The code open for another device to type, as the hub.
   code: string | null
+  // It's for an always-on device, not one to read and write on.
+  codeKeeps?: boolean
   // Devices linked to this one, by name.
   devices: string[]
   // The linked device that keeps IRC while this one sleeps, by name.
@@ -73,16 +75,21 @@ export class LinkCard {
             fontWeight: 'bold',
             letterSpacing: 2
           }),
-          text('type this on your other device · works for 10 minutes', {
-            color: colors.muted,
-            fontSize: 11
-          })
+          text(
+            linking.codeKeeps
+              ? 'for your always-on device · works for 10 minutes'
+              : 'type this on your other device · works for 10 minutes',
+            {
+              color: colors.muted,
+              fontSize: 11
+            }
+          )
         ])
       )
       this.root.appendChild(button('cancel', () => this.ui.actions.closeLink(), chip(colors.muted)))
     } else {
       this.root.appendChild(
-        note('see and send your messages on another device, such as a mac, through this one.')
+        note('all your messages on another device, such as a mac. link only your own.')
       )
       this.root.appendChild(
         button('link a device ›', () => this.ui.actions.openLink(), chip(colors.accent))
@@ -96,6 +103,10 @@ export class LinkCard {
           button('forget', () => this.ui.actions.forgetDevice(name), chip(colors.muted))
         ])
       )
+    }
+
+    if (linking.devices.length > 0) {
+      this.root.appendChild(note('a device you forget gets nothing new, but keeps what it has.'))
     }
 
     // A device with others linked to it is the one holding the radio, not

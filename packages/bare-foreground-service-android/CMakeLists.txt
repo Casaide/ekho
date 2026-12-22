@@ -49,6 +49,7 @@ add_dex(
     android/CheckReceiver.java
     android/KeepAliveService.java
     android/RestartReceiver.java
+    android/EdgeToEdge.java
     android/ListenService.java
     android/ListenAlarm.java
     android/Relay.java

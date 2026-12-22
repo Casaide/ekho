@@ -8,6 +8,12 @@
     "./package": "./package.json",
     ".": "./index.ts"
   },
+  "imports": {
+    "#dimmed": {
+      "darwin": "./lib/dimmed/darwin.ts",
+      "default": "./lib/dimmed/none.ts"
+    }
+  },
   "files": [
     "index.ts",
     "app.ts",
@@ -20,7 +26,9 @@
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
-    "test": "bare-native-test test.ts --out test/native"
+    "test": "bare-native-test test.ts --out test/native --timeout 900000",
+    "test:core": "bare-native-test test/core.ts --out test/native",
+    "test:screens": "bare-native-test test/ui.ts --out test/native"
   },
   "repository": {
     "type": "git",
@@ -37,8 +45,9 @@
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/dcc490c6dd1ecd5ad6bc38467f8fa3a96090eb80",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/9a3c71943e509095e19330a5781ce038b12041fb",
     "b4a": "^1.9.0",
+    "bare-app-kit": "^0.3.8",
     "bare-bluetooth": "^0.6.8",
     "bare-events": "^2.9.2",
     "bare-fetch": "^3.5.0",

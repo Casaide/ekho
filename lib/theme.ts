@@ -18,6 +18,8 @@ export interface Colors {
   text: string
   soft: string
   muted: string
+  // What an empty text field says: dimmer than anything written.
+  hint: string
   accent: string
   // Path tags: LoRa softer than the accent, so state colours stand out.
   lora: string
@@ -31,6 +33,8 @@ export interface Colors {
   // Bluetooth: phones close by.
   ble: string
   failed: string
+  // Behind a line saying a conversation is no longer private.
+  warn: string
   // The map: land (the sea is the ground), borders and coastlines.
   land: string
   border: string
@@ -62,6 +66,7 @@ const phosphor: Theme = {
     text: '#D8E2DD',
     soft: '#A9B5B0',
     muted: '#7C8A84',
+    hint: '#66736E',
     accent: '#5CF29B',
     lora: '#8FD9AE',
     irc: '#E8B04B',
@@ -70,6 +75,7 @@ const phosphor: Theme = {
     geo: '#F5A97F',
     ble: '#E58BD0',
     failed: '#F07178',
+    warn: '#241A0A',
     land: '#14231C',
     border: '#315643',
     coast: '#3F7F5F'
@@ -93,6 +99,7 @@ const lumen: Theme = {
     text: '#E6F6FF',
     soft: '#B3CCE0',
     muted: '#7F9AB2',
+    hint: '#64757D',
     accent: '#3FE0FF',
     lora: '#93D3F2',
     irc: '#F2BC57',
@@ -101,6 +108,7 @@ const lumen: Theme = {
     geo: '#FFB48A',
     ble: '#F096DB',
     failed: '#FF7A82',
+    warn: '#201808',
     land: '#0E1D23',
     border: '#24505E',
     coast: '#2C7D90'

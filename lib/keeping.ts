@@ -1,17 +1,15 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
-import type { Entry } from './hub.ts'
 import type { Log } from './mirror.ts'
 import type { Server } from './setup.ts'
 import { validPush } from './wakes.ts'
 import type { PushSetup } from './wakes.ts'
-import type { Sealed } from './hub.ts'
+import type { KeepEntry, Sealed } from './keep.ts'
 import { open } from './seal.ts'
 
 // The IRC login the phone shares with a linked device that runs IRC itself,
 // such as an always-on one (lib/always-on.ts): its own setup, so the
-// password goes too. It's one of the user's own devices, and the feed it goes
-// in is encrypted.
+// password goes too, sealed to that device.
 export interface KeepSetup {
   // Whether IRC is wanted at all: logging out on the phone logs the other
   // device out too.
@@ -22,49 +20,58 @@ export interface KeepSetup {
   channels: string[]
 }
 
-// On that device: follows the phone's feed for what's addressed to it, by
-// its swarm key pair: the IRC login, and how to wake the phone. Sealed to it,
-// or (from an older phone) the login in the clear.
+// On that device: follows what the phone tells devices that keep IRC
+// (lib/keep.ts). What's sealed to it, by its swarm key pair: the IRC login,
+// and how to wake the phone. And for all of them, whether the phone's own IRC
+// is up.
 //
 // Events: setup (KeepSetup), when it's new or changed; push (PushSetup or
-// null), likewise; applied (index), once the feed has been read that far.
+// null) and irc (on), likewise; applied (index), once read that far.
 export default class Keeping extends EventEmitter {
-  feed: Log<Entry>
+  log: Log<KeepEntry>
   keyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
   self: string
   applied: number
   setup: KeepSetup | null
   push: PushSetup | null
+  // Whether the phone's own IRC is up, as it last said.
+  irc: boolean
 
   _reading: boolean
 
   constructor(
-    feed: Log<Entry>,
+    log: Log<KeepEntry>,
     keyPair: { publicKey: Uint8Array; secretKey: Uint8Array },
-    opts: { applied?: number; setup?: KeepSetup | null; push?: PushSetup | null } = {}
+    opts: {
+      applied?: number
+      setup?: KeepSetup | null
+      push?: PushSetup | null
+      irc?: boolean
+    } = {}
   ) {
     super()
-    this.feed = feed
+    this.log = log
     this.keyPair = keyPair
     this.self = b4a.toString(keyPair.publicKey, 'hex')
     this.applied = opts.applied ?? 0
     this.setup = opts.setup ?? null
     this.push = opts.push ?? null
+    this.irc = opts.irc ?? false
 
     this._reading = false
 
-    feed.on('append', () => this.update())
+    log.on('append', () => this.update())
   }
 
-  // Read what's new in the phone's feed. Resolves once caught up.
+  // Read what's new. Resolves once caught up.
   async update(): Promise<void> {
     if (this._reading) return
     this._reading = true
-    while (this.applied < this.feed.length) {
-      const entry = await this.feed.get(this.applied)
+    while (this.applied < this.log.length) {
+      const entry = await this.log.get(this.applied)
       this.applied++
-      if (entry.type === 'keep' && entry.to === this.self) this._setup(entry.setup)
       if (entry.type === 'sealed' && entry.to === this.self) this._sealed(entry.box)
+      if (entry.type === 'irc') this._irc(entry.on)
       this.emit('applied', this.applied)
     }
     this._reading = false
@@ -77,6 +84,12 @@ export default class Keeping extends EventEmitter {
     if (value.type === 'push' && (value.setup === null || validPush(value.setup))) {
       this._push(value.setup)
     }
+  }
+
+  _irc(on: boolean): void {
+    if (on === this.irc) return
+    this.irc = on
+    this.emit('irc', on)
   }
 
   _push(setup: PushSetup | null): void {

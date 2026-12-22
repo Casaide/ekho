@@ -14,6 +14,7 @@ import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
+import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import { apply } from '../theme.ts'
@@ -48,6 +49,7 @@ import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
 import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
+import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Languages from '../languages.ts'
@@ -103,7 +105,8 @@ export interface UiActions {
   // Not offered as one chat again this run.
   keepApart(cell: string): void
   // Linking devices (lib/ui/linking.ts).
-  openLink(): void
+  // `keeper`: for an always-on device.
+  openLink(keeper?: boolean): void
   closeLink(): void
   joinLink(code: string): void
   unlink(): void
@@ -160,6 +163,12 @@ export interface Waking {
   apps: { id: string; name: string }[]
   // Why the push addon failed, when it did.
   error?: string | null
+}
+
+// A screen to go back to, and who its conversation or info was with.
+interface Below {
+  page: Page
+  contact: string | null
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -239,6 +248,8 @@ export default class Ui extends EventEmitter {
   meeting: Meeting | null
   // Profiles and pictures, once they've loaded; null while they're off.
   profiling: Profiling | null
+  // What's shared with everyone in a private channel, once it's loaded.
+  sharing: Sharing | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   // Developer options (the log) shown: hidden from everyone else, turned on
@@ -256,7 +267,11 @@ export default class Ui extends EventEmitter {
   // Being woken while ekho is closed, on Android; null elsewhere.
   waking: Waking | null
 
-  _history: Page[]
+  // The screens below this one, to go back to.
+  _history: Below[]
+  // The conversation last opened, to open again on starting: someone's info
+  // isn't one.
+  reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
   // Taps on the app's name in settings, towards developer options.
@@ -350,6 +365,7 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
     this.profiling = null
+    this.sharing = null
 
     this.linking = {
       role: 'alone',
@@ -363,6 +379,7 @@ export default class Ui extends EventEmitter {
     this.waking = null
 
     this._history = []
+    this.reading = null
     this._depth = 0
     this._pending = null
     this._redraw = () => this.render()
@@ -379,7 +396,11 @@ export default class Ui extends EventEmitter {
     })
     this._build()
 
-    // Lift everything above the on-screen keyboard while it's open.
+    // Lift everything above the on-screen keyboard while it's open. On
+    // Android the window itself stays put (`adjustNothing` in the manifest):
+    // moved by both, the row with the lock and send ends up under the keys.
+    // Before Android 15 it hears of the keyboard only edge to edge
+    // (EdgeToEdge.java).
     Keyboard.on('change', ({ height }: { height: number }) => {
       this.root.style = {
         ...this.root.style,
@@ -398,6 +419,13 @@ export default class Ui extends EventEmitter {
       this.schedule()
     })
     messenger.on('update', () => this.schedule())
+    // Two people joined into one: what was being written to one is the other's.
+    messenger.on('merged', (from: string, to: string) => {
+      this._thread.joined(from, to)
+      if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
+      if (this.reading === from) this.reading = to
+    })
+    messenger.on('forgotten', (id: string) => this._thread.forget(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -495,12 +523,14 @@ export default class Ui extends EventEmitter {
     const channels = this._setup.channels
     const joined = this._setup.joined
     const requests = this._chats.requests
+    const drafts = this._thread.drafts()
     this._log.close()
     this._thread.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
     this._build()
+    this._thread.restore(drafts)
     this._setup.channels = channels
     this._setup.joined = joined
     this._chats.requests = requests
@@ -515,13 +545,13 @@ export default class Ui extends EventEmitter {
       this.tab = page
       this._history = []
     } else if (page !== this.page) {
-      this._history.push(this.page)
+      this._history.push(this._here())
     }
     // The log and adding someone in person sit over onboarding, and go back
     // to it. Anything else (a conversation, from meeting someone) leaves it,
     // so it's finished: saved, it never shows again after a restart.
     if ((page === 'log' || page === 'meet') && this.page === 'onboarding') {
-      this._history = ['onboarding']
+      this._history = [{ page: 'onboarding', contact: null }]
     } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
       this.onboarded = true
       this.actions.finishOnboarding()
@@ -562,8 +592,12 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
-    if (this.page === 'profile' && this._profile.form.cropping) {
-      this._profile.form.cancelCrop()
+    if (this.page === 'profile' && this._profile.form.pick.cropping) {
+      this._profile.form.pick.cancel()
+      return true
+    }
+    if (this.page === 'contact' && this._contact.pick.cropping) {
+      this._contact.pick.cancel()
       return true
     }
     if (this.page === 'thread' && this._thread.menu.open) {
@@ -579,20 +613,77 @@ export default class Ui extends EventEmitter {
     this.goBack()
   }
 
+  // A conversation or info comes back with who it was with; one with someone
+  // who's gone since is passed over.
   back(): void {
-    this.page = this._history.pop() ?? this.tab
+    this._down()
     this.render()
+  }
+
+  // To what's below, past anyone gone meanwhile.
+  _down(): void {
+    const { contacts } = this.messenger
+    let below = this._history.pop()
+    while (below !== undefined && below.contact !== null && contacts.get(below.contact) === null) {
+      below = this._history.pop()
+    }
+    this.page = below?.page ?? this.tab
+    if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
+  }
+
+  _return(contact: Contact): void {
+    if (this.selected?.id !== contact.id) {
+      this.selected = contact
+      this.emit('select', contact)
+    }
+    if (this.page !== 'thread') return
+    this.reading = contact.id
+    if (this._thread.shows(contact)) this._thread.keep()
+    else this._thread.opened()
+    this.messenger.markRead(contact)
+  }
+
+  // This screen, to come back to.
+  _here(): Below {
+    const about = this.page === 'thread' || this.page === 'contact'
+    return { page: this.page, contact: about ? (this.selected?.id ?? null) : null }
+  }
+
+  // Someone's info over whatever is open, without opening their conversation:
+  // back is where you were.
+  showInfo(contact: Contact): void {
+    const here = this._here()
+    if (here.page !== 'contact') this._history.push(here)
+    this.selected = contact
+    this.page = 'contact'
+    this.render()
+  }
+
+  // From a list beside what's open: nothing it was over is below it.
+  pick(contact: Contact): void {
+    if (!this.compact && (this.page === 'contact' || this.page === 'thread')) {
+      this._history = []
+      this.page = this.tab
+    }
+    this.select(contact)
   }
 
   select(contact: Contact | null): void {
     this.selected = contact
+    this.reading = contact?.id ?? null
     this.emit('select', contact)
     if (contact === null) {
       this.page = this.tab
       this._history = []
       return this.render()
     }
-    if (this.page === 'contact') this.page = this._history.pop() ?? this.tab
+    // From someone's info: over the conversation it was opened from, unless
+    // that's this one.
+    if (this.page === 'contact') {
+      const below = this._history.pop()
+      this.page = below?.page ?? this.tab
+      if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
+    }
     this._thread.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
@@ -649,7 +740,7 @@ export default class Ui extends EventEmitter {
     this.meeting = null
     this.nearby?.stop()
     // Back never returns to a search that has ended.
-    this._history = this._history.filter((page) => page !== 'meet')
+    this._history = this._history.filter(({ page }) => page !== 'meet')
   }
 
   // Someone next to you, met over Bluetooth or a typed code: their name and
@@ -966,7 +1057,7 @@ export default class Ui extends EventEmitter {
       remote
         .query('whois', nick)
         .then((answer: { ok: boolean; value?: unknown }) =>
-          done(answer.ok ? (answer.value as Whois | null) : null)
+          done(answer.ok && isWhois(answer.value) ? answer.value : null)
         )
       return true
     }
@@ -1061,15 +1152,29 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Someone's square: their picture if they're saved and sent one, else
-  // their signal, drawn from their key or nick. A channel's in its path's
-  // colour: a place's, a topic's, irc's when the radio can't reach it.
-  face(contact: Contact, size = 38): any {
-    if (contact.channel) {
-      const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-      return avatar(seedOf(contact), size, { color })
+  // The file of someone's picture, if they're saved and sent one, else the one
+  // on their card in a private channel you share, or of the one set for
+  // everyone in a channel; null for none.
+  picture(contact: Contact): string | null {
+    if (this.profiling === null) return null
+    if (contact.channel) return this.profiling.room(contact)
+    const theirs = this.profiling.picture(contact)
+    if (theirs !== null || this.sharing === null) return theirs
+    for (const key of contact.nostr) {
+      const found = this.sharing.member(key)
+      if (found !== null) return this.profiling.member(found.member)
     }
-    return avatar(seedOf(contact), size, { picture: this.profiling?.picture(contact) ?? null })
+    return null
+  }
+
+  // Someone's square: their picture, else their signal, drawn from their key
+  // or nick. A channel's signal is in its path's colour: a place's, a
+  // topic's, irc's when the radio can't reach it.
+  face(contact: Contact, size = 38): any {
+    const picture = this.picture(contact)
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
+    const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
+    return avatar(seedOf(contact), size, { color, picture })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's
@@ -1155,10 +1260,13 @@ export default class Ui extends EventEmitter {
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
-    // A contact joined into another no longer exists.
-    if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {
-      this.selected = null
-      if (this.page === 'thread' || this.page === 'contact') this.page = this.tab
+    // As it is now: a linked device gets each contact anew from the phone.
+    // One deleted no longer exists.
+    if (this.selected !== null) {
+      this.selected = this.messenger.contacts.get(this.selected.id)
+      if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
+        this._down()
+      }
     }
     if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
       this.page = this.tab

@@ -10,9 +10,9 @@ Talking to someone doesn't make them a contact. Open them (tap their name, or th
 
 In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone; only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
 
-Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
+Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
 ## Verified: people you met in person
 
@@ -44,6 +44,8 @@ Nobody else, no channel, and no unproven message gets through. ekho doesn't need
 ## Message requests
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
+
+Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › muted**.
 
 ## Tap a name
 

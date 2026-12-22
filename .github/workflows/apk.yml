@@ -12,6 +12,10 @@ on:
         description: Screenshots from the emulator instead of booting each saved state
         type: boolean
         default: false
+      api:
+        description: Android's API level on the emulator
+        type: string
+        default: '34'
       listen:
         description: Check messages while ekho is closed (swipe, sleep, reboot, update) instead of booting
         type: boolean
@@ -116,7 +120,7 @@ jobs:
       # An x86_64 image runs the arm64 APK through its ARM translation.
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: ${{ inputs.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true

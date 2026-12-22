@@ -314,6 +314,7 @@ export default class Chats {
     return [
       contact.id,
       displayName(contact),
+      this.ui.picture(contact),
       msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
@@ -386,7 +387,7 @@ export default class Chats {
         ]),
         view(look.divider)
       ]),
-      () => this.ui.select(contact),
+      () => this.ui.pick(contact),
       undefined,
       () => this.ui.clear(contact)
     )

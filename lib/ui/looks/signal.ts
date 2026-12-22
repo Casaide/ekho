@@ -101,7 +101,7 @@ export default {
       // Painted borders are all round, so the line is a view of its own.
       line: { height: 1, backgroundColor: colors.line },
       slash: { color: colors.accent, fontSize: 15, fontWeight: 'bold' },
-      hint: { color: colors.muted, fontSize: 14 },
+      hint: { color: colors.hint, fontSize: 14 },
       field: { fontFamily: theme.font, color: colors.text, fontSize: 14, padding: 0 },
       cancel: {
         color: colors.soft,
@@ -175,6 +175,26 @@ export default {
         label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 },
         now: { color: chosen ? colors.accent : colors.soft, fontSize: 14 }
       }
+    }
+  },
+
+  // Where a conversation's path changes: quiet (null), private again, or, the
+  // loudest thing in the chat, not private from here on.
+  turn(sealed: boolean | null) {
+    const color = sealed === null ? colors.muted : sealed ? colors.accent : colors.irc
+    const loud = sealed === false
+    return {
+      box: loud ? { marginHorizontal: -16, backgroundColor: colors.warn } : {},
+      edge: { height: loud ? 1 : 0, backgroundColor: color },
+      row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: loud ? 9 : 0
+      },
+      dash: { color, fontSize: 10, display: loud ? 'none' : 'flex' },
+      words: { color, fontSize: loud ? 12 : 10, fontWeight: loud ? 'bold' : 'normal' }
     }
   },
 
@@ -263,6 +283,14 @@ export default {
       return {
         box: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, cursor: 'pointer' },
         word: { fontSize: 12 }
+      }
+    },
+    // Who can read what's sent, once asked for: marked in its lock's colour.
+    told(locked: boolean) {
+      return {
+        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
+        bar: { width: 2, backgroundColor: locked ? colors.accent : colors.irc },
+        words: { color: colors.soft, fontSize: 12, lineHeight: 18, flex: 1 }
       }
     },
     send(ready: boolean, color: string) {

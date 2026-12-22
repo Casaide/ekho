@@ -104,6 +104,9 @@ export interface Contact {
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+  // The private channel you share, by name, if that's how you know them:
+  // from their card there, or null.
+  room: string | null
   // When you met them in person and both said the words matched, or 0 if
   // that was before ekho kept the date; null if never.
   verified: number | null
@@ -289,10 +292,6 @@ export type Command =
   | { type: 'irc'; ref: number }
   // The whole state again, for a device that may have missed some of it.
   | { type: 'state' }
-  // A linked device's new history and asks cores, its old ones forked or
-  // cut short (lib/always-on.ts): read these from the start instead.
-  // `fresh`: how many times it did, so an older one read again is skipped.
-  | { type: 'history'; fresh: number; history: Remote; asks: Remote }
   // Join or leave an IRC channel.
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.

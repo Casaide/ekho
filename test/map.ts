@@ -4,6 +4,7 @@ import { center, encode } from 'anypath/geohash'
 import Towns from '../lib/towns.ts'
 import {
   apart,
+  carried,
   cellRect,
   countriesIn,
   far,
@@ -13,6 +14,7 @@ import {
   rule,
   toEarth,
   toScreen,
+  pinched,
   townsIn,
   world,
   zoomed,
@@ -74,7 +76,7 @@ test('map: everything fits, clear of what covers the bottom', (t) => {
 test('map: zooming stops at both ends', (t) => {
   let look = LOOK
   for (let i = 0; i < 30; i++) look = zoomed(look, 2)
-  t.equal(look.scale, 60_000)
+  t.equal(look.scale, 400_000)
   for (let i = 0; i < 30; i++) look = zoomed(look, 0.5)
   t.equal(look.scale, 1)
 })
@@ -120,6 +122,37 @@ test('map: zoomed in on a point, it stays under the finger', (t) => {
   const at = toEarth(from, SIZE, 280, 300)
   const { x, y } = toScreen(zoomedAt(from, SIZE, 280, 300, 4), SIZE, at)
   t.ok(close(x, 280, 1) && close(y, 300, 1), x + ', ' + y)
+})
+
+test('map: two fingers keep what was between them there, wherever they go', (t) => {
+  for (const from of [LOOK, world(SIZE)]) {
+    const at = toEarth(from, SIZE, 120, 300)
+    const look = pinched(from, SIZE, { x: 120, y: 300 }, { x: 160, y: 280 }, 1.7)
+    const { x, y } = toScreen(look, SIZE, at)
+    t.ok(close(x, 160, 0.01) && close(y, 280, 0.01), x + ', ' + y)
+  }
+})
+
+test('map: a drag from past a pole moves it no further than the finger', (t) => {
+  const from = world(SIZE, { below: 190 })
+  for (const y of [100, 250, 480]) {
+    const look = pinched(from, SIZE, { x: 200, y }, { x: 200, y: y + 9 }, 1)
+    t.ok(close((look.lat - from.lat) * from.scale, 9, 0.01), 'from ' + y)
+  }
+})
+
+test('map: what was drawn is carried to where it would be drawn', (t) => {
+  for (const from of [LOOK, world(SIZE)]) {
+    const look = pinched(from, SIZE, { x: 120, y: 300 }, { x: 160, y: 280 }, 1.7)
+    const { x, y, across, down } = carried(from, look, SIZE)
+    for (const point of [
+      { x: 60, y: 320 },
+      { x: 300, y: 420 }
+    ]) {
+      const at = toScreen(look, SIZE, toEarth(from, SIZE, point.x, point.y))
+      t.ok(close(x + across * point.x, at.x, 0.01) && close(y + down * point.y, at.y, 0.01))
+    }
+  }
 })
 
 test('map: the whole world, and its biggest towns', (t) => {
