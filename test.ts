@@ -1,6 +1,7 @@
 import './test/always-on.ts'
 import './test/answers.ts'
 import './test/background.ts'
+import './test/battery-log.ts'
 import './test/ble.ts'
 import './test/code.ts'
 import './test/crop.ts'

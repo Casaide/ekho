@@ -44,6 +44,7 @@ import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
+import BatteryLog from './lib/battery-log.ts'
 import Where from './lib/where.ts'
 import type { Spot } from './lib/where.ts'
 import Previews from './lib/previews.ts'
@@ -611,7 +612,7 @@ function saveNow() {
       developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
-      bulgarian: ui.bulgarian,
+      inBulgarian: ui.bulgarian,
       originals: ui.originals,
       where,
       link: linker.devices.saved,
@@ -831,11 +832,17 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
     client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
 
+    const logBattery = (battery: Battery) => {
+      const line = batteryLog.line(battery)
+      if (line !== null) log.info('radio: ' + line)
+    }
     ui.setBattery(state.battery)
+    if (state.battery !== null) logBattery(state.battery)
     // Where the radios in its list are, and each one heard after.
     for (const [id, spot] of state.spots) where.set(id, spot)
     client.on('spot', (id: string, spot: Spot) => where.set(id, spot))
     client.on('battery', (battery: Battery) => {
+      logBattery(battery)
       ui.setBattery(battery)
       tellLinked()
     })
@@ -872,6 +879,8 @@ function nodeOf(node: {
   }
 }
 
+// Kept from one connection to the next, so a drain is counted across them.
+const batteryLog = new BatteryLog()
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
@@ -1184,7 +1193,7 @@ const ui = new Ui(
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
-    bulgarian: saved?.bulgarian ?? {},
+    bulgarian: saved?.inBulgarian ?? {},
     originals: saved?.originals ?? false,
     where,
     translator: translates ? translator : undefined,
@@ -1465,7 +1474,6 @@ function tellLinked() {
     heard[node] = at - (at % 60_000)
   }
   linker.hub.around({
-    where: where.shared(),
     answers: true,
     radioChannels,
     server: serverChannels,
@@ -1480,6 +1488,9 @@ function tellLinked() {
 presence.on('change', tellLinked)
 messenger.on('contacts', tellLinked)
 setInterval(tellLinked, 60_000)
+// Where radios are takes a few KB, and the feed only grows: less often.
+const tellWhere = () => linker.hub?.where(where.shared())
+setInterval(tellWhere, 15 * 60_000)
 
 // As the Mac: the same, from the phone.
 linker.on('around', (around: Around) => {
@@ -1487,13 +1498,13 @@ linker.on('around', (around: Around) => {
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server
   ui.setBattery(around.battery ?? null)
-  where.load(around.where ?? {})
   const joined = messenger.contacts
     .all()
     .filter((c) => c.channel)
     .map((c) => c.id)
   ui.setChannels(serverChannels, joined)
 })
+linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
 // One connection per nick, held by whichever device has it, for all of

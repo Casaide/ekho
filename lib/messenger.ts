@@ -445,6 +445,12 @@ export default class Messenger extends EventEmitter {
         this.radio = null
         this._unradio!()
         this._unradio = null
+        // Whether these went out isn't known now: another try is one tap.
+        for (const { msg, reaction } of this._reacting.values()) {
+          reaction.state = 'failed'
+          this.emit('update', msg)
+        }
+        this._reacting.clear()
         this.emit('status')
       }
     })
@@ -847,6 +853,9 @@ export default class Messenger extends EventEmitter {
     const packet = this._answerable(contact, msg)
     if (packet === null || !isEmoji(emoji)) {
       this.reply(msg, emoji)
+      // Asked for by a linked device, which shows it on the message already:
+      // it has the line instead.
+      this.emit('update', msg)
       return
     }
     const reaction: Reaction = { emoji, from: null, address: null, state: 'sending' }
@@ -1093,8 +1102,8 @@ export default class Messenger extends EventEmitter {
       if (c.private !== false) continue
       const irc = c.name
         ? '#' + c.name.toLowerCase()
-        : c.index === 0 && this.channel !== null
-          ? this.channel.id.toLowerCase()
+        : c.index === 0 && this.mesh && this._meshIrc !== null
+          ? this._meshIrc.toLowerCase()
           : null
       if (irc !== null) this._radioChannels.set(irc, c.index)
     }
@@ -1146,18 +1155,25 @@ export default class Messenger extends EventEmitter {
 
   // Everything said in one conversation, into another.
   _pour(from: string, to: string): void {
-    const moved = this._threads.get(from)
-    if (from === to || moved === undefined) return
-    for (const msg of moved) msg.contact = to
-    this._threads.set(
-      to,
-      [...(this._threads.get(to) ?? []), ...moved].sort((a, b) => a.time - b.time)
-    )
-    this._threads.delete(from)
-    this._read.delete(from)
+    if (from === to || !this._threads.has(from)) return
+    this._join(from, to)
     const old = this.contacts.get(from)
     if (old !== null) this.contacts.remove(old)
     this.emit('linked')
+  }
+
+  // One thread's messages into another's, read as far as the later of the two
+  // was.
+  _join(from: string, to: string): void {
+    const moved = this._threads.get(from) ?? []
+    for (const msg of moved) msg.contact = to
+    const all = [...(this._threads.get(to) ?? []), ...moved].sort((a, b) => a.time - b.time)
+    const marks = [this._read.get(to), this._read.get(from)]
+    const read = all.filter((m) => marks.includes(m.id)).at(-1)
+    if (moved.length > 0) this._threads.set(to, all)
+    if (read !== undefined) this._read.set(to, read.id)
+    this._threads.delete(from)
+    this._read.delete(from)
   }
 
   // The radio channel paired with a channel contact, or null: IRC only.
@@ -1464,25 +1480,8 @@ export default class Messenger extends EventEmitter {
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
       if (place.alias !== null) channel.placeNames[cell] = place.alias
-      const moved = this.thread(place)
-      for (const msg of moved) msg.contact = channel.id
-      if (moved.length > 0) {
-        const before = this.thread(channel)
-        // Read as far as the later of the two was.
-        const marks = [this._read.get(channel.id), this._read.get(place.id)]
-        const read = [...before, ...moved]
-          .filter((m) => marks.includes(m.id))
-          .sort((a, b) => a.time - b.time)
-          .at(-1)
-        this._threads.set(
-          channel.id,
-          [...before, ...moved].sort((a, b) => a.time - b.time)
-        )
-        if (read !== undefined) this._read.set(channel.id, read.id)
-      }
+      this._join(place.id, channel.id)
       this.contacts.remove(place)
-      this._threads.delete(place.id)
-      this._read.delete(place.id)
     }
     this._bridges.delete(cell)
     this.emit('contacts')

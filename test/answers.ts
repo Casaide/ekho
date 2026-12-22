@@ -189,6 +189,22 @@ test('from a linked device, the phone sends them', async (t) => {
   t.equal(radio.sent[2].opts.reply!.id, 11)
   t.equal(mac.thread(lena).length, 3, 'one line, not two')
   t.equal(mac.thread(lena)[2].reply!.packet, 11)
+
+  // The phone's radio gone meanwhile: it can only say it in words.
+  mac.react(line, '🎉')
+  radio.emit('close')
+  await settle()
+  t.equal((line.reactions ?? []).filter((r) => r.state === 'sending').length, 0, 'not both')
+  t.ok(mac.thread(lena).at(-1)!.text.endsWith('": 🎉'))
+})
+
+test('an emoji still going out when the radio goes away has failed', (t) => {
+  const { messenger, radio, hear } = setup()
+  hear('hi', { id: 11 })
+  const [line] = messenger.thread(messenger.contacts.byNode(LENA)!)
+  messenger.react(line, '👍')
+  radio.emit('close')
+  t.equal(line.reactions![0].state, 'failed')
 })
 
 test('what counts as an emoji', (t) => {

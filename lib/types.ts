@@ -1,4 +1,5 @@
 import type { Battery } from './battery.ts'
+import type { Spot } from './where.ts'
 import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type EventEmitter from 'bare-events'
@@ -37,6 +38,8 @@ export interface RadioState {
   nodeNum: number
   // Its battery, null until it says (lib/sync.ts).
   battery: Battery | null
+  // Where each radio in its list said it was (lib/sync.ts).
+  spots: Map<string, Spot>
 }
 
 export interface RadioMessage {

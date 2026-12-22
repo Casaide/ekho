@@ -49,8 +49,6 @@ export interface Around extends Seen {
   battery?: Battery | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
-  // Where radios last said they were (lib/where.ts).
-  where?: Record<string, Spot>
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -69,6 +67,8 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'contacts'; contacts: Contact[] }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
+  // Where radios last said they were (lib/where.ts).
+  | { type: 'where'; spots: Record<string, Spot> }
   | { type: 'whois'; nick: string; info: Whois | null }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
@@ -117,6 +117,8 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  _where: Record<string, Spot> | null
+  _whereJson: string
   // Chats whose hidden lines changed, written at most once per `every`.
   _hidden: Set<string>
   _hiddenAt: number
@@ -147,6 +149,8 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._where = null
+    this._whereJson = ''
     this._hidden = new Set()
     this._hiddenAt = 0
     this._hiddenTimer = null
@@ -214,6 +218,16 @@ export default class Hub extends EventEmitter {
     }, wait)
   }
 
+  // Where radios are, if any moved. Apart from `around`, which changes every
+  // minute on a busy mesh and is much smaller.
+  where(spots: Record<string, Spot>): void {
+    const json = JSON.stringify(spots)
+    if (json === this._whereJson) return
+    this._whereJson = json
+    this._where = spots
+    this._append({ type: 'where', spots })
+  }
+
   // Number what isn't yet, and start the feed with the whole state if it's
   // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
@@ -253,6 +267,7 @@ export default class Hub extends EventEmitter {
     this._hidden.clear()
     this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
     if (this._around !== null) this._append({ type: 'around', around: this._around })
+    if (this._where !== null) this._append({ type: 'where', spots: this._where })
     // Every profile again: a device that dropped one, as with profiles off
     // that run, has them back from the whole state.
     if (!profiles) return this._appendProfiles()

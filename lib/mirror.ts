@@ -124,6 +124,8 @@ export default class Mirror extends EventEmitter {
       messenger.answers = entry.around.answers === true
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
+    } else if (entry.type === 'where') {
+      this.emit('where', entry.spots)
     } else if (entry.type === 'read' || entry.type === 'hidden') {
       const contact = messenger.contacts.get(entry.contact)
       if (contact === null) return

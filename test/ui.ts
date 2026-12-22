@@ -3352,3 +3352,16 @@ test('scrolling back loads older messages in place, and translates what is reach
   await wait(400)
   t.equal(thread._views.size, 80, 'and no more until scrolled again')
 })
+
+test('/join offers irc channels, never a radio channel’s own name', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.setRadioChannels([{ index: 1, name: 'Trail crew', role: 2, private: true }])
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  ui.select(messenger.contacts.get('#hills')!)
+  ui._thread._input.value = '/join '
+  ui._thread.renderCompose()
+  const offered = texts(ui._thread._complete)
+  t.ok(offered.includes('#hills'))
+  t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
+})

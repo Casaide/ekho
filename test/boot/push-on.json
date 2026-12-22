@@ -1,6 +1,6 @@
 {
   "pinned": ["#hilltops"],
-  "bulgarian": { "#hilltops": true },
+  "inBulgarian": { "#hilltops": true },
   "originals": true,
   "where": {
     "own": "!e2f4a910",

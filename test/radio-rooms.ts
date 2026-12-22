@@ -184,3 +184,27 @@ test("a hidden radio channel's lines still come over irc", (t) => {
   line('only irc has it')
   t.deepStrictEqual(texts('#valley'), ['only irc has it'])
 })
+
+test('hiding the first channel leaves it paired with its irc channel', (t) => {
+  const { messenger, say, texts, irc } = setup({
+    ircChannel: '#general',
+    ircChannels: ['#general']
+  })
+  const stream = irc()
+  say(0, 'the radio is heard')
+  messenger.showRoom('#general', false)
+  const general = messenger.contacts.get('#general')!
+  t.equal(messenger.send(general, 'anyone?').via, 'lora', 'as one paired by name')
+  say(0, 'hidden')
+  stream.serve(':ivan|mt!u@h PRIVMSG #general :only irc has it\r\n')
+  t.deepStrictEqual(texts('#general')!.slice(-2), ['anyone?', 'only irc has it'])
+})
+
+test('what was read stays read when it moves to its irc channel', (t) => {
+  const { messenger, say } = setup()
+  say(2, 'one')
+  say(2, 'two')
+  messenger.markRead(messenger.contacts.get('radio:valley')!)
+  messenger.addChannel('#valley')
+  t.equal(messenger.unread(messenger.contacts.get('#valley')!), 0)
+})

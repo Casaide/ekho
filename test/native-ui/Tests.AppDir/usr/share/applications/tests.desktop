@@ -1,0 +1,8 @@
+[Desktop Entry]
+Version=1.0
+Name=Tests
+Comment=Off-grid messenger: LoRa first through a Meshtastic radio, IRC when no nodes are heard
+Icon=tests
+Exec=tests
+Type=Application
+Categories=Utility;

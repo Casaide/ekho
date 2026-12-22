@@ -202,6 +202,24 @@ test('a linked device sees the phone’s channels, people and nodes', async (t) 
   hub.close()
 })
 
+test('where radios are is written only when one moved, and again with the whole state', async (t) => {
+  const { hub, feed, mirror } = await linked()
+  const seen: unknown[] = []
+  mirror.on('where', (spots: unknown) => seen.push(spots))
+  const spots = { '!a7c3e91f': { lat: 51.5, lon: -0.1, about: 0, at: 1_700_000_000_000 } }
+  hub.where(spots)
+  await settle()
+  const at = feed.length
+  hub.where({ ...spots })
+  await settle()
+  t.equal(feed.length, at)
+  t.deepStrictEqual(seen, [spots])
+  hub.snapshot()
+  await settle()
+  t.deepStrictEqual(seen, [spots, spots])
+  hub.close()
+})
+
 test('what the phone sees is written once while unchanged, and at most once a while', async (t) => {
   const { hub, feed } = await linked()
   const at = feed.length

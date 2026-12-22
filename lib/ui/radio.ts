@@ -58,6 +58,9 @@ export default class RadioScreen {
 
     content.appendChild(label('channels on this radio'))
     const rooms = this._rooms(info.channels)
+    // Linked, the phone says which show.
+    const linked = this.ui.messenger.relay !== null
+    const choose = shown && !linked
     if (rooms.length === 0) content.appendChild(note('connect the radio to see its channels'))
     for (const room of rooms) {
       const { channel } = room
@@ -69,7 +72,7 @@ export default class RadioScreen {
           gap: 10,
           paddingVertical: 8,
           alignItems: 'center',
-          cursor: shown ? 'pointer' : 'auto'
+          cursor: choose ? 'pointer' : 'auto'
         },
         [
           text(channel === null ? '–' : String(channel.index), {
@@ -84,7 +87,7 @@ export default class RadioScreen {
               fontSize: 11
             })
           ]),
-          ...(shown
+          ...(choose
             ? [
                 text(room.shown ? 'shown' : 'hidden', {
                   color: room.shown ? colors.accent : colors.muted,
@@ -94,12 +97,13 @@ export default class RadioScreen {
             : [])
         ]
       )
-      content.appendChild(shown ? press(row, () => this._show(room.id, !room.shown)) : row)
+      content.appendChild(choose ? press(row, () => this._show(room.id, !room.shown)) : row)
     }
     if (rooms.length > 0) {
       content.appendChild(
         note(
-          (shown ? 'each channel is its own chat: tap one to hide or show it. ' : '') +
+          (choose ? 'each channel is its own chat: tap one to hide or show it. ' : '') +
+            (linked ? 'choose which ones show on your phone. ' : '') +
             'private channels have their own key and never go over irc or any public path.'
         )
       )

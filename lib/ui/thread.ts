@@ -1760,7 +1760,7 @@ export default class Thread {
     const channels = [
       ...messenger.contacts
         .all()
-        .filter((c) => c.channel)
+        .filter((c) => c.channel && c.id.startsWith('#'))
         .map((c) => c.id),
       ...this.ui.serverChannels.map((c) => c.name)
     ]

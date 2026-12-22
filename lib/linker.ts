@@ -348,6 +348,7 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     mirror.on('around', (around: Around) => this.emit('around', around))
+    mirror.on('where', (spots: unknown) => this.emit('where', spots))
     mirror.on('whois', (nick: string, info: unknown) => this.emit('whois', nick, info))
     mirror.on('profile', (key: string | null, profile: Profile) =>
       this.profiles?.mirror(key, profile)
