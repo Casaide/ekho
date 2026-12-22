@@ -800,6 +800,12 @@ test('a theme chosen before shows from the start', (t) => {
   t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground)
 })
 
+// Until `done`, or two seconds: a window is laid out when its platform gets
+// to it, which on a busy machine takes longer than any wait picked here.
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 40 && !done(); i++) await new Promise((r) => setTimeout(r, 50))
+}
+
 test('a long list has a bar to show where you are, and a mouse can drag it', async (t) => {
   const list = scroll({ gap: 0 })
   const window = new Window(380, 400)
@@ -808,10 +814,9 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.teardown(() => window.hide())
 
   for (let i = 0; i < 40; i++) list.content.appendChild(view({ height: 40 }))
-  await new Promise((r) => setTimeout(r, 100))
-
   const [, rail] = list.children
   const [bar] = rail.children
+  await until(() => bar.style.display === 'flex')
   t.equal(bar.style.display, 'flex', 'shown when there is more than fits')
   t.ok(bar.style.height < 400 / 2, 'as long as the share shown')
 
@@ -822,7 +827,7 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.equal(list.contentOffset.y, 0, 'dragged to the top, it is at the top')
 
   for (const child of [...list.content.children].slice(2)) child.destroy()
-  await new Promise((r) => setTimeout(r, 100))
+  await until(() => bar.style.display === 'none')
   t.equal(bar.style.display, 'none', 'gone once it all fits')
 })
 
@@ -834,9 +839,9 @@ test('the bar lights when the reader scrolls, not when a chat is put at its end'
   t.teardown(() => window.hide())
 
   for (let i = 0; i < 12; i++) list.content.appendChild(view({ height: 40 }))
-  await new Promise((r) => setTimeout(r, 100))
   const [, rail] = list.children
   const [bar] = rail.children
+  await until(() => bar.style.display === 'flex')
   const resting = bar.style.opacity
 
   list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
