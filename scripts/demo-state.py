@@ -2,14 +2,15 @@
 # A believable ekho state for screenshots: made-up people reached over LoRa,
 # IRC, Nostr and Bluetooth, an IRC channel, an ntfy topic and a place, with
 # every message state. No real nicks, servers or topics.
-# Usage: demo-state.py [open-contact-id] [--first-run] > ~/.ekho/state.json
+# Usage: demo-state.py [open-contact-id] [--first-run] [--online] > ~/.ekho/state.json
+# `--online`: connected to docs/screenshots/world.py, which has to be running.
 import json, sys, time
 
 now = int(time.time() * 1000)
 minute = 60_000
 seq = [100]
 
-def msg(contact, text, via, state, ago, sender=None, hops=None, reason=None, address=None, wrote=None):
+def msg(contact, text, via, state, ago, sender=None, hops=None, reason=None, address=None, wrote=None, key=None):
     seq[0] += 1
     m = {
         'id': seq[0], 'contact': contact, 'from': sender, 'text': text, 'via': via,
@@ -19,17 +20,27 @@ def msg(contact, text, via, state, ago, sender=None, hops=None, reason=None, add
     }
     if wrote is not None:
         m['wrote'] = wrote
+    # Signed by a key of theirs.
+    if key is not None:
+        m['proof'] = {'kind': 'key', 'key': key, 'via': via}
     return m
 
 def person(id, name, nodes=(), nicks=(), nostr=(), ble=(), saved=True, alias=None):
     return {'id': id, 'name': name, 'alias': alias, 'nodes': list(nodes), 'nicks': list(nicks),
             'nostr': list(nostr), 'ble': list(ble), 'conversations': [], 'channel': False, 'saved': saved}
 
+# Met in person, so what these keys signed is proven to be theirs.
+def met(contact, **keys):
+    contact['verified'] = now - 30 * 24 * 60 * minute
+    contact['proofs'] = [{'path': path, 'key': key, 'how': 'met', 'since': 0} for path, key in keys.items()]
+    return contact
+
 def room(id, name=None):
     return {'id': id, 'name': name or id, 'alias': None, 'nodes': [], 'nicks': [id], 'nostr': [], 'ble': [],
             'conversations': [], 'channel': True, 'saved': False}
 
-lena = person('!a7c3e91f', 'Lena Novak', nodes=['!a7c3e91f'], nicks=['Lena_Novak|mt'], alias='Lena')
+LENA = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'
+lena = person('!a7c3e91f', 'Lena Novak', nodes=['!a7c3e91f'], nicks=['Lena_Novak|mt'], nostr=[LENA], alias='Lena')
 tomas = person('!5b0d2c44', 'Tomas', nodes=['!5b0d2c44'])
 # Whoever set the picture in scripts/demo-rooms.json.
 AIKO = '1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f'
@@ -38,12 +49,17 @@ noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
 # Reached two private ways and, when neither is up, over IRC: the lines where
 # that changes. Only in the state that opens her chat.
 anna = person('nostr:' + 'c3' * 32, 'Anna', nostr=['c3' * 32], nicks=['anna'])
+# A server at home that writes over ntfy.
+BOX = 'd4' * 32
+box = {**met(person('machine:' + BOX, 'home server'), machine=BOX),
+       'machine': {'key': BOX, 'inbox': 'https://ntfy.example.net/box'}}
 jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
 mesh = room('#mesh')
 hills = room('#hilltops')
 # A private channel on the radio, in a chat of its own.
 crew = {**room('radio:private:trail crew', 'Trail crew'), 'nicks': []}
-topic = room('https://ntfy.example.net/trail-weather', 'trail-weather')
+online = '--online' in sys.argv
+topic = room(('http://ntfy.example.net:7777' if online else 'https://ntfy.example.net') + '/trail-weather', 'trail-weather')
 place = room('geo:u10j0', '#u10j0')
 # In Bulgarian, for the translation screenshot: shown in English with
 # --translations=scripts/demo-translations.json.
@@ -56,13 +72,15 @@ threads = {
         msg(lena['id'], 'great, the hut has power now', 'lora', 'received', 42, hops=2),
         msg(lena['id'], 'nice, solar finally in?', 'lora', 'delivered', 40),
         msg(lena['id'], '200W panel and a 100Ah battery, relay runs all night', 'lora', 'received', 12, hops=1),
-        msg(lena['id'], 'the app I use: https://github.com/Casaide/ekho', 'lora', 'delivered', 8),
-        msg(lena['id'], 'from the hut: https://example.org/hut.mp3', 'irc', 'received', 5),
-        msg(lena['id'], 'leaving at 9, see you at the hut', 'lora', 'failed', 3, reason='MAX_RETRANSMIT'),
+        msg(lena['id'], 'on the train now, no radios about', 'nostr', 'received', 7, key=LENA),
+        msg(lena['id'], 'ok, kettle goes on when I hear you', 'nostr', 'sent', 6),
+        msg(lena['id'], 'back in range!', 'lora', 'received', 4, hops=1),
+        msg(lena['id'], 'leaving at 9, see you at the hut', 'lora', 'delivered', 3),
     ],
     tomas['id']: [
         msg(tomas['id'], 'node on the roof is up, can you hear me?', 'lora', 'received', 95, hops=0),
         msg(tomas['id'], 'loud and clear, -97 dBm', 'lora', 'delivered', 93),
+        msg(tomas['id'], 'great, leaving it up overnight', 'lora', 'received', 90, hops=0),
     ],
     aiko['id']: [
         msg(aiko['id'], 'sent you the trail map, check your files', 'nostr', 'received', 180),
@@ -71,6 +89,13 @@ threads = {
     noor['id']: [
         msg(noor['id'], 'no signal down here, are you near the car park?', 'ble', 'received', 25),
         msg(noor['id'], 'two minutes away', 'ble', 'delivered', 24),
+        msg(noor['id'], 'by the blue van', 'ble', 'received', 23),
+    ],
+    box['id']: [
+        msg(box['id'], 'backup finished, 212 GB in 41 min', 'ntfy-private', 'received', 640, key=BOX),
+        msg(box['id'], 'updates are ready. restart tonight? yes / no', 'ntfy-private', 'received', 22, key=BOX),
+        msg(box['id'], 'yes', 'ntfy-private', 'sent', 21),
+        msg(box['id'], 'ok, at 03:00', 'ntfy-private', 'received', 20, key=BOX),
     ],
     jules['id']: [
         msg(jules['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='jules'),
@@ -109,12 +134,15 @@ said = [
     msg(anna['id'], 'running late, ring me', 'irc', 'sent', 18, address='anna'),
     msg(anna['id'], 'ok, call at one?', 'nostr', 'received', 2),
 ]
-contacts = [mesh, crew, hills, topic, place, hike, lena, tomas, aiko, noor, jules]
+contacts = [mesh, crew, hills, topic, place, hike, lena, tomas, aiko, noor, jules, box]
 # As the Meshtastic app has them: an answer to a message, and emoji on one.
 lena_said = threads[lena['id']]
 lena_said[3]['reply'] = {'packet': 1, 'name': 'Lena', 'text': lena_said[2]['text']}
 lena_said[4]['reactions'] = [{'emoji': '🎉', 'from': None, 'address': None, 'state': 'delivered'}]
 lena_said[1]['reactions'] = [{'emoji': '👍', 'from': 'Lena', 'address': lena['id']}]
+# The last one didn't get there.
+if '--failed' in sys.argv:
+    lena_said[-1].update(state='failed', reason='MAX_RETRANSMIT')
 # Someone from IRC asks to connect on ekho.
 if '--asked' in sys.argv:
     ask = 'I use ekho to chat privately. My contact: nostr:npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd code k7f3x9q2mp'
@@ -158,16 +186,15 @@ args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if args and args[0] == anna['id']:
     contacts.append(anna)
     threads[anna['id']] = said
-# Lena's last three messages, Tomas's and the place's are unread.
-unread = {lena['id'], tomas['id'], place['id']}
+# Tomas's, Noor's and the place's last messages are unread.
+unread = {tomas['id'], noor['id'], place['id']}
 state = {
     'messenger': {
         'contacts': contacts,
         'threads': threads,
-        'read': {**{c['id']: threads[c['id']][-1]['id'] for c in contacts if c['id'] not in unread},
-                 lena['id']: threads[lena['id']][4]['id']},
+        'read': {c['id']: threads[c['id']][-1]['id'] for c in contacts if c['id'] not in unread},
     },
-    'wanted': {'radio': False, 'irc': False},
+    'wanted': {'radio': online, 'irc': online},
     'onboarded': '--first-run' not in sys.argv,
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
@@ -198,11 +225,11 @@ if '--map' in sys.argv:
 if '--first-run' not in sys.argv:
     state['setup'] = {
         'lora': True, 'irc': True,
-        'server': {'host': 'irc.example.net', 'port': 6697, 'tls': True},
+        'server': {'host': 'irc.example.net', 'port': 6667 if online else 6697, 'tls': not online},
         'nick': 'maya', 'password': '',
         'channels': ['#mesh', '#hilltops', '#hiking'],
         'mesh': True, 'meshChannel': '#mesh',
-        'relays': ['wss://relay.example.net'],
+        'relays': ['ws://relay.example.net:7777' if online else 'wss://relay.example.net'],
         'ntfy': [topic['id']],
         'places': [] if '--no-places' in sys.argv else ['u10j0'],
         'bluetooth': True,

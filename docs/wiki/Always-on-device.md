@@ -70,4 +70,4 @@ They never share history or logins. Whoever runs the device can read what it kee
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
 - **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **forget** it under **settings** › **devices**, then change your IRC password: forgetting it stops anything new reaching it, and its wake-ups reaching your phone, but can't take back what it has.
 
-Not yet tried on a Raspberry Pi: if it doesn't start, see [[Troubleshooting]] and say what it printed.
+If it doesn't start, see [[Troubleshooting]] and say what it printed.

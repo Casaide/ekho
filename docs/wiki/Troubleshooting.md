@@ -22,4 +22,4 @@ The model download needs the internet once. Tap **translate** in **settings** ag
 It lost the end of what it saved (a power cut on a Pi's SD card, say) and wrote on, so the two copies differ. It normally mends this itself within a minute: it starts new history, tells your phone, and starts again, while your phone keeps IRC. If the message stays, forget it in **settings** › **devices**, tap **link an always-on device ›**, and run `bare keeper.ts <code>` on it again. What it heard after it lost its data stays on it.
 
 **Something else went wrong?**
-[Open an issue](https://github.com/Casaide/ekho/issues) saying what you did and what happened.
+[Open an issue](https://github.com/Casaide/ekho/issues) saying what you did, what happened, and the version at the bottom of **settings**. For a connection problem, the connection log helps: tap the version seven times and it shows just above. Read it before you share it, as it can name your server and nick.

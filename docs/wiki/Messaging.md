@@ -2,14 +2,18 @@
 
 ## Which way a message goes
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: the status line on top, an irc mark on IRC-only channels, unread counts">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: how messages go out on top, a mark on channels that are only on IRC, unread counts">
 
-The status line at the top of **chats** says how messages go out right now, and why: `● lora · 5 radios heard`, or `● irc · radio off   connect ›`. Tap it to connect. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
+The line at the top of **chats** says how messages go out right now, such as `lora · 4 radios heard`. Tap it for why, and what to do about it. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
 
-1. **A radio heard in the last 15 minutes:** over LoRa.
-2. **None heard:** over IRC, which the bridge carries into the mesh.
-3. **Writing to one person whose node your radio doesn't know:** over IRC if they have a nick. The radio can't reach a node it has never heard of.
-4. **Someone with a Nostr key, while one of your relays is connected:** over Nostr, before IRC, since only they can read it. Their radio still comes first when it's heard.
+1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
+2. **LoRa**, while your radio has heard any other in the last 15 minutes and knows theirs.
+3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it.
+4. **IRC**, if they have a nick. A server with a bridge carries it into the mesh.
+
+If nothing else reaches someone you added in person, the message waits for their phone. A channel goes over the radio while others are heard, and over IRC otherwise, if it's on both.
+
+A message never goes two ways at once: a bridge copies one path onto the other, so people would get it twice.
 
 ### ntfy
 
@@ -35,9 +39,9 @@ Nostr carries private messages over the internet, encrypted so only the person y
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
-The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
+## The message box
 
-A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
+The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 ## Private or not
 
@@ -64,7 +68,7 @@ A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. 
 
 ## What the labels mean
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" align="right" alt="A conversation: a line where the path changes, and a failed message">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation: lines where the path changes, and a failed message">
 
 ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
