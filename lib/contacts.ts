@@ -340,6 +340,8 @@ function isOnlyRelay(o: any): o is OnlyRelay {
   if (![o.doubt, o.owed, o.said.here].every((v) => typeof v === 'boolean')) return false
   const left = (l: any) => typeof l?.key === 'string' && time(l.at) && time(l.seen)
   if (!Array.isArray(o.left) || !o.left.every(left)) return false
+  if (typeof o.others !== 'object' || o.others === null) return false
+  if (!Object.values(o.others).every(time)) return false
   const t = o.theirs
   return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.written))
 }

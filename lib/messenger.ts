@@ -294,7 +294,9 @@ export default class Messenger extends EventEmitter {
   _refused: WeakMap<Message, number>
   // The relays what you send someone over Nostr may go to, or null for every
   // one (lib/only-relay.ts).
-  relaysTo: (contact: Contact) => string[] | null
+  relaysTo: (contact: Contact | null) => string[] | null
+  // Those that get a copy besides, which says nothing of it reaching them.
+  relaysToo: (contact: Contact | null) => string[]
   // Copies over the log of messages sent over Nostr, by the log's id, and
   // the messages they copy: this run's, so after a restart each goes again
   // once and the other side keeps one.
@@ -414,13 +416,14 @@ export default class Messenger extends EventEmitter {
     this._pending = new Map()
     this._waiting = new Map()
     this._refused = new WeakMap()
+    this.relaysToo = () => []
     // Your keys, told them where they may never look: told again.
     this.on('left', (contact: any) => {
       contact.told = 0
       this._announce()
     })
     this.relaysTo = (contact) => {
-      const url = onlyRelay(contact)
+      const url = contact === null ? null : onlyRelay(contact)
       return url === null ? null : [url]
     }
     this._again = new Map()
@@ -901,6 +904,8 @@ export default class Messenger extends EventEmitter {
   // Mark two contacts as one person: `other`'s addresses and messages move
   // into `contact`, and `other` goes away.
   join(contact: Contact, other: Contact): Contact {
+    // What waits for them at a relay goes to the key written to from now.
+    this.resend(other)
     const moved = this.thread(other)
     for (const msg of moved) msg.contact = contact.id
 
@@ -990,10 +995,8 @@ export default class Messenger extends EventEmitter {
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    nostr.only = (pub) => {
-      const contact = this.contacts.byNostr(pub)
-      return contact === null ? null : this.relaysTo(contact)
-    }
+    nostr.only = (pub) => this.relaysTo(this.contacts.byNostr(pub))
+    nostr.too = (pub) => this.relaysToo(this.contacts.byNostr(pub))
     nostr.on('message', (m: any) => {
       const contact = this.contacts.byNostr(m.from)
       if (contact !== null) this.emit('came', m, contact)
@@ -2262,9 +2265,7 @@ export default class Messenger extends EventEmitter {
     }
     if (msg.via === 'nostr') {
       // One that waited, or goes again, is the same message to them.
-      out.written = this._writtenAt(contact, msg)
-      // How it went before says nothing of this time.
-      for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
+      out.written = msg.dated ??= this._datedAt(contact, msg)
     }
     const sent = carrier.send(this.peerOf(contact), out)
     // Its own id, to know a copy sent again another way as this one.
@@ -2290,14 +2291,18 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
-  // Told to the second: the same words again in one are a second later each,
-  // or they'd be taken for one message.
-  _writtenAt(contact: Contact, msg: Message): number {
-    const second = (m: Message) => Math.floor(m.time / 1000)
-    const same = this.thread(contact).filter(
-      (m) => m.state !== 'received' && m.text === msg.text && second(m) === second(msg)
+  // When it says it was written, told to the second: the first second no
+  // other of ours with the same words has, or they'd be taken for one.
+  _datedAt(contact: Contact, msg: Message): number {
+    const second = (at: number) => Math.floor(at / 1000)
+    const taken = new Set(
+      this.thread(contact)
+        .filter((m) => m !== msg && m.dated !== undefined && m.text === msg.text)
+        .map((m) => second(m.dated!))
     )
-    return msg.time + Math.max(0, same.indexOf(msg)) * 1000
+    let at = msg.time
+    while (taken.has(second(at))) at += 1000
+    return at
   }
 
   // The relays it may go by couldn't take it, for now: it waits, and goes by
@@ -2318,6 +2323,8 @@ export default class Messenger extends EventEmitter {
   }
 
   _wait(msg: Message, at = 0): void {
+    // How it went before says nothing of the next time.
+    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
     msg.state = 'sending'
     msg.reason = WAITING
     this._waiting.set(msg, at)
@@ -2743,9 +2750,12 @@ export default class Messenger extends EventEmitter {
     }
     if (typeof got?.id !== 'string') return
     const msg = this.thread(contact).find(
-      (o) => o.via === 'nostr' && o.state === 'sent' && o.rumor === got.id
+      (o) => o.via === 'nostr' && (o.state === 'sent' || isWaiting(o)) && o.rumor === got.id
     )
     if (msg === undefined) return
+    // About to go again: no need.
+    this._waiting.delete(msg)
+    msg.reason = null
     msg.state = 'delivered'
     this.emit('update', msg)
   }
@@ -3279,8 +3289,9 @@ function recent(
 export type Nostr = Carrier & {
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
+  too: (pub: string) => string[]
   up(url: string): boolean
-  send(peer: Peer, out: Outgoing, opts?: { relays?: string[] }): Sent
+  send(peer: Peer, out: Outgoing, opts?: { relays?: string[]; too?: string[] }): Sent
 }
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
 

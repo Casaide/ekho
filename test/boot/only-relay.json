@@ -39,7 +39,8 @@
           },
           "key": "c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
           "was": "wss://relay.invalid",
-          "left": []
+          "left": [],
+          "others": {}
         }
       }
     ],

@@ -41,6 +41,7 @@ class Carrier extends EventEmitter {
   caps: Record<string, unknown>
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
+  too: (pub: string) => string[]
   aside: (url: string) => boolean
   conns: Map<string, Conn>
   seen: Set<number>
@@ -56,6 +57,7 @@ class Carrier extends EventEmitter {
     this.caps = { text: 16384, direct: true, broadcast: false, private: true, data: true }
     this.known = () => false
     this.only = () => null
+    this.too = () => []
     this.aside = () => false
     this.conns = new Map()
     this.seen = new Set(seen)
@@ -130,18 +132,23 @@ class Carrier extends EventEmitter {
     this.emit('update')
   }
 
-  send(peer: any, out: any, opts: { relays?: string[] } = {}): any {
+  send(peer: any, out: any, opts: { relays?: string[]; too?: string[] } = {}): any {
     const [to] = peer.addresses.nostr
     const only = opts.relays ?? this.only(to)
     const conns = this._for(only)
     const sent = { id: this._nextId++, via: 'nostr', state: 'sending', reason: null as any }
+    const too = opts.relays === undefined ? this.too(to) : (opts.too ?? [])
+    const written = out.written ?? this._phone.now()
+    const id = this._world.nextId++
+    const wrap = { id, to, from: this._phone.key, out, written }
+    for (const conn of this._for(too)) {
+      if (conn.dead || conns.includes(conn)) continue
+      this._world.soon(() => this._world.publish(conn.url, wrap))
+    }
     if (conns.length === 0) {
       const reason = only === null ? 'NOSTR_OFFLINE' : 'RELAY_OFFLINE'
       return Object.assign(sent, { state: 'failed', reason })
     }
-    const written = out.written ?? this._phone.now()
-    const id = this._world.nextId++
-    const wrap = { id, to, from: this._phone.key, out, written }
     this._pending.set(wrap.id, { sent, left: conns.length })
     this._world.sends++
     for (const conn of conns) {
@@ -288,25 +295,29 @@ class World {
   sends: number
   ana: Phone
   bo: Phone
+  // Another phone of bo's, which ana first has as someone else.
+  cy: Phone | null
 
   _soon: (() => void)[]
 
-  constructor(random: () => number, skew: number) {
+  constructor(random: () => number, days: Days) {
     this.time = 1_700_000_000_000
     this.relays = { [OURS]: [], [PUBLIC]: [] }
     this.nextId = 1
     this.sends = 0
     this._soon = []
-    const apart = () => Math.floor((random() * 2 - 1) * skew)
+    const apart = () => Math.floor((random() * 2 - 1) * (days.skew ?? 0))
     const [a, b] = ['a'.repeat(64), 'b'.repeat(64)]
     this.ana = new Phone(this, a, b, [PUBLIC, OURS], apart())
-    this.bo = new Phone(this, b, a, [PUBLIC], apart())
+    this.bo = new Phone(this, b, a, [days.oneRelay ? OURS : PUBLIC], apart())
+    this.cy = days.joining ? new Phone(this, 'c'.repeat(64), a, [PUBLIC], apart()) : null
+    if (this.cy !== null) this.ana.messenger.contacts.add({ nostr: this.cy.key, saved: true })
     for (const phone of this.phones) phone.connect()
     this.settle()
   }
 
   get phones(): Phone[] {
-    return [this.ana, this.bo]
+    return [this.ana, this.bo, ...(this.cy === null ? [] : [this.cy])]
   }
 
   soon(fn: () => void): void {
@@ -347,14 +358,17 @@ interface Days {
   removal?: boolean
   unsaving?: boolean
   restoring?: boolean
+  joining?: boolean
+  // Bo reads no other.
+  oneRelay?: boolean
   silence?: boolean
   skew?: number
 }
 
 function play(seed: number, days: Days) {
   const random = randomFrom(seed)
-  const world = new World(random, days.skew ?? 0)
-  const { ana, bo } = world
+  const world = new World(random, days)
+  const { ana, bo, cy } = world
   const backups = new Map<Phone, any>()
   let written = 0
 
@@ -362,14 +376,16 @@ function play(seed: number, days: Days) {
     const { contact, messenger } = me
     const at = standing(contact)
     const chance = random()
-    if (chance < 0.35) messenger.send(contact, 'line ' + written++)
+    // The same words again and again too, as people do.
+    if (chance < 0.35) messenger.send(contact, random() < 0.3 ? 'ok' : 'line ' + written++)
     else if (chance < 0.5) {
       const mine = at === 'only' || at === 'trying' || at === 'asked'
       if (mine) {
         if (random() < 0.35) messenger.setOnlyRelay(contact, null)
       } else if (at === 'asks' || me.relays.includes(OURS)) messenger.setOnlyRelay(contact, OURS)
     } else if (chance < 0.7) {
-      const url = random() < 0.6 ? OURS : PUBLIC
+      // Writing with that relay away is no way to reach someone who reads no other.
+      const url = random() < 0.6 && !(days.oneRelay && me === ana) ? OURS : PUBLIC
       me.network(url, !me.reach[url], days.silence === true && random() < 0.4)
     } else if (chance < 0.76 && days.removal) {
       if (me.wanted().includes(OURS)) me.remove(OURS)
@@ -390,6 +406,12 @@ function play(seed: number, days: Days) {
         me.connect()
       }
     }
+    if (days.joining && me === ana && random() < 0.05) {
+      const other = messenger.contacts.byNostr(cy!.key)!
+      if (other !== contact)
+        random() < 0.5 ? messenger.join(other, contact) : messenger.join(contact, other) {
+        }
+    }
     if (random() < 0.75) world.settle()
     const wait = random()
     world.pass(wait < 0.5 ? 2000 : wait < 0.8 ? 90 * SECOND : wait < 0.95 ? HOUR : 40 * HOUR)
@@ -399,7 +421,12 @@ function play(seed: number, days: Days) {
   world.settle()
   bo.messenger.setOnlyRelay(bo.contact, OURS)
   world.pass(MINUTE)
-  for (let i = 0; i < 25; i++) something(random() < 0.5 ? ana : bo)
+  for (let i = 0; i < 25; i++) {
+    const other = cy !== null && random() < 0.4 ? cy : bo
+    something(random() < 0.5 ? ana : other)
+    // Twice within a second or two.
+    if (random() < 0.1) for (const text of ['ok', 'ok', 'ok']) ana.messenger.send(ana.contact, text)
+  }
 
   for (const phone of world.phones) for (const url of [OURS, PUBLIC]) phone.network(url, true)
   world.settle()
@@ -408,18 +435,28 @@ function play(seed: number, days: Days) {
   for (let i = 0; i < 6; i++) world.pass(13 * HOUR)
 
   const lost: string[] = []
-  for (const [from, to] of [
-    [ana, bo],
-    [bo, ana]
-  ]) {
-    for (const { text, state } of from.messenger.thread(from.contact)) {
-      if (state !== 'received' && state !== 'failed' && !to.got.includes(text)) lost.push(text)
+  const twice: string[] = []
+  const count = (texts: string[], text: string) => texts.filter((t) => t === text).length
+  for (const from of world.phones) {
+    // Everyone they write to, as one or as two contacts.
+    const to = from === ana ? world.phones.filter((p) => p !== ana) : [ana]
+    const ours = from.messenger.contacts
+      .all()
+      .flatMap((c) => from.messenger.thread(c))
+      .filter((m) => m.state !== 'received')
+    const went = ours.filter((m) => m.state !== 'failed').map((m) => m.text)
+    const got = to.flatMap((phone) => phone.got)
+    for (const text of new Set(went)) {
+      if (count(got, text) < count(went, text)) lost.push(text)
     }
+    // A phone restored has lost what it wrote since, and may be told again.
+    if (days.restoring) continue
+    // Two may write the same to ana, and one of hers go to both of theirs.
+    const all = cy === null ? ours.map((m) => m.text) : null
+    if (all !== null)
+      for (const text of new Set(got)) if (count(got, text) > count(all, text)) twice.push(text) {
+      }
   }
-  const twice = world.phones.flatMap(({ messenger, contact }) => {
-    const texts = messenger.thread(contact).map((m) => m.text)
-    return texts.filter((text, i) => texts.indexOf(text) !== i)
-  })
   return { lost, twice, chatter: world.sends - sends }
 }
 
@@ -441,10 +478,13 @@ const KINDS: Record<string, Days> = {
   'phones restored from a backup': { restoring: true },
   'connections dropping with no word': { silence: true, removal: true },
   'clocks apart': { skew: 20 * MINUTE, removal: true },
+  'two phones of theirs joined into one': { joining: true },
+  'one who reads only that relay': { oneRelay: true },
   'all of it': {
     removal: true,
     unsaving: true,
     restoring: true,
+    joining: true,
     silence: true,
     skew: 20 * MINUTE
   }

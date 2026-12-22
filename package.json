@@ -45,7 +45,7 @@
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/61f7d28571a422865c41bced9503acaf39c5f42b",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/3e0863ef3e1ab39f6f9319058feeb86054f39291",
     "b4a": "^1.9.0",
     "bare-app-kit": "^0.3.8",
     "bare-bluetooth": "^0.6.8",

@@ -104,6 +104,7 @@ export class FakeNostr extends EventEmitter {
   caps: Record<string, unknown>
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
+  too: (pub: string) => string[]
   aside: (url: string) => boolean
   // The relays that are on, where a test cares which; and the ones each
   // message went to.
@@ -112,6 +113,7 @@ export class FakeNostr extends EventEmitter {
     peer: { addresses: Record<string, string[]> }
     out: { text: string; data?: { type: string; body: string } }
     relays: string[]
+    copies: string[]
   }[]
 
   constructor() {
@@ -128,6 +130,7 @@ export class FakeNostr extends EventEmitter {
     }
     this.known = () => false
     this.only = () => null
+    this.too = () => []
     this.aside = () => false
     this.relays = new Set()
     this.sends = []
@@ -168,12 +171,14 @@ export class FakeNostr extends EventEmitter {
   send(
     peer: { addresses: Record<string, string[]> },
     out: { text: string; data?: { type: string; body: string } },
-    opts: { relays?: string[] } = {}
+    opts: { relays?: string[]; too?: string[] } = {}
   ) {
     const key = peer.addresses.nostr?.[0]
     const relays = this._for(opts.relays ?? (key === undefined ? null : this.only(key)))
     const live = this.live() && relays !== null
-    this.sends.push({ peer, out, relays: relays ?? [] })
+    const too = opts.relays === undefined ? this.too(key ?? '') : (opts.too ?? [])
+    const copies = too.filter((url) => this.relays.has(url) && !relays?.includes(url))
+    this.sends.push({ peer, out, relays: relays ?? [], copies })
     return {
       id: this.sends.length,
       via: 'nostr',

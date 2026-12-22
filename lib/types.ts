@@ -166,6 +166,8 @@ export interface OnlyRelay {
   // Other keys of theirs that may still keep to one with us, each to hear
   // that it's over: dated above what we said, with the last of theirs we had.
   left: { key: string; at: number; seen: number }[]
+  // The last each other key of theirs asked, answered once.
+  others: Record<string, number>
   // What they last said, whether it came through that relay, and when they
   // wrote it.
   theirs: { on: boolean; url: string | null; here: boolean; at: number; written: number } | null
@@ -328,6 +330,9 @@ export interface Message {
   // Sent only through the relay the two of you keep to, and when: until
   // they're known to have been there since, it may still wait there.
   kept?: number
+  // Over Nostr: the date it goes with (ms), its own among the same words, so
+  // it's the same message however often it's sent.
+  dated?: number
   // Received in a Bitchat place: its cell, as a channel can have several.
   cell?: string
   // Received over IRC, from a bridge that said it first: who it was in the

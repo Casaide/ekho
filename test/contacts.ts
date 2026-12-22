@@ -45,6 +45,7 @@ test('keeping to one relay loads, and damaged it is as if never', (t) => {
     seen: 5,
     owed: false,
     left: [],
+    others: {},
     theirs: { ...side, written: 5 }
   }
   const load = (value: unknown) =>

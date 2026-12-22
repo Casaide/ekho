@@ -69,19 +69,20 @@ A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. 
 
 ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
-| Label                                   | Meaning                                                                             |
-| --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.    |
-| `now over irc · not private`, in orange | From here on, others can read the messages.                                         |
-| `now over nostr · private again`        | From here on, only the two of you can.                                              |
-| `delivered`                             | Their radio acknowledged it.                                                        |
-| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
-| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                            |
-| `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.   |
-| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).     |
-| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
-| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                          |
-| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                   |
+| Label                                   | Meaning                                                                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.                                            |
+| `now over irc · not private`, in orange | From here on, others can read the messages.                                                                                 |
+| `now over nostr · private again`        | From here on, only the two of you can.                                                                                      |
+| `delivered`                             | Their radio acknowledged it.                                                                                                |
+| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.                                             |
+| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                    |
+| `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                           |
+| `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is. |
+| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).                                             |
+| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                         |
+| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                  |
+| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                           |
 
 Tap a message for the rest: the path it took, how many hops, and why it failed.
 

@@ -75,6 +75,7 @@ interface Saying {
   key: string
   at: number
   seen: number
+  since: number
 }
 
 // How things stand with someone. `asked`: we want to and they haven't said.
@@ -141,6 +142,7 @@ export default class OnlyRelays {
     this._checked = messenger.now()
 
     messenger.relaysTo = (contact) => this.relaysTo(contact)
+    messenger.relaysToo = (contact) => this.relaysToo(contact)
     messenger.on('came', (m: any, contact: any) => this._oncame(m, contact))
     messenger.on('data', (m: any, contact: any) => {
       if (m.data.type === TYPE && m.via === 'nostr') this._onsaid(m, contact)
@@ -171,7 +173,7 @@ export default class OnlyRelays {
       state.url = url
       state.key ??= contact.nostr[0]
     }
-    this._tries.delete(contact.id)
+    this._tries.delete(contact.nostr[0])
     this._messenger.emit('contacts')
   }
 
@@ -182,16 +184,33 @@ export default class OnlyRelays {
     }
   }
 
-  // Where what we send someone may go: the one, or null for all of ours.
-  // While they aren't known to read the one, before and after, it goes by the
-  // others: it taking a message would say nothing of them ever having it.
-  relaysTo(contact: Contact): string[] | null {
-    const only = onlyRelay(contact)
+  // Where what we send someone may go: the one, or null for all of ours. A
+  // relay kept to with anyone is hardly read by the rest, so while they
+  // aren't known to it goes by the others: it alone taking a message would
+  // say nothing of them ever having it.
+  relaysTo(contact: Contact | null): string[] | null {
+    const only = contact === null ? null : onlyRelay(contact)
     if (only !== null) return [only]
-    const url = contact.onlyRelay?.url ?? contact.onlyRelay?.was ?? null
-    if (this.off || url === null) return null
-    const others = this._relays().filter((r) => r !== url)
-    return others.length > 0 ? others : [url]
+    const ones = this._ones()
+    if (this.off || ones.length === 0) return null
+    const others = this._relays().filter((r) => !ones.includes(r))
+    if (others.length > 0) return others
+    const theirs = about(contact?.onlyRelay ?? null)
+    return theirs.length > 0 ? [...new Set([...this._relays(), ...theirs])] : null
+  }
+
+  // Where a copy goes besides, as it may be all they read: those of ours
+  // left out, and the one it's about with them.
+  relaysToo(contact: Contact | null): string[] {
+    if (this.off || (contact !== null && onlyRelay(contact) !== null)) return []
+    const ones = this._ones().filter((r) => this._relays().includes(r))
+    return [...new Set([...ones, ...about(contact?.onlyRelay ?? null)])]
+  }
+
+  // Every relay kept to with someone, or asked about.
+  _ones(): string[] {
+    const contacts = this._messenger.contacts.all()
+    return [...new Set(contacts.flatMap((c) => about(c.onlyRelay)))]
   }
 
   // A device of its own again: what the phone agreed to isn't this one's.
@@ -208,6 +227,12 @@ export default class OnlyRelays {
     this.settle()
     this._messenger.sendWaiting()
     const now = this._messenger.now()
+    // A relay that says nothing took nothing, as far as we know.
+    for (const [id, saying] of [...this._saying]) {
+      if (now - saying.since < RETRY) continue
+      this._saying.delete(id)
+      this._answered(saying, false)
+    }
     const all = this._messenger.contacts.all().filter((c) => c.onlyRelay !== null)
     const kept = all.filter((c) => onlyRelay(c) !== null)
     // Over, or in doubt, for a day with no word: whatever they may not have
@@ -255,6 +280,7 @@ export default class OnlyRelays {
           const { said, theirs } = state
           leave(state, state.key, Math.max(this._messenger.now(), said.at + 1), theirs?.at ?? 0)
           this._messenger.resend(contact)
+          this._unread(contact, state)
           state.theirs = null
           state.doubt = false
           state.seen = 0
@@ -294,13 +320,17 @@ export default class OnlyRelays {
   _due(contact: Contact, state: OnlyRelay): boolean {
     const { said, sent, seen, owed } = state
     const now = this._messenger.now()
-    if ((this._tries.get(contact.id) ?? 0) > now || this._isSaying(contact, state.key)) return false
+    if (this._later(state.key) || this._isSaying(contact, state.key)) return false
     if (owed) return true
     if (said.at <= seen) return false
     if (sent === 0) return true
     // Not to someone who never asked: their ekho may know nothing of this.
     if (!contact.saved || (!state.on && state.theirs === null)) return false
     return sent > now || now - sent > AGAIN
+  }
+
+  _later(key: string | null): boolean {
+    return key !== null && (this._tries.get(key) ?? 0) > this._messenger.now()
   }
 
   _isSaying(contact: Contact, key: string | null): boolean {
@@ -311,7 +341,7 @@ export default class OnlyRelays {
   // that was gone is said again, after a restart too.
   _answered({ contact: id, key, at, seen }: Saying, taken: boolean): void {
     const state = this._messenger.contacts.get(id)?.onlyRelay ?? null
-    if (!taken) this._tries.set(id, this._messenger.now() + RETRY)
+    if (!taken) this._tries.set(key, this._messenger.now() + RETRY)
     if (state === null) return
     if (key !== state.key) {
       if (taken) state.left = state.left.filter((l) => l.key !== key || l.at !== at)
@@ -328,13 +358,15 @@ export default class OnlyRelays {
 
   // Tell their other keys it's over.
   _leave(contact: Contact, state: OnlyRelay): boolean {
-    if (state.left.length === 0) return false
-    if ((this._tries.get(contact.id) ?? 0) > this._messenger.now()) return false
+    // One written to again hears the rest as it stands.
+    if (state.left.some((l) => l.key === state.key)) {
+      state.left = state.left.filter((l) => l.key !== state.key)
+    }
     let said = false
     for (const { key, at, seen } of [...state.left]) {
-      if (this._isSaying(contact, key)) continue
+      if (this._later(key) || this._isSaying(contact, key)) continue
       const off = { on: false, url: null, here: false, up: false, at, seen }
-      if (this._send(contact, key, off, [state.was])) said = true
+      if (this._send(contact, key, off, about(state))) said = true
     }
     return said
   }
@@ -345,36 +377,37 @@ export default class OnlyRelays {
     const { on, url, here, at } = state.said
     const up = state.was !== null && nostr.up(state.was)
     const said = { on, url, here, up, at, seen: state.theirs?.at ?? 0 }
-    return this._send(contact, state.key, said, [url, state.was])
+    return this._send(contact, state.key, said, about(state))
   }
 
   // Agreed (`here`): through that relay only, once it's up. Anything else by
   // the others, as only they are known to reach them; and by the ones it's
   // about too, for what it shows when it comes that way.
-  _send(contact: Contact, key: string, said: Said, about: (string | null)[]): boolean {
+  _send(contact: Contact, key: string, said: Said, ones: string[]): boolean {
     const { nostr } = this._messenger
     if (nostr === null) return false
-    const ones = [...new Set(about)].filter((r) => r !== null)
-    const others = this._relays().filter((r) => !ones.includes(r))
-    const relays = said.here ? [said.url!] : others.length > 0 ? others : ones
+    const others = this._relays().filter((r) => !this._ones().includes(r))
+    const relays = said.here
+      ? [said.url!]
+      : others.length > 0
+        ? others
+        : [...this._relays(), ...ones]
     if (!relays.some((r) => nostr.up(r))) return false
 
     const peer = { channel: false, addresses: { nostr: [key] } }
     const out = { text: '', data: { type: TYPE, body: say(said) } }
-    const sent = nostr.send(peer, out, { relays })
-    const saying = { contact: contact.id, key, at: said.at, seen: said.seen }
+    const since = this._messenger.now()
+    const sent = nostr.send(peer, out, { relays, too: ones })
+    const saying = { contact: contact.id, key, at: said.at, seen: said.seen, since }
     if (sent.state === 'sending') this._saying.set(sent.id, saying)
     else this._answered(saying, sent.state !== 'failed')
-    const too = ones.filter((r) => !relays.includes(r) && nostr.up(r))
-    if (too.length > 0) nostr.send(peer, out, { relays: too })
     return true
   }
 
   // It's over for us. What they said about that relay counts no more:
-  // agreeing again starts from nothing. What else ekho told them there may
-  // not have been read either ('left').
+  // agreeing again starts from nothing.
   _end(contact: Contact, state: OnlyRelay): void {
-    const { theirs, was } = state
+    const { theirs } = state
     state.on = false
     state.url = null
     if (theirs !== null) {
@@ -382,7 +415,12 @@ export default class OnlyRelays {
       state.doubt = theirs.on
       theirs.here = false
     }
-    if (was !== null) this._messenger.emit('left', contact)
+    this._unread(contact, state)
+  }
+
+  // What else ekho told them through that relay may never be read either.
+  _unread(contact: Contact, state: OnlyRelay): void {
+    if (state.was !== null) this._messenger.emit('left', contact)
   }
 
   // Only from someone saved (the Messenger drops the rest), and for someone
@@ -395,7 +433,9 @@ export default class OnlyRelays {
     // From a key of theirs we don't write to: no, if it wants to.
     if (m.from !== contact.nostr[0]) {
       const other = contact.onlyRelay
-      if (!said.on || other === null) return
+      // Once for each time it asks: it says the same again to hear more.
+      if (!said.on || other === null || said.at <= (other.others[m.from] ?? 0)) return
+      other.others[m.from] = said.at
       leave(other, m.from, Math.max(this._messenger.now(), said.seen + 1), said.at)
       this.settle()
       return
@@ -422,6 +462,7 @@ export default class OnlyRelays {
     if (forgot) {
       state.theirs = { on: false, url: null, here: false, at: 0, written }
       state.doubt = false
+      this._unread(contact, state)
     }
     // They hear that we have it, with whatever changes for us.
     if (said.at > known) state.owed = true
@@ -488,6 +529,8 @@ function leave(state: OnlyRelay, key: string, at: number, seen: number): void {
 export function joined(mine: OnlyRelay | null, theirs: OnlyRelay | null): OnlyRelay | null {
   if (mine === null || theirs === null) return mine ?? theirs
   mine.left = [...mine.left, ...theirs.left]
+  mine.was ??= theirs.was
+  mine.others = { ...theirs.others, ...mine.others }
   if (theirs.key !== null && theirs.key !== mine.key) {
     leave(mine, theirs.key, theirs.said.at + 1, theirs.theirs?.at ?? 0)
   }
@@ -504,6 +547,11 @@ export function alone(contacts: Contact[], relays: string[]): Map<string, Contac
     found.set(url, [...(found.get(url) ?? []), contact])
   }
   return found
+}
+
+// The relays it's about: the one wanted, and the last one kept to.
+function about(state: OnlyRelay | null): string[] {
+  return [...new Set([state?.url ?? null, state?.was ?? null])].filter((url) => url !== null)
 }
 
 // Both said yes to the same one.
@@ -524,6 +572,7 @@ function fresh(): OnlyRelay {
     seen: 0,
     owed: false,
     left: [],
+    others: {},
     theirs: null
   }
 }
@@ -532,7 +581,10 @@ function fresh(): OnlyRelay {
 // we want is said anew, dated when it's restored, and holds once they answer.
 // Where we want nothing they hear that, as they may be keeping to one.
 export function restored(state: OnlyRelay | null): OnlyRelay {
-  if (state === null || !state.on) return { ...fresh(), was: state?.was ?? null, owed: true }
+  if (state === null || !state.on) {
+    const { was, left, others } = state ?? fresh()
+    return { ...fresh(), was, left, others, owed: true }
+  }
   const { said, theirs } = state
   return {
     ...state,

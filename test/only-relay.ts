@@ -41,10 +41,10 @@ function talk(a: Person, b: Person): { text: string; relays: string[] }[] {
       [a, b],
       [b, a]
     ]) {
-      for (const { out, relays } of from.nostr.sends.splice(0)) {
+      for (const { out, relays, copies } of from.nostr.sends.splice(0)) {
         moved++
         went.push({ text: out.data === undefined ? out.text : out.data.type, relays })
-        const relay = relays.find((url) => to.nostr.up(url))
+        const relay = [...relays, ...copies].find((url) => to.nostr.up(url))
         if (relay === undefined) continue
         const written = (out as any).written ?? from.clock.now
         const id = [from.key, Math.floor(written / 1000), out.text, out.data?.body].join()
@@ -631,4 +631,34 @@ test('the same words twice in a second are two messages', (t) => {
   ana.messenger.send(bos(), 'ok')
   ana.messenger.send(bos(), 'ok')
   t.notEqual(Math.floor(outs[0].written / 1000), Math.floor(outs[1].written / 1000))
+})
+
+test('a second phone of theirs asking is told no once, not for ever', (t) => {
+  const { ana, bo } = agree()
+  const cy = person('c'.repeat(64), [PUBLIC, OURS])
+  const toAna = save(cy, ANA)
+  const other = ana.messenger.contacts.add({ nostr: cy.key, saved: true })
+  ana.messenger.join(ana.messenger.contacts.byNostr(BO)!, other)
+  talk(ana, bo)
+  cy.nostr.turn(PUBLIC, OURS)
+  cy.messenger.setOnlyRelay(toAna(), OURS)
+  // Throws if it never settles. What ana says to bo's key is not for cy.
+  for (const who of [ana, cy]) {
+    const { sends } = who.nostr
+    who.nostr.sends = sends.filter((s) => s.peer.addresses.nostr[0] !== BO)
+  }
+  talk(ana, cy)
+  t.equal(standing(toAna()), 'asked')
+})
+
+test('a relay kept to with one never counts as reaching the others, who get a copy', (t) => {
+  const { ana } = agree()
+  const ivan = ana.messenger.contacts.add({ nostr: 'd'.repeat(64), saved: true })
+  ana.nostr.turn(OURS)
+  const msg = ana.messenger.send(ivan, 'hi')
+  t.ok(isWaiting(msg))
+  t.deepStrictEqual(ana.nostr.sends.at(-1)!.copies, [OURS])
+  ana.nostr.turn(PUBLIC, OURS)
+  t.equal(msg.state, 'sent')
+  t.deepStrictEqual(ana.nostr.sends.at(-1)!.relays, [PUBLIC])
 })
