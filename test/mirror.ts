@@ -7,7 +7,7 @@ import Mirror from '../lib/mirror.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
 import { jpegOf } from './crop.ts'
-import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeGeo, FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
 
@@ -841,4 +841,61 @@ test('a linked device asks the phone to connect to someone directly', async (t) 
   mac.setDirect(georgi, true)
   await settle()
   t.deepStrictEqual(asked, [[messenger.contacts.byNick('georgi')!.id, true]])
+})
+
+test('what notifies in a channel, chosen on a linked device, is so on the phone, and back', async (t) => {
+  const { messenger, mac, outbox } = await linked()
+  const there = messenger.contacts.get('#bulgaria')!
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(messenger.notifies(there), 'all')
+
+  messenger.setNotify(there, 'none')
+  await settle()
+  t.equal(mac.notifies(mac.contacts.get('#bulgaria')!), 'none')
+
+  await outbox.append({ type: 'notify', contact: '#bulgaria', notify: 'loud' } as never)
+  await settle()
+  t.equal(messenger.notifies(there), 'none', 'anything else is skipped')
+})
+
+test('a phone that says nothing of notifications in channels is said to need a newer ekho', async (t) => {
+  const { mac, mirror, hub, outbox } = await linked()
+  let older = 0
+  mirror.on('older', () => older++)
+  hub.around({ radioChannels: [], server: null, heard: {}, nicks: {} } as never)
+  await settle()
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(older, 1)
+  t.equal(outbox.length, 0)
+  hub.close()
+})
+
+test('someone from a Bitchat place is opened and joined on the linked device', async (t) => {
+  const { messenger, mac, hub } = await linked()
+  const key = 'b'.repeat(64)
+  const geo = new FakeGeo()
+  messenger.addPaths({ geo: geo as never })
+  messenger.followPlace('sx2ty')
+  geo.say('sx2ty', key, 'hello', 'k'.repeat(1000))
+  await settle()
+  const place = mac.contacts.get('geo:sx2ty')!
+  const line = mac.thread(place)[0]
+  t.ok(mac.canOpen(line))
+  const georgi = mac.contacts.byNick('georgi')!
+  mac.join(georgi, mac.placePerson(line))
+  await settle()
+  t.equal(messenger.contacts.byGeo(key)?.id, georgi.id, 'the phone has them as one')
+
+  // As from a phone that doesn't keep the place, so can't take them.
+  delete line.cell
+  t.notOk(mac.canOpen(line))
+  t.equal(mac.wrote(place).length, 1, 'said to have written all the same')
+
+  // Asked for by a device that hadn't heard they were joined.
+  const before = messenger.contacts.all().length
+  const who = { cell: 'sx2ty', key, name: 'kuku' }
+  hub.run({ type: 'contact', id: 'late', name: 'kuku', nodes: [], nicks: [], geo: [who] })
+  t.equal(messenger.contacts.all().length, before, 'nobody new, with no way to them')
 })

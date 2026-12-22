@@ -35,6 +35,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
+import { onlyInPlaces, waysTo } from '../contacts.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
@@ -45,6 +46,9 @@ import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
+import MachinesScreen from './machines.ts'
+import type Machines from '../machines.ts'
+import type { Invite } from 'anypath/ways'
 import PlacesScreen from './places.ts'
 import MapScreen from './map.ts'
 import MeetScreen from './meet.ts'
@@ -150,6 +154,7 @@ const PAGES = [
   'backup',
   'nostr',
   'ntfy',
+  'machines',
   'places',
   'map',
   'bluetooth',
@@ -272,6 +277,10 @@ export default class Ui extends EventEmitter {
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
+  // Machines that message you, on a device with paths of its own; and the one
+  // being added, until you say yes.
+  machines: Machines | null
+  adding: Invite | null
   // This build's version; a build that isn't a release has none to give.
   version: string | null
   root: any
@@ -314,6 +323,7 @@ export default class Ui extends EventEmitter {
   _backup!: BackupScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
+  _machines!: MachinesScreen
   _places!: PlacesScreen
   _map!: MapScreen
   _meet!: MeetScreen
@@ -389,6 +399,8 @@ export default class Ui extends EventEmitter {
     this.meeting = null
     this.profiling = null
     this.sharing = null
+    this.machines = null
+    this.adding = null
 
     this.linking = {
       role: 'alone',
@@ -494,6 +506,7 @@ export default class Ui extends EventEmitter {
     this._backup = new BackupScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
+    this._machines = new MachinesScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
@@ -618,6 +631,8 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
+    // Not now: it isn't asked again later.
+    if (this.page === 'machines') this.adding = null
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
       return true
@@ -679,7 +694,7 @@ export default class Ui extends EventEmitter {
   // back is where you were.
   showInfo(contact: Contact): void {
     const here = this._here()
-    if (here.page !== 'contact') this._history.push(here)
+    if (here.page !== 'contact' || here.contact !== contact.id) this._history.push(here)
     this.selected = contact
     this.page = 'contact'
     this.render()
@@ -695,6 +710,8 @@ export default class Ui extends EventEmitter {
   }
 
   select(contact: Contact | null): void {
+    // Nothing to write to them alone: who they are, and where they're met.
+    if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     this.selected = contact
     this.reading = contact?.id ?? null
     this.emit('select', contact)
@@ -706,7 +723,8 @@ export default class Ui extends EventEmitter {
     // From someone's info: over the conversation it was opened from, unless
     // that's this one.
     if (this.page === 'contact') {
-      const below = this._history.pop()
+      let below = this._history.pop()
+      while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
@@ -943,6 +961,8 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.page = 'chats'
     this.tab = 'chats'
+    // A machine's link opened meanwhile.
+    if (this.adding !== null) return this.open('machines')
     this.render()
   }
 
@@ -1197,7 +1217,41 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
+    // Nothing says whether a machine is on.
+    if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
+    if (onlyInPlaces(contact)) return 'on bitchat'
     return this.isOnline(contact) ? 'online' : 'offline'
+  }
+
+  machineContacts(): Contact[] {
+    return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
+  }
+
+  // Whether one can be added here: a phone, or a device linked to one.
+  takesMachines(): boolean {
+    if (this.linking.role === 'linked') return true
+    return this.machines !== null && this.machines.here
+  }
+
+  // Our key as machines see it: the phone's, when linked.
+  ownKey(): string | null {
+    if (this.linking.role === 'linked') return this.messenger.phone
+    return this.machines?.carrier.publicKey ?? null
+  }
+
+  // A machine's link, opened or pasted: asked about first. One opened during
+  // the first run waits for its end, which leaving it would skip.
+  addMachine(invite: Invite): void {
+    this.adding = invite
+    if (!this.onboarded) return
+    if (this.page === 'machines') this.render()
+    else this.open('machines')
+  }
+
+  setMachines(machines: Machines): void {
+    this.machines = machines
+    machines.on('change', () => this.schedule())
+    this.schedule()
   }
 
   // Profiles loaded: pictures show from now on, and as they change.
@@ -1413,6 +1467,7 @@ export default class Ui extends EventEmitter {
       this._backup,
       this._nostr,
       this._ntfy,
+      this._machines,
       this._places,
       this._map,
       this._bluetooth,
@@ -1435,6 +1490,7 @@ export default class Ui extends EventEmitter {
       backup: this._backup,
       nostr: this._nostr,
       ntfy: this._ntfy,
+      machines: this._machines,
       places: this._places,
       map: this._map,
       bluetooth: this._bluetooth,

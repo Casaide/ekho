@@ -138,6 +138,7 @@ test("what's this phone's alone stays out of a backup", (t) => {
     setup: { nick: 'someone', password: 'secret' },
     link: { hub: 'key' },
     wakeups: { on: true },
+    machines: { vapid: {} },
     nostr: 'a',
     ble: 'b',
     direct: 2,
@@ -149,6 +150,7 @@ test("what's this phone's alone stays out of a backup", (t) => {
   t.equal(JSON.stringify(saved), before, 'what ekho goes on with is left as it is')
   t.equal(state.link, null)
   t.equal(state.wakeups, null)
+  t.equal(state.machines, null)
   t.equal(state.askedNotifications, false, 'a new install asks Android again')
   t.deepStrictEqual(state.logs, { positions: { theirs: 4 }, written: {}, answered: {}, sent: {} })
   t.deepStrictEqual(state.setup, saved.setup)

@@ -1,0 +1,275 @@
+import type Ui from './index.ts'
+import type { Contact } from '../types.ts'
+import type { MachineStatus } from '../machines.ts'
+import { parseInvite } from 'anypath/ways'
+import { shortKey } from 'anypath/keys'
+import { displayName } from '../contacts.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  input,
+  clear,
+  detach,
+  label,
+  back,
+  press,
+  button,
+  chip,
+  primary
+} from './kit.ts'
+import { titleBar } from './radio.ts'
+import { PUSH_APPS, refusal } from './devices.ts'
+
+// `~/settings/machines`: servers, scripts and homes that message you, and
+// adding one from the link it shows, pasted here or opened from its code. It
+// always asks first, with the keys to compare.
+export default class MachinesScreen {
+  ui: Ui
+  root: any
+
+  _back: any
+  _body: any
+  _link: any
+  _wrong: boolean
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._back = back(() => this._leave())
+    this._link = input('+ add a machine (paste its anypath:// link)')
+    this._link.returnKeyType = 'done'
+    this._link.on('submit', () => this._paste())
+    this._wrong = false
+    this._body = scroll({ padding: 18, gap: 10 })
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'machines'), this._body])
+  }
+
+  render(): void {
+    const { content } = this._body
+    this._back.style = { ...this._back.style, display: 'flex' }
+    // Built once, so typing survives a redraw.
+    detach(this._link)
+    clear(content)
+    if (this.ui.adding !== null) return this._ask()
+
+    content.appendChild(
+      says(
+        'a server, a script or your home can message you, and you can answer. private, through an ntfy server you choose.',
+        colors.soft
+      )
+    )
+    for (const contact of this.ui.machineContacts()) content.appendChild(this._row(contact))
+    if (!this.ui.takesMachines()) {
+      content.appendChild(says(ELSEWHERE))
+      return
+    }
+    content.appendChild(this._link)
+    if (this._wrong) content.appendChild(says("that isn't a machine's link.", colors.failed))
+    content.appendChild(
+      says(
+        'on the machine, run "anypath link". scan the code it shows with your camera, or paste the link under it here.'
+      )
+    )
+  }
+
+  // Before anything is saved: what it is, and the keys to compare.
+  _ask(): void {
+    const { content } = this._body
+    const { key, inbox, name } = this.ui.adding!
+    const known = this.ui.messenger.contacts.byMachine(key)
+    const called = known !== null ? displayName(known) : name || 'a machine with no name'
+    if (!this.ui.takesMachines()) {
+      content.appendChild(says(ELSEWHERE))
+      content.appendChild(button('ok', () => this._leave(), chip(colors.accent)))
+      return
+    }
+    content.appendChild(label(known?.saved ? 'add it again?' : 'add this machine?'))
+    content.appendChild(text(called, { color: colors.text, fontSize: 17, fontWeight: 'bold' }))
+    content.appendChild(fact('its key', shortKey(key)))
+    content.appendChild(fact('through', new URL(inbox).host))
+    const own = this.ui.ownKey()
+    if (own !== null) content.appendChild(fact('your key', shortKey(own)))
+    const moved = known?.saved && known.machine!.inbox !== inbox
+    if (moved) {
+      content.appendChild(
+        says(
+          'this changes where what you write goes: from ' +
+            where(known.machine!.inbox) +
+            ' to ' +
+            where(inbox) +
+            '. add it only if you just set ' +
+            called +
+            ' up again.',
+          colors.failed
+        )
+      )
+    }
+    content.appendChild(
+      says(
+        known?.saved
+          ? 'you have it already. adding it again tells it how to reach this phone.'
+          : 'add it only if its key is the one the machine shows. it then asks you the same about yours.'
+      )
+    )
+    content.appendChild(
+      view({ flexDirection: 'row', gap: 8 }, [
+        button('add', () => this._add(), primary()),
+        button('not now', () => this._leave(), chip(colors.muted))
+      ])
+    )
+  }
+
+  _row(contact: Contact): any {
+    const status = linked(this.ui) ? null : (this.ui.machines?.status(contact) ?? null)
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingVertical: 8,
+          cursor: 'pointer'
+        },
+        [
+          this.ui.face(contact),
+          view({ flex: 1, gap: 3 }, [
+            text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+            text(status === null ? 'through your phone' : SHORT[status], {
+              color: status === null || FINE.includes(status) ? colors.muted : colors.failed,
+              fontSize: 11
+            })
+          ])
+        ]
+      ),
+      () => this.ui.showInfo(contact)
+    )
+  }
+
+  _paste(): void {
+    const invite = parseInvite(this._link.value.trim())
+    this._wrong = invite === null
+    if (invite === null) return this.render()
+    this._link.value = ''
+    this.ui.addMachine(invite)
+  }
+
+  _add(): void {
+    const contact = this.ui.messenger.addMachine(this.ui.adding!)
+    this.ui.adding = null
+    // Its info over chats: how it stands, and your key while it asks.
+    this.ui.open('chats')
+    this.ui.showInfo(contact)
+  }
+
+  _leave(): void {
+    this.ui.adding = null
+    this.ui.back()
+  }
+}
+
+// How it stands with a machine, in its info, and what to do about it.
+export function standing(ui: Ui, contact: Contact): any[] {
+  const { machines } = ui
+  if (machines === null) return []
+  const name = displayName(contact)
+  const status = machines.status(contact)
+  const again = (words: string) =>
+    button(words, () => void machines.use(machines.app() ?? machines.apps()[0].id), primary())
+  const pick = machines
+    .apps()
+    .map((a) => button(a.name, () => void machines.use(a.id), chip(colors.accent)))
+  const find = button(
+    'find a push app',
+    () => ui.actions.openUrl(PUSH_APPS),
+    pick.length === 0 ? primary() : chip(colors.accent)
+  )
+  const row = (items: any[]) => view({ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, items)
+  // It asks about this one, whenever it gets to it.
+  const own = ui.ownKey()
+  const yours = own === null ? [] : [fact('your key', shortKey(own))]
+  // Linked, it's the phone's: its machine, and its key.
+  if (linked(ui)) return [says(name + ' messages you through your phone.'), ...yours]
+  switch (status) {
+    case 'on':
+      return [says(name + ' can message you, even when ekho is closed.'), ...yours]
+    case 'telling':
+      return [
+        says('telling ' + name + ' how to reach this phone… it needs its ntfy server online.'),
+        ...yours
+      ]
+    case 'told':
+      return [
+        says(
+          name +
+            ' was told how to reach this phone, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
+        ),
+        ...yours,
+        says('if it stays like this, run "anypath link" on it and add it again.')
+      ]
+    case 'starting':
+      return [says('waiting for your push app to answer… if it doesn’t, open it once.')]
+    case 'app':
+      return [
+        says(
+          'you can message ' +
+            name +
+            ', but its messages can’t reach you yet: install a push app, such as ntfy or sunup, open it once, then come back.'
+        ),
+        row([find])
+      ]
+    case 'choose':
+      return [says('which push app should bring its messages?'), row(pick)]
+    case 'refused': {
+      const app = machines.apps().find((a) => a.id === machines.app())?.name ?? 'your push app'
+      return [
+        says(refusal(app, machines.reason(contact)), colors.failed),
+        row(machines.apps().length === 0 ? [find] : [again('try again')])
+      ]
+    }
+    case 'broken':
+      return [
+        says('something went wrong on this phone, so its messages can’t reach you.', colors.failed),
+        ...(machines.apps().length === 0 ? [] : [row([again('try again')])])
+      ]
+    default:
+      return [says(ELSEWHERE)]
+  }
+}
+
+const ELSEWHERE =
+  'machines message a phone. link this device to your phone, and what they say shows here too.'
+
+const FINE: MachineStatus[] = ['on', 'told', 'telling', 'starting']
+
+const SHORT: Record<MachineStatus, string> = {
+  on: 'can message you',
+  told: 'waiting to hear from it…',
+  telling: 'being told how to reach you…',
+  starting: 'waiting for your push app…',
+  app: 'needs a push app to reach you',
+  choose: 'choose a push app',
+  refused: 'your push app said no',
+  broken: 'its messages can’t reach you',
+  elsewhere: 'messages your phone'
+}
+
+export function fact(name: string, value: string): any {
+  return view({ flexDirection: 'row', gap: 10 }, [
+    text(name, { color: colors.muted, fontSize: 12, width: 64 }),
+    text(value, { color: colors.text, fontSize: 12, flex: 1 }, 1)
+  ])
+}
+
+function says(words: string, color: string = colors.muted): any {
+  return text(words, { color, fontSize: 12, lineHeight: 18 })
+}
+
+function linked(ui: Ui): boolean {
+  return ui.linking.role === 'linked'
+}
+
+// A topic, to tell from another: its server, and the topic as it's random.
+function where(inbox: string): string {
+  return inbox.replace(/^https?:\/\//, '')
+}

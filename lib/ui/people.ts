@@ -1,9 +1,10 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
+import type { Writer } from '../messenger.ts'
 import type { Person } from '../presence.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
-import { colors, view, text, press, avatar, dot } from './kit.ts'
+import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
 
 // Someone seen, `online` or `offline`: tapping opens their conversation,
 // starting one if there wasn't one. How they're around, and their nodes and
@@ -34,7 +35,11 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
             dot(online)
           ]),
           text(
-            online ? 'online' : 'offline',
+            online
+              ? 'online'
+              : contact !== null && onlyInPlaces(contact)
+                ? 'on bitchat'
+                : 'offline',
             { color: online ? colors.accent : colors.muted, fontSize: 11 },
             1
           )
@@ -43,6 +48,24 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
     ),
     () => ui.pick(contact ?? addPerson(ui, person))
   )
+}
+
+// Someone who wrote in a Bitchat place, by their last line there: tapping
+// opens who they are.
+export function writerRow(ui: Ui, { who, msg }: Writer): any {
+  const { messenger } = ui
+  const contact = messenger.sender(msg)
+  const name = contact !== null && !isPassing(contact) ? displayName(contact) : who.name
+  const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
+    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name)),
+    view({ flex: 1, gap: 3 }, [
+      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+      text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
+    ])
+  ])
+  if (!messenger.canOpen(msg)) return row
+  row.style = { ...row.style, cursor: 'pointer' }
+  return press(row, () => ui.showInfo(messenger.placePerson(msg)))
 }
 
 export function contactOf(ui: Ui, person: Person): Contact | null {

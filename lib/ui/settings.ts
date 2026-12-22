@@ -215,7 +215,8 @@ export default class Settings {
           '›',
           colors.ntfy,
           () => this.ui.open('ntfy')
-        )
+        ),
+        this._machines()
       ]
     }
 
@@ -232,9 +233,18 @@ export default class Settings {
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
       if (carrier.name === 'ble' && !bluetooth) continue
+      if (carrier.name === 'ntfy-private') continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
+    if (this.ui.takesMachines()) rows.push(this._machines())
     return rows
+  }
+
+  _machines(): any {
+    const n = this.ui.machineContacts().length
+    const detail =
+      n === 0 ? 'a server or a script can message you' : n + (n === 1 ? ' machine' : ' machines')
+    return pathRow('machines', detail, '›', colors.ntfy, () => this.ui.open('machines'))
   }
 
   _path(name: string, state: string, keeper: string | null): any {

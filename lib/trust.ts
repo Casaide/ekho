@@ -10,7 +10,11 @@ import type { Contact, Message, Proof } from './types.ts'
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
 
 // The path whose keys prove a message that came over each carrier.
-const PATH: Record<string, Proof['path']> = { nostr: 'nostr', ble: 'log' }
+const PATH: Record<string, Proof['path']> = {
+  nostr: 'nostr',
+  ble: 'log',
+  'ntfy-private': 'machine'
+}
 
 export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.state !== 'received' || msg.notice === true) return null
@@ -73,6 +77,9 @@ export function explain(
   msg: Message,
   sender: Contact | null = null
 ): string {
+  if (trust === 'proven' && msg.proof!.via === 'ntfy-private') {
+    return 'Proven to be from ' + name + ': signed by its key, which you got when you added it.'
+  }
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
     const key = sender?.proofs.find((p) => p.key === msg.proof!.key)
@@ -130,7 +137,7 @@ const ANYONE = ', where anyone can use any name, so this may not be NAME.'
 const UNPROVEN: Record<string, string> = {
   irc: 'Sent over IRC' + ANYONE,
   lora: 'Sent over the radio' + ANYONE,
-  geo: 'Sent in a Bitchat place' + ANYONE,
+  geo: 'You said this Bitchat user is NAME. Nothing they sent proves it.',
   ntfy: 'Sent to an ntfy topic' + ANYONE,
   nostr: "Signed by a Nostr key you didn't get from NAME in person, so it may not be theirs.",
   ble: "Written in a log you didn't get from NAME in person, so it may not be theirs."

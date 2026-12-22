@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
@@ -239,6 +239,8 @@ export default class Chats {
       .all()
       .filter((c) => messenger.isRequest(c) === this.requests)
       .filter((c) => !cleared(c))
+      // No conversation with someone known only from a place.
+      .filter((c) => !onlyInPlaces(c))
       // Pinned first, then by their last message.
       .sort((a, b) => Number(pinned(b)) - Number(pinned(a)) || last(b) - last(a))
 

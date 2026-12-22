@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, isPassing } from '../contacts.ts'
 import { EACH, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { explain } from '../trust.ts'
@@ -80,6 +80,10 @@ const REASONS: Record<string, string> = {
   NTFY_OFFLINE: 'ntfy server not connected',
   NTFY_UNREACHABLE: 'ntfy server unreachable',
   NTFY_403: 'the ntfy server refused it',
+  NTFY_401: 'the ntfy server refused it',
+  NTFY_429: 'too many messages for the ntfy server, try again later',
+  NO_WAY: 'save it to your contacts to write to it again',
+  'NTFY-PRIVATE_OFFLINE': "machines didn't start, restart ekho",
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no relay connected for places',
   NO_CELL: 'not a place',
@@ -108,6 +112,9 @@ function meaning(msg: Message): string {
         : 'waiting on this phone until one of their devices is close'
     }
   }
+  if (msg.via === 'nostr' && msg.state === 'delivered') {
+    return 'a relay took it, and their phone said it has it, over your link'
+  }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
   if (msg.state === 'sending') {
@@ -119,7 +126,9 @@ function meaning(msg: Message): string {
   if (msg.via === 'irc') {
     return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
   }
-  if (msg.via === 'ntfy') return 'the ntfy server took it; it has no delivery receipts'
+  if (msg.via === 'ntfy' || msg.via === 'ntfy-private') {
+    return 'the ntfy server took it; it has no delivery receipts'
+  }
   if (msg.via === 'geo') return 'a relay took it; anyone in the place can read it'
   if (msg.via === 'nostr') {
     return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
@@ -677,6 +686,8 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      // Joining two people renames their lines.
+      ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...this._unhidden,
@@ -1197,6 +1208,9 @@ export default class Thread {
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    // Held by a relay and come in long after: it's where it was written,
+    // above newer lines, so it says so.
+    if (msg.late === true) head.push(text('came late', { color: colors.accent, fontSize: 11 }))
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
@@ -1205,25 +1219,20 @@ export default class Thread {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
       const sender = this.ui.messenger.sender(msg)
-      // In a room with a bridged place, a Bitchat user's IRC copy without
-      // the bridge's mark, so they go by one name.
-      const from =
-        contact.places.length > 0 && msg.via === 'irc' ? msg.from!.replace(/\|ns$/i, '') : msg.from!
       const looks = this.ui.messenger.lookalike(contact, msg)
       const proven = this.ui.messenger.trust(msg)
       // In a channel, people you saved stand out. It says you know the name,
       // not that it's them: only the check says that.
       const known =
         contact.channel && sender?.saved === true && proven !== 'suspect' && looks === null
-      const name = text(sender === null ? from : displayName(sender), {
+      const name = text(this._named(contact, msg), {
         color: known ? colors.accent : colors.text,
         fontSize: 11,
         fontWeight: 'bold'
       })
       // In a channel, their name opens their info, where two of them can be joined into one person.
-      // A Bitchat name is no node or nick to open.
       head.push(
-        contact.channel && msg.via !== 'geo'
+        contact.channel && this.ui.messenger.canOpen(msg)
           ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
           : name
       )
@@ -1260,7 +1269,12 @@ export default class Thread {
     // A file says how it stands itself.
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
-      const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
+      const todo =
+        msg.reason === 'NO_NODE'
+          ? 'tap to send via irc'
+          : contact.machine !== null
+            ? 'tap to retry'
+            : 'tap to retry or use irc'
       head.push(
         text(
           failed
@@ -1465,12 +1479,27 @@ export default class Thread {
   // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
+    if (msg.via === 'geo' || (msg.place && messenger.contacts.byNick(msg.from!) === null)) {
+      return this.ui.showInfo(messenger.placePerson(msg))
+    }
     const contact =
       msg.via === 'irc'
         ? (messenger.contacts.byNick(msg.from!) ?? messenger.addContact({ nicks: [msg.from!] }))
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
     this.ui.showInfo(contact)
+  }
+
+  // Who a received line shows as from.
+  _named(contact: Contact, msg: Message): string {
+    const sender = this.ui.messenger.sender(msg)
+    // Someone known only from a place goes by the name they use now, unless
+    // you saved or named them.
+    if (sender !== null && !isPassing(sender)) return displayName(sender)
+    // In a room with a bridged place, a Bitchat user's IRC copy without the
+    // bridge's mark, so they go by one name.
+    const bridged = contact.places.length > 0 && msg.via === 'irc'
+    return bridged ? msg.from!.replace(/\|ns$/i, '') : msg.from!
   }
 
   // A message's text, its links and mentions marked. A link goes on lines
@@ -1721,6 +1750,10 @@ export default class Thread {
       reacted(msg),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
+      // Who it's from, which joining two people changes.
+      ...(msg.state === 'received'
+        ? [this._named(contact, msg), this.ui.messenger.trust(msg), this.ui.messenger.canOpen(msg)]
+        : []),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
@@ -2263,6 +2296,7 @@ function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
   if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
   if (via === 'lora') return 'goes by radio · lora'
+  if (via === 'ntfy-private') return 'goes through its ntfy server · encrypted'
   return 'goes over ' + pathName(via)
 }
 
@@ -2423,9 +2457,10 @@ function page(url: string, kind: Media): string {
 
 // A path as people call it.
 // The order paths are named in, where a message came more than one way.
-const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo']
+const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
 
 function pathName(via: Via): string {
+  if (via === 'ntfy-private') return 'ntfy'
   return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
 }
 
@@ -2439,7 +2474,7 @@ function pathColor(via: Via): string {
   if (via === 'ble') return colors.ble
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
-  if (via === 'ntfy') return colors.ntfy
+  if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy
   if (via === 'geo') return colors.geo
   return colors.lora
 }

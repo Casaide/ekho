@@ -47,7 +47,7 @@ Android sometimes closes ekho to save memory, and then nothing on the phone is l
 2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, tap **turn on**. ekho uses your push app, or asks which one if you have several. If your push app doesn’t answer, install another and pick it there. If it says it couldn’t set them up, tap **try again**, or **turn off**. Messages still come while ekho is open.
 3. It says **on** once it works. If your push app says no, or its server has no https address, ekho says so and what to change.
 
-The wake-up is encrypted to your phone: the push app and its server see only that something came, not who wrote or what. Direct messages and lines naming you wake you; busy channels don't. Radio messages aren't covered yet: they wait on your radio until ekho opens.
+The wake-up is encrypted to your phone: the push app and its server see only that something came, not who wrote or what. Direct messages and lines naming you wake you; busy channels don't, unless you set one to **all messages** in its info. Such a channel wakes you at most once a minute, saying how many came, and at once when someone names you. The always-on device needs updating to at least the same ekho as your phone for that, and for **nothing**. Radio messages aren't covered yet: they wait on your radio until ekho opens.
 
 Some phones (Xiaomi, Huawei and a few others) block apps you swipe away from receiving anything. If notifications stop after that, open ekho once.
 
@@ -60,7 +60,7 @@ bare keeper.ts --name alex --data ~/.ekho-keeper-alex <code>
 bare keeper.ts --name sam --data ~/.ekho-keeper-sam <code>
 ```
 
-They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, direct messages there included. Your chats over Nostr, Bluetooth or the radio aren't sent to it. With notifications on, it's also told your radio's name and your contacts' IRC nicks, to know what should wake you.
+They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, direct messages there included. Your chats over Nostr, Bluetooth or the radio aren't sent to it. With notifications on, it's also told your radio's name, your contacts' IRC nicks, the IRC nicks you muted and which channels you want more or less from, to know what should wake you.
 
 ## What changes
 

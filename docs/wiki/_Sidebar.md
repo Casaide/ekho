@@ -7,6 +7,7 @@
 - [[Map]]
 - [[Public chats]]
 - [[People]]
+- [[Machines]]
 - [[Settings]]
 - [[Bluetooth]]
 - [[Translation]]

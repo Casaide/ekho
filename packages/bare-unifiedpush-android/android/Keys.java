@@ -32,15 +32,25 @@ import javax.crypto.spec.GCMParameterSpec;
 //   plain     a key made in software, kept in the app's own storage.
 // Which one is saved as `key`, so it stays the same until it's forgotten.
 final class Keys {
-  private static final String KEY = "bare.unifiedpush.webpush";
-  private static final String WRAP = "bare.unifiedpush.wrap";
   private static final String STORE = "AndroidKeyStore";
+
+  // The always-on device's, and the one every other sender shares (Senders):
+  // apart, so forgetting one leaves the other.
+  static final Keys KEEPER = new Keys("bare.unifiedpush.webpush", "bare.unifiedpush.wrap");
+  static final Keys SENDERS = new Keys("bare.unifiedpush.senders", "bare.unifiedpush.senders.wrap");
+
+  // Their names in the Keystore.
+  private final String KEY;
+  private final String WRAP;
 
   // The public key once looked up: settings ask for it often, and the
   // Keystore is a call to another process each time.
-  private static volatile PublicKey cached = null;
+  private volatile PublicKey cached = null;
 
-  private Keys() {}
+  private Keys(String key, String wrap) {
+    KEY = key;
+    WRAP = wrap;
+  }
 
   // Made now if there's none, or if a part of the one saved is gone (the
   // Keystore was reset, or a save was cut short): the next registration
@@ -48,7 +58,7 @@ final class Keys {
   // the key is kept: a new one would leave the push app's endpoint sealing
   // to the old key until ekho next runs. One caller at a time, so the JS
   // thread and a receiver can't both make one.
-  static synchronized PublicKey publicKey(SharedPreferences prefs) throws Exception {
+  synchronized PublicKey publicKey(SharedPreferences prefs) throws Exception {
     PublicKey known = cached;
     if (known != null && prefs.getString("key", null) != null) return known;
     cached = null;
@@ -67,7 +77,7 @@ final class Keys {
 
   // Whether a part of the saved key is missing for good: its secret, its
   // public half, or its Keystore entry. Throws if the Keystore can't be asked.
-  private static boolean gone(SharedPreferences prefs, String kind) throws Exception {
+  private boolean gone(SharedPreferences prefs, String kind) throws Exception {
     if (prefs.getString("auth", null) == null) return true;
     if (kind.equals("keystore")) return !store().containsAlias(KEY);
     if (prefs.getString("public", null) == null) return true;
@@ -76,7 +86,7 @@ final class Keys {
   }
 
   // The plaintext of a Web Push message to this key, or an exception.
-  static byte[] open(SharedPreferences prefs, byte[] body) throws Exception {
+  byte[] open(SharedPreferences prefs, byte[] body) throws Exception {
     String kind = prefs.getString("key", null);
     if (kind == null) throw new IllegalStateException("no key yet");
     byte[] auth = PushBridge.unb64(prefs.getString("auth", ""));
@@ -89,7 +99,7 @@ final class Keys {
   }
 
   // Gone with the registration: the next one gets a new key.
-  static synchronized void forget() {
+  synchronized void forget() {
     cached = null;
     try {
       store().deleteEntry(KEY);
@@ -98,7 +108,7 @@ final class Keys {
     }
   }
 
-  private static String make(SharedPreferences prefs) throws Exception {
+  private String make(SharedPreferences prefs) throws Exception {
     forget();
     String kind;
     String publicKey = null;
@@ -132,7 +142,7 @@ final class Keys {
   }
 
   // A Keystore key, kept only if a key agreement with it works here.
-  private static boolean keystore() {
+  private boolean keystore() {
     try {
       KeyPairGenerator generator =
           KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE);
@@ -158,7 +168,7 @@ final class Keys {
     return generator.generateKeyPair();
   }
 
-  private static PrivateKey softwarePrivate(SharedPreferences prefs, String kind) throws Exception {
+  private PrivateKey softwarePrivate(SharedPreferences prefs, String kind) throws Exception {
     byte[] saved = PushBridge.unb64(prefs.getString("private", ""));
     byte[] encoded = kind.equals("wrapped") ? unwrap(saved) : saved;
     return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(encoded));
@@ -166,7 +176,7 @@ final class Keys {
 
   // Encrypted under a Keystore AES key (IV first), or null if the Keystore
   // can't do even that.
-  private static byte[] wrap(byte[] plain) {
+  private byte[] wrap(byte[] plain) {
     try {
       KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE);
       generator.init(
@@ -189,7 +199,7 @@ final class Keys {
     }
   }
 
-  private static byte[] unwrap(byte[] wrapped) throws Exception {
+  private byte[] unwrap(byte[] wrapped) throws Exception {
     int length = wrapped[0] & 0xff;
     byte[] iv = Arrays.copyOfRange(wrapped, 1, 1 + length);
     SecretKey key = (SecretKey) store().getKey(WRAP, null);

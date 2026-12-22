@@ -88,6 +88,10 @@ export interface Contact {
   nicks: string[]
   // Every Nostr public key (hex) known to be this person.
   nostr: string[]
+  // Who they are in each Bitchat place, as the user said: Bitchat gives
+  // everyone another key in every place, so each holds only there. Never a
+  // way to write to them, nor proof.
+  geo: PlaceKey[]
   // The identity key (hex) of each phone of theirs met in person: what
   // their phone proves it is when it's close by.
   ble: string[]
@@ -126,7 +130,23 @@ export interface Contact {
   // Connecting directly over the internet (lib/agreements.ts), or null when
   // neither of you ever wanted to.
   direct: DirectState | null
+  // A server, a script or a home that writes to you over ntfy
+  // (lib/machines.ts), or null for anyone else.
+  machine: MachineAddress | null
+  // For a channel: what in it notifies you, or null until the user chooses
+  // (`Messenger.notifies` says what that means).
+  notify: Notify | null
 }
+
+// The key that signs a machine's messages, hex, and the ntfy topic it reads.
+export interface MachineAddress {
+  key: string
+  inbox: string
+}
+
+// What notifies you in a channel: every message, only those with your name
+// in them, or nothing.
+export type Notify = 'all' | 'names' | 'none'
 
 // What you and a contact said about connecting directly.
 export interface DirectState {
@@ -164,7 +184,7 @@ export interface Login {
 }
 
 export interface Proof {
-  path: 'nostr' | 'ble' | 'log'
+  path: 'nostr' | 'ble' | 'log' | 'machine'
   key: string
   // `met`: handed over in person, the words matched. `sent`: sent later by
   // them over a path already proven, signed by the new key itself.
@@ -188,6 +208,14 @@ export interface SenderProof {
   server?: string
 }
 
+// Someone in a Bitchat place: the place's cell, their key in it (hex), and
+// the name they went by, `nick#beef`.
+export interface PlaceKey {
+  cell: string
+  key: string
+  name: string
+}
+
 export interface ContactLog {
   id: string
   logs: LogKeys[]
@@ -209,7 +237,8 @@ export interface RadioChannel {
   private: boolean
 }
 
-export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
+// `ntfy-private` is a machine's: sealed messages over its ntfy server.
+export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
@@ -251,9 +280,23 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
+  // Over Nostr: the message's own id (its rumor's), the same on both
+  // sides, so a copy that came another way is known as this one.
+  rumor?: string
+  // Received long after its sender wrote it (a relay held it): placed where
+  // it was written, by `time`, not at the end.
+  late?: boolean
+  // Late, and put above where the chat was last read: still unread until
+  // the chat is read again.
+  unseen?: boolean
   // In a log (`ble`), and it went or came while the two of you were connected
   // directly over the internet, not close by.
   direct?: boolean
+  // Received in a Bitchat place: its cell, as a channel can have several.
+  cell?: string
+  // Received over IRC, from a bridge that said it first: who it was in the
+  // place, from the copy folded into this one.
+  place?: PlaceKey
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
@@ -342,12 +385,24 @@ export type Command =
   | { type: 'rename'; contact: string; alias: string | null }
   // Connect to someone directly over the internet, or not.
   | { type: 'direct'; contact: string; on: boolean }
+  // What in a channel notifies you.
+  | { type: 'notify'; contact: string; notify: Notify }
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
-  | { type: 'contact'; id: string; name: string | null; nodes: string[]; nicks: string[] }
+  // `geo`: who they are in Bitchat places.
+  | {
+      type: 'contact'
+      id: string
+      name: string | null
+      nodes: string[]
+      nicks: string[]
+      geo?: PlaceKey[]
+    }
+  // A machine added there, from the address it shows.
+  | { type: 'machine'; key: string; inbox: string; name: string }
   | { type: 'address'; contact: string; node: string | null; nick: string | null }
   | { type: 'join'; contact: string; other: string }
   // Read up to a message, by its id.

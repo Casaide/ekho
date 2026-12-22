@@ -15,7 +15,7 @@ import { Recorder } from 'anypath/history'
 import type { Ask } from 'anypath/history'
 import Wakes from './wakes.ts'
 import type { PushSetup, WakesState } from './wakes.ts'
-import type { Post } from './push.ts'
+import type { Post } from 'anypath/push'
 
 // What's kept between runs, in `keeper.json`.
 interface State {

@@ -69,6 +69,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone
+- [x] What notifies you, chosen per channel: all messages, only your name, or nothing, on the phone, a linked Mac and the always-on device; untested on a phone
 - [x] Stay running: back sends ekho to the background, a wake lock while IRC is wanted, ask once for unrestricted battery, and a notification when it stopped; untested on a phone
 - [ ] Survive being swiped from recents: needs bare-ndk to keep the runtime when its activity is destroyed
 - [ ] Move `packages/*` to their own repos once they work on a phone
@@ -96,6 +97,9 @@ First step, built (not yet tried on devices):
 - [ ] Try the always-on device on a Raspberry Pi
 - [x] The always-on device wakes a closed ekho on Android through UnifiedPush: encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
 - [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
+- [x] Machines as contacts over ntfy: sealed and signed both ways, each with a push address of its own, added by a link
+- [ ] Try a machine on a phone with a real push app and server
+- [ ] Machines over Nostr
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)

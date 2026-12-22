@@ -2,11 +2,16 @@ import b4a from 'b4a'
 import type Messenger from './messenger.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
+import { ircLower } from './irc.ts'
 import { names } from './wake.ts'
 import type { Wake } from './wake.ts'
 
 // The one notification all message requests share.
 const REQUESTS = 1
+// A wake-up and a message with the same words this close are one line.
+const SAME = 60_000
+// A line older than this is history catching up.
+const OLD = 2 * 60_000
 
 // Where notifications go: the system's, on Android.
 export interface Sink {
@@ -27,8 +32,9 @@ export interface Sink {
 }
 
 // What to tell the user while ekho is off screen: a notification per
-// conversation for messages to you, and for channel lines that name you.
-// Busy channels otherwise stay quiet. Message requests, from people not saved
+// conversation for messages to you, and for channel lines as the user chose
+// for each channel: those that name you, unless they said all or none
+// (`Messenger.notifies`). Message requests, from people not saved
 // who wrote first, share one quiet notification. A conversation's
 // notification goes once it's read.
 export default class Notifier {
@@ -40,6 +46,9 @@ export default class Notifier {
   names: () => string[]
   // The image file for someone, or null: shown with what they write.
   picture: (contact: Contact) => string | null
+  elsewhere: (msg: Message) => boolean
+  // How long old lines have to come together, in milliseconds.
+  gather: number
 
   _ids: Map<string, number>
   _contacts: Map<number, string>
@@ -48,20 +57,31 @@ export default class Notifier {
   _requests: number
   // Shown from a wake-up before the message itself arrived from the device
   // that stays on: it's not shown again then.
-  _woken: { contact: string; text: string; at: number }[]
+  _woken: { contact: string; from: string; text: string; at: number }[]
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
+  // Old lines waiting to be one notification, by conversation: the last.
+  _gathered: Map<string, { msg: Message; timer: ReturnType<typeof setTimeout> }>
 
   constructor(
     messenger: Messenger,
     sink: Sink,
-    opts: { names?: () => string[]; picture?: (contact: Contact) => string | null } = {}
+    opts: {
+      names?: () => string[]
+      picture?: (contact: Contact) => string | null
+      // Whether something else shows it: the push addon does a machine's, on the
+      // phone that has the machine, whether ekho runs or not.
+      elsewhere?: (msg: Message) => boolean
+      gather?: number
+    } = {}
   ) {
     this.messenger = messenger
     this.sink = sink
     this.foreground = true
     this.names = opts.names ?? (() => [])
     this.picture = opts.picture ?? (() => null)
+    this.elsewhere = opts.elsewhere ?? (() => false)
+    this.gather = opts.gather ?? 2000
 
     this._ids = new Map()
     this._contacts = new Map()
@@ -69,6 +89,7 @@ export default class Notifier {
     this._requests = 0
     this._woken = []
     this._named = new Map()
+    this._gathered = new Map()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
@@ -94,6 +115,9 @@ export default class Notifier {
   // same id, lib/wake.ts).
   clear(contact: Contact): void {
     this._counts.delete(contact.id)
+    const gathered = this._gathered.get(contact.id)
+    if (gathered !== undefined) clearTimeout(gathered.timer)
+    this._gathered.delete(contact.id)
     this.sink.cancel(this.id(contact))
   }
 
@@ -137,10 +161,24 @@ export default class Notifier {
       })
       return
     }
-    this._woken.push({ contact: contact.id, text: wake.text, at: Date.now() })
+    if (wake.channel && !this._news(contact, wake)) return
+    this._woken.push({ contact: contact.id, from: wake.from, text: wake.text, at: Date.now() })
     if (this._woken.length > 50) this._woken.shift()
     if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
     this._show(contact, wake.from, wake.text, false)
+  }
+
+  // Whether a wake-up from a channel is wanted there, and not from someone
+  // muted or a line that's here already: heard by radio too, or replicated
+  // first, it was shown or hidden then.
+  _news(contact: Contact, wake: Wake): boolean {
+    const { messenger } = this
+    if (messenger.notifies(contact) !== 'all' && !this._naming(contact, wake.text)) return false
+    const sender = 'irc:' + ircLower(wake.from)
+    if (messenger.muted().some((s) => s.key === sender)) return false
+    return ![...messenger.thread(contact), ...messenger.hidden(contact)].some(
+      (m) => m.state === 'received' && Math.abs(m.time - wake.at) < SAME && sameLine(wake, m)
+    )
   }
 
   _wakeRequest(wake: Wake): void {
@@ -153,35 +191,58 @@ export default class Notifier {
   }
 
   _onmessage(msg: Message, contact: Contact): void {
-    if (this.foreground || msg.state !== 'received' || msg.notice === true) return
-    // ntfy topics are notifications by nature; other channels only when they name you.
-    if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
+    if (msg.state !== 'received' || msg.notice === true) return
+    if (this.elsewhere(msg)) return
+    // Even on screen: its wake-up stands for it and nothing said later.
+    const woken = this._wasWoken(contact, msg)
+    if (this.foreground || woken) return
+    const all = contact.channel && this.messenger.notifies(contact) === 'all'
+    if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
     // can type a name.
-    if (contact.channel && this.messenger.standing(contact, msg) !== 'trusted') {
+    if (contact.channel && !all && this.messenger.standing(contact, msg) !== 'trusted') {
       const now = this.messenger.now()
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
     }
-    // A long message's wake-up carries its start, cut with '…'.
-    const woken = this._woken.findIndex(
-      (w) => w.contact === contact.id && msg.text.startsWith(w.text.replace(/…$/, ''))
-    )
-    if (woken !== -1 && Date.now() - this._woken[woken].at < 10 * 60_000) {
-      this._woken.splice(woken, 1)
-      return
-    }
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
+    if (all && this.messenger.now() - msg.time > OLD) return this._gather(contact, msg)
     // Through Do Not Disturb only when it's proven to be from someone you
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
     this._show(contact, msg.from, msg.text, proven)
   }
 
+  // Whether a message's wake-up was shown already, once each.
+  _wasWoken(contact: Contact, msg: Message): boolean {
+    const i = this._woken.findIndex((w) => w.contact === contact.id && sameLine(w, msg))
+    if (i === -1) return false
+    const [{ at }] = this._woken.splice(i, 1)
+    return Date.now() - at < 10 * 60_000
+  }
+
   // An emoji on something you said to a contact is often their whole answer.
   _onreaction(reaction: Reaction, msg: Message, contact: Contact): void {
     if (this.foreground || contact.channel || !contact.saved || msg.state === 'received') return
     this._show(contact, null, reaction.emoji + ' to: ' + msg.text, false)
+  }
+
+  // Lines said a while ago, on a channel that notifies about them all: they
+  // come together, as another device's history catches up, so they make one
+  // notification rather than a sound each.
+  _gather(contact: Contact, msg: Message): void {
+    const gathered = this._gathered.get(contact.id)
+    if (gathered !== undefined) {
+      gathered.msg = msg
+      this._counts.set(contact.id, (this._counts.get(contact.id) ?? 0) + 1)
+      return
+    }
+    const timer = setTimeout(() => {
+      const { msg } = this._gathered.get(contact.id)!
+      this._gathered.delete(contact.id)
+      if (!this.foreground) this._show(contact, msg.from, msg.text, false)
+    }, this.gather)
+    this._gathered.set(contact.id, { msg, timer })
   }
 
   _show(contact: Contact, from: string | null, text: string, proven: boolean): void {
@@ -211,9 +272,25 @@ export default class Notifier {
     this.sink.cancel(REQUESTS)
   }
 
-  _mentions(text: string): boolean {
-    return names(text, this.names())
+  // Whether a channel's line names us, where that notifies.
+  _naming(contact: Contact, text: string): boolean {
+    return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
+}
+
+// Whether a wake-up tells of a message: a long one's carries its start, cut
+// with '…', and in a channel it's the same person's, heard by radio or as a
+// bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
+function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
+  const cut = wake.text.endsWith('…') && msg.text.startsWith(wake.text.slice(0, -1))
+  if (msg.text !== wake.text && !cut) return false
+  if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
+  const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
+  return (
+    msg.via === 'lora' &&
+    /\|mt$/i.test(wake.from) &&
+    plain(msg.from).startsWith(plain(wake.from.slice(0, -3)))
+  )
 }
 
 // FNV-1a, 32 bits, kept above the fixed ids (the requests one): the push

@@ -193,7 +193,7 @@ export default class Devices {
 }
 
 // Why the push app said no, and what to do: its reasons are UnifiedPush's.
-function refusal(app: string, reason: string | null): string {
+export function refusal(app: string, reason: string | null): string {
   if (reason === 'ACTION_REQUIRED') {
     return (
       app + ' isn’t ready: open it, check that unifiedpush is on in its settings, then try again.'
@@ -206,4 +206,4 @@ function refusal(app: string, reason: string | null): string {
 }
 
 // The push apps that work with ekho, on UnifiedPush's own page.
-const PUSH_APPS = 'https://unifiedpush.org/users/distributors/'
+export const PUSH_APPS = 'https://unifiedpush.org/users/distributors/'
