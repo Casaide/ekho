@@ -114,10 +114,16 @@ function meaning(msg: Message): string {
         : 'waiting on this phone until one of their devices is close'
     }
   }
+<<<<<<< HEAD
   if (isWaiting(msg)) {
     return "waiting on this phone for a relay to take it. it's sent by itself then"
   }
   if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
+=======
+  if (msg.via === 'nostr' && msg.state === 'delivered') {
+    return 'a relay took it, and their phone said it has it, over your link'
+  }
+>>>>>>> origin/main
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
   if (msg.state === 'sending') {

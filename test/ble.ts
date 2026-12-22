@@ -266,6 +266,56 @@ test('the original first, then its copy over the log: one message', async (t) =>
   unlink()
 })
 
+test('their ekho from before keeps the copy unread: not delivered, and it goes again next run', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  nostr.relay(true)
+  // As an older ekho: the copy is kept in the log and never read.
+  theirs.messenger._onagain = () => {}
+
+  const msg = mine.messenger.send(friend, 'dinner at 8?')
+  const unlink = await link(mine, theirs)
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  t.equal(msg.state, 'sent', 'the log has it, but nobody said they do')
+  unlink()
+})
+
+test('lines from before rumor ids: the copy finds its original by words and time, and shows once', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  const theirNostr = new FakeNostr()
+  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
+  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
+  nostr.relay(true)
+
+  const msg = mine.messenger.send(friend, 'ok')
+  // Came over Nostr to an ekho that didn't keep ids.
+  theirNostr.hear('a'.repeat(64), 'ok')
+  let shown = 0
+  theirs.messenger.on('message', () => shown++)
+
+  const delivered = once(
+    mine.messenger,
+    'update',
+    (m) => m.id === msg.id && m.state === 'delivered'
+  )
+  const unlink = await link(mine, theirs)
+  await delivered
+  const lines = theirs.messenger.thread(me)
+  t.equal(lines.length, 1, 'shown once')
+  t.equal(shown, 0, 'and not told again')
+  t.equal(lines[0].rumor, msg.rumor, 'known by its id from now on')
+  unlink()
+})
+
 test('apart, the usual way: the radio for a heard node', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
