@@ -227,6 +227,20 @@ export function countriesIn(look: Look, letter: number): (Point & { name: string
   ).map(([name, lat, lon]) => ({ name, lat, lon }))
 }
 
+// The areas of so many letters over what's shown, the nearest its middle
+// first.
+export function areasIn(look: Look, size: Size, length: number): string[] {
+  const from = (cell: string) => {
+    const { x, y } = toScreen(look, size, center(cell))
+    return Math.hypot(x - size.width / 2, y - size.height / 2)
+  }
+  return cellsIn(look, size, length)
+    .filter((cell) => overlaps(cellRect(look, size, cell), { x: 0, y: 0, ...size }))
+    .map((cell) => ({ cell, away: from(cell) }))
+    .sort((a, b) => a.away - b.away)
+    .map(({ cell }) => cell)
+}
+
 // The cells of so many letters over what's shown.
 function cellsIn(look: Look, size: Size, length: number): string[] {
   const across = size.width / (narrow(look) * look.scale)

@@ -1,8 +1,10 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Spot } from '../where.ts'
+import { busyLine, lively } from '../busy.ts'
 import {
   apart,
+  areasIn,
   carried,
   cellRect,
   countriesIn,
@@ -46,7 +48,7 @@ import {
   fitOnApple,
   ago
 } from './kit.ts'
-import { icon } from './icons.ts'
+import { glyph, icon, person } from './icons.ts'
 
 const { Image } = native
 
@@ -59,6 +61,9 @@ const SMALL = 26
 const NEXT = 0.55
 const CODE = 5.8
 const LINE = 14
+// A digit of how many people are in an area, and the small figure before it.
+const DIGIT = 7
+const FIGURE = 9
 // Two radios are told apart down to about this close.
 const PART = 60_000
 // Radios drawn at once, the newest.
@@ -115,6 +120,7 @@ type Picked =
   // All at one spot, however close you look.
   | { kind: 'radios'; ids: string[] }
   | { kind: 'place'; cell: string }
+  | { kind: 'people' }
   | null
 
 // `~/map`: the radios heard and where they last said they were, over the
@@ -143,6 +149,7 @@ export default class MapScreen {
   _landLook: Look | null
   _ground: any
   _panel: any
+  _people: any
   // What the ground says, to draw it again only when that changes.
   _groundKey: string | null
   // How far a round distance is, in the corner.
@@ -228,13 +235,18 @@ export default class MapScreen {
         ),
         () => this.zoom(by)
       )
+    this._people = view({})
     this._stage = view({ flex: 1, overflow: 'hidden' }, [
       view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, [
         this._land,
         this._ground
       ]),
       touch,
-      view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [zoom('+', 2), zoom('−', 0.5)]),
+      view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [
+        zoom('+', 2),
+        zoom('−', 0.5),
+        this._people
+      ]),
       this._rule,
       this._panel
     ])
@@ -379,6 +391,7 @@ export default class MapScreen {
     const look = (this.look ??= this._first())
     if (this._live === null) this._drawLand(look)
     this._place(this._live ?? look)
+    this._watch(look)
     // Everything over the background, only when it says something else.
     const says = this._says(look)
     if (says !== this._groundKey) {
@@ -414,8 +427,94 @@ export default class MapScreen {
         this._lately(id)
       ]),
       setup.places.map((cell) => [cell, this._townOf(cell)]),
-      messenger.towns !== null
+      messenger.towns !== null,
+      this._busy(look)
     ])
+  }
+
+  // Who's in the areas shown, counted once the user asks for it.
+  _watch(look: Look): void {
+    const { ui } = this
+    clear(this._people)
+    if (ui.watching === null || ui.linking.role === 'linked') return
+    const on = ui.setup.mapPeople
+    this._people.appendChild(
+      press(
+        view(
+          {
+            width: 44,
+            height: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.panel,
+            borderWidth: 1,
+            borderColor: on ? colors.geo : colors.edge,
+            borderRadius: 6
+          },
+          [glyph('people', on ? colors.geo : colors.text)]
+        ),
+        () => {
+          if (on) return ui.actions.setMapPeople(false)
+          this.picked = { kind: 'people' }
+          this.render()
+        }
+      )
+    )
+    if (!on) return ui.watching.stop()
+    const length = gridAt(look)
+    const picked = this.picked?.kind === 'place' ? [this.picked.cell] : []
+    ui.watching.look([
+      ...new Set([...picked, ...(length === null ? [] : areasIn(look, this._size, length))])
+    ])
+  }
+
+  // The areas shown with someone in them: how many, and whether they're
+  // talking.
+  _busy(look: Look): { cell: string; here: number; lively: boolean }[] {
+    const { messenger, setup } = this.ui
+    const length = gridAt(look)
+    const cells = new Set([
+      ...setup.places,
+      ...(length === null || !setup.mapPeople ? [] : areasIn(look, this._size, length))
+    ])
+    return [...cells].flatMap((cell) => {
+      const busy = messenger.busy(cell)
+      if (busy === null || busy.here === 0) return []
+      return [{ cell, here: busy.here, lively: lively(busy, messenger.now()) }]
+    })
+  }
+
+  // How many people are in an area, small in the middle of it, or where
+  // there's room; nothing where there's none.
+  _count(cell: string, here: number, talking: boolean, look: Look, taken: Rect[]): void {
+    const rect = cellRect(look, this._size, cell)
+    const value = String(here)
+    const width = FIGURE + 4 + value.length * DIGIT
+    if (rect.width < width + 8 || rect.height < LINE + 4) return
+    const x = rect.x + (rect.width - width) / 2
+    const spot = [0.5, 0.75, 0.25]
+      .map((down) => ({ x, y: rect.y + rect.height * down - LINE / 2, width, height: LINE }))
+      .find((spot) => !taken.some((t) => overlaps(t, spot)))
+    if (spot === undefined) return
+    taken.push(spot)
+    const color = talking ? colors.text : colors.muted
+    this._ground.appendChild(
+      view(
+        {
+          position: 'absolute',
+          left: spot.x,
+          top: spot.y,
+          height: LINE,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4
+        },
+        [
+          person(color, FIGURE),
+          text(value, { color, fontSize: 11, fontWeight: talking ? 'bold' : 'normal' }, 1)
+        ]
+      )
+    )
   }
 
   // What the list of radios says, when it's shown.
@@ -652,10 +751,13 @@ export default class MapScreen {
       if (spots.some(([x, y]) => name(x, y, value, colors.geo, true))) continue
       name(spots[0][0], spots[0][1], value, colors.geo, true, true)
     }
+    for (const { cell, here, lively } of this._busy(look)) {
+      this._count(cell, here, lively, look, taken)
+    }
     // Nor is a town or country named under the scale or the zoom buttons.
     taken.push(
       { x: 0, y: 0, width: 24 + rule(look).width, height: 40 },
-      { x: size.width - 62, y: 0, width: 62, height: 120 }
+      { x: size.width - 62, y: 0, width: 62, height: 172 }
     )
     if (look.scale >= NAMED) {
       for (const country of countriesIn(look, SPACED)) {
@@ -906,6 +1008,7 @@ export default class MapScreen {
     }
     if (picked?.kind === 'radios') return this._aboutRadios(picked.ids)
     if (picked?.kind === 'place') return this._aboutPlace(picked.cell)
+    if (picked?.kind === 'people' && !this.ui.setup.mapPeople) return this._askPeople()
     const radios = this._radios()
     if (radios.length === 0) return this._aboutArea(look)
 
@@ -1001,10 +1104,43 @@ export default class MapScreen {
     })
   }
 
+  // Counting is asked for first: it's the one thing here that tells anyone
+  // where you look.
+  _askPeople(): any {
+    return panel([
+      text("see who's here", { color: colors.text, fontSize: 16, fontWeight: 'bold' }),
+      text('How many people are in each public chat, and when someone last wrote.', {
+        color: colors.text,
+        fontSize: 13
+      }),
+      text(
+        'The servers Bitchat uses will see your internet address and which areas you look at. You can turn it off any time.',
+        {
+          color: colors.soft,
+          fontSize: 12,
+          lineHeight: 17
+        }
+      ),
+      buttons([
+        button('show people', () => this.ui.actions.setMapPeople(true), primary()),
+        button(
+          'not now',
+          () => {
+            this.picked = null
+            this.render()
+          },
+          chip(colors.text)
+        )
+      ])
+    ])
+  }
+
   _aboutPlace(cell: string): any {
     const { messenger, setup, actions } = this.ui
     const followed = setup.places.includes(cell)
     const town = this._townOf(cell)
+    const busy = messenger.busy(cell)
+    const said = busy === null ? '' : busyLine(busy, messenger.now())
     // Its own chat, or the channel it's linked into.
     const chat = () =>
       messenger.contacts.get('geo:' + cell) ??
@@ -1025,7 +1161,10 @@ export default class MapScreen {
         view({ flex: 1 }),
         text(level(cell) ?? '', { color: colors.muted, fontSize: 12 }, 1)
       ]),
-      text('A public chat for everyone in this square.', { color: colors.text, fontSize: 13 }),
+      text(said === '' ? 'A public chat for everyone in this square.' : said, {
+        color: colors.text,
+        fontSize: 13
+      }),
       text(
         followed
           ? "You're in it. Anyone can read it."

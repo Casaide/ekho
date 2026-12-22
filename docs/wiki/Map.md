@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map.png" width="260" alt="The map: radios heard nearby, and public chats as boxes">
 
-Tap the pin at the top of **chats** for a map of public chats, and of the radios around you if you have one. It's also a button in search and on the **places** screen. It works with no internet: the coastlines, borders and towns are kept in the app, and nothing about where you look is sent anywhere.
+Tap the pin at the top of **chats** for a map of public chats, and of the radios around you if you have one. It's also a button in search and on the **places** screen. It works with no internet: the coastlines, borders and towns are kept in the app, and nothing about where you look is sent anywhere, unless you turn on [who's there](#whos-there).
 
 With no radio and no place joined it opens on the whole world. Pinch or tap where you want to look to zoom in. The panel at the bottom names the area you're looking at.
 
@@ -27,6 +27,16 @@ Bitchat splits the world into areas, each with its own public chat and a code, l
 - **Tap an area** for its town, its code and its size, and a button to join its chat. The codes of the areas around it show too, fainter.
 - **Zoom in for smaller areas**: a region, then a province, a city, a neighborhood, a block and a building.
 - **The brighter line is the edge of the bigger area you're in.** The lines are only drawn inside it. Move or tap past the edge and you're in the next one.
+
+## Who's there
+
+Tap the person button on the map to see how many people are in each public chat. The number shows only where someone is, and it's bright when someone wrote in the last 10 minutes. Tap an area for when the last message was.
+
+It counts people as Bitchat does: anyone who wrote, or had the place open, in the last 5 minutes. For areas smaller than a city only people who wrote can be counted, because apps don't say who's reading there. So no number doesn't mean nobody.
+
+It's off until you ask, because the servers Bitchat uses then see your internet address and which areas you look at. They're asked only while the map is open. Tap the button again to turn it off. It works on the phone, not on a linked Mac.
+
+A place you've joined shows the same under its name in its chat, without turning anything on.
 
 ## Nobody on the map?
 

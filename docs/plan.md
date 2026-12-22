@@ -55,7 +55,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Proof of work in places, as a pass during floods, and on our own place messages
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
-- [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
+- [x] Who's in places and when someone last wrote: under a place's name, and on the map once asked for (`lib/busy.ts`, `lib/watching.ts`); untested on a phone
 - [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
 - [x] Signals: a picture drawn from each person's key or nick and each room's name for anyone without one (`lib/sigil.ts`)
 - [x] Profiles: drag-and-zoom crop, and mirrored to a linked Mac (feed format 7); untested on a phone

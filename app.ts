@@ -299,11 +299,9 @@ const messengerOpts = {
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
 }
-// Who's in the places on the map, while it's open. With Nostr off and no
-// place followed nothing is asked: no relay was ever wanted.
+// Who's in the places on the map, while it's open and the user asked for it.
 const watching = new Watching((cells) => {
   if (geo === null || linker.linked) return
-  if (cells.length > 0 && !setup.nostr && setup.places.length === 0) return
   geo.watch(cells)
   syncGeo()
 })
@@ -1189,6 +1187,12 @@ const ui = new Ui(
     setNostr(on) {
       setup.nostr = on
       syncRelays()
+      save()
+      ui.render()
+    },
+
+    setMapPeople(on) {
+      setup.mapPeople = on
       save()
       ui.render()
     },

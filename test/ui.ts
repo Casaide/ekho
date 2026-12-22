@@ -67,6 +67,7 @@ function actions(own = {}) {
     followTopic() {},
     unfollowTopic() {},
     followPlace() {},
+    setMapPeople() {},
     unfollowPlace() {},
     linkPlace() {},
     unlinkPlace() {},
@@ -2185,7 +2186,9 @@ test('leaving the map stops watching its places', (t) => {
   let watched = ['u2']
   const watching = new Watching((cells) => (watched = cells))
   watching.cells = watched
-  const ui = new Ui(new Messenger(), actions(), { compact: true, setup: fresh(), watching })
+  const setup = fresh()
+  setup.mapPeople = true
+  const ui = new Ui(new Messenger(), actions(), { compact: true, setup, watching })
   ui.open('map')
   t.deepStrictEqual(watched, ['u2'])
   ui.goBack()
@@ -2297,7 +2300,8 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    t.equal(rows[rows.indexOf(name) + 2], tag, id + ': its mark in chats')
+    // After its name, and a place's code.
+    t.equal(rows[rows.indexOf('·', rows.indexOf(name)) + 1], tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -3662,6 +3666,68 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   at(16_000)
   map.tap(x, y)
   t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
+})
+
+test('the map: who is in each area, once asked for', async (t) => {
+  const geo = new FakeGeo()
+  const now = 10 * 3_600_000
+  const messenger = new Messenger({ geo: geo as never, now: () => now })
+  messenger.towns = new Towns(townList as never)
+  const setup = fresh()
+  const watching = new Watching(() => {})
+  const ui: InstanceType<typeof Ui> = new Ui(
+    messenger,
+    actions({
+      setMapPeople: (on: boolean) => {
+        setup.mapPeople = on
+        ui.render()
+      }
+    }),
+    { compact: true, setup, watching }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  geo.busy.u24q4 = { here: 5, messages: 9, last: now - 3 * 60_000 }
+  geo.busy.u24q5 = { here: 0, messages: 0, last: null }
+  ui.open('map')
+  map.look = { ...center('u24q4'), scale: 2000 }
+  map._held = true
+  ui.render()
+  const press = async (node: any) => {
+    node.emit('pointerdown', { x: 2, y: 2 })
+    node.emit('pointerup', { x: 2, y: 2 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const counts = () => texts(map._ground).filter((s) => /^\d+$/.test(s))
+  t.deepStrictEqual(counts(), [], 'nothing until asked for')
+  t.deepStrictEqual(watching._wanted, [], 'and nobody told where you look')
+
+  await press(map._people.children[0])
+  t.ok(
+    texts(map._panel).some((s) => s.includes('internet address')),
+    'says what it tells'
+  )
+  t.notOk(setup.mapPeople)
+  await press(pressable(map._panel, 'show people'))
+  t.ok(setup.mapPeople)
+  t.deepStrictEqual(counts(), ['5'], 'only where someone is')
+  t.equal(watching._wanted[0], 'u24q4', 'the middle first')
+
+  map.picked = { kind: 'place', cell: 'u24q4' }
+  ui.render()
+  t.ok(texts(map._panel).includes('5 people here · last message 3m ago'))
+
+  geo.busy.u24q4.here = 6
+  ui.render()
+  t.deepStrictEqual(counts(), ['6'], 'kept up to date')
+
+  await press(map._people.children[0])
+  t.notOk(setup.mapPeople, 'and off again')
+  t.deepStrictEqual(counts(), [])
+  t.deepStrictEqual(watching._wanted, [])
 })
 
 test('a drag follows the first finger alone', (t) => {

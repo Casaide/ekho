@@ -40,6 +40,9 @@ export interface Setup {
   // Bitchat location channels followed, as geohash cells: none until the
   // user adds one.
   places: string[]
+  // Whether the map counts who's in the places on it: off until the user asks,
+  // as the relays then see which areas are looked at.
+  mapPeople: boolean
   // Phones close by: on from the start, so people can add each other in
   // person; a phone near you can tell an ekho phone is here, never whose.
   bluetooth: boolean
@@ -60,6 +63,7 @@ export function fresh(): Setup {
     relays: [...SUGGESTED_RELAYS],
     ntfy: [],
     places: [],
+    mapPeople: false,
     bluetooth: true
   }
 }

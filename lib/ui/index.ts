@@ -96,6 +96,8 @@ export interface UiActions {
   unfollowTopic(url: string): void
   // Bitchat location channels, as geohash cells.
   followPlace(cell: string, name?: string): void
+  // Whether the map counts who's in the places on it.
+  setMapPeople(on: boolean): void
   unfollowPlace(cell: string): void
   // One conversation for a place and the channel a bridge copies it onto,
   // or apart again.

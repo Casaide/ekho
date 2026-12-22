@@ -3,9 +3,25 @@ import style from './style.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
 // phone: `settings` three sliders, `info` an i in a ring, `attach` a plus,
-// `clear` a cross, `map` a place's marker, `centre` a sight. Each sits in the same square target, so a bar keeps its
+// `clear` a cross, `map` a place's marker, `centre` a sight, `people`
+// someone's head and shoulders. Each sits in the same square target, so a bar keeps its
 // shape from screen to screen.
-export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre'
+export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre' | 'people'
+
+// Someone, as wide as `size`: a head over shoulders.
+export function person(color: string, size: number): any {
+  const head = size / 2
+  return view({ width: size, alignItems: 'center', gap: size / 12 }, [
+    view({ width: head, height: head, borderRadius: head / 2, backgroundColor: color }),
+    view({
+      width: size,
+      height: size * 0.45,
+      borderTopLeftRadius: size * 0.42,
+      borderTopRightRadius: size * 0.42,
+      backgroundColor: color
+    })
+  ])
+}
 
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
@@ -64,6 +80,11 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         },
         [view({ width: 4, height: 4, borderRadius: 2, backgroundColor: color })]
       )
+    ])
+  }
+  if (kind === 'people') {
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      person(color, 14)
     ])
   }
   if (kind === 'centre') {

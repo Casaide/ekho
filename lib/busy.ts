@@ -6,6 +6,13 @@ export interface Busy {
   last: number | null
 }
 
+// How long after a message a place still counts as talking.
+const LIVELY = 10 * 60_000
+
+export function lively(busy: Busy, now: number): boolean {
+  return busy.last !== null && now - busy.last < LIVELY
+}
+
 // Said short, under a place's name: `5 people here · last message 3m ago`.
 // Nobody counted is left out rather than called nobody: places smaller than
 // a city never hear who's only reading, and bigger ones not at once.
