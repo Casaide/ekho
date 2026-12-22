@@ -20,7 +20,8 @@ import type { Profile } from './profiles.ts'
 // or linked, mirroring a hub's feed.
 //
 // Events: change, when the state shown or what's saved changed; role (role),
-// when this device becomes linked or stops being; around (around), as linked,
+// when this device becomes linked or stops being; joined, on becoming
+// linked, before anything from the phone is applied; around (around), as linked,
 // with what the hub sees; channel (name, join), as the hub, when a linked
 // device joins or leaves an IRC channel; place (cell, follow, name), topic
 // (url, follow) and link (channel, cell, link), as the hub, when a linked
@@ -141,6 +142,7 @@ export default class Linker extends EventEmitter {
       for (const device of this.devices.saved.devices) {
         this.messenger.paths.remove(remoteName(device))
       }
+      this.emit('joined')
       await this._mirror()
       this.emit('role', 'linked')
     } catch (err) {

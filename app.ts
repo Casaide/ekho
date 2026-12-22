@@ -1634,6 +1634,8 @@ messenger.on('contacts', () => {
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
 // back.
+// Before the phone's pictures come in, this device's own go.
+linker.on('joined', () => guard('rooms', () => sharing?.close()))
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
@@ -1648,7 +1650,6 @@ linker.on('role', (role: string) => {
     nearby?.stop()
     ui.nearby = null
     if (profiling !== null) profiling.linked = true
-    guard('rooms', () => sharing?.close())
   } else {
     unlinked()
     presence.clearIrc()

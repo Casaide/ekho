@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
+import b4a from 'b4a'
 import Crop from '../lib/crop.ts'
-import { jpegSize } from '../lib/jpeg.ts'
+import { jpegSize, jpegWithin } from '../lib/jpeg.ts'
 import { PICTURE_SIZE } from '../lib/profiles.ts'
 
 const { test } = tap
@@ -21,6 +22,24 @@ test('a JPEG says its size in its frame header, past the headers before it', (t)
   t.equal(jpegSize(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), null, 'not a JPEG')
   t.equal(jpegSize(jpegOf(640, 480).subarray(0, 22)), null, 'cut short')
   t.equal(jpegSize(jpegOf(0, 480)), null, 'no width')
+})
+
+test('a JPEG is as big as the biggest picture in it, however it hides one', (t) => {
+  t.ok(jpegWithin(jpegOf(160, 160), 640))
+  t.notOk(jpegWithin(jpegOf(8000, 160), 640))
+  t.notOk(jpegWithin(new Uint8Array(100), 640))
+  // One inside, after its own: small is fine, as Android's maps are.
+  const pair = (width: number) => b4a.concat([jpegOf(160, 160), jpegOf(width, width)])
+  t.ok(jpegWithin(pair(160), 640))
+  t.notOk(jpegWithin(pair(8000), 640))
+  // A whole one in what isn't a segment, which decoders read into: 8000
+  // pixels a side, with a frame of 8 after it.
+  const hidden = b4a.from(
+    '/9j/AACf/+AAEEpGSUYAAQEAAAEAAQAA/9sAQwAbEhQXFBEbFxYXHhwbIChCKyglJShROj0wQmBVZWRfVV1baniZgWpxkHNbXYW1hpCeo6utq2eAvMm6pseZqKuk/8AACwgfQB9AAQERAP/EABQAAQAAAAAAAAAAAAAAAAAAAAL/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AC//2f/AAAsIAAgACAEBEQD/2Q==',
+    'base64'
+  )
+  t.equal(jpegSize(hidden), null)
+  t.notOk(jpegWithin(hidden, 640))
 })
 
 test('the square starts as the largest in the middle', (t) => {

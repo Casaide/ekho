@@ -1,7 +1,7 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import c from 'compact-encoding'
-import { jpegSize } from './jpeg.ts'
+import { jpegWithin } from './jpeg.ts'
 
 // What someone shows their saved contacts: a name, a line about them and a
 // small picture. `v` only goes up: the newest wins everywhere.
@@ -109,9 +109,7 @@ function plain(value: string): boolean {
 
 // A JPEG small enough to keep, and to draw.
 export function isPicture(data: Uint8Array): boolean {
-  if (data.byteLength > PICTURE) return false
-  const size = jpegSize(data)
-  return size !== null && size.width <= PIXELS && size.height <= PIXELS
+  return data.byteLength <= PICTURE && jpegWithin(data, PIXELS)
 }
 
 function same(a: Uint8Array | null, b: Uint8Array | null): boolean {
