@@ -130,12 +130,47 @@ export interface Contact {
   // Connecting directly over the internet (lib/agreements.ts), or null when
   // neither of you ever wanted to.
   direct: DirectState | null
+  // Keeping your Nostr messages to one relay (lib/only-relay.ts), or null
+  // when neither of you ever wanted to.
+  onlyRelay: OnlyRelay | null
   // A server, a script or a home that writes to you over ntfy
   // (lib/machines.ts), or null for anyone else.
   machine: MachineAddress | null
   // For a channel: what in it notifies you, or null until the user chooses
   // (`Messenger.notifies` says what that means).
   notify: Notify | null
+}
+
+// What you and a contact said about keeping to one relay.
+export interface OnlyRelay {
+  // Whether you want to, and which.
+  on: boolean
+  url: string | null
+  // Their key it was agreed with: another is asked anew.
+  key: string | null
+  // Their last ask that you said no to: a later one asks again.
+  no: number
+  // It ended, or something of theirs came another way since: until they
+  // answer again, every relay is used.
+  doubt: boolean
+  // The last one agreed on, which either may have left messages at.
+  was: string | null
+  // What they should have heard from you, and when it last changed. `here`:
+  // you both agreed, so it goes through that relay alone.
+  said: { on: boolean; url: string | null; here: boolean; at: number }
+  // When it was last sent, the last of yours they answered, and whether
+  // they're owed an answer.
+  sent: number
+  seen: number
+  owed: boolean
+  // Other keys of theirs that may still keep to one with us, each to hear
+  // that it's over: dated above what we said, with the last of theirs we had.
+  left: { key: string; at: number; seen: number }[]
+  // The last each other key of theirs asked, answered once.
+  others: Record<string, number>
+  // What they last said, whether it came through that relay, and when they
+  // wrote it.
+  theirs: { on: boolean; url: string | null; here: boolean; at: number; written: number } | null
 }
 
 // The key that signs a machine's messages, hex, and the ntfy topic it reads.
@@ -297,6 +332,12 @@ export interface Message {
   // In a log (`log`): the link that brought it, or that it went over, as
   // anypath says. Left out while it waits, or when that isn't known.
   link?: LinkKind
+  // Sent only through the relay the two of you keep to, and when: until
+  // they're known to have been there since, it may still wait there.
+  kept?: number
+  // Over Nostr: the date it goes with (ms), its own among the same words, so
+  // it's the same message however often it's sent.
+  dated?: number
   // Received in a Bitchat place: its cell, as a channel can have several.
   cell?: string
   // Received over IRC, from a bridge that said it first: who it was in the

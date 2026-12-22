@@ -33,6 +33,7 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 - In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **add**.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
+- With a relay of your own, you and a contact can keep your messages to it: see [[People]].
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
 The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
@@ -68,18 +69,20 @@ A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. 
 
 ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
-| Label                                   | Meaning                                                                             |
-| --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.    |
-| `now over irc · not private`, in orange | From here on, others can read the messages.                                         |
-| `now over nostr · private again`        | From here on, only the two of you can.                                              |
-| `delivered`                             | Their radio acknowledged it.                                                        |
-| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
-| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                            |
-| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).     |
-| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
-| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                          |
-| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                   |
+| Label                                   | Meaning                                                                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.                                            |
+| `now over irc · not private`, in orange | From here on, others can read the messages.                                                                                 |
+| `now over nostr · private again`        | From here on, only the two of you can.                                                                                      |
+| `delivered`                             | Their radio acknowledged it.                                                                                                |
+| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.                                             |
+| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                    |
+| `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                           |
+| `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is. |
+| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).                                             |
+| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                         |
+| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                  |
+| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                           |
 
 Tap a message for the rest: the path it took, how many hops, and why it failed.
 

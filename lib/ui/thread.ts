@@ -1,12 +1,13 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing } from '../contacts.ts'
-import { EACH, whatConnects } from './contact.ts'
+import { displayName, isPassing, onlyRelay } from '../contacts.ts'
+import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
+import { standing as relayStanding } from '../only-relay.ts'
 import { explain } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
@@ -87,6 +88,7 @@ const REASONS: Record<string, string> = {
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no relay connected for places',
   NO_CELL: 'not a place',
+  RELAY_OFFLINE: "the relay you two keep to isn't connected",
   NOT_FOLLOWED: 'not met in person yet'
 }
 
@@ -110,6 +112,10 @@ function meaning(msg: Message): string {
       return 'waiting on this phone until one of their devices is close or connected'
     }
   }
+  if (isWaiting(msg)) {
+    return "waiting on this phone for a relay to take it. it's sent by itself then"
+  }
+  if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
     return 'a relay took it, and their phone said it has it, over your link'
   }
@@ -479,13 +485,17 @@ export default class Thread {
     // Not while a file of theirs waits: saying yes to that says yes to this.
     const direct =
       !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
+    // On a linked device it's the phone's to answer.
+    const relay =
+      !asking && !direct && messenger.relay === null && relayStanding(contact) === 'asks'
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate || asking || direct
+      request || mate || asking || direct || relay
         ? contact.id +
           (mate ? '\u0000mate' : '') +
           (asking ? '\u0000' + ask.id : '') +
-          (direct ? '\u0000direct' : '')
+          (direct ? '\u0000direct' : '') +
+          (relay ? '\u0000relay' + contact.onlyRelay!.theirs!.url : '')
         : bridged !== null
           ? contact.id + '\u0000' + bridged
           : ''
@@ -497,6 +507,7 @@ export default class Thread {
     }
     if (asking) return this._renderAsking(contact, ask)
     if (direct) return this._renderDirect(contact)
+    if (relay) return this._renderRelay(contact)
     if (!request && !mate) return
     this._request.appendChild(
       view(
@@ -581,6 +592,35 @@ export default class Thread {
           view({ flexDirection: 'row', gap: 8 }, [
             button('allow', () => messenger.setDirect(contact, true), chip(colors.accent)),
             button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
+          ])
+        ]
+      )
+    )
+  }
+
+  // Someone in your contacts wants to keep your messages to one relay.
+  _renderRelay(contact: Contact): void {
+    const { messenger } = this.ui
+    const url = contact.onlyRelay!.theirs!.url!
+    const name = displayName(contact)
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(name + ' wants your messages to use only this relay', {
+            color: colors.text,
+            fontSize: 12
+          }),
+          text(hostOf(url), { color: colors.nostr, fontSize: 12 }),
+          text(RELAY_SEES, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('allow', () => messenger.setOnlyRelay(contact, url), chip(colors.accent)),
+            button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
           ])
         ]
       )
@@ -1284,7 +1324,11 @@ export default class Thread {
             ? 'failed · ' + todo
             : msg.bridged !== undefined
               ? 'yours · copied from ' + msg.bridged
-              : msg.state,
+              : isWaiting(msg)
+                ? onlyRelay(contact) !== null
+                  ? 'waiting for your relay'
+                  : 'waiting for a relay'
+                : msg.state,
           {
             color: failed
               ? colors.failed

@@ -1,9 +1,11 @@
 import EventEmitter from 'bare-events'
+import { joined } from './only-relay.ts'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
   knownFrom,
   migrate,
+  onlyRelay,
   waysTo,
   onlyInPlaces,
   isPassing,
@@ -81,7 +83,7 @@ export interface MessengerOptions {
   // Bluetooth between phones close by, and on by any device that has them.
   logs?: Logs
   // Nostr direct messages, through anypath's NostrCarrier with its relays.
-  nostr?: Carrier & { known: (pub: string) => boolean }
+  nostr?: Nostr
   // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
   ntfy?: Carrier & { follow(url: string): void; unfollow(url: string): void }
   // Bitchat location channels, through anypath's GeoCarrier, and the
@@ -194,7 +196,9 @@ const BRIDGE = 'irc'
 // channel messages and IRC messages go to sent, as neither has receipts.
 //
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
-// for data from a saved contact.
+// for data from a saved contact, left (contact) when you no longer keep to one
+// relay with them, and what's there may go unread, came (incoming, contact) for anything over
+// Nostr from someone known, before it's taken.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
   heard: Heard
@@ -285,6 +289,18 @@ export default class Messenger extends EventEmitter {
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
+  // Messages waiting for the one relay you and someone keep to, each with
+  // when to try it next.
+  _waiting: Map<Message, number>
+  // When a relay first said it was too busy for one.
+  _refused: WeakMap<Message, number>
+  // The relays that got a copy of one still waiting.
+  _copiedTo: WeakMap<Message, string[]>
+  // The relays what you send someone over Nostr may go to, or null for every
+  // one (lib/only-relay.ts).
+  relaysTo: (contact: Contact | null) => string[] | null
+  // Those that get a copy besides, which says nothing of it reaching them.
+  relaysToo: (contact: Contact | null) => string[]
   // Copies over the log of messages sent over Nostr, by the log's id, and
   // the messages they copy: this run's, so after a restart each goes again
   // once and the other side keeps one.
@@ -383,6 +399,7 @@ export default class Messenger extends EventEmitter {
     })
     // A path came up: anyone still to hear of your keys may be reachable.
     this.paths.on('update', () => {
+      this.sendWaiting()
       this._sendAnswers()
       this._announce()
       // What can send changed: linked devices hear it with the status.
@@ -401,6 +418,19 @@ export default class Messenger extends EventEmitter {
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
+    this._waiting = new Map()
+    this._refused = new WeakMap()
+    this._copiedTo = new WeakMap()
+    this.relaysToo = () => []
+    // Your keys, told them where they may never look: told again.
+    this.on('left', (contact: any) => {
+      contact.told = 0
+      this._announce()
+    })
+    this.relaysTo = (contact) => {
+      const url = contact === null ? null : onlyRelay(contact)
+      return url === null ? null : [url]
+    }
     this._again = new Map()
     this._sentAgain = new Set()
     this._againSoon = false
@@ -827,7 +857,7 @@ export default class Messenger extends EventEmitter {
     for (const [key, a] of this._answers) {
       if (a.sent !== null || a.at > this.now()) continue
       const peer = { channel: false, addresses: { nostr: [key] } }
-      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') return
+      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') continue
       // Waits longer each time a relay won't take it.
       a.at = this.now() + a.wait
       a.wait = Math.min(a.wait * 2, HOUR)
@@ -879,6 +909,8 @@ export default class Messenger extends EventEmitter {
   // Mark two contacts as one person: `other`'s addresses and messages move
   // into `contact`, and `other` goes away.
   join(contact: Contact, other: Contact): Contact {
+    // What waits for them at a relay goes to the key written to from now.
+    this.resend(other)
     const moved = this.thread(other)
     for (const msg of moved) msg.contact = contact.id
 
@@ -906,6 +938,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
+    contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
@@ -967,7 +1000,14 @@ export default class Messenger extends EventEmitter {
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
+    nostr.only = (pub) => this.relaysTo(this.contacts.byNostr(pub))
+    nostr.too = (pub) => this.relaysToo(this.contacts.byNostr(pub))
+    nostr.on('message', (m: any) => {
+      const contact = this.contacts.byNostr(m.from)
+      if (contact !== null) this.emit('came', m, contact)
+      if (m.data === undefined) this._onnostr(m)
+      else this._ondata(m)
+    })
   }
 
   // Conversations as replicated logs, once the app has a store for them:
@@ -1225,6 +1265,12 @@ export default class Messenger extends EventEmitter {
   setDirect(contact: Contact, on: boolean): void {
     if (this.relay !== null) this._ask({ type: 'direct', contact: contact.id, on })
     else this.emit('direct', contact, on)
+  }
+
+  // Keep your Nostr messages to each other to one relay, or null for every
+  // one: theirs to say too (lib/only-relay.ts).
+  setOnlyRelay(contact: Contact, url: string | null): void {
+    this.emit('only-relay', contact, url)
   }
 
   // The name they go by changed, as their profile says: shown unless the
@@ -1755,6 +1801,11 @@ export default class Messenger extends EventEmitter {
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
     const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier)
+    // Someone you keep to one relay with: it waits for that, rather than go
+    // where others can read it.
+    if (onlyRelay(contact) !== null) {
+      return (now.find((way) => way !== 'irc') ?? 'nostr') as Via
+    }
     const best = now[0] ?? options[0]?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
@@ -2192,6 +2243,20 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
+    this._waiting.delete(msg)
+    // Behind what already waits for the one relay, so they go in order.
+    // Otherwise each is tried, as a copy may reach them meanwhile.
+    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
+    if (only && this._waitingFor(contact).length > 0) {
+      this._wait(msg)
+      this.emit('update', msg)
+      this.sendWaiting()
+      return
+    }
+    this._carry(contact, msg)
+  }
+
+  _carry(contact: Contact, msg: Message): void {
     this._noteKey(contact, msg)
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
@@ -2203,6 +2268,11 @@ export default class Messenger extends EventEmitter {
       msg.reason = msg.via.toUpperCase() + '_OFFLINE'
       this.emit('update', msg)
       return
+    }
+    if (msg.via === 'nostr') {
+      // One that waited, or goes again, is the same message to them.
+      out.written = msg.dated ??= this._datedAt(contact, msg)
+      this._copiedTo.set(msg, this._copiesTo(contact))
     }
     const sent = carrier.send(this.peerOf(contact), out)
     // Its own id, to know a copy sent again another way as this one.
@@ -2222,8 +2292,125 @@ export default class Messenger extends EventEmitter {
     msg.address = sent.address
     delete msg.link
     linked(msg, sent)
+    if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
+    else delete msg.kept
+    this._await(contact, msg)
 
     this.emit('update', msg)
+  }
+
+  // When it says it was written, told to the second: the first second no
+  // other of ours with the same words has, or they'd be taken for one.
+  _datedAt(contact: Contact, msg: Message): number {
+    const second = (at: number) => Math.floor(at / 1000)
+    const taken = new Set(
+      this.thread(contact)
+        .filter((m) => m !== msg && m.dated !== undefined && m.text === msg.text)
+        .map((m) => second(m.dated!))
+    )
+    let at = msg.time
+    while (taken.has(second(at))) at += 1000
+    return at
+  }
+
+  // The relays it may go by couldn't take it, for now: it waits, and goes by
+  // itself (`sendWaiting`). Nowhere else is tried.
+  _await(contact: Contact, msg: Message): void {
+    if (msg.via !== 'nostr' || msg.state !== 'failed' || this.relaysTo(contact) === null) return
+    const reason = msg.reason ?? ''
+    // Up, but asking for less: not again at once.
+    const busy = /^(rate-limited|error|auth-required):/.test(reason)
+    if (!busy && !AWAY.includes(reason)) return
+    // One that keeps saying no isn't busy: said, for you to choose.
+    if (busy) {
+      const since = this._refused.get(msg) ?? this.now()
+      this._refused.set(msg, since)
+      if (this.now() - since > REFUSED) return
+    }
+    this._wait(msg, busy ? this.now() + BUSY : 0)
+  }
+
+  _wait(msg: Message, at = 0): void {
+    // How it went before says nothing of the next time.
+    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
+    msg.state = 'sending'
+    msg.reason = WAITING
+    this._waiting.set(msg, at)
+  }
+
+  // Send what waited for the one relay you keep to with someone, in order,
+  // once it's up; or by every one, if you no longer do.
+  sendWaiting(): void {
+    if (this._waiting.size === 0 || this.relay !== null || this.nostr === null) return
+    for (const id of new Set([...this._waiting.keys()].map((msg) => msg.contact))) {
+      const contact = this.contacts.get(id)
+      const waiting = contact === null ? [] : this._waitingFor(contact)
+      // Deleted meanwhile, alone or with their conversation.
+      for (const msg of [...this._waiting.keys()]) {
+        if (msg.contact === id && !waiting.includes(msg)) this._waiting.delete(msg)
+      }
+      for (const msg of waiting) {
+        // Sent meanwhile, by what another's sending set off.
+        if (!this._waiting.has(msg)) continue
+        const due = this._waiting.get(msg)! <= this.now()
+        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') {
+          if (onlyRelay(contact!) !== null) break
+          if (!due || !this._uncopied(contact!, msg)) continue
+        }
+        this._waiting.delete(msg)
+        this._carry(contact!, msg)
+      }
+    }
+  }
+
+  // The relays up now that get a copy.
+  _copiesTo(contact: Contact): string[] {
+    return this.relaysToo(contact).filter((url) => this.nostr!.up(url))
+  }
+
+  // One of those hasn't had this message yet.
+  _uncopied(contact: Contact, msg: Message): boolean {
+    const had = this._copiedTo.get(msg) ?? []
+    return this._copiesTo(contact).some((url) => !had.includes(url))
+  }
+
+  // In the order they were written.
+  _waitingFor(contact: Contact): Message[] {
+    if (this._waiting.size === 0) return []
+    return this.thread(contact).filter((msg) => this._waiting.has(msg))
+  }
+
+  // They've read what was sent through the relay the two of you keep to, up
+  // to then.
+  arrived(contact: Contact, until: number): void {
+    for (const msg of this.thread(contact)) {
+      if (msg.kept !== undefined && msg.kept <= until && msg.state === 'sent') delete msg.kept
+    }
+  }
+
+  // They may never go back to that relay for the rest, up to then: sent
+  // again, by every other. One they did get they know by its id.
+  resend(contact: Contact, until = Infinity): void {
+    for (const msg of this.thread(contact)) {
+      if (msg.kept === undefined || msg.kept > until || isWaiting(msg)) continue
+      if (msg.state !== 'sending' && msg.state !== 'sent') continue
+      delete msg.kept
+      this._wait(msg)
+      this.emit('update', msg)
+    }
+  }
+
+  // A device of its own again: what the phone was waiting to send, it sends.
+  dropWaiting(): void {
+    this._waiting.clear()
+    for (const thread of this._threads.values()) {
+      for (const msg of thread) {
+        delete msg.kept
+        if (!isWaiting(msg)) continue
+        msg.state = 'failed'
+        msg.reason = 'INTERRUPTED'
+      }
+    }
   }
 
   // An announcement of your keys sent, or not: told, or to try again.
@@ -2268,6 +2455,8 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     linked(msg, sent)
+    const contact = this.contacts.get(msg.contact)
+    if (contact !== null) this._await(contact, msg)
 
     this.emit('update', msg)
   }
@@ -2576,9 +2765,12 @@ export default class Messenger extends EventEmitter {
     }
     if (typeof got?.id !== 'string') return
     const msg = this.thread(contact).find(
-      (o) => o.via === 'nostr' && o.state === 'sent' && o.rumor === got.id
+      (o) => o.via === 'nostr' && (o.state === 'sent' || isWaiting(o)) && o.rumor === got.id
     )
     if (msg === undefined) return
+    // About to go again: no need.
+    this._waiting.delete(msg)
+    msg.reason = null
     msg.state = 'delivered'
     this.emit('update', msg)
   }
@@ -2597,13 +2789,14 @@ export default class Messenger extends EventEmitter {
     }
     contact ??= this.contacts.add({ nostr: m.from })
 
-    // Come over their log already, sent again when this didn't get here.
+    // Come already: over their log, sent again when this didn't get here, or
+    // over another relay.
     if (m.id !== undefined) {
       const copy = this.thread(contact).find(
-        (o) => o.state === 'received' && o.via === 'log' && o.rumor === m.id
+        (o) => o.state === 'received' && (o.via === 'log' || o.via === 'nostr') && o.rumor === m.id
       )
       if (copy !== undefined) {
-        if (copy.also === undefined) {
+        if (copy.via === 'log' && copy.also === undefined) {
           copy.also = 'nostr'
           this.emit('update', copy)
         }
@@ -2851,6 +3044,10 @@ export default class Messenger extends EventEmitter {
         // waits for its answer again.
         if (msg.via === 'log' && (msg.state === 'sending' || msg.state === 'relayed')) {
           this._pending.set('log:' + msg.id, msg)
+        } else if (isWaiting(msg) || (msg.state === 'sending' && this._keptTo(id, msg))) {
+          // It goes once that relay is up. One sent just before ekho stopped
+          // may arrive twice, rather than not at all.
+          this._wait(msg)
         } else if (msg.state === 'sending') {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
@@ -2859,6 +3056,11 @@ export default class Messenger extends EventEmitter {
       }
       this._threads.set(id, thread)
     }
+  }
+
+  _keptTo(id: string, msg: Message): boolean {
+    const contact = this.contacts.get(id)
+    return msg.via === 'nostr' && contact !== null && onlyRelay(contact) !== null
   }
 
   // Muted and always shown, as saved.
@@ -3102,7 +3304,13 @@ function recent(
 }
 
 // Bitchat's location channels, through anypath's GeoCarrier.
-export type Nostr = Carrier & { known: (pub: string) => boolean }
+export type Nostr = Carrier & {
+  known: (pub: string) => boolean
+  only: (pub: string) => string[] | null
+  too: (pub: string) => string[]
+  up(url: string): boolean
+  send(peer: Peer, out: Outgoing, opts?: { relays?: string[]; too?: string[] }): Sent
+}
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
 
 export type Geo = Carrier & {
@@ -3172,6 +3380,20 @@ function shares(a: Contact, b: Contact): boolean {
     both(a.nodes, b.nodes) ||
     both(a.nicks, b.nicks)
   )
+}
+
+// Why a message to someone you keep to one relay with is still `sending`:
+// that relay can't be reached, and it goes once it can.
+const WAITING = 'RELAY_WAIT'
+// Failures that say only that it couldn't be reached.
+const AWAY = ['NOSTR_OFFLINE', 'RELAY_OFFLINE', 'RELAY_CLOSED']
+// How long to leave a relay that asked for less.
+const BUSY = 60_000
+// How long one may say it's busy, or that it doesn't know us.
+const REFUSED = 24 * 60 * 60_000
+
+export function isWaiting(msg: Message): boolean {
+  return msg.state === 'sending' && msg.reason === WAITING
 }
 
 // The ways only the two people talking can read, whatever radio they have.

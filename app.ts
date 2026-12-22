@@ -16,6 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
+import OnlyRelays, { alone } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
@@ -255,7 +256,12 @@ const nostrSecret: Uint8Array = part(
 const makeNostr = () =>
   starts.run(
     'nostr',
-    () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
+    () =>
+      new NostrCarrier(nostrSecret, {
+        state: saved?.nostrSeen ?? undefined,
+        // One used only for a contact who asked for it (lib/only-relay.ts).
+        aside: (url) => !setup.relays.includes(url)
+      }),
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
@@ -266,7 +272,7 @@ const sockets = new Set<any>()
 // Places' own, checked only when ekho is opened again: public chat, not
 // worth waking for, but who's there is counted from them.
 const placeSockets = new Set<any>()
-function track(socket: any, among = sockets): any {
+function track(socket: any, among: Set<any> = sockets): any {
   among.add(socket)
   socket.on('close', () => among.delete(socket))
   return socket
@@ -544,6 +550,31 @@ const agreements = starts.run(
     }),
   null
 )
+// Contacts you keep to one relay with, so no other sees when you write. A
+// linked device leaves it to its phone.
+const onlyRelays = starts.run(
+  'keeping to one relay',
+  () =>
+    new OnlyRelays(messenger, {
+      relays: () => setup.relays,
+      off: linkedAtStart
+    }),
+  null
+)
+if (onlyRelays !== null) {
+  onlyRelays.oncheck = (urls) => {
+    for (const url of urls) {
+      const socket = relaySockets.get(url)
+      if (socket !== undefined) probe(socket)
+    }
+  }
+}
+// The relays this device connects to: yours, and those kept to with someone.
+function relaysWanted(): string[] {
+  return setup.nostr
+    ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
+    : []
+}
 const direct =
   agreements === null
     ? null
@@ -1312,17 +1343,12 @@ const ui = new Ui(
       ui.render()
     },
 
-    addRelay(url: string) {
-      if (setup.relays.includes(url)) return
-      setup.relays = [...setup.relays, url]
-      syncRelays()
-      syncGeo()
-      save()
-      ui.render()
-    },
+    addRelay: useRelay,
 
     removeRelay(url: string) {
       setup.relays = setup.relays.filter((r) => r !== url)
+      // Nobody can be kept to one that's gone. Said while it's still there.
+      onlyRelays?.drop(url)
       syncRelays()
       syncGeo()
       save()
@@ -1801,18 +1827,22 @@ function toBackUp() {
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
+setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
 const relayLinks = new Map<string, Link>()
+const relaySockets = new Map<string, any>()
 
 function openRelay(url: string): Promise<Connection> {
   const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
+  relaySockets.set(url, socket)
   nostr!.attach(url, socket)
-  guard('rooms', () => sharing?.relays.attach(url, socket))
+  // One used for a contact alone has nothing of your rooms.
+  if (setup.relays.includes(url)) guard('rooms', () => sharing?.relays.attach(url, socket))
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
@@ -1822,11 +1852,23 @@ function openRelay(url: string): Promise<Connection> {
   })
 }
 
+function useRelay(url: string) {
+  if (setup.relays.includes(url)) return
+  setup.relays = [...setup.relays, url]
+  // Used for a contact alone until now: again, for everything.
+  relayLinks.get(url)?.stop()
+  relayLinks.delete(url)
+  syncRelays()
+  syncGeo()
+  save()
+  ui.render()
+}
+
 // The relay links match the setup: new ones started, removed ones stopped.
 function syncRelays() {
   // A linked device sends through the phone: no relays of its own.
   if (nostr === null || linker.linked) return
-  const wanted = setup.nostr ? setup.relays : []
+  const wanted = relaysWanted()
   for (const url of wanted) {
     if (relayLinks.has(url)) continue
     const link = new Link('nostr', () => openRelay(url), { retry: [0, 5_000, 15_000, 60_000] })
@@ -1843,6 +1885,9 @@ function syncRelays() {
     relayLinks.delete(url)
   }
 }
+
+// One agreed on with someone, or no more: said first, as this comes after.
+messenger.on('contacts', () => syncRelays())
 
 function stopRelays() {
   for (const link of relayLinks.values()) link.stop()
@@ -2068,6 +2113,7 @@ linker.on('role', (role: string) => {
     nearby?.stop()
     ui.nearby = null
     if (agreements !== null) agreements.off = true
+    if (onlyRelays !== null) onlyRelays.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -2103,6 +2149,8 @@ function unlinked() {
   }
   ui.nearby = nearby
   agreements?.own()
+  onlyRelays?.own()
+  messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
   messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
@@ -2432,8 +2480,7 @@ if (service !== null) {
     const relays =
       onboarded &&
       !linker.linked &&
-      ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
-        (ntfy !== null && setup.ntfy.length > 0))
+      ((nostr !== null && relaysWanted().length > 0) || (ntfy !== null && setup.ntfy.length > 0))
     const listening = listen()
     const kept = background(
       wanted,
@@ -2472,7 +2519,7 @@ if (service !== null) {
       nostr: setup.nostr,
       pub: nostr?.publicKey ?? null,
       secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
-      relays: setup.relays,
+      relays: relaysWanted(),
       contacts: messenger.contacts.all(),
       muted: messenger.muted().map((sender) => sender.key)
     })
