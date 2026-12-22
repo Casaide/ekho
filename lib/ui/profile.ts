@@ -52,6 +52,9 @@ export class ProfileForm {
   _preview: string | null
   // Whether the fields were loaded from your profile yet.
   _loaded: boolean
+  // The name filled in from the radio or IRC, while it's still there as
+  // filled in: replaced as a better one comes, never once you type.
+  _suggested: string
   _error: string | null
   // A picture and a name only, as on the first run.
   _short: boolean
@@ -75,6 +78,7 @@ export class ProfileForm {
     this._picture = undefined
     this._preview = null
     this._loaded = false
+    this._suggested = ''
     this._error = null
     this._cropping = null
     this._frame = null
@@ -110,9 +114,23 @@ export class ProfileForm {
     const mine = profiling.profiles.mine
     if (!this._loaded) {
       this._loaded = true
-      this._name.value = mine?.name ?? this.ui.radioInfo.longName ?? this.ui.setup.nick
+      this._name.value = mine?.name ?? ''
       this._about.value = mine?.about ?? ''
     }
+    const suggestion = this.ui.suggestedName()
+    if (this._name.value === this._suggested) {
+      this._suggested = suggestion?.name ?? ''
+      this._name.value = this._suggested
+    }
+    // Says where the name came from, so it's plain it can be changed.
+    const filled =
+      suggestion !== null && this._name.value === suggestion.name && mine?.name !== suggestion.name
+        ? text(
+            (suggestion.from === 'radio' ? "your radio's name" : 'your irc nick') +
+              ' · change it if you like',
+            { color: colors.muted, fontSize: 11 }
+          )
+        : view({})
 
     const shown = this._picture === undefined ? profiling.mine() : null
     const picked = this._picture !== undefined && this._picture !== null
@@ -138,10 +156,12 @@ export class ProfileForm {
 
     if (this._short) {
       this.root.appendChild(this._name)
+      this.root.appendChild(filled)
       return
     }
     this.root.appendChild(label('name'))
     this.root.appendChild(this._name)
+    this.root.appendChild(filled)
     this.root.appendChild(label('about you · ' + ABOUT + ' letters'))
     this.root.appendChild(this._about)
   }

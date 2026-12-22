@@ -557,7 +557,7 @@ test('a linked device shows your profile as the phone has it, set there', (t) =>
   t.equal(pictures(ui.root).length, 1, 'your picture')
 })
 
-test('onboarding: you set your picture and name after the welcome, or skip it', async (t) => {
+test('onboarding: you set your picture and name after the ways, or skip it', async (t) => {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
   const messenger = new Messenger({ now: c.now, nostr: nostr as never })
@@ -587,7 +587,8 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'you', 'ways'])
+  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'ways', 'you'])
+  onboarding.next()
   onboarding.next()
   t.equal(onboarding.step, 'you')
   ui.render()
@@ -597,10 +598,11 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
 
   // Nothing put in: next saves nothing.
   onboarding.saveProfile()
-  t.equal(onboarding.step, 'ways')
+  t.ok(ui.onboarded, 'the last step here')
   t.equal(profiling.profiles.mine, null, 'nothing saved')
 
-  t.ok(ui.goBack())
+  ui.page = 'onboarding'
+  onboarding.goTo('you')
   const form = (onboarding as any)._profile
   picked.push(jpegOf(640, 480))
   await form._pick()
@@ -614,12 +616,12 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   await form._useCrop()
   form._name.value = 'Ana'
   onboarding.saveProfile()
-  t.equal(onboarding.step, 'ways')
   t.equal(profiling.profiles.mine!.name, 'Ana')
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
 
   // Too long: it stays, and says what to fix.
-  t.ok(ui.goBack())
+  ui.page = 'onboarding'
+  onboarding.goTo('you')
   form._name.value = 'A'.repeat(200)
   onboarding.saveProfile()
   t.equal(onboarding.step, 'you', 'stays to fix it')
@@ -633,6 +635,38 @@ test('onboarding: you set your picture and name after the welcome, or skip it', 
   onboarding.saveProfile()
   t.equal(profiling.profiles.mine!.name, '')
   t.equal(profiling.profiles.mine!.picture, null)
+})
+
+test('your name starts as your radio or nick has it, and is yours to change', (t) => {
+  const messenger = new Messenger()
+  const setup = fresh()
+  const ui = new Ui(messenger, {} as never, { compact: true, setup })
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  const profiling = new Profiling(messenger, { dir })
+  ui.setProfiles(profiling)
+  const radio = (longName: string | null) =>
+    ui.setRadioInfo({ longName, shortName: null, region: null, preset: null, channels: [] })
+  ui.open('profile')
+  const name = (ui as any)._profile.form._name
+  t.equal(name.value, '', 'neither known yet')
+
+  setup.nick = 'ana_'
+  ui.render()
+  t.equal(name.value, 'ana_')
+  t.ok(texts(ui.root).includes('your irc nick · change it if you like'))
+  radio('Meshtastic a910')
+  t.equal(name.value, 'ana_', 'a radio nobody named has none to give')
+  radio('Ana walks')
+  t.equal(name.value, 'Ana walks', 'the radio first')
+  t.ok(texts(ui.root).includes("your radio's name · change it if you like"))
+  t.equal(profiling.profiles.mine, null, 'sent to nobody until saved')
+
+  name.value = 'Ana'
+  radio('Other')
+  t.equal(name.value, 'Ana', 'typed: never replaced')
+  name.value = ''
+  radio('Another')
+  t.equal(name.value, '', 'cleared: left empty')
 })
 
 test('onboarding skips the profile step on a linked device', (t) => {

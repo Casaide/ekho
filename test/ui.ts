@@ -2401,6 +2401,57 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   t.equal(ui.reachLine(ivo), 'online', 'online when the bridge shows their node on irc')
 })
 
+test("someone only Nostr reaches isn't called offline, as nothing can tell", (t) => {
+  const messenger = new Messenger({ nostr: new FakeNostr() as never })
+  const setup = fresh()
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const maya = messenger.addContact({ name: 'Maya', nostr: 'ab'.repeat(32), saved: true })
+  ui.select(maya)
+  t.ok(texts(ui.root).includes('gets messages anytime'), 'in the conversation')
+  ui.open('contact')
+  t.ok(
+    texts(ui.root).some((s) => s.startsWith('gets messages anytime · ')),
+    'and in their info'
+  )
+  t.notOk(texts(ui.root).some((s) => s.includes('offline')))
+  setup.nostr = false
+  t.equal(ui.reachLine(maya), "nostr is off, so messages can't reach them")
+})
+
+test("in a channel a saved contact's name takes the main colour, a stranger's and a lookalike's don't", (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  messenger.addContact({ name: 'maya', nicks: ['maya'], saved: true })
+  const lena = messenger.addContact({ name: 'lena', nicks: ['lena'], saved: true })
+  messenger.met(lena, { irc: { server: 'irc.example.net', account: 'lena' } })
+  const say = (nick: string, account: string) =>
+    stream.serve('@account=' + account + ' :' + nick + '!u@h PRIVMSG #hills :hi there\r\n')
+  say('maya', 'maya')
+  say('georgi', 'georgi')
+  say('lena', 'other')
+  ui.select(messenger.contacts.get('#hills')!)
+  const color = (name: string) => styleOf(ui.root, name)?.color
+  t.equal(color('maya'), colors.accent)
+  t.equal(color('georgi'), colors.text)
+  t.equal(color('lena'), colors.text, "someone else's account under her nick")
+})
+
 test('search puts adding someone in person first, and says a place or topic you follow as itself', (t) => {
   const messenger = new Messenger({
     geo: new FakeGeo() as never,
@@ -2976,3 +3027,13 @@ test("the radio's battery shows on its card, and is said on chats once low", asy
   ui.render()
   t.ok(texts(ui.root).includes('plugged in'))
 })
+
+// The style of the first text that says `value`.
+function styleOf(node: any, value: string): any {
+  if (node.text === value) return node.style
+  for (const child of node.children ?? []) {
+    const found = styleOf(child, value)
+    if (found) return found
+  }
+  return null
+}

@@ -881,8 +881,14 @@ export default class Thread {
       // the bridge's mark, so they go by one name.
       const from =
         contact.places.length > 0 && msg.via === 'irc' ? msg.from!.replace(/\|ns$/i, '') : msg.from!
+      const looks = this.ui.messenger.lookalike(contact, msg)
+      const proven = this.ui.messenger.trust(msg)
+      // In a channel, people you saved stand out. It says you know the name,
+      // not that it's them: only the check says that.
+      const known =
+        contact.channel && sender?.saved === true && proven !== 'suspect' && looks === null
       const name = text(sender === null ? from : displayName(sender), {
-        color: colors.text,
+        color: known ? colors.accent : colors.text,
         fontSize: 11,
         fontWeight: 'bold'
       })
@@ -899,11 +905,9 @@ export default class Thread {
       // public, and full of such lines). Someone else's account under their
       // nick is a warning everywhere. Tapping the message says why.
       // A stranger named like someone you saved.
-      const looks = this.ui.messenger.lookalike(contact, msg)
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      const proven = this.ui.messenger.trust(msg)
       if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
       else if (proven === 'suspect') {
         head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))

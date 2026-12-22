@@ -804,6 +804,16 @@ export default class Ui extends EventEmitter {
     })
   }
 
+  // The name to start your profile with, until you type one: your radio's,
+  // else your nick, and which it was. A radio nobody has named yet
+  // (`Meshtastic a910`) has no name to offer.
+  suggestedName(): { name: string; from: 'radio' | 'irc' } | null {
+    const radio = this.radioInfo.longName
+    if (radio !== null && !/^meshtastic [0-9a-f]{4}$/i.test(radio))
+      return { name: radio, from: 'radio' }
+    return this.setup.nick === '' ? null : { name: this.setup.nick, from: 'irc' }
+  }
+
   // How many paths can send now, for the mark beside the title. A linked
   // device has one, its phone, while that's reachable and has a path.
   pathsUp(): number {
@@ -947,10 +957,18 @@ export default class Ui extends EventEmitter {
 
   // Under a name: a channel's paths, or a person `online` or `offline`,
   // one word for every path. How they're reached, and on which, is a tap
-  // away in their info.
+  // away in their info. Only the radio and IRC can tell someone is away, so
+  // for someone on neither it says how messages get to them instead.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    return this.isOnline(contact) ? 'online' : 'offline'
+    if (this.isOnline(contact)) return 'online'
+    if (contact.nodes.length > 0 || contact.nicks.length > 0) return 'offline'
+    if (contact.nostr.length > 0) {
+      const on = this.linking.role === 'linked' || this.setup.nostr
+      return on ? 'gets messages anytime' : "nostr is off, so messages can't reach them"
+    }
+    if (contact.conversations.length > 0) return 'gets messages when close by'
+    return 'offline'
   }
 
   // Profiles loaded: pictures show from now on, and as they change.

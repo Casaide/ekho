@@ -23,8 +23,9 @@ import { mark } from './echo.ts'
 
 export type Step = 'welcome' | 'link' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
-// The first run, kept short: what ekho is, you, the ways to reach people on
-// one page, then adding a friend close by. Nostr and Bluetooth are on, as
+// The first run, kept short: what ekho is, the ways to reach people on one
+// page, you, then adding a friend close by. You come after the ways, as the
+// radio or IRC may already have a name for you. Nostr and Bluetooth are on, as
 // they need nothing set up; the radio and IRC are off, each set up from the
 // ways page on a step of its own that comes back to it. No server is
 // suggested and no channel joined unless the user picks it. Every step can
@@ -74,8 +75,9 @@ export default class Onboarding {
     const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
     return [
       'welcome',
-      ...(profiles ? (['you'] as Step[]) : []),
       'ways',
+      // After the radio and IRC, which may already have a name for you.
+      ...(profiles ? (['you'] as Step[]) : []),
       // Kept while on it, so Bluetooth refused there still lets it finish.
       ...(this.ui.nearby !== null && (this.ui.setup.bluetooth || this.step === 'nearby')
         ? (['nearby'] as Step[])

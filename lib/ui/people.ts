@@ -21,7 +21,9 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
   const line = online
     ? 'online · ' + ways.join(', ')
     : heard === Infinity
-      ? 'offline'
+      ? contact === null
+        ? 'offline'
+        : ui.reachLine(contact)
       : 'offline · heard ' + ago(heard)
 
   return press(
