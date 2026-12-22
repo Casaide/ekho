@@ -42,7 +42,8 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 // here that should notify the phone goes to it as a push (lib/wakes.ts),
 // through the push app the phone registered with, if the phone asked.
 //
-// Events: log (text), for a terminal; irc (state), as the IRC link changes.
+// Events: log (text), for a terminal; irc (state), as the IRC link changes;
+// forked, when its own history forked and it unlinked to start afresh.
 export default class AlwaysOn extends EventEmitter {
   dir: string
   name: string
@@ -169,6 +170,20 @@ export default class AlwaysOn extends EventEmitter {
 
   // What this device's IRC does, into its history core; the phone's, from
   // its; and the sends the phone asks, done here.
+  // Holding IRC with nowhere to record it would keep the phone off IRC and
+  // lose every line, so IRC stops, and it's unlinked to start afresh.
+  _forked(): void {
+    if (!this.linked) return
+    this.irc.stop()
+    this.turn.want(false)
+    this.devices.renew()
+    this.emit(
+      'log',
+      "history: this device's saved messages forked from the phone's copy, so it can't record any more; it's unlinked: link it again with a new code"
+    )
+    this.emit('forked')
+  }
+
   async _history(self: string): Promise<void> {
     const hub = this.devices.saved.hub!
     const wakes = new Wakes(this.devices.history, this._post, {
@@ -184,6 +199,12 @@ export default class AlwaysOn extends EventEmitter {
     // how its push is going.
     this.paths.add(wakes as never)
     this.recorder = new Recorder(this.paths, this.devices.history)
+    // Our own history no longer matches the copy the phone has (this
+    // device lost the end of it, a power cut say, and wrote on): Hypercore
+    // closes it, so nothing more can be recorded. New cores next run.
+    const forked = () => this._forked()
+    ;(this.devices.history as any).on('conflict', forked)
+    ;(this.devices.asks as any).on('conflict', forked)
     // How to wake the phone, as last saved, before anything is read: what's
     // owed from the last run goes out as soon as it can.
     wakes.set('phone', 'phone', this._state.push ?? null)
