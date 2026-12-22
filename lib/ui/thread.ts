@@ -112,6 +112,9 @@ function meaning(msg: Message): string {
         : 'waiting on this phone until one of their devices is close'
     }
   }
+  if (msg.via === 'nostr' && msg.state === 'delivered') {
+    return 'a relay took it, and their phone said it has it, over your link'
+  }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
   if (msg.state === 'sending') {
