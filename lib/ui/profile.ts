@@ -167,6 +167,7 @@ export class ProfileForm {
     if (!same) profiling.profiles.set({ name, about, picture })
     this._picture = undefined
     this._error = null
+    this.pick.error = null
     this.ui.schedule()
     return true
   }

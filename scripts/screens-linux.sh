@@ -25,6 +25,8 @@ npx bare-build app.ts \
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
 mkdir -p "$home/.ekho" "$home/.config/gtk-4.0" store/play
+# What's shared in the private channel: its picture.
+cp scripts/demo-rooms.json "$home/.ekho/rooms.json"
 # GTK rings a focused field in its own blue, which no phone draws: off, so
 # the shots look like the app.
 echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
@@ -69,6 +71,8 @@ shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
+# A private channel's details, with the picture shared in it.
+shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-language.png 390x844 '260,808' '#hiking' "$translations"
 shot docs/screenshots/phone-send-translated.png 390x844 '260,808 285,513 100,770 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"

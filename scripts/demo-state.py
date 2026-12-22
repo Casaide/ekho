@@ -31,7 +31,9 @@ def room(id, name=None):
 
 lena = person('!a7c3e91f', 'Lena Novak', nodes=['!a7c3e91f'], nicks=['Lena_Novak|mt'], alias='Lena')
 tomas = person('!5b0d2c44', 'Tomas', nodes=['!5b0d2c44'])
-aiko = person('nostr:' + 'a1' * 32, 'aiko', nostr=['a1' * 32])
+# Whoever set the picture in scripts/demo-rooms.json.
+AIKO = '1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f'
+aiko = person('nostr:' + AIKO, 'aiko', nostr=[AIKO])
 noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
 jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
 mesh = room('#mesh')
@@ -115,7 +117,8 @@ state = {
     },
     'wanted': {'radio': False, 'irc': False},
     'onboarded': '--first-run' not in sys.argv,
-    'open': args[0] if args else None,
+    # An id with a space in it can be given with _ instead.
+    'open': args[0].replace('_', ' ') if args else None,
 }
 # `--theme=<name>`: the app in that theme (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)

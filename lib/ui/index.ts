@@ -48,6 +48,7 @@ import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
 import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
+import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Languages from '../languages.ts'
@@ -236,6 +237,8 @@ export default class Ui extends EventEmitter {
   meeting: Meeting | null
   // Profiles and pictures, once they've loaded; null while they're off.
   profiling: Profiling | null
+  // What's shared with everyone in a private channel, once it's loaded.
+  sharing: Sharing | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   // Developer options (the log) shown: hidden from everyone else, turned on
@@ -345,6 +348,7 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
     this.profiling = null
+    this.sharing = null
 
     this.linking = {
       role: 'alone',
@@ -559,6 +563,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'chats') return false
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
+      return true
+    }
+    if (this.page === 'contact' && this._contact.pick.cropping) {
+      this._contact.pick.cancel()
       return true
     }
     if (this.page === 'thread' && this._thread.menu.open) {
@@ -1044,15 +1052,21 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Someone's square: their picture if they're saved and sent one, else
-  // their signal, drawn from their key or nick. A channel's in its path's
-  // colour: a place's, a topic's, irc's when the radio can't reach it.
+  // The file of someone's picture, if they're saved and sent one, or of the
+  // one set for everyone in a channel; null for none.
+  picture(contact: Contact): string | null {
+    if (this.profiling === null) return null
+    return contact.channel ? this.profiling.room(contact) : this.profiling.picture(contact)
+  }
+
+  // Someone's square: their picture, else their signal, drawn from their key
+  // or nick. A channel's signal is in its path's colour: a place's, a
+  // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
-    if (contact.channel) {
-      const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-      return avatar(seedOf(contact), size, { color })
-    }
-    return avatar(seedOf(contact), size, { picture: this.profiling?.picture(contact) ?? null })
+    const picture = this.picture(contact)
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
+    const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
+    return avatar(seedOf(contact), size, { color, picture })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's

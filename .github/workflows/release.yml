@@ -15,6 +15,7 @@ on:
       - 'docs/**'
       - '.claude/**'
       - 'scripts/demo-state.py'
+      - 'scripts/demo-rooms.json'
       - 'scripts/demo-translations.json'
       - 'scripts/screens-linux.sh'
       - 'store/**'

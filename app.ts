@@ -15,6 +15,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
+import Sharing, { roomSecret } from './lib/rooms.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -55,7 +56,7 @@ import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
 import type { Command, RadioChannel, RadioState } from './lib/types.ts'
-import { radioChannel } from './lib/psk.ts'
+import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
@@ -78,6 +79,7 @@ let shownUi: Ui | null = null
 // Profiles, started once the window shows (below); the card you hand over
 // in person reads your name from it.
 let profiling: Profiling | null = null
+let sharing: Sharing | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -839,8 +841,10 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
 
     // What the radio knows: its channels, paired with IRC ones by name;
     // the nodes it has heard of, by name, for contacts; and itself.
-    radioChannels = [...state.channels.values()].map(radioChannel)
+    const channels = [...state.channels.values()]
+    radioChannels = channels.map(radioChannel)
     messenger.setRadioChannels(radioChannels)
+    guard('rooms', () => shareRooms(channels))
     presence.self.node = client.id
     where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
@@ -1311,6 +1315,55 @@ async function picker() {
   return pick
 }
 
+// The rooms you share with others: found through each private channel's name
+// and key, so what's set in one reaches everyone in it (lib/rooms.ts). In a
+// file of its own and started apart, like profiles, which show its pictures.
+const roomsStore = new Store(path.join(DATA, 'rooms.json'))
+if (profiling !== null) {
+  const { profiles } = profiling
+  sharing = starts.run('rooms', () => makeSharing(profiles), null)
+  sharing?.on('change', saveRooms)
+  ui.sharing = sharing
+}
+// Saved ones that won't load are set aside, so the next start begins fresh:
+// what's shared comes back from the others. A newer ekho's are left for it.
+function makeSharing(profiles: Profiling['profiles']): Sharing {
+  const rooms = linkedAtStart ? null : roomsStore.load()
+  try {
+    return new Sharing(profiles, nostrSecret, { saved: rooms })
+  } catch (err) {
+    if (!(err instanceof NewerError)) {
+      fs.renameSync(roomsStore.file, roomsStore.file + '.broken-' + Date.now())
+    }
+    throw err
+  }
+}
+let roomsTimer: ReturnType<typeof setTimeout> | null = null
+function saveRooms() {
+  if (roomsTimer !== null) return
+  roomsTimer = setTimeout(saveRoomsNow, 1000)
+}
+function saveRoomsNow() {
+  if (roomsTimer !== null) clearTimeout(roomsTimer)
+  roomsTimer = null
+  if (sharing !== null) guard('rooms', () => roomsStore.save(sharing))
+}
+Bare.on('suspend', saveRoomsNow)
+Bare.on('exit', saveRoomsNow)
+// Relays are asked again for what they put off, and for everything daily.
+setInterval(() => guard('rooms', () => sharing?.relays.check()), 60_000)
+
+function shareRooms(
+  channels: { index: number; name: string | null; role: number; psk: Uint8Array | null }[]
+) {
+  const rooms: [string, Uint8Array][] = []
+  for (const c of channels) {
+    const id = messenger.roomId(c.index)
+    if (id !== null && isPrivate(c.psk)) rooms.push([id, roomSecret(c.name ?? '', c.psk!)])
+  }
+  sharing?.set(rooms)
+}
+
 function saveProfilesNow() {
   if (profilesTimer !== null) clearTimeout(profilesTimer)
   profilesTimer = null
@@ -1340,6 +1393,8 @@ function wireNearby() {
     tellLinked()
   })
   nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
+  for (const [conn] of nearby.links()) sharing?.links.add(conn as never)
+  nearby.on('link', (conn) => sharing?.links.add(conn as never))
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
@@ -1357,8 +1412,12 @@ function openRelay(url: string): Promise<Connection> {
   const socket = new ws.Socket(url, { maxPayload: 65536 })
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   nostr!.attach(url, socket)
+  sharing?.relays.attach(url, socket)
   return Promise.resolve({
-    close: () => nostr!.detach(url),
+    close: () => {
+      sharing?.relays.detach(url)
+      nostr!.detach(url)
+    },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
   })
 }
@@ -1586,6 +1645,7 @@ linker.on('role', (role: string) => {
     nearby?.stop()
     ui.nearby = null
     if (profiling !== null) profiling.linked = true
+    guard('rooms', () => sharing?.close())
   } else {
     unlinked()
     presence.clearIrc()

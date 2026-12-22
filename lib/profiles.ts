@@ -28,6 +28,15 @@ export const FRAME = 12 * 1024
 // clock can't put someone's profile out of reach of their next change.
 export const AHEAD = 24 * 60 * 60 * 1000
 
+// A room's picture is kept among the profiles, by its conversation's id: it
+// shows, and reaches linked devices, as a person's does. Its line about it is
+// the Nostr key of whoever set it.
+const ROOM = 'room:'
+
+export function roomKey(id: string): string {
+  return ROOM + id
+}
+
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
 
@@ -95,8 +104,12 @@ function plain(value: string): boolean {
 }
 
 // A JPEG starts FF D8 FF.
-function jpeg(data: Uint8Array): boolean {
+export function jpeg(data: Uint8Array): boolean {
   return data.byteLength > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+}
+
+function same(a: Uint8Array | null, b: Uint8Array | null): boolean {
+  return a === b || (a !== null && b !== null && b4a.equals(a, b))
 }
 
 export interface ProfilesOptions {
@@ -161,6 +174,17 @@ export default class Profiles extends EventEmitter {
     return true
   }
 
+  // A room's picture as it is now, set by `by` at `at`, or none. Newer than
+  // the one before whatever its date: the room says which is right.
+  room(key: string, picture: Uint8Array | null, by: string, at: number): void {
+    const before = this._theirs.get(key)
+    if (before === undefined && picture === null) return
+    if (before !== undefined && before.about === by && same(before.picture, picture)) return
+    const v = Math.max(at, (before?.v ?? 0) + 1)
+    this._theirs.set(key, { v, name: '', about: by, picture })
+    this.emit('update', key)
+  }
+
   get(key: string): Profile | null {
     return this._theirs.get(key) ?? null
   }
@@ -210,13 +234,14 @@ export default class Profiles extends EventEmitter {
     this.emit('change')
   }
 
-  // Forget every key but these: a contact removed takes their profile and
+  // Forget every key but these, and the rooms': a contact removed takes their profile and
   // what we knew of them with them.
   keep(keys: Set<string>): void {
     let changed = false
     for (const map of [this._theirs, this._held, this._sent, this._heard, this._fed]) {
       for (const key of map.keys()) {
-        if (keys.has(key) || (map === this._fed && key === '')) continue
+        if (keys.has(key) || key.startsWith(ROOM)) continue
+        if (map === this._fed && key === '') continue
         map.delete(key)
         changed = true
       }

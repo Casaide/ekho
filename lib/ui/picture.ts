@@ -20,6 +20,8 @@ export default class PicturePick {
   root: any
   // What went wrong, for the screen to say.
   error: string | null
+  // Said while choosing, as who will see it.
+  note: string | null
 
   // Called with the square, small enough to send.
   _used: (picture: Uint8Array) => void
@@ -35,6 +37,7 @@ export default class PicturePick {
     this.ui = ui
     this.root = view({ flex: 1, padding: 18, gap: 14, alignItems: 'center' })
     this.error = null
+    this.note = null
 
     this._used = used
     this._picked = null
@@ -195,6 +198,9 @@ export default class PicturePick {
           text('+', { color: colors.muted, fontSize: 14 })
         ])
       )
+    }
+    if (this.note !== null) {
+      shown.appendChild(text(this.note, { color: colors.muted, fontSize: 11 }))
     }
     if (this.error !== null) {
       shown.appendChild(text(this.error, { color: colors.failed, fontSize: 11 }))

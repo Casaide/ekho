@@ -1186,6 +1186,12 @@ export default class Messenger extends EventEmitter {
     return this.radioChannelOf(contact.id)
   }
 
+  // The id of the conversation a radio channel's messages go in, or null for
+  // one the radio doesn't use.
+  roomId(index: number): string | null {
+    return this._rooms.get(index) ?? null
+  }
+
   // Whether a radio channel has its own key, so only those with it can read
   // it ('private'), the public default key ('public'), or not known.
   radioChannelKey(index: number): 'private' | 'public' | null {

@@ -37,6 +37,8 @@ start() {
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   adb push "$shots/state.json" "$files/state.json" > /dev/null
+  # What's shared in the private channel: its picture.
+  adb push scripts/demo-rooms.json "$files/rooms.json" > /dev/null
   adb shell chown -R "$uid:$uid" "$files"
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
@@ -110,5 +112,10 @@ shot menu-translated
 
 start '!a7c3e91f'
 shot person
+
+start 'radio:private:trail crew'
+shot room
+press 'Trail crew'
+shot room-details
 
 adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true

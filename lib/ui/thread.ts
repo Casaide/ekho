@@ -486,7 +486,7 @@ export default class Thread {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     // Their picture or initials beside their name, redrawn only when it changes.
-    const faceKey = contact.id + (this.ui.profiling?.picture(contact) ?? '')
+    const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
       clear(this._face)
