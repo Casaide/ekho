@@ -77,7 +77,11 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
-Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
+Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same.
+
+Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message, and people on the Meshtastic app see them the same way. Theirs show like that here too.
+
+IRC has no replies, so there one goes as text, written the way people on IRC asked for:
 
 ```
 ↩️ "mirco: and the…": 👍

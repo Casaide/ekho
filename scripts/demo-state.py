@@ -36,6 +36,8 @@ noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
 jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
 mesh = room('#mesh')
 hills = room('#hilltops')
+# A private channel on the radio, in a chat of its own.
+crew = {**room('radio:private:trail crew', 'Trail crew'), 'nicks': []}
 topic = room('https://ntfy.example.net/trail-weather', 'trail-weather')
 place = room('geo:u10j0', '#u10j0')
 # In Bulgarian, for the translation screenshot: shown in English with
@@ -73,6 +75,10 @@ threads = {
         msg(mesh['id'], 'ridge relay back up after the storm', 'lora', 'received', 30, sender='Ridge relay', hops=3, address='channel 0'),
         msg(mesh['id'], 'anyone hearing the valley tonight?', 'irc', 'received', 8, sender='Harbour_GW|mt', address='#mesh'),
     ],
+    crew['id']: [
+        msg(crew['id'], 'bridge at the ford is out, take the upper path', 'lora', 'received', 34, sender='Tomas', hops=1, address=tomas['id']),
+        msg(crew['id'], 'thanks, rerouting', 'lora', 'relayed', 33),
+    ],
     hills['id']: [
         msg(hills['id'], 'meetup moved to the hut, 10:00', 'irc', 'received', 60, sender='ana', address='#hilltops'),
     ],
@@ -91,7 +97,12 @@ threads = {
     ],
 }
 
-contacts = [mesh, hills, topic, place, hike, lena, tomas, aiko, noor, jules]
+contacts = [mesh, crew, hills, topic, place, hike, lena, tomas, aiko, noor, jules]
+# As the Meshtastic app has them: an answer to a message, and emoji on one.
+lena_said = threads[lena['id']]
+lena_said[3]['reply'] = {'packet': 1, 'name': 'Lena', 'text': lena_said[2]['text']}
+lena_said[4]['reactions'] = [{'emoji': '🎉', 'from': None, 'address': None, 'state': 'delivered'}]
+lena_said[1]['reactions'] = [{'emoji': '👍', 'from': 'Lena', 'address': lena['id']}]
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 # Lena's last three messages, Tomas's and the place's are unread.
 unread = {lena['id'], tomas['id'], place['id']}

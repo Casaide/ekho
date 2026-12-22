@@ -17,6 +17,7 @@ A messenger for Meshtastic radios. You message people, not networks: one convers
 - [[Getting started]]: install, then choose your paths, server and channels
 - [[Messaging]]: how a message goes, what its labels mean, replies, links, voice notes
 - [[Channels]]: joining, the radio's channels, who's here
+- [[Map]]: the radios around you and the public chats near them, offline
 - [[People]]: contacts, joining someone's radio and nick, whois
 - [[Translation]]: Bulgarian in English, and writing in Bulgarian
 - [[IRC commands]]: `/whois`, `/me`, `/msg`, `/join`, `/part`
