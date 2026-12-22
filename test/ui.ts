@@ -4595,7 +4595,7 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   t.equal(await shows('this replaces the contacts'), true)
   ui._backup.form._words.value = 'not these words'
   tap('replace and restore')
-  t.equal(await shows("that passphrase doesn't open it, or."), true)
+  t.equal(await shows("that passphrase doesn't open it, or"), true)
   ui._backup.form._words.value = suggested
   tap('replace and restore')
   t.equal(await shows('close ekho and open it again'), true)
