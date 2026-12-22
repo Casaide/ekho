@@ -133,6 +133,14 @@ test('map: two fingers keep what was between them there, wherever they go', (t) 
   }
 })
 
+test('map: a drag from past a pole moves it no further than the finger', (t) => {
+  const from = world(SIZE, { below: 190 })
+  for (const y of [100, 250, 480]) {
+    const look = pinched(from, SIZE, { x: 200, y }, { x: 200, y: y + 9 }, 1)
+    t.ok(close((look.lat - from.lat) * from.scale, 9, 0.01), 'from ' + y)
+  }
+})
+
 test('map: what was drawn is carried to where it would be drawn', (t) => {
   for (const from of [LOOK, world(SIZE)]) {
     const look = pinched(from, SIZE, { x: 120, y: 300 }, { x: 160, y: 280 }, 1.7)

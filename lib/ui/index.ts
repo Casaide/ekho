@@ -268,6 +268,9 @@ export default class Ui extends EventEmitter {
 
   // The screens below this one, to go back to.
   _history: Below[]
+  // The conversation last opened, to open again on starting: someone's info
+  // isn't one.
+  reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
   // Taps on the app's name in settings, towards developer options.
@@ -376,6 +379,7 @@ export default class Ui extends EventEmitter {
     this.waking = null
 
     this._history = []
+    this.reading = null
     this._depth = 0
     this._pending = null
     this._redraw = () => this.render()
@@ -595,6 +599,12 @@ export default class Ui extends EventEmitter {
   // A conversation or info comes back with who it was with; one with someone
   // who's gone since is passed over.
   back(): void {
+    this._down()
+    this.render()
+  }
+
+  // To what's below, past anyone gone meanwhile.
+  _down(): void {
     const { contacts } = this.messenger
     let below = this._history.pop()
     while (below !== undefined && below.contact !== null && contacts.get(below.contact) === null) {
@@ -602,18 +612,17 @@ export default class Ui extends EventEmitter {
     }
     this.page = below?.page ?? this.tab
     if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
-    this.render()
   }
 
-  // Back with someone: their conversation is as it was left, unless another
-  // was opened meanwhile, and what came in is read.
   _return(contact: Contact): void {
     if (this.selected?.id !== contact.id) {
       this.selected = contact
       this.emit('select', contact)
     }
     if (this.page !== 'thread') return
-    if (!this._thread.shows(contact)) this._thread.opened()
+    this.reading = contact.id
+    if (this._thread.shows(contact)) this._thread.keep()
+    else this._thread.opened()
     this.messenger.markRead(contact)
   }
 
@@ -633,8 +642,18 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // From a list beside what's open: nothing it was over is below it.
+  pick(contact: Contact): void {
+    if (!this.compact && (this.page === 'contact' || this.page === 'thread')) {
+      this._history = []
+      this.page = this.tab
+    }
+    this.select(contact)
+  }
+
   select(contact: Contact | null): void {
     this.selected = contact
+    this.reading = contact?.id ?? null
     this.emit('select', contact)
     if (contact === null) {
       this.page = this.tab
@@ -1202,7 +1221,7 @@ export default class Ui extends EventEmitter {
     // A contact joined into another no longer exists.
     if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {
       this.selected = null
-      if (this.page === 'thread' || this.page === 'contact') this.page = this.tab
+      if (this.page === 'thread' || this.page === 'contact') this._down()
     }
     if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
       this.page = this.tab

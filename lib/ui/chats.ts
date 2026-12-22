@@ -388,7 +388,7 @@ export default class Chats {
         ]),
         view(look.divider)
       ]),
-      () => this.ui.select(contact),
+      () => this.ui.pick(contact),
       undefined,
       () => this.ui.clear(contact)
     )

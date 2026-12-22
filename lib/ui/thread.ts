@@ -167,6 +167,8 @@ export default class Thread {
   // app opening on the conversation, previews and translations coming in.
   // Lost when they scroll up, back when they scroll down to it.
   _stick: boolean
+  // Back to it: stay where the reader was.
+  _kept: boolean
   // Each message's view, by what it shows: reused when the list is rebuilt,
   // so sending one builds one, not the whole conversation.
   _built: Map<string, any>
@@ -256,6 +258,7 @@ export default class Thread {
     this._end = ''
     this._settling = 0
     this._stick = true
+    this._kept = false
     this._built = new Map()
     this._page = PAGE
     this._earlier = link('show earlier messages', () => this.earlier(), {
@@ -546,6 +549,8 @@ export default class Thread {
       ...this._unhidden,
       ...this._unlocked
     ].join('|')
+    const kept = this._kept
+    this._kept = false
     if (shown === this._shown) return
     this._shown = shown
 
@@ -665,7 +670,7 @@ export default class Thread {
     // halfway would scroll back up.
     // At the end already, or where the reader is, the layout keeps it
     // (`_toBottom`, `_stay`), with nothing to scroll later.
-    if (at !== this._end || Date.now() < this._settling) this.toEnd()
+    if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
     this._end = at
   }
 
@@ -758,6 +763,12 @@ export default class Thread {
   }
 
   // A conversation opened anew: its latest page.
+  // Back to it, where the reader was: what came in meanwhile doesn't move
+  // them, unless they were at its end.
+  keep(): void {
+    this._kept = !this._stick
+  }
+
   opened(): void {
     this.menu.show(false)
     this._page = PAGE

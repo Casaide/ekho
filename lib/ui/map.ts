@@ -138,6 +138,9 @@ export default class MapScreen {
   // Where it's been moved to while fingers are on it: what's drawn for `look`
   // is carried there whole, and drawn again once they lift.
   _live: Look | null
+  // Where it was as a finger last came or went. Null once a button has moved
+  // it: those still down let go of it.
+  _from: Look | null
   _back: any
   _stage: any
   // Coastlines and borders, a picture drawn again only when what's looked at
@@ -170,6 +173,7 @@ export default class MapScreen {
     this.picked = null
     this.look = null
     this._live = null
+    this._from = null
     this._size = { width: 390, height: 700 }
     this._held = false
     this._crowds = []
@@ -197,21 +201,22 @@ export default class MapScreen {
     const touch = view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 })
     let tapped = { x: 0, y: 0 }
     let tap = true
-    // Where it was as a finger last came or went.
-    let from: Look | null = null
     pinch(touch, {
       down: (x, y) => {
+        // One that was never seen to lift left it where it was.
+        this._settle()
         tapped = { x, y }
         tap = true
       },
       change: (count) => {
-        from = this._live ?? this.look
+        this._from = this._live ?? this.look
         if (count > 1) tap = false
       },
       move: (shift) => {
         if (tap && !slipped(shift)) return
         tap = false
-        if (from !== null) this._carry(pinched(from, this._size, shift.from, shift.to, shift.by))
+        if (this._from === null) return
+        this._carry(pinched(this._from, this._size, shift.from, shift.to, shift.by))
       },
       end: () => {
         if (tap) this.tap(tapped.x, tapped.y)
@@ -277,12 +282,16 @@ export default class MapScreen {
   }
 
   centre(): void {
+    this._live = null
+    this._from = null
     this._held = false
     this.look = null
     this.render()
   }
 
   zoom(by: number): void {
+    this._settle()
+    this._from = null
     if (this.look === null) return
     this._held = true
     const { width, height } = this._size
@@ -902,13 +911,18 @@ export default class MapScreen {
     const picked = this.picked?.kind === 'place' && this.picked.cell === cell
     // One of the bigger ones, seen from inside it, would only tint the map.
     const around = cell.length < (gridAt(look) ?? 0)
+    // Its sides no further off than a drag can bring in: close up a big one
+    // is millions of pixels wide.
+    const { width, height } = this._size
+    const left = Math.max(rect.x, -2 * width)
+    const top = Math.max(rect.y, -2 * height)
     return view(
       {
         position: 'absolute',
-        left: rect.x,
-        top: rect.y,
-        width: rect.width,
-        height: rect.height,
+        left,
+        top,
+        width: Math.min(rect.x + rect.width, 3 * width) - left,
+        height: Math.min(rect.y + rect.height, 3 * height) - top,
         borderRadius: 4,
         borderWidth: picked ? 2 : 1,
         borderColor: colors.geo,

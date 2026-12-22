@@ -26,7 +26,7 @@ Bitchat splits the world into areas, each with its own public chat and a code, l
 
 - **Tap an area** for its town, its code and its size, and a button to join its chat. The codes of the areas around it show too, fainter.
 - **Zoom in for smaller areas**: a region, then a province, a city, a neighborhood, a block and a building.
-- **The brighter line is the edge of the bigger area you're in.** The lines are only drawn inside it. Move or tap past the edge and you're in the next one.
+- **The brighter line is the edge of the bigger area you're in.** The lines are only drawn inside it. Tap past the edge, or move on, and you're in the next one.
 
 ## Who's there
 
