@@ -9,8 +9,9 @@ import LogCarrier from 'anypath/log'
 import Protomux from 'protomux'
 import c from 'compact-encoding'
 import crypto from 'hypercore-crypto'
-import Nearby, { UNPROVEN, identity, logSecret } from '../lib/nearby.ts'
+import Nearby, { GLANCE, UNPROVEN, identity, logSecret } from '../lib/nearby.ts'
 import Profiling from '../lib/profiling.ts'
+import { fakeTimers } from './helpers.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import native from 'bare-native'
@@ -28,11 +29,7 @@ function dir(name: string): string {
 
 // ble-swarm as Nearby sees it: links come in once their handshake is done.
 class FakeBluetooth extends EventEmitter {
-  online = false
-
-  setOnline(online: boolean) {
-    this.online = online
-  }
+  state = 'on'
 }
 
 // A phone: its identity key pair, which it proves on each link, and its
@@ -365,10 +362,10 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
   ui.actions.setBluetooth(true)
   ui.render()
   t.equal(turned, true)
-  t.ok(texts(ui.root).includes('none of your contacts are in range'))
+  t.ok(texts(ui.root).includes('none of your contacts are close by'))
 
   ui.open('settings')
-  t.ok(texts(ui.root).includes('looking for your contacts'))
+  t.ok(texts(ui.root).includes('none of your contacts close by'))
   t.equal(ui.role('ble'), 'ready', 'ready, not off, while on and nobody is near')
   ;(p.bt as any).state = 'waiting'
   ui.render()
@@ -430,25 +427,85 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   t.ok(ui.overview().head.endsWith('bluetooth'), 'the status line says bluetooth too')
 })
 
-test('phones close by are scanned for less while the radio is looked for, unless adding someone', (t) => {
-  const { bt, nearby } = phone(t, 'ana')
-  nearby.rest(true)
-  t.equal(bt.online, true)
-  nearby.look()
-  t.equal(bt.online, false, 'adding someone comes first')
-  nearby.stop()
-  t.equal(bt.online, true, 'and it rests again after')
-  nearby.rest(false)
-  t.equal(bt.online, false)
+test('phones close by are searched for while looking to add someone', async (t) => {
+  const searches: boolean[] = []
+  const a = phone(t, 'ana', { search: (on: boolean) => searches.push(on) })
+  const b = phone(t, 'bo')
+  a.messenger.addContact({ name: 'Bo', ble: [b.key], saved: true })
+  b.messenger.addContact({ name: 'Ana', ble: [a.key], saved: true })
+  t.deepStrictEqual(searches, [], 'not all the time')
+  a.nearby.look()
+  t.deepStrictEqual(searches, [true])
+  await link(a, b)
+  while (a.nearby.linked().length === 0) await once(a.nearby, 'update')
+  a.nearby.stop()
+  t.deepStrictEqual(searches, [true, false])
+  t.deepStrictEqual(a.nearby.linked(), [b.key], 'a contact stays linked after')
 })
 
-test('a scan that will not start as Bluetooth goes off is a warning, never thrown', (t) => {
-  const { bt, nearby } = phone(t, 'ana')
-  bt.setOnline = () => {
-    throw new Error('BT Adapter is not turned on')
-  }
+test('a search that cannot start with Bluetooth off is a warning, never thrown', (t) => {
+  const { nearby } = phone(t, 'ana', {
+    search: () => {
+      throw new Error('BT Adapter is not turned on')
+    }
+  })
   const warned: string[] = []
   nearby.on('warning', (err) => warned.push((err as Error).message))
-  nearby.rest(true)
+  nearby.look()
   t.deepStrictEqual(warned, ['BT Adapter is not turned on'])
+  t.equal(nearby.looking, true)
+})
+
+test('a short search for contacts, only while one of them is not linked', (t) => {
+  const timers = fakeTimers()
+  let on = false
+  let missing = false
+  const { bt, nearby } = phone(t, 'ana', {
+    search: (want: boolean) => (on = want),
+    missing: () => missing,
+    timers
+  })
+  nearby.glance()
+  t.equal(on, false, 'nobody to find')
+  missing = true
+  bt.state = 'waiting'
+  nearby.glance()
+  t.equal(on, false, "the phone's bluetooth is off")
+  bt.state = 'on'
+  nearby.glance()
+  t.equal(on, true)
+  timers.tick(GLANCE)
+  t.equal(on, false)
+
+  nearby.glance()
+  nearby.look()
+  timers.tick(GLANCE)
+  t.equal(on, true, 'looking goes on past it')
+  nearby.away(true)
+  t.equal(on, false, 'and waits while ekho is off screen')
+  nearby.away(false)
+  t.equal(on, true)
+  nearby.stop()
+  t.equal(on, false)
+})
+
+test('leaving add in person any way ends the search; a chat only bluetooth reaches starts one', (t) => {
+  const a = phone(t, 'ana')
+  const bo = a.messenger.addContact({ name: 'Bo', ble: ['b0'.repeat(32)], saved: true })
+  a.messenger.addLog(bo, 'talk', { key: 'a1'.repeat(32), encryption: 'a2'.repeat(32) })
+  const cy = a.messenger.addContact({ name: 'Cy', nick: 'cy' })
+  let glances = 0
+  a.nearby.glance = () => void glances++
+  const { ui, setup, window } = uiFor(a, { setBluetooth: () => (setup.bluetooth = true) })
+  t.teardown(() => window.hide())
+  ui.lookNearby()
+  ui.render()
+  t.equal(a.nearby.looking, true)
+  ui.select(cy)
+  t.equal(a.nearby.looking, false, 'as when a notification is tapped')
+  t.equal(glances, 0)
+  ui.goBack()
+  t.notEqual(ui.page, 'meet', 'back skips the search that ended')
+  ui.select(bo)
+  t.equal(glances, 1)
 })

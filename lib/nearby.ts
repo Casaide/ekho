@@ -5,6 +5,7 @@ import crypto from 'hypercore-crypto'
 import Protomux from 'protomux'
 import Meeting from './meet.ts'
 import type { Card } from './meet.ts'
+import type { Timers } from './link.ts'
 
 // The slice of anypath's LogCarrier this uses: conversations to start for
 // a meeting, and links to replicate over, under the identity proved on them.
@@ -29,6 +30,11 @@ export interface NearbyOptions {
   card?: () => Omit<Card, 'ble' | 'log'>
   // How long a link has to prove who it is, in ms.
   timeout?: number
+  // Starts and stops searching for phones (lib/searching.ts).
+  search?: (on: boolean) => void
+  // Whether a saved contact has no phone among those linked.
+  missing?: (linked: string[]) => boolean
+  timers?: Timers
   // The secret key for the card's Nostr key, which signs each meeting.
   nostr?: Uint8Array | null
 }
@@ -37,9 +43,6 @@ export interface NearbyOptions {
 // (`on`, `waiting` while the phone's Bluetooth is off, `unauthorized`...).
 export interface Swarm extends EventEmitter {
   state?: string
-  // Told another path is up, it scans for 5 seconds a minute while nobody is
-  // linked, rather than starting over every 5 seconds.
-  setOnline(online: boolean): void
 }
 
 interface Connection extends EventEmitter {
@@ -52,6 +55,9 @@ interface Connection extends EventEmitter {
 
 // At most this many links at once still proving who they are.
 export const UNPROVEN = 4
+
+// How long a short search lasts.
+export const GLANCE = 10_000
 
 // What this phone is known by close by, and the secret its conversations'
 // logs are keyed from, both from the install's Bluetooth seed. Met phones
@@ -79,6 +85,10 @@ export function sessionKeyPair(): KeyPair {
 // (lib/meet.ts) on their own channel. Every proved link replicates the
 // conversations (anypath's LogCarrier) that phone is in.
 //
+// It searches for phones only while the user is looking to add someone, and
+// for a moment when asked to (`glance`); the rest of the time it can be
+// found by one that is searching, and keeps the links it has.
+//
 // Events: meeting (Meeting), link (conn, key) once a link proved whose it
 // is, unlink (conn, key) when it goes, update, warning (err).
 export default class Nearby extends EventEmitter {
@@ -86,13 +96,17 @@ export default class Nearby extends EventEmitter {
   logs: Logs
   key: string
   looking: boolean
-  resting: boolean
   timeout: number
 
   _identity: KeyPair
   _known: (key: string) => boolean
   _card: () => Omit<Card, 'ble' | 'log'>
   _nostr: Uint8Array | null
+  _search: (on: boolean) => void
+  _missing: (linked: string[]) => boolean
+  _timers: Timers
+  _glance: unknown
+  _away: boolean
   // Links proved, with the identity behind each.
   _links: Map<Connection, string>
   _unproven: Set<Connection>
@@ -103,13 +117,20 @@ export default class Nearby extends EventEmitter {
     this.logs = logs
     this.key = b4a.toString(identity.publicKey, 'hex')
     this.looking = false
-    this.resting = false
     this.timeout = opts.timeout ?? 5_000
 
     this._identity = identity
     this._known = opts.known ?? (() => false)
     this._card = opts.card ?? (() => ({ name: 'someone', node: null, nick: null, nostr: null }))
     this._nostr = opts.nostr ?? null
+    this._search = opts.search ?? noop
+    this._missing = opts.missing ?? (() => false)
+    this._timers = opts.timers ?? {
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>)
+    }
+    this._glance = null
+    this._away = false
     this._links = new Map()
     this._unproven = new Set()
 
@@ -129,20 +150,28 @@ export default class Nearby extends EventEmitter {
     return this._unproven.size < UNPROVEN
   }
 
-  // Scan less while the radio is looked for: Android gives ekho so many scans
-  // for all of its Bluetooth together, and this one's alone would use them up,
-  // leaving the radio's hearing nothing. Never while the user is looking for
-  // someone to add.
-  rest(on: boolean): void {
-    this.resting = on
-    this._pace()
+  // A short search for contacts' phones, if one of theirs isn't linked.
+  glance(): void {
+    if (this._glance !== null || this.radio !== 'on') return
+    if (!this._missing(this.linked())) return
+    this._glance = this._timers.setTimeout(() => {
+      this._glance = null
+      this._searching()
+    }, GLANCE)
+    this._searching()
   }
 
-  // It may start a scan at once, which Android throws at while its Bluetooth
-  // is going off: the scan starts again once that's back on.
-  _pace(): void {
+  // Off screen, looking for someone to add waits until ekho is back.
+  away(on: boolean): void {
+    this._away = on
+    this._searching()
+  }
+
+  // It may start a scan at once, which throws while the phone's Bluetooth is
+  // off: it starts by itself once that's back on.
+  _searching(): void {
     try {
-      this.bt.setOnline(this.resting && !this.looking)
+      this._search((this.looking && !this._away) || this._glance !== null)
     } catch (err) {
       this.emit('warning', err)
     }
@@ -152,7 +181,7 @@ export default class Nearby extends EventEmitter {
   // is looking too.
   look(): void {
     this.looking = true
-    this._pace()
+    this._searching()
     for (const conn of this._links.keys()) this._meet(conn)
     this.emit('update')
   }
@@ -160,7 +189,7 @@ export default class Nearby extends EventEmitter {
   // Done looking: phones that aren't saved contacts are dropped.
   stop(): void {
     this.looking = false
-    this._pace()
+    this._searching()
     for (const [conn, key] of this._links) if (!this._known(key)) conn.destroy()
     this.emit('update')
   }

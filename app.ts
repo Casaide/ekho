@@ -10,7 +10,9 @@ import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
+import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
+import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
@@ -418,12 +420,19 @@ function makeNearby() {
   if (bt !== null) return
   if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
   const carrier = logs
+  const searching = starts.run(
+    'bluetooth',
+    () => new Searching(bluetooth, { limited: Bare.platform === 'android' }),
+    null
+  )
+  if (searching === null) return
   bt = starts.run(
     'bluetooth',
     () =>
       new BluetoothSwarm({
         keyPair: sessionKeyPair(),
         topic: crypto.hash(b4a.from('ekho nearby')),
+        backend: searching.backend,
         shouldConnect: () => nearby?.shouldConnect() ?? false
       }),
     null
@@ -435,6 +444,11 @@ function makeNearby() {
     () =>
       new Nearby(swarm, carrier, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        search: (on) => searching.search(on),
+        missing: (linked) =>
+          messenger.contacts
+            .all()
+            .some((c) => c.saved && c.ble.length > 0 && !c.ble.some((key) => linked.includes(key))),
         nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: cardName(),
@@ -450,10 +464,17 @@ function makeNearby() {
   )
   swarm.on('update', () => {
     shownUi?.schedule()
-    if (swarm.state !== btState) log.info('bluetooth: ' + (btState = swarm.state))
+    if (swarm.state === btState) return
+    log.info('bluetooth: ' + (btState = swarm.state))
+    if (btState === 'on') nearby?.glance()
   })
 }
 makeNearby()
+// So chats show which contacts are close by, and messages waiting for them
+// go: a short search every few minutes, as searching all the time drains the
+// battery.
+setInterval(() => nearby?.glance(), 5 * 60_000)
+
 // The name on your card for someone met in person: the one you gave your
 // profile, else your radio's or your nick; with none, ekho and a few letters
 // of this phone's key, so two people who never named themselves differ.
@@ -854,10 +875,6 @@ function nodeOf(node: {
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
-  // Only Android limits scans, for all of ekho's Bluetooth together.
-  if (Bare.platform === 'android') {
-    nearby?.rest(radioLink.state === 'connecting' || radioLink.state === 'waiting')
-  }
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)
@@ -888,10 +905,12 @@ setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
+  nearby?.away(true)
   ui.setVisible(false)
 })
 Bare.on('resume', () => {
   log.info('app: back')
+  nearby?.away(false)
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1539,6 +1558,7 @@ linker.on('role', (role: string) => {
     // Phones close by are the phone's to link to now, and so is your
     // profile.
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+    nearby?.stop()
     ui.nearby = null
     if (profiling !== null) profiling.linked = true
   } else {
