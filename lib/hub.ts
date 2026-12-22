@@ -359,12 +359,12 @@ export default class Hub extends EventEmitter {
       if (contacts.get(command.id) !== null) return
       // Only addresses nobody here has: a second holder of a nick or node
       // would make who's who ambiguous. "Same person as" joins the rest.
-      messenger.addContact({
-        id: command.id,
-        name: command.name,
-        nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
-        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null)
-      })
+      const nodes = command.nodes.filter((node) => contacts.byNode(node) === null)
+      const nicks = command.nicks.filter((nick) => contacts.byNick(nick) === null)
+      const geo = (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
+      // Joined into someone here meanwhile: nobody new.
+      if (nodes.length + nicks.length + geo.length === 0) return
+      messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
       return
     }
     if (command.type === 'machine') {
@@ -581,7 +581,8 @@ function valid(command: any): boolean {
       (command.name === null || short(command.name)) &&
       addresses(command.nodes) &&
       addresses(command.nicks) &&
-      command.nodes.length + command.nicks.length > 0
+      (command.geo === undefined || placeKeys(command.geo)) &&
+      command.nodes.length + command.nicks.length + (command.geo?.length ?? 0) > 0
     )
   }
   if (command?.type === 'machine') {
@@ -662,4 +663,19 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function placeKeys(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length <= 8 &&
+    value.every(
+      (g) =>
+        typeof g?.cell === 'string' &&
+        /^[0-9b-hjkmnp-z]{1,12}$/.test(g.cell) &&
+        typeof g.key === 'string' &&
+        /^[0-9a-f]{64}$/.test(g.key) &&
+        short(g.name)
+    )
+  )
 }

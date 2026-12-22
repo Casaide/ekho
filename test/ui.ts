@@ -4732,3 +4732,82 @@ test('a channel’s details choose what notifies you; an ntfy topic’s, all or 
   ui.render()
   t.notOk(texts(ui.root).includes('// notify me about'), 'not for one person')
 })
+
+test('a name in a place opens who they are, to join with someone you know', async (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx2ty'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const tap = (label: string) => {
+    const screen = ui.page === 'contact' ? ui._contact.root : ui._thread.root
+    const node = pressable(screen, label)!
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+  }
+  const line = (name: string) => texts(ui._thread.root).includes(name)
+
+  const place = messenger.contacts.get('geo:sx2ty')!
+  geo.say('sx2ty', 'b'.repeat(60) + 'cc3e', 'hello', 'kuku')
+  ui.presence.names('#town', ['georgi'])
+  ui.select(place)
+  tap('kuku#cc3e')
+  await until(() => ui.page === 'contact')
+  t.equal(ui.page, 'contact')
+  let shown = texts(ui.root)
+  t.ok(shown.includes('on bitchat · not in your contacts · not verified'))
+  t.notOk(shown.includes('message'), 'nothing to write to them alone')
+  t.ok(shown.includes('open #sx2ty'))
+
+  // Never opened, so no contact of theirs yet: found all the same.
+  ui._contact._same.value = 'geor'
+  ui._contact._match()
+  tap('georgi')
+  await until(() => texts(ui._contact.root).includes('not them'))
+  shown = texts(ui.root)
+  t.ok(shown.includes('message'), 'their nick is a way to them')
+  t.ok(shown.includes('not them'))
+
+  ui.goBack()
+  await until(() => line('georgi'))
+  t.equal(ui.page, 'thread')
+  t.ok(texts(ui._thread.root).includes('georgi'), 'their line shows the new name')
+  t.notOk(texts(ui._thread.root).includes('kuku#cc3e'))
+
+  ui.showInfo(place)
+  t.ok(texts(ui.root).some((v) => v.includes('wrote here · 1')))
+  tap('georgi')
+  await until(() => ui.selected !== place)
+  ui.goBack()
+  t.equal(ui.selected, place, 'back to the list they were picked from')
+  tap('georgi')
+  await until(() => ui.selected !== place)
+  t.equal(ui.selected?.name, 'georgi')
+  tap('not them')
+  await until(() => messenger.contacts.byGeo('b'.repeat(60) + 'cc3e') === null)
+  t.equal(messenger.contacts.byGeo('b'.repeat(60) + 'cc3e'), null)
+  ui.select(place)
+  await until(() => line('kuku#cc3e'))
+  t.ok(texts(ui._thread.root).includes('kuku#cc3e'), 'a stranger again')
+})
+
+test('someone saved from a place opens who they are, from the search on chats', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx2ty'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  geo.say('sx2ty', 'b'.repeat(60) + 'cc3e', 'hello', 'kuku')
+  const kuku = messenger.placePerson(messenger.wrote()[0].msg)
+  ui.open('chats')
+  t.notOk(texts(ui.root).includes('kuku#cc3e'), 'no empty row in chats for a look at someone')
+  messenger.save(kuku, true)
+  ui.pick(kuku)
+  t.equal(ui.page, 'contact', 'not an empty chat that sends nowhere')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'chats')
+})

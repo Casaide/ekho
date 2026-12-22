@@ -1,10 +1,11 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { displayName, knownFrom } from '../contacts.ts'
+import { displayName, knownFrom, onlyInPlaces } from '../contacts.ts'
 import type { Contact, Message, Notify } from '../types.ts'
-import { isTopic } from '../messenger.ts'
+import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
-import { personRow, contactOf } from './people.ts'
+import type { Person } from '../presence.ts'
+import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
@@ -36,6 +37,8 @@ import {
 
 // People listed under a channel; the contacts tab has everyone.
 const HERE = 40
+// People offered under "same person as" at once.
+const MATCHES = 8
 
 // `~/contacts/ivan`: who they are, every address they're reached on in the
 // order ekho tries them, linking another node or nick, and joining two
@@ -477,7 +480,11 @@ export default class ContactScreen {
       content.appendChild(this._alias)
     }
 
-    content.appendChild(label('how ekho reaches ' + name + ' · first that works'))
+    // Known from Bitchat places alone, there's no writing to them but there.
+    const placed = onlyInPlaces(contact)
+    if (!placed) {
+      content.appendChild(label('how ekho reaches ' + name + ' · first that works'))
+    }
 
     let order = 1
     const row = (network: string, address: string, seen: string, color: string) =>
@@ -493,7 +500,7 @@ export default class ContactScreen {
         },
         [
           text(String(order++), { color: colors.muted, fontSize: 12 }),
-          text(network, { color, fontSize: 12, fontWeight: 'bold', width: 44 }),
+          text(network, { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
           text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
           text(seen, { color: colors.muted, fontSize: 11 })
         ]
@@ -539,20 +546,8 @@ export default class ContactScreen {
         )
       }
 
-      const here = this.ui.presence.inChannel(contact.id)
-      const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
-      content.appendChild(label('here now · ' + count))
-      for (const person of here.slice(0, HERE)) {
-        content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
-      }
-      if (here.length > HERE) {
-        content.appendChild(
-          text('and ' + (here.length - HERE) + ' more: see contacts', {
-            color: colors.muted,
-            fontSize: 11
-          })
-        )
-      }
+      if (isPlace(contact)) this._wrote(contact)
+      else this._present(contact)
     } else {
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
@@ -574,6 +569,7 @@ export default class ContactScreen {
           row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc)
         )
       }
+      this._places(contact, name, placed)
       // Who each nick is, asked of IRC: a tap away, the answer under it.
       if (contact.nicks.length > 0) {
         const asks = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
@@ -608,10 +604,12 @@ export default class ContactScreen {
       if (contact.machine !== null) {
         this._proofs(contact, name)
       } else {
-        content.appendChild(this._link)
-        this._connecting(contact, name)
-        this._direct(contact, name)
-        this._proofs(contact, name)
+        if (!placed) {
+          content.appendChild(this._link)
+          this._connecting(contact, name)
+          this._direct(contact, name)
+          this._proofs(contact, name)
+        }
 
         // Found by name, nick or node as you type: a list of everyone
         // wouldn't scale.
@@ -620,26 +618,38 @@ export default class ContactScreen {
         content.appendChild(this._matches)
         this._match()
 
-        content.appendChild(
-          text(
-            '// ' +
-              name +
-              " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
-            { color: colors.muted, fontSize: 11, lineHeight: 17 }
+        if (!placed) {
+          content.appendChild(
+            text(
+              '// ' +
+                name +
+                " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
+              { color: colors.muted, fontSize: 11, lineHeight: 17 }
+            )
           )
-        )
+        }
       }
     }
 
-    content.appendChild(button('message', () => this.ui.select(contact), primary()))
-    const pinned = this.ui.isPinned(contact)
-    content.appendChild(
-      button(
-        pinned ? 'unpin from the top of chats' : 'pin to the top of chats',
-        () => this.ui.pin(contact, !pinned),
-        chip(pinned ? colors.muted : colors.accent)
+    if (placed) {
+      const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
+      for (const chat of chats) {
+        if (chat === null) continue
+        content.appendChild(
+          button('open ' + displayName(chat), () => this.ui.select(chat), primary())
+        )
+      }
+    } else {
+      content.appendChild(button('message', () => this.ui.select(contact), primary()))
+      const pinned = this.ui.isPinned(contact)
+      content.appendChild(
+        button(
+          pinned ? 'unpin from the top of chats' : 'pin to the top of chats',
+          () => this.ui.pin(contact, !pinned),
+          chip(pinned ? colors.muted : colors.accent)
+        )
       )
-    )
+    }
     if (!contact.channel) {
       content.appendChild(
         contact.saved
@@ -658,6 +668,93 @@ export default class ContactScreen {
         )
       }
     }
+  }
+
+  // Who's in a channel now, as IRC says.
+  _present(contact: Contact): void {
+    const { content } = this._body
+    const here = this.ui.presence.inChannel(contact.id)
+    const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
+    content.appendChild(label('here now · ' + count))
+    for (const person of here.slice(0, HERE)) {
+      content.appendChild(personRow(this.ui, person, contactOf(this.ui, person)))
+    }
+    if (here.length > HERE) {
+      content.appendChild(
+        text('and ' + (here.length - HERE) + ' more: see contacts', {
+          color: colors.muted,
+          fontSize: 11
+        })
+      )
+    }
+  }
+
+  // Who wrote in a place: nothing names those only reading.
+  _wrote(contact: Contact): void {
+    const { content } = this._body
+    const wrote = this.ui.messenger.wrote(contact)
+    content.appendChild(
+      label('wrote here · ' + (wrote.length === 0 ? 'nobody yet' : wrote.length + ' · tap to open'))
+    )
+    for (const writer of wrote.slice(0, HERE)) content.appendChild(writerRow(this.ui, writer))
+    if (wrote.length > HERE) {
+      content.appendChild(
+        text('and ' + (wrote.length - HERE) + ' more', { color: colors.muted, fontSize: 11 })
+      )
+    }
+  }
+
+  // Who they are in Bitchat places: each a key of its own, so another place
+  // needs joining again. One that turns out to be someone else comes off;
+  // on a linked device the phone does that.
+  _places(contact: Contact, name: string, placed: boolean): void {
+    if (contact.geo.length === 0) return
+    const { content } = this._body
+    const { messenger } = this.ui
+    const joined = !placed || contact.geo.length > 1
+    content.appendChild(label(name + ' in bitchat places'))
+    for (const { cell, key, name: called } of contact.geo) {
+      const town = messenger.placeName(cell)
+      const line = [
+        view({ flex: 1, gap: 2 }, [
+          text(called, { color: colors.geo, fontSize: 12, fontWeight: 'bold' }, 1),
+          text(
+            town === '#' + cell ? town : town + ' · #' + cell,
+            { color: colors.muted, fontSize: 11 },
+            1
+          )
+        ])
+      ]
+      if (joined && messenger.relay === null) {
+        line.push(link('not them', () => this._notThem(contact, key)))
+      }
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }, line)
+      )
+    }
+    if (joined) {
+      content.appendChild(
+        says(
+          'their messages there show under this name. bitchat makes everyone new in each place, so join them once per place.' +
+            (messenger.relay === null ? '' : ' to take someone off again, use your phone.')
+        )
+      )
+    }
+    if (!placed) return
+    const here = contact.geo.some((g) => messenger.placeChat(g.cell) !== null)
+    content.appendChild(
+      says(
+        (here
+          ? "you can only write to them in the place's chat, where everyone reads it."
+          : "you've left this place, so you can't write to them.") +
+          ' if you know them from somewhere else, join the two below.'
+      )
+    )
+  }
+
+  _notThem(contact: Contact, key: string): void {
+    this.ui.messenger.notThem(contact, key)
+    this.render()
   }
 
   // Someone known only from IRC or the radio: asking them to connect on
@@ -714,22 +811,43 @@ export default class ContactScreen {
     const contact = this._for
     const typed = this._same.value.trim().toLowerCase()
     if (contact === null || typed === '') return
-    const found = sameAs(this.ui.messenger.contacts.all(), contact, typed)
+    const found = this._others(contact, typed)
     if (found.length === 0) {
       this._matches.appendChild(text('nobody by that name', { color: colors.muted, fontSize: 11 }))
     }
-    for (const other of found) {
+    for (const { name, open } of found) {
       this._matches.appendChild(
         button(
-          displayName(other),
+          name,
           () => {
             this._same.value = ''
-            this.ui.messenger.join(contact, other)
+            this.ui.messenger.join(contact, open())
           },
           chip(colors.soft)
         )
       )
     }
+  }
+
+  // Everyone else who could be them: people with a contact, then those seen
+  // on IRC, the radio or a Bitchat place with none yet, who get one when
+  // picked.
+  _others(contact: Contact, typed: string): { name: string; open: () => Contact }[] {
+    const { messenger, presence } = this.ui
+    const known = sameAs(messenger.contacts.all(), contact, typed)
+    const has = (names: string[]) => names.some((n) => n.toLowerCase().includes(typed))
+    const seen = presence
+      .people()
+      .filter((p) => contactOf(this.ui, p) === null)
+      .filter((p) => has([p.name, ...p.nicks.map((n) => n.nick), ...p.nodes.map((n) => n.id)]))
+    const wrote = messenger.wrote().filter(({ who, msg }) => {
+      return messenger.sender(msg) === null && messenger.canOpen(msg) && has([who.name])
+    })
+    return [
+      ...known.map((c) => ({ name: displayName(c), open: () => c })),
+      ...seen.map((p) => ({ name: strangerName(p), open: () => addPerson(this.ui, p) })),
+      ...wrote.map(({ who, msg }) => ({ name: who.name, open: () => messenger.placePerson(msg) }))
+    ].slice(0, MATCHES)
   }
 
   // Edit, or done: done saves the alias as typed.
@@ -828,11 +946,18 @@ function shortKey(key: string): string {
   return key.slice(0, 4) + '…' + key.slice(-4)
 }
 
+// Someone seen and not opened yet, with where: two can share a name.
+function strangerName(person: Person): string {
+  return person.nicks[0]?.nick ?? person.name + ' · radio'
+}
+
 // Other people whose name, nick or node has `typed` in it: names that start
 // with it first, at most eight.
 export function sameAs(all: Contact[], contact: Contact, typed: string): Contact[] {
   const names = (c: Contact) =>
-    [displayName(c), c.name, ...c.nicks, ...c.nodes].map((n) => n.toLowerCase())
+    [displayName(c), c.name, ...c.nicks, ...c.nodes, ...c.geo.map((g) => g.name)].map((n) =>
+      n.toLowerCase()
+    )
   return all
     .filter(
       (c) =>
@@ -843,7 +968,7 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
         Number(names(b).some((n) => n.startsWith(typed))) -
         Number(names(a).some((n) => n.startsWith(typed)))
     )
-    .slice(0, 8)
+    .slice(0, MATCHES)
 }
 
 // What a direct connection is and what it shows, before either says yes.

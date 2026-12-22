@@ -35,6 +35,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
+import { onlyInPlaces } from '../contacts.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
@@ -684,7 +685,7 @@ export default class Ui extends EventEmitter {
   // back is where you were.
   showInfo(contact: Contact): void {
     const here = this._here()
-    if (here.page !== 'contact') this._history.push(here)
+    if (here.page !== 'contact' || here.contact !== contact.id) this._history.push(here)
     this.selected = contact
     this.page = 'contact'
     this.render()
@@ -700,6 +701,8 @@ export default class Ui extends EventEmitter {
   }
 
   select(contact: Contact | null): void {
+    // Nothing to write to them alone: who they are, and where they're met.
+    if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     this.selected = contact
     this.reading = contact?.id ?? null
     this.emit('select', contact)
@@ -711,7 +714,8 @@ export default class Ui extends EventEmitter {
     // From someone's info: over the conversation it was opened from, unless
     // that's this one.
     if (this.page === 'contact') {
-      const below = this._history.pop()
+      let below = this._history.pop()
+      while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
@@ -1206,6 +1210,7 @@ export default class Ui extends EventEmitter {
     if (contact.channel) return roomOf(this.messenger, contact).reach
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
+    if (onlyInPlaces(contact)) return 'on bitchat'
     return this.isOnline(contact) ? 'online' : 'offline'
   }
 
