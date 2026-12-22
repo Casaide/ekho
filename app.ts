@@ -1305,7 +1305,7 @@ shownWindow = window
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {
   ui.showError(
-    'this ekho links devices in a new way: link yours again, once, under settings › devices'
+    'Linking is safer now, so your devices were disconnected. Link them again in settings › devices.'
   )
 }
 
