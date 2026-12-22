@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
+import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
@@ -73,7 +74,7 @@ async function linked(t: any, keep = true) {
     await testnet.destroy()
   })
 
-  linker.open()
+  linker.open({ keeper: true })
   await linker.devices.announced()
   await pi.ready(parse(linker.code!))
   return { bootstrap, messenger, linker, pi, piDir, irc }
@@ -160,7 +161,7 @@ test(
     const own = new FakeStream()
     messenger.setIrc(new Irc(own as never, { nick: 'kai' }))
     own.serve(':irc.example.net 001 kai :Welcome\r\n')
-    t.ok(await until(() => pi.phone?.live() === true), 'it sees the phone’s IRC is up')
+    t.ok(await until(() => pi.phoneUp()), 'it sees the phone’s IRC is up')
 
     linker.keep(SETUP)
     await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -188,6 +189,28 @@ test(
     welcome(irc.last())
     irc.last().serve(':ana!u@h PRIVMSG kai :you there?\r\n')
     t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'and the phone hears it')
+  }
+)
+
+test(
+  'it is given nothing said on the phone, and can’t have it do things',
+  { timeout: 120_000 },
+  async (t) => {
+    const { messenger, linker, pi } = await linked(t)
+    const { key } = pi.devices.saved.hub!
+    t.equal(key, b4a.toString(linker.devices.keep.key, 'hex'), 'a core of its own')
+    t.equal(pi.devices.saved.hub!.history, undefined)
+
+    const before = messenger.contacts.all().length
+    await pi.devices.outbox.append({
+      type: 'contact',
+      id: 'made-up',
+      name: 'eve',
+      nodes: [],
+      nicks: ['eve']
+    } as never)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    t.equal(messenger.contacts.all().length, before, 'nothing it writes is done')
   }
 )
 

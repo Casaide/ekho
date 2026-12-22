@@ -5,11 +5,8 @@ import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
-import type { KeepSetup } from './keeping.ts'
-import type { PushSetup } from './wakes.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
-import { seal } from './seal.ts'
 import { lastKnown } from './messenger.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
@@ -26,7 +23,7 @@ export const HIDDEN_SENT = 20
 // 4 added `keep`, the IRC login for a linked device that runs IRC itself.
 // 5 added `sealed`: what only one linked device may read, the IRC login and
 // where to push to, sealed to it (lib/seal.ts), so others reading the feed
-// can't.
+// can't. Both now go in a core of their own (lib/keep.ts), never in the feed.
 // 6 added `read` and `hidden`, and hidden lines in `state`: a device reading
 // format 5 would take either for a status.
 // 7 added `profile`: yours (key null) or a contact's, newest per key, so a
@@ -76,20 +73,11 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'read'; contact: string; id: number }
   // A public chat's hidden lines, all of them.
   | { type: 'hidden'; contact: string; lines: Message[] }
-  // For a linked device that runs IRC itself (`to`, its swarm key): what to
-  // connect with.
-  | { type: 'keep'; to: string; setup: KeepSetup }
-  // The same, sealed to `to`: a Sealed inside (lib/keeping.ts).
-  | { type: 'sealed'; to: string; box: string }
   // Yours (key null) or a saved contact's, by the key it came from. Each
   // version is written once; a device linking later reads them from the
   // start of the feed like everything else.
   | { type: 'profile'; key: string | null; profile: SavedProfile }
 )
-
-// What a sealed entry holds: the IRC login, or how to wake this phone
-// (null: don't).
-export type Sealed = { type: 'keep'; setup: KeepSetup } | { type: 'push'; setup: PushSetup | null }
 
 // On the device holding the radio and IRC: everything the Messenger does goes
 // into a feed that linked devices replicate, and what they ask for, in an
@@ -302,23 +290,6 @@ export default class Hub extends EventEmitter {
     return () => {
       stopped = true
     }
-  }
-
-  // Tell a linked device that runs IRC itself what to connect with, sealed
-  // to it: the password is in it.
-  keep(to: string, setup: KeepSetup): void {
-    this.seal(to, { type: 'keep', setup })
-  }
-
-  // Tell a linked device that stays on how to wake this phone, or (null)
-  // to stop.
-  push(to: string, setup: PushSetup | null): void {
-    this.seal(to, { type: 'push', setup })
-  }
-
-  seal(to: string, value: Sealed): void {
-    const box = seal(to, value)
-    if (box !== null) this._append({ type: 'sealed', to, box })
   }
 
   // A linked device's request. From another device's core, so checked:

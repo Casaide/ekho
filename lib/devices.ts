@@ -4,8 +4,11 @@ import Corestore from 'corestore'
 import Hyperswarm from 'hyperswarm'
 import BlindPairing from 'blind-pairing'
 import crypto from 'hypercore-crypto'
+import sodium from 'sodium-universal'
 import { format, parse } from './code.ts'
+import { open as unseal, seal } from './seal.ts'
 import type { Entry } from './hub.ts'
+import type { KeepEntry } from './keep.ts'
 import type { Log } from './mirror.ts'
 import type { Command } from './types.ts'
 import type { Ask, Record } from 'anypath/history'
@@ -50,6 +53,8 @@ export interface Saved {
   outbox: string
   history?: string
   asks?: string
+  // And for its keep core (lib/keep.ts).
+  keep?: string
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
@@ -57,9 +62,12 @@ export interface Saved {
   // `ble`: the hub's Bluetooth key, hex, from hubs that send it.
   // `history`, `asks`: the hub's, as on a Device.
   // `swarm`: the hub's swarm key, hex: only it is replicated with.
+  // `topic`: where to find it, hex. A device that keeps IRC has the hub's
+  // keep core here instead of its feed, and none of its history.
   hub:
     | (Remote & {
         swarm: string
+        topic: string
         applied: number
         synced?: boolean
         ble?: string
@@ -70,7 +78,7 @@ export interface Saved {
 }
 
 // 2: cores encrypted; 1 had them in the clear. 3: a linked device knows the
-// hub's swarm key.
+// hub's swarm key, and one that keeps IRC gets only what that takes.
 export const VERSION = 3
 
 // What a linking request may carry: names, keys, nothing big. Checked before
@@ -88,7 +96,14 @@ const OPEN = 10 * 60 * 1000
 // and so does the key it's for, which isn't the feed's (blind-pairing wants
 // the discovery key to be the key's). The feed's key goes back to the linked
 // device in the answer's signed additional data, with its block encryption
-// key: the answer is sealed to the requester, so only it can read them.
+// key, sealed to the requester's swarm key: having the code and a copy of the
+// answer isn't enough to read it. The code itself is stretched before it keys
+// anything, so it can't be found by trying them all.
+//
+// A device that keeps IRC (an always-on one, maybe shared or someone else's)
+// is given a core made for that (lib/keep.ts), never the feed or the history:
+// what's said in conversations isn't its to read. A code is for one kind or
+// the other, as the person linking it chose.
 //
 // Each transport has its own key pair, all from the one seed: Bluetooth
 // advertises its key to anyone in the room, so it must never be the swarm's,
@@ -113,8 +128,10 @@ export default class Devices extends EventEmitter {
   // to do (anypath's history).
   history: Log<Record> & { key: Uint8Array }
   asks: Log<Ask> & { key: Uint8Array }
-  // The hub's feed, once linked to one and ready.
-  hubFeed: Log<Entry> | null
+  // What devices that keep IRC for this one are told.
+  keep: Log<KeepEntry> & { key: Uint8Array }
+  // The hub's feed (its keep core, on a device that keeps IRC), once linked to one and ready.
+  hubFeed: any
 
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
@@ -126,6 +143,7 @@ export default class Devices extends EventEmitter {
     this.saved = saved !== null && saved.version === VERSION ? saved : fresh()
     this.saved.history ??= random()
     this.saved.asks ??= random()
+    this.saved.keep ??= random()
     this.store = new Corestore(dir)
     const seed = b4a.from(this.saved.seed, 'hex')
     this.bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), seed]))
@@ -156,6 +174,11 @@ export default class Devices extends EventEmitter {
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.asks, 'hex') }
     })
+    this.keep = this.store.get({
+      name: 'keep-' + VERSION,
+      valueEncoding: 'json',
+      encryption: { key: b4a.from(this.saved.keep, 'hex') }
+    })
 
     this.hubFeed = null
     this._member = null
@@ -177,34 +200,34 @@ export default class Devices extends EventEmitter {
     await this.outbox.ready()
     await this.history.ready()
     await this.asks.ready()
+    await this.keep.ready()
     if (this.saved.devices.length > 0) this.swarm.join(this.feed.discoveryKey)
     if (this.saved.hub !== null) await this._follow()
   }
 
-  // As the hub: a code for another device to type, open for ten minutes.
-  open(): string {
+  // As the hub: a code for one other device to type, open for ten minutes.
+  // `keeper`: it's for a device that keeps IRC, and any other is refused.
+  open(opts: { keeper?: boolean } = {}): string {
     this.close()
 
     const code = format(crypto.randomBytes(10))
     const { seed, key } = keys(parse(code)!)
-    const feed = {
-      key: b4a.toString(this.feed.key, 'hex'),
-      encryption: this.saved.feed,
-      swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
-      ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
-      ...this._mine()
-    }
-    const { publicKey, discoveryKey, additional } = BlindPairing.createInvite(key, {
-      seed,
-      data: b4a.from(JSON.stringify(feed))
-    })
+    const { publicKey, discoveryKey } = BlindPairing.createInvite(key, { seed })
+    let taken: string | null = null
 
     this._member = this.pairing.addMember({
       discoveryKey,
       onadd: (candidate: any) => {
         candidate.open(publicKey)
         const asked = request(candidate.userData)
-        if (asked === null) return candidate.deny()
+        if (asked === null || (opts.keeper === true && !keepsIrc(asked))) return candidate.deny()
+        // The first has it: the code stays open a moment for its answer.
+        if (taken !== null && taken !== asked.swarm) return candidate.deny()
+        const box = seal(asked.swarm, this._answer(asked))
+        if (box === null) return candidate.deny()
+        taken = asked.swarm
+        const data = b4a.from(box, 'base64')
+        const { additional } = BlindPairing.createInvite(key, { seed, data })
         candidate.confirm({ key, additional })
 
         const device: Device = { ...asked, done: 0 }
@@ -269,14 +292,15 @@ export default class Devices extends EventEmitter {
     }).finally(() => clearTimeout(timer!))
     // Signed with the invite's key, which only the code gives: blind-pairing
     // checks that before this.
-    const feed = JSON.parse(b4a.toString(result.data))
-
-    if (!isHex(feed.swarm)) throw new Error('the other device runs an older ekho')
+    // Sealed to this device; from an older ekho it isn't.
+    const feed = unseal<any>(this.swarm.keyPair, b4a.toString(result.data, 'base64'))
+    if (feed === null) throw new Error('the other device runs an older ekho')
 
     this.saved.hub = {
       key: feed.key,
       encryption: feed.encryption,
       swarm: feed.swarm,
+      topic: feed.topic,
       applied: 0
     }
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
@@ -293,6 +317,20 @@ export default class Devices extends EventEmitter {
     await core.ready()
     core.download({ start: 0, end: -1 })
     return core
+  }
+
+  // What a device being linked is given.
+  _answer(device: Omit<Device, 'done'>): object {
+    const { history, asks } = this._mine()
+    const cores = keepsIrc(device)
+      ? { key: b4a.toString(this.keep.key, 'hex'), encryption: this.saved.keep!, asks }
+      : { key: b4a.toString(this.feed.key, 'hex'), encryption: this.saved.feed, asks, history }
+    return {
+      ...cores,
+      topic: b4a.toString(this.feed.discoveryKey, 'hex'),
+      swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
+      ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
+    }
   }
 
   // This device's history and asks cores, as another device opens them.
@@ -319,7 +357,7 @@ export default class Devices extends EventEmitter {
 
   unlink(): void {
     if (this.saved.hub !== null) {
-      this.swarm.leave(crypto.discoveryKey(b4a.from(this.saved.hub.key, 'hex')))
+      this.swarm.leave(b4a.from(this.saved.hub.topic, 'hex'))
       this._drop(this.saved.hub.swarm)
     }
     this.saved.hub = null
@@ -351,7 +389,7 @@ export default class Devices extends EventEmitter {
     const feed = this.store.get(open(this.saved.hub!))
     await feed.ready()
     feed.download({ start: 0, end: -1 })
-    this.swarm.join(feed.discoveryKey)
+    this.swarm.join(b4a.from(this.saved.hub!.topic, 'hex'))
     this.hubFeed = feed
   }
 
@@ -384,12 +422,25 @@ export default class Devices extends EventEmitter {
 }
 
 // What a code keys: the invite's seed, and the key the invite is for, whose
-// discovery key both sides look for each other on.
+// discovery key both sides look for each other on, where anyone can see it.
+// Argon2id, a moment and 64 MB for each code tried: without it, all of them
+// can be tried against what was seen.
 function keys(code: string): { seed: Uint8Array; key: Uint8Array } {
-  return {
-    seed: crypto.hash(b4a.from('ekho link seed ' + code)),
-    key: crypto.hash(b4a.from('ekho link key ' + code))
-  }
+  const out = b4a.alloc(64)
+  sodium.crypto_pwhash(
+    out,
+    b4a.from(code),
+    crypto.hash(b4a.from('ekho link code')).subarray(0, sodium.crypto_pwhash_SALTBYTES),
+    sodium.crypto_pwhash_OPSLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_MEMLIMIT_INTERACTIVE,
+    sodium.crypto_pwhash_ALG_ARGON2ID13
+  )
+  return { seed: out.subarray(0, 32), key: out.subarray(32) }
+}
+
+// Whether a device keeps IRC for the others, so gets only what that takes.
+export function keepsIrc(device: { keeps?: string[] }): boolean {
+  return device.keeps?.includes('irc') === true
 }
 
 function fresh(): Saved {

@@ -1632,6 +1632,36 @@ test('settings lists every path in the order tried, then devices, messages and h
   t.equal(ui.page, 'chats')
 })
 
+test('an always-on device is linked with a code of its own, and says what it can read', async (t) => {
+  const asked: unknown[] = []
+  const messenger = new Messenger()
+  const openLink = (keeper = false) => asked.push(keeper)
+  const ui = new Ui(messenger, actions({ openLink }), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  ui.open('settings')
+  ui.open('devices')
+  const tap = (label: string) => {
+    const button = pressable(ui.root, label)
+    button.emit('pointerdown', { x: 2, y: 2 })
+    button.emit('pointerup', { x: 2, y: 2 })
+  }
+
+  tap('link a device ›')
+  tap('link an always-on device ›')
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(asked, [false, true])
+
+  ui.setLinking({ ...ui.linking, code: 'abcde-fghjk', codeKeeps: true })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('for your always-on device')))
+
+  ui.setLinking({ ...ui.linking, role: 'hub', code: null, devices: ['pi'], keeper: 'pi' })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('never your private chats')))
+  t.notOk(texts(ui.root).includes('link an always-on device ›'), 'there is one')
+})
+
 test('an always-on device keeping IRC shows on the IRC path and under devices', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

@@ -993,8 +993,8 @@ const ui = new Ui(
       ui.setChannels(serverChannels, setup.channels)
     },
 
-    openLink() {
-      linker.open()
+    openLink(keeper = false) {
+      linker.open({ keeper })
     },
 
     closeLink() {

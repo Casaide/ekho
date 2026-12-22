@@ -1,7 +1,8 @@
 import EventEmitter from 'bare-events'
-import Devices from './devices.ts'
+import Devices, { keepsIrc } from './devices.ts'
 import type { Device, Saved } from './devices.ts'
 import Hub from './hub.ts'
+import Keep from './keep.ts'
 import type { Around } from './hub.ts'
 import Mirror from './mirror.ts'
 import type Messenger from './messenger.ts'
@@ -39,7 +40,11 @@ export default class Linker extends EventEmitter {
   mirror: Mirror | null
   // As the hub: what this device's own paths do, into its history core.
   recorder: Recorder | null
+  // As the hub: what devices that keep IRC are told.
+  kept: Keep
   code: string | null
+  // The code is for a device that keeps IRC.
+  codeKeeps: boolean
   joining: boolean
   // As a linked device: connected to the phone right now.
   online: boolean
@@ -57,6 +62,7 @@ export default class Linker extends EventEmitter {
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
+  _onirc: () => void
 
   constructor(
     messenger: Messenger,
@@ -71,7 +77,9 @@ export default class Linker extends EventEmitter {
     this.hub = null
     this.mirror = null
     this.recorder = null
+    this.kept = new Keep(this.devices.keep)
     this.code = null
+    this.codeKeeps = false
     this.joining = false
     this.online = false
     this.error = null
@@ -81,6 +89,7 @@ export default class Linker extends EventEmitter {
     this._pushed = new Map()
     this._stops = new Map()
     this._waiting = []
+    this._onirc = () => this._tellIrc()
     if (this.linked) this._hold()
 
     this.devices.on('change', () => this.emit('change'))
@@ -94,7 +103,8 @@ export default class Linker extends EventEmitter {
       this.hub?.snapshot()
       this._follow(device)
       this._remote(device)
-      if (device.keeps?.includes('irc')) this.emit('runner', device)
+      this._tellIrc()
+      if (keepsIrc(device)) this.emit('runner', device)
     })
   }
 
@@ -106,8 +116,9 @@ export default class Linker extends EventEmitter {
     return {
       role: this.linked ? 'linked' : this.devices.saved.devices.length > 0 ? 'hub' : 'alone',
       code: this.code,
+      codeKeeps: this.codeKeeps,
       devices: this.devices.saved.devices.map((d) => d.name),
-      keeper: this.devices.saved.devices.find((d) => d.keeps?.includes('irc'))?.name ?? null,
+      keeper: this.devices.saved.devices.find(keepsIrc)?.name ?? null,
       joining: this.joining,
       online: this.online,
       error: this.error
@@ -120,9 +131,11 @@ export default class Linker extends EventEmitter {
     else await this._hub()
   }
 
-  open(): void {
+  // `keeper`: the code is for a device that keeps IRC.
+  open(opts: { keeper?: boolean } = {}): void {
     this.error = null
-    this.code = this.devices.open()
+    this.code = this.devices.open(opts)
+    this.codeKeeps = opts.keeper === true
     this.emit('change')
   }
 
@@ -139,6 +152,7 @@ export default class Linker extends EventEmitter {
       this._hold()
       this.hub?.close()
       this.hub = null
+      this.messenger.paths.off('update', this._onirc)
       this.recorder?.close()
       this.recorder = null
       for (const device of this.devices.saved.devices) {
@@ -179,7 +193,7 @@ export default class Linker extends EventEmitter {
   // As the hub: give every linked device that runs IRC itself the login.
   keep(setup: KeepSetup): void {
     for (const device of this.devices.saved.devices) {
-      if (device.keeps?.includes('irc')) this.hub?.keep(device.swarm, setup)
+      if (keepsIrc(device)) this.kept.setup(device.swarm, setup)
     }
   }
 
@@ -189,9 +203,9 @@ export default class Linker extends EventEmitter {
     if (this.hub === null) return
     const json = JSON.stringify(setup)
     for (const device of this.devices.saved.devices) {
-      if (!device.keeps?.includes('irc') || this._pushed.get(device.swarm) === json) continue
+      if (!keepsIrc(device) || this._pushed.get(device.swarm) === json) continue
       this._pushed.set(device.swarm, json)
-      this.hub.push(device.swarm, setup)
+      this.kept.push(device.swarm, setup)
     }
   }
 
@@ -212,7 +226,7 @@ export default class Linker extends EventEmitter {
   // Whether a linked device runs IRC itself. Then a session holding our nick
   // may well be its, so ours never takes it over: it waits its turn.
   runsIrc(): boolean {
-    return this.devices.saved.devices.some((d) => d.keeps?.includes('irc') === true)
+    return this.devices.saved.devices.some(keepsIrc)
   }
 
   // Whether a linked device has IRC up for us, so ours needn't be.
@@ -240,6 +254,8 @@ export default class Linker extends EventEmitter {
     this.recorder?.close()
     await this.recorder?.flushed()
     this.recorder = null
+    this.messenger.paths.off('update', this._onirc)
+    await this.kept.flushed()
     return this.devices.destroy()
   }
 
@@ -266,6 +282,8 @@ export default class Linker extends EventEmitter {
       device.asks.done = done
       this.emit('change')
     })
+    this.messenger.paths.on('update', this._onirc)
+    this._tellIrc()
     await hub.ready()
     for (const device of this.devices.saved.devices) {
       await this._follow(device)
@@ -282,9 +300,10 @@ export default class Linker extends EventEmitter {
     const asks = await this.devices.remoteLog<Ask>(device.asks)
     // Forgotten while they opened.
     if (this.recorder === null || !this.devices.saved.devices.includes(device)) return
-    // Linked devices know the phone by its feed's key: that's who their
-    // answers to its asks are for.
-    const self = b4a.toString(this.devices.feed.key, 'hex')
+    // Linked devices know the phone by the key of the core they're given:
+    // that's who their answers to its asks are for.
+    const given = keepsIrc(device) ? this.devices.keep : this.devices.feed
+    const self = b4a.toString(given.key, 'hex')
     const remote = new RemoteCarrier(remoteName(device), 'irc', history, this.devices.asks, {
       self,
       caps: this.messenger.ircCarrier.caps,
@@ -300,7 +319,10 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     this.messenger.paths.add(remote)
-    this._stopWith(device, this.recorder.follow(asks, device.swarm, device.asks.done))
+    // One that keeps IRC does what it's asked, and asks nothing.
+    if (!keepsIrc(device)) {
+      this._stopWith(device, this.recorder.follow(asks, device.swarm, device.asks.done))
+    }
     // Its push carrier, read for how waking this phone goes; not a path.
     const push = new RemoteCarrier('push via ' + device.name, 'push', history, this.devices.asks, {
       self,
@@ -317,7 +339,16 @@ export default class Linker extends EventEmitter {
     this._stops.set(device.swarm, [...(this._stops.get(device.swarm) ?? []), stop])
   }
 
+  // Whether this phone's own IRC is up, for the devices that keep it: they
+  // connect only while it isn't.
+  _tellIrc(): void {
+    if (this.hub !== null && this.runsIrc()) this.kept.irc(this.messenger.ircCarrier.live())
+  }
+
+  // What a linked device wants done here. Never one that keeps IRC: it may be
+  // someone else's, and could write to anyone as you.
   async _follow(device: Device): Promise<void> {
+    if (keepsIrc(device)) return
     const outbox = await this.devices.outboxOf(device)
     // Forgotten while it opened.
     if (this.hub === null || !this.devices.saved.devices.includes(device)) return

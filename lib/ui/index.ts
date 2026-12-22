@@ -102,7 +102,8 @@ export interface UiActions {
   // Not offered as one chat again this run.
   keepApart(cell: string): void
   // Linking devices (lib/ui/linking.ts).
-  openLink(): void
+  // `keeper`: for an always-on device.
+  openLink(keeper?: boolean): void
   closeLink(): void
   joinLink(code: string): void
   unlink(): void
