@@ -31,6 +31,8 @@ export default class Mirror extends EventEmitter {
   applied: number
   // The phone's feed format, as its last entry said; 0 until known.
   format: number
+  // Whether the phone takes machines, null until it says what's around it.
+  machines: boolean | null
 
   _applying: boolean
   _tail: Promise<unknown>
@@ -47,6 +49,7 @@ export default class Mirror extends EventEmitter {
     this.outbox = outbox
     this.applied = opts.applied ?? 0
     this.format = 0
+    this.machines = null
 
     this._applying = false
     this._tail = Promise.resolve()
@@ -54,7 +57,8 @@ export default class Mirror extends EventEmitter {
     messenger.relay = (command: Command) => {
       // A phone too old to do it would skip it, and the change here would
       // be undone without a word: said instead.
-      if (this.format !== 0 && this.format < needs(command)) {
+      const old = this.format !== 0 && this.format < needs(command)
+      if (old || (command.type === 'machine' && this.machines === false)) {
         this.emit('older')
         return
       }
@@ -125,6 +129,7 @@ export default class Mirror extends EventEmitter {
       messenger.near = new Set(entry.around.near ?? [])
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
+      this.machines = entry.around.machines === true
       messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
@@ -148,7 +153,6 @@ export default class Mirror extends EventEmitter {
 // The feed format a phone needs to do a command: 6 brought everything but
 // sending, retries, joins, whois and asking for the state.
 function needs(command: Command): number {
-  if (command.type === 'machine') return 8
   return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
 }
 

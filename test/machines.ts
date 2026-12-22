@@ -597,7 +597,6 @@ test('a linked device adds one through the phone, and writes through it', async 
   hub.run({ type: 'send', local: 1, contact: contact.id, text: 'hi', via: 'ntfy-private' })
   await settle()
   t.equal(s.heard.length, 1)
-  hub.close()
 
   const asked: any[] = []
   const mac = new Messenger()
@@ -612,11 +611,19 @@ test('a linked device adds one through the phone, and writes through it', async 
   const { mirror, outbox } = older()
   let warned = false
   mirror.on('older', () => (warned = true))
-  mirror.format = 7
+  mirror.machines = false
   mirror.messenger.addMachine(s.address)
   await settle()
   t.ok(warned)
   t.equal(outbox.length, 0)
+
+  // An older Mac doesn't know the way: what it asks for never goes openly.
+  hub.run({ type: 'send', local: 2, contact: contact.id, text: 'hey', via: 'irc' })
+  hub.run({ type: 'send', local: 3, contact: contact.id, text: 'hey', via: 'lora' })
+  for (const msg of s.messenger.thread(contact).slice(1)) {
+    t.ok(msg.via === 'ntfy-private' || msg.state === 'failed')
+  }
+  hub.close()
 })
 
 test('saved and loaded, and a damaged part starts empty', async (t) => {

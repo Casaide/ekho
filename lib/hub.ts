@@ -29,9 +29,7 @@ export const HIDDEN_SENT = 20
 // format 5 would take either for a status.
 // 7 added `profile`: yours (key null) or a contact's, newest per key, so a
 // linked device shows the pictures the phone has.
-// 8 added machines: contacts with one, messages by way of `ntfy-private`, and
-// the command that adds one.
-export const FORMAT = 8
+export const FORMAT = 7
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with
@@ -57,6 +55,10 @@ export interface Around extends Seen {
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
+  // It takes `machine` (missing from an older phone). Not a newer format,
+  // which would stop an older linked device: that one shows a machine as any
+  // contact.
+  machines?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
