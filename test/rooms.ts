@@ -8,7 +8,8 @@ import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Profiling from '../lib/profiling.ts'
 import Profiles, { NewerError, PICTURE, encode, roomKey } from '../lib/profiles.ts'
-import Sharing, { roomSecret } from '../lib/rooms.ts'
+import Sharing, { roomGroup, roomSecret } from '../lib/rooms.ts'
+import type { Room } from '../lib/rooms.ts'
 import Ui from '../lib/ui/index.ts'
 import { clock, noisePair } from './helpers.ts'
 import { jpegOf } from './crop.ts'
@@ -17,10 +18,12 @@ const { test } = tap
 const { Window, Image } = native
 
 const KEY = b4a.alloc(32, 5)
-const HOME: [string, Uint8Array] = ['radio:private:home', roomSecret('Home', KEY)]
+const HOME: Room = ['radio:private:home', roomSecret('Home', KEY), roomGroup(KEY)]
 const ANA = b4a.alloc(32, 1)
 const BOYAN = b4a.alloc(32, 2)
-const OTHER_KEY = roomSecret('Home', b4a.alloc(32, 6))
+const NEW = b4a.alloc(32, 6)
+// The same conversation, its key changed since.
+const CHANGED: Room = [HOME[0], roomSecret('Home', NEW), roomGroup(NEW)]
 const DAY = 24 * 60 * 60 * 1000
 const WHO = { name: 'Ana', about: 'hills', picture: null as Uint8Array | null }
 
@@ -77,7 +80,7 @@ test('a picture set for a room reaches the others in it, and nobody else', async
   const ana = phone(ANA)
   const boyan = phone(BOYAN)
   // The same name with another key is another room.
-  const other = phone(b4a.alloc(32, 3), [[HOME[0], roomSecret('Home', b4a.alloc(32, 6))]])
+  const other = phone(b4a.alloc(32, 3), [CHANGED])
   link(t, ana, boyan)
   link(t, ana, other)
 
@@ -136,7 +139,7 @@ test('a new key is a new room, with no picture until someone sets one there', as
 
   // The radio's first channel is the same conversation whatever it is, so
   // this could be another group's.
-  const changed: [string, Uint8Array] = [HOME[0], roomSecret('Club', b4a.alloc(32, 6))]
+  const changed: Room = [HOME[0], roomSecret('Club', NEW), roomGroup(NEW)]
   boyan.sharing.set([changed])
   boyan.sharing.setPicture(HOME[0], picture(9))
   ana.sharing.set([changed])
@@ -158,14 +161,14 @@ test('a channel that is no longer private keeps no picture, whatever was saved',
 test('the same room under another conversation keeps its picture; one left does not', (t) => {
   const ana = phone(ANA)
   ana.sharing.setPicture(HOME[0], picture())
-  ana.sharing.set([['mesh', HOME[1]]])
+  ana.sharing.set([['mesh', HOME[1], HOME[2]]])
   t.deepStrictEqual(ana.shown('mesh'), picture())
   t.equal(ana.shown(), null)
   t.notOk(ana.sharing.has(HOME[0]))
 
   ana.sharing.set([
-    ['mesh', HOME[1]],
-    ['radio:private:home:3', HOME[1]]
+    ['mesh', HOME[1], HOME[2]],
+    ['radio:private:home:3', HOME[1], HOME[2]]
   ])
   t.ok(ana.sharing.has('mesh'), 'two channels alike are one room')
   t.notOk(ana.sharing.has('radio:private:home:3'))
@@ -278,7 +281,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   const sharing = new Sharing(profiling.profiles, ANA)
   ui.sharing = sharing
   const id = messenger.roomId(1)!
-  sharing.set([[id, HOME[1]]])
+  sharing.set([[id, HOME[1], HOME[2]]])
   const home = messenger.contacts.get(id)!
   // In chats already, with its signal, before a picture is set.
   const lena = messenger.addContact({ name: 'Lena', nostr: 'c'.repeat(64), saved: true })
@@ -333,6 +336,20 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   ui.render()
   const by = () => texts(ui.root).find((s) => s.startsWith('picture set by'))
   t.ok(by()!.includes('someone in this channel'))
+  // Not by the name on their card, which could be a saved contact's.
+  const sharing = new Sharing(profiling.profiles, ANA)
+  sharing.set([[home.id, HOME[1], HOME[2]]])
+  const cards = new Rooms(BOYAN)
+  cards.follow('home', HOME[1])
+  cards.put('home', 'card', encode({ v: 1, name: 'Boyan', about: '', picture: null }))
+  for (const e of cards.events('home')) sharing.rooms.take(e)
+  profiling.profiles.room(roomKey(home.id), picture(9), cards.publicKey, Date.now())
+  ui.sharing = sharing
+  ui.render()
+  t.ok(by()!.includes('someone in this channel'))
+  ui.sharing = null
+  profiling.profiles.room(roomKey(home.id), picture(), boyan, Date.now())
+  ui.render()
   // A linked device shows it, and leaves setting it to the phone.
   t.notOk(texts(ui.root).includes('change picture'))
 
@@ -344,7 +361,7 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
 test('a channel anyone can read has no picture to share', (t) => {
   const { messenger, ui, profiling } = screen(t)
   ui.sharing = new Sharing(profiling.profiles, ANA)
-  ui.sharing.set([[messenger.roomId(1)!, HOME[1]]])
+  ui.sharing.set([[messenger.roomId(1)!, HOME[1], HOME[2]]])
   ui.select(messenger.contacts.get(messenger.roomId(0)!)!)
   ui.open('contact')
   ui.render()
@@ -356,7 +373,7 @@ test('a channel lost while its picture is being cut says so', async (t) => {
   const sharing = new Sharing(profiling.profiles, ANA)
   ui.sharing = sharing
   const id = messenger.roomId(1)!
-  sharing.set([[id, HOME[1]]])
+  sharing.set([[id, HOME[1], HOME[2]]])
   ui.select(messenger.contacts.get(id)!)
   ui.open('contact')
   ui.render()
@@ -369,7 +386,7 @@ test('a channel lost while its picture is being cut says so', async (t) => {
 test('with paths off, it says who a picture still reaches', (t) => {
   const { messenger, ui, profiling } = screen(t)
   ui.sharing = new Sharing(profiling.profiles, ANA)
-  ui.sharing.set([[messenger.roomId(1)!, HOME[1]]])
+  ui.sharing.set([[messenger.roomId(1)!, HOME[1], HOME[2]]])
   ui.select(messenger.contacts.get(messenger.roomId(1)!)!)
   ui.open('contact')
   const says = (words: string) => {
@@ -381,13 +398,13 @@ test('with paths off, it says who a picture still reaches', (t) => {
   ui.setup.nostr = false
   t.ok(says('people you saved, close by over bluetooth'))
   ui.setup.bluetooth = false
-  t.ok(says('goes out once you turn one on'))
+  t.ok(says('until you turn one on'))
 })
 
 test('everyone in a room sees your name and picture, and not your line', async (t) => {
   const ana = phone(ANA)
   const boyan = phone(BOYAN)
-  const other = phone(b4a.alloc(32, 3), [[HOME[0], roomSecret('Home', b4a.alloc(32, 6))]])
+  const other = phone(b4a.alloc(32, 3), [CHANGED])
   link(t, ana, boyan)
   link(t, ana, other)
   await quiet()
@@ -426,9 +443,12 @@ test('turned off for a room, your card is taken away there, and stays off', asyn
   const card = (id: string) => again.rooms.get(id, 'card')?.data.byteLength ?? 0
   profiles.set(WHO)
   t.equal(card(HOME[0]), 0)
-  again.set([[HOME[0], OTHER_KEY]])
+  again.set([CHANGED])
   t.equal(card(HOME[0]), 0)
-  again.set([['mesh', OTHER_KEY]])
+  again.set([])
+  again.set([['radio:private:base', roomSecret('Base', NEW), roomGroup(NEW)]])
+  t.equal(card('radio:private:base'), 0, 'the same people under a new name')
+  again.set([['mesh', CHANGED[1], CHANGED[2]]])
   t.equal(card('mesh'), 0)
   again.show('mesh', true)
   t.ok(card('mesh') > 0)
@@ -461,6 +481,18 @@ test('a card is put again now and then, and one that stops being is gone', async
   t.equal(boyan.sharing.members(HOME[0]).length, 1, 'back once they put it again')
 })
 
+test('someone left behind by a new key is no longer in the room', (t) => {
+  const ana = phone(ANA)
+  const eve = phone(BOYAN)
+  eve.profiles.set({ ...WHO, name: 'Eve' })
+  for (const e of eve.sharing.rooms.events(HOME[0])) ana.sharing.rooms.take(e)
+  const key = eve.sharing.rooms.publicKey
+  t.equal(ana.sharing.member(key)?.member.name, 'Eve')
+  ana.sharing.set([CHANGED])
+  t.deepStrictEqual(ana.sharing.members(HOME[0]), [])
+  t.equal(ana.sharing.member(key), null)
+})
+
 test('a card that breaks a limit, or in another slot, is not shown', (t) => {
   const ana = phone(ANA)
   const eve = new Rooms(b4a.alloc(32, 9))
@@ -483,7 +515,7 @@ test('people in a private room are listed in its details, a tap from a chat', as
   const sharing = new Sharing(profiling.profiles, ANA)
   ui.sharing = sharing
   const id = messenger.roomId(1)!
-  sharing.set([[id, HOME[1]]])
+  sharing.set([[id, HOME[1], HOME[2]]])
   messenger.roommate = (key) => {
     const found = sharing.member(key)
     return found === null ? null : { name: found.member.name, room: 'Home' }
@@ -543,4 +575,35 @@ test('someone in a private room with you writes as anyone you know does', (t) =>
   rooms.set('d'.repeat(64), { name: 'Lena', room: 'Home' })
   t.equal(messenger.addRoommate('d'.repeat(64))!.name, 'Lena (Home)')
   t.equal(messenger.addRoommate('c'.repeat(64)), null)
+})
+
+test('someone from a private room can be muted, and floods of them are strangers', (t) => {
+  const c = clock(Date.now())
+  const messenger = new Messenger({ now: c.now })
+  const nostr = Object.assign(new EventEmitter(), { name: 'nostr', known: (_: string) => false })
+  messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  messenger.roommate = () => ({ name: 'Mira', room: 'Home' })
+  const key = (i: number) => i.toString(16).padStart(64, '0')
+  const write = (i: number) => {
+    const from = key(i)
+    nostr.emit('message', { via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
+  }
+  write(1)
+  messenger.muteRoommate(messenger.contacts.byNostr(key(1))!)
+  write(1)
+  t.equal(messenger.contacts.byNostr(key(1)), null)
+  t.deepStrictEqual(
+    messenger.muted().map((s) => s.name),
+    ['Mira']
+  )
+  messenger.unmute('nostr:' + key(1))
+  write(1)
+  t.ok(messenger.contacts.byNostr(key(1)) !== null)
+
+  for (let i = 2; i < 20; i++) write(i)
+  t.notOk(nostr.known(key(30)))
+  t.ok(nostr.known(key(2)), 'those already in go on')
+  t.equal(messenger.requests().length, 12)
+  c.tick(61 * 60_000)
+  t.ok(nostr.known(key(30)))
 })

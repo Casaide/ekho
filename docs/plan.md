@@ -62,7 +62,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] A picture for a private radio channel, shared with everyone in it over Nostr and Bluetooth (`lib/rooms.ts`); untested on a phone
 - [x] People in a private radio channel see each other's name and picture, with a switch per channel, and a private chat is a tap away; untested on a phone
 - [ ] Rooms next: a radio on someone's card, checked by a code sent to it over LoRa
-- [ ] Rooms next: everyone in a private one sees each other's name and picture, with a switch per room; private chats between them; direct links over the internet, off until switched on; files once both agree
+- [ ] Rooms after that: direct links over the internet, off until switched on; files once both agree
 - [ ] Profiles next: a chat line when a picture changes, a public Nostr profile
 - [ ] Hyperswarm links to contacts: few topics so finding each other is implicit, `hyperjoin`
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar

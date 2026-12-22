@@ -396,10 +396,10 @@ export default class Hub extends EventEmitter {
           ...(command.nick === null ? {} : { nick: command.nick })
         })
       } else if (
-        // A request deleted, as it was when deleted: never someone saved
-        // since, nor a newer request under the same id (as when the same
-        // command is read again after a restart).
-        messenger.isRequest(contact) &&
+        // A request deleted, or someone from a private channel, as it was when
+        // deleted: never someone saved since, nor a newer request under the
+        // same id (as when the same command is read again after a restart).
+        messenger.isForgettable(contact) &&
         lastKnown(messenger.thread(contact)) === command.last
       ) {
         messenger.forget(contact)

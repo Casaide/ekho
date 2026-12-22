@@ -43,7 +43,9 @@ Nobody else, no channel, and no unproven message gets through. ekho doesn't need
 
 ## Message requests
 
-When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Someone in a private channel with you isn't a stranger: their message comes in as a normal chat. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
+When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
+
+Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › muted**.
 
 ## Tap a name
 

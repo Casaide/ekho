@@ -15,8 +15,9 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
+import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
-import Sharing, { roomSecret } from './lib/rooms.ts'
+import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -1387,10 +1388,12 @@ function shareRooms(
 ) {
   // The phone's rooms are this one's: a radio still connecting as it linked.
   if (linker.linked) return
-  const rooms: [string, Uint8Array][] = []
+  const rooms: Room[] = []
   for (const c of channels) {
     const id = messenger.roomId(c.index)
-    if (id !== null && isPrivate(c.psk)) rooms.push([id, roomSecret(c.name ?? '', c.psk!)])
+    if (id !== null && isPrivate(c.psk)) {
+      rooms.push([id, roomSecret(c.name ?? '', c.psk!), roomGroup(c.psk!)])
+    }
   }
   sharing?.set(rooms)
 }

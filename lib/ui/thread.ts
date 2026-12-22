@@ -416,16 +416,24 @@ export default class Thread {
   _renderRequest(contact: Contact): void {
     const { messenger } = this.ui
     const request = messenger.isRequest(contact)
+    // Someone from a private channel who wrote first, until you answer.
+    const thread = messenger.thread(contact)
+    const mate =
+      !request &&
+      messenger.isForgettable(contact) &&
+      thread.length > 0 &&
+      thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
-    const key = request ? contact.id : bridged !== null ? contact.id + '\u0000' + bridged : ''
+    const key =
+      request || mate ? contact.id : bridged !== null ? contact.id + '\u0000' + bridged : ''
     if (key === this._requestKey) return
     this._requestKey = key
     clear(this._request)
     if (bridged !== null) {
       return this._renderBridge(contact, cell!, bridged)
     }
-    if (!request) return
+    if (!request && !mate) return
     this._request.appendChild(
       view(
         {
@@ -435,13 +443,21 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text('message request · not in your contacts · reply to accept', {
-            color: colors.muted,
-            fontSize: 11
-          }),
+          text(
+            mate
+              ? 'in ' + contact.room + ' with you · not in your contacts'
+              : 'message request · not in your contacts · reply to accept',
+            { color: colors.muted, fontSize: 11 }
+          ),
           view({ flexDirection: 'row', gap: 8 }, [
             button('save to contacts', () => messenger.save(contact, true), chip(colors.accent)),
-            button('delete', () => messenger.forget(contact), chip(colors.failed))
+            mate
+              ? button(
+                  'mute and delete',
+                  () => messenger.muteRoommate(contact),
+                  chip(colors.failed)
+                )
+              : button('delete', () => messenger.forget(contact), chip(colors.failed))
           ])
         ]
       )

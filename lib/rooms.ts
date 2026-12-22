@@ -37,11 +37,21 @@ export function roomSecret(name: string, psk: Uint8Array): Uint8Array {
   return label(psk, 'ekho room ' + name)
 }
 
+// The people with a channel's key, whatever they call it: where you don't show
+// your name holds through a new name for it.
+export function roomGroup(psk: Uint8Array): string {
+  return b4a.toString(label(psk, 'ekho room people'), 'hex')
+}
+
+// A conversation's id, its room's secret, and its people (`roomGroup`).
+export type Room = [id: string, secret: Uint8Array, group: string]
+
 export interface SharingJSON {
   format: 1
-  secrets: [string, string][]
+  // The group isn't in files saved before there were cards.
+  secrets: [id: string, secret: string, group?: string][]
   rooms: Record<string, unknown[]>
-  // The conversations where you don't show your name and picture. Not in
+  // The conversations, and groups, where you don't show your name and picture. Not in
   // files saved before there were cards.
   hidden?: string[]
 }
@@ -71,6 +81,7 @@ export default class Sharing extends EventEmitter {
 
   _profiles: Profiles
   _secrets: Map<string, Uint8Array>
+  _groups: Map<string, string>
   _hidden: Set<string>
   // What each room's cards say, until one changes.
   _members: Map<string, Member[]>
@@ -101,6 +112,7 @@ export default class Sharing extends EventEmitter {
 
     this._profiles = profiles
     this._secrets = new Map()
+    this._groups = new Map()
     this._hidden = new Set(saved?.hidden)
     this._members = new Map()
     this._now = opts.now ?? Date.now
@@ -111,7 +123,10 @@ export default class Sharing extends EventEmitter {
     })
     this.rooms.on('change', () => this.emit('change'))
 
-    for (const [id, secret] of saved?.secrets ?? []) this._follow(id, b4a.from(secret, 'hex'))
+    for (const [id, secret, group] of saved?.secrets ?? []) {
+      if (group !== undefined) this._groups.set(id, group)
+      this._follow(id, b4a.from(secret, 'hex'))
+    }
     profiles.on('mine', () => this.refresh())
   }
 
@@ -119,25 +134,29 @@ export default class Sharing extends EventEmitter {
   // secret: a room no longer among them is left, and its picture with it. One
   // whose key changed is a new room, which starts with none: the same
   // conversation can be another group's now.
-  set(rooms: [string, Uint8Array][]): void {
+  set(rooms: Room[]): void {
     const wanted = new Map<string, Uint8Array>()
     // Two channels alike are one room.
     const seen = new Set<string>()
-    for (const [id, secret] of rooms) {
+    const groups = new Map<string, string>()
+    for (const [id, secret, group] of rooms) {
       const hex = b4a.toString(secret, 'hex')
       if (!seen.has(hex)) wanted.set(id, secret)
       seen.add(hex)
+      groups.set(id, group)
+      // Hidden by either: the same conversation with a new key, or the same
+      // people under a new name.
+      if (this._hidden.has(id) || this._hidden.has(group)) this._hidden.add(id).add(group)
     }
+    this._groups = groups
 
     // The same room under another conversation keeps what was in it.
     const moved = new Map<string, unknown[]>()
-    const hidden = new Set<string>()
     for (const [id, secret] of [...this._secrets]) {
       const now = wanted.get(id)
       if (now !== undefined && b4a.equals(now, secret)) continue
-      const hex = b4a.toString(secret, 'hex')
-      moved.set(hex, this.rooms.events(id))
-      if (this._hidden.has(id)) hidden.add(hex)
+      moved.set(b4a.toString(secret, 'hex'), this.rooms.events(id))
+      this._members.delete(id)
       this.rooms.unfollow(id)
       this._secrets.delete(id)
     }
@@ -146,7 +165,6 @@ export default class Sharing extends EventEmitter {
     for (const [id, secret] of wanted) {
       if (this.has(id)) continue
       const hex = b4a.toString(secret, 'hex')
-      if (hidden.has(hex)) this._hidden.add(id)
       this._follow(id, secret)
       for (const event of moved.get(hex) ?? []) this.rooms.take(event)
     }
@@ -159,6 +177,7 @@ export default class Sharing extends EventEmitter {
   close(): void {
     for (const id of this.rooms.followed()) this.rooms.unfollow(id)
     this._secrets.clear()
+    this._groups.clear()
     this._members.clear()
     this._profiles.leaveRooms()
     this.emit('change')
@@ -175,14 +194,18 @@ export default class Sharing extends EventEmitter {
   }
 
   // Whether people in this room see your name and picture. It's kept by
-  // conversation, so a key changed later doesn't show you again.
+  // conversation and by who's in it, so neither a new key nor a new name for
+  // the channel shows you again.
   shows(id: string): boolean {
     return !this._hidden.has(id)
   }
 
   show(id: string, on: boolean): void {
-    if (on) this._hidden.delete(id)
-    else this._hidden.add(id)
+    const group = this._groups.get(id)
+    for (const key of group === undefined ? [id] : [id, group]) {
+      if (on) this._hidden.delete(key)
+      else this._hidden.add(key)
+    }
     this._card(id)
     this.emit('change')
   }
@@ -226,7 +249,9 @@ export default class Sharing extends EventEmitter {
   toJSON(): SharingJSON {
     return {
       format: 1,
-      secrets: [...this._secrets].map(([id, secret]) => [id, b4a.toString(secret, 'hex')]),
+      secrets: [...this._secrets].map(([id, secret]) => {
+        return [id, b4a.toString(secret, 'hex'), this._groups.get(id)]
+      }),
       rooms: this.rooms.toJSON() as never,
       hidden: [...this._hidden]
     }
