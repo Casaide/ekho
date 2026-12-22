@@ -143,8 +143,9 @@ public class ServiceBridge {
   // Listen for direct messages while the app is closed (ListenService):
   // JSON { pub, relays } with the person's public key in hex and the relays'
   // URLs, or "" for off. Started here, so call it while on screen; bound
-  // while the app runs, so the listener knows to keep quiet.
-  public static void listen(String json) throws Exception {
+  // while the app runs, so the listener knows to keep quiet; `bind` false
+  // lets it go (the app frozen off screen hears nothing, so it tells).
+  public static void listen(String json, boolean bind) throws Exception {
     File file = ListenService.configFile(app);
     if (json.isEmpty()) {
       if (listening != null) app.unbindService(listening);
@@ -155,6 +156,11 @@ public class ServiceBridge {
     }
     if (!file.exists() || !json.equals(new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8"))) {
       ListenService.write(file, json);
+    }
+    if (!bind) {
+      if (listening != null) app.unbindService(listening);
+      listening = null;
+      return;
     }
     ListenService.start(app);
     if (listening == null) {

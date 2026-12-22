@@ -35,6 +35,7 @@ rooted() {
     [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
     sleep 1
   done
+  return 0
 }
 
 booted() {
@@ -73,6 +74,7 @@ wrap() {
     sleep 5
     [ "$(told)" -gt 0 ] && break
   done
+  return 0
 }
 
 failed=0

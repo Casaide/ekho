@@ -1,6 +1,7 @@
 package bare.foreground.service.android;
 
 import android.util.Base64;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
@@ -34,12 +35,16 @@ final class WebSocket {
   private static final SecureRandom random = new SecureRandom();
 
   private final Socket socket;
+  // The TCP socket under TLS: closing it too is what surely ends a read
+  // blocked on another thread.
+  private final Socket plain;
   private final InputStream in;
   private final OutputStream out;
 
-  private WebSocket(Socket socket) throws IOException {
+  private WebSocket(Socket socket, Socket plain) throws IOException {
     this.socket = socket;
-    this.in = socket.getInputStream();
+    this.plain = plain;
+    this.in = new BufferedInputStream(socket.getInputStream());
     this.out = socket.getOutputStream();
   }
 
@@ -51,25 +56,30 @@ final class WebSocket {
     int port = uri.getPort() == -1 ? (tls ? 443 : 80) : uri.getPort();
 
     Socket plain = new Socket();
-    plain.connect(new InetSocketAddress(host, port), timeout);
     Socket socket = plain;
-    if (tls) {
-      SSLSocket ssl =
-          (SSLSocket)
-              ((SSLSocketFactory) SSLSocketFactory.getDefault())
-                  .createSocket(plain, host, port, true);
-      ssl.setSoTimeout(timeout);
-      ssl.startHandshake();
-      // A TLS socket alone doesn't check the name on the certificate.
-      if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.getSession())) {
-        ssl.close();
-        throw new IOException("certificate isn't for " + host);
+    try {
+      plain.connect(new InetSocketAddress(host, port), timeout);
+      if (tls) {
+        SSLSocket ssl =
+            (SSLSocket)
+                ((SSLSocketFactory) SSLSocketFactory.getDefault())
+                    .createSocket(plain, host, port, true);
+        socket = ssl;
+        ssl.setSoTimeout(timeout);
+        ssl.startHandshake();
+        // A TLS socket alone doesn't check the name on the certificate.
+        if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.getSession())) {
+          throw new IOException("certificate isn't for " + host);
+        }
       }
-      socket = ssl;
+    } catch (IOException e) {
+      socket.close();
+      plain.close();
+      throw e;
     }
     socket.setSoTimeout(timeout);
 
-    WebSocket ws = new WebSocket(socket);
+    WebSocket ws = new WebSocket(socket, plain);
     try {
       ws.handshake(uri, host, port, tls);
     } catch (IOException e) {
@@ -236,6 +246,11 @@ final class WebSocket {
   void close() {
     try {
       socket.close();
+    } catch (IOException e) {
+      // Already gone.
+    }
+    try {
+      plain.close();
     } catch (IOException e) {
       // Already gone.
     }

@@ -2013,9 +2013,16 @@ if (service !== null) {
 
   Bare.on('suspend', () => {
     onScreen = false
+    // Not kept running, ekho may be frozen off screen and hear nothing: the
+    // listener tells of messages meanwhile.
+    if (!keptRunning() && listened !== null && listened !== 'null') {
+      guard('app: listening while closed', () => service.listen(JSON.parse(listened!), false))
+    }
   })
   Bare.on('resume', () => {
     onScreen = true
+    // Told again: bound once more, and started if it went.
+    listened = null
     keepRunning()
     probeSockets('a while off screen')
   })

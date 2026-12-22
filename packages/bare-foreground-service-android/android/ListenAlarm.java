@@ -30,7 +30,8 @@ public class ListenAlarm extends BroadcastReceiver {
         schedule(context);
       } else if (ListenService.config(context) != null) {
         // Gone, but wanted: Android lets it start again from here only for
-        // an app left out of battery saving.
+        // an app left out of battery saving. Tried again next time if not.
+        schedule(context);
         ListenService.start(context);
       }
     } catch (Throwable e) {

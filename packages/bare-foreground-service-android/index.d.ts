@@ -22,4 +22,4 @@ export interface Listen {
   pub: string
   relays: string[]
 }
-export function listen(config: Listen | null): void
+export function listen(config: Listen | null, bound?: boolean): void

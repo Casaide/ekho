@@ -32,10 +32,17 @@ final class Relay implements Runnable {
   // A relay that wants a sign-in to read: skipped, as the listener holds no
   // key to sign with.
   volatile boolean refused = false;
-  volatile long pinged = 0;
-  volatile long ponged = 0;
-  private int attempt = 0;
+  // The socket the last ping went to, and whether its pong came.
+  private volatile WebSocket pinged = null;
+  private volatile boolean ponged = false;
+  private volatile int attempt = 0;
   private boolean caughtUp = false;
+  // Whether this connection got to its stored events' end: one that drops
+  // before it isn't a good one, and the waits between tries grow.
+  private volatile boolean through = false;
+  // How long a connection lasts to count as good without that.
+  private static final long LASTED = 60_000;
+  private long opened = 0;
   private final Object waiting = new Object();
 
   Relay(String url, String pub, boolean firstRun, Listener listener) {
@@ -59,8 +66,15 @@ final class Relay implements Runnable {
   public void run() {
     while (!stopped && !refused) {
       try {
-        socket = WebSocket.open(url, CONNECT_TIMEOUT);
-        attempt = 0;
+        WebSocket fresh = WebSocket.open(url, CONNECT_TIMEOUT);
+        // Stopped while it connected: nothing of it wanted now.
+        if (stopped) {
+          fresh.close();
+          break;
+        }
+        socket = fresh;
+        through = false;
+        opened = System.currentTimeMillis();
         subscribe();
         socket.read(
             new WebSocket.Listener() {
@@ -71,12 +85,14 @@ final class Relay implements Runnable {
 
               @Override
               public void onPong() {
-                ponged = System.currentTimeMillis();
+                if (pinged == socket) ponged = true;
               }
             });
       } catch (Throwable e) {
         if (!stopped) Log.i(TAG, url + ": " + e.getMessage());
       }
+      if (through || (opened != 0 && System.currentTimeMillis() - opened > LASTED)) attempt = 0;
+      opened = 0;
       WebSocket gone = socket;
       socket = null;
       if (gone != null) gone.close();
@@ -106,6 +122,7 @@ final class Relay implements Runnable {
   }
 
   private void handle(String text) {
+    if (stopped) return;
     try {
       JSONArray message = new JSONArray(text);
       String type = message.getString(0);
@@ -116,10 +133,14 @@ final class Relay implements Runnable {
         listener.onWrap(this, id, firstRun && !caughtUp);
       } else if ("EOSE".equals(type)) {
         caughtUp = true;
+        through = true;
       } else if ("CLOSED".equals(type)) {
         String why = message.optString(2, "");
         Log.i(TAG, url + " closed the subscription: " + why);
+          // Anything else (rate-limited, blocked, an error): tried again later,
+        // further apart each time, as the connection didn't get through.
         if (why.startsWith("auth-required") || why.startsWith("restricted")) refused = true;
+        through = false;
         WebSocket open = socket;
         if (open != null) open.close();
       }
@@ -145,7 +166,8 @@ final class Relay implements Runnable {
       retryNow();
       return;
     }
-    pinged = System.currentTimeMillis();
+    ponged = false;
+    pinged = open;
     try {
       open.ping();
     } catch (IOException e) {
@@ -156,7 +178,7 @@ final class Relay implements Runnable {
   // Closed if the last ping got no pong, so it connects again at once.
   void dropIfStale() {
     WebSocket open = socket;
-    if (open != null && pinged > 0 && ponged < pinged) {
+    if (open != null && pinged == open && !ponged) {
       Log.i(TAG, url + " didn't answer, connecting again");
       attempt = 0;
       open.close();

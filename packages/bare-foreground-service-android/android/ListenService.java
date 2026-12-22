@@ -12,6 +12,7 @@ import android.os.Binder;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -55,6 +56,8 @@ public class ListenService extends Service implements Relay.Listener {
   private long configured = 0;
   private int bound = 0;
   private int told = 0;
+  private boolean destroyed = false;
+  private boolean saving = false;
   private ConnectivityManager.NetworkCallback network = null;
 
   // Start it from ekho on screen, a boot, an update, or an alarm where
@@ -134,6 +137,7 @@ public class ListenService extends Service implements Relay.Listener {
 
   // The config again, if ekho changed it: relays added and dropped.
   private void reload() {
+    if (destroyed) return;
     File file = configFile(this);
     JSONObject config = config(this);
     if (config == null) {
@@ -152,7 +156,7 @@ public class ListenService extends Service implements Relay.Listener {
       loadSeen();
     }
     boolean firstRun = seen.isEmpty() && !seenFile().exists();
-    if (firstRun) saveSeen();
+    if (firstRun) writeSeen();
 
     List<String> wanted = new ArrayList<>();
     JSONArray list = config.optJSONArray("relays");
@@ -178,15 +182,9 @@ public class ListenService extends Service implements Relay.Listener {
     if (network != null) return;
     network =
         new ConnectivityManager.NetworkCallback() {
-          private boolean first = true;
-
           @Override
           public void onAvailable(Network n) {
-            if (first) {
-              first = false;
-              return;
-            }
-            handler.post(ListenService.this::check);
+            check();
           }
         };
     try {
@@ -202,6 +200,7 @@ public class ListenService extends Service implements Relay.Listener {
     handler.post(
         () -> {
           reload();
+          if (destroyed) return;
           for (Relay relay : relays.values()) relay.ping();
           handler.postDelayed(
               () -> {
@@ -213,6 +212,14 @@ public class ListenService extends Service implements Relay.Listener {
 
   @Override
   public void onWrap(Relay relay, String id, boolean quiet) {
+    // The phone may have woken only for this packet: awake until it's told.
+    try {
+      getSystemService(PowerManager.class)
+          .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":wrap")
+          .acquire(5_000);
+    } catch (Throwable e) {
+      // Told a little later, then.
+    }
     handler.post(
         () -> {
           if (!seen.add(id)) return;
@@ -268,7 +275,19 @@ public class ListenService extends Service implements Relay.Listener {
     }
   }
 
+  // Written a moment later, once for a burst (a relay's backlog).
   private void saveSeen() {
+    if (saving) return;
+    saving = true;
+    handler.postDelayed(
+        () -> {
+          saving = false;
+          writeSeen();
+        },
+        1_000);
+  }
+
+  private void writeSeen() {
     try {
       StringBuilder text = new StringBuilder(pub).append('\n');
       for (String id : seen) text.append(id).append('\n');
@@ -310,16 +329,23 @@ public class ListenService extends Service implements Relay.Listener {
   public void onDestroy() {
     instance = null;
     try {
-      ListenAlarm.cancel(this);
+      // Still wanted (Android stopped it): the alarm may bring it back.
+      if (config(this) == null) ListenAlarm.cancel(this);
       if (network != null) {
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network);
       }
     } catch (Throwable e) {
       // Nothing to undo.
     }
-    for (Relay relay : relays.values()) relay.stop();
-    relays.clear();
-    thread.quitSafely();
+    // On its own thread, which owns the relays.
+    handler.post(
+        () -> {
+          destroyed = true;
+          for (Relay relay : relays.values()) relay.stop();
+          relays.clear();
+          if (saving) writeSeen();
+          thread.quitSafely();
+        });
     super.onDestroy();
   }
 }
