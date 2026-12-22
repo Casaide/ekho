@@ -330,7 +330,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   ui.render()
   const asks = () => texts(ui.root).includes('bo wants to connect directly')
   t.notOk(asks())
-  const ask = say({ on: true, at: 5, seen: 0, by: BO }, null)
+  const ask = say({ on: true, at: 5, wish: 5, seen: 0, by: BO }, null)
   ana.nostr.hearData(BO, { type: TYPE, body: ask })
   ui.render()
   t.ok(asks())
@@ -349,12 +349,12 @@ test('how a direct connection stands, in words', (t) => {
   const { toBo } = pair()
   const now = { connected: false, failing: false }
   t.ok(directly(toBo, 'bo', now).includes('bo has to say yes too'))
-  const said = { on: true, key: 0, at: 5 }
-  toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, has: 0, theirs: null }
+  const said = { on: true, key: 0, by: ANA, at: 5, wish: 5 }
+  toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, owed: false, has: 0, theirs: null }
   t.ok(directly(toBo, 'bo', now).includes('once nostr is on'))
   toBo.direct.sent = 5
   t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
-  toBo.direct.theirs = { on: true, at: 6, by: BO, key: BO }
+  toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
   t.ok(directly(toBo, 'bo', now).startsWith('connects when'))
   t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
   t.equal(directly(toBo, 'bo', { ...now, connected: true }), 'connected now.')

@@ -2039,7 +2039,9 @@ export default class Messenger extends EventEmitter {
   // In a log, and the two of you are connected directly: that's how it goes,
   // or came.
   _crossed(msg: Message): void {
-    if (msg.via === 'ble' && this.across.has(msg.contact)) msg.direct = true
+    if (msg.via !== 'ble') return
+    if (this.across.has(msg.contact)) msg.direct = true
+    else delete msg.direct
   }
 
   // An announcement of your keys sent, or not: told, or to try again.

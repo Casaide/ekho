@@ -120,6 +120,16 @@ if '--asked' in sys.argv:
     ask = 'I use ekho to chat privately. My contact: nostr:npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd code k7f3x9q2mp'
     threads[jules['id']].append(msg(jules['id'], ask, 'irc', 'received', 3, address='jules'))
 
+# A contact asks to connect directly over the internet.
+if '--direct' in sys.argv:
+    jules['saved'] = True
+    jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
+    jules['direct'] = {
+        'on': False, 'no': 0, 'sent': 0, 'seen': 0, 'owed': False, 'has': None,
+        'said': {'on': False, 'key': None, 'by': None, 'at': 0, 'wish': 0},
+        'theirs': {'on': True, 'at': 5, 'wish': 5, 'by': jules['nostr'][0], 'key': None},
+    }
+
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if args and args[0] == anna['id']:
     contacts.append(anna)

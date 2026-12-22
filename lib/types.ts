@@ -132,18 +132,21 @@ export interface Contact {
 export interface DirectState {
   // Whether you want to.
   on: boolean
-  // Their last wish you said no to: a newer one asks again.
+  // When they wanted to and you said no: wanting to again asks again.
   no: number
   // What they should have heard from you: which of your keys (its
-  // generation), if any, and when that last changed.
-  said: { on: boolean; key: number | null; at: number }
-  // When it was last sent, and the last of yours they answered.
+  // generation), if any, who by, when that last changed, and when the wish
+  // itself did.
+  said: { on: boolean; key: number | null; by: string | null; at: number; wish: number }
+  // When it was last sent, the last of yours they answered, and whether
+  // they're owed an answer.
   sent: number
   seen: number
+  owed: boolean
   // The key of yours they know, by its generation.
   has: number | null
   // What they last said: who by, and the key they answer to.
-  theirs: { on: boolean; at: number; by: string; key: string | null } | null
+  theirs: { on: boolean; at: number; wish: number; by: string; key: string | null } | null
 }
 
 // A key that proves a message came from someone, on one path: `nostr` the

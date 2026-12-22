@@ -796,7 +796,9 @@ export function directly(
   if (at === 'asked') {
     return contact.direct!.sent === 0
       ? name + ' is asked once nostr is on, or you are close by over bluetooth.'
-      : 'asked. waiting for ' + name + ' to say yes in ekho.'
+      : 'asked. waiting for ' +
+          name +
+          " to say yes in ekho, where they only see it if you're in their contacts."
   }
   if (now.connected) return 'connected now.'
   return now.failing

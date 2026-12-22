@@ -12,17 +12,22 @@ export const TYPE = 'ekho/direct'
 const MAX = 1024
 // How far ahead of our clock an `at` may be (it's a time).
 const AHEAD = 24 * 60 * 60_000
-// How long until something not answered is said again.
+// How long until something not answered is said again, and until one that
+// couldn't be sent is tried again: longer each time, up to an hour.
 const AGAIN = 24 * 60 * 60_000
+const RETRY = 60_000
+const HOUR = 60 * 60_000
 
 // What one side says: whether they want a direct connection, and once both
-// do, the key they answer to there. `at` rises with each change; `seen` is
+// do, the key they answer to there. `at` rises with each change, and `wish`
+// is the one where they last changed their mind about wanting to; `seen` is
 // the other side's last one taken, so each knows when to say it again. `by`
 // is who says it, by the key the other side knows them by, and the
 // connection's key signs that, so nobody can hand over someone else's.
 export interface Said {
   on: boolean
   at: number
+  wish: number
   seen: number
   by: string
   key: string | null
@@ -34,8 +39,8 @@ export function say(said: Omit<Said, 'key'>, pair: KeyPair | null): string {
     pair === null
       ? null
       : b4a.toString(crypto.sign(signed(said.by, said.at, key!), pair.secretKey), 'hex')
-  const { on, at, seen, by } = said
-  return JSON.stringify({ v: 1, on, at, seen, by, key, sig })
+  const { on, at, wish, seen, by } = said
+  return JSON.stringify({ v: 1, on, at, wish, seen, by, key, sig })
 }
 
 // As received, at `now`: null unless every field is what it should be, the
@@ -49,13 +54,14 @@ export function hear(body: string, now: number): Said | null {
     return null
   }
   if (typeof s !== 'object' || s === null || s.v !== 1 || typeof s.on !== 'boolean') return null
-  if (!isTime(s.at) || !isTime(s.seen) || s.at > now + AHEAD || !isHex(s.by, 64)) return null
+  if (!isTime(s.at) || !isTime(s.wish) || !isTime(s.seen) || s.at > now + AHEAD || !isHex(s.by, 64))
+    return null
   if (s.key !== null) {
     if (!s.on || !isHex(s.key, 64) || !isHex(s.sig, 128)) return null
     const sig = b4a.from(s.sig, 'hex')
     if (!crypto.verify(signed(s.by, s.at, s.key), sig, b4a.from(s.key, 'hex'))) return null
   }
-  return { on: s.on, at: s.at, seen: s.seen, by: s.by, key: s.key }
+  return { on: s.on, at: s.at, wish: s.wish, seen: s.seen, by: s.by, key: s.key }
 }
 
 // The key pair this phone answers to on the internet: its own, from the
@@ -74,9 +80,6 @@ export function linkKeyPair(seed: Uint8Array, generation: number): KeyPair {
 export interface Person {
   contact: string
   by: string
-  // How they know us: the same two on both sides, for settling which of two
-  // connections stays.
-  as: string
   key: string
   pair: KeyPair
 }
@@ -90,7 +93,7 @@ export function standing(contact: Contact): Standing {
   if (direct === null) return 'off'
   const theirs = direct.theirs?.on === true
   if (direct.on) return theirs ? 'both' : 'asked'
-  return theirs && direct.theirs!.at > direct.no ? 'asks' : 'off'
+  return theirs && direct.theirs!.wish > direct.no ? 'asks' : 'off'
 }
 
 export interface AgreementsOptions {
@@ -121,6 +124,8 @@ export default class Agreements {
   _holders: Set<string>
   // Said, and not taken by a relay yet: the contact, by how it went.
   _saying: Map<string, string>
+  // Those it couldn't be said to: how often, and when to try again.
+  _tries: Map<string, { count: number; at: number }>
   // Made once each: they're asked for on every try to connect.
   _pairs: Map<number, KeyPair>
 
@@ -134,6 +139,7 @@ export default class Agreements {
     this._settling = false
     this._holders = new Set()
     this._saying = new Map()
+    this._tries = new Map()
     this._pairs = new Map()
 
     messenger.on('data', (m: any, contact: any) => {
@@ -144,8 +150,8 @@ export default class Agreements {
       if (id === undefined) return
       this._saying.delete(sent.via + ':' + sent.id)
       const direct = messenger.contacts.get(id)?.direct ?? null
-      // Said again once a way to them comes up.
-      if (direct !== null && sent.state === 'failed') direct.sent = 0
+      if (sent.state !== 'failed') this._tries.delete(id)
+      else if (direct !== null) this._failed(id, direct)
     })
     messenger.on('contacts', () => this.settle())
     // A way to them came up.
@@ -159,7 +165,7 @@ export default class Agreements {
     if (on && !contact.saved) return
     const direct = (contact.direct ??= fresh())
     direct.on = on
-    if (!on && direct.theirs !== null) direct.no = direct.theirs.at
+    if (!on && direct.theirs !== null) direct.no = direct.theirs.wish
     this._messenger.emit('contacts')
   }
 
@@ -167,6 +173,9 @@ export default class Agreements {
   own(): void {
     for (const contact of this._messenger.contacts.all()) contact.direct = null
     this._holders.clear()
+    this._tries.clear()
+    // Those it agreed with before may have the last key still.
+    this.generation++
     this.off = false
   }
 
@@ -179,10 +188,8 @@ export default class Agreements {
       if (!contact.saved || direct === null || !direct.on) continue
       const { theirs } = direct
       if (theirs === null || !theirs.on || theirs.key === null || direct.has === null) continue
-      const as = this._by(contact)
-      if (as === null) continue
       const pair = this._pair(direct.has)
-      people.push({ contact: contact.id, by: theirs.by, as, key: theirs.key, pair })
+      people.push({ contact: contact.id, by: theirs.by, key: theirs.key, pair })
     }
     return people
   }
@@ -225,23 +232,42 @@ export default class Agreements {
     for (const contact of contacts) {
       const direct = contact.direct!
       const key = agreed(direct) ? this.generation : null
-      if (direct.said.on !== direct.on || direct.said.key !== key) {
-        // Above the last, whatever the clock did since.
-        const at = Math.max(this._messenger.now(), direct.said.at + 1)
-        direct.said = { on: direct.on, key, at }
+      const by = this._by(contact)
+      const { said } = direct
+      const now = this._messenger.now()
+      // Said while the clock was far ahead, and so refused: again, by now.
+      const lost = said.at > now + AHEAD && said.at !== direct.seen
+      if (lost || said.on !== direct.on || said.key !== key || (said.at > 0 && said.by !== by)) {
+        // Above the last they took, whatever the clock did since.
+        const at = Math.max(now, (lost ? direct.seen : said.at) + 1)
+        const wish = said.on === direct.on && !lost ? said.wish : at
+        direct.said = { on: direct.on, key, by, at, wish }
         if (key === null) direct.has = null
         direct.sent = 0
         changed = true
       }
-      if (this._due(direct) && this._say(contact)) changed = true
+      if (this._due(contact) && this._say(contact)) changed = true
     }
     this._holders = new Set(contacts.filter((c) => c.direct!.said.key !== null).map((c) => c.id))
     return changed
   }
 
-  // Not said yet, or not answered for a day.
-  _due({ said, sent, seen }: DirectState): boolean {
-    return said.at > seen && (sent === 0 || this._messenger.now() - sent > AGAIN)
+  // Owed an answer, not said yet, or not answered for a day. Someone no
+  // longer saved hears it once, as their answer isn't taken.
+  _due(contact: Contact): boolean {
+    const { said, sent, seen, owed } = contact.direct!
+    const now = this._messenger.now()
+    if ((this._tries.get(contact.id)?.at ?? 0) > now) return false
+    if (owed) return true
+    if (said.at <= seen) return false
+    return sent === 0 || (contact.saved && (sent > now || now - sent > AGAIN))
+  }
+
+  _failed(id: string, direct: DirectState): void {
+    const count = (this._tries.get(id)?.count ?? 0) + 1
+    const wait = Math.min(RETRY * 2 ** (count - 1), HOUR)
+    this._tries.set(id, { count, at: this._messenger.now() + wait })
+    direct.owed = true
   }
 
   // Say it again though they had it: after connecting failed for long, they
@@ -254,22 +280,26 @@ export default class Agreements {
   }
 
   _say(contact: Contact): boolean {
+    const direct = contact.direct!
+    const { on, at, wish, key } = direct.said
     const by = this._by(contact)
     if (by === null) return false
-    const direct = contact.direct!
-    const { on, at, key } = direct.said
     const pair = key === null ? null : this._pair(key)
-    const body = say({ on, at, seen: direct.theirs?.at ?? 0, by }, pair)
+    const body = say({ on, at, wish, seen: direct.theirs?.at ?? 0, by }, pair)
     // Only a way that reaches them now: one that might later could hold it
     // for days.
     const peer = this._messenger.peerOf(contact)
     const { paths } = this._messenger
-    const way = paths.options(peer, { data: true }).find((o) => o.reach === 'now')
-    if (way === undefined) return false
+    const ways = paths.options(peer, { data: true }).filter((o) => o.reach === 'now')
+    if (ways.length === 0) return false
+    // The next way, after one that didn't take it.
+    const way = ways[(this._tries.get(contact.id)?.count ?? 0) % ways.length]
     const sent = paths.send(peer, { text: '', data: { type: TYPE, body } }, { via: way.carrier })
-    if (sent.state === 'failed') return false
-    if (sent.state === 'sending') this._saying.set(sent.via + ':' + sent.id, contact.id)
     direct.sent = this._messenger.now()
+    direct.owed = false
+    if (sent.state === 'failed') this._failed(contact.id, direct)
+    else if (sent.state === 'sending') this._saying.set(sent.via + ':' + sent.id, contact.id)
+    else this._tries.delete(contact.id)
     return true
   }
 
@@ -298,18 +328,16 @@ export default class Agreements {
     }
     // They started over: nothing said yet, but they have our last.
     if (said.at === 0 && known > 0 && said.seen > 0 && said.seen === direct.said.at) {
-      direct.theirs = { on: false, at: known, by: said.by, key: null }
-      this.settle()
+      direct.theirs = { on: false, at: known, wish: known, by: said.by, key: null }
     } else if (said.at > known) {
-      const { on, at, by, key } = said
-      direct.theirs = { on, at, by, key }
-      // They know what we last said only if this says so; either way they
-      // hear that we have theirs. The same said twice isn't answered, so
+      const { on, at, wish, by, key } = said
+      direct.theirs = { on, at, wish, by, key }
+      // They hear that we have it, with whatever changes for us.
+      direct.owed = true
+    } else if (said.at === known && said.seen < direct.said.at) {
+      // Said again, without our last: our answer was lost. Not at once, so
       // two phones never go back and forth.
-      if (said.seen < direct.said.at) direct.seen = Math.min(direct.seen, said.seen)
-      const before = direct.said.at
-      this.settle()
-      if (direct.said.at === before) this._say(contact)
+      if (this._messenger.now() - direct.sent > RETRY) direct.owed = true
     }
     this._messenger.emit('contacts')
   }
@@ -328,9 +356,10 @@ function fresh(): DirectState {
   return {
     on: false,
     no: 0,
-    said: { on: false, key: null, at: 0 },
+    said: { on: false, key: null, by: null, at: 0, wish: 0 },
     sent: 0,
     seen: 0,
+    owed: false,
     has: null,
     theirs: null
   }

@@ -81,17 +81,22 @@ test('the key a phone answers to never changes how it is made', (t) => {
 
 test('what is said comes through, and nothing altered does', (t) => {
   const keys = crypto.keyPair()
-  const body = say({ on: true, at: 5, seen: 3, by: ANA }, keys)
+  const body = say({ on: true, at: 5, wish: 5, seen: 3, by: ANA }, keys)
   t.deepStrictEqual(hear(body, 10), {
     on: true,
     at: 5,
+    wish: 5,
     seen: 3,
     by: ANA,
     key: hex(keys.publicKey)
   })
   t.equal(hear(body.replace(ANA, EVE), 10), null, 'someone else handing over the key')
   t.equal(hear(body.replace('"at":5', '"at":6'), 10), null)
-  t.equal(hear(say({ on: true, at: 2 ** 40, seen: 0, by: ANA }, null), 10), null, 'the future')
+  t.equal(
+    hear(say({ on: true, at: 2 ** 40, wish: 2 ** 40, seen: 0, by: ANA }, null), 10),
+    null,
+    'the future'
+  )
   t.equal(hear('null', 10), null)
   t.equal(hear('[]', 10), null)
   t.equal(hear('x'.repeat(2000), 10), null)
@@ -141,6 +146,7 @@ test('turning it off ends it for both, and the key they had is not used again', 
   talk(ana, bo)
   t.deepStrictEqual(bo.agreements.people(), [])
   t.equal(standing(anas()), 'asked')
+  t.equal(standing(bos()), 'off', 'their side answering is not them asking')
 })
 
 test('off counts even when the clock went back since', (t) => {
@@ -215,9 +221,12 @@ test("a contact can't hand over someone else's key as theirs", (t) => {
   ana.messenger.setDirect(eves(), true)
   const bos = bo.agreements.pair
   const at = ana.clock.now
-  ana.nostr.hearData(EVE, { type: TYPE, body: say({ on: true, at, seen: 0, by: BO }, bos) })
+  ana.nostr.hearData(EVE, {
+    type: TYPE,
+    body: say({ on: true, at, wish: at, seen: 0, by: BO }, bos)
+  })
   t.equal(eves().direct!.theirs, null, 'in his name')
-  const own = JSON.parse(say({ on: true, at, seen: 0, by: BO }, bos))
+  const own = JSON.parse(say({ on: true, at, wish: at, seen: 0, by: BO }, bos))
   own.by = EVE
   ana.nostr.hearData(EVE, { type: TYPE, body: JSON.stringify(own) })
   t.equal(eves().direct!.theirs, null, 'in hers, signed for his')
@@ -229,7 +238,7 @@ test('someone met in person agrees only over a key that proves them', (t) => {
   ana.messenger.link(bos(), { nostr: null, node: null, nick: null })
   ana.messenger.contacts.link(bos(), { ble })
   ana.messenger.met(bos(), { ble })
-  const body = say({ on: true, at: 5, seen: 0, by: ble }, null)
+  const body = say({ on: true, at: 5, wish: 5, seen: 0, by: ble }, null)
   ana.nostr.hearData(BO, { type: TYPE, body })
   t.equal(bos().direct, null)
   ana.messenger.met(bos(), { ble, nostr: BO })
@@ -271,6 +280,62 @@ test('a device linked to a phone leaves it to the phone', (t) => {
   const { ana, bos } = agree()
   ana.agreements.off = true
   t.deepStrictEqual(ana.agreements.people(), [])
+  const had = hex(ana.agreements.pair.publicKey)
   ana.agreements.own()
+  t.notEqual(hex(ana.agreements.pair.publicKey), had)
   t.equal(bos().direct, null)
+})
+
+test('agreed over Nostr, then met in person: both go by the phone key from then on', (t) => {
+  const { ana, bo, bos, anas } = agree()
+  const ble = { ana: hex(new Uint8Array(32).fill(1)), bo: hex(new Uint8Array(32).fill(2)) }
+  ana.messenger.contacts.link(bos(), { ble: ble.bo })
+  ana.messenger.met(bos(), { ble: ble.bo, nostr: BO })
+  bo.messenger.contacts.link(anas(), { ble: ble.ana })
+  bo.messenger.met(anas(), { ble: ble.ana, nostr: ANA })
+  talk(ana, bo)
+  t.equal(ana.agreements.people()[0].by, ble.bo)
+  t.equal(bo.agreements.people()[0].by, ble.ana)
+})
+
+test('a lost answer is made up for when the other side says it again', (t) => {
+  const { ana, bo, bos, anas } = pair()
+  ana.messenger.setDirect(bos(), true)
+  talk(ana, bo)
+  bo.messenger.setDirect(anas(), true)
+  // Bo's yes arrives, and Ana's key gets lost.
+  for (const s of bo.nostr.sends.splice(0)) ana.nostr.hearData(BO, s.out.data!)
+  ana.nostr.sends.length = 0
+  t.deepStrictEqual(bo.agreements.people(), [])
+  for (const who of [ana, bo]) who.clock.now += 25 * 60 * 60_000
+  bo.agreements.settle()
+  ana.agreements.settle()
+  talk(ana, bo)
+  t.equal(bo.agreements.people().length, 1)
+  t.equal(ana.agreements.people().length, 1)
+})
+
+test('one no relay takes is tried again later, not at once', (t) => {
+  const { ana, bos } = pair()
+  const { send } = ana.nostr
+  ana.nostr.send = (peer, out) => ({ ...send.call(ana.nostr, peer, out), state: 'failed' })
+  ana.messenger.setDirect(bos(), true)
+  for (let i = 0; i < 20; i++) ana.nostr.relay(true)
+  t.equal(ana.nostr.sends.length, 1)
+  ana.clock.now += 61_000
+  ana.agreements.settle()
+  t.equal(ana.nostr.sends.length, 2)
+})
+
+test('said with the clock far ahead, it is said again once it is right', (t) => {
+  const { ana, bo, bos, anas } = pair()
+  const { now } = ana.clock
+  ana.clock.now += 100 * 24 * 60 * 60_000
+  ana.messenger.setDirect(bos(), true)
+  talk(ana, bo)
+  t.equal(standing(anas()), 'off')
+  ana.clock.now = now
+  ana.agreements.settle()
+  talk(ana, bo)
+  t.equal(standing(anas()), 'asks')
 })

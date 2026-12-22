@@ -44,7 +44,6 @@ function agree(me: Phone, them: Phone) {
   me.people.push({
     contact: them.name,
     by: them.by,
-    as: me.by,
     key: hex(them.pair.publicKey),
     pair: me.pair
   })

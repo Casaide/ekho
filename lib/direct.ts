@@ -19,6 +19,7 @@ interface Server {
 }
 
 interface Connection extends EventEmitter {
+  publicKey: Uint8Array
   remotePublicKey: Uint8Array
   isInitiator: boolean
   rawBytesRead: number
@@ -160,7 +161,9 @@ export default class Direct extends EventEmitter {
     const agreed = new Map(people.map((p) => [p.key, p]))
     for (const [key, link] of this._links) {
       const person = agreed.get(key)
-      if (person === undefined || !this.active) this._drop(key)
+      // Known by another key now, as after meeting in person: what it
+      // carries goes by that, so it connects anew.
+      if (person?.by !== link.person.by || !this.active) this._drop(key)
       else link.person = person
     }
     this._turn(this.active && people.length > 0 ? pair : null)
@@ -289,12 +292,12 @@ export default class Direct extends EventEmitter {
   }
 }
 
-// Both dialled at once: the two sides keep the same one, by who they are.
+// Both dialled at once: the two sides keep the same one, by the two keys.
 // One that already carried something was lost by the other side, or they
 // wouldn't be here again.
-function replaces(conn: Connection, { conn: existing, person }: Link): boolean {
+function replaces(conn: Connection, { conn: existing }: Link): boolean {
   if (existing.rawBytesRead > 0 && existing.rawBytesWritten > 0) return true
-  return person.as > person.by === conn.isInitiator
+  return b4a.compare(conn.publicKey, conn.remotePublicKey) > 0 === conn.isInitiator
 }
 
 function noop() {}

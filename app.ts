@@ -1567,6 +1567,8 @@ function knownName(by: string): string {
   return contact === null ? 'someone' : contact.name
 }
 wireDirect()
+// Whatever couldn't be said yet, when it's time to try again.
+setInterval(() => agreements?.settle(), 60_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 

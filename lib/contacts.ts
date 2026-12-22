@@ -247,13 +247,14 @@ function isDirect(d: any): d is DirectState {
   const time = (v: unknown) => Number.isSafeInteger(v)
   const key = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
   if (typeof d !== 'object' || d === null || typeof d.on !== 'boolean') return false
-  if (![d.no, d.sent, d.seen, d.said?.at].every(time)) return false
-  if (typeof d.said.on !== 'boolean') return false
+  if (![d.no, d.sent, d.seen, d.said?.at, d.said?.wish].every(time)) return false
+  if (typeof d.owed !== 'boolean' || typeof d.said.on !== 'boolean') return false
+  if (d.said.by !== null && !key(d.said.by)) return false
   if (![d.has, d.said.key].every((v) => v === null || time(v))) return false
   const t = d.theirs
   if (t === null) return true
   if (typeof t !== 'object' || typeof t.on !== 'boolean') return false
-  return time(t.at) && key(t.by) && (t.key === null || key(t.key))
+  return time(t.at) && time(t.wish) && key(t.by) && (t.key === null || key(t.key))
 }
 
 // A key, short enough to read as a name until they're given one.
