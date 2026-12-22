@@ -63,6 +63,9 @@ import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
 import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
+import Ground from './lib/ground.ts'
+import GroundFile from './lib/ground-file.ts'
+import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background } from './lib/background.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
@@ -274,6 +277,13 @@ const isUrl = (id: string) => /^https?:\/\//.test(id)
 const isCell = (id: string) => id.startsWith('geo:')
 // Places are named for their towns, from a list built into the app.
 const towns = starts.run('town names', () => new Towns(townList), null)
+
+// The map's coastlines and borders.
+const ground = starts.run(
+  'map',
+  () => new GroundFile(new Ground(outlines), path.join(DATA, 'map')),
+  undefined
+)
 
 const messengerOpts = {
   ...(nostr === null ? {} : { nostr }),
@@ -1216,6 +1226,7 @@ const ui = new Ui(
     where,
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
+    ground,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
     developer,
@@ -1585,6 +1596,9 @@ linker.on('around', (around: Around) => {
 linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
+linker.on('unreadable', (name: string, err: Error) => {
+  log.error('link: ' + name + "'s history can't be read: " + err.message)
+})
 // One connection per nick, held by whichever device has it, for all of
 // them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
 // sends go through it; once none has, ours connects.

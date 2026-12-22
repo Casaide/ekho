@@ -73,9 +73,10 @@ shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
-# The languages to send in, and one picked: typed in English, going out in it.
-shot docs/screenshots/phone-language.png 390x844 '260,808' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '260,808 285,513 100,770 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
+# The options by the text, the languages to send in, and one picked: typed in English, going out in it.
+shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translations"
+shot docs/screenshots/phone-language.png 390x844 '26,764 100,725' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,725 100,551 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # The same conversation in each theme but the first, for the wiki.
 shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'

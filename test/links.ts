@@ -97,3 +97,15 @@ test('a long link is broken into lines that fit, after a / or the like if near',
   ])
   t.deepStrictEqual(lines('https://a.bg/', 20), ['https://a.bg/'])
 })
+
+test('a page of tags never closed is read as quickly as any', (t) => {
+  const start = Date.now()
+  t.equal(preview('https://a.bg', '<meta '.repeat(80_000)), null)
+  t.equal(
+    preview('https://a.bg', '<meta property="og:title" content="I <3 huts">')!.title,
+    'I <3 huts',
+    'a < in a tag is read'
+  )
+  t.equal(preview('https://a.bg', '<title '.repeat(80_000)), null)
+  t.ok(Date.now() - start < 2000)
+})

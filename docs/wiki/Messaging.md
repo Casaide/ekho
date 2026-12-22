@@ -41,20 +41,20 @@ A message never goes both ways at once: the bridge copies one path onto the othe
 
 ## Private or not
 
-ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. One on Meshtastic's published key has no lock: anyone with a radio can read it.
+ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key and anyone you reach by radio direct message have none.
 
 Inside a conversation it's about the next message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a radio direct message, a private radio channel | Only the people in the conversation.                                  |
-| not private | IRC, a public radio channel, places, ntfy                         | The server, the bridge, or anyone listening: write as if it's public. |
+| private     | Nostr, Bluetooth, a private radio channel                         | Only the people in the conversation.                                  |
+| not private | IRC, a radio direct message, a public radio channel, places, ntfy | The server, the bridge, or anyone listening: write as if it's public. |
 
-A single message carries its own lock only when it differs from the conversation, for example a private radio message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
+A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 
 A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it's not private.
 
-A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead, and ekho can't tell which happened, so the lock assumes current radios. A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
+A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead. Your radio doesn't tell ekho which happened, so ekho doesn't call it private. A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
 
 ## What the labels mean
 
@@ -100,6 +100,8 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. That's how to share a voice note: record it, upload it, send the link.
 - Previews are kept for a week, so they don't load again.
+- Only links from someone you added in person, sent in a way that proves it's them, load by themselves: loading one tells its site your internet address. For anyone else's, tap **show link**. Someone you chose to **always show** in a place counts too.
+- Only secure (`https`) links have previews.
 
 ## Long conversations
 

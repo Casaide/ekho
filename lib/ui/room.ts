@@ -1,7 +1,7 @@
 import type Messenger from '../messenger.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type { Contact } from '../types.ts'
-import { isPrivateRoom, isRadioRoom } from '../radio-rooms.ts'
+import { saysPrivate, isRadioRoom } from '../radio-rooms.ts'
 import { colors } from './kit.ts'
 
 // A channel's paths, said one way everywhere: the mark in chats, the line
@@ -53,7 +53,9 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   const index = messenger.radioChannel(contact)
   if (isRadioRoom(contact)) {
     const priv =
-      index === null ? isPrivateRoom(contact) : messenger.radioChannelKey(index) === 'private'
+      index === null
+        ? saysPrivate(contact) && !messenger.channelsKnown
+        : messenger.radioChannelKey(index) === 'private'
     const reach = index === null ? 'waiting for your radio' : 'lora only'
     return {
       tag: null,
