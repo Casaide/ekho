@@ -27,7 +27,13 @@ function dir(name: string): string {
 }
 
 // ble-swarm as Nearby sees it: links come in once their handshake is done.
-class FakeBluetooth extends EventEmitter {}
+class FakeBluetooth extends EventEmitter {
+  online = false
+
+  setOnline(online: boolean) {
+    this.online = online
+  }
+}
 
 // A phone: its identity key pair, which it proves on each link, and its
 // conversations as logs.
@@ -422,4 +428,27 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
   t.ok(settings.includes('bo close by'), 'settings says who is close by')
   t.equal(ui.role('ble'), 'in use', 'and bluetooth shows in use')
   t.ok(ui.overview().head.endsWith('bluetooth'), 'the status line says bluetooth too')
+})
+
+test('phones close by are scanned for less while the radio is looked for, unless adding someone', (t) => {
+  const { bt, nearby } = phone(t, 'ana')
+  nearby.rest(true)
+  t.equal(bt.online, true)
+  nearby.look()
+  t.equal(bt.online, false, 'adding someone comes first')
+  nearby.stop()
+  t.equal(bt.online, true, 'and it rests again after')
+  nearby.rest(false)
+  t.equal(bt.online, false)
+})
+
+test('a scan that will not start as Bluetooth goes off is a warning, never thrown', (t) => {
+  const { bt, nearby } = phone(t, 'ana')
+  bt.setOnline = () => {
+    throw new Error('BT Adapter is not turned on')
+  }
+  const warned: string[] = []
+  nearby.on('warning', (err) => warned.push((err as Error).message))
+  nearby.rest(true)
+  t.deepStrictEqual(warned, ['BT Adapter is not turned on'])
 })

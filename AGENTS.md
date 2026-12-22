@@ -187,6 +187,7 @@ From the server's welcome, MOTD and NickServ (seen on 2026-11-25):
 - Android ignores the service filter in `discoverServices`, so pick the Meshtastic service by UUID rather than `services[0]`.
 - Request an MTU of 512 before syncing, as the [Meshtastic client API](https://meshtastic.org/docs/development/device/client-api/) asks; Android starts at 23. A no-op on Apple.
 - The client's `syncTimeout` is for the whole sync, not for silence: put off, and watched by `lib/sync.ts` instead.
+- Android drops a scan past 5 starts in 30 seconds, counted over the whole app, with no error. Keep starting over (`lib/scan.ts`), and keep other Bluetooth scans quiet meanwhile.
 - On any failure, hang up: disconnect the radio and stop the scan, or it stays connected to the phone, stops advertising, and the next attempt never finds it.
 
 ## Open questions

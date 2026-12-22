@@ -97,7 +97,7 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 ## Long conversations
 
-A conversation opens on its latest 40 messages, so a busy channel opens quickly. Tap **show earlier messages** at the top for 40 more, as many times as you like. Previews load for the messages on show.
+A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
 ## Tidy up
 

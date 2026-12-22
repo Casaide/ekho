@@ -854,6 +854,10 @@ function nodeOf(node: {
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
+  // Only Android limits scans, for all of ekho's Bluetooth together.
+  if (Bare.platform === 'android') {
+    nearby?.rest(radioLink.state === 'connecting' || radioLink.state === 'waiting')
+  }
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)
@@ -1293,6 +1297,7 @@ function wireNearby() {
     // Who's close by changed: linked devices show the same.
     tellLinked()
   })
+  nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')

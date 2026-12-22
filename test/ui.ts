@@ -2896,6 +2896,7 @@ test('both languages show together when asked: the Bulgarian, and the English un
     error: null,
     on() {},
     want() {},
+    pending: () => false,
     translation: (text: string) => (text === 'Добро утро' ? 'Good morning' : null)
   }
   const ui = new Ui(messenger, actions(), {
@@ -3241,4 +3242,110 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   pressable(map._panel, 'join')!.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(followed, area.cell)
+})
+
+test('translations coming in leave what is being read where it is', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const line = (i: number) => 'Ще се видим при хижата ' + i
+  for (let i = 0; i < 25; i++) stream.serve(':ivo!u@h PRIVMSG #hills :' + line(i) + '\r\n')
+  const known = new Map<string, string>()
+  const translator = Object.assign(new EventEmitter(), {
+    state: 'on',
+    progress: 1,
+    error: null,
+    want() {},
+    pending: (text: string) => !known.has(text),
+    translation: (text: string) => known.get(text) ?? null
+  })
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    originals: true,
+    translator: translator as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const thread = ui._thread as any
+  ui.select(messenger.contacts.get('#hills')!)
+  await wait(700)
+  const end = () => thread._contentHeight - thread._viewHeight - thread._list.contentOffset.y
+  t.ok(Math.abs(end()) < 2, 'opened at its end')
+  const tall = thread._contentHeight
+
+  // The newest come back: as long as what they stand in for.
+  const back = (from: number, to: number, how: (i: number) => string) => {
+    for (let i = from; i < to; i++) known.set(line(i), how(i))
+    translator.emit('translated')
+  }
+  back(17, 25, (i) => 'See you at the hut ' + i)
+  await wait(400)
+  t.equal(thread._contentHeight, tall, 'room was kept: nothing moved')
+
+  // Scrolled up by hand while more come, much longer than what they were.
+  const middle = Math.round((tall - thread._viewHeight) / 2)
+  thread._list.contentOffset = { y: middle }
+  await wait(100)
+  t.notOk(thread._stick, 'the reader let go of the end')
+  const reading = thread._reading(middle)
+  back(0, 17, (i) => 'See you at the hut, or at the road up to it if there is snow, ' + i)
+  await wait(500)
+  t.ok(thread._contentHeight > tall)
+  const now = thread._reading(thread._list.contentOffset.y)
+  t.equal(now.id, reading.id, 'still at the same message')
+  t.ok(Math.abs(now.from - reading.from) < 2)
+})
+
+test('scrolling back loads older messages in place, and translates what is reached', async (t) => {
+  // One person, slowly enough not to be a flood.
+  let at = Date.now() - 3_600_000
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: () => at })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  for (let i = 0; i < 100; i++) {
+    at += 20_000
+    stream.serve(':ivo!u@h PRIVMSG #hills :ред номер ' + i + '\r\n')
+  }
+  const asked = new Set<string>()
+  const translator = Object.assign(new EventEmitter(), {
+    state: 'on',
+    progress: 1,
+    error: null,
+    want: (texts: string[]) => texts.forEach((text) => asked.add(text)),
+    pending: (text: string) => asked.has(text),
+    translation: () => null
+  })
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    translator: translator as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const thread = ui._thread as any
+  ui.select(messenger.contacts.get('#hills')!)
+  await wait(700)
+  t.equal(thread._views.size, 40, 'its latest, on opening')
+  t.notOk(asked.has('ред номер 62'))
+
+  thread._list.contentOffset = { y: 100 }
+  await wait(60)
+  const reading = thread._reading(thread._list.contentOffset.y)
+  await wait(500)
+  t.equal(thread._views.size, 80, 'near the top, a page more')
+  const now = thread._reading(thread._list.contentOffset.y)
+  t.equal(now.id, reading.id, 'at the same message')
+  t.ok(Math.abs(now.from - reading.from) < 2)
+  t.ok(asked.has('ред номер 62'), 'what is on screen is translated')
+  await wait(400)
+  t.equal(thread._views.size, 80, 'and no more until scrolled again')
 })

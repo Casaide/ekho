@@ -174,6 +174,16 @@ export default class Thread {
   _viewHeight: number
   // Until when scroll events are ours, from placing it, not the reader's.
   _quiet: number
+  // Where the list was last scrolled to, by us or by hand.
+  _scrolled: number
+  // Each message's view, by its id, and the one the reader is at, with how
+  // far down it began: kept there when the list is laid out again.
+  _views: Map<number, any>
+  _anchor: { id: number; from: number } | null
+  // Runs once scrolling stops; a translation that came in meanwhile waits
+  // for it, as moving the list under a fling would throw it back.
+  _rest: ReturnType<typeof setTimeout> | null
+  _late: boolean
   _timers: ReturnType<typeof setTimeout>[]
   _emoji: any
   // Sounds and videos playing, by link, in this conversation: kept across
@@ -244,13 +254,30 @@ export default class Thread {
     this._contentHeight = 0
     this._viewHeight = 0
     this._quiet = 0
+    this._scrolled = 0
+    this._views = new Map()
+    this._anchor = null
+    this._rest = null
+    this._late = false
     this._list.content.on('layout', (frame: { height: number }) => {
       this._contentHeight = frame.height
       if (this._stick) this._toBottom()
+      else this._stay()
     })
     this._list.on('scroll', (offset: { y: number }) => {
-      if (Date.now() < this._quiet) return
+      // Going to the end only ever goes down, so up is the reader's finger,
+      // even while that settles: it's let go.
+      const up = offset.y < this._scrolled - 4
+      this._scrolled = offset.y
+      this._anchor = null
+      if (this._rest !== null) clearTimeout(this._rest)
+      this._rest = setTimeout(() => this._rested(), REST)
+      if (Date.now() < this._quiet && !up) return
       this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
+      if (this._stick) return
+      this._settling = 0
+      for (const timer of this._timers) clearTimeout(timer)
+      this._timers = []
     })
     this._timers = []
     this._playing = new Map()
@@ -496,9 +523,23 @@ export default class Thread {
 
     // Where the reader was, to stay there after the rebuild.
     const was = this._list.contentOffset.y
+    this._anchor = this._reading(was)
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
+    // Opening a conversation, or a message in: its latest of theirs are
+    // translated, apart from drawing; what comes back redraws once a batch.
+    // Asked first, so each is drawn with room for it.
+    const at = contact.id + ':' + thread.length
+    if (at !== this._end) {
+      this.ui.translator?.want(
+        recent
+          .slice(-30)
+          .filter((m) => m.state === 'received' && m.notice !== true)
+          .map((m) => m.text)
+      )
+    }
+    const views = new Map<number, any>()
     // What the list holds, in order: each message's view, reused if it
     // shows the same, with a day's heading before its first, and more room
     // where it turns from theirs to ours, or back. Headings and gaps are
@@ -572,32 +613,89 @@ export default class Thread {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
       }
       side = mine
-      wanted.push(reuse(this._key(contact, msg), () => this._message(contact, msg)))
+      const node = reuse(this._key(contact, msg), () => this._message(contact, msg))
+      views.set(msg.id, node)
+      wanted.push(node)
       hiddenRow(String(msg.id))
     }
     // Room under the last message: scrolled to the end, Android stops at the
     // last child, leaving the content's bottom padding out of view.
     wanted.push(this._pad)
     this._built = built
+    this._views = views
     this._fill(wanted)
     // To the end on opening a conversation and when a message is added;
     // otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
     // halfway would scroll back up.
-    const at = contact.id + ':' + thread.length
-    // Opening a conversation, or a message in: its latest of theirs are
-    // translated, apart from drawing; what comes back redraws once a batch.
-    if (at !== this._end) {
-      this.ui.translator?.want(
-        recent
-          .slice(-30)
-          .filter((m) => m.state === 'received' && m.notice !== true)
-          .map((m) => m.text)
-      )
-    }
-    if (at !== this._end || Date.now() < this._settling || this._stick) this.toEnd()
-    else this._place(was)
+    // At the end already, or where the reader is, the layout keeps it
+    // (`_toBottom`, `_stay`), with nothing to scroll later.
+    if (at !== this._end || Date.now() < this._settling) this.toEnd()
     this._end = at
+  }
+
+  // Scrolling stopped: what's here is translated, and near the top the page
+  // before is loaded.
+  _rested(): void {
+    this._rest = null
+    const contact = this.ui.selected
+    if (contact === null || this._list.destroyed) return
+    const thread = this.ui.messenger.thread(contact)
+    const top = this._list.contentOffset.y
+    const here = thread.slice(-this._page).filter((m) => {
+      const node = this._views.get(m.id)
+      if (node === undefined || node.destroyed || m.state !== 'received') return false
+      const { y, height } = node.measure()
+      return y + height > top - this._viewHeight && y < top + this._viewHeight
+    })
+    this._ask(here)
+    const more = !this._stick && top < this._viewHeight && thread.length > this._page
+    if (more) return this.earlier()
+    if (this._late) {
+      this._late = false
+      this._shown = ''
+      this.render()
+    }
+  }
+
+  // Drawn again when it's back: with room for it now, so nothing moves then.
+  _ask(messages: Message[]): void {
+    const translator = this.ui.translator ?? null
+    if (translator === null) return
+    const texts = messages.filter((m) => m.notice !== true).map((m) => m.text)
+    const before = texts.filter((text) => translator.pending(text)).length
+    translator.want(texts)
+    if (texts.filter((text) => translator.pending(text)).length > before) this._late = true
+  }
+
+  // The message at the top of what's shown, and how far below the top it
+  // starts (above it, when it's part way out).
+  _reading(offset: number): { id: number; from: number } | null {
+    for (const [id, node] of this._views) {
+      if (node.destroyed) continue
+      const { y, height } = node.measure()
+      if (y + height > offset) return { id, from: y - offset }
+    }
+    return null
+  }
+
+  // Laid out again: that message back where it was, whatever changed above.
+  _stay(): void {
+    const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
+    if (node === undefined || node.destroyed) return
+    const y = Math.max(0, node.measure().y - this._anchor!.from)
+    this._anchor = null
+    if (Math.abs(y - this._list.contentOffset.y) < 1) return
+    this._scroll(y)
+    // Android's own content isn't as tall yet: once more when it is, unless
+    // the reader moved on.
+    const stopped = this._scrolled
+    if (Math.abs(stopped - y) < 1) return
+    this._timers.push(
+      setTimeout(() => {
+        if (this._list.contentOffset.y === stopped) this._scroll(y)
+      }, 50)
+    )
   }
 
   // The list's children made `wanted`, moving only what's out of place:
@@ -629,6 +727,7 @@ export default class Thread {
     this._shown = ''
     this._stick = false
     this._settling = 0
+    this._late = false
     this.render()
   }
 
@@ -644,6 +743,8 @@ export default class Thread {
   // No longer shown anywhere (a theme change built a new one): nothing
   // pending may touch its views.
   close(): void {
+    if (this._rest !== null) clearTimeout(this._rest)
+    this._rest = null
     for (const timer of this._timers) clearTimeout(timer)
     this._timers = []
     if (this._typing !== null) clearTimeout(this._typing)
@@ -652,8 +753,13 @@ export default class Thread {
 
   // To the end now, as the content is laid out.
   _toBottom(): void {
+    this._scroll(Number.MAX_SAFE_INTEGER)
+  }
+
+  _scroll(y: number): void {
     this._quiet = Date.now() + 300
-    this._list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
+    this._list.contentOffset = { y }
+    this._scrolled = this._list.contentOffset.y
   }
 
   // The offset is clamped to the content as last laid out, which may not
@@ -661,10 +767,7 @@ export default class Thread {
   // placing still pending is dropped.
   _place(y: number): void {
     for (const timer of this._timers) clearTimeout(timer)
-    const place = () => {
-      this._quiet = Date.now() + 300
-      this._list.contentOffset = { y }
-    }
+    const place = () => this._scroll(y)
     place()
     this._timers = [setTimeout(place, 50), setTimeout(place, 250)]
   }
@@ -983,8 +1086,12 @@ export default class Thread {
     // the original of theirs.
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     const translated = english !== null && english !== msg.text && !this._original.has(msg.id)
-    if (translated) {
-      head.push(text(mine ? 'in Bulgarian' : 'translated', { color: colors.muted, fontSize: 11 }))
+    // On its way: said where it will be, and with room kept for it, so what's
+    // being read doesn't move when it comes.
+    const coming = this._coming(msg)
+    if (translated || coming) {
+      const word = mine ? 'in Bulgarian' : coming ? 'translating' : 'translated'
+      head.push(text(word, { color: colors.muted, fontSize: 11 }))
     }
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
@@ -998,8 +1105,8 @@ export default class Thread {
       head.push(more)
     }
     // Both: the Bulgarian as it was sent, and the English under it.
-    const both = translated && this.ui.originals
-    const shownText = translated && !both ? english : msg.text
+    const both = (translated || coming) && this.ui.originals
+    const shownText = translated && !both ? english! : msg.text
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1023,9 +1130,11 @@ export default class Thread {
     )
     let words = body
     if (both) {
-      const under = plain
-        ? text(english, { color: colors.soft, fontSize: 14, lineHeight: 20 })
-        : this._body(english, colors.soft)
+      const under = coming
+        ? text(msg.text, { fontSize: 14, lineHeight: 20, opacity: 0 })
+        : plain
+          ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
+          : this._body(english!, colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
         view({ flexDirection: 'row' }, [body]),
@@ -1318,6 +1427,10 @@ export default class Thread {
   // end again rather than leaving the newest under the box.
   // Null: a translation came in, which changes no card.
   invalidate(url: string | null): void {
+    if (url === null && this._rest !== null) {
+      this._late = true
+      return
+    }
     this._shown = ''
     const contact = this.ui.selected
     if (contact === null || url === null) return
@@ -1325,7 +1438,6 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Everything a message's view shows, so an unchanged one is reused.
   // Whether a line's links show as words: a stranger's, until opened up.
   _plain(contact: Contact, msg: Message): boolean {
     return (
@@ -1336,6 +1448,12 @@ export default class Thread {
     )
   }
 
+  // Whether its translation is on its way.
+  _coming(msg: Message): boolean {
+    return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
+  }
+
+  // Everything a message's view shows, so an unchanged one is reused.
   _key(contact: Contact, msg: Message): string {
     // A stranger's links, as words, ask for no preview.
     const cards = this._plain(contact, msg)
@@ -1363,7 +1481,7 @@ export default class Thread {
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
       this.ui.originals ? 'both' : '',
-      english ?? '',
+      english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
       Math.round(this._width),
       this._via(contact)
@@ -1838,8 +1956,10 @@ export function writesBulgarian(thread: Message[]): boolean {
 // A page's preview card's height: its place is kept while it's fetched.
 const CARD = 86
 
+// Scrolling has stopped after this long without moving, in milliseconds.
+const REST = 120
 // How many messages a conversation shows on opening, and how many more
-// each ask for earlier ones adds.
+// scrolling to its top adds.
 const PAGE = 40
 
 const INPUT_SIZE = 15

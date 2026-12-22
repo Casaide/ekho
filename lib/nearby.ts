@@ -37,6 +37,9 @@ export interface NearbyOptions {
 // (`on`, `waiting` while the phone's Bluetooth is off, `unauthorized`...).
 export interface Swarm extends EventEmitter {
   state?: string
+  // Told another path is up, it scans for 5 seconds a minute while nobody is
+  // linked, rather than starting over every 5 seconds.
+  setOnline(online: boolean): void
 }
 
 interface Connection extends EventEmitter {
@@ -77,12 +80,13 @@ export function sessionKeyPair(): KeyPair {
 // conversations (anypath's LogCarrier) that phone is in.
 //
 // Events: meeting (Meeting), link (conn, key) once a link proved whose it
-// is, unlink (conn, key) when it goes, update.
+// is, unlink (conn, key) when it goes, update, warning (err).
 export default class Nearby extends EventEmitter {
   bt: Swarm
   logs: Logs
   key: string
   looking: boolean
+  resting: boolean
   timeout: number
 
   _identity: KeyPair
@@ -99,6 +103,7 @@ export default class Nearby extends EventEmitter {
     this.logs = logs
     this.key = b4a.toString(identity.publicKey, 'hex')
     this.looking = false
+    this.resting = false
     this.timeout = opts.timeout ?? 5_000
 
     this._identity = identity
@@ -124,10 +129,30 @@ export default class Nearby extends EventEmitter {
     return this._unproven.size < UNPROVEN
   }
 
+  // Scan less while the radio is looked for: Android gives ekho so many scans
+  // for all of its Bluetooth together, and this one's alone would use them up,
+  // leaving the radio's hearing nothing. Never while the user is looking for
+  // someone to add.
+  rest(on: boolean): void {
+    this.resting = on
+    this._pace()
+  }
+
+  // It may start a scan at once, which Android throws at while its Bluetooth
+  // is going off: the scan starts again once that's back on.
+  _pace(): void {
+    try {
+      this.bt.setOnline(this.resting && !this.looking)
+    } catch (err) {
+      this.emit('warning', err)
+    }
+  }
+
   // Looking for someone to add: any phone may link, and meets once theirs
   // is looking too.
   look(): void {
     this.looking = true
+    this._pace()
     for (const conn of this._links.keys()) this._meet(conn)
     this.emit('update')
   }
@@ -135,6 +160,7 @@ export default class Nearby extends EventEmitter {
   // Done looking: phones that aren't saved contacts are dropped.
   stop(): void {
     this.looking = false
+    this._pace()
     for (const [conn, key] of this._links) if (!this._known(key)) conn.destroy()
     this.emit('update')
   }
