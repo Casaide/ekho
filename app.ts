@@ -2095,15 +2095,17 @@ if (service !== null) {
       muted: messenger.muted().map((sender) => sender.key)
     })
   const listen = () => {
-    const config = listenConfig()
-    const text = JSON.stringify(config)
-    if (text !== listened) {
-      guard('app: listening while closed', () => {
+    let on = false
+    guard('app: listening while closed', () => {
+      const config = listenConfig()
+      const text = JSON.stringify(config)
+      if (text !== listened) {
         service.listen(config)
         listened = text
-      })
-    }
-    return config !== null && listened === text
+      }
+      on = config !== null
+    })
+    return on
   }
   keptRunning = () => shown !== null
   // Why ekho went last time it was listening: said once it's open again,
@@ -2142,10 +2144,10 @@ if (service !== null) {
   messenger.on('contacts', () => {
     if (onScreen) return keepRunning()
     if (listened === null || listened === 'null') return
-    const config = listenConfig()
-    const text = JSON.stringify(config)
-    if (text === listened) return
     guard('app: listening while closed', () => {
+      const config = listenConfig()
+      const text = JSON.stringify(config)
+      if (text === listened) return
       service.listenWrite(config)
       listened = text
     })

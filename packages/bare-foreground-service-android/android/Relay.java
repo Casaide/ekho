@@ -8,10 +8,10 @@ import org.json.JSONObject;
 
 // One Nostr relay the listener keeps a subscription on: gift wraps (kind
 // 1059) tagged with the person's public key, nothing else, handed to the
-// listener to open. A wrap is known by a hash of its sealed content, not by
-// the id it comes with, which nothing here checks: a relay can't silence a
-// real wrap with a broken copy under its id, nor bring one back under
-// another.
+// listener to open. A wrap is known by a hash of its one-off key and its
+// sealed bytes, not by the id it comes with, which nothing here checks: a
+// broken copy has another key, so it can't silence the real one, and the
+// same message written out again is known as the same.
 final class Relay implements Runnable {
   interface Listener {
     // `quiet`: from the relay's stored backlog the first time ever, which
@@ -58,8 +58,9 @@ final class Relay implements Runnable {
   static final int FLOOD = 60;
   static final int BACKLOG = 500;
   private long minute = 0;
-  private int count = 0;
   private int stored = 0;
+  // Wraps ignored for a flood: subscribed again to have them.
+  private volatile boolean missed = false;
   private final Object waiting = new Object();
 
   Relay(String url, String pub, boolean firstRun, Listener listener) {
@@ -147,7 +148,7 @@ final class Relay implements Runnable {
       if ("EVENT".equals(type)) {
         JSONObject event = message.getJSONObject(2);
         if (event.optInt("kind") != 1059 || !tagged(event)) return;
-        String key = Sealed.key(event.getString("content"));
+        String key = Sealed.key(event);
         if (listener.known(key) || flooding()) return;
         listener.onWrap(this, key, event, firstRun && !everCaughtUp);
       } else if ("EOSE".equals(type)) {
@@ -173,20 +174,33 @@ final class Relay implements Runnable {
   // the minute ends, so a relay flooding us can't keep the phone awake. It
   // isn't dropped: any other relay of the person's still carries what's real,
   // and this one is listened to again next minute.
-  // Backlog and live are counted apart, in the same minute, which no
-  // reconnect starts again.
+  // A relay's stored ones are counted on their own, in a minute no
+  // reconnect starts again; live ones against one budget for every relay,
+  // so more relays don't let more through. What's ignored is asked for
+  // again once the minute is over (`missed`), as the relay won't resend it.
   private boolean flooding() {
     long now = SystemClock.elapsedRealtime();
     if (minute == 0 || now - minute > 60_000) {
       minute = now;
-      count = 0;
       stored = 0;
       ignoring = false;
     }
-    if (caughtUp ? ++count <= FLOOD : ++stored <= BACKLOG) return false;
+    if (caughtUp ? live(now) : ++stored <= BACKLOG) return false;
     if (!ignoring) Log.i(TAG, url + " sent too many in a minute, the rest ignored");
     ignoring = true;
+    missed = true;
     return true;
+  }
+
+  private static long liveMinute = 0;
+  private static int liveCount = 0;
+
+  private static synchronized boolean live(long now) {
+    if (liveMinute == 0 || now - liveMinute > 60_000) {
+      liveMinute = now;
+      liveCount = 0;
+    }
+    return ++liveCount <= FLOOD;
   }
 
   private boolean tagged(JSONObject event) {
@@ -227,6 +241,14 @@ final class Relay implements Runnable {
   // Closed if the last ping got no pong, so it connects again at once.
   void dropIfStale() {
     WebSocket open = socket;
+    // Some were ignored in a flood, and the minute is over: subscribed
+    // again, since `since` brings them back and what's known is skipped.
+    if (open != null && missed && SystemClock.elapsedRealtime() - minute > 60_000) {
+      Log.i(TAG, url + ": asking again for what was ignored");
+      missed = false;
+      open.close();
+      return;
+    }
     if (open != null && pinged == open && !ponged) {
       Log.i(TAG, url + " didn't answer, connecting again");
       attempt = 0;

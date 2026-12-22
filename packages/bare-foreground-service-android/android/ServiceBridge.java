@@ -147,7 +147,7 @@ public class ServiceBridge {
 
   private static ServiceConnection listening = null;
 
-  private static void let(ServiceConnection connection) {
+  private static synchronized void let(ServiceConnection connection) {
     try {
       app.unbindService(connection);
     } catch (Throwable e) {
@@ -162,12 +162,13 @@ public class ServiceBridge {
   // muted), or "" for off. Started here, so call it while on screen; bound
   // while the app runs, so the listener knows to keep quiet; `bind` false
   // lets it go (the app frozen off screen hears nothing, so it tells).
-  public static void listen(String json, boolean bind) throws Exception {
+  public static synchronized void listen(String json, boolean bind) throws Exception {
     File file = ListenService.configFile(app);
     if (json.isEmpty()) {
       if (listening != null) app.unbindService(listening);
       listening = null;
       file.delete();
+      new File(file.getPath() + ".tmp").delete();
       app.stopService(new Intent(app, ListenService.class));
       return;
     }
@@ -207,10 +208,14 @@ public class ServiceBridge {
 
   // The config only, for the listener to read when a message comes: allowed
   // off screen, as nothing is started or bound. "" for off: it stops itself.
-  public static void listenWrite(String json) throws Exception {
+  public static synchronized void listenWrite(String json) throws Exception {
     File file = ListenService.configFile(app);
-    if (json.isEmpty()) file.delete();
-    else ListenService.write(file, json);
+    if (json.isEmpty()) {
+      file.delete();
+      new File(file.getPath() + ".tmp").delete();
+    } else {
+      ListenService.write(file, json);
+    }
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

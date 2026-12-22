@@ -71,6 +71,13 @@ public class ListenService extends Service implements Relay.Listener {
   // Told at most once a second, however fast they come.
   private long toldAt = 0;
   private boolean telling = false;
+  static final long STRANGERS_EVERY = 5 * 60_000;
+  private long strangersAt = -STRANGERS_EVERY;
+  private boolean strangersWaiting = false;
+  // When ekho last stopped listening itself (seconds, less a margin for
+  // clocks): only what was written since is told.
+  private long since = 0;
+  static final long MARGIN = 5 * 60;
   private PowerManager.WakeLock awake = null;
   private ConnectivityManager.NetworkCallback network = null;
 
@@ -115,6 +122,7 @@ public class ListenService extends Service implements Relay.Listener {
     thread = new HandlerThread("listen");
     thread.start();
     handler = new Handler(thread.getLooper());
+    post(this::loadSince);
   }
 
   @Override
@@ -154,13 +162,13 @@ public class ListenService extends Service implements Relay.Listener {
   private void reload() {
     if (destroyed) return;
     File file = configFile(this);
+    long changed = file.lastModified();
+    if (changed != 0 && changed == configured && pub != null) return;
     JSONObject config = config(this);
     if (config == null) {
       stopSelf();
       return;
     }
-    long changed = file.lastModified();
-    if (changed == configured && pub != null) return;
     configured = changed;
 
     secret = Nip44.hex(config.optString("secret"));
@@ -285,7 +293,10 @@ public class ListenService extends Service implements Relay.Listener {
             if (destroyed || secret == null) return;
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
-            if (told.add(message, pub, names, muted, System.currentTimeMillis() / 1000)) tellSoon();
+            long now = System.currentTimeMillis() / 1000;
+            int said = told.add(message, pub, names, muted, now, since);
+            if (said == Told.CONTACT) tellSoon();
+            if (said == Told.STRANGER) strangersSoon();
           } finally {
             awake(-1);
           }
@@ -323,10 +334,26 @@ public class ListenService extends Service implements Relay.Listener {
                 if (destroyed || bound > 0) return;
                 toldAt = SystemClock.elapsedRealtime();
                 if (told.messages > 0) tell();
-                if (told.strangers > 0) tellStrangers();
               } finally {
                 awake(-1);
               }
+            }),
+        wait);
+  }
+
+  // Strangers are told at most every few minutes, and never kept awake
+  // for: anyone with the key can write, as often as they like.
+  private void strangersSoon() {
+    if (strangersWaiting) return;
+    strangersWaiting = true;
+    long wait = Math.max(0, strangersAt + STRANGERS_EVERY - SystemClock.elapsedRealtime());
+    handler.postDelayed(
+        guarded(
+            () -> {
+              strangersWaiting = false;
+              if (destroyed || bound > 0 || told.strangers == 0) return;
+              strangersAt = SystemClock.elapsedRealtime();
+              tellStrangers();
             }),
         wait);
   }
@@ -386,7 +413,9 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   private void loadSeen() {
-    seen.clear();
+    synchronized (seen) {
+      seen.clear();
+    }
     try {
       File file = seenFile();
       if (!file.exists()) return;
@@ -400,7 +429,9 @@ public class ListenService extends Service implements Relay.Listener {
         for (int i = 1; i < lines.size(); i++) seen.add(lines.get(i));
       }
     } catch (Throwable e) {
-      seen.clear();
+      synchronized (seen) {
+        seen.clear();
+      }
     }
   }
 
@@ -455,8 +486,30 @@ public class ListenService extends Service implements Relay.Listener {
 
   @Override
   public boolean onUnbind(Intent intent) {
-    post(() -> bound = 0);
+    post(
+        () -> {
+          bound = 0;
+          since = System.currentTimeMillis() / 1000 - MARGIN;
+          try {
+            write(sinceFile(), Long.toString(since));
+          } catch (Throwable e) {
+            Log.w(Relay.TAG, "since: " + e);
+          }
+        });
     return true;
+  }
+
+  private File sinceFile() {
+    return new File(getFilesDir(), "listen-since.txt");
+  }
+
+  // When ekho last let go, or else now: nothing from before this run.
+  private void loadSince() {
+    try {
+      since = Long.parseLong(new String(Files.readAllBytes(sinceFile().toPath()), StandardCharsets.UTF_8).trim());
+    } catch (Throwable e) {
+      since = System.currentTimeMillis() / 1000 - MARGIN;
+    }
   }
 
   @Override

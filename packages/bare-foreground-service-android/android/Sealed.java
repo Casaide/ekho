@@ -23,12 +23,22 @@ final class Sealed {
     this.at = at;
   }
 
-  // What a wrap is known by: a hash of its sealed content, which can't be
-  // changed without it failing to open.
-  static String key(String content) throws java.security.GeneralSecurityException {
-    byte[] hash =
-        java.security.MessageDigest.getInstance("SHA-256")
-            .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  // What a wrap is known by: a hash of its one-off key and its sealed bytes,
+  // neither of which can change without it failing to open. The bytes, not
+  // their base64, which can be written more than one way.
+  static String key(JSONObject wrap) throws java.security.GeneralSecurityException {
+    java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+    digest.update(wrap.optString("pubkey").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    digest.update((byte) 0);
+    String content = wrap.optString("content");
+    byte[] bytes;
+    try {
+      bytes = java.util.Base64.getDecoder().decode(content);
+    } catch (IllegalArgumentException e) {
+      bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      digest.update((byte) 1);
+    }
+    byte[] hash = digest.digest(bytes);
     StringBuilder out = new StringBuilder();
     for (byte b : hash) out.append(String.format("%02x", b));
     return out.toString();

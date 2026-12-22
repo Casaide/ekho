@@ -23,28 +23,40 @@ final class Told {
   private String only = null;
   private boolean mixed = false;
 
-  // True if there's something new to say.
-  boolean add(Sealed message, String pub, Map<String, String> names, Set<String> muted, long now) {
+  static final int NOTHING = 0;
+  static final int CONTACT = 1;
+  static final int STRANGER = 2;
+
+  // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
+  // `since`: when ekho last stopped listening itself, by the sender's clock
+  // less a margin; what was written before it, ekho had the chance to tell.
+  int add(
+      Sealed message,
+      String pub,
+      Map<String, String> names,
+      Set<String> muted,
+      long now,
+      long since) {
     // Chat only (kind 14): ekho shows nothing else that's sealed (its own
     // data, files) as a message.
-    if (message.kind != 14) return false;
-    if (message.from.equals(pub)) return false;
-    if (message.at < now - OLDEST) return false;
+    if (message.kind != 14) return NOTHING;
+    if (message.from.equals(pub)) return NOTHING;
+    if (message.at < now - OLDEST || message.at < since) return NOTHING;
     String name = names.get(message.from);
     if (name == null) {
-      if (muted.contains(message.from)) return false;
+      if (muted.contains(message.from)) return NOTHING;
       strangers++;
-      return true;
+      return STRANGER;
     }
     String text = message.content.trim();
-    if (text.isEmpty()) return false;
+    if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     if (only == null) only = name;
     else if (!only.equals(name)) mixed = true;
     lines.addLast(new String[] {name, shorten(text)});
     while (lines.size() > LINES) lines.removeFirst();
     messages++;
-    return true;
+    return CONTACT;
   }
 
   void clear() {
