@@ -557,8 +557,8 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
-    if (this.page === 'profile' && this._profile.form.cropping) {
-      this._profile.form.cancelCrop()
+    if (this.page === 'profile' && this._profile.form.pick.cropping) {
+      this._profile.form.pick.cancel()
       return true
     }
     if (this.page === 'thread' && this._thread.menu.open) {

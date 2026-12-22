@@ -66,7 +66,7 @@ export default class Onboarding {
       [back(() => this.back()), this._count, this._skip]
     )
     this._body = scroll({ paddingHorizontal: 28, paddingVertical: 20, gap: 14 })
-    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.cropRoot])
+    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.pick.root])
   }
 
   // The pages, in order: the radio's and IRC's steps open from the ways page
@@ -96,8 +96,8 @@ export default class Onboarding {
   // The step before, or false on the first one.
   back(): boolean {
     // Choosing a picture's square: back to the step.
-    if (this._profile.cropping) {
-      this._profile.cancelCrop()
+    if (this._profile.pick.cropping) {
+      this._profile.pick.cancel()
       return true
     }
     if (this.step === 'link') {
@@ -155,7 +155,7 @@ export default class Onboarding {
     detach(this._profile.root)
     detach(this._code)
     clear(content)
-    if (this._profile.showCrop(this._body)) return
+    if (this._profile.pick.show(this._body)) return
 
     const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
     const at = steps.indexOf(this.step)
