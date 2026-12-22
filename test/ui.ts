@@ -2602,7 +2602,7 @@ test('search puts adding someone in person first, and says a place or topic you 
   t.equal(shown[0], '+ add someone in person', 'first, before who is close by')
   t.equal(shown[1], '// close by now')
   const after = (name: string) => shown[shown.indexOf(name) + 1]
-  t.equal(after('Bansko'), 'bitchat place', 'a place by its name, not irc')
+  t.equal(after('Bansko'), '#sx2ty · bitchat place', 'a place by its name and code, not irc')
   t.equal(after('#sofia'), 'irc only')
 })
 
