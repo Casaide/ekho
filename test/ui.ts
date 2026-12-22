@@ -25,6 +25,7 @@ import {
   FakeRadio,
   FakeStream,
   noisePair,
+  press as pressOn,
   settle
 } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
@@ -4713,6 +4714,16 @@ test('a machine is added from its link, only once you say yes', async (t) => {
   t.equal(ui.selected, contact)
   ui.back()
   t.equal(ui.page, 'chats', 'never back to the question')
+})
+
+test('adding a machine goes back to what was shared, still waiting for a chat', async (t) => {
+  const { messenger, ui } = withMachines(t)
+  ui.receive({ text: 'look at this', cut: false, files: [], left: 0 })
+  ui.addMachine(NAS)
+  await pressOn(ui, 'add')
+  t.ok(messenger.contacts.byMachine(NAS.key)!.saved)
+  t.equal(ui.page, 'share')
+  t.ok(ui.incoming !== null)
 })
 
 test("a machine's info says how it stands, and what to do", (t) => {

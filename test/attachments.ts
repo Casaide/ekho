@@ -468,14 +468,3 @@ test('a machine link and a share during the first run are both asked about', (t:
   t.equal(ui.page, 'share')
   t.deepStrictEqual(closed, [])
 })
-
-test('adding a machine goes back to a share that waits for a chat', async (t: any) => {
-  const ui = new Ui(new Messenger(), {} as never, { compact: true })
-  const { given, closed } = share('', [{ name: 'trip.jpg', size: 10 }])
-  ui.receive(given)
-  ui.addMachine({ key: ANA, inbox: 'https://ntfy.example/nas', name: 'nas' } as never)
-  await press(ui, 'add')
-  t.equal(ui.page, 'share')
-  t.equal(ui.messenger.contacts.all().filter((c: any) => c.machine).length, 1)
-  t.deepStrictEqual(closed, [])
-})
