@@ -10,7 +10,7 @@
 #   stranger    another key writing to that address: nothing told
 #   damaged     what isn't a message: nothing told, nothing dies
 #   more        two are one notification, with both lines
-#   reopened    opening ekho takes them in, and leaves none waiting
+#   reopened    a tap on it opens its chat, takes them in, and leaves none waiting
 #   link        an anypath:// link opens the screen that asks to add one,
 #               ekho open and closed, and adds nothing by itself
 #
@@ -165,12 +165,14 @@ deliver "${message% *} $(head -c 300 /dev/urandom | base64 -w 0 | tr '+/' '-_' |
 if [ "$(waiting)" = 1 ] && [ "$(adb logcat -d -b crash | grep -c $app || true)" = 0 ]; then ok "damaged: dropped"; else fail "damaged"; fi
 
 deliver "$(curl -s -d 'and now 95%' $machine/send)"
-if [ "$(shown 'android.title=String (nas · 2)')" -gt 0 ]; then ok "more: one notification for both"; else fail "more: not joined"; fi
+if [ "$(shown 'ekho.count=Integer (2)')" -gt 0 ]; then ok "more: one notification for both"; else fail "more: not joined"; fi
 
-launch
+# Tapped: what its notification opens.
+adb shell am start -W -n $app/bare.open.url.android.LinkActivity -a android.intent.action.VIEW \
+  -d "anypath://chat/$key" > /dev/null
 sleep 25
 if [ "$(waiting)" = 0 ]; then ok "reopened: taken in"; else fail "reopened: $(waiting) still waiting"; fi
-if [ "$(on_screen 'and now 95%')" -gt 0 ]; then ok "reopened: in chats"; else fail "reopened: not in chats"; fi
+if [ "$(on_screen 'disk is 91% full')" -gt 0 ] && [ "$(on_screen 'and now 95%')" -gt 0 ]; then ok "reopened: its chat, with it"; else fail "reopened: its chat isn't open"; fi
 
 # Another one's link. What's asked shows its name.
 link="anypath://add?key=$(printf 'ab%.0s' $(seq 32))\&inbox=http%3A%2F%2F10.0.2.2%3A$port%2Fother\&name=backup"

@@ -598,7 +598,11 @@
     },
     "app": "io.heckel.ntfy",
     "told": {
-      "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e": "https://push.example.net/old p256dh auth https://ntfy.example.net/up0"
+      "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e": {
+        "address": "https://push.example.net/old p256dh auth https://ntfy.example.net/up0",
+        "at": 1766000000000,
+        "heard": true
+      }
     },
     "seen": {
       "ntfy": {},

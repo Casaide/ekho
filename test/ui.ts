@@ -4629,6 +4629,9 @@ test("a machine's info says how it stands, and what to do", (t) => {
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
   t.notOk(says('connect directly'))
+  t.ok(says(shortNpub('8'.repeat(64))), 'it may still ask about your key')
+  now('told')
+  t.ok(says('say yes there'))
   now('telling')
   t.ok(says(shortNpub('8'.repeat(64))), 'your key, which it asks about')
   now('choose')
@@ -4659,4 +4662,30 @@ test("a machine's conversation is private, and says how it goes", (t) => {
   const [msg] = messenger.thread(contact)
   t.equal(msg.state, 'failed', 'with nothing to send it')
   t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
+})
+
+test('a link for a machine you have says where your answers would go', (t) => {
+  const { messenger, ui } = withMachines(t)
+  messenger.addMachine(NAS)
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  ui.addMachine(NAS)
+  t.notOk(says('changes where'))
+  ui.goBack()
+  t.equal(ui.adding, null, 'not asked again later')
+  ui.addMachine({ ...NAS, inbox: 'https://elsewhere.example.org/x' })
+  t.ok(says('changes where'))
+  t.ok(says('elsewhere.example.org/x'))
+})
+
+test('a link opened during the first run waits for its end', (t) => {
+  const { ui } = withMachines(t)
+  ui.onboarded = false
+  ui.page = 'onboarding'
+  ui.addMachine(NAS)
+  t.equal(ui.page, 'onboarding')
+  t.notOk(ui.onboarded)
+  ui.finishOnboarding()
+  t.equal(ui.page, 'machines')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
 })

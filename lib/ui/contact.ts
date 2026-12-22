@@ -538,7 +538,8 @@ export default class ContactScreen {
       if (contact.machine !== null) {
         const { host } = new URL(contact.machine.inbox)
         content.appendChild(row('ntfy', host, 'private', colors.ntfy))
-        for (const part of machineStanding(this.ui, contact)) content.appendChild(part)
+        const parts = contact.saved ? machineStanding(this.ui, contact) : []
+        for (const part of parts) content.appendChild(part)
       }
       for (const nick of contact.nicks) {
         content.appendChild(

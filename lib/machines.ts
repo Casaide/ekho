@@ -27,6 +27,7 @@ export interface SenderPush extends EventEmitter {
   distributors(): { id: string; name: string }[]
   state(): { distributor: string | null }
   senders(): { p256dh: string | null; auth: string | null; senders: Record<string, SenderState> }
+  // Again for one it has asks again, and keeps its address.
   addSender(id: string, distributor: string, vapid: string, about: string): void
   removeSender(id: string): void
   // What opens their messages while ekho is closed, and what to show them as.
@@ -41,25 +42,35 @@ export interface SenderPush extends EventEmitter {
 export interface Opener {
   secret: string
   // By machine's key: its notification, and its name.
-  names: Record<string, { id: number; name: string }>
+  // By machine's key: its notification, its name, the conversation it's from
+  // as Android knows it, and an image file of its face.
+  names: Record<string, { id: number; name: string; key: string; picture: string | null }>
 }
 
-// What's kept between runs. `told`: the address each machine last took, by its
-// key, so it's told again only once that changes. `app`: the push app chosen.
+// What a machine was told: the address, when, and whether it wrote since,
+// which is the only sign that it knows.
+export interface Told {
+  address: string
+  at: number
+  heard: boolean
+}
+
+// What's kept between runs. `told`: by machine's key. `app`: the push app
+// chosen.
 export interface MachinesState {
   vapid: Vapid | null
   app: string | null
-  told: Record<string, string>
+  told: Record<string, Told>
   seen: PrivateNtfyState | null
 }
 
 // Whether a machine can write to this phone: `elsewhere` this device has no
 // push apps; `broken` the push addon failed; `app` no push app installed;
 // `choose` several, none chosen; `starting` waiting for the push app;
-// `refused` it said no; `telling` the machine doesn't know where to write yet;
-// `on` it does.
+// `refused` it said no; `telling` the machine is being told where to write;
+// `told` its server has that, and it hasn't written since; `on` it has.
 export type MachineStatus =
-  'elsewhere' | 'broken' | 'app' | 'choose' | 'starting' | 'refused' | 'telling' | 'on'
+  'elsewhere' | 'broken' | 'app' | 'choose' | 'starting' | 'refused' | 'telling' | 'told' | 'on'
 
 export interface MachinesOptions {
   // Our key as hex, as the addon takes it, and as bytes.
@@ -72,7 +83,9 @@ export interface MachinesOptions {
   // What machines see us as.
   name: () => string
   notificationId: (contact: Contact) => number
-  // Write everything down, now. False if it couldn't be.
+  // An image file of its face, for notifications.
+  picture?: (contact: Contact) => string | null
+  // Write everything down, now, for good. False if it couldn't be.
   save: () => boolean
   // Linked to another device, whose machines these are then.
   linked?: () => boolean
@@ -82,6 +95,17 @@ export interface MachinesOptions {
 
 const RETRY = 30_000
 const RETRY_MOST = 30 * 60_000
+// An address is asked for again this often, as push apps drop them without a
+// word (removed, reinstalled, their data cleared); sooner when it's known to be
+// gone. One it still has stays the same.
+const ASK = 60 * 60_000
+const ASK_GONE = 60_000
+// A machine that was off longer than its server keeps messages missed what it
+// was told, so it's told again.
+const TELL = 24 * 60 * 60_000
+// Taken in and saved this many at once: fewer than the ids the carrier
+// remembers, so dying in between shows none twice.
+const BATCH = 500
 
 // Machines that write to you: a server, a script, a home, each a contact with
 // a key of its own. Messages are sealed and signed (anypath's
@@ -105,8 +129,9 @@ export default class Machines extends EventEmitter {
 
   _opts: MachinesOptions
   _linked: () => boolean
-  // Asked for an address this run: asked again each run, as push apps expect.
-  _asked: Set<string>
+  // When each address was last asked for, this run.
+  _asked: Map<string, number>
+  _now: () => number
   // Addresses on their way to machines, by the sending's id.
   _telling: Map<number, { key: string; address: string }>
   _opener: string
@@ -132,7 +157,8 @@ export default class Machines extends EventEmitter {
 
     this._opts = opts
     this._linked = opts.linked ?? (() => false)
-    this._asked = new Set()
+    this._asked = new Map()
+    this._now = opts.now ?? Date.now
     this._telling = new Map()
     this._opener = ''
     this._syncing = false
@@ -152,6 +178,7 @@ export default class Machines extends EventEmitter {
         return contact === null || !contact.saved ? null : { topic: contact.machine!.inbox }
       }
     })
+    this.carrier.on('message', (msg: any) => this._onheard(msg.from))
     this.carrier.on('sent', (sent: any) => this._onsent(sent))
     messenger.setMachines(this.carrier as never)
     messenger.on('contacts', () => {
@@ -193,12 +220,15 @@ export default class Machines extends EventEmitter {
     return this._safe(() => {
       const { key } = contact.machine!
       const all = push.senders()
-      const sender = all.senders[key]
-      if (sender?.status === 'failed') return 'refused'
-      if (this._app(push) === null) return push.distributors().length === 0 ? 'app' : 'choose'
-      const address = addressOf(all, key)
-      if (address === null) return 'starting'
-      return this.state.told[key] === tellable(address, contact.machine!) ? 'on' : 'telling'
+      const app = this._app(push)
+      if (app === null) return push.distributors().length === 0 ? 'app' : 'choose'
+      const address = addressOf(all, key, app)
+      if (address === null) {
+        return all.senders[key]?.status === 'failed' ? 'refused' : 'starting'
+      }
+      const told = this.state.told[key]
+      if (told?.address !== tellable(address, contact.machine!)) return 'telling'
+      return told.heard ? 'on' : 'told'
     }, 'broken')
   }
 
@@ -275,14 +305,25 @@ export default class Machines extends EventEmitter {
     }
     const app = this._app(push)
     if (app === null) return
-    this.state.vapid ??= vapidKeys()
+    if (this.state.vapid === null) {
+      // Saved first: an address is tied to the key it was asked for with.
+      this.state.vapid = vapidKeys()
+      this._opts.save()
+    }
     for (const contact of machines) {
       const { key } = contact.machine!
-      if (this._asked.has(key)) continue
-      this._asked.add(key)
+      const sender = senders[key]
+      const lost = sender === undefined || addressOf(push.senders(), key, app) === null
+      const since = this._now() - (this._asked.get(key) ?? -Infinity)
+      const moved = sender !== undefined && sender.distributor !== app
+      if (!moved && since < (lost ? ASK_GONE : ASK)) {
+        if (sender?.status === 'failed' || sender?.status === 'gone') this._later()
+        continue
+      }
+      this._asked.set(key, this._now())
       push.addSender(key, app, this.state.vapid.publicKey, displayName(contact))
     }
-    this._tell(push)
+    this._tell(push, app)
   }
 
   // Before any address is asked for, so nothing comes that can't be opened.
@@ -291,7 +332,9 @@ export default class Machines extends EventEmitter {
     for (const contact of machines) {
       names[contact.machine!.key] = {
         id: this._opts.notificationId(contact),
-        name: displayName(contact)
+        name: displayName(contact),
+        key: contact.id,
+        picture: this._opts.picture?.(contact) ?? null
       }
     }
     const opener = machines.length === 0 ? null : { secret: this._opts.secretHex, names }
@@ -301,28 +344,31 @@ export default class Machines extends EventEmitter {
     this._opener = json
   }
 
-  // The push app to use: the one chosen here, else the one that wakes this
-  // phone for the device that stays on, else the only one there is.
+  // The push app to use: the one chosen here, else the one machines have
+  // already, else the one that wakes this phone for the device that stays on,
+  // else the only one there is.
   _app(push: SenderPush): string | null {
     const found = push.distributors().map((d) => d.id)
-    const chosen = [this.state.app, push.state().distributor].find(
+    const used = Object.values(push.senders().senders).map((s) => s.distributor)
+    const chosen = [this.state.app, ...used, push.state().distributor].find(
       (id) => id !== null && found.includes(id)
     )
     return chosen ?? (found.length === 1 ? found[0] : null)
   }
 
-  // Tell each machine where to write, if it doesn't know yet.
-  _tell(push: SenderPush): void {
+  // Tell each machine where to write, if it doesn't know yet or may not.
+  _tell(push: SenderPush, app: string): void {
     const all = push.senders()
     const { vapid } = this.state
     if (vapid === null) return
     const telling = [...this._telling.values()]
     for (const contact of this.all()) {
       const { key } = contact.machine!
-      const address = addressOf(all, key)
+      const address = addressOf(all, key, app)
       if (address === null) continue
       const said = tellable(address, contact.machine!)
-      if (this.state.told[key] === said) continue
+      const told = this.state.told[key]
+      if (told?.address === said && this._now() - told.at < TELL) continue
       if (telling.some((t) => t.key === key && t.address === said)) continue
       const data = hello({ name: this._opts.name(), way: { push: address, vapid } })
       const peer = { channel: false, addresses: { [this.carrier.name]: [key] } }
@@ -338,8 +384,16 @@ export default class Machines extends EventEmitter {
     this._telling.delete(sent.id)
     if (sent.state === 'failed') return this._later()
     this._wait = RETRY
-    this.state.told[told.key] = told.address
+    const before = this.state.told[told.key]
+    const heard = before?.address === told.address && before.heard
+    this.state.told[told.key] = { address: told.address, at: this._now(), heard }
     this._changed()
+  }
+
+  // It wrote, to the address it was last told.
+  _onheard(key: string): void {
+    const told = this.state.told[key]
+    if (told !== undefined) told.heard = true
   }
 
   // Tried again after a while, longer each time.
@@ -356,9 +410,12 @@ export default class Machines extends EventEmitter {
   // it's saved here. One taken twice, if ekho closed in between, shows once.
   _take(push: SenderPush): void {
     const waiting = push.waiting()
-    if (waiting.length === 0) return
-    for (const { body } of waiting) this.carrier.take(read(body))
-    if (this._opts.save()) push.taken(waiting.map((w) => w.name))
+    for (let i = 0; i < waiting.length; i += BATCH) {
+      const some = waiting.slice(i, i + BATCH)
+      for (const { body } of some) this.carrier.take(read(body))
+      if (!this._opts.save()) return
+      push.taken(some.map((w) => w.name))
+    }
   }
 
   async _load(): Promise<void> {
@@ -402,8 +459,14 @@ export default class Machines extends EventEmitter {
   }
 }
 
-function addressOf(all: ReturnType<SenderPush['senders']>, key: string): Subscription | null {
-  const endpoint = all.senders[key]?.endpoint ?? null
+// From the push app in use: one from another, gone or left behind, is dead.
+function addressOf(
+  all: ReturnType<SenderPush['senders']>,
+  key: string,
+  app: string
+): Subscription | null {
+  const sender = all.senders[key]
+  const endpoint = sender?.distributor === app ? sender.endpoint : null
   if (endpoint === null || all.p256dh === null || all.auth === null) return null
   return { endpoint, p256dh: all.p256dh, auth: all.auth }
 }

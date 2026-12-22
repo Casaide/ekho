@@ -29,7 +29,9 @@ export const HIDDEN_SENT = 20
 // format 5 would take either for a status.
 // 7 added `profile`: yours (key null) or a contact's, newest per key, so a
 // linked device shows the pictures the phone has.
-export const FORMAT = 7
+// 8 added machines: contacts with one, messages by way of `ntfy-private`, and
+// the command that adds one.
+export const FORMAT = 8
 
 // What the phone sees around it, beyond the conversations: its radio's
 // channels, the server's channel list, who it is, the nodes it knows with

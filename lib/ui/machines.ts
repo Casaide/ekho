@@ -90,6 +90,21 @@ export default class MachinesScreen {
     content.appendChild(fact('through', new URL(inbox).host))
     const own = this.ui.ownKey()
     if (own !== null) content.appendChild(fact('your key', shortKey(own)))
+    const moved = known?.saved && known.machine!.inbox !== inbox
+    if (moved) {
+      content.appendChild(
+        says(
+          'this changes where what you write goes: from ' +
+            where(known.machine!.inbox) +
+            ' to ' +
+            where(inbox) +
+            '. add it only if you just set ' +
+            called +
+            ' up again.',
+          colors.failed
+        )
+      )
+    }
     content.appendChild(
       says(
         known?.saved
@@ -170,16 +185,26 @@ export function standing(ui: Ui, contact: Contact): any[] {
     pick.length === 0 ? primary() : chip(colors.accent)
   )
   const row = (items: any[]) => view({ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, items)
+  // It asks about this one, whenever it gets to it.
+  const own = ui.ownKey()
+  const yours = own === null ? [] : [fact('your key', shortKey(own))]
   switch (status) {
     case 'on':
-      return [says(name + ' can message you, even when ekho is closed.')]
-    case 'telling': {
-      const own = ui.ownKey()
+      return [says(name + ' can message you, even when ekho is closed.'), ...yours]
+    case 'telling':
       return [
         says('telling ' + name + ' how to reach this phone… it needs its ntfy server online.'),
-        ...(own === null ? [] : [fact('your key', shortKey(own))])
+        ...yours
       ]
-    }
+    case 'told':
+      return [
+        says(
+          name +
+            ' was told how to reach this phone, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
+        ),
+        ...yours,
+        says('if it stays like this, run "anypath link" on it and add it again.')
+      ]
     case 'starting':
       return [says('waiting for your push app to answer… if it doesn’t, open it once.')]
     case 'app':
@@ -213,10 +238,11 @@ export function standing(ui: Ui, contact: Contact): any[] {
 const ELSEWHERE =
   'machines message a phone. link this device to your phone, and what they say shows here too.'
 
-const FINE: MachineStatus[] = ['on', 'telling', 'starting']
+const FINE: MachineStatus[] = ['on', 'told', 'telling', 'starting']
 
 const SHORT: Record<MachineStatus, string> = {
   on: 'can message you',
+  told: 'waiting to hear from it…',
   telling: 'being told how to reach you…',
   starting: 'waiting for your push app…',
   app: 'needs a push app to reach you',
@@ -235,4 +261,9 @@ export function fact(name: string, value: string): any {
 
 function says(words: string, color: string = colors.muted): any {
   return text(words, { color, fontSize: 12, lineHeight: 18 })
+}
+
+// A topic, to tell from another: its server, and the topic as it's random.
+function where(inbox: string): string {
+  return inbox.replace(/^https?:\/\//, '')
 }

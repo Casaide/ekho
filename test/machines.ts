@@ -9,6 +9,7 @@ import Machines, { type MachinesState, type Opener } from '../lib/machines.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
 import Hub from '../lib/hub.ts'
+import Mirror from '../lib/mirror.ts'
 import { clean } from '../lib/saved.ts'
 import { wentPrivate, allPrivate } from '../lib/ui/privacy.ts'
 import parse from '../packages/bare-unifiedpush-android/state.js'
@@ -69,6 +70,7 @@ class FakePush extends EventEmitter {
   addSender(id: string, distributor: string, _vapid: string, about: string) {
     this.asked++
     this.about[id] = about
+    // One it has: the push app says the same address again.
     if (this.regs[id]?.distributor === distributor && this.regs[id].endpoint) return
     this.regs[id] = { distributor, status: 'none' }
     if (this.answers) this.give(id, 'https://push.example.org/' + distributor + id.slice(0, 8))
@@ -241,7 +243,7 @@ test('a machine added is told where to write, writes, and is answered', async (t
 
   t.equal(contact.name, 'nas')
   t.ok(contact.saved)
-  t.equal(s.machines.status(contact), 'on')
+  t.equal(s.machines.status(contact), 'told', 'nothing says it knows yet')
   t.ok('push' in s.way()!, 'an address of its own')
   t.equal(s.push.about[s.nas.key], 'nas', 'named to the push app')
 
@@ -254,6 +256,7 @@ test('a machine added is told where to write, writes, and is answered', async (t
   t.equal(s.messenger.trust(msg), 'proven')
   t.ok(s.messenger.opensLinks(contact, msg))
   t.equal(s.push.files.length, 0, 'gone from the addon once saved')
+  t.equal(s.machines.status(contact), 'on', 'it wrote, so it knows')
 
   const answer = s.messenger.send(contact, 'clean up')
   t.equal(answer.via, 'ntfy-private')
@@ -398,6 +401,71 @@ test('the machine is told again only when its address changes', async (t) => {
   t.equal(contact.alias, 'the box')
 })
 
+test('told again each day, as its server may have dropped it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  s.say('hi')
+  await settle()
+  s.time.tick(23 * 60 * 60_000)
+  await s.machines.sync()
+  await settle()
+  t.equal(s.topics.posts.length, 1)
+  s.time.tick(2 * 60 * 60_000)
+  await s.machines.sync()
+  await settle()
+  t.equal(s.topics.posts.length, 2)
+  t.equal(s.machines.status(contact), 'on', 'the same address, which it knows')
+
+  s.push.give(s.nas.key, 'https://push.example.org/moved')
+  await settle()
+  t.equal(s.machines.status(contact), 'told', 'a new one, until it writes')
+})
+
+test('an address its push app lost is asked for again', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  const reg = s.push.regs[s.nas.key]
+  delete reg.endpoint
+  reg.status = 'gone'
+  s.push.emit('senders')
+  await settle()
+  t.equal(s.machines.status(contact), 'starting')
+  t.equal(s.push.asked, 1, 'not over and over')
+  s.time.tick(61_000)
+  await s.machines.sync()
+  await settle()
+  t.equal(s.push.asked, 2)
+  t.equal(s.machines.status(contact), 'told')
+  s.machines.close()
+
+  // Dropped without a word: asked now and then all the same.
+  s.time.tick(61 * 60_000)
+  await s.machines.sync()
+  t.equal(s.push.asked, 3)
+})
+
+test('another push app: kept to the first, until that is gone', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  s.push.apps = ['sunup', 'ntfy']
+  await s.machines.sync()
+  await settle()
+  t.equal(s.machines.app(), 'ntfy')
+  t.equal(s.machines.status(contact), 'told', 'nothing to choose')
+
+  s.push.apps = []
+  t.equal(s.machines.status(contact), 'app', 'its address is dead')
+  s.push.apps = ['sunup']
+  t.equal(s.machines.status(contact), 'starting')
+  await s.machines.sync()
+  await settle()
+  t.equal(s.push.regs[s.nas.key].distributor, 'sunup')
+  t.ok((s.way() as any).push.endpoint.includes('sunup'), 'and the machine knows')
+})
+
 test('told once its server is back', async (t) => {
   const s = setup()
   s.topics.down = true
@@ -407,7 +475,7 @@ test('told once its server is back', async (t) => {
   s.topics.down = false
   await s.machines.sync()
   await settle()
-  t.equal(s.machines.status(contact), 'on')
+  t.equal(s.machines.status(contact), 'told')
   s.machines.close()
 })
 
@@ -419,7 +487,7 @@ test('which push app: none, several, one that says no', async (t) => {
   none.push.apps = ['ntfy']
   await none.machines.sync()
   await settle()
-  t.equal(none.machines.status(contact), 'on', 'installed since')
+  t.equal(none.machines.status(contact), 'told', 'installed since')
 
   const two = setup({ apps: ['ntfy', 'sunup'] })
   const other = two.messenger.addMachine(two.address)
@@ -427,14 +495,14 @@ test('which push app: none, several, one that says no', async (t) => {
   t.equal(two.machines.status(other), 'choose')
   await two.machines.use('sunup')
   await settle()
-  t.equal(two.machines.status(other), 'on')
+  t.equal(two.machines.status(other), 'told')
   t.equal(two.push.regs[two.nas.key].distributor, 'sunup')
 
   const used = setup({ apps: ['ntfy', 'sunup'] })
   used.push.chosen = 'ntfy'
   const third = used.messenger.addMachine(used.address)
   await settle()
-  t.equal(used.machines.status(third), 'on', 'the one that wakes ekho already')
+  t.equal(used.machines.status(third), 'told', 'the one that wakes ekho already')
 
   const no = setup()
   no.push.answers = false
@@ -465,7 +533,7 @@ test('an addon that fails costs only this, and is tried again', async (t) => {
   broken = false
   await s.machines.sync()
   await settle()
-  t.equal(s.machines.status(contact), 'on')
+  t.equal(s.machines.status(contact), 'told')
 
   push.senders = () => {
     throw new Error('no keystore')
@@ -494,10 +562,12 @@ test('off screen the addon shows it, never the notifier too', async (t) => {
   s.messenger.addMachine(s.address)
   await settle()
   const shown: string[] = []
-  const notifier = new Notifier(s.messenger, {
+  const sink = {
     show: (_id: number, o: { body: string }) => shown.push(o.body),
     cancel: () => {}
-  })
+  }
+  const elsewhere = (msg: { via: string }) => msg.via === 'ntfy-private'
+  const notifier = new Notifier(s.messenger, sink, { elsewhere })
   notifier.foreground = false
   s.machines.onScreen(false)
   t.notOk(s.push.front)
@@ -506,6 +576,13 @@ test('off screen the addon shows it, never the notifier too', async (t) => {
   t.deepStrictEqual(shown, [])
   s.machines.onScreen(true)
   t.ok(s.push.front)
+
+  // A linked Mac has no addon to show it.
+  const mac = new Notifier(s.messenger, sink)
+  mac.foreground = false
+  s.say('door closed')
+  await settle()
+  t.deepStrictEqual(shown, ['door closed'])
 })
 
 test('a linked device adds one through the phone, and writes through it', async (t) => {
@@ -530,6 +607,16 @@ test('a linked device adds one through the phone, and writes through it', async 
   mac.send(theirs, 'hello')
   t.deepStrictEqual(asked[0], { type: 'machine', key, inbox: INBOX, name: 'nas' })
   t.equal(asked[1].via, 'ntfy-private')
+
+  // A phone too old to know machines is said to be, and asked nothing.
+  const { mirror, outbox } = older()
+  let warned = false
+  mirror.on('older', () => (warned = true))
+  mirror.format = 7
+  mirror.messenger.addMachine(s.address)
+  await settle()
+  t.ok(warned)
+  t.equal(outbox.length, 0)
 })
 
 test('saved and loaded, and a damaged part starts empty', async (t) => {
@@ -540,13 +627,20 @@ test('saved and loaded, and a damaged part starts empty', async (t) => {
   t.deepStrictEqual(clean({ machines }).dropped, [])
   t.deepStrictEqual(clean({ machines: null }).dropped, [])
   t.deepStrictEqual(clean({ machines: { ...machines, told: [] } }).dropped, ['machines'])
+  t.deepStrictEqual(clean({ machines: { ...machines, told: { x: null } } }).dropped, ['machines'])
   t.deepStrictEqual(clean({ machines: { ...machines, seen: {} } }).dropped, ['machines'])
   t.deepStrictEqual(clean({ machines: { vapid: 1 } }).dropped, ['machines'])
 
   const state = JSON.parse(JSON.stringify(s.messenger.toJSON()))
   const again = new Messenger({ state })
   t.deepStrictEqual(again.contacts.byMachine(s.nas.key)!.machine, contact.machine)
-  for (const machine of [7, {}, { key: 'x', inbox: INBOX }, { key: s.nas.key }]) {
+  for (const machine of [
+    7,
+    {},
+    { key: 'x', inbox: INBOX },
+    { key: s.nas.key },
+    { key: s.nas.key, inbox: 'https://a b' }
+  ]) {
     state.contacts[0].machine = machine
     t.equal(new Messenger({ state }).contacts.all()[0].machine, null)
   }
@@ -562,3 +656,9 @@ test('a hello from a machine is not a message', async (t) => {
   t.equal(s.messenger.thread(contact).length, 0)
   t.equal(s.push.files.length, 0)
 })
+
+function older() {
+  const outbox = new FakeLog()
+  const mirror = new Mirror(new Messenger(), new FakeLog() as never, outbox as never)
+  return { mirror, outbox }
+}

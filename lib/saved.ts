@@ -69,7 +69,10 @@ const parts: Record<string, Check> = {
       (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey))) &&
     v.told !== null &&
     object(v.told) &&
-    Object.values(v.told).every(string) &&
+    Object.values(v.told).every(
+      (t: any) =>
+        t !== null && object(t) && string(t.address) && Number.isInteger(t.at) && boolean(t.heard)
+    ) &&
     v.seen !== null &&
     object(v.seen) &&
     v.seen.ntfy !== null &&

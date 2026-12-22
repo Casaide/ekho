@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <atomic>
+#include <mutex>
 #include <bare.h>
 #include <jnitl.h>
 #include <js.h>
@@ -9,6 +10,9 @@
 
 // Read on Java threads, released on the JS thread when it goes.
 static std::atomic<js_threadsafe_function_t *> event_tsfn{NULL};
+// Held while calling or releasing it: events come from other threads, also
+// while the app is being torn down.
+static std::mutex event_lock;
 static jclass bridge_class_ref = NULL;
 
 // An event from Java on its way to JS: both strings kept as UTF-16, so emoji
@@ -110,9 +114,13 @@ event_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
 
 static void
 on_event_jni(JNIEnv *jni, jclass, jstring type, jstring json) {
-  js_threadsafe_function_t *tsfn = event_tsfn.load();
-  if (tsfn == NULL) return;
   event_t *event = new event_t{from_jstring(jni, type), from_jstring(jni, json)};
+  std::lock_guard<std::mutex> lock(event_lock);
+  js_threadsafe_function_t *tsfn = event_tsfn.load();
+  if (tsfn == NULL) {
+    delete event;
+    return;
+  }
   if (js_call_threadsafe_function(tsfn, event, js_threadsafe_function_nonblocking) != 0) {
     delete event;
   }
@@ -233,6 +241,7 @@ teardown(void *data) {
     jni->ExceptionClear();
   }
 
+  std::lock_guard<std::mutex> lock(event_lock);
   js_threadsafe_function_t *tsfn = event_tsfn.exchange(NULL);
   if (tsfn != NULL) js_release_threadsafe_function(tsfn, js_threadsafe_function_release);
 }

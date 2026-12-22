@@ -621,6 +621,8 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
+    // Not now: it isn't asked again later.
+    if (this.page === 'machines') this.adding = null
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
       return true
@@ -946,6 +948,8 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.page = 'chats'
     this.tab = 'chats'
+    // A machine's link opened meanwhile.
+    if (this.adding !== null) return this.open('machines')
     this.render()
   }
 
@@ -1221,9 +1225,11 @@ export default class Ui extends EventEmitter {
     return this.machines?.carrier.publicKey ?? null
   }
 
-  // A machine's link, opened or pasted: asked about first.
+  // A machine's link, opened or pasted: asked about first. One opened during
+  // the first run waits for its end, which leaving it would skip.
   addMachine(invite: Invite): void {
     this.adding = invite
+    if (!this.onboarded) return
     if (this.page === 'machines') this.render()
     else this.open('machines')
   }

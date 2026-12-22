@@ -148,6 +148,7 @@ export default class Mirror extends EventEmitter {
 // The feed format a phone needs to do a command: 6 brought everything but
 // sending, retries, joins, whois and asking for the state.
 function needs(command: Command): number {
+  if (command.type === 'machine') return 8
   return ['send', 'retry', 'irc', 'state', 'channel', 'whois'].includes(command.type) ? 1 : 6
 }
 

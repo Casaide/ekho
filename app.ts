@@ -69,7 +69,7 @@ import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
-import type { Command, RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, Contact, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
@@ -290,6 +290,13 @@ slept.start()
 // to over HTTPS. A linked device has none of its own either.
 // `state` is how far the last run read each server, so what was sent while
 // ekho was closed comes in.
+function inTime<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no answer')), ms)
+    promise.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
 const ntfyNet = {
   open(url: string) {
     const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
@@ -297,7 +304,8 @@ const ntfyNet = {
     return socket
   },
   async publish(url: string, text: string) {
-    const res = await fetch(url, { method: 'POST', body: text })
+    // One that never answers would leave a message on its way for good.
+    const res = await inTime<any>(fetch(url, { method: 'POST', body: text }), 30_000)
     let id: string | null = null
     let time: number | null = null
     try {
@@ -374,6 +382,13 @@ let askedNotifications: boolean = saved?.askedNotifications ?? false
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
+// Someone's picture for a notification, or their signal as it shows in chats.
+function facePicture(contact: Contact): string | null {
+  return (
+    shownUi?.picture(contact) ??
+    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
+  )
+}
 async function loadSenders(): Promise<SenderPush> {
   const addon: any = await import('bare-unifiedpush-android')
   return addon.default
@@ -389,7 +404,9 @@ const makeMachines = (state: MachinesState | null) =>
     load: Bare.platform === 'android' ? loadSenders : null,
     name: () => profiling?.profiles.mine?.name || setup.nick || 'ekho',
     notificationId: (contact) => notificationId(contact.id),
-    save: saveNow,
+    // What came is deleted from the addon once saved, so for good.
+    save: () => saveNow({ sync: true }),
+    picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
     state
   })
@@ -742,42 +759,46 @@ function save() {
 
 // At once, when ekho is paused or closing too.
 // False if it couldn't be.
-function saveNow(): boolean {
+// `sync`: on the disk for good once this returns, even if the battery goes.
+function saveNow(opts: { sync?: boolean } = {}): boolean {
   if (timer !== null) clearTimeout(timer)
   timer = null
   setupChanged()
   try {
     // The open conversation too, to reopen on start.
     const open = ui.reading
-    store.save({
-      messenger,
-      setup,
-      wanted,
-      onboarded,
-      open,
-      askedNotifications,
-      askedUnrestricted,
-      translate,
-      theme,
-      developer,
-      cleared: ui.cleared,
-      pinned: ui.pinned,
-      writesIn: ui.writesIn,
-      originals: ui.originals,
-      where,
-      link: linker.devices.saved,
-      nostr: b4a.toString(nostrSecret, 'hex'),
-      // What relays already gave us, so a restart doesn't take it twice.
-      nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
-      // How far each ntfy server was read. Linked, the phone reads them.
-      ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
-      geo: b4a.toString(geoSeed, 'hex'),
-      ble: b4a.toString(bleSeed, 'hex'),
-      logs: logs?.toJSON(),
-      direct: agreements?.generation ?? saved?.direct ?? 0,
-      wakeups: waking?.state ?? saved?.wakeups ?? null,
-      machines: machines?.toJSON() ?? saved?.machines ?? null
-    })
+    store.save(
+      {
+        messenger,
+        setup,
+        wanted,
+        onboarded,
+        open,
+        askedNotifications,
+        askedUnrestricted,
+        translate,
+        theme,
+        developer,
+        cleared: ui.cleared,
+        pinned: ui.pinned,
+        writesIn: ui.writesIn,
+        originals: ui.originals,
+        where,
+        link: linker.devices.saved,
+        nostr: b4a.toString(nostrSecret, 'hex'),
+        // What relays already gave us, so a restart doesn't take it twice.
+        nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
+        // How far each ntfy server was read. Linked, the phone reads them.
+        ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
+        geo: b4a.toString(geoSeed, 'hex'),
+        ble: b4a.toString(bleSeed, 'hex'),
+        logs: logs?.toJSON(),
+        direct: agreements?.generation ?? saved?.direct ?? 0,
+        wakeups: waking?.state ?? saved?.wakeups ?? null,
+        machines: machines?.toJSON() ?? saved?.machines ?? null
+      },
+      opts
+    )
     return true
   } catch (err) {
     console.error('save:', (err as Error).message)
@@ -786,8 +807,8 @@ function saveNow(): boolean {
 }
 
 messenger.on('message', save)
-Bare.on('suspend', saveNow)
-Bare.on('exit', saveNow)
+Bare.on('suspend', () => saveNow())
+Bare.on('exit', () => saveNow())
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -2115,7 +2136,18 @@ if (machines !== null) {
   })
   const sync = () => void current.sync()
   linked.then(sync, sync)
-  linker.on('role', sync)
+  // Unlinked, the machines of the phone this was linked to are not its own:
+  // they know that phone's key, not ours.
+  let was = linkedAtStart
+  linker.on('role', (role: string) => {
+    if (was && role !== 'linked') {
+      guard('machines: unlinked', () => {
+        for (const contact of current.all()) messenger.save(contact, false)
+      })
+    }
+    was = role === 'linked'
+    sync()
+  })
   Bare.on('suspend', () => current.onScreen(false))
   Bare.on('resume', () => current.onScreen(true))
 }
@@ -2127,8 +2159,12 @@ if (Bare.platform === 'android' && openUrl !== null) {
   const look = () =>
     guard('opening a link', () => {
       const url = opened()
-      const invite = url === null ? null : parseInvite(url)
-      if (invite !== null) ui.addMachine(invite)
+      if (url === null) return
+      const invite = parseInvite(url)
+      if (invite !== null) return ui.addMachine(invite)
+      // A machine's notification, tapped.
+      const contact = messenger.contacts.byMachine(url.slice('anypath://chat/'.length))
+      if (contact !== null && onboarded) ui.select(contact)
     })
   linked.then(look, look)
   Bare.on('resume', look)
@@ -2159,10 +2195,9 @@ const notifier =
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
             ],
-            // Their picture, or their signal as it shows in chats.
-            picture: (contact) =>
-              shownUi?.picture(contact) ??
-              signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
+            picture: facePicture,
+            elsewhere: (msg) =>
+              msg.via === 'ntfy-private' && machines?.here === true && !linker.linked
           }),
         null
       )

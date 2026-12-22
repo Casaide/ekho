@@ -25,13 +25,14 @@ Its messages notify you even when ekho is closed. If you use Do Not Disturb with
 
 Open the machine's conversation and tap its name. Its details say how it stands:
 
-| It says                               | What to do                                                                        |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| **can message you**                   | Nothing. If messages still don't come, check the machine reaches its ntfy server. |
-| **telling … how to reach this phone** | Wait until the phone is online and the ntfy server answers.                       |
-| **install a push app**                | Install one and open it once.                                                     |
-| which push app to use                 | Pick one; you have several.                                                       |
-| your push app refused                 | Open the push app and check it's connected, then try again.                       |
+| It says                               | What to do                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **can message you**                   | Nothing. If messages still don't come, check the machine reaches its ntfy server.                                              |
+| **was told how to reach this phone**  | On the machine, say yes when it asks about your phone's key. If it stays like this, run `anypath link` on it and add it again. |
+| **telling … how to reach this phone** | Wait until the phone is online and the ntfy server answers.                                                                    |
+| **install a push app**                | Install one and open it once.                                                                                                  |
+| which push app to use                 | Pick one; you have several.                                                                                                    |
+| your push app refused                 | Open the push app and check it's connected, then try again.                                                                    |
 
 **Remove** the machine from your contacts to stop it: its address on your phone ends at once.
 

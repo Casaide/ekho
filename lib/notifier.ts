@@ -40,6 +40,7 @@ export default class Notifier {
   names: () => string[]
   // The image file for someone, or null: shown with what they write.
   picture: (contact: Contact) => string | null
+  elsewhere: (msg: Message) => boolean
 
   _ids: Map<string, number>
   _contacts: Map<number, string>
@@ -55,13 +56,20 @@ export default class Notifier {
   constructor(
     messenger: Messenger,
     sink: Sink,
-    opts: { names?: () => string[]; picture?: (contact: Contact) => string | null } = {}
+    opts: {
+      names?: () => string[]
+      picture?: (contact: Contact) => string | null
+      // Whether something else shows it: the push addon does a machine's, on the
+      // phone that has the machine, whether ekho runs or not.
+      elsewhere?: (msg: Message) => boolean
+    } = {}
   ) {
     this.messenger = messenger
     this.sink = sink
     this.foreground = true
     this.names = opts.names ?? (() => [])
     this.picture = opts.picture ?? (() => null)
+    this.elsewhere = opts.elsewhere ?? (() => false)
 
     this._ids = new Map()
     this._contacts = new Map()
@@ -154,8 +162,7 @@ export default class Notifier {
 
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received' || msg.notice === true) return
-    // The push addon shows a machine's itself off screen, running or not.
-    if (msg.via === 'ntfy-private') return
+    if (this.elsewhere(msg)) return
     // ntfy topics are notifications by nature; other channels only when they name you.
     if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone

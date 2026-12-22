@@ -287,7 +287,13 @@ function isDirect(d: any): d is DirectState {
 // As saved, or from a phone's feed: one that isn't an address is dropped.
 function isMachine(m: any): m is MachineAddress {
   if (typeof m !== 'object' || m === null) return false
-  return /^[0-9a-f]{64}$/.test(m.key) && /^https?:\/\/[^/]/.test(m.inbox)
+  if (!/^[0-9a-f]{64}$/.test(m.key) || !/^https?:\/\/[^/]/.test(m.inbox)) return false
+  try {
+    new URL(m.inbox)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // A key, short enough to read as a name until they're given one.

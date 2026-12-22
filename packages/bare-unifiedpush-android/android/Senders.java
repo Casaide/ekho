@@ -2,10 +2,18 @@ package bare.unifiedpush.android;
 
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -31,8 +39,10 @@ import org.json.JSONObject;
 final class Senders {
   private static final String PREFS = "bare.unifiedpush.senders";
   private static final String TAG = "ekho-push";
-  // Messages kept for an app that isn't opened; past it the oldest go.
-  private static final int MOST = 2000;
+  // Messages of one sender kept for an app that isn't opened; past it the
+  // oldest go.
+  private static final int MOST = 1000;
+  // Of each sender's: one that never stops mustn't push out another's.
   private static final int SEEN = 200;
   // Lines a notification shows, the newest.
   private static final int LINES = 5;
@@ -50,7 +60,7 @@ final class Senders {
 
   // --- From the app ---
 
-  static void add(Context context, String id, String distributor, String vapid, String about)
+  static synchronized void add(Context context, String id, String distributor, String vapid, String about)
       throws Exception {
     SharedPreferences prefs = prefs(context);
     Keys.SENDERS.publicKey(prefs);
@@ -63,6 +73,10 @@ final class Senders {
       token = null;
     }
     if (token == null) token = UUID.randomUUID().toString();
+    // Asked again after a no, it's waiting for an answer again.
+    if (!"on".equals(prefs.getString("status." + id, null))) {
+      prefs.edit().remove("status." + id).remove("reason." + id).commit();
+    }
     prefs
         .edit()
         .putString("token." + id, token)
@@ -71,7 +85,7 @@ final class Senders {
     PushBridge.ask(context, distributor, token, vapid, about);
   }
 
-  static void remove(Context context, String id) {
+  static synchronized void remove(Context context, String id) {
     SharedPreferences prefs = prefs(context);
     String token = prefs.getString("token." + id, null);
     if (token == null) return;
@@ -152,7 +166,10 @@ final class Senders {
         });
   }
 
-  private static void receive(Context context, String action, String token, Intent intent)
+  // One at a time with add and remove: an answer for an address that was just
+  // removed mustn't bring it back.
+  private static synchronized void receive(
+      Context context, String action, String token, Intent intent)
       throws Exception {
     SharedPreferences prefs = prefs(context);
     String sender = find(prefs, token);
@@ -216,13 +233,14 @@ final class Senders {
     }
 
     String id = hash(plain);
-    List<String> seen = new ArrayList<>(Arrays.asList(prefs.getString("seen", "").split("\n")));
+    String before = prefs.getString("seen." + sender, "");
+    List<String> seen = new ArrayList<>(Arrays.asList(before.split("\n")));
     if (seen.contains(id)) return;
     // Kept before anything else: once acknowledged, the push app has none.
-    keep(context, id, plain);
+    keep(context, sender, id, plain);
     seen.add(id);
     while (seen.size() > SEEN) seen.remove(0);
-    prefs.edit().putString("seen", String.join("\n", seen)).commit();
+    prefs.edit().putString("seen." + sender, String.join("\n", seen)).commit();
 
     if (PushBridge.alive) PushBridge.event("sender-message", "");
     if (message != null && !onScreen) show(context, opener, sender, message);
@@ -248,29 +266,89 @@ final class Senders {
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
 
     int id = known.getInt("id");
+    String name = known.getString("name");
     NotificationManager manager = context.getSystemService(NotificationManager.class);
     // With the lines it already shows, if it's still there.
     ArrayList<String> lines = new ArrayList<>();
+    ArrayList<Long> times = new ArrayList<>();
     int count = 1;
     for (StatusBarNotification shown : manager.getActiveNotifications()) {
       Bundle extras = shown.getNotification().extras;
       if (shown.getId() != id || extras.getStringArrayList("ekho.lines") == null) continue;
       lines.addAll(extras.getStringArrayList("ekho.lines"));
+      for (long time : extras.getLongArray("ekho.times")) times.add(time);
       count += extras.getInt("ekho.count");
     }
     lines.add(shorten(text));
-    while (lines.size() > LINES) lines.remove(0);
+    times.add(System.currentTimeMillis());
+    while (lines.size() > LINES) {
+      lines.remove(0);
+      times.remove(0);
+    }
+
+    // A conversation, as bare-notifications-android shows one: Android lists
+    // it, and the user can let it through Do Not Disturb.
+    Icon face = face(known.optString("picture", ""));
+    String key = known.getString("key");
+    Person person = new Person.Builder().setKey(key).setName(name).setIcon(face).build();
+    shortcut(context, key, name, person, face);
+    Notification.MessagingStyle style =
+        new Notification.MessagingStyle(new Person.Builder().setName("you").build());
+    long[] at = new long[times.size()];
+    for (int i = 0; i < at.length; i++) {
+      at[i] = times.get(i);
+      style.addMessage(lines.get(i), at[i], person);
+    }
 
     Bundle extras = new Bundle();
     extras.putStringArrayList("ekho.lines", lines);
+    extras.putLongArray("ekho.times", at);
     extras.putInt("ekho.count", count);
-    String title = known.getString("name") + (count > 1 ? " · " + count : "");
     Notification notification =
-        PushBridge.builder(context, id, title, lines.get(lines.size() - 1), false)
-            .setStyle(new Notification.BigTextStyle().bigText(String.join("\n", lines)))
+        PushBridge.builder(context, id, name, lines.get(lines.size() - 1), false)
+            .setContentIntent(chat(context, id, sender))
+            .setNumber(count)
+            .setStyle(style)
+            .setShortcutId(key)
             .addExtras(extras)
             .build();
     manager.notify(id, notification);
+  }
+
+  // Opens the app at this conversation, as a link does (bare-open-url-android),
+  // which works whether or not the app runs.
+  private static PendingIntent chat(Context context, int id, String sender) {
+    Intent intent =
+        new Intent(Intent.ACTION_VIEW, Uri.parse("anypath://chat/" + sender))
+            .setClassName(context, "bare.open.url.android.LinkActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    return PendingIntent.getActivity(
+        context, id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  private static void shortcut(
+      Context context, String key, String name, Person person, Icon face) {
+    Intent launch =
+        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    ShortcutInfo.Builder builder =
+        new ShortcutInfo.Builder(context, key)
+            .setShortLabel(name)
+            .setLongLived(true)
+            .setPerson(person)
+            .setIntent(launch.setAction(Intent.ACTION_VIEW));
+    if (face != null) builder.setIcon(face);
+    context.getSystemService(ShortcutManager.class).pushDynamicShortcut(builder.build());
+  }
+
+  // Null for one that won't load: it never stops the message.
+  private static Icon face(String picture) {
+    if (picture.isEmpty()) return null;
+    try {
+      Bitmap bitmap = BitmapFactory.decodeFile(picture);
+      return bitmap == null ? null : Icon.createWithBitmap(bitmap);
+    } catch (RuntimeException | OutOfMemoryError e) {
+      return null;
+    }
   }
 
   private static String shorten(String text) {
@@ -290,13 +368,16 @@ final class Senders {
     return new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
   }
 
-  // Named by when it came, so in order.
-  private static void keep(Context context, String id, byte[] body) throws Exception {
+  // Named by when it came, so in order, and by whose it is.
+  private static void keep(Context context, String sender, String id, byte[] body)
+      throws Exception {
     File directory = new File(context.getFilesDir(), "senders");
     directory.mkdirs();
-    String name = String.format("%015d-%s", System.currentTimeMillis(), id.substring(0, 16));
+    String whose = hash(sender.getBytes(StandardCharsets.UTF_8)).substring(0, 16);
+    String name = System.currentTimeMillis() + "-" + whose + "-" + id.substring(0, 16);
     write(new File(directory, name), body);
-    List<File> all = kept(context);
+    List<File> all = new ArrayList<>();
+    for (File file : kept(context)) if (file.getName().contains(whose)) all.add(file);
     for (int i = 0; i < all.size() - MOST; i++) all.get(i).delete();
   }
 
@@ -335,7 +416,7 @@ final class Senders {
 
   private static void forget(SharedPreferences prefs, String id) {
     SharedPreferences.Editor edit = prefs.edit();
-    for (String field : new String[] {"token", "distributor", "endpoint", "status", "reason"}) {
+    for (String field : new String[] {"token", "distributor", "endpoint", "status", "reason", "seen"}) {
       edit.remove(field + "." + id);
     }
     edit.commit();
