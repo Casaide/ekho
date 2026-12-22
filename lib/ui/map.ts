@@ -387,7 +387,11 @@ export default class MapScreen {
 
   _draw(look: Look): void {
     const { ui, _size: size } = this
-    const taken: Rect[] = []
+    // Nothing is written over the scale or the zoom buttons.
+    const taken: Rect[] = [
+      { x: 0, y: 0, width: 24 + rule(look).width, height: 40 },
+      { x: size.width - 62, y: 0, width: 62, height: 120 }
+    ]
     // A name in the middle of `x`, if nothing's written there yet, or all the
     // same with `must`; whether it was. `apart` is the room it wants around.
     const name = (
@@ -465,14 +469,16 @@ export default class MapScreen {
       )
     ].filter(seen)
     for (const crowd of this._crowds) taken.push(around(crowd, crowd.of.length > 1 ? 16 : 8))
-    // The newest on top.
+    // You under them, so a count over you can be read; the newest on top.
+    if (you !== null) {
+      this._ground.appendChild(disc(you, 11, { borderWidth: 1, borderColor: colors.soft }))
+      this._ground.appendChild(disc(you, 4.5, { backgroundColor: colors.text }))
+    }
     for (const crowd of [...this._crowds].reverse()) {
       if (crowd.of.length > 1) this._ground.appendChild(this._crowd(crowd))
       else this._mark(crowd.of[0], look)
     }
     if (you !== null) {
-      this._ground.appendChild(disc(you, 11, { borderWidth: 1, borderColor: colors.soft }))
-      this._ground.appendChild(disc(you, 4.5, { backgroundColor: colors.text }))
       name(you.x, you.y + 13, 'you', colors.text, true, true)
     }
     const alone = this._crowds.filter((crowd) => crowd.of.length === 1).map((crowd) => crowd.of[0])
@@ -491,10 +497,18 @@ export default class MapScreen {
       )
     }
     for (const { rect, name: value, followed } of this._areas) {
-      // Over it, else under it; one you're in is always named.
+      // Over it, else under or beside it; one you're in is always named.
       const x = rect.x + rect.width / 2
-      if (name(x, rect.y - 18, value, colors.geo, true)) continue
-      name(x, rect.y + rect.height + 2, value, colors.geo, true, followed)
+      const beside = (rect.width + value.length * LETTER) / 2 + 6
+      const middle = rect.y + rect.height / 2 - 8
+      const spots = [
+        [x, rect.y - 18],
+        [x, rect.y + rect.height + 2],
+        [x + beside, middle],
+        [x - beside, middle]
+      ]
+      if (spots.some(([x, y]) => name(x, y, value, colors.geo, true))) continue
+      if (followed) name(spots[0][0], spots[0][1], value, colors.geo, true, true)
     }
     if (look.scale >= NAMED) {
       for (const country of countriesIn(look, SPACED)) {

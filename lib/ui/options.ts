@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { languageName } from '../languages.ts'
-import { colors, view, text, press, scroll, clear } from './kit.ts'
+import { view, text, press, scroll, clear } from './kit.ts'
 import style from './style.ts'
 
 type Page = 'options' | 'languages'

@@ -258,10 +258,6 @@ function narrow({ lat, scale }: Look): number {
   return 1 - close * (1 - Math.cos(lat * RADIANS))
 }
 
-function mod(value: number, by: number): number {
-  return ((value % by) + by) % by
-}
-
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value))
 }
