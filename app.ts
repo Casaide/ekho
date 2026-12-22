@@ -75,7 +75,7 @@ import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
-import type { Command, Contact, RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, Contact, LinkKind, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
@@ -483,7 +483,6 @@ const bleSeed: Uint8Array = part(
 )
 function logCarrier(state: unknown) {
   return new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
-    name: 'ble',
     state: state as never
   })
 }
@@ -1717,7 +1716,7 @@ function wireDirect() {
   const use = (conn: unknown, by: string) =>
     guard('direct', () => {
       across()
-      logs?.add(conn as never, b4a.from(by, 'hex'))
+      logs?.add(conn as never, b4a.from(by, 'hex'), { link: 'direct' })
       sayLogs(conn, by)
       sharing?.links.add(conn as never)
     })
@@ -1771,11 +1770,11 @@ function wireFiles({ place, pick, open }: Saved) {
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
   known = new Attachments(messenger, files, { pick, open, near })
-  const link = (conn: unknown, by: unknown, kind: 'ble' | 'direct') =>
+  const link = (conn: unknown, by: unknown, kind: LinkKind) =>
     guard('files', () => known!.link(conn, by as string, kind))
-  for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'ble')
+  for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'bluetooth')
   for (const [conn, by] of direct?.links() ?? []) link(conn, by, 'direct')
-  nearby?.on('link', (conn, by) => link(conn, by, 'ble'))
+  nearby?.on('link', (conn, by) => link(conn, by, 'bluetooth'))
   direct?.on('link', (conn, by) => link(conn, by, 'direct'))
   files.on('warning', (err) => log.warn('files: ' + (err as Error).message))
   files.on('moving', () => {

@@ -399,7 +399,7 @@ export function waysTo(contact: Contact): Via[] {
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
     ...(contact.nicks.length > 0 ? ['irc' as const] : []),
     ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
+    ...(contact.conversations.length > 0 ? ['log' as const] : []),
     ...(contact.machine !== null ? ['ntfy-private' as const] : [])
   ]
 }

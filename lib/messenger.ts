@@ -28,6 +28,7 @@ import type {
   IrcMessage,
   Login,
   MachineAddress,
+  LinkKind,
   Message,
   Notify,
   PlaceKey,
@@ -46,6 +47,7 @@ import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.t
 import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
+import { read } from './older.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
@@ -79,7 +81,7 @@ export interface MessengerOptions {
   ircChannels?: string[]
   // Conversations as replicated logs (anypath's LogCarrier), carried over
   // Bluetooth between phones close by, and on by any device that has them.
-  ble?: Logs
+  logs?: Logs
   // Nostr direct messages, through anypath's NostrCarrier with its relays.
   nostr?: Nostr
   // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
@@ -144,7 +146,7 @@ export interface Status {
 }
 
 // The order paths are tried in.
-const PREFER = ['ble', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -241,7 +243,7 @@ export default class Messenger extends EventEmitter {
   paths: AnyPath
   lora: LoraCarrier
   ircCarrier: IrcCarrier
-  ble: Logs | null
+  logs: Logs | null
   nostr: Nostr | null
   // Private messages with machines, once lib/machines.ts has started.
   machines: Carrier | null
@@ -340,7 +342,7 @@ export default class Messenger extends EventEmitter {
     this.answers = false
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
-    this.ble = null
+    this.logs = null
     this.nostr = opts.nostr ?? null
     this.machines = null
     this.ntfy = opts.ntfy ?? null
@@ -382,7 +384,7 @@ export default class Messenger extends EventEmitter {
               ? this.contacts.byNode(address)
               : carrier === 'nostr'
                 ? this.contacts.byNostr(address)
-                : carrier === 'ble'
+                : carrier === 'log'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
                   : carrier === 'ntfy-private'
                     ? this.contacts.byMachine(address)
@@ -408,8 +410,8 @@ export default class Messenger extends EventEmitter {
     this.paths.on('message', (msg) => {
       const m = msg as Incoming
       if (m.via === 'irc') this._onirc(m as IrcMessage, m.at)
-      else if (m.via === 'ble' && m.data !== undefined) this._ondata(m)
-      else if (m.via === 'ble') this._onble(m)
+      else if (m.via === 'log' && m.data !== undefined) this._ondata(m)
+      else if (m.via === 'log') this._onlog(m)
     })
     if (this.nostr !== null) this._hookNostr(this.nostr)
     if (this.ntfy !== null) this.ntfy.on('message', (m: any) => this._onntfy(m))
@@ -439,7 +441,7 @@ export default class Messenger extends EventEmitter {
     this._unirc = null
 
     if (opts.state) this._restore(opts.state)
-    if (opts.ble) this.setLogs(opts.ble)
+    if (opts.logs) this.setLogs(opts.logs)
 
     // The mesh channel goes by its IRC channel's name when it has one.
     this._meshIrc = opts.ircChannel ?? null
@@ -1011,13 +1013,13 @@ export default class Messenger extends EventEmitter {
   // Conversations as replicated logs, once the app has a store for them:
   // every one met in person is followed, with the keys their devices
   // connect by.
-  setLogs(ble: Logs): void {
-    this.ble = ble
-    this.paths.add(ble)
+  setLogs(logs: Logs): void {
+    this.logs = logs
+    this.paths.add(logs)
     this.on('contacts', () => this._follow())
     this._follow()
     // Someone's log reached: what went to them over Nostr goes again.
-    ble.on('update', () => this._sendAgainSoon())
+    logs.on('update', () => this._sendAgainSoon())
   }
 
   // Private messages with machines, once their feature has started.
@@ -1179,7 +1181,7 @@ export default class Messenger extends EventEmitter {
     const contact = this.contacts.byBle(a.anchor)
     if (contact === null || contact.verified === null) return
     // Over Bluetooth, only in a conversation with them.
-    if (via === 'ble' && from !== contact) return
+    if (via === 'log' && from !== contact) return
     if (!contact.proofs.some((p) => p.path === 'ble' && p.key === a.anchor)) return
     if (a.seq <= (contact.seqs[a.anchor] ?? 0)) return
 
@@ -1254,7 +1256,7 @@ export default class Messenger extends EventEmitter {
   // Whether something for them waits in their log.
   waits(contact: Contact): boolean {
     return this.thread(contact).some(
-      (m) => m.via === 'ble' && (m.state === 'sending' || m.state === 'relayed')
+      (m) => m.via === 'log' && (m.state === 'sending' || m.state === 'relayed')
     )
   }
 
@@ -1731,7 +1733,7 @@ export default class Messenger extends EventEmitter {
   // again, it's a new request.
   forget(contact: Contact): void {
     const thread = this.thread(contact)
-    for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
+    for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
@@ -1819,11 +1821,11 @@ export default class Messenger extends EventEmitter {
     if (!SEALED.includes(via)) return null
     if (via === 'ntfy-private') return via
     const live = this.remote?.live ?? []
-    if (contact.nostr.length === 0) return 'ble'
+    if (contact.nostr.length === 0) return 'log'
     const linked = this.near.has(contact.id) || this.across.has(contact.id)
-    if (linked && live.includes('ble') && contact.conversations.length > 0) return 'ble'
+    if (linked && live.includes('log') && contact.conversations.length > 0) return 'log'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
-    return live.includes('ble') ? 'ble' : 'nostr'
+    return live.includes('log') ? 'log' : 'nostr'
   }
 
   // On a linked device, the way the phone will take, from what it said can
@@ -1845,7 +1847,7 @@ export default class Messenger extends EventEmitter {
       const heard = contact.channel ? this.heard.any() : to.some((n) => this.heard.recent(n))
       if (via === 'lora' && !heard) continue
       const linked = this.near.has(contact.id) || this.across.has(contact.id)
-      if (via === 'ble' && !linked) continue
+      if (via === 'log' && !linked) continue
       ways.push(via)
     }
     return ways[0] ?? fallback
@@ -1857,7 +1859,7 @@ export default class Messenger extends EventEmitter {
   route(): Via {
     if (this.remote !== null) return this.remote.route
     const on = this.paths.carriers.filter(
-      (c) => c !== this.ble && c !== this.machines && this.paths.enabled(c.name)
+      (c) => c !== this.logs && c !== this.machines && this.paths.enabled(c.name)
     )
     const carrier = on.find((c) => c.live()) ?? on.at(-1)
     return (carrier === undefined ? null : networkOf(carrier)) as Via
@@ -1873,7 +1875,7 @@ export default class Messenger extends EventEmitter {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
-        ble: contact.conversations.map((c) => c.id).reverse(),
+        log: contact.conversations.map((c) => c.id).reverse(),
         'ntfy-private': contact.machine === null ? [] : [contact.machine.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
@@ -2280,17 +2282,18 @@ export default class Messenger extends EventEmitter {
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
     if (sent.id !== 0) {
-      // On LoRa the packet ID; on Bluetooth the log's own, which it keeps
+      // On LoRa the packet ID; in a log its own, which it keeps
       // across a restart.
-      if (sent.via === 'lora' || sent.via === 'ble') msg.id = sent.id
+      if (sent.via === 'lora' || sent.via === 'log') msg.id = sent.id
       this._pending.set(sent.via + ':' + sent.id, msg)
     }
     msg.state = sent.state
     msg.reason = sent.reason
     msg.address = sent.address
+    delete msg.link
+    linked(msg, sent)
     if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
     else delete msg.kept
-    this._crossed(msg)
     this._await(contact, msg)
 
     this.emit('update', msg)
@@ -2410,14 +2413,6 @@ export default class Messenger extends EventEmitter {
     }
   }
 
-  // In a log, and the two of you are connected directly: that's how it goes,
-  // or came.
-  _crossed(msg: Message): void {
-    if (msg.via !== 'ble') return
-    if (this.across.has(msg.contact)) msg.direct = true
-    else delete msg.direct
-  }
-
   // An announcement of your keys sent, or not: told, or to try again.
   _ontold(sent: Sent): void {
     const key = sent.via + ':' + sent.id
@@ -2459,7 +2454,7 @@ export default class Messenger extends EventEmitter {
     this._pending.delete(key)
     msg.state = sent.state
     msg.reason = sent.reason
-    this._crossed(msg)
+    linked(msg, sent)
     const contact = this.contacts.get(msg.contact)
     if (contact !== null) this._await(contact, msg)
 
@@ -2589,7 +2584,7 @@ export default class Messenger extends EventEmitter {
 
   // An entry in their log to you: only conversations met in person are
   // followed, so it's always someone you know. Dated when they wrote it.
-  _onble(m: Incoming): void {
+  _onlog(m: Incoming): void {
     const contact = this.contacts.byLog(m.from)
     if (contact === null) return
     if (m.id !== undefined && this.thread(contact).some((msg) => msg.origin === m.id)) return
@@ -2599,14 +2594,14 @@ export default class Messenger extends EventEmitter {
       contact: contact.id,
       from: null,
       text: m.text,
-      via: 'ble',
+      via: 'log',
       state: 'received',
       reason: null,
       address: m.from,
       time: m.at ?? this.now(),
       ...(m.id === undefined ? {} : { origin: m.id }),
-      ...(this.across.has(contact.id) ? { direct: true } : {}),
-      ...proofOf(m, 'ble')
+      ...linkOf(m),
+      ...proofOf(m, 'log')
     })
   }
 
@@ -2622,11 +2617,11 @@ export default class Messenger extends EventEmitter {
         const follow = { logs: conversation.logs, devices: contact.ble }
         const seen = JSON.stringify(follow)
         now.set(conversation.id, seen)
-        if (this._followed.get(conversation.id) !== seen) this.ble!.follow(conversation.id, follow)
+        if (this._followed.get(conversation.id) !== seen) this.logs!.follow(conversation.id, follow)
       }
     }
     for (const id of this._followed.keys()) {
-      if (!now.has(id)) this.ble!.unfollow(id).catch(noop)
+      if (!now.has(id)) this.logs!.unfollow(id).catch(noop)
     }
     this._followed = now
   }
@@ -2644,12 +2639,12 @@ export default class Messenger extends EventEmitter {
     const contact =
       m.via === 'nostr'
         ? this.contacts.byNostr(m.from)
-        : m.via === 'ble'
+        : m.via === 'log'
           ? this.contacts.byLog(m.from)
           : null
     if (m.data!.type === KEYS) {
       if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
-      else if (contact !== null) this._onkeys(contact, m, 'ble')
+      else if (contact !== null) this._onkeys(contact, m, 'log')
       return
     }
     if (m.data!.type === CONNECT) {
@@ -2658,11 +2653,11 @@ export default class Messenger extends EventEmitter {
     }
     if (contact === null || !contact.saved) return
     if (m.data!.type === AGAIN) {
-      if (m.via === 'ble') this._onagain(contact, m)
+      if (m.via === 'log') this._onagain(contact, m)
       return
     }
     if (m.data!.type === AGAIN_GOT) {
-      if (m.via === 'ble') this._ongotagain(contact, m)
+      if (m.via === 'log') this._ongotagain(contact, m)
       return
     }
     this.emit('data', m, contact)
@@ -2682,17 +2677,17 @@ export default class Messenger extends EventEmitter {
   // over your log with them now it reaches them: once a run each, only
   // lately's, and only to a log, never another relay or IRC.
   _sendAgain(): void {
-    if (this.ble === null || this.mirrored) return
+    if (this.logs === null || this.mirrored) return
     const since = this.now() - AGAIN_BACK
     for (const contact of this.contacts.all()) {
       if (contact.channel || contact.conversations.length === 0) continue
       const peer = this.peerOf(contact)
-      if (this.ble.reaches(peer) !== 'now') continue
+      if (this.logs.reaches(peer) !== 'now') continue
       for (const msg of (this._threads.get(contact.id) ?? []).slice(-AGAIN_LINES)) {
         if (msg.via !== 'nostr' || msg.state !== 'sent' || msg.rumor === undefined) continue
         if (msg.time < since || msg.file !== undefined || this._sentAgain.has(msg)) continue
         const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
-        const sent = this.ble.send(peer, { text: '', data: { type: AGAIN, body } })
+        const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
         if (sent.state === 'failed') continue
         this._sentAgain.add(msg)
         this._again.set(sent.via + ':' + sent.id, msg)
@@ -2716,7 +2711,7 @@ export default class Messenger extends EventEmitter {
     // by its words and when it came, the nearest, and given the id now.
     const thread = this.thread(contact)
     let original = thread.find(
-      (o) => o.state === 'received' && o.rumor === id && (o.via === 'nostr' || o.via === 'ble')
+      (o) => o.state === 'received' && o.rumor === id && (o.via === 'nostr' || o.via === 'log')
     )
     if (original === undefined && at !== undefined) {
       let near = AGAIN_NEAR
@@ -2731,7 +2726,8 @@ export default class Messenger extends EventEmitter {
     this._gotAgain(contact, id)
     if (original !== undefined) {
       if (original.via === 'nostr' && original.also === undefined) {
-        original.also = 'ble'
+        original.also = 'log'
+        linked(original, m)
         this.emit('update', original)
       }
       return
@@ -2741,22 +2737,22 @@ export default class Messenger extends EventEmitter {
       contact: contact.id,
       from: null,
       text,
-      via: 'ble',
+      via: 'log',
       state: 'received',
       reason: null,
       address: m.from,
       rumor: id,
       // When they wrote it, by their word, as over Nostr: their own line.
       ...when(at, this.now()),
-      ...(this.across.has(contact.id) ? { direct: true } : {}),
-      ...proofOf(m, 'ble')
+      ...linkOf(m),
+      ...proofOf(m, 'log')
     })
   }
 
   // Told over our log that we have their copy, by its rumor id.
   _gotAgain(contact: Contact, id: string): void {
     const body = JSON.stringify({ id })
-    this.ble?.send(this.peerOf(contact), { text: '', data: { type: AGAIN_GOT, body } })
+    this.logs?.send(this.peerOf(contact), { text: '', data: { type: AGAIN_GOT, body } })
   }
 
   // They have what we sent again: delivered.
@@ -2797,10 +2793,10 @@ export default class Messenger extends EventEmitter {
     // over another relay.
     if (m.id !== undefined) {
       const copy = this.thread(contact).find(
-        (o) => o.state === 'received' && (o.via === 'ble' || o.via === 'nostr') && o.rumor === m.id
+        (o) => o.state === 'received' && (o.via === 'log' || o.via === 'nostr') && o.rumor === m.id
       )
       if (copy !== undefined) {
-        if (copy.via === 'ble' && copy.also === undefined) {
+        if (copy.via === 'log' && copy.also === undefined) {
           copy.also = 'nostr'
           this.emit('update', copy)
         }
@@ -3041,12 +3037,13 @@ export default class Messenger extends EventEmitter {
 
     for (const [id, thread] of Object.entries(state.threads)) {
       for (const msg of thread) {
+        read(msg)
         // Its ack can't arrive any more: the radio session it was sent in is
         // gone. Shown as failed, so it can be retried.
-        // On Bluetooth it's in your log and goes when they're near: it
+        // In your log it goes when a link to them is up: it
         // waits for its answer again.
-        if (msg.via === 'ble' && (msg.state === 'sending' || msg.state === 'relayed')) {
-          this._pending.set('ble:' + msg.id, msg)
+        if (msg.via === 'log' && (msg.state === 'sending' || msg.state === 'relayed')) {
+          this._pending.set('log:' + msg.id, msg)
         } else if (isWaiting(msg) || (msg.state === 'sending' && this._keptTo(id, msg))) {
           // It goes once that relay is up. One sent just before ekho stopped
           // may arrive twice, rather than not at all.
@@ -3162,7 +3159,7 @@ export default class Messenger extends EventEmitter {
     const mine = m === null
     const has = (msg: Message) => msg.file?.id === file.id && (msg.state !== 'received') === mine
     if (this.thread(contact).some(has)) return
-    const via = m?.via === 'ble' || (mine && contact.ble.length > 0) ? 'ble' : 'nostr'
+    const via = m?.via === 'log' || (mine && contact.ble.length > 0) ? 'log' : 'nostr'
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
@@ -3174,6 +3171,7 @@ export default class Messenger extends EventEmitter {
       address: null,
       time: this.now(),
       file,
+      ...(mine ? {} : linkOf(m)),
       ...(mine ? {} : proofOf(m, via))
     })
   }
@@ -3224,6 +3222,7 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
         this.emit('update', twin)
@@ -3363,6 +3362,7 @@ function packetOf(msg: Message): number | null {
 function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
   if (msg.reactions === undefined) delete ours.reactions
+  if (msg.link === undefined) delete ours.link
   // Read or not here is this device's own to say.
   const { unseen: _unseen, ...rest } = msg
   Object.assign(ours, rest)
@@ -3397,7 +3397,7 @@ export function isWaiting(msg: Message): boolean {
 }
 
 // The ways only the two people talking can read, whatever radio they have.
-export const SEALED: Via[] = ['nostr', 'ble', 'ntfy-private']
+export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
 
 // A reply as text, for where nothing else says what it answers.
 // Only our own quote marks in it, so `unquoted` can tell where it ends.
@@ -3466,6 +3466,15 @@ function proofOf(
   const proof: SenderProof = { kind: m.proof.kind, key: m.proof.key, via }
   if (m.proof.kind === 'server' && server !== null) proof.server = server
   return { proof }
+}
+
+// The link a message in a log came or went over, as anypath says.
+function linkOf(m: { link?: string }): { link?: LinkKind } {
+  return m.link === undefined ? {} : { link: m.link as LinkKind }
+}
+
+function linked(msg: Message, m: { link?: string }): void {
+  Object.assign(msg, linkOf(m))
 }
 
 // A login once, whatever the case of its account.

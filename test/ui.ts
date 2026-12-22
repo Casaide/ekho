@@ -52,7 +52,7 @@ function logs(t: any): LogCarrier {
   const dir = path.join(os.tmpdir(), 'ekho-ui-' + Math.random().toString(16).slice(2))
   const store = new Corestore(dir)
   t.teardown(() => store.close())
-  return new LogCarrier(store, b4a.alloc(32, 'ui'), { name: 'ble' })
+  return new LogCarrier(store, b4a.alloc(32, 'ui'))
 }
 
 // Actions that do nothing, with any overridden.
@@ -1578,7 +1578,7 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
   setup.nostr = false
   const turned: boolean[] = []
   const ui = new Ui(
-    new Messenger({ nostr: nostr as never, ble: logs(t) as never }),
+    new Messenger({ nostr: nostr as never, logs: logs(t) as never }),
     actions({ setNostr: (on: boolean) => turned.push(on) }),
     { compact: true, setup }
   )
@@ -1645,7 +1645,7 @@ test('a screen that scrolls keeps its padding below the last row', async (t) => 
 })
 
 test('settings lists every path in the order tried, then devices, messages and help', (t) => {
-  const messenger = new Messenger({ ble: logs(t) as never })
+  const messenger = new Messenger({ logs: logs(t) as never })
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -1889,7 +1889,7 @@ test('the radio screen: private channels stay on the radio, public ones name the
 test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {
   const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
   nostr.publicKey = 'b'.repeat(64)
-  const messenger = new Messenger({ nostr: nostr as never, ble: logs(t) as never })
+  const messenger = new Messenger({ nostr: nostr as never, logs: logs(t) as never })
   const setup = fresh()
   setup.bluetooth = false
   setup.relays = ['wss://relay.example.net']
@@ -2489,7 +2489,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(messenger, ivan, 'nostr').locked, true)
   t.equal(privacy(messenger, ivan, 'nostr').word, 'private')
   t.ok(privacy(messenger, ivan, 'nostr').says.includes('only you and ivan'))
-  t.equal(privacy(messenger, ivan, 'ble').locked, true)
+  t.equal(privacy(messenger, ivan, 'log').locked, true)
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
   t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
@@ -4414,12 +4414,42 @@ test('a line where the path changes has the lock, and is a bar once it is not pr
   messenger.send(lena, 'two')
   relays(true)
   messenger.send(lena, 'three')
-  messenger.send(lena, 'four', { via: 'ble' })
+  messenger.send(lena, 'four', { via: 'log' })
   ui.render()
   const shown = texts(ui.root)
   t.ok(shown.includes('now over irc · not private'))
   t.ok(shown.includes('now over nostr · private again'))
-  t.ok(shown.includes('now over bluetooth'), 'still private: only where')
+  t.notOk(shown.includes('now over a link between your phones'), 'nothing has carried it yet')
+
+  // Said by name once one has carried it.
+  const four = messenger.thread(lena).at(-1)!
+  for (const [link, words] of [
+    ['bluetooth', 'now over bluetooth'],
+    ['direct', 'now over a direct connection']
+  ] as const) {
+    four.link = link
+    messenger.emit('update', four)
+    ui.render()
+    t.ok(texts(ui.root).includes(words))
+  }
+})
+
+test('a copy of a Nostr message over their log is no change of path', (t) => {
+  const { ui, messenger, lena } = twoWays(t)
+  for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
+  Object.assign(messenger.thread(lena)[1], { also: 'log', link: 'bluetooth' })
+  ui.render()
+  t.ok(texts(ui.root).includes('[bluetooth + nostr]'))
+  t.notOk(texts(ui.root).some((s) => s.startsWith('now over')))
+})
+
+test('after one still waiting in their log, going public is said', (t) => {
+  const { ui, messenger, lena, relays } = twoWays(t)
+  relays(false)
+  messenger.send(lena, 'one', { via: 'log' })
+  messenger.send(lena, 'two')
+  ui.render()
+  t.ok(texts(ui.root).includes('now over irc · not private'))
 })
 
 test('a private message is not quoted where others can read it, nor retried there', (t) => {

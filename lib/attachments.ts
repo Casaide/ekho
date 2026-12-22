@@ -4,7 +4,7 @@ import { TYPE } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
 import type Messenger from './messenger.ts'
-import type { Contact, Message } from './types.ts'
+import type { Contact, LinkKind, Message } from './types.ts'
 
 export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
@@ -19,7 +19,7 @@ export interface AttachmentsOptions {
 interface Link {
   conn: any
   by: string
-  kind: 'ble' | 'direct'
+  kind: LinkKind
 }
 
 // Files in private chats: between the Messenger, which shows each as a line
@@ -91,7 +91,7 @@ export default class Attachments extends EventEmitter {
   }
 
   // A link proved to be whoever has the key `by`.
-  link(conn: any, by: string, kind: 'ble' | 'direct'): void {
+  link(conn: any, by: string, kind: LinkKind): void {
     const link = { conn, by, kind }
     this._links.set(link, false)
     conn.on('close', () => this._links.delete(link))

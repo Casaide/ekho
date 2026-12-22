@@ -210,7 +210,7 @@ test('two contacts joined keep their files and links', async (t: any) => {
 test('a link to someone met just now is theirs once they are saved', (t: any) => {
   const { ana } = couple(t)
   const conn = new EventEmitter()
-  ana.attachments.link(conn, EVE, 'ble')
+  ana.attachments.link(conn, EVE, 'bluetooth')
   t.equal(ana.files._links.size, 0)
   const eve = ana.messenger.contacts.add({ nostr: EVE })
   t.equal(ana.files._links.size, 0)
