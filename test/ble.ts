@@ -7,7 +7,7 @@ import NoiseSecretStream from '@hyperswarm/secret-stream'
 import LogCarrier from 'anypath/log'
 import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
-import Messenger from '../lib/messenger.ts'
+import Messenger, { isWaiting } from '../lib/messenger.ts'
 import type { Contact } from '../lib/types.ts'
 import { FakeNostr, FakeRadio, clock } from './helpers.ts'
 
@@ -51,6 +51,23 @@ async function link(a: Phone, b: Phone) {
     x.destroy()
     y.destroy()
   }
+}
+
+// Both said yes to keeping to a relay, and were heard through it.
+function keeping(url: string, key: string) {
+  const said = { on: true, url, here: true, at: 5 }
+  const theirs = { ...said, written: 0 }
+  const rest = {
+    no: 0,
+    doubt: false,
+    was: url,
+    sent: 0,
+    seen: 5,
+    owed: false,
+    left: [],
+    others: {}
+  }
+  return { on: true, url, key, said, theirs, ...rest } as never
 }
 
 // Met in person: each saves the other, with the other phone's key and log.
@@ -240,6 +257,79 @@ test('sent over Nostr while apart, it goes again over the log once you meet, and
   const before = JSON.stringify(mine.ble.toJSON())
   mine.messenger._sendAgain()
   t.equal(JSON.stringify(mine.ble.toJSON()), before)
+  unlink()
+})
+
+test('waiting for the one relay, it goes over the log once you meet, before anything new', async (t) => {
+  const ours = 'wss://ours.test'
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  const theirNostr = new FakeNostr()
+  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
+  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
+  mine.messenger.relaysTo = () => [ours]
+  mine.messenger.relaysToo = () => []
+  friend.onlyRelay = keeping(ours, 'b'.repeat(64))
+  nostr.turn('wss://public.test')
+
+  const first = mine.messenger.send(friend, 'first')
+  const next = mine.messenger.send(friend, 'next')
+  t.ok(isWaiting(first) && isWaiting(next))
+
+  const both = once(mine.messenger, 'update', (m) => m.id === next.id && m.state === 'delivered')
+  const unlink = await link(mine, theirs)
+  for (let i = 0; i < 100 && mine.messenger.routeFor(friend) !== 'ble'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  const last = mine.messenger.send(friend, 'last')
+  t.equal(last.via, 'ble')
+  await both
+  t.equal(first.state, 'delivered')
+  const lines = () => theirs.messenger.thread(me).map((m) => m.text)
+  for (let i = 0; i < 100 && lines().length < 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.deepStrictEqual(lines(), ['first', 'next', 'last'])
+
+  // The relay is back: they have them, so nothing goes.
+  nostr.sends.length = 0
+  nostr.turn(ours)
+  t.equal(nostr.sends.length, 0)
+  unlink()
+})
+
+test('the relay back before they said they have it: the same message by both, shown once', async (t) => {
+  const ours = 'wss://ours.test'
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  const theirNostr = new FakeNostr()
+  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
+  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
+  mine.messenger.relaysTo = () => [ours]
+  mine.messenger.relaysToo = () => []
+  friend.onlyRelay = keeping(ours, 'b'.repeat(64))
+  nostr.turn('wss://public.test')
+  const msg = mine.messenger.send(friend, 'first')
+  theirs.messenger._gotAgain = () => {}
+
+  const arrived = once(theirs.messenger, 'message')
+  const unlink = await link(mine, theirs)
+  t.equal((await arrived).text, 'first')
+  t.ok(isWaiting(msg), 'nobody said they have it')
+
+  nostr.turn(ours)
+  t.equal(msg.state, 'sent')
+  const { out } = nostr.sends.at(-1)! as any
+  theirNostr.hear('a'.repeat(64), 'first', out.written, msg.rumor)
+  t.equal(theirs.messenger.thread(me).length, 1)
   unlink()
 })
 
