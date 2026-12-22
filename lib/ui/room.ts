@@ -54,12 +54,11 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   if (isRadioRoom(contact)) {
     const priv =
       index === null ? isPrivateRoom(contact) : messenger.radioChannelKey(index) === 'private'
-    const reach = priv ? 'private radio channel' : 'radio channel'
+    const reach = index === null ? 'not on the radio yet' : 'lora only'
     return {
       tag: null,
       reach,
-      info:
-        reach + (index === null ? ' · connect your radio to write' : ' ' + index + ' · lora only'),
+      info: (priv ? 'private radio channel · ' : 'radio channel · ') + reach,
       paths:
         index === null
           ? []

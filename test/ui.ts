@@ -1767,7 +1767,7 @@ test('the radio screen: private channels stay on the radio, public ones name the
     shown.some((value) => value.includes('#home')),
     'a private channel never offers IRC'
   )
-  t.ok(shown.includes('not on irc yet · #longfast'))
+  t.ok(shown.includes('only on the radio'))
   t.ok(shown.includes('EU_868'), 'the radio details')
   t.notOk(shown.includes('irc setup ›'), 'IRC has its own screen')
 })

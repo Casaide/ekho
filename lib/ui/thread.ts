@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import type { Contact, Message, Via } from '../types.ts'
+import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
@@ -486,7 +486,7 @@ export default class Thread {
       this._open?.id ?? '',
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
-      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '')),
+      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...this._unhidden,
       ...this._unlocked
@@ -759,6 +759,12 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
+    for (const [emoji, who] of byEmoji(msg.reactions ?? [])) {
+      const names = who.map((r) =>
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+      )
+      this._detail.appendChild(row(emoji, names.join(', ')))
+    }
     const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
     this._detail.appendChild(
       row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
@@ -824,8 +830,8 @@ export default class Thread {
       }
     }
     if (msg.state === 'received') {
-      // Any emoji: the common ones a tap away, anything else typed. Sent as
-      // a short text until bare-meshtastic carries Meshtastic's reactions.
+      // Any emoji: the common ones a tap away, anything else typed. On the
+      // message itself over LoRa; elsewhere a short text.
       const picks = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6 })
       for (const emoji of EMOJI) {
         picks.appendChild(
@@ -1032,6 +1038,21 @@ export default class Thread {
         mine ? [words, bar] : [bar, words]
       )
     ]
+    if (msg.reply !== undefined) {
+      children.unshift(
+        text(
+          '↩️ ' + msg.reply.name + ': ' + msg.reply.text,
+          {
+            color: colors.muted,
+            fontSize: 12,
+            paddingHorizontal: 12,
+            textAlign: mine ? 'right' : 'left'
+          },
+          1
+        )
+      )
+    }
+    if (msg.reactions !== undefined) children.push(reactions(msg.reactions, mine))
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -1334,6 +1355,8 @@ export default class Thread {
       msg.reason,
       msg.also,
       msg.repeats,
+      msg.reply?.packet,
+      reacted(msg),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
       msg.wrote,
@@ -1751,6 +1774,53 @@ export default class Thread {
     this.renderCompose()
     this.render()
   }
+}
+
+// Emoji on a message, each once with how many: yours lit, or red when it
+// didn't go out.
+function reactions(all: Reaction[], mine: boolean): any {
+  const chips = byEmoji(all).map(([emoji, who]) => {
+    const own = who.find((r) => r.address === null)
+    const failed = own?.state === 'failed'
+    const color = failed ? colors.failed : own === undefined ? colors.edge : colors.accent
+    return view(
+      {
+        flexDirection: 'row',
+        gap: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderWidth: 1,
+        borderColor: color,
+        borderRadius: 10,
+        opacity: own?.state === 'sending' ? 0.5 : 1
+      },
+      [
+        text(emoji, { color: colors.text, fontSize: 13 }),
+        ...(who.length > 1 ? [text(String(who.length), { color: colors.soft, fontSize: 11 })] : []),
+        ...(failed ? [text('failed', { color: colors.failed, fontSize: 11 })] : [])
+      ]
+    )
+  })
+  return view(
+    {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      paddingHorizontal: 12,
+      justifyContent: mine ? 'flex-end' : 'flex-start'
+    },
+    chips
+  )
+}
+
+function byEmoji(all: Reaction[]): [string, Reaction[]][] {
+  const by = new Map<string, Reaction[]>()
+  for (const r of all) by.set(r.emoji, [...(by.get(r.emoji) ?? []), r])
+  return [...by]
+}
+
+function reacted(msg: Message): string {
+  return (msg.reactions ?? []).map((r) => r.emoji + (r.state ?? '')).join()
 }
 
 // Bulgarian's letters, and a chat that writes Bulgarian: a quarter or more

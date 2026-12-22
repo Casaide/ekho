@@ -5,7 +5,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
-import type { Carrier, Incoming, Peer, Sent } from 'anypath'
+import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
   LogKeys,
@@ -15,9 +15,11 @@ import type {
   Login,
   Message,
   Proof,
+  Quote,
   Radio,
   RadioChannel,
   RadioMessage,
+  Reaction,
   SenderProof,
   Via
 } from './types.ts'
@@ -116,6 +118,12 @@ export interface Status {
 // The order paths are tried in.
 const PREFER = ['ble', 'lora', 'nostr', 'irc', 'ntfy', 'geo']
 
+// How much of a message a reply keeps, to show above it.
+const QUOTED = 120
+// Reactions shown on one message, and from any one person.
+const REACTIONS = 40
+const EACH = 3
+
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
 const TWIN_WINDOW = 2 * 60 * 1000
@@ -165,6 +173,10 @@ export default class Messenger extends EventEmitter {
   mesh: boolean
   hiddenRooms: Set<string>
   _rooms: Map<number, string>
+  // Our reactions waiting for their ack, by packet.
+  _reacting: Map<number, { msg: Message; reaction: Reaction }>
+  // Linked: whether the phone knows replies and reactions (lib/mirror.ts).
+  answers: boolean
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -236,6 +248,8 @@ export default class Messenger extends EventEmitter {
     this.mesh = false
     this.hiddenRooms = new Set(opts.hiddenRooms ?? [])
     this._rooms = new Map()
+    this._reacting = new Map()
+    this.answers = false
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.ble = null
@@ -795,31 +809,70 @@ export default class Messenger extends EventEmitter {
     this._ask({ type: 'rename', contact: contact.id, alias })
   }
 
-  // Replies and reactions travel as a short text message for now. Meshtastic
-  // has native ones, which need bare-meshtastic support; IRC never will. As
-  // mirco suggested, they read the way motaba's own app writes them:
-  // ↩️, then who said it and the first two words, then the answer:
-  // `↩️ "mirco: and the…": 👍`.
+  // Over LoRa, a reply names the message it answers, as Meshtastic's own
+  // apps do. IRC has no such thing, so elsewhere it's in the text, the way
+  // motaba's own app writes it, as mirco suggested: ↩️, then who said it
+  // and the first two words, then the answer: `↩️ "mirco: and the…": 👍`.
   reply(msg: Message, text: string, opts: { wrote?: string } = {}): Message {
+    const contact = this.contacts.get(msg.contact)!
+    const packet = this._answerable(contact, msg)
+    if (packet !== null) {
+      return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
+    }
     const prefix = this.replyTo(msg)
     const wrote = opts.wrote === undefined ? {} : { wrote: prefix + opts.wrote }
-    return this.send(this.contacts.get(msg.contact)!, prefix + text, wrote)
+    return this.send(contact, prefix + text, wrote)
   }
 
-  // What goes before a reply's text. The name is the one others see: the
-  // sender's nick in a channel, theirs in a direct conversation, ours for our
-  // own messages.
+  // What goes before a reply's text where the text has to say it. The name
+  // is the one others see: the sender's nick in a channel, theirs in a
+  // direct conversation, ours for our own messages.
   replyTo(msg: Message): string {
+    return written(this._quote(msg, 0))
+  }
+
+  _quote(msg: Message, packet: number): Quote {
     const contact = this.contacts.get(msg.contact)!
     const name =
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.alias ?? contact.name)
-    return '↩️ "' + name + ': ' + quote(msg.text) + '": '
+    return { packet, name, text: msg.text.slice(0, QUOTED) }
   }
 
-  react(msg: Message, emoji: string): Message {
-    return this.reply(msg, emoji)
+  // An emoji on a message: on the message itself over LoRa, else as a
+  // reply.
+  react(msg: Message, emoji: string): void {
+    const contact = this.contacts.get(msg.contact)!
+    const packet = this._answerable(contact, msg)
+    if (packet === null || !isEmoji(emoji)) {
+      this.reply(msg, emoji)
+      return
+    }
+    const reaction: Reaction = { emoji, from: null, address: null, state: 'sending' }
+    // The same one again is another try.
+    const others = (msg.reactions ?? []).filter((r) => r.address !== null || r.emoji !== emoji)
+    msg.reactions = [...others, reaction]
+    if (this.relay !== null) {
+      this.relay({ type: 'react', ref: msg.ref!, emoji })
+    } else {
+      const answers = { id: packet, reaction: true }
+      const sent = this.lora.send(this.peerOf(contact), { text: emoji, answers })
+      reaction.state = sent.state
+      if (sent.state === 'sending') this._reacting.set(sent.id, { msg, reaction })
+    }
+    this.emit('update', msg)
+  }
+
+  // The packet to answer it by, if it came or went over LoRa and what's
+  // written now goes there too; else null.
+  _answerable(contact: Contact, msg: Message): number | null {
+    if (this.routeFor(contact) !== 'lora') return null
+    // Linked, the phone does it, if it's new enough to.
+    if (this.relay !== null ? !this.answers || msg.ref === undefined : this.radio === null) {
+      return null
+    }
+    return packetOf(msg)
   }
 
   toJSON(): SavedState {
@@ -1286,7 +1339,14 @@ export default class Messenger extends EventEmitter {
   send(
     contact: Contact,
     text: string,
-    opts: { via?: Via; wrote?: string; action?: boolean } = {}
+    opts: {
+      via?: Via
+      wrote?: string
+      action?: boolean
+      // What it answers, and that message's number in the feed (`reply`).
+      reply?: Quote
+      ref?: number
+    } = {}
   ): Message {
     const msg: Message = {
       id: randomId(),
@@ -1301,6 +1361,7 @@ export default class Messenger extends EventEmitter {
     }
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
+    if (opts.reply !== undefined) msg.reply = opts.reply
 
     this._push(contact, msg)
 
@@ -1312,6 +1373,7 @@ export default class Messenger extends EventEmitter {
         text,
         via: opts.via ?? null,
         ...(opts.action ? { action: true } : {}),
+        ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote })
       })
     } else {
@@ -1488,6 +1550,13 @@ export default class Messenger extends EventEmitter {
   // Send a failed LoRa message over IRC instead. Never done automatically.
   sendViaIrc(msg: Message): void {
     msg.via = 'irc'
+    // What it answers goes in the text now.
+    if (msg.reply !== undefined && this.relay === null) {
+      const prefix = written(msg.reply)
+      msg.text = prefix + msg.text
+      if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+      delete msg.reply
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'irc', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -1537,7 +1606,7 @@ export default class Messenger extends EventEmitter {
         ? undefined
         : thread.find((m) => m.id === msg.local && m.ref === undefined))
     if (ours === undefined) return this._push(known, msg)
-    Object.assign(ours, msg)
+    take(ours, msg)
     this.emit('update', ours)
   }
 
@@ -1546,7 +1615,7 @@ export default class Messenger extends EventEmitter {
     for (const thread of this._threads.values()) {
       const found = thread.find((m) => m.ref === msg.ref)
       if (found === undefined) continue
-      Object.assign(found, msg)
+      take(found, msg)
       this.emit('update', found)
       return
     }
@@ -1572,8 +1641,9 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
-    const out =
-      msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
+    const out: Outgoing = { text: msg.text }
+    if (msg.action !== undefined) out.action = msg.action
+    if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
     const sent = this._carrierFor(msg.via).send(this.peerOf(contact), out)
 
     // A carrier with acks gives the message its own id to match them by:
@@ -1602,6 +1672,13 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
+    if (sent.via === 'lora' && this._reacting.has(sent.id)) {
+      const { msg, reaction } = this._reacting.get(sent.id)!
+      this._reacting.delete(sent.id)
+      reaction.state = sent.state
+      this.emit('update', msg)
+      return
+    }
     const key = sent.via + ':' + sent.id
     const msg = this._pending.get(key)
     if (msg === undefined) return
@@ -1628,18 +1705,48 @@ export default class Messenger extends EventEmitter {
     // A channel that's hidden.
     if (contact === null) return
 
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    const emoji = m.reply && m.emoji === true && isEmoji(m.text)
+    if (emoji && answered !== null) return this._onreaction(contact, answered, m)
+
     this._public(contact, {
       id: randomId(),
       contact: contact.id,
       from: m.direct ? null : m.name,
-      text: m.text,
+      // On a message from before ekho was here: said, at least.
+      text: emoji ? '↩️ ' + m.text : m.text,
       via: 'lora',
       state: 'received',
       reason: null,
       hops: m.hops,
       address: m.from,
-      time: this.now()
+      time: this.now(),
+      ...(m.id ? { packet: m.id } : {}),
+      ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  _byPacket(contact: Contact, packet: number): Message | null {
+    return latest(this.thread(contact), -Infinity, (m) => packetOf(m) === packet)
+  }
+
+  // Someone's emoji on a message: shown on it, once each, a few from any
+  // one person. It's no line of its own, so it's never unread.
+  _onreaction(contact: Contact, msg: Message, m: RadioMessage): void {
+    if (
+      contact.channel &&
+      this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))
+    ) {
+      return
+    }
+    const all = msg.reactions ?? []
+    const theirs = all.filter((r) => r.address === m.from)
+    if (theirs.some((r) => r.emoji === m.text)) return
+    if (theirs.length >= EACH || all.length >= REACTIONS) return
+    const reaction = { emoji: m.text, from: m.name, address: m.from }
+    msg.reactions = [...all, reaction]
+    this.emit('update', msg)
+    this.emit('reaction', reaction, msg, contact)
   }
 
   // The conversation for a radio channel's message, or null while hidden.
@@ -1985,6 +2092,7 @@ export default class Messenger extends EventEmitter {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
         }
+        for (const r of msg.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
       }
       this._threads.set(id, thread)
     }
@@ -2214,6 +2322,28 @@ function listen(emitter: EventEmitter, handlers: Record<string, (...args: any[])
   return () => {
     for (const [name, fn] of Object.entries(handlers)) emitter.off(name, fn)
   }
+}
+
+// The packet others name a message by: only one that went over LoRa has one.
+function packetOf(msg: Message): number | null {
+  if (msg.via !== 'lora') return null
+  return (msg.state === 'received' ? msg.packet : msg.id) || null
+}
+
+// As another device now has it: what it no longer has is gone here too.
+function take(ours: Message, msg: Message): void {
+  if (msg.reply === undefined) delete ours.reply
+  Object.assign(ours, msg)
+}
+
+// A reply as text, for where nothing else says what it answers.
+function written(quoted: Quote): string {
+  return '↩️ "' + quoted.name + ': ' + quote(quoted.text) + '": '
+}
+
+// Only symbols, and few: anything else is words.
+export function isEmoji(text: string): boolean {
+  return text !== '' && [...text].length <= 10 && !/[\p{L}\s]/u.test(text)
 }
 
 // What a reply quotes: two words, marked as cut if there were more.

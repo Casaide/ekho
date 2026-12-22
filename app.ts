@@ -1442,6 +1442,7 @@ function tellLinked() {
   }
   linker.hub.around({
     where: where.shared(),
+    answers: true,
     radioChannels,
     server: serverChannels,
     ...presence.toJSON(),

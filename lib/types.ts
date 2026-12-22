@@ -193,6 +193,14 @@ export interface Message {
   state: State
   reason: string | null
   hops?: number
+  // Received over LoRa: its packet's id, by which others name it. Ours have
+  // it as `id`.
+  packet?: number
+  // What it answers, over LoRa, where a reply names the packet: who said
+  // it, and how it starts. Elsewhere that's written in the text itself.
+  reply?: Quote
+  // Emoji people put on it over LoRa. Elsewhere they're messages.
+  reactions?: Reaction[]
   // The carrier's own name for a message received, the same however often
   // it arrives (Bluetooth logs: the log and index), so it's kept once.
   origin?: string
@@ -237,6 +245,21 @@ export interface Message {
   notice?: true
 }
 
+export interface Quote {
+  packet: number
+  name: string
+  text: string
+}
+
+export interface Reaction {
+  emoji: string
+  // Who, by name and node; ours have neither.
+  from: string | null
+  address: string | null
+  // Ours: whether it went out.
+  state?: State
+}
+
 // What a linked device asks of the one holding the radio and IRC.
 export type Command =
   | {
@@ -249,7 +272,11 @@ export type Command =
       action?: boolean
       // What was typed, when `text` is its translation.
       wrote?: string
+      // The message it answers, which `text` then doesn't say.
+      reply?: number
     }
+  // An emoji on a message.
+  | { type: 'react'; ref: number; emoji: string }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
   // The whole state again, for a device that may have missed some of it.

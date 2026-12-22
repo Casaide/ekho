@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
+import type { Radio } from '../lib/types.ts'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
 // test play the server's side with `serve()`.
@@ -28,11 +29,13 @@ export class FakeStream extends EventEmitter {
   }
 }
 
+type SendOpts = NonNullable<Parameters<Radio['send']>[1]>
+
 // A bare-meshtastic Client stand-in: records sends, and lets a test play the
 // radio's side by emitting its events.
 export class FakeRadio extends EventEmitter {
   id: string
-  sent: { text: string; opts: { to?: number; id?: number; wantAck?: boolean } }[]
+  sent: { text: string; opts: SendOpts }[]
 
   constructor() {
     super()
@@ -40,7 +43,7 @@ export class FakeRadio extends EventEmitter {
     this.sent = []
   }
 
-  send(text: string, opts: { to?: number; id?: number; wantAck?: boolean } = {}): boolean {
+  send(text: string, opts: SendOpts = {}): boolean {
     this.sent.push({ text, opts })
     return true
   }

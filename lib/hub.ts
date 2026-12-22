@@ -47,6 +47,8 @@ export interface Around extends Seen {
   near?: string[]
   // The phone's radio's battery, once it said.
   battery?: Battery | null
+  // It takes `react`, and `reply` in `send` (missing from an older phone).
+  answers?: boolean
   // Where radios last said they were (lib/where.ts).
   where?: Record<string, Spot>
 }
@@ -378,6 +380,13 @@ export default class Hub extends EventEmitter {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
       this._local = command.local
+      const answered = command.reply === undefined ? null : this._find(command.reply)
+      if (answered !== null && answered.contact === contact.id) {
+        const wrote = command.wrote === undefined ? {} : { wrote: command.wrote }
+        messenger.reply(answered, command.text, wrote)
+        this._local = null
+        return
+      }
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
@@ -388,7 +397,8 @@ export default class Hub extends EventEmitter {
     }
     const msg = this._find(command.ref)
     if (msg === null) return
-    if (command.type === 'retry') messenger.retry(msg)
+    if (command.type === 'react') messenger.react(msg, command.emoji)
+    else if (command.type === 'retry') messenger.retry(msg)
     else messenger.sendViaIrc(msg)
   }
 
@@ -489,10 +499,14 @@ function valid(command: any): boolean {
       command.text.length <= 1000 &&
       (command.via === null ||
         ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
+      (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.wrote === undefined ||
         (typeof command.wrote === 'string' && command.wrote.length <= 1000))
     )
+  }
+  if (command?.type === 'react') {
+    return Number.isInteger(command.ref) && short(command.emoji)
   }
   if (command?.type === 'save') {
     return typeof command.contact === 'string' && typeof command.saved === 'boolean'

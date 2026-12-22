@@ -35,7 +35,6 @@ export default class RadioScreen {
   }
 
   render(): void {
-    const { messenger } = this.ui
     const info = this.ui.radioInfo
     const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
