@@ -57,6 +57,10 @@ export default class Linker extends EventEmitter {
   _sleep: Promise<void>
   _pushed: Map<string, string>
   _unreadables: WeakSet<Device>
+  _opening: WeakSet<object>
+  // Per device, by swarm key: stop reading its asks, and their record.
+  _cuts: Map<string, () => void>
+  _asks: Map<string, { done: { done: number }; live: () => boolean }>
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
@@ -83,6 +87,9 @@ export default class Linker extends EventEmitter {
     this._sleep = Promise.resolve()
     this._pushed = new Map()
     this._unreadables = new WeakSet()
+    this._opening = new WeakSet()
+    this._cuts = new Map()
+    this._asks = new Map()
     this._waiting = []
     if (this.linked) this._hold()
 
@@ -176,8 +183,8 @@ export default class Linker extends EventEmitter {
   forget(name: string): void {
     const device = this.devices.saved.devices.find((d) => d.name === name)
     if (device === undefined) return
-    this.devices.forget(device)
     this.error = null
+    this.devices.forget(device)
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
     this._pushed.delete(device.swarm)
@@ -262,31 +269,34 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
-    hub.on('history', (from: string, history: Remote, asks: Remote) => {
-      this._renewed(from, history, asks)
+    hub.on('history', (from: string, fresh: number, history: Remote, asks: Remote) => {
+      this._renewed(from, fresh, history, asks)
     })
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
     this.recorder = new Recorder(this.messenger.paths, this.devices.history)
     this.recorder.on('done', (key: string, done: number) => {
-      const device = this.devices.saved.devices.find((d) => d.swarm === key)
-      if (device?.asks === undefined) return
-      device.asks.done = done
+      const following = this._asks.get(key)
+      if (following === undefined || !following.live()) return
+      following.done.done = done
       this.emit('change')
     })
     await hub.ready()
-    // One device whose cores won't open costs only that device.
-    for (const device of this.devices.saved.devices) {
-      const key = device.history?.key
-      try {
-        await this._follow(device)
-        if (device.forked === true) this._unreadable(device, new Error(FORKED), key)
-        else await this._remote(device)
-      } catch (err) {
-        this._unreadable(device, err as Error, key)
-      }
-    }
+    // Each device on its own: one whose cores won't open, or that's off,
+    // costs only that device.
+    await Promise.all(
+      this.devices.saved.devices.map(async (device) => {
+        const key = device.history?.key
+        try {
+          await this._follow(device)
+          if (device.forked === true) this._unreadable(device, new Error(FORKED), key)
+          else await this._remote(device)
+        } catch (err) {
+          this._unreadable(device, err as Error, key)
+        }
+      })
+    )
   }
 
   // A linked device's history can't be read: forked (its core no longer
@@ -315,9 +325,22 @@ export default class Linker extends EventEmitter {
   // A linked device whose history forked or was cut short started new cores
   // and said so in its outbox: read those from the start, with nobody
   // having to link it again.
-  _renewed(from: string, history: Remote, asks: Remote): void {
+  async _renewed(from: string, fresh: number, history: Remote, asks: Remote): Promise<void> {
     const device = this.devices.saved.devices.find((d) => d.swarm === from)
-    if (device === undefined || device.history?.key === history.key) return
+    // An older one, read again after linking again, is passed over.
+    if (device === undefined || fresh <= (device.fresh ?? 0)) return
+    device.fresh = fresh
+    // What's still to read in the old cores, unless they forked, before
+    // they're let go: cut short, they hold all they had.
+    const old = this.messenger.paths.get(remoteName(device)) as RemoteCarrier | null
+    if (old !== null && !this._unreadables.has(device)) {
+      await Promise.race([
+        old.update().catch(noop),
+        new Promise((resolve) => setTimeout(resolve, 10_000))
+      ])
+    }
+    // The old outbox read no further, so its place isn't taken for the new.
+    this._cuts.get(device.swarm)?.()
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
     if (this._unreadables.delete(device)) this.error = null
@@ -335,36 +358,56 @@ export default class Linker extends EventEmitter {
     if (device.history === undefined || device.asks === undefined) return
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
     // Hypercore closes a forked core's sessions: nothing more comes from it.
-    const key = device.history.key
+    // Once per set of cores, as it's asked for both as it links and as it
+    // says it has new ones.
+    const ref = device.history
+    if (this._opening.has(ref)) return
+    this._opening.add(ref)
+    const key = ref.key
     const forked = () => this._unreadable(device, new Error(FORKED), key)
     const history = await this.devices.remoteLog<Record>(device.history, { onconflict: forked })
     const asks = await this.devices.remoteLog<Ask>(device.asks, { onconflict: forked })
     // Forked as it opened, or moved on to new cores meanwhile.
-    if (this._unreadables.has(device) || device.history.key !== key) return
+    if (this._unreadables.has(device) || device.history !== ref) return
     // Linked devices know the phone by its feed's key: that's who their
     // answers to its asks are for.
     const self = b4a.toString(this.devices.feed.key, 'hex')
     const remote = new RemoteCarrier(remoteName(device), 'irc', history, this.devices.asks, {
       self,
       caps: this.messenger.ircCarrier.caps,
-      start: device.history.read,
+      start: ref.read,
       // Replicating with it now: what it last said of its IRC is current.
       reachable: () => history.peers.length > 0
     })
     const reach = () => remote.emit('update')
     ;(history as any).on('peer-add', reach)
     ;(history as any).on('peer-remove', reach)
+    // Into the record of these cores, never newer ones it moved on to.
     remote.on('read', (read: number) => {
-      device.history!.read = read
+      ref.read = read
       this.emit('change')
     })
     this.messenger.paths.add(remote)
-    this.recorder.follow(asks, device.swarm, device.asks.done)
+    const done = device.asks
+    let cut = false
+    this._cuts.set(device.swarm, () => (cut = true))
+    // How far its asks are done goes into their own record too, and only
+    // while they're the ones it has (`done` events name the device only).
+    const view = {
+      get length() {
+        return cut ? 0 : asks.length
+      },
+      get: (index: number) => asks.get(index),
+      on: (event: string, fn: () => void) => (asks as any).on(event, fn),
+      off: (event: string, fn: () => void) => (asks as any).off(event, fn)
+    }
+    this._asks.set(device.swarm, { done, live: () => !cut })
+    this.recorder.follow(view as never, device.swarm, done.done)
     // Its push carrier, read for how waking this phone goes; not a path.
     const push = new RemoteCarrier('push via ' + device.name, 'push', history, this.devices.asks, {
       self,
       caps: remote.caps,
-      start: device.history.read
+      start: ref.read
     })
     push.on('update', () => this.emit('change'))
     this.pushes.set(device.name, push)
@@ -433,3 +476,5 @@ export default class Linker extends EventEmitter {
 function remoteName(device: Device): string {
   return 'irc via ' + device.name
 }
+
+function noop(): void {}

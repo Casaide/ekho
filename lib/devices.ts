@@ -40,9 +40,12 @@ export interface Device {
   asks?: Remote & { done: number }
   // How far its outbox has been done.
   done: number
-  // Its history forked from the copy here: never read again, as Hypercore
-  // won't, until it links again with new cores.
+  // Its history forked from the copy here: not read again, as Hypercore
+  // won't, until it says it has new cores or links again.
   forked?: boolean
+  // How many times it started its history afresh, as last heard: new cores
+  // it says it has count only if newer (a `history` command).
+  fresh?: number
 }
 
 // What's kept between runs. Keys are hex.
@@ -61,6 +64,11 @@ export interface Saved {
   // How many times this device's history and asks were started afresh, as
   // after they forked (renew): each time, new cores under new names.
   fresh?: number
+  // What the cores of the latest are named with, besides `fresh`.
+  cores?: string
+  // As a linked device: the `fresh` the hub was last told of, in the
+  // outbox. Behind `fresh`, it's told again (lib/always-on.ts).
+  told?: number
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
@@ -155,7 +163,7 @@ export default class Devices extends EventEmitter {
       encryption: { key: b4a.from(this.saved.outbox, 'hex') }
     })
     // A device that started its history afresh has new cores, named for it.
-    const renewed = this.saved.fresh ? '-' + this.saved.fresh : ''
+    const renewed = this.saved.fresh ? '-' + this.saved.fresh + '-' + this.saved.cores : ''
     this.history = this.store.get({
       name: 'history-' + VERSION + renewed,
       valueEncoding: 'json',
@@ -263,6 +271,7 @@ export default class Devices extends EventEmitter {
         swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
         ...this._mine(),
+        fresh: this.saved.fresh ?? 0,
         ...(opts.keeps === undefined ? {} : { keeps: opts.keeps })
       })
     )
@@ -326,32 +335,24 @@ export default class Devices extends EventEmitter {
 
   // As a linked device whose own history forked or lost its end (a power
   // cut): Hypercore won't take either version again, so the next run opens
-  // new ones. Their keys, to tell the hub (renewed, in the outbox). The old
-  // cores are kept, never deleted.
-  async renew(): Promise<{ history: Remote; asks: Remote }> {
+  // new cores under new names, and tells the hub. The old ones are kept.
+  renew(): void {
     this.saved.fresh = (this.saved.fresh ?? 0) + 1
+    // Named apart too: a saved state put back could count the same again.
+    this.saved.cores = random().slice(0, 16)
     this.saved.history = random()
     this.saved.asks = random()
-    const keys = { history: this.saved.history, asks: this.saved.asks }
-    const suffix = '-' + VERSION + '-' + this.saved.fresh
-    const history = this.store.get({
-      name: 'history' + suffix,
-      encryption: { key: b4a.from(keys.history, 'hex') }
-    })
-    const asks = this.store.get({
-      name: 'asks' + suffix,
-      encryption: { key: b4a.from(keys.asks, 'hex') }
-    })
-    await history.ready()
-    await asks.ready()
-    const renewed = {
-      history: { key: b4a.toString(history.key, 'hex'), encryption: keys.history },
-      asks: { key: b4a.toString(asks.key, 'hex'), encryption: keys.asks }
-    }
-    await history.close()
-    await asks.close()
     this.emit('change')
-    return renewed
+  }
+
+  // As a linked device: tell the hub of new cores, if it wasn't yet. Again
+  // after any crash before it was.
+  async tell(): Promise<void> {
+    const fresh = this.saved.fresh ?? 0
+    if (fresh === 0 || this.saved.told === fresh) return
+    await this.outbox.append({ type: 'history', fresh, ...this._mine() })
+    this.saved.told = fresh
+    this.emit('change')
   }
 
   unlink(): void {
@@ -473,6 +474,7 @@ function request(data: Uint8Array): Omit<Device, 'done'> | null {
   if (Array.isArray(asked.keeps) && asked.keeps.includes('irc')) device.keeps = ['irc']
   if (isRemote(asked.history)) device.history = { ...pick(asked.history), read: 0 }
   if (isRemote(asked.asks)) device.asks = { ...pick(asked.asks), done: 0 }
+  if (Number.isInteger(asked.fresh) && asked.fresh > 0) device.fresh = asked.fresh
   return device
 }
 

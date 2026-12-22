@@ -300,7 +300,7 @@ export default class Hub extends EventEmitter {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
     if (command.type === 'history') {
-      if (from !== null) this.emit('history', from, command.history, command.asks)
+      if (from !== null) this.emit('history', from, command.fresh, command.history, command.asks)
       return
     }
     if (command.type === 'channel') {
@@ -483,7 +483,14 @@ export default class Hub extends EventEmitter {
 }
 
 function valid(command: any): boolean {
-  if (command?.type === 'history') return remote(command.history) && remote(command.asks)
+  if (command?.type === 'history') {
+    return (
+      Number.isInteger(command.fresh) &&
+      command.fresh > 0 &&
+      remote(command.history) &&
+      remote(command.asks)
+    )
+  }
   if (command?.type === 'send') {
     return (
       Number.isInteger(command.local) &&

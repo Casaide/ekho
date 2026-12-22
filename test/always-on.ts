@@ -227,9 +227,12 @@ async function rolledBack(t: any, s: any, knows: boolean) {
 }
 
 // Started again as its service does, on the new cores it made: the phone
-// reads them from the start, with nobody linking anything.
+// hears of them in its outbox and reads them from the start, with nobody
+// linking anything.
 async function startedAgain(t: any, s: any, older: AlwaysOn) {
   const { messenger, linker, irc, bootstrap } = s
+  const before = linker.devices.saved.devices[0].history.key
+  const told = new Promise((resolve) => linker.once('renewed', resolve))
   await older.destroy()
   const dials = irc.streams.length
   const newest = new AlwaysOn(older.dir, irc.dial, {
@@ -241,39 +244,43 @@ async function startedAgain(t: any, s: any, older: AlwaysOn) {
   t.teardown(() => newest.destroy())
   await newest.ready()
   t.ok(newest.linked, 'still linked')
+  t.equal(newest.devices.saved.told, 1, 'it told the phone')
+  await told
+  t.not(linker.devices.saved.devices[0].history.key, before, 'which reads its new history')
   t.ok(await until(() => irc.streams.length > dials), 'on IRC again')
   welcome(irc.last())
   irc.last().serve(':dee!u@h PRIVMSG kai :back?\r\n')
   t.ok(
     await until(() => messenger.contacts.byNick('dee') !== null),
-    'the phone reads its new history'
+    'what it hears reaches the phone'
   )
   t.equal(linker.error, null, 'with nothing to say')
+  const { read } = linker.devices.saved.devices[0].history
+  t.ok(
+    read > 0 && read <= newest.devices.history.length,
+    'read so far in the new cores, not the old'
+  )
 }
 
 // Writing on from there forks its history from the phone's copy. The phone
-// stops taking it as holding IRC; it lets go of IRC, makes new cores and
-// tells the phone, then starts again on them.
+// stops taking it as holding IRC; it lets go of IRC and makes new cores.
 test(
   'an always-on device whose history forked starts new cores by itself',
   { timeout: 120_000 },
   async (t) => {
     const s = await holding(t)
     const { messenger, linker } = s
-    const before = linker.devices.saved.devices[0].history!.key
     const older = await rolledBack(t, s, false)
+    const unreadable = new Promise((resolve) => linker.once('unreadable', resolve))
     const renewed = new Promise((resolve) => older.once('renewed', resolve))
     await older.ready()
 
-    t.ok(await until(() => messenger.paths.get('irc via pi') === null), 'not gone through')
+    await unreadable
+    t.equal(messenger.paths.get('irc via pi'), null, 'the phone no longer goes through it')
+    t.ok(linker.error!.startsWith("pi's saved messages no longer match"), linker.error!)
     await renewed
     t.equal(older.irc.state, 'off', 'it let go of IRC, as it can record none of it')
     t.equal(older.devices.saved.fresh, 1, 'new cores, to open next run')
-    t.ok(older.linked, 'still linked')
-    t.ok(
-      await until(() => linker.devices.saved.devices[0].history!.key !== before),
-      'the phone was told'
-    )
     await startedAgain(t, s, older)
   }
 )
@@ -285,13 +292,10 @@ test(
   async (t) => {
     const s = await holding(t)
     const older = await rolledBack(t, s, true)
-    let renewed = false
-    older.on('renewed', () => (renewed = true))
     await older.ready()
 
-    t.ok(renewed, 'new cores, the phone told')
+    t.ok(older.renewed, 'new cores, to open next run')
     t.equal(older.irc.state, 'off', 'and it never took the nick')
-    t.equal(s.linker.error, null, 'the phone’s copy is untouched')
     await startedAgain(t, s, older)
   }
 )

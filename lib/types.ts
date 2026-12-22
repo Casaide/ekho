@@ -243,7 +243,8 @@ export type Command =
   | { type: 'state' }
   // A linked device's new history and asks cores, its old ones forked or
   // cut short (lib/always-on.ts): read these from the start instead.
-  | { type: 'history'; history: Remote; asks: Remote }
+  // `fresh`: how many times it did, so an older one read again is skipped.
+  | { type: 'history'; fresh: number; history: Remote; asks: Remote }
   // Join or leave an IRC channel.
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.

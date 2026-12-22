@@ -70,8 +70,10 @@ export default class AlwaysOn extends EventEmitter {
   _dial: Dial
   _post: Post
   _state: State
-  // Under way once its history forked or lost its end.
-  _renewing: Promise<void> | null
+  // Once its history forked or lost its end: new cores wait for the next run.
+  renewed: boolean
+  // Saving `written` soon, not on every line.
+  _writing: ReturnType<typeof setTimeout> | null
 
   constructor(
     dir: string,
@@ -95,7 +97,8 @@ export default class AlwaysOn extends EventEmitter {
 
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, 'keeper.json')
-    this._renewing = null
+    this.renewed = false
+    this._writing = null
     this._state = fs.existsSync(file)
       ? JSON.parse(b4a.toString(fs.readFileSync(file)))
       : { link: null, applied: 0, setup: null }
@@ -129,9 +132,15 @@ export default class AlwaysOn extends EventEmitter {
     // it's found the moment the phone replicates.
     this.devices.history.on('conflict', () => this._forked())
     this.devices.asks.on('conflict', () => this._forked())
+    // How far it wrote, saved within seconds: a power cut that takes more
+    // than that from the store is seen on opening, and the rest as a fork.
     this.devices.history.on('append', () => {
       this._state.written = this.devices.history.length
-      this._save()
+      if (this._writing !== null) return
+      this._writing = setTimeout(() => {
+        this._writing = null
+        this._save()
+      }, 2000)
     })
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
@@ -146,8 +155,10 @@ export default class AlwaysOn extends EventEmitter {
   // Start: link with `code` (as parse() gives it) if not linked yet, then
   // keep IRC as the phone says. Rejects if not linked and no code is given,
   // or the phone doesn't answer.
+  // A code while linked links again, as after the phone forgot it.
   async ready(code: string | null = null): Promise<void> {
     await this.devices.ready()
+    if (code !== null && this.linked) this.devices.unlink()
     if (!this.linked) {
       if (code === null) throw new Error('not linked yet: give a code from the phone')
       this.emit('log', 'linking…')
@@ -156,20 +167,26 @@ export default class AlwaysOn extends EventEmitter {
     }
 
     if (this.devices.history.length < (this._state.written ?? 0)) {
-      this._renewing = this._renew(
+      return this._renew(
         'this device lost the end of its saved messages, a power cut perhaps, so it starts new ones rather than write over what the phone has'
       )
-      return this._renewing
     }
+    // New cores from a run before: the phone hears of them, again if that
+    // run stopped before it could say.
+    await this.devices.tell()
+    if (this.renewed) return
 
     const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
     await this._history(self)
+    // Forked as it started: whatever comes next is for the next run.
+    if (this.renewed) return
     const keeping = new Keeping(this.devices.hubFeed!, this.devices.swarm.keyPair, {
       applied: this._state.applied,
       setup: this._state.setup,
       push: this._state.push ?? null
     })
     this.keeping = keeping
+    if (this.renewed) return
     keeping.on('applied', (applied: number) => {
       this._state.applied = applied
       this._save()
@@ -183,6 +200,11 @@ export default class AlwaysOn extends EventEmitter {
 
   // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
+    if (this._writing !== null) {
+      clearTimeout(this._writing)
+      this._writing = null
+      this._save()
+    }
     this._stop()
     // A forked core fails what was still being written to it.
     await this.recorder?.flushed().catch(noop)
@@ -198,35 +220,35 @@ export default class AlwaysOn extends EventEmitter {
     this.recorder?.close()
   }
 
-  // What this device's IRC does, into its history core; the phone's, from
-  // its; and the sends the phone asks, done here.
-
   // Holding IRC with nowhere to record it would keep the phone off IRC and
   // lose every line, so IRC stops, nothing more is taken from the phone, and
-  // it's unlinked to start afresh with new cores.
+  // it starts afresh with new cores.
   _forked(): void {
-    if (this._renewing !== null) return
-    this._renewing = this._renew(
+    this._renew(
       "this device's saved messages forked from the phone's copy, so it can't record any more"
     )
   }
 
-  // New cores, opened next run, and the phone told their keys in this
+  // New cores, opened next run, which tells the phone their keys in this
   // device's outbox, which it already follows: nobody needs to do anything.
-  async _renew(why: string): Promise<void> {
+  // Saved before anything else, so a crash now still starts on them.
+  _renew(why: string): void {
+    if (this.renewed) return
+    this.renewed = true
     this._stop()
     // What was being written as it forked fails: nothing to do about it.
     this.recorder?.flushed().catch(noop)
     this.irc.stop()
-    this.emit('log', 'history: ' + why + '; starting new history, then again')
     // What was owed, read and written is of the old cores.
     this._state.wakes = null
     this._state.written = 0
-    const renewed = await this.devices.renew()
-    await this.devices.outbox.append({ type: 'history', ...renewed })
+    this.devices.renew()
+    this.emit('log', 'history: ' + why + '; new history next run')
     this.emit('renewed')
   }
 
+  // What this device's IRC does, into its history core; the phone's, from
+  // its; and the sends the phone asks, done here.
   async _history(self: string): Promise<void> {
     const hub = this.devices.saved.hub!
     const wakes = new Wakes(this.devices.history, this._post, {
@@ -328,9 +350,16 @@ export default class AlwaysOn extends EventEmitter {
     })
   }
 
+  // Whole or not at all, and on the card before going on: a power cut
+  // mid-write would leave a file that can't be read, and nothing could start.
   _save(): void {
     this._state.link = this.devices.saved
-    fs.writeFileSync(path.join(this.dir, 'keeper.json'), JSON.stringify(this._state))
+    const file = path.join(this.dir, 'keeper.json')
+    const fd = fs.openSync(file + '.tmp', 'w')
+    fs.writeSync(fd, JSON.stringify(this._state))
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    fs.renameSync(file + '.tmp', file)
   }
 }
 

@@ -686,8 +686,9 @@ test('a linked device’s new history cores come from its own outbox', async (t)
 
   const history = { key: 'a'.repeat(64), encryption: 'b'.repeat(64) }
   const asks = { key: 'c'.repeat(64), encryption: 'd'.repeat(64) }
-  await outbox.append({ type: 'history', history, asks: { key: 'nope', encryption: '' } } as never)
-  await outbox.append({ type: 'history', history, asks })
+  await outbox.append({ type: 'history', fresh: 1, history, asks: { key: 'nope' } } as never)
+  await outbox.append({ type: 'history', history, asks } as never)
+  await outbox.append({ type: 'history', fresh: 1, history, asks })
   await settle()
-  t.deepStrictEqual(told, [['mac', history, asks]])
+  t.deepStrictEqual(told, [['mac', 1, history, asks]])
 })
