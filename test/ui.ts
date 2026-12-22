@@ -1750,6 +1750,11 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   t.ok(texts(ui.root).includes('which push app should wake ekho?'))
   t.ok(texts(ui.root).includes('Sunup'))
 
+  ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('open ntfy once')))
+  t.ok(texts(ui.root).includes('turn off'), 'a way out while it waits')
+
   ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
   ui.render()
   t.ok(texts(ui.root).some((value) => value.startsWith('on · pi wakes this phone through ntfy')))

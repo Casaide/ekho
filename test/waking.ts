@@ -174,6 +174,53 @@ test('registered by an older ekho: the same push app is kept', async (t) => {
   t.equal(w.error, null)
 })
 
+test('the push app chosen was removed: another one takes over, or it says so', async (t) => {
+  const gone = {
+    distributor: 'removed',
+    endpoint: 'https://push.example.net/up/1',
+    p256dh: 'BKEY',
+    auth: 'AUTH',
+    status: 'on'
+  }
+  const one = waking(['ntfy'], { remote: 'on' })
+  one.push.current = { ...gone }
+  await one.w.start()
+  t.equal(one.push.registered[0].distributor, 'ntfy')
+
+  const two = waking(['ntfy', 'sunup'], { remote: 'on' })
+  two.push.current = { ...gone }
+  await two.w.start()
+  t.equal(two.w.status(), 'choose')
+
+  const none = waking([], { remote: 'on' })
+  none.push.current = { ...gone }
+  await none.w.start()
+  t.equal(none.w.status(), 'app')
+})
+
+test('asking a broken addon how it is does not go round for ever', async (t) => {
+  const { w, push } = waking(['ntfy'])
+  await w.start()
+  let asked = 0
+  push.state = () => {
+    asked++
+    push.emit('broken', 'no key store')
+    return { distributor: null, endpoint: null, reason: null, status: 'broken' }
+  }
+  push.distributors = () => {
+    push.emit('broken', 'no package manager')
+    return []
+  }
+  w.on('change', () => {
+    if (asked > 50) return
+    push.state()
+    push.distributors()
+  })
+  t.equal(w.status(), 'broken')
+  t.ok(asked < 5)
+  t.equal(w.error, 'no key store', 'the first reason is the one kept')
+})
+
 test('several push apps: the user chooses', async (t) => {
   const { w, push } = waking(['ntfy', 'sunup'])
   await w.start()

@@ -91,12 +91,13 @@ export default class Waking extends EventEmitter {
     this._safe(() => {
       const push = this.push
       if (push === null) return
-      const current = push.state()
-      if (current.distributor !== null) {
-        this._register(push, current.distributor)
+      const { distributor } = push.state()
+      const found = push.distributors()
+      // The one chosen, again, unless it was removed and another is here.
+      if (distributor !== null && (found.length === 0 || has(found, distributor))) {
+        this._register(push, distributor)
         return this.update()
       }
-      const found = push.distributors()
       if (found.length === 1) this._register(push, found[0].id)
     }, undefined)
     this._changed()
@@ -163,8 +164,9 @@ export default class Waking extends EventEmitter {
     if (push === null) return 'starting'
     const current = push.state()
     if (current.status === 'broken') return 'broken'
-    if (current.distributor === null) {
-      return push.distributors().length === 0 ? 'app' : 'choose'
+    const found = push.distributors()
+    if (current.distributor === null || !has(found, current.distributor)) {
+      return found.length === 0 ? 'app' : 'choose'
     }
     if (current.status === 'failed' || current.status === 'gone') return 'stopped'
     if (current.endpoint === null) return 'starting'
@@ -217,7 +219,10 @@ export default class Waking extends EventEmitter {
     }
   }
 
+  // The first thing that went wrong is kept until it's tried again: whoever
+  // hears of it asks the addon how things are, which may fail again.
   _broke(err: unknown): void {
+    if (this.error !== null) return
     this.error = err instanceof Error ? err.message : String(err)
     this._changed()
   }
@@ -228,4 +233,8 @@ export default class Waking extends EventEmitter {
       this.emit('change')
     } catch {}
   }
+}
+
+function has(apps: { id: string }[], id: string): boolean {
+  return apps.some((a) => a.id === id)
 }

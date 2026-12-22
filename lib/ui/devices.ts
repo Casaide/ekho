@@ -103,9 +103,16 @@ export default class Devices {
         break
       case 'starting':
         say(
-          'connecting to ' + app + '… if this stays, update ekho on ' + keeper + '.',
+          'connecting to ' +
+            app +
+            '… if this stays, open ' +
+            app +
+            ' once, and update ekho on ' +
+            keeper +
+            '.',
           colors.muted
         )
+        row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
         break
       case 'on':
         say('on · ' + keeper + ' wakes this phone through ' + app + ' when a message comes.')
