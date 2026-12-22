@@ -18,5 +18,8 @@ Their node isn't known to your radio, and they have no IRC nick to fall back on.
 **Translation says failed.**
 The model download needs the internet once. Tap **translate** in **settings** again to retry; it shows the error.
 
+**The devices screen says my always-on device's history broke.**
+It lost the end of what it saved (a power cut on a Pi's SD card, say) and wrote on, so the two copies differ. It normally mends this itself within a minute: it starts new history, tells your phone, and starts again, while your phone keeps IRC. If the message stays, forget it in **settings** › **devices**, tap **link a device ›**, and run `bare keeper.ts <code>` on it again. What it heard after it lost its data stays on it.
+
 **Something else went wrong?**
 [Open an issue](https://github.com/Casaide/ekho/issues) saying what you did and what happened.

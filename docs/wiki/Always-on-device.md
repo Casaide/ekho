@@ -18,7 +18,26 @@ npm install
 2. On the always-on device, run `bare keeper.ts <code>`. Add `--name pi` to choose how the phone lists it.
 3. That's it. The phone hands it your IRC login. Whichever of the two is connected keeps the nick, and the other goes through it.
 
-After the first time, start it with `bare keeper.ts` and no code; it's still linked. Keep it running with whatever your system uses for services (systemd on a Pi). It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
+After the first time, start it with `bare keeper.ts` and no code; it's still linked. Keep it running with whatever your system uses for services, set to start it again whenever it stops: after a power cut it may stop once on purpose, to start on fresh history. On a Pi, a systemd unit like this, enabled with `systemctl enable --now ekho-keeper`:
+
+```
+[Unit]
+Description=ekho always-on device
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/ekho
+ExecStart=/usr/bin/env bare keeper.ts --name pi
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
 
 ## Notifications when ekho is closed
 
