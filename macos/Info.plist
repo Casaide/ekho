@@ -25,5 +25,8 @@
   <!-- Without this, macOS stops the app the moment it touches Bluetooth. -->
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>ekho talks to your Meshtastic radio over Bluetooth.</string>
+  <!-- Files ekho saves are checked by macOS before they open, as downloads are. -->
+  <key>LSFileQuarantineEnabled</key>
+  <true/>
 </dict>
 </plist>

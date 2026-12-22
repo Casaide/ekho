@@ -1,16 +1,16 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
+import { displayName } from '../contacts.ts'
 import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear } from './kit.ts'
 import style from './style.ts'
 
-type Page = 'options' | 'languages'
+type Page = 'options' | 'languages' | 'file'
 
-// What can be chosen for the messages you write in a chat, over the
-// conversation just above the message box. One line each, saying what it is
-// now, and a tap opens its choices. The language they go out in is the only
-// one so far; another is another line in `_options`. A tap anywhere else
-// puts it away.
+// What can be sent and chosen for the messages you write in a chat, over the
+// conversation just above the message box: a file, and the language they go
+// out in. One line each, saying what it is now, and a tap opens its choices;
+// another is another line in `_options`. A tap anywhere else puts it away.
 export default class MessageOptions {
   ui: Ui
   root: any
@@ -38,7 +38,7 @@ export default class MessageOptions {
   show(on: boolean, above = 0): void {
     this.open = on
     this.root.style = { ...style.menu.over(above), display: on ? 'flex' : 'none' }
-    if (on) this.ui.languages!.load()
+    if (on) this.ui.languages?.load()
     this._turn('options')
   }
 
@@ -51,11 +51,11 @@ export default class MessageOptions {
   render(): void {
     const contact = this.ui.selected
     if (!this.open || contact === null) return
-    const rows = this._page === 'options' ? this._options(contact) : this._languages(contact)
+    const rows = this._rows(contact)
     const key = [contact.id, this._page, ...rows.map((r) => r.key)].join()
     if (key === this._key) return
     this._key = key
-    this._panel.style = style.menu.panel(rows.length)
+    this._panel.style = style.menu.panel(rows.reduce((sum, r) => sum + (r.tall ?? 1), 0))
     clear(this._list.content)
     for (const { node } of rows) this._list.content.appendChild(node())
   }
@@ -67,12 +67,46 @@ export default class MessageOptions {
     this.render()
   }
 
+  _rows(contact: Contact): Row[] {
+    if (this._page === 'languages') return this._languages(contact)
+    return this._page === 'file' ? this._file(contact) : this._options(contact)
+  }
+
   _options(contact: Contact): Row[] {
+    const rows: Row[] = []
+    const { attachments } = this.ui
+    // In a chat with everyone there's nobody to send it to.
+    if (attachments !== null && !contact.channel) {
+      const why = attachments.why(contact)
+      const pick = () =>
+        attachments.connects(contact) ? this._turn('file') : this.ui.sendFile(contact)
+      rows.push(row('send a file', '›', false, why === null ? pick : () => this.ui.say(why)))
+    }
+    if (this.ui.languages === null) return rows
     const code = this.ui.languageOf(contact)
     return [
+      ...rows,
       row('translate to', code === null ? 'off ›' : languageName(code) + ' ›', code !== null, () =>
         this._turn('languages')
       )
+    ]
+  }
+
+  // What sending one shows them, before it's picked.
+  _file(contact: Contact): Row[] {
+    const name = displayName(contact)
+    const words =
+      'it goes straight from your phone to ' +
+      name +
+      "'s, once they say yes. you'll each see the other's internet address."
+    return [
+      row('‹ send a file', '', false, () => this._turn('options')),
+      {
+        key: words,
+        tall: 2.2,
+        node: () => view(style.menu.note(), [text(words, style.menu.words())])
+      },
+      row('choose a file', '›', true, () => this.ui.sendFile(contact))
     ]
   }
 
@@ -97,6 +131,8 @@ export default class MessageOptions {
 
 interface Row {
   key: string
+  // How many lines it takes, when not one.
+  tall?: number
   node: () => any
 }
 

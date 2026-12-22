@@ -42,6 +42,8 @@ export interface Around extends Seen {
   bridges?: Record<string, string>
   // Saved contacts whose phone is linked over Bluetooth now, by id.
   near?: string[]
+  // Those connected to it directly over the internet instead, by id.
+  across?: string[]
   // The phone's radio's battery, once it said.
   battery?: Battery | null
   // Where radios last said they were (lib/where.ts), only when that changed.
@@ -368,6 +370,7 @@ export default class Hub extends EventEmitter {
     if (
       command.type === 'save' ||
       command.type === 'rename' ||
+      command.type === 'direct' ||
       command.type === 'forget' ||
       command.type === 'read' ||
       command.type === 'address'
@@ -376,6 +379,7 @@ export default class Hub extends EventEmitter {
       if (contact === null) return
       if (command.type === 'save') messenger.save(contact, command.saved)
       else if (command.type === 'rename') messenger.rename(contact, command.alias)
+      else if (command.type === 'direct') messenger.setDirect(contact, command.on)
       else if (command.type === 'read') messenger.readTo(contact, command.id)
       else if (command.type === 'address') {
         if (contact.channel) return
@@ -536,6 +540,9 @@ function valid(command: any): boolean {
   }
   if (command?.type === 'save') {
     return typeof command.contact === 'string' && typeof command.saved === 'boolean'
+  }
+  if (command?.type === 'direct') {
+    return typeof command.contact === 'string' && typeof command.on === 'boolean'
   }
   if (command?.type === 'rename') {
     return (

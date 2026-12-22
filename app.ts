@@ -14,6 +14,12 @@ import LogCarrier from 'anypath/log'
 import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
+import Agreements from './lib/agreements.ts'
+import Direct from './lib/direct.ts'
+import Files from './lib/files.ts'
+import type { Picked, Place } from './lib/files.ts'
+import Attachments from './lib/attachments.ts'
+import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import type { Room } from './lib/rooms.ts'
@@ -476,6 +482,51 @@ function tellKeys() {
   })
 }
 starts.run('your keys for contacts', tellKeys, undefined)
+// Contacts you agreed with to connect directly over the internet, and those
+// connections: over the DHT the linking swarm has, on a key of their own. A
+// linked device leaves both to its phone.
+const agreements = starts.run(
+  'direct connections',
+  () =>
+    new Agreements(messenger, bleSeed, b4a.toString(identity(bleSeed).publicKey, 'hex'), {
+      generation: saved?.direct ?? 0,
+      off: linkedAtStart
+    }),
+  null
+)
+const direct =
+  agreements === null
+    ? null
+    : starts.run(
+        'direct connections',
+        () =>
+          new Direct(linker.devices.swarm.dht, {
+            people: () => ({ people: agreements.people(), pair: agreements.pair }),
+            wanted: wantedDirect,
+            busy: () => files?.moving === true
+          }),
+        null
+      )
+// Who to connect to: whoever's chat is open, then those with messages
+// waiting in their log.
+// Files between contacts, once started below.
+let files: Files | null = null
+// Whether ekho is on screen, and what keeps it running when it isn't: the
+// foreground service on Android, set further down.
+let onScreen = true
+let keptRunning = () => false
+let asleep = false
+let settlingLinker = false
+function wantedDirect(): string[] {
+  const open = shownUi?.reading ?? null
+  const waiting = messenger.contacts
+    .all()
+    .filter((c) => c.direct?.on === true && messenger.waits(c))
+    .map((c) => c.id)
+  // Those with a file to go on with.
+  waiting.push(...(files?.waiting() ?? []))
+  return [...new Set(open === null ? waiting : [open, ...waiting])]
+}
 // Bluetooth needs this device to have it (Android, macOS), and logs to
 // carry: none while linked.
 let bt: any = null
@@ -702,6 +753,7 @@ function saveNow() {
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
+      direct: agreements?.generation ?? saved?.direct ?? 0,
       wakeups: waking?.state ?? saved?.wakeups ?? null
     })
   } catch (err) {
@@ -1000,11 +1052,15 @@ setInterval(() => messenger.shield.tick(), 5_000)
 Bare.on('suspend', () => {
   log.info('app: paused')
   nearby?.away(true)
+  direct?.away(true)
   ui.setVisible(false)
 })
 Bare.on('resume', () => {
   log.info('app: back')
   nearby?.away(false)
+  direct?.away(false)
+  // Whoever has a file for us, or waits for one, hears we're here.
+  guard('files', () => files?.again())
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1383,6 +1439,41 @@ function saveProfiles() {
   if (profilesTimer !== null) return
   profilesTimer = setTimeout(saveProfilesNow, 1000)
 }
+// Where files come from and go on this platform (packages/bare-files-android,
+// packages/bare-pick-file-darwin). Linux has no picker yet.
+interface Saved {
+  place: Place
+  pick: (() => Promise<Picked | null>) | null
+  open: (ref: string) => void
+}
+async function saving(): Promise<Saved> {
+  if (Bare.platform === 'android') {
+    const android = (await import('bare-files-android')).default
+    return {
+      place: new Downloads(android),
+      pick: async () => {
+        const picked = await android.pick()
+        return picked === null ? null : pickedFrom(picked.fd, picked.name, picked.size)
+      },
+      open: android.open
+    }
+  }
+  const place = new Folder(path.join(os.homedir(), 'Downloads'))
+  const open = (file: string) => {
+    openUrl?.('file://' + file.split('/').map(encodeURIComponent).join('/'))
+  }
+  if (Bare.platform !== 'darwin') return { place, pick: null, open }
+  const pick = (await import('bare-pick-file-darwin')).default
+  return {
+    place,
+    pick: async () => {
+      const file = await pick()
+      return file === null ? null : pickedAt(file)
+    },
+    open
+  }
+}
+
 // The picture picker for this platform (packages/bare-pick-image-*).
 async function picker() {
   const pick =
@@ -1504,6 +1595,91 @@ function wireNearby() {
   )
 }
 wireNearby()
+// The same goes over a direct connection as over one close by: your
+// conversation's log, your profiles and the rooms you share.
+function wireDirect() {
+  if (direct === null || agreements === null) return
+  const across = () => {
+    const near = new Set(ui.closeBy().map((c) => c.id))
+    messenger.across = new Set(direct.linked().filter((id) => !near.has(id)))
+  }
+  const use = (conn: unknown, by: string) =>
+    guard('direct', () => {
+      across()
+      logs?.add(conn as never, b4a.from(by, 'hex'))
+      sharing?.links.add(conn as never)
+    })
+  for (const [conn, by] of direct.links()) use(conn, by)
+  direct.on('link', (conn, by) => {
+    use(conn, by as string)
+    log.info('direct: connected to ' + knownName(by as string))
+  })
+  direct.on('unlink', (_conn, by) => log.info('direct: ' + knownName(by as string) + ' gone'))
+  direct.on('update', () => {
+    across()
+    ui.schedule()
+    tellLinked()
+  })
+  direct.on('failing', (id) => agreements.again(id as string))
+  direct.on('warning', (err) => log.warn('direct: ' + (err as Error).message))
+  nearby?.on('update', across)
+  guard('direct', () => profiling?.useNearby(direct as never))
+  ui.direct = direct
+  ui.on('select', () => direct.check())
+  messenger.on('contacts', () => direct.check())
+  messenger.on('update', () => direct.check())
+}
+function knownName(by: string): string {
+  const contact = messenger.contacts.byBle(by) ?? messenger.contacts.byNostr(by)
+  return contact === null ? 'someone' : contact.name
+}
+wireDirect()
+
+// Files in private chats: kept apart from the rest of the saved state, as
+// what's written about one has to be on the disk before the other side hears
+// it's here (lib/files.ts).
+const downloads = await starts.wait('files', saving)
+if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
+function wireFiles({ place, pick, open }: Saved) {
+  const folder = path.join(DATA, 'files')
+  fs.mkdirSync(folder, { recursive: true })
+  const list = new Store(path.join(folder, 'files.json'), { sync: true })
+  const records = list.load()
+  const complete = !list.damaged && (records === null || Array.isArray(records))
+  if (!complete) list.keep('files')
+  let known: Attachments | null = null
+  files = new Files(folder, place, {
+    records: complete ? (records ?? []) : [],
+    complete,
+    save: (all) => list.save(all),
+    say: (contact, body) => known?.say(contact, body) === true,
+    free: () => free(folder)
+  })
+  // Some of them wrong: left out, with all of it kept aside.
+  if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
+  const near = (contact: Contact) => ui.closeBy().includes(contact)
+  known = new Attachments(messenger, files, { pick, open, near })
+  const link = (conn: unknown, by: unknown, kind: 'ble' | 'direct') =>
+    guard('files', () => known!.link(conn, by as string, kind))
+  for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'ble')
+  for (const [conn, by] of direct?.links() ?? []) link(conn, by, 'direct')
+  nearby?.on('link', (conn, by) => link(conn, by, 'ble'))
+  direct?.on('link', (conn, by) => link(conn, by, 'direct'))
+  files.on('warning', (err) => log.warn('files: ' + (err as Error).message))
+  files.on('moving', () => {
+    direct?.check()
+    settleLinker()
+  })
+  known.on('update', () => ui.schedule())
+  // They're there for it now: connect, even off screen.
+  known.on('wake', () => {
+    direct?.wake()
+    settleLinker()
+  })
+  ui.attachments = known
+}
+// Whatever couldn't be said yet, when it's time to try again.
+setInterval(() => agreements?.settle(), 60_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1672,6 +1848,7 @@ function tellLinked() {
     heard,
     bridges: messenger.bridges(),
     near: ui.closeBy().map((c) => c.id),
+    across: [...messenger.across],
     battery:
       ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
@@ -1767,6 +1944,8 @@ linker.on('role', (role: string) => {
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
     nearby?.stop()
     ui.nearby = null
+    if (agreements !== null) agreements.off = true
+    direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
     unlinked()
@@ -1800,6 +1979,7 @@ function unlinked() {
     if (nearby !== null) profiling?.useNearby(nearby)
   }
   ui.nearby = nearby
+  agreements?.own()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
   messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
@@ -1826,25 +2006,43 @@ const linked = linker.ready().then(
 // Linking is the last of the start to settle, either way: said on stdout,
 // where the boot check (scripts/boot-linux.sh) waits for it.
 linked.then(() => console.log('ekho: started'))
+Bare.on('exit', () => files?.close())
 Bare.on('exit', () => linker.destroy())
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it
 // stays up, so a linked Mac still gets the phone's messages while it's in
 // a pocket.
-let keptRunning = () => false
 // Leave the app from chats: set on Android, where it stays running if kept.
 let leave = () => {}
-let asleep = false
+// Asleep only while off screen with nothing keeping it up: also not while a
+// file moves or someone waits for one. One change at a time, then it looks
+// again.
+async function settleLinker() {
+  if (settlingLinker) return
+  settlingLinker = true
+  try {
+    while (asleep !== !(onScreen || keptRunning() || direct?.holding === true)) {
+      asleep = !asleep
+      if (asleep) await linker.suspend()
+      else await linker.resume()
+      log.info('link: ' + (asleep ? 'asleep' : 'awake'))
+      direct?.check()
+    }
+  } catch (err) {
+    log.warn('link: ' + (err as Error).message)
+  } finally {
+    settlingLinker = false
+  }
+}
+direct?.on('active', () => settleLinker())
 Bare.on('suspend', () => {
-  if (keptRunning()) return
-  asleep = true
-  linker.suspend().then(() => log.info('link: asleep'))
+  onScreen = false
+  settleLinker()
 })
 Bare.on('resume', () => {
-  if (!asleep) return
-  asleep = false
-  linker.resume().then(() => log.info('link: awake'))
+  onScreen = true
+  settleLinker()
 })
 
 // Android's back button and edge swipe: back within ekho, and out of the app

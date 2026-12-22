@@ -2,7 +2,8 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { whatConnects } from './contact.ts'
+import { EACH, whatConnects } from './contact.ts'
+import { standing } from '../agreements.ts'
 import { explain } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, SEALED } from '../messenger.ts'
@@ -17,6 +18,9 @@ import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
 import MessageOptions from './options.ts'
+import { attachment, attachmentKey, progress } from './attachment.ts'
+import type { Now } from './attachment.ts'
+import type { FileRecord } from '../files.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
@@ -89,7 +93,7 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 
 // What a state means, for the details of a message.
 function meaning(msg: Message): string {
-  if (msg.state === 'received') return 'received over ' + pathName(msg.via)
+  if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
   }
@@ -98,7 +102,11 @@ function meaning(msg: Message): string {
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
-    if (msg.state === 'sending') return 'waiting on this phone until one of their devices is close'
+    if (msg.state === 'sending') {
+      return msg.direct
+        ? 'waiting on this phone until you are connected again'
+        : 'waiting on this phone until one of their devices is close'
+    }
   }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
@@ -174,6 +182,8 @@ export default class Thread {
   _replying: any
   // What the list shows, to rebuild it only when that changes.
   _shown: string
+  // The files drawn, by their message.
+  _files: Map<Message, any>
   // The conversation and its length when last scrolled to the end, and until
   // when a scroll to the end is still settling.
   _end: string
@@ -277,6 +287,7 @@ export default class Thread {
     this._replyTo = null
     this._replying = view({ display: 'none' })
     this._shown = ''
+    this._files = new Map()
     this._end = ''
     this._settling = 0
     this._stick = true
@@ -346,7 +357,7 @@ export default class Thread {
         },
         [this._noteText]
       ),
-      () => this._say(null)
+      () => this.say(null)
     )
     this._typing = null
     // Lives across redraws, so a message arriving doesn't wipe what's typed.
@@ -357,7 +368,7 @@ export default class Thread {
       const msg = this._open
       if (emoji === '' || msg === null) return
       // Words are for the message box, which says who can read them.
-      if (!isEmoji(emoji)) return this._say('only an emoji goes here: write the rest as a reply')
+      if (!isEmoji(emoji)) return this.say('only an emoji goes here: write the rest as a reply')
       this._act(() => this.ui.messenger.react(msg, emoji))
     })
 
@@ -458,10 +469,16 @@ export default class Thread {
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
     const asking = ask !== null && !this._later.has(contact.id)
+    // Not while a file of theirs waits: saying yes to that says yes to this.
+    const direct =
+      !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate || asking
-        ? contact.id + (mate ? '\u0000mate' : '') + (asking ? '\u0000' + ask.id : '')
+      request || mate || asking || direct
+        ? contact.id +
+          (mate ? '\u0000mate' : '') +
+          (asking ? '\u0000' + ask.id : '') +
+          (direct ? '\u0000direct' : '')
         : bridged !== null
           ? contact.id + '\u0000' + bridged
           : ''
@@ -472,6 +489,7 @@ export default class Thread {
       return this._renderBridge(contact, cell!, bridged)
     }
     if (asking) return this._renderAsking(contact, ask)
+    if (direct) return this._renderDirect(contact)
     if (!request && !mate) return
     this._request.appendChild(
       view(
@@ -530,6 +548,32 @@ export default class Thread {
             ...(messenger.isRequest(contact)
               ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
               : [])
+          ])
+        ]
+      )
+    )
+  }
+
+  // Someone in your contacts wants to connect directly over the internet.
+  _renderDirect(contact: Contact): void {
+    const { messenger } = this.ui
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(displayName(contact) + ' wants to connect directly', {
+            color: colors.text,
+            fontSize: 12
+          }),
+          text(EACH, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('allow', () => messenger.setDirect(contact, true), chip(colors.accent)),
+            button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
           ])
         ]
       )
@@ -633,12 +677,14 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...this._unhidden,
       ...this._unlocked
     ].join('|')
     const kept = this._kept
     this._kept = false
+    this._progress(contact)
     if (shown === this._shown) return
     this._shown = shown
 
@@ -723,15 +769,16 @@ export default class Thread {
       // Nothing new about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
-      if (via !== null && (msg.via !== via || turned) && contact.places.length === 0) {
+      const way = msg.direct ? 'direct' : msg.via
+      if (via !== null && (way !== via || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
-        const now = 'now over ' + pathName(by)
+        const now = 'now over ' + (by === msg.via ? over(msg) : pathName(by))
         wanted.push(
           reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
       }
-      via = msg.via
+      via = way
       if (went !== null) sealed = went
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
@@ -1210,7 +1257,8 @@ export default class Thread {
     // where we are.
     const urls = links(msg.text)
     const plain = this._plain(contact, msg)
-    if (mine) {
+    // A file says how it stands itself.
+    if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
       const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
       head.push(
@@ -1349,6 +1397,14 @@ export default class Thread {
       },
       () => this._hold(msg)
     )
+    if (msg.file !== undefined) {
+      const file = view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' })
+      file.appendChild(top)
+      const card = this._file(contact, msg)
+      this._files.set(msg, card)
+      file.appendChild(card)
+      return file
+    }
     // Links open from their own cards, beside the message rather than in
     // it, so a tap on one doesn't also open the message's details.
     const cards = plain
@@ -1368,6 +1424,41 @@ export default class Thread {
       bubble,
       ...cards
     ])
+  }
+
+  // A file's line: what can be done with it is on it, not a tap away.
+  _file(contact: Contact, msg: Message): any {
+    const { attachments, messenger } = this.ui
+    const record = attachments?.of(msg) ?? null
+    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, {
+      get: () => attachments!.get(record!),
+      stop: () => attachments!.files.stop(record!),
+      connect: () => attachments!.allow(contact),
+      open: () => this.ui.openFile(record!)
+    })
+  }
+
+  // Files on their way: how far they got, written over what's drawn.
+  _progress(contact: Contact): void {
+    for (const [msg, node] of this._files) {
+      const record = this.ui.attachments?.of(msg) ?? null
+      if (msg.contact !== contact.id) this._files.delete(msg)
+      else if (record !== null) progress(node, record, this._fileNow(contact, record))
+    }
+  }
+
+  _fileNow(contact: Contact, record: FileRecord | null): Now {
+    const { attachments, direct } = this.ui
+    const connects = attachments?.connects(contact) === true
+    const near = this.ui.closeBy().includes(contact)
+    return {
+      name: displayName(contact),
+      moving: record !== null && attachments!.files.runs(record),
+      saving: record !== null && attachments!.files.saves(record),
+      connects,
+      asked: !near && standing(contact) === 'asked',
+      failing: direct?.failing(contact.id) === true
+    }
   }
 
   // Who sent a channel message, as a contact, made one if need be: by nick
@@ -1623,6 +1714,7 @@ export default class Thread {
       msg.id,
       msg.state,
       msg.reason,
+      msg.file === undefined ? '' : this._fileKey(contact, msg),
       msg.also,
       msg.repeats,
       msg.reply?.packet,
@@ -1638,6 +1730,11 @@ export default class Thread {
       Math.round(this._width),
       this._via(contact)
     ].join('\u0000')
+  }
+
+  _fileKey(contact: Contact, msg: Message): string {
+    const record = this.ui.attachments?.of(msg) ?? null
+    return attachmentKey(record, this._fileNow(contact, record))
   }
 
   // Hold a message for what to do with it: reply, react, copy, retry.
@@ -1689,6 +1786,7 @@ export default class Thread {
         .map(pathName)
         .join(' + ')
     }
+    if (msg.direct) return 'direct connection'
     if (msg.via !== 'lora') return pathName(msg.via)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
@@ -1720,13 +1818,16 @@ export default class Thread {
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }
     }
+    const across = via === 'ble' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
     clear(this._lock)
     this._lock.appendChild(padlock(lock.locked, 11))
     this._route.text = lock.word
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
-    this._privacy.text = [lock.says, why, goes(via)].filter((line) => line !== '').join('\n')
+    this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
+      .filter((line) => line !== '')
+      .join('\n')
     const look = style.composer.told(lock.locked)
     this._told.children[0].style = look.bar
     this._told.style = { ...look.box, display: this._explained === contact.id ? 'flex' : 'none' }
@@ -1741,7 +1842,7 @@ export default class Thread {
     this._input.value = draft?.text ?? ''
     this._meant = draft?.meant ?? null
     this._replyTo = draft?.answers ?? null
-    this._say(null)
+    this.say(null)
   }
 
   // Everything typed and not sent, for the screen that takes this one's
@@ -1790,7 +1891,7 @@ export default class Thread {
   }
 
   _mean(meant: Meant): void {
-    if (this._meant === 'asked') this._say(null)
+    if (this._meant === 'asked') this.say(null)
     this._meant = meant
   }
 
@@ -1808,7 +1909,7 @@ export default class Thread {
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
     this._askedAt = messenger.now()
-    this._say('not private any more: SEND again to send it over ' + pathName(this._via(contact)))
+    this.say('not private any more: SEND again to send it over ' + pathName(this._via(contact)))
     this.render()
     return true
   }
@@ -1883,7 +1984,9 @@ export default class Thread {
     const tr = this._translator()
     const contact = this.ui.selected
     const code = contact === null ? null : this.ui.languageOf(contact)
-    this._composer.setOptions(this.ui.languages === null ? null : code !== null)
+    const options =
+      this.ui.languages !== null || (this.ui.attachments !== null && !contact?.channel)
+    this._composer.setOptions(options ? code !== null : null)
     this._input.placeholder = code === null ? 'message' : 'message, in ' + languageName(code)
     this.menu.render()
     const wanted = this._translates()
@@ -2045,7 +2148,7 @@ export default class Thread {
   }
 
   // A note above the box, or none.
-  _say(note: string | null): void {
+  say(note: string | null): void {
     this._noteText.text = note ?? ''
     this._note.style = { ...this._note.style, display: note === null ? 'none' : 'flex' }
   }
@@ -2056,13 +2159,13 @@ export default class Thread {
       this._input.value = ''
       this.renderCompose()
     }
-    if (asked.name === 'usage') return this._say('use it as ' + asked.usage)
-    if (asked.name === 'unknown') return this._say(asked.command + " isn't supported · " + USAGE)
+    if (asked.name === 'usage') return this.say('use it as ' + asked.usage)
+    if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
 
     if (asked.name === 'me') {
       if (this._asks(contact)) return
       messenger.send(contact, asked.text, { action: true })
-      this._say(null)
+      this.say(null)
       done()
       return this.render()
     }
@@ -2071,7 +2174,7 @@ export default class Thread {
       const them =
         messenger.contacts.byNick(asked.nick) ?? messenger.addContact({ nicks: [asked.nick] })
       messenger.send(them, asked.text, { via: 'irc' })
-      this._say(null)
+      this.say(null)
       done()
       return this.ui.select(them)
     }
@@ -2081,28 +2184,28 @@ export default class Thread {
         asked.name === 'join'
           ? asked.channel
           : (asked.channel ?? (contact.channel ? contact.id : null))
-      if (channel === null) return this._say('use it as /part #channel, or in the channel')
+      if (channel === null) return this.say('use it as /part #channel, or in the channel')
       if (asked.name === 'part' && isRadioRoom(contact) && channel === contact.id) {
-        return this._say('a radio channel: hide it in settings, radio')
+        return this.say('a radio channel: hide it in settings, radio')
       }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
-        return this._say(channel + ' is the mesh channel: hide it in settings')
+        return this.say(channel + ' is the mesh channel: hide it in settings')
       }
       const joined = messenger.contacts.get(channel) !== null
       if (joined === (asked.name === 'join')) {
-        return this._say((joined ? 'already in ' : 'not in ') + channel)
+        return this.say((joined ? 'already in ' : 'not in ') + channel)
       }
       this.ui.actions.toggleChannel(channel)
-      this._say((asked.name === 'join' ? 'joining ' : 'leaving ') + channel)
+      this.say((asked.name === 'join' ? 'joining ' : 'leaving ') + channel)
       return done()
     }
 
     const asking = this.ui.whois(asked.nick, (info) =>
-      this._say(whoisText(asked.nick, info) + '\ntap to close')
+      this.say(whoisText(asked.nick, info) + '\ntap to close')
     )
-    if (!asking) return this._say("whois needs IRC, which isn't connected")
-    this._say('whois ' + asked.nick + '…')
+    if (!asking) return this.say("whois needs IRC, which isn't connected")
+    this.say('whois ' + asked.nick + '…')
     done()
   }
 
@@ -2153,6 +2256,8 @@ function turn(now: string, sealed: boolean | null, turned: boolean): any {
     view(look.edge)
   ])
 }
+
+const DIRECTLY = 'goes straight to their phone over the internet · direct connection'
 
 function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
@@ -2322,6 +2427,11 @@ const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo']
 
 function pathName(via: Via): string {
   return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
+}
+
+// How a message came or went, after 'over'.
+function over(msg: Message): string {
+  return msg.direct ? 'a direct connection' : pathName(msg.via)
 }
 
 // The colour a path is tagged with.

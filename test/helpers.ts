@@ -506,3 +506,29 @@ export class FakePairing {
     return Promise.resolve()
   }
 }
+
+// Every text shown.
+export function texts(node: any): string[] {
+  const found: string[] = typeof node.text === 'string' ? [node.text] : []
+  for (const child of node.children ?? []) found.push(...texts(child))
+  return found
+}
+
+// A tap on what says `words`, and the screen drawn again.
+export async function press(ui: any, words: string): Promise<void> {
+  const find = (node: any, tapped: any = null): any => {
+    if (node.text === words) return tapped
+    const over = node.listenerCount?.('pointerdown') > 0 ? node : tapped
+    for (const child of node.children ?? []) {
+      const found = find(child, over)
+      if (found !== null) return found
+    }
+    return null
+  }
+  const node = find(ui.root)
+  if (node === null) throw new Error('Not on the screen: ' + words)
+  node.emit('pointerdown', { x: 2, y: 2 })
+  node.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  ui.render()
+}

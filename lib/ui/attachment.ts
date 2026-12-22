@@ -1,0 +1,160 @@
+import { room } from '../files.ts'
+import type { FileRecord } from '../files.ts'
+import type { Message } from '../types.ts'
+import { size } from '../sizes.ts'
+import { view, text, button, chip, colors } from './kit.ts'
+
+// What a file's line needs to know about it besides what the file says.
+export interface Now {
+  // Whose it's going to or coming from, as shown.
+  name: string
+  // On its way at this moment.
+  moving: boolean
+  // All here and being saved: too late to stop.
+  saving: boolean
+  // It takes connecting directly, which we haven't agreed to yet.
+  connects: boolean
+  // We did, and they haven't.
+  asked: boolean
+  // Connecting keeps failing.
+  failing: boolean
+}
+
+export interface Doing {
+  get(): void
+  stop(): void
+  connect(): void
+  open(): void
+}
+
+const EACH = "so you'll each see the other's internet address."
+const ADDRESS = 'it comes straight from their phone, ' + EACH
+
+// How it stands, in words.
+export function standing(r: FileRecord, now: Now): string {
+  const { name } = now
+  const share = size(r.have) + ' of ' + size(r.size)
+  switch (r.state) {
+    case 'packing':
+      return 'getting it ready · ' + size(r.have)
+    case 'offered':
+      if (r.way === 'in') return now.connects ? ADDRESS : ''
+      return 'waiting for ' + name + ' to say yes'
+    case 'wanted':
+      if (r.problem === 'space') return 'not enough space: it needs ' + size(room(r)) + ' free'
+      if (r.problem === 'save') return "couldn't save it"
+      if (r.problem === 'broken') return "what's here of it can't be read. try again from the start"
+      if (now.saving) return 'saving'
+      if (now.moving && r.have > 0) return share
+      if (now.moving) return 'starting'
+      if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
+      if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
+      if (now.failing) return "can't connect right now. it keeps trying"
+      return (r.have > 0 ? share + ' · ' : '') + 'goes on when you both have ekho open'
+    case 'done':
+      return r.way === 'in' ? 'in your downloads' : name + ' has it'
+    case 'refused':
+      return r.way === 'in' ? 'you said no thanks' : name + ' said no thanks'
+    case 'stopped':
+      return 'stopped'
+    case 'expired':
+      return 'nobody moved it for a week, so it was let go'
+    default:
+      if (r.problem === 'space') return 'not enough space here'
+      return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
+  }
+}
+
+// Whether it needs drawing anew. How far it got is only written over
+// (`progress`), so a tap on its buttons while it moves isn't lost.
+export function attachmentKey(r: FileRecord | null, now: Now): string {
+  return r === null ? 'none' : [r.state, r.problem, now.saving, connects(r, now)].join()
+}
+
+// How far it got, on one already drawn.
+export function progress(node: any, r: FileRecord, now: Now): void {
+  const words = standing(r, now)
+  if (node.words.text !== words) node.words.text = words
+  if (node.across === null || node.have === r.have) return
+  node.have = r.have
+  node.across.style = { ...node.across.style, flex: r.have }
+  node.left.style = { flex: Math.max(0, r.size - r.have) }
+}
+
+// A file in a chat: its name, how big it is, how far it got, and what can be
+// done with it. `r` is null on a linked device, and for one long over.
+export function attachment(
+  msg: Message,
+  r: FileRecord | null,
+  now: Now,
+  linked: boolean,
+  doing: Doing
+): any {
+  const { name, size: bytes } = msg.file!
+  const lines = [
+    view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
+      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
+    ])
+  ]
+  const words = r === null ? (linked ? 'the file is on your phone' : '') : standing(r, now)
+  let across: any = null
+  let left: any = null
+  if (r !== null && r.state === 'wanted') {
+    across = view({ flex: r.have, backgroundColor: colors.accent })
+    left = view({ flex: Math.max(0, r.size - r.have) })
+    lines.push(
+      view({ flexDirection: 'row', height: 3, backgroundColor: colors.line }, [across, left])
+    )
+  }
+  const bad = r !== null && (r.problem !== null || r.state === 'failed')
+  const said = text(words, {
+    color: bad ? colors.failed : colors.muted,
+    fontSize: 12,
+    lineHeight: 17
+  })
+  if (words !== '') lines.push(said)
+  const actions = r === null ? [] : choices(r, now, doing)
+  if (actions.length > 0) {
+    lines.push(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
+  }
+  const root = view(
+    {
+      gap: 8,
+      padding: 12,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      backgroundColor: colors.panel
+    },
+    lines
+  )
+  return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
+}
+
+// Whether agreeing to connect is what it waits for.
+function connects(r: FileRecord, now: Now): boolean {
+  const waits = r.state === 'wanted' && r.problem === null && !now.moving && !now.saving
+  return now.connects && (waits || (r.state === 'offered' && r.way === 'in'))
+}
+
+function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): any[] {
+  if (r.state === 'offered' && r.way === 'in') {
+    return [
+      button('get it', get, chip(colors.accent)),
+      button('no thanks', stop, chip(colors.muted))
+    ]
+  }
+  if (r.state === 'done' && r.way === 'in') return [button('open', open, chip(colors.accent))]
+  if (now.saving) return []
+  if (r.state === 'packing' || r.state === 'offered' || r.state === 'wanted') {
+    return [
+      ...(r.problem === null ? [] : [button('try again', get, chip(colors.accent))]),
+      ...(r.state === 'wanted' && connects(r, now)
+        ? [button('connect', connect, chip(colors.accent))]
+        : []),
+      button('stop', stop, chip(colors.muted))
+    ]
+  }
+  return []
+}

@@ -820,3 +820,13 @@ test('two people joined on the phone are one on the linked device, with everythi
   )
   t.deepStrictEqual(merged, [[goran.id, georgi.id]])
 })
+
+test('a linked device asks the phone to connect to someone directly', async (t) => {
+  const { messenger, mac } = await linked()
+  const georgi = mac.contacts.byNick('georgi')!
+  const asked: unknown[] = []
+  messenger.on('direct', (contact: any, on: any) => asked.push([contact.id, on]))
+  mac.setDirect(georgi, true)
+  await settle()
+  t.deepStrictEqual(asked, [[messenger.contacts.byNick('georgi')!.id, true]])
+})

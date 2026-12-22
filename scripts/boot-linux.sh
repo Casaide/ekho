@@ -20,8 +20,10 @@ if [ -z "$app" ]; then
     --defer bare-notifications-darwin \
     --defer bare-open-url-darwin \
     --defer bare-pick-image-android \
+    --defer bare-files-android \
     --defer bare-unifiedpush-android \
     --defer bare-pick-image-darwin \
+    --defer bare-pick-file-darwin \
     --name ekho \
     --identifier casa.cassidy.ekho \
     --out build/linux
@@ -55,7 +57,16 @@ for state in "$states"/*; do
   name=$(basename "$state")
   home="$runs/$name"
   mkdir -p "$home/.ekho"
-  [ "$name" = none ] || cp "$state" "$home/.ekho/state.json"
+  case $name in
+    none) ;;
+    # What's written about files, beside a state that's fine.
+    files-*)
+      cp "$states/current.json" "$home/.ekho/state.json"
+      mkdir -p "$home/.ekho/files"
+      cp "$state" "$home/.ekho/files/files.json"
+      ;;
+    *) cp "$state" "$home/.ekho/state.json" ;;
+  esac
   # A display each, named: two `xvfb-run -a` started together can pick the same.
   display=$((display + 1))
   # No shared session bus either: GTK makes one app of every ekho on it, so

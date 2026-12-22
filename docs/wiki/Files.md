@@ -1,0 +1,29 @@
+# Files
+
+Send a file of any size, a photo, a film, a map, to someone in your contacts. It goes straight from your phone to theirs, never through a server, and nobody else can read it.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-files.png" width="230" alt="A file received, one waiting for a yes, and one offered to you">
+
+## Send one
+
+1. In a private chat, tap the three dots beside the message box, then **send a file**.
+2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
+3. They see its name and size, and choose **get it** or **no thanks**. Nothing is sent before they say yes.
+
+## Get one
+
+Tap **get it** on the file in the chat. It's saved to your phone's downloads, where **open** opens it. While it comes in you need twice its size free, and about 200 MB to spare.
+
+Only people in your contacts can offer you files. A file's name is whatever they called it, so open only what you expect.
+
+## How it travels
+
+- **Close by,** over Bluetooth. It's slow: fine for a photo, long for a film.
+- **Anywhere else,** straight over the internet. You'll each see the other's internet address, so ekho says so first, and sending or getting a file turns on **connect directly** for that person. See [[People]] for what that means and how to turn it off.
+- The two phones have to be running ekho at the same time. If one isn't, or the connection drops, it waits and goes on from where it was.
+- It keeps going if you leave ekho while it moves. If your phone stops ekho in the background, it goes on when you open it.
+- After a week with nothing moved, it's let go on both phones.
+
+## Not yet
+
+A notification for a file offered while ekho is closed (it's in the chat when you open ekho), files in channels, sending from a linked Mac (you see that there was one; the file is on your phone), and pictures shown in the chat itself.

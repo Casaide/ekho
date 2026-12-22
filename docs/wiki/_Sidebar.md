@@ -2,6 +2,7 @@
 
 - [[Getting started]]
 - [[Messaging]]
+- [[Files]]
 - [[Channels]]
 - [[Map]]
 - [[Public chats]]

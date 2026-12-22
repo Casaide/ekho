@@ -16,8 +16,10 @@ npx bare-build app.ts \
   --defer bare-notifications-darwin \
   --defer bare-open-url-darwin \
   --defer bare-pick-image-android \
+  --defer bare-files-android \
   --defer bare-unifiedpush-android \
   --defer bare-pick-image-darwin \
+  --defer bare-pick-file-darwin \
   --name ekho \
   --identifier casa.cassidy.ekho \
   --out build/linux
@@ -43,6 +45,8 @@ shot() {
   shift 4
   w=${size%x*} h=${size#*x}
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
+  mkdir -p "$home/.ekho/files"
+  python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -79,6 +83,10 @@ shot docs/screenshots/phone-private.png 390x844 '150,764 type:see_you_tonight' "
 shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,_nice_node' 'irc:jules'
 # Asked by someone from IRC to connect.
 shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
+# A contact asks to connect directly.
+shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
+# Files in a chat: one here, one waiting for a yes, one offered.
+shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.

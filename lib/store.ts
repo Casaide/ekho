@@ -10,11 +10,15 @@ import b4a from 'b4a'
 export default class Store {
   file: string
   damaged: boolean
+  _sync: boolean
   _kept: Set<string>
 
-  constructor(file: string) {
+  // `sync`: on the disk for good once `save` returns, even if the battery
+  // goes: slower, for what someone else acts on.
+  constructor(file: string, opts: { sync?: boolean } = {}) {
     this.file = file
     this.damaged = false
+    this._sync = opts.sync ?? false
     this._kept = new Set()
   }
 
@@ -45,6 +49,17 @@ export default class Store {
 
     const tmp = this.file + '.tmp'
     fs.writeFileSync(tmp, JSON.stringify(data))
+    if (this._sync) sync(tmp)
     fs.renameSync(tmp, this.file)
+    if (this._sync) sync(path.dirname(this.file))
+  }
+}
+
+function sync(file: string): void {
+  const fd = fs.openSync(file, 'r')
+  try {
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
   }
 }

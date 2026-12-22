@@ -9,7 +9,7 @@ import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
 import type { Contact } from '../lib/types.ts'
-import { FakeRadio, clock } from './helpers.ts'
+import { FakeNostr, FakeRadio, clock } from './helpers.ts'
 
 const { test } = tap
 
@@ -152,6 +152,31 @@ test('Bluetooth comes before the radio, even with their node heard', async (t) =
   hearNode(mine.radio)
 
   t.equal(mine.messenger.routeFor(friend), 'ble')
+  unlink()
+})
+
+test('connected over the internet, not close by: after the radio and Nostr, before IRC', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs, { node: IVAN })
+  const unlink = await link(mine, theirs)
+  mine.messenger.across = new Set([friend.id])
+  theirs.messenger.across = new Set([me.id])
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'a'.repeat(64) })
+
+  t.equal(mine.messenger.routeFor(friend), 'ble', 'no radio heard, no relay up')
+  nostr.relay(true)
+  t.equal(mine.messenger.routeFor(friend), 'nostr')
+  hearNode(mine.radio)
+  t.equal(mine.messenger.routeFor(friend), 'lora')
+  nostr.relay(false)
+
+  const arrived = once(theirs.messenger, 'message')
+  const msg = mine.messenger.send(friend, 'over there?', { via: 'ble' })
+  t.ok(msg.direct)
+  t.ok((await arrived).direct)
   unlink()
 })
 

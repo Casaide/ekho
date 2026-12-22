@@ -123,6 +123,30 @@ export interface Contact {
   // older than this is a replay.
   seqs: Record<string, number>
   told: number
+  // Connecting directly over the internet (lib/agreements.ts), or null when
+  // neither of you ever wanted to.
+  direct: DirectState | null
+}
+
+// What you and a contact said about connecting directly.
+export interface DirectState {
+  // Whether you want to.
+  on: boolean
+  // When they wanted to and you said no: wanting to again asks again.
+  no: number
+  // What they should have heard from you: which of your keys (its
+  // generation), if any, who by, when that last changed, and when the wish
+  // itself did.
+  said: { on: boolean; key: number | null; by: string | null; at: number; wish: number }
+  // When it was last sent, the last of yours they answered, and whether
+  // they're owed an answer.
+  sent: number
+  seen: number
+  owed: boolean
+  // The key of yours they know, by its generation.
+  has: number | null
+  // What they last said: who by, and the key they answer to.
+  theirs: { on: boolean; at: number; wish: number; by: string; key: string | null } | null
 }
 
 // A key that proves a message came from someone, on one path: `nostr` the
@@ -189,6 +213,14 @@ export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
+// A file in a private chat, as it was offered: the sender's name for it,
+// what it's called and how big it is.
+export interface SentFile {
+  id: string
+  name: string
+  size: number
+}
+
 export interface Message {
   // Packet ID on LoRa, used to match the ack. Zero otherwise.
   id: number
@@ -219,6 +251,9 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
+  // In a log (`ble`), and it went or came while the two of you were connected
+  // directly over the internet, not close by.
+  direct?: boolean
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
@@ -254,6 +289,8 @@ export interface Message {
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.
   unnamed?: string
+  // A file (lib/files.ts), which its text names.
+  file?: SentFile
   // Something that happened in the conversation, not words of theirs: a key
   // they added later. Never unread, never notified.
   notice?: true
@@ -303,6 +340,8 @@ export type Command =
   // conversation (a request deleted).
   | { type: 'save'; contact: string; saved: boolean }
   | { type: 'rename'; contact: string; alias: string | null }
+  // Connect to someone directly over the internet, or not.
+  | { type: 'direct'; contact: string; on: boolean }
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }

@@ -6,6 +6,7 @@ import { personRow, contactOf } from './people.ts'
 import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
+import { standing } from '../agreements.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import {
@@ -561,6 +562,7 @@ export default class ContactScreen {
       }
       content.appendChild(this._link)
       this._connecting(contact, name)
+      this._direct(contact, name)
       this._proofs(contact, name)
 
       // Found by name, nick or node as you type: a list of everyone
@@ -635,6 +637,24 @@ export default class ContactScreen {
         asked
           ? 'asked. waiting for ' + name + ' to say yes in ekho.'
           : "sends them a short message. if they use ekho and say yes, you chat privately and see each other's profile."
+      )
+    )
+  }
+
+  // Connecting directly over the internet, once they say yes too.
+  _direct(contact: Contact, name: string): void {
+    if (!contact.saved || contact.nostr.length + contact.ble.length === 0) return
+    const { messenger, direct } = this.ui
+    const on = contact.direct?.on === true
+    this._body.content.appendChild(
+      switchRow(
+        'connect directly',
+        directly(contact, name, {
+          connected: messenger.across.has(contact.id),
+          failing: direct?.failing(contact.id) ?? false
+        }),
+        on,
+        () => messenger.setDirect(contact, !on)
       )
     )
   }
@@ -758,4 +778,30 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
         Number(names(a).some((n) => n.startsWith(typed)))
     )
     .slice(0, 8)
+}
+
+// What a direct connection is and what it shows, before either says yes.
+export const EACH =
+  "you connect straight to each other over the internet, with no relay, while you both have ekho open. you'll each see the other's internet address."
+
+// How it stands with someone, under the switch.
+export function directly(
+  contact: Contact,
+  name: string,
+  now: { connected: boolean; failing: boolean }
+): string {
+  const at = standing(contact)
+  if (at === 'asks') return name + ' wants to. ' + EACH
+  if (at === 'off') return EACH + ' ' + name + ' has to say yes too.'
+  if (at === 'asked') {
+    return contact.direct!.sent === 0
+      ? name + ' is asked once nostr is on, or you are close by over bluetooth.'
+      : 'asked. waiting for ' +
+          name +
+          " to say yes in ekho, where they only see it if you're in their contacts."
+  }
+  if (now.connected) return 'connected now.'
+  return now.failing
+    ? "couldn't connect. " + name + ' may not have ekho open, or one of your networks blocks it.'
+    : 'connects when you chat and you both have ekho open.'
 }

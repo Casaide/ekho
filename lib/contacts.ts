@@ -1,4 +1,4 @@
-import type { Contact, ContactLog, Login, Proof, Via } from './types.ts'
+import type { Contact, ContactLog, DirectState, Login, Proof, Via } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -50,7 +50,8 @@ export default class Contacts {
       proofs: entry.proofs ?? [],
       logins: entry.logins ?? [],
       seqs: entry.seqs ?? {},
-      told: entry.told ?? 0
+      told: entry.told ?? 0,
+      direct: isDirect(entry.direct) ? entry.direct : null
     }
 
     this._byId.set(contact.id, contact)
@@ -191,6 +192,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   logins?: Login[]
   seqs?: Record<string, number>
   told?: number
+  direct?: DirectState | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -237,6 +239,22 @@ export function migrate(entry: ContactEntry): ContactEntry {
     for (const { key } of logs) proofs.push({ path: 'log', key, how: 'met', since: 0 })
   }
   return { ...entry, verified: 0, proofs }
+}
+
+// As saved, or from a phone's feed: one that isn't what it should be is as
+// if neither ever wanted to.
+function isDirect(d: any): d is DirectState {
+  const time = (v: unknown) => Number.isSafeInteger(v)
+  const key = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
+  if (typeof d !== 'object' || d === null || typeof d.on !== 'boolean') return false
+  if (![d.no, d.sent, d.seen, d.said?.at, d.said?.wish].every(time)) return false
+  if (typeof d.owed !== 'boolean' || typeof d.said.on !== 'boolean') return false
+  if (d.said.by !== null && !key(d.said.by)) return false
+  if (![d.has, d.said.key].every((v) => v === null || time(v))) return false
+  const t = d.theirs
+  if (t === null) return true
+  if (typeof t !== 'object' || typeof t.on !== 'boolean') return false
+  return time(t.at) && time(t.wish) && key(t.by) && (t.key === null || key(t.key))
 }
 
 // A key, short enough to read as a name until they're given one.

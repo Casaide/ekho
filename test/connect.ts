@@ -3,9 +3,10 @@ import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
-import { whatConnects } from '../lib/ui/contact.ts'
+import Agreements, { TYPE, say, standing } from '../lib/agreements.ts'
+import { EACH, directly, whatConnects } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
-import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
 
 const { test } = tap
 
@@ -273,32 +274,6 @@ test("someone met in person, a channel, a bridge's radio and yourself are never 
   t.equal(ana.messenger.asking(toBo), null)
 })
 
-// Every text shown.
-function texts(node: any): string[] {
-  const found: string[] = typeof node.text === 'string' ? [node.text] : []
-  for (const child of node.children ?? []) found.push(...texts(child))
-  return found
-}
-
-// A tap on what says `words`, and the screen drawn again.
-async function press(ui: any, words: string): Promise<void> {
-  const find = (node: any, tapped: any = null): any => {
-    if (node.text === words) return tapped
-    const over = node.listenerCount?.('pointerdown') > 0 ? node : tapped
-    for (const child of node.children ?? []) {
-      const found = find(child, over)
-      if (found !== null) return found
-    }
-    return null
-  }
-  const node = find(ui.root)
-  if (node === null) throw new Error('Not on the screen: ' + words)
-  node.emit('pointerdown', { x: 2, y: 2 })
-  node.emit('pointerup', { x: 2, y: 2 })
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  ui.render()
-}
-
 test('asked to connect: put off, or taken with a tap', async (t) => {
   const { ana, bo, toBo } = pair()
   bo.messenger.connect(bo.messenger.contacts.add({ nick: 'ana' }))
@@ -317,4 +292,44 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   await press(ui, 'connect on ekho')
   t.deepStrictEqual(toBo.nostr, [BO])
   t.notOk(texts(ui.root).includes('ask to connect on ekho'))
+})
+
+test('asked to connect directly: said what it shows, and taken with a tap', async (t) => {
+  const { ana, toBo } = pair()
+  ana.messenger.link(toBo, { nostr: BO })
+  ana.messenger.save(toBo, true)
+  const agreements = new Agreements(ana.messenger, new Uint8Array(32), '0'.repeat(64))
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  ui.render()
+  const asks = () => texts(ui.root).includes('bo wants to connect directly')
+  t.notOk(asks())
+  const ask = say({ on: true, at: 5, wish: 5, seen: 0, acked: 0, by: BO }, null)
+  ana.nostr.hearData(BO, { type: TYPE, body: ask })
+  ui.render()
+  t.ok(asks())
+  t.ok(texts(ui.root).includes(EACH))
+  await press(ui, 'not now')
+  t.notOk(asks())
+
+  ui.open('contact')
+  ui.render()
+  await press(ui, 'connect directly')
+  t.equal(standing(toBo), 'both')
+  t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')
+})
+
+test('how a direct connection stands, in words', (t) => {
+  const { toBo } = pair()
+  const now = { connected: false, failing: false }
+  t.ok(directly(toBo, 'bo', now).includes('bo has to say yes too'))
+  const said = { on: true, key: 0, by: ANA, at: 5, wish: 5 }
+  toBo.direct = { on: true, no: 0, said, sent: 0, seen: 0, owed: false, has: 0, theirs: null }
+  t.ok(directly(toBo, 'bo', now).includes('once nostr is on'))
+  toBo.direct.sent = 5
+  t.ok(directly(toBo, 'bo', now).includes('waiting for bo'))
+  toBo.direct.theirs = { on: true, at: 6, wish: 6, by: BO, key: BO }
+  t.ok(directly(toBo, 'bo', now).startsWith('connects when'))
+  t.ok(directly(toBo, 'bo', { ...now, failing: true }).startsWith("couldn't connect"))
+  t.equal(directly(toBo, 'bo', { ...now, connected: true }), 'connected now.')
 })
