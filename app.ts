@@ -18,6 +18,7 @@ import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
+import Watching, { relaysFor } from './lib/watching.ts'
 import { closest, georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
@@ -298,6 +299,14 @@ const messengerOpts = {
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
 }
+// Who's in the places on the map, while it's open. With Nostr off and no
+// place followed nothing is asked: no relay was ever wanted.
+const watching = new Watching((cells) => {
+  if (geo === null || linker.linked) return
+  if (cells.length > 0 && !setup.nostr && setup.places.length === 0) return
+  geo.watch(cells)
+  syncGeo()
+})
 const messenger = part(
   'messages and contacts',
   () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
@@ -938,6 +947,7 @@ setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
+  watching.stop()
   nearby?.away(true)
   ui.setVisible(false)
 })
@@ -1220,6 +1230,7 @@ const ui = new Ui(
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
     where,
+    watching,
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
     ground,
@@ -1412,9 +1423,14 @@ let georelayList: Georelay[] | null = null
 let fetchingGeorelays = false
 const geoLinks = new Map<string, Link>()
 
+// The most relays the map's places are heard on, beside those of the places
+// followed.
+const WATCH_RELAYS = 12
+
 function geoRelays(): string[] {
   if (georelayList === null || georelayList.length === 0) return setup.relays
-  return [...new Set(setup.places.flatMap((cell) => closest(georelayList!, cell)))]
+  const followed = setup.places.flatMap((cell) => closest(georelayList!, cell))
+  return [...new Set([...followed, ...relaysFor(georelayList, watching.cells, WATCH_RELAYS)])]
 }
 
 function fetchGeorelays() {
@@ -1443,11 +1459,13 @@ function openGeoRelay(url: string): Promise<Connection> {
   })
 }
 
-// The place relays match the places followed: none while there are none.
+// The place relays match the places followed and the ones watched on the
+// map: none while there are none.
 function syncGeo() {
   if (geo === null || linker.linked) return
-  if (setup.places.length > 0) fetchGeorelays()
-  const wanted = setup.places.length === 0 ? [] : geoRelays()
+  const any = setup.places.length > 0 || watching.cells.length > 0
+  if (any) fetchGeorelays()
+  const wanted = any ? geoRelays() : []
   for (const url of wanted) {
     if (geoLinks.has(url)) continue
     const link = new Link('places', () => openGeoRelay(url), {

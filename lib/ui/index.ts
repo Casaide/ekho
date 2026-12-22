@@ -9,6 +9,7 @@ import { overview, linkedOverview } from '../overview.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import type { Battery } from '../battery.ts'
+import type Watching from '../watching.ts'
 import Where from '../where.ts'
 import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
@@ -221,6 +222,7 @@ export default class Ui extends EventEmitter {
   battery: Battery | null
   // Where radios last said they were, for the map.
   where: Where
+  watching: Watching | null
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
   compact: boolean
@@ -311,6 +313,7 @@ export default class Ui extends EventEmitter {
       writesIn?: Record<string, string>
       originals?: boolean
       where?: Where
+      watching?: Watching
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
@@ -336,6 +339,7 @@ export default class Ui extends EventEmitter {
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.where = opts.where ?? new Where()
+    this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -1140,6 +1144,7 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
+    if (this.page !== 'map') this.watching?.stop()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 

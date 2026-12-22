@@ -26,6 +26,7 @@ import {
   settle
 } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import Watching from '../lib/watching.ts'
 import Towns from '../lib/towns.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
 import { schnorr } from '@noble/curves/secp256k1.js'
@@ -2176,6 +2177,17 @@ test('a place says who is there and when someone last wrote', (t) => {
   t.equal(under(), '1 person here')
   geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
   t.equal(under(), 'last message 45m ago')
+})
+
+test('leaving the map stops watching its places', (t) => {
+  let watched = ['u2']
+  const watching = new Watching((cells) => (watched = cells))
+  watching.cells = watched
+  const ui = new Ui(new Messenger(), actions(), { compact: true, setup: fresh(), watching })
+  ui.open('map')
+  t.deepStrictEqual(watched, ['u2'])
+  ui.goBack()
+  t.deepStrictEqual(watched, [])
 })
 
 test('a place is found by typing its town', (t) => {
