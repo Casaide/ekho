@@ -33,3 +33,9 @@ export function isRadioRoom(contact: Contact): boolean {
 export function isPrivateRoom(contact: Contact): boolean {
   return contact.channel && contact.id.startsWith(PRIVATE)
 }
+
+// One that's sure to be: a slot with no name also gets such an id when its
+// key isn't known, so its id says nothing.
+export function saysPrivate(contact: Contact): boolean {
+  return isPrivateRoom(contact) && !/^\d+$/.test(contact.id.slice(PRIVATE.length))
+}

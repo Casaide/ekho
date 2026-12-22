@@ -1,7 +1,7 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Message, Via } from '../types.ts'
 import { waysTo } from '../contacts.ts'
-import { isPrivateRoom } from '../radio-rooms.ts'
+import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
@@ -57,7 +57,7 @@ export function allPrivate(messenger: Messenger, contact: Contact): boolean {
     : waysTo(contact)
   // Before the radio says its channels, a private one's chat has none. Once
   // it has, one without isn't on it, or not under that key any more.
-  if (ways.length === 0) return isPrivateRoom(contact) && !messenger.channelsKnown
+  if (ways.length === 0) return saysPrivate(contact) && !messenger.channelsKnown
   return ways.every((via) => privacy(messenger, contact, via).locked)
 }
 
@@ -68,7 +68,7 @@ function keyNow(messenger: Messenger, contact: Contact): Key {
   const index = messenger.radioChannel(contact)
   if (index !== null) return messenger.radioChannelKey(index)
   // Before the radio says its channels, a private one's conversation knows.
-  return isPrivateRoom(contact) && !messenger.channelsKnown ? 'private' : null
+  return saysPrivate(contact) && !messenger.channelsKnown ? 'private' : null
 }
 
 // The same when a message went. The key is the channel's to change, so for
@@ -77,7 +77,7 @@ function keyNow(messenger: Messenger, contact: Contact): Key {
 function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
   if (msg.key !== undefined) return msg.key
   const now = keyNow(messenger, contact)
-  return now === 'private' && !isPrivateRoom(contact) ? null : now
+  return now === 'private' && !saysPrivate(contact) ? null : now
 }
 
 function path(contact: Contact, via: Via, key: Key): Privacy {

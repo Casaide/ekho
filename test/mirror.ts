@@ -458,6 +458,29 @@ test('what a linked device says goes privately never goes another way', async (t
   t.equal(sent.text, 'only for you')
   t.equal(sent.via, 'nostr')
   t.equal(sent.state, 'failed', 'rather than in the open')
+
+  // Close by when the phone last said, but Nostr reaches them anywhere.
+  there.conversations = [{ topic: 'ab', logs: {} } as never]
+  mac.near = new Set([there.id])
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['ble', 'nostr', 'irc'] })
+  mac.send(there, 'wherever you are')
+  await settle()
+  t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')
+})
+
+test('one request that fails does not stop the rest of a linked device’s', async (t) => {
+  const { messenger, mac } = await linked()
+  const georgi = mac.contacts.byNick('georgi')!
+  const { send } = messenger
+  messenger.send = () => {
+    throw new Error('broken')
+  }
+  mac.send(georgi, 'lost')
+  await settle()
+  messenger.send = send
+  mac.send(georgi, 'arrives')
+  await settle()
+  t.equal(messenger.thread(messenger.contacts.byNick('georgi')!).at(-1)!.text, 'arrives')
 })
 
 test('the phone tells a linked device which paths can send', async (t) => {

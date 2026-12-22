@@ -93,8 +93,8 @@ start --map
 tap 313 56
 shot map-radios
 # Out, until they're one mark.
-tap 361 159
-tap 361 159
+tap 358 191
+tap 358 191
 shot map-grouped
 
 # Before anything is typed: a key press leaves touch mode, and Android then

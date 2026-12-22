@@ -3326,6 +3326,10 @@ test('a message on a radio channel stays as private as it was when it went', (t)
   const unsaid = { via: 'lora' as const }
   t.equal(privacyOf(messenger, now, unsaid).locked, false, 'one that does not say: not claimed')
   t.equal(lineLock(messenger, now, unsaid, 'lora'), null, 'nor marked')
+
+  const slot = messenger.contacts.add({ id: 'radio:private:3', name: 'channel 3', channel: true })
+  messenger.setRadioChannels([])
+  t.equal(privacy(messenger, slot, 'lora').locked, false, 'nor a slot whose key was never known')
 })
 
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {

@@ -208,7 +208,7 @@ export default class Previews extends EventEmitter {
         found.image = await this._image(found.imageUrl)
       } catch {}
     }
-    return found
+    return found.title === null && found.image === null ? null : found
   }
 
   async _keepFor(url: string, found: Preview | null): Promise<void> {

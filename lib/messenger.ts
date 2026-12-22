@@ -1294,6 +1294,17 @@ export default class Messenger extends EventEmitter {
       : (networkOf(this.paths.get(best)!) as Via)
   }
 
+  // The way the phone is asked to take, when this linked device said the
+  // message is private: Nostr where it can, as someone near when the phone
+  // last said may have left. Null leaves it to the phone, which with
+  // neither up has nothing private to break: see `wayOr`.
+  _pinned(contact: Contact, via: Via): Via | null {
+    if (via !== 'nostr' && via !== 'ble') return null
+    const live = this.remote?.live ?? []
+    if (contact.nostr.length > 0 && live.includes('nostr')) return 'nostr'
+    return live.includes('ble') ? 'ble' : null
+  }
+
   // On a linked device, the way the phone will take, from what it said can
   // send now: the first of those with a way to them. The phone decides;
   // its answer replaces this.
@@ -1407,9 +1418,7 @@ export default class Messenger extends EventEmitter {
         local: msg.id,
         contact: contact.id,
         text,
-        // The phone picks the way, except where this device just said it's
-        // private: then it's that one or none.
-        via: opts.via ?? (msg.via === 'nostr' || msg.via === 'ble' ? msg.via : null),
+        via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote })
@@ -2462,7 +2471,8 @@ export function lastKnown(thread: Message[]): number | null {
 }
 
 // With no way to someone up, where a message fails and says why: the route,
-// if it's a way to them at all, else one that is.
+// if it's a way to them at all, else one that is, an open one first: a
+// private one only for someone with no other.
 function wayOr(contact: Contact, route: Via): Via {
   const ways = contact.channel ? [] : waysTo(contact)
   return ways.length === 0 || ways.includes(route) ? route : ways[0]

@@ -241,9 +241,9 @@ function same(a: string, b: string): boolean {
 // Every way there is to a person, whether or not it can be used now.
 export function waysTo(contact: Contact): Via[] {
   return [
-    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
+    ...(contact.nicks.length > 0 ? ['irc' as const] : []),
     ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.nicks.length > 0 ? ['irc' as const] : [])
+    ...(contact.conversations.length > 0 ? ['ble' as const] : [])
   ]
 }

@@ -290,7 +290,12 @@ export default class Hub extends EventEmitter {
       while (done < outbox.length) {
         const command = await outbox.get(done)
         done++
-        this.run(command, key)
+        // One that fails is passed over, or nothing after it is ever read.
+        try {
+          this.run(command, key)
+        } catch (err) {
+          console.error('linked device: a request failed', err)
+        }
         this.emit('done', key, done)
       }
       reading = false
