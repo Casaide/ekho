@@ -62,6 +62,8 @@ export interface MachinesState {
   app: string | null
   told: Record<string, Told>
   seen: PrivateNtfyState | null
+  // Restored over an ekho that had addresses this one doesn't know: ended.
+  undo?: boolean
 }
 
 // Whether a machine can write to this phone: `elsewhere` this device has no
@@ -155,7 +157,8 @@ export default class Machines extends EventEmitter {
       vapid: opts.state?.vapid ?? null,
       app: opts.state?.app ?? null,
       told: { ...opts.state?.told },
-      seen: null
+      seen: null,
+      undo: opts.state?.undo ?? false
     }
     this.error = null
 
@@ -261,7 +264,7 @@ export default class Machines extends EventEmitter {
   // own, and what came taken in.
   async sync(): Promise<void> {
     if (this._opts.load === null) return
-    if (this.all().length === 0 && this.state.vapid === null) return
+    if (this.all().length === 0 && this.state.vapid === null && !this.state.undo) return
     if (this._syncing) {
       this._again = true
       return
@@ -285,6 +288,12 @@ export default class Machines extends EventEmitter {
     await this.sync()
   }
 
+  // What a restored ekho starts from on this install: its machines get new
+  // addresses, and the ones there are now end.
+  leaving(): MachinesState {
+    return { ...this.toJSON(), vapid: null, told: {}, undo: true }
+  }
+
   toJSON(): MachinesState {
     return { ...this.state, seen: this.carrier.toJSON() }
   }
@@ -296,15 +305,19 @@ export default class Machines extends EventEmitter {
 
   _settle(push: SenderPush): void {
     const machines = this.all()
-    const { senders } = push.senders()
     // What came goes in first; from a machine since removed, it's dropped.
     this._take(push)
-    for (const key of Object.keys(senders)) {
-      if (machines.some((c) => c.machine!.key === key)) continue
+    // Those asked for with a key that's lost (a restore, a damaged save) end
+    // too: an address is tied to its key, so each machine gets a new one.
+    const lost = this.state.vapid === null
+    for (const key of Object.keys(push.senders().senders)) {
+      if (!lost && machines.some((c) => c.machine!.key === key)) continue
       push.removeSender(key)
       this._asked.delete(key)
       delete this.state.told[key]
     }
+    this.state.undo = false
+    const { senders } = push.senders()
     this._setOpener(push, machines)
     if (machines.length === 0) {
       this.state.vapid = null

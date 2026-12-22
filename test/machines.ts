@@ -11,6 +11,7 @@ import Notifier from '../lib/notifier.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import { clean } from '../lib/saved.ts'
+import { portable } from '../lib/restore.ts'
 import { wentPrivate, allPrivate } from '../lib/ui/privacy.ts'
 import parse from '../packages/bare-unifiedpush-android/state.js'
 import { FakeLog, clock, settle } from './helpers.ts'
@@ -464,6 +465,53 @@ test('another push app: kept to the first, until that is gone', async (t) => {
   await settle()
   t.equal(s.push.regs[s.nas.key].distributor, 'sunup')
   t.ok((s.way() as any).push.endpoint.includes('sunup'), 'and the machine knows')
+})
+
+test('restored from a backup, each machine gets a new address', async (t) => {
+  const s = setup()
+  s.messenger.addMachine(s.address)
+  await settle()
+  const old = s.push.regs[s.nas.key].endpoint
+  const backup = portable({
+    ...JSON.parse(JSON.stringify({ messenger: s.messenger, machines: s.machines })),
+    link: null
+  })
+  t.deepStrictEqual(clean({ machines: s.machines.leaving() }).dropped, [])
+
+  // On another phone: nothing there, and the machine hears of the new one.
+  const messenger = new Messenger({ state: backup.messenger })
+  const other = setup({ messenger, phone: s.phone.secret, state: backup.machines })
+  await other.machines.sync()
+  await settle()
+  t.equal(other.topics.posts.length, 1)
+  t.equal(other.machines.status(messenger.contacts.byMachine(s.nas.key)!), 'told')
+
+  // Over the same ekho: the addresses it had end, and so does one for a
+  // machine that isn't in the backup.
+  const again = setup({
+    messenger: new Messenger({ state: backup.messenger }),
+    phone: s.phone.secret,
+    push: s.push,
+    state: s.machines.leaving()
+  })
+  s.push.regs.gone = { distributor: 'ntfy', status: 'on', endpoint: 'https://push.example.org/x' }
+  const ended: string[] = []
+  const remove = s.push.removeSender.bind(s.push)
+  s.push.removeSender = (id) => {
+    ended.push(id)
+    remove(id)
+  }
+  await again.machines.sync()
+  await settle()
+  t.deepStrictEqual(ended, [s.nas.key, 'gone'])
+  t.deepStrictEqual(Object.keys(s.push.regs), [s.nas.key])
+  t.ok(old)
+  t.equal(again.topics.posts.length, 1, 'told')
+
+  const none = setup({ push: s.push, state: s.machines.leaving() })
+  await none.machines.sync()
+  t.deepStrictEqual(s.push.regs, {}, 'with no machines in it either')
+  t.notOk(none.machines.toJSON().undo)
 })
 
 test('told once its server is back', async (t) => {

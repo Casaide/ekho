@@ -14,4 +14,5 @@
 - [[IRC commands]]
 - [[Linking a Mac]]
 - [[Always-on device]]
+- [[Backup]]
 - [[Troubleshooting]]

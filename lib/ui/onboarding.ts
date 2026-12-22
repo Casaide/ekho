@@ -18,10 +18,12 @@ import {
   input
 } from './kit.ts'
 import { ProfileForm } from './profile.ts'
+import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
 import { mark } from './echo.ts'
 
-export type Step = 'welcome' | 'link' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
+export type Step =
+  'welcome' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
 // The first run, kept short: what ekho is, the ways to reach people on one
 // page, you, then adding a friend close by. You come after the ways, as the
@@ -31,7 +33,8 @@ export type Step = 'welcome' | 'link' | 'you' | 'ways' | 'radio' | 'irc' | 'chan
 // suggested and no channel joined unless the user picks it. Every step can
 // be skipped, the whole of it too, and changed later in settings. Or, with
 // ekho on another device already, this one links to it instead and none of
-// the rest is asked: its paths are that device's.
+// the rest is asked: its paths are that device's. A backup brought back leaves
+// nothing to ask either.
 export default class Onboarding {
   ui: Ui
   root: any
@@ -44,11 +47,16 @@ export default class Onboarding {
   _profile: ProfileForm
   // The code from the other device, built once so typing survives a redraw.
   _code: any
+  _restore: RestoreForm
+  // What the restore step shows, while it's on it.
+  _shown: string | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this.step = 'welcome'
     this._profile = new ProfileForm(ui, { short: true })
+    this._restore = new RestoreForm(ui, { first: true })
+    this._shown = null
     this._code = input('code from your other device: xxxxx-xxxxx')
     this._code.returnKeyType = 'go'
     this._code.on('submit', () => this.join())
@@ -100,7 +108,7 @@ export default class Onboarding {
       this._profile.pick.cancel()
       return true
     }
-    if (this.step === 'link') {
+    if (this.step === 'link' || this.step === 'restore') {
       this.goTo('welcome')
       return true
     }
@@ -150,10 +158,15 @@ export default class Onboarding {
 
   render(): void {
     const content = this._body.content
+    // Nothing new: left alone, so typing the passphrase isn't cut short.
+    const shown = this.step === 'restore' ? this.ui.backups!.shown : null
+    if (shown !== null && shown === this._shown) return
+    this._shown = shown
     detach(this.ui.device.root)
     detach(this.ui.form.root)
     detach(this._profile.root)
     detach(this._code)
+    detach(this._restore.root)
     clear(content)
     if (this._profile.pick.show(this._body)) return
 
@@ -166,11 +179,12 @@ export default class Onboarding {
     this._count.text = at < 0 ? '' : at + 1 + ' of ' + steps.length
     this._skip.style = {
       ...this._skip.style,
-      display: this._within() || this.step === 'link' ? 'none' : 'flex'
+      display: this._within() || this.step === 'link' || this.step === 'restore' ? 'none' : 'flex'
     }
 
     if (this.step === 'welcome') this._welcome(content)
     else if (this.step === 'link') this._link(content)
+    else if (this.step === 'restore') this._bringBack(content)
     else if (this.step === 'you') this._you(content)
     else if (this.step === 'ways') this._ways(content)
     else if (this.step === 'radio') this._radio(content)
@@ -196,6 +210,21 @@ export default class Onboarding {
         link('link this one to it ›', () => this.goTo('link'))
       ])
     )
+    if (this.ui.backups?.picks !== true) return
+    content.appendChild(note('have a backup?', 'center'))
+    content.appendChild(
+      view({ flexDirection: 'row', justifyContent: 'center' }, [
+        link('restore it ›', () => this.goTo('restore'))
+      ])
+    )
+  }
+
+  // Everything as it was on another phone, or before ekho was removed: none
+  // of the rest is asked.
+  _bringBack(content: any): void {
+    content.appendChild(title('restore a backup'))
+    this._restore.render(this.ui.backups!)
+    content.appendChild(this._restore.root)
   }
 
   // Linking to a device that has ekho set up: its code, typed here. Once

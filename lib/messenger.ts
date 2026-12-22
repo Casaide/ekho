@@ -918,6 +918,16 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // Another log of theirs in a conversation you have, said by their phone
+  // itself, `by` its key, after a restore (lib/logbook.ts): proof of them if
+  // that key is one they gave you in person.
+  newLog(contact: Contact, id: string, log: LogKeys, by: string): void {
+    if (contact.proofs.some((p) => p.path === 'ble' && p.key === by && p.retired === undefined)) {
+      contact.proofs.push({ path: 'log', key: log.key, how: 'sent', since: this.now() })
+    }
+    this.addLog(contact, id, log)
+  }
+
   // Met in person, the words matched: they're verified, and the keys their
   // card carried prove from now on which messages are theirs.
   met(

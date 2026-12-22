@@ -42,6 +42,7 @@ import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
 import Devices from './devices.ts'
+import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import { waysTo } from '../contacts.ts'
@@ -59,6 +60,7 @@ import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Backups from '../backups.ts'
 import type { FileRecord } from '../files.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
@@ -132,6 +134,8 @@ export interface UiActions {
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
+  // Close ekho, for a restore to take over when it's opened again.
+  quit(): void
 }
 
 // Taps on the app's name that turn developer options on or off.
@@ -147,6 +151,7 @@ const PAGES = [
   'profile',
   'radio',
   'devices',
+  'backup',
   'nostr',
   'ntfy',
   'machines',
@@ -238,6 +243,8 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
+  // Backing up and restoring; null until it's started, and on a linked device.
+  backups: Backups | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -313,6 +320,7 @@ export default class Ui extends EventEmitter {
   _settings!: Settings
   _radio!: RadioScreen
   _devices!: Devices
+  _backup!: BackupScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
@@ -376,6 +384,7 @@ export default class Ui extends EventEmitter {
     this.nearby = opts.nearby ?? null
     this.direct = null
     this.attachments = null
+    this.backups = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -494,6 +503,7 @@ export default class Ui extends EventEmitter {
     this._settings = new Settings(this)
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
+    this._backup = new BackupScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
@@ -1350,11 +1360,19 @@ export default class Ui extends EventEmitter {
     }, 100)
   }
 
+  // On a screen where a backup is restored: left, it's called off, so none
+  // takes over days later, unsaid.
+  _restoring(): boolean {
+    if (this.page === 'onboarding') return this._onboarding.step === 'restore'
+    return this.page === 'backup'
+  }
+
   render(): void {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'map') this.watching?.stop()
+    if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
@@ -1442,6 +1460,7 @@ export default class Ui extends EventEmitter {
       this._settings,
       this._radio,
       this._devices,
+      this._backup,
       this._nostr,
       this._ntfy,
       this._machines,
@@ -1464,6 +1483,7 @@ export default class Ui extends EventEmitter {
       settings: this._settings,
       radio: this._radio,
       devices: this._devices,
+      backup: this._backup,
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,
