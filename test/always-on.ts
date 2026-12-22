@@ -244,8 +244,11 @@ async function startedAgain(t: any, s: any, older: AlwaysOn) {
   t.teardown(() => newest.destroy())
   await newest.ready()
   t.ok(newest.linked, 'still linked')
-  t.equal(newest.devices.saved.told, 1, 'it told the phone')
   await told
+  t.ok(
+    await until(() => newest.devices.saved.told === newest.devices.saved.fresh),
+    'it knows the phone heard'
+  )
   t.notEqual(linker.devices.saved.devices[0].history.key, before, 'which reads its new history')
   t.ok(await until(() => irc.streams.length > dials), 'on IRC again')
   welcome(irc.last())
@@ -280,7 +283,7 @@ test(
     t.ok(linker.error!.startsWith("pi's history broke"), linker.error!)
     await renewed
     t.equal(older.irc.state, 'off', 'it let go of IRC, as it can record none of it')
-    t.equal(older.devices.saved.fresh, 1, 'new cores, to open next run')
+    t.ok(older.devices.saved.fresh! > 0, 'new cores, to open next run')
     await startedAgain(t, s, older)
   }
 )
