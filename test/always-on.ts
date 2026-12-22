@@ -192,42 +192,107 @@ test(
   }
 )
 
-// The always-on device lost the end of its data (a power cut on an SD card,
-// a backup put back) and wrote on: its history forks from the phone's copy.
-// The phone stops taking it as holding IRC and says what to do.
+// A copy of the always-on device's data from before its last lines, as a
+// power cut on an SD card can leave it. The store's own guard against a
+// copied folder is taken away, as a real cut leaves it in place.
+// `knows`: its own record of how far it wrote survived the cut.
+async function rolledBack(t: any, s: any, knows: boolean) {
+  const { messenger, pi, piDir, irc, bootstrap } = s
+  irc.last().serve(':ana!u@h PRIVMSG kai :one\r\n')
+  t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'the phone has it')
+
+  await pi.destroy()
+  const before = piDir + '-before'
+  fs.cpSync(piDir, before, { recursive: true })
+  fs.rmSync(path.join(before, 'p2p', 'CORESTORE'))
+
+  const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+  t.teardown(() => again.destroy())
+  await again.ready()
+  t.ok(await until(() => irc.streams.length === 2))
+  welcome(irc.last())
+  irc.last().serve(':bo!u@h PRIVMSG kai :two\r\n')
+  t.ok(await until(() => messenger.contacts.byNick('bo') !== null), 'and the next')
+  await again.destroy()
+  if (knows) {
+    fs.copyFileSync(path.join(piDir, 'keeper.json'), path.join(before, 'keeper.json'))
+  }
+
+  const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+  t.teardown(async () => {
+    await older.destroy()
+    fs.rmSync(before, { recursive: true, force: true })
+  })
+  return older
+}
+
+// Started again as its service does, on the new cores it made: the phone
+// reads them from the start, with nobody linking anything.
+async function startedAgain(t: any, s: any, older: AlwaysOn) {
+  const { messenger, linker, irc, bootstrap } = s
+  await older.destroy()
+  const dials = irc.streams.length
+  const newest = new AlwaysOn(older.dir, irc.dial, {
+    name: 'pi',
+    bootstrap,
+    grace: 200,
+    again: 200
+  })
+  t.teardown(() => newest.destroy())
+  await newest.ready()
+  t.ok(newest.linked, 'still linked')
+  t.ok(await until(() => irc.streams.length > dials), 'on IRC again')
+  welcome(irc.last())
+  irc.last().serve(':dee!u@h PRIVMSG kai :back?\r\n')
+  t.ok(
+    await until(() => messenger.contacts.byNick('dee') !== null),
+    'the phone reads its new history'
+  )
+  t.equal(linker.error, null, 'with nothing to say')
+}
+
+// Writing on from there forks its history from the phone's copy. The phone
+// stops taking it as holding IRC; it lets go of IRC, makes new cores and
+// tells the phone, then starts again on them.
 test(
-  'an always-on device whose history forked is said, not trusted',
+  'an always-on device whose history forked starts new cores by itself',
   { timeout: 120_000 },
   async (t) => {
-    const { messenger, linker, pi, piDir, irc, bootstrap } = await holding(t)
-    irc.last().serve(':ana!u@h PRIVMSG kai :one\r\n')
-    t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'the phone has it')
-
-    await pi.destroy()
-    const before = piDir + '-before'
-    fs.cpSync(piDir, before, { recursive: true })
-
-    const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
-    await again.ready()
-    t.ok(await until(() => irc.streams.length === 2))
-    welcome(irc.last())
-    irc.last().serve(':bo!u@h PRIVMSG kai :two\r\n')
-    t.ok(await until(() => messenger.contacts.byNick('bo') !== null), 'and the next')
-    await again.destroy()
-
-    const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
-    t.teardown(() => older.destroy())
+    const s = await holding(t)
+    const { messenger, linker } = s
+    const before = linker.devices.saved.devices[0].history!.key
+    const older = await rolledBack(t, s, false)
+    const renewed = new Promise((resolve) => older.once('renewed', resolve))
     await older.ready()
-    t.ok(await until(() => irc.streams.length === 3))
-    welcome(irc.last())
-    irc.last().serve(':cy!u@h PRIVMSG kai :not two\r\n')
 
-    t.ok(await until(() => linker.error !== null), 'the phone says so')
-    t.ok(linker.error!.startsWith("pi's saved messages no longer match"), linker.error!)
-    t.equal(messenger.paths.get('irc via pi'), null, 'and no longer goes through it')
-    t.ok(await until(() => !older.linked), 'it unlinks itself, to start afresh')
-    t.equal(older.irc.state, 'off', 'and lets go of IRC, as it can record none of it')
-    t.equal(older.devices.saved.fresh, 1, 'with new cores next run')
+    t.ok(await until(() => messenger.paths.get('irc via pi') === null), 'not gone through')
+    await renewed
+    t.equal(older.irc.state, 'off', 'it let go of IRC, as it can record none of it')
+    t.equal(older.devices.saved.fresh, 1, 'new cores, to open next run')
+    t.ok(older.linked, 'still linked')
+    t.ok(
+      await until(() => linker.devices.saved.devices[0].history!.key !== before),
+      'the phone was told'
+    )
+    await startedAgain(t, s, older)
+  }
+)
+
+// Knowing how far it wrote, it sees the end is missing before writing.
+test(
+  'an always-on device that lost the end of its history starts new cores, not a fork',
+  { timeout: 120_000 },
+  async (t) => {
+    const s = await holding(t)
+    const older = await rolledBack(t, s, true)
+    let renewed = false
+    older.on('renewed', () => (renewed = true))
+    await older.ready()
+
+    t.ok(renewed, 'new cores, the phone told')
+    t.equal(older.irc.state, 'off', 'and it never took the nick')
+    t.equal(s.linker.error, null, 'the phone’s copy is untouched')
+    await startedAgain(t, s, older)
   }
 )
 
