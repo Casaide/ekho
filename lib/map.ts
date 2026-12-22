@@ -1,6 +1,8 @@
 import { center, encode } from 'anypath/geohash'
 import type Towns from './towns.ts'
-import { LAND, TOWNS } from './world.ts'
+import { TOWNS } from './world.ts'
+import { COUNTRIES } from './countries.ts'
+import type { Patch } from './ground.ts'
 
 // The map's sums, apart from drawing it: where on screen a position falls,
 // what to show at first, and which places and town names fit.
@@ -38,10 +40,13 @@ const RADIANS = Math.PI / 180
 // the ground; from further out it does so less and less, so the world isn't
 // squeezed as it's dragged north.
 const FLAT = 40
-// The squares land is drawn in, in degrees, and how close they're still a
-// shape rather than blocks.
-const SQUARE = 360 / 256
-const BLOCKS = 25
+// Closer than this, about a province across, where people live shows.
+const LIVED = 300
+// How far out from a town's middle people live, in degrees, by the root of
+// how many.
+const SPREAD = 1 / 36_000
+// How long the scale is on screen, at most.
+const RULE = 90
 
 export function toScreen(look: Look, size: Size, point: Point): { x: number; y: number } {
   return {
@@ -105,48 +110,6 @@ export function world(size: Size, opts: { below?: number } = {}): Look {
   return { lat: clamp(15 - below / 2 / scale, -85, 85), lon: 10, scale }
 }
 
-// Land, from far out: strips to fill, a row of squares each, those in or
-// around what's shown. None from close by, where squares say nothing.
-export function landIn(look: Look, size: Size): Rect[] {
-  if (look.scale >= BLOCKS) return []
-  // From furthest out two squares a side are one, so there's less to draw.
-  const step = look.scale < 3 ? 2 : 1
-  const side = SQUARE * step
-  const across = side * narrow(look) * look.scale
-  const strips: Rect[] = []
-  for (let row = 0; row < LAND.length; row += step) {
-    const { y } = toScreen(look, size, { lat: 90 - row * SQUARE, lon: look.lon })
-    const height = side * look.scale
-    if (y + height < -size.height / 2 || y > size.height * 1.5) continue
-    const on = (column: number) => {
-      for (let r = row; r < row + step; r++) {
-        for (let c = column; c < column + step; c++) if (isLand(r, c)) return true
-      }
-      return false
-    }
-    // From the far side of the world round to it again.
-    const from = Math.floor(look.lon / side) * step
-    const columns = LAND[0].length * 4
-    let start = -1
-    for (let i = 0; i <= columns; i += step) {
-      const lit = i < columns && on(mod(from + i, columns))
-      if (lit && start === -1) start = i
-      if (lit || start === -1) continue
-      const lon = (from + start) * SQUARE - 180
-      const x = size.width / 2 + (lon - look.lon) * narrow(look) * look.scale
-      const width = ((i - start) / step) * across
-      start = -1
-      if (x + width < -size.width / 2 || x > size.width * 1.5) continue
-      strips.push({ x, y, width, height: Math.max(1, height - (height > 3 ? 1 : 0)) })
-    }
-  }
-  return strips
-}
-
-function isLand(row: number, column: number): boolean {
-  return ((parseInt(LAND[row][column >> 2], 16) >> (3 - (column & 3))) & 1) === 1
-}
-
 // A geohash cell's edges on screen.
 export function cellRect(look: Look, size: Size, cell: string): Rect {
   const { lat, lon } = center(cell)
@@ -168,8 +131,6 @@ export function townsIn(
   const down = size.height / look.scale
   // The shortest cells that still split what's shown a few ways.
   let length = 2
-  const wide = (n: number) => 360 / 2 ** Math.ceil((n * 5) / 2)
-  const tall = (n: number) => 180 / 2 ** Math.floor((n * 5) / 2)
   while (length < 6 && (wide(length) > across / 2 || tall(length) > down / 3)) length++
   // From far out a part of the world has tens of thousands: its biggest is
   // known already.
@@ -181,6 +142,36 @@ export function townsIn(
       )
     })
   }
+  return cellsIn(look, size, length)
+    .map((cell) => towns.biggest(cell))
+    .filter((town) => town !== null)
+    .sort((a, b) => b.population - a.population)
+    .map((town) => ({ name: town.name, cell: town.cell, at: center(town.cell) }))
+}
+
+// Where people live in what's shown and half a screen around it, from close
+// enough by to tell one town from the next.
+export function lived(look: Look, size: Size, towns: Towns): Patch[] {
+  if (look.scale < LIVED) return []
+  const around = { width: size.width * 2, height: size.height * 2 }
+  const down = around.height / look.scale
+  const length = tall(3) < down ? 3 : tall(4) < down ? 4 : 5
+  return cellsIn(look, around, length)
+    .flatMap((cell) => towns.in(cell))
+    .map((town) => ({ ...center(town.cell), about: Math.sqrt(town.population) * SPREAD }))
+}
+
+// The countries whose names fit over them, `letter` pixels to a letter.
+export function countriesIn(look: Look, letter: number): (Point & { name: string })[] {
+  return COUNTRIES.filter(
+    ([name, , , wide]) => wide * narrow(look) * look.scale > (name.length + 1) * letter
+  ).map(([name, lat, lon]) => ({ name, lat, lon }))
+}
+
+// The cells of so many letters over what's shown.
+function cellsIn(look: Look, size: Size, length: number): string[] {
+  const across = size.width / (narrow(look) * look.scale)
+  const down = size.height / look.scale
   const cells = new Set<string>()
   const top = toEarth(look, size, 0, 0)
   for (let y = 0; y <= down + tall(length); y += tall(length)) {
@@ -190,10 +181,50 @@ export function townsIn(
     }
   }
   return [...cells]
-    .map((cell) => towns.biggest(cell))
-    .filter((town) => town !== null)
-    .sort((a, b) => b.population - a.population)
-    .map((town) => ({ name: town.name, cell: town.cell, at: center(town.cell) }))
+}
+
+// How many degrees a cell of so many letters is.
+function wide(length: number): number {
+  return 360 / 2 ** Math.ceil((length * 5) / 2)
+}
+
+function tall(length: number): number {
+  return 180 / 2 ** Math.floor((length * 5) / 2)
+}
+
+// Things on screen nearer to each other than `reach`, together, each group
+// in the middle of what's in it. The first ones lead, so what's looked at
+// moving doesn't change who's with whom.
+export function grouped<T extends { x: number; y: number }>(
+  things: T[],
+  reach: number
+): { x: number; y: number; of: T[] }[] {
+  let groups = things.map((thing) => ({ x: thing.x, y: thing.y, of: [thing] }))
+  // In the middle of what's in them, two can end up near each other again.
+  for (let before = Infinity; groups.length < before;) {
+    before = groups.length
+    const next: typeof groups = []
+    for (const { x, y, of } of groups) {
+      const near = next.find((g) => Math.hypot(g.x - x, g.y - y) < reach)
+      if (near === undefined) next.push({ x, y, of })
+      else near.of = [...near.of, ...of]
+    }
+    groups = next.map(({ of }) => ({
+      x: of.reduce((sum, t) => sum + t.x, 0) / of.length,
+      y: of.reduce((sum, t) => sum + t.y, 0) / of.length,
+      of
+    }))
+  }
+  return groups
+}
+
+// A round distance and how long it is on screen: `100 km`.
+export function rule(look: Look): { says: string; width: number } {
+  const metre = look.scale / DEGREE
+  const most = RULE / metre
+  const ten = 10 ** Math.floor(Math.log10(most))
+  const metres = [5, 2, 1].map((n) => n * ten).find((m) => m <= most)!
+  return { says: far(metres), width: metres * metre }
 }
 
 export function overlaps(a: Rect, b: Rect): boolean {

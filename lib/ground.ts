@@ -70,7 +70,7 @@ export default class Ground {
     size: Size,
     paints: Paints,
     opts: { sharp?: number; towns?: Patch[] } = {}
-  ): Uint8Array {
+  ): { image: Uint8Array; width: number; height: number } {
     const { sharp = 1, towns = [] } = opts
     // Rows are padded to four bytes, so the width is kept to that.
     const width = Math.ceil((size.width * 2 * sharp) / 4) * 4
@@ -110,7 +110,7 @@ export default class Ground {
         stroke(pixels, width, height, line, left, top, across, down, sharp)
       }
     }
-    return image
+    return { image, width, height }
   }
 }
 

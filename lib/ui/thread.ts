@@ -6,7 +6,7 @@ import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, lineLock } from './privacy.ts'
+import { privacy, lineLock, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -15,7 +15,8 @@ import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
-import LanguageMenu, { written } from './languages.ts'
+import MessageOptions from './options.ts'
+import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
@@ -125,6 +126,8 @@ export default class Thread {
 
   _back: any
   _title: any
+  // The lock by it, as in chats: every way it has is private.
+  _private: any
   _sub: any
   _face: any
   _faceKey: string
@@ -141,7 +144,7 @@ export default class Thread {
   _explained: string | null
   _input: any
   _composer: any
-  menu: LanguageMenu
+  menu: MessageOptions
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
@@ -221,6 +224,7 @@ export default class Thread {
 
     this._back = back(() => this.ui.back())
     this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
+    this._private = view({}, [padlock(true, 13)])
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
     this._face = view({})
     this._faceKey = ''
@@ -359,7 +363,7 @@ export default class Thread {
       this._perLine = perLine
       this._grow()
     })
-    this.menu = new LanguageMenu(this.ui)
+    this.menu = new MessageOptions(this.ui)
     this._composer = new Composer(
       this._input,
       () => this._send(),
@@ -386,7 +390,13 @@ export default class Thread {
         press(
           view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
             this._face,
-            titled(this._title, this._sub)
+            titled(
+              view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+                view({ flexShrink: 1 }, [this._title]),
+                this._private
+              ]),
+              this._sub
+            )
           ]),
           () => this.ui.toggleInfo()
         ),
@@ -485,6 +495,9 @@ export default class Thread {
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
+    this._private.style = {
+      display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
+    }
     // Their picture or initials beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.profiling?.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
@@ -1655,7 +1668,7 @@ export default class Thread {
     return /[a-z]/i.test(value.replace(/https?:\/\/\S+/gi, ''))
   }
 
-  // The language by send: opens the choice of them over the conversation.
+  // The options for what's written, over the conversation.
   _toggleMenu(): void {
     this.menu.show(!this.menu.open, this._composer.root.measure().height)
   }
@@ -1670,7 +1683,8 @@ export default class Thread {
     const tr = this._translator()
     const contact = this.ui.selected
     const code = contact === null ? null : this.ui.languageOf(contact)
-    this._composer.setLanguage(this.ui.languages === null ? null : written(code), code !== null)
+    this._composer.setOptions(this.ui.languages === null ? null : code !== null)
+    this._input.placeholder = code === null ? 'message' : 'message, in ' + languageName(code)
     this.menu.render()
     const wanted = this._translates()
     let label = ''
@@ -1682,7 +1696,7 @@ export default class Thread {
       if (!asked && this._typing === null) this._translateSoon()
       const failed = tr!.state === 'failed'
       if (failed) label = "couldn't get the translator · tap to try again"
-      else if (tr!.state === 'on') label = 'goes out as'
+      else if (tr!.state === 'on') label = 'goes out in ' + languageName(code!)
       else label = 'getting the translator, ' + Math.round(tr!.progress * 100) + '%'
       line = failed ? (tr!.error ?? '') : (tr!.translation(typed) ?? '…')
     }
@@ -1987,7 +2001,7 @@ const PAGE = 40
 const INPUT_SIZE = 15
 const INPUT_LINE = 20
 const INPUT_PAD = 7
-const INPUT_LEFT = 18
+const INPUT_LEFT = 8
 const INPUT_RIGHT = 92
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.

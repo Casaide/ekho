@@ -154,9 +154,9 @@ export default {
     panel(rows: number) {
       return {
         position: 'absolute',
-        right: 12,
+        left: 8,
         bottom: 6,
-        width: 210,
+        width: 250,
         height: Math.min(rows * 44, 330) + 2,
         backgroundColor: colors.well,
         borderWidth: 1,
@@ -172,7 +172,8 @@ export default {
           alignItems: 'center',
           cursor: 'pointer'
         },
-        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 }
+        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 },
+        now: { color: chosen ? colors.accent : colors.soft, fontSize: 14 }
       }
     }
   },
@@ -227,21 +228,22 @@ export default {
         line: { color: colors.text, fontSize: 15 }
       }
     },
-    // The language it goes out in: outlined as typed, lit when translated.
-    language(on: boolean) {
+    // The text's line; without options the text keeps to the edge's margin.
+    line(options: boolean) {
+      return { flexDirection: 'row', paddingLeft: options ? 0 : 10 }
+    },
+    // The options, at the start of the text's line: lit while one is on.
+    options(on: boolean) {
       return {
         box: {
+          width: 40,
           height: 40,
-          maxWidth: 150,
-          paddingHorizontal: 10,
+          marginLeft: 8,
           alignItems: 'center',
           justifyContent: 'center',
-          borderWidth: 1,
-          borderColor: on ? colors.irc : colors.edge,
-          backgroundColor: on ? colors.well : colors.panel,
           cursor: 'pointer'
         },
-        label: { color: on ? colors.irc : colors.muted, fontSize: 12 }
+        color: on ? colors.irc : colors.soft
       }
     },
     // The row along the bottom: how it goes, and send.

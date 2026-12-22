@@ -4,19 +4,24 @@ import type { Spot } from '../where.ts'
 import {
   apart,
   cellRect,
+  countriesIn,
   far,
   fit,
-  landIn,
+  grouped,
+  lived,
   moved,
   overlaps,
+  rule,
   toEarth,
   toScreen,
   townsIn,
   world,
+  zoomed,
   zoomedAt
 } from '../map.ts'
 import type { Look, Point, Rect, Size } from '../map.ts'
 import { center, encode } from 'anypath/geohash'
+import native from 'bare-native'
 import { displayName } from '../contacts.ts'
 import { addPerson } from './people.ts'
 import {
@@ -32,9 +37,13 @@ import {
   press,
   heading,
   topBar,
+  scroll,
+  fitOnApple,
   ago
 } from './kit.ts'
 import { icon } from './icons.ts'
+
+const { Image } = native
 
 // A Bitchat city place, the size offered to join: about 5 km across.
 const CITY = 5
@@ -46,12 +55,23 @@ const OFFERED = 3
 const DRAWN = 150
 // How near a mark a tap has to be.
 const REACH = 26
-const GRID = 65
+// Radios nearer each other than this are drawn as one, with how many.
+const CROWD = 32
+// How many of those at one spot are listed before the list scrolls, and how
+// tall each is.
+const LISTED = 5
+const LISTING = 40
 // Room kept at the bottom for the panel there.
 const BELOW = 190
 // Past this it was a drag, not a tap.
 const SLIPPED = 8
 const LETTER = 7.3
+// A country's name is smaller, but spaced out.
+const SPACED = 9
+// From how close countries are named: further out, only the biggest towns.
+const NAMED = 12
+// A name nobody gave it: the radio's own number or address.
+const RAW = /^!?[0-9a-f]{8}$|^([0-9a-f]{2}:){2,}/i
 // Room town names keep around them, so they stay a background.
 const SPREAD = 14
 // From how close the area in the middle says where you're looking: about a
@@ -65,6 +85,12 @@ interface Mark {
   y: number
 }
 
+interface Crowd {
+  x: number
+  y: number
+  of: Mark[]
+}
+
 interface Area {
   cell: string
   name: string
@@ -72,13 +98,18 @@ interface Area {
   rect: Rect
 }
 
-type Picked = { kind: 'radio'; id: string } | { kind: 'place'; cell: string } | null
+type Picked =
+  | { kind: 'radio'; id: string }
+  // All at one spot, however close you look.
+  | { kind: 'radios'; ids: string[] }
+  | { kind: 'place'; cell: string }
+  | null
 
 // `~/map`: the radios heard and where they last said they were, over the
 // places (public chats by area) you follow or could join. With neither known
-// it starts on the whole world, to zoom in from. The background is land from
-// far out, town names and a grid, from inside the app: nothing is fetched,
-// so it works with no internet and nobody learns where you look.
+// it starts on the whole world, to zoom in from. The background is coastlines,
+// borders and names from inside the app: nothing is fetched, so it works with
+// no internet and nobody learns where you look.
 export default class MapScreen {
   ui: Ui
   root: any
@@ -88,16 +119,19 @@ export default class MapScreen {
 
   _back: any
   _stage: any
-  // The land, from far out: hundreds of strips, drawn again only when what's
-  // looked at changes.
+  // Coastlines and borders, a picture drawn again only when what's looked at
+  // changes.
   _land: any
+  _landAt: { left: number; top: number; width: number; height: number }
   _landKey: string
   _ground: any
   _panel: any
+  // How far a round distance is, in the corner.
+  _rule: any
   _size: Size
   // Moved by hand: it no longer follows what comes in.
   _held: boolean
-  _marks: Mark[]
+  _crowds: Crowd[]
   _areas: Area[]
 
   constructor(ui: Ui) {
@@ -106,7 +140,7 @@ export default class MapScreen {
     this.look = null
     this._size = { width: 390, height: 700 }
     this._held = false
-    this._marks = []
+    this._crowds = []
     this._areas = []
 
     this._back = back(() => this.ui.back())
@@ -115,9 +149,12 @@ export default class MapScreen {
     // box, so what's drawn past the ground's edges would be gone, and all of
     // it from a ground with no size.
     this._ground = view({ position: 'absolute', left: 0, top: 0, ...this._size })
-    this._land = view({ position: 'absolute', left: 0, top: 0, ...this._size })
+    this._land = new Image()
+    fitOnApple(this._land)
+    this._landAt = { left: 0, top: 0, width: 0, height: 0 }
     this._landKey = ''
     this._panel = view({ position: 'absolute', left: 12, right: 12, bottom: 12 })
+    this._rule = view({ position: 'absolute', left: 14, top: 14, gap: 3 })
     // Over the map and under the panel: a drag moves it, a tap picks what's
     // nearest.
     const touch = view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 })
@@ -161,6 +198,7 @@ export default class MapScreen {
       ]),
       touch,
       view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [zoom('+', 2), zoom('−', 0.5)]),
+      this._rule,
       this._panel
     ])
     this._stage.on('layout', (frame: Size) => {
@@ -210,24 +248,26 @@ export default class MapScreen {
     this.render()
   }
 
-  // The radio nearest the finger, else the place under it, else nothing.
+  // The radio nearest the finger, or a closer look at the several there, else
+  // the place under it, else nothing.
   tap(x: number, y: number): void {
-    let nearest: Mark | null = null
+    let nearest: Crowd | null = null
     let best = REACH
-    for (const mark of this._marks) {
-      const d = Math.hypot(mark.x - x, mark.y - y)
+    for (const crowd of this._crowds) {
+      const d = Math.hypot(crowd.x - x, crowd.y - y)
       if (d < best) {
         best = d
-        nearest = mark
+        nearest = crowd
       }
     }
+    if (nearest !== null && nearest.of.length > 1) return this._split(nearest)
     // The smallest place there: a street's is inside its city's.
     const area = this._areas
       .filter(({ rect }) => overlaps(rect, { x, y, width: 0, height: 0 }))
       .sort((a, b) => a.rect.width - b.rect.width)[0]
     this.picked =
       nearest !== null
-        ? { kind: 'radio', id: nearest.id }
+        ? { kind: 'radio', id: nearest.of[0].id }
         : area !== undefined
           ? { kind: 'place', cell: area.cell }
           : null
@@ -239,24 +279,50 @@ export default class MapScreen {
     this.render()
   }
 
+  // In on them until they come apart; those that never do are listed.
+  _split(crowd: Crowd): void {
+    const { lat, lon } = toEarth(this.look!, this._size, crowd.x, crowd.y)
+    let look = this.look!
+    for (let last = 0; look.scale !== last;) {
+      last = look.scale
+      const at = zoomed({ lat, lon, scale: look.scale }, 1.5)
+      look = at
+      const marks = crowd.of.map((mark) => ({ ...mark, ...toScreen(at, this._size, mark.spot) }))
+      if (grouped(marks, CROWD).length === 1) continue
+      this._held = true
+      this.picked = null
+      this.look = moved(at, this._size, 0, -BELOW / 2)
+      return this.render()
+    }
+    this.picked = { kind: 'radios', ids: crowd.of.map((mark) => mark.id) }
+    this.render()
+  }
+
   render(): void {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     const look = (this.look ??= this._first())
     clear(this._ground)
     clear(this._panel)
-    this._marks = []
+    this._drawRule(look)
+    this._crowds = []
     this._areas = []
-    this._slide(0, 0)
-    this._grid()
     this._drawLand(look)
+    this._slide(0, 0)
     this._draw(look)
     this._panel.appendChild(this._about(look))
   }
 
   _slide(x: number, y: number): void {
-    for (const layer of [this._land, this._ground]) {
-      layer.style = { ...layer.style, ...this._size, left: x, top: y }
+    const { left, top, width, height } = this._landAt
+    this._land.style = {
+      position: 'absolute',
+      left: left + x,
+      top: top + y,
+      width,
+      height,
+      resizeMode: 'stretch'
     }
+    this._ground.style = { ...this._ground.style, ...this._size, left: x, top: y }
   }
 
   // What to look at before anyone moves it: you and the radios and places
@@ -281,40 +347,42 @@ export default class MapScreen {
       .slice(0, DRAWN)
   }
 
-  _grid(): void {
-    const { width, height } = this._size
-    // Past the edges, so there's something to drag in.
-    const line = (style: object) =>
-      this._ground.appendChild(
-        view({ position: 'absolute', backgroundColor: colors.faint, ...style })
-      )
-    for (let x = -width; x < width * 2; x += GRID) {
-      line({ left: x, top: -height, width: 1, height: height * 3 })
-    }
-    for (let y = -height; y < height * 2; y += GRID) {
-      line({ left: -width, top: y, width: width * 3, height: 1 })
+  _drawLand(look: Look): void {
+    const { ui, _size: size } = this
+    if (ui.ground === null) return
+    const key = [look.lat, look.lon, look.scale, size.width, size.height, colors.land].join()
+    if (key === this._landKey) return
+    this._landKey = key
+    const { towns } = ui.messenger
+    const picture = ui.ground.draw(
+      look,
+      size,
+      { ...colors, town: colors.accent },
+      towns === null ? [] : lived(look, size, towns)
+    )
+    this._land.source = picture?.source ?? null
+    if (picture === null) return
+    // Half a screen more on every side, to drag in.
+    this._landAt = {
+      left: -size.width / 2,
+      top: -size.height / 2,
+      width: picture.width,
+      height: picture.height
     }
   }
 
-  _drawLand(look: Look): void {
-    const { _size: size } = this
-    const key = [look.lat, look.lon, look.scale, size.width, size.height, colors.edge].join()
-    if (key === this._landKey) return
-    this._landKey = key
-    clear(this._land)
-    for (const { x, y, width, height } of landIn(look, size)) {
-      this._land.appendChild(
-        view({
-          position: 'absolute',
-          left: x,
-          top: y,
-          width,
-          height,
-          backgroundColor: colors.edge,
-          opacity: 0.6
-        })
-      )
-    }
+  _drawRule(look: Look): void {
+    const { says, width } = rule(look)
+    const side = { width: 1, height: 5, backgroundColor: colors.soft }
+    clear(this._rule)
+    this._rule.appendChild(text(says, { color: colors.soft, fontSize: 10 }, 1))
+    this._rule.appendChild(
+      view({ width, flexDirection: 'row', alignItems: 'flex-end' }, [
+        view(side),
+        view({ flex: 1, height: 1, backgroundColor: colors.soft }),
+        view(side)
+      ])
+    )
   }
 
   _draw(look: Look): void {
@@ -382,20 +450,35 @@ export default class MapScreen {
     // picked before anyone else.
     const { me } = this
     const you = me === null ? null : toScreen(look, size, me)
-    if (you !== null) taken.push(around(you))
-    this._marks = this._radios()
-      .map(([id, spot]) => ({ id, spot, ...toScreen(look, size, spot) }))
-      .filter(seen)
-    for (const mark of this._marks) taken.push(around(mark))
+    if (you !== null) taken.push(around(you, 8))
+    const marks = this._radios().map(([id, spot]) => ({
+      id,
+      spot,
+      ...toScreen(look, size, spot)
+    }))
+    // Whoever is picked stays apart from the rest, to be seen.
+    this._crowds = [
+      ...marks.filter((mark) => this._isPicked(mark.id)).map((mark) => ({ ...mark, of: [mark] })),
+      ...grouped(
+        marks.filter((mark) => !this._isPicked(mark.id)),
+        CROWD
+      )
+    ].filter(seen)
+    for (const crowd of this._crowds) taken.push(around(crowd, crowd.of.length > 1 ? 16 : 8))
     // The newest on top.
-    for (const mark of [...this._marks].reverse()) this._mark(mark, look)
+    for (const crowd of [...this._crowds].reverse()) {
+      if (crowd.of.length > 1) this._ground.appendChild(this._crowd(crowd))
+      else this._mark(crowd.of[0], look)
+    }
     if (you !== null) {
       this._ground.appendChild(disc(you, 11, { borderWidth: 1, borderColor: colors.soft }))
       this._ground.appendChild(disc(you, 4.5, { backgroundColor: colors.text }))
       name(you.x, you.y + 13, 'you', colors.text, true, true)
     }
-    const order = [...this._marks].sort((a, b) => rank(this, a) - rank(this, b))
-    for (const mark of order) {
+    const alone = this._crowds.filter((crowd) => crowd.of.length === 1).map((crowd) => crowd.of[0])
+    for (const mark of alone.sort((a, b) => rank(this, a) - rank(this, b))) {
+      // One nobody named says nothing until it's tapped.
+      if (RAW.test(this._nameOf(mark.id))) continue
       const near = mark.spot.about > 0 ? ' · about here' : ''
       const picked = this._isPicked(mark.id)
       name(
@@ -408,16 +491,44 @@ export default class MapScreen {
       )
     }
     for (const { rect, name: value, followed } of this._areas) {
-      // Along its top, else its bottom; one you're in is always named.
+      // Over it, else under it; one you're in is always named.
       const x = rect.x + rect.width / 2
-      if (name(x, rect.y + 5, value, colors.geo, true)) continue
-      name(x, rect.y + rect.height - 21, value, colors.geo, true, followed)
+      if (name(x, rect.y - 18, value, colors.geo, true)) continue
+      name(x, rect.y + rect.height + 2, value, colors.geo, true, followed)
+    }
+    if (look.scale >= NAMED) {
+      for (const country of countriesIn(look, SPACED)) {
+        const at = toScreen(look, size, country)
+        if (!seen(at)) continue
+        const width = (country.name.length + 1) * SPACED
+        const rect = { x: at.x - width / 2, y: at.y - 8, width, height: 16 }
+        if (taken.some((t) => overlaps(t, rect))) continue
+        taken.push(rect)
+        this._ground.appendChild(
+          text(
+            country.name.toUpperCase(),
+            {
+              position: 'absolute',
+              left: rect.x,
+              top: rect.y,
+              width,
+              textAlign: 'center',
+              color: colors.muted,
+              fontSize: 10,
+              fontWeight: 'bold',
+              letterSpacing: 2
+            },
+            1
+          )
+        )
+      }
     }
     const named = new Set(this._areas.map((a) => a.name))
     for (const town of towns) {
       if (named.has(town.name)) continue
       const at = toScreen(look, size, town.at)
-      if (seen(at)) name(at.x, at.y - 8, town.name, colors.muted, false, false, SPREAD)
+      if (!seen(at) || !name(at.x, at.y + 3, town.name, colors.soft, false, false, SPREAD)) continue
+      this._ground.appendChild(disc(at, 1.5, { backgroundColor: colors.soft }))
     }
   }
 
@@ -497,6 +608,36 @@ export default class MapScreen {
     )
   }
 
+  // Several too near each other to tell apart: how many, lit if any was
+  // heard lately.
+  _crowd(crowd: Crowd): any {
+    const lately = crowd.of.some((mark) => this._lately(mark.id))
+    const picked = this.picked?.kind === 'radios' && this.picked.ids.includes(crowd.of[0].id)
+    const side = crowd.of.length > 9 ? 32 : 28
+    return view(
+      {
+        position: 'absolute',
+        left: crowd.x - side / 2,
+        top: crowd.y - side / 2,
+        width: side,
+        height: side,
+        borderRadius: 6,
+        borderWidth: picked ? 3 : 1.5,
+        borderColor: picked ? colors.text : lately ? colors.accent : colors.muted,
+        backgroundColor: lately ? colors.accent : colors.well,
+        alignItems: 'center',
+        justifyContent: 'center'
+      },
+      [
+        text(
+          String(crowd.of.length),
+          { color: lately ? colors.ground : colors.soft, fontSize: 13, fontWeight: 'bold' },
+          1
+        )
+      ]
+    )
+  }
+
   _isPicked(id: string): boolean {
     return this.picked?.kind === 'radio' && this.picked.id === id
   }
@@ -527,16 +668,13 @@ export default class MapScreen {
       const spot = this.ui.where.spots.get(picked.id)
       if (spot !== undefined) return this._aboutRadio(picked.id, spot)
     }
+    if (picked?.kind === 'radios') return this._aboutRadios(picked.ids)
     if (picked?.kind === 'place') return this._aboutPlace(picked.cell)
     const radios = this._radios()
     if (radios.length === 0) return this._aboutArea(look)
 
     const lately = radios.filter(([id]) => this._lately(id)).length
     const earlier = radios.length - lately
-    const counts = [
-      ...(lately > 0 ? [count(lately) + ' heard lately'] : []),
-      ...(earlier > 0 ? [(lately > 0 ? String(earlier) : count(earlier)) + ' earlier'] : [])
-    ]
     const key = (style: object, words: string) =>
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
         view({ width: 10, height: 10, borderRadius: 3, ...style }),
@@ -547,8 +685,45 @@ export default class MapScreen {
       ...(area === null
         ? []
         : [text(area, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)]),
-      key({ backgroundColor: colors.accent }, counts.join(', ')),
+      ...(lately > 0
+        ? [key({ backgroundColor: colors.accent }, count(lately) + ' heard lately')]
+        : []),
+      ...(earlier > 0
+        ? [
+            key(
+              { borderWidth: 2, borderColor: colors.muted },
+              (lately > 0 ? earlier : count(earlier)) + ' heard earlier'
+            )
+          ]
+        : []),
       key({ borderWidth: 1, borderColor: colors.geo }, 'public chats · tap one to look in')
+    ])
+  }
+
+  // Radios at one spot: a tap on one says who it is.
+  _aboutRadios(ids: string[]): any {
+    const list = scroll({}, { height: Math.min(ids.length, LISTED) * LISTING })
+    for (const id of ids) {
+      list.content.appendChild(
+        press(
+          view({ height: LISTING, flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+            text(
+              this._nameOf(id),
+              { color: this._lately(id) ? colors.text : colors.soft, fontSize: 13, flex: 1 },
+              1
+            ),
+            text('›', { color: colors.muted, fontSize: 14 })
+          ]),
+          () => {
+            this.picked = { kind: 'radio', id }
+            this.render()
+          }
+        )
+      )
+    }
+    return panel([
+      text(count(ids.length) + ' here', { color: colors.text, fontSize: 14, fontWeight: 'bold' }),
+      list
     ])
   }
 
@@ -725,8 +900,8 @@ function rank(map: MapScreen, mark: Mark): number {
   return map._lately(mark.id) ? 2 : 3
 }
 
-function around(at: { x: number; y: number }): Rect {
-  return { x: at.x - 8, y: at.y - 8, width: 16, height: 16 }
+function around(at: { x: number; y: number }, by: number): Rect {
+  return { x: at.x - by, y: at.y - by, width: by * 2, height: by * 2 }
 }
 
 function slipped(by: { x: number; y: number }): boolean {
