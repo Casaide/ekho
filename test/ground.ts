@@ -5,7 +5,8 @@ import path from 'bare-path'
 import outlines from '../lib/outlines.bin' with { type: 'binary' }
 import Ground from '../lib/ground.ts'
 import GroundFile from '../lib/ground-file.ts'
-import { toScreen, world } from '../lib/map.ts'
+import { center, encode } from 'anypath/geohash'
+import { tall, toScreen, wide, world } from '../lib/map.ts'
 import type { Look } from '../lib/map.ts'
 
 const { test } = tap
@@ -16,7 +17,8 @@ const PAINTS = {
   land: '#0000ff',
   border: '#ff0000',
   coast: '#00ff00',
-  town: '#ffffff'
+  town: '#ffffff',
+  grid: '#ff00ff'
 }
 const ground = new Ground(outlines)
 
@@ -64,6 +66,35 @@ test('ground: land that runs off the edge is still land', (t) => {
     const { x, y } = toScreen(look, SIZE, france)
     t.equal(at(look, Math.round(x - SIZE.width / 2), Math.round(y - SIZE.height / 2)), LAND)
   }
+})
+
+test('ground: faint lines between the areas inside one, and an edge where it ends', (t) => {
+  // In the middle of France: a province's south west corner, 4 letters, with
+  // cities of 5 inside it.
+  const within = encode(46.6, 2.5, 4)
+  const { lat, lon } = center(within)
+  const corner = { lat: lat - tall(4) / 2, lon: lon - wide(4) / 2, scale: 2000 }
+  const grid = { length: 5, within }
+  const off = at(corner, 0, 0)
+  t.equal(off, LAND, 'none unless asked for')
+  const edge = at(corner, 40, 0, { grid })
+  t.equal(at(corner, 0, -40, { grid }), edge)
+  t.equal(at(corner, -40, 0, { grid }), LAND, 'it ends there')
+  t.equal(at(corner, 0, 40, { grid }), LAND)
+
+  const inside = { ...corner, lat: corner.lat + tall(5), lon: corner.lon + wide(5) }
+  const faint = at(inside, 40, 0, { grid })
+  t.ok(faint !== LAND && faint !== edge)
+  t.equal(at(inside, 0, -40, { grid }), faint)
+  t.equal(at(inside, 40, -40, { grid }), LAND)
+
+  // Where people live it goes over the tint, still fainter than the edge.
+  const towns = [{ lat: inside.lat, lon: inside.lon, about: 0.1 }]
+  const over = at(inside, 40, 0, { grid, towns })
+  t.ok(over !== faint && over !== at(inside, 40, -40, { grid, towns }))
+
+  const outside = { ...corner, lon: corner.lon - wide(5) }
+  t.equal(at(outside, 0, -40, { grid }), LAND, 'none outside')
 })
 
 test('ground: coast between land and sea, borders between countries', (t) => {

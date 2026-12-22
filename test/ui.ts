@@ -9,8 +9,10 @@ import { roomOf } from '../lib/ui/room.ts'
 import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
-import { press, view, scroll, colors } from '../lib/ui/kit.ts'
-import { find } from '../lib/theme.ts'
+import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
+import { toEarth, toScreen } from '../lib/map.ts'
+import { center, neighbours } from 'anypath/geohash'
+import { find, themes } from '../lib/theme.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
@@ -3348,12 +3350,18 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
   // Android cuts a child of a view that hides its overflow to its own box.
-  await new Promise((r) => setTimeout(r, 300))
+  const laidOut = () => map._ground.measure().height > 100
+  // Not a number until it's laid out, which comes later on a busy machine.
+  for (let i = 0; i < 250 && !laidOut(); i++) {
+    await new Promise((r) => setTimeout(r, 20))
+  }
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
   const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
   for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
-  t.ok(map.look!.scale > 300, 'tapped, it zooms in there')
-  t.ok(map._areas.length > 0, 'until there is a square to tap')
+  t.ok(map.look!.scale > 3, 'tapped, it zooms in there')
+  map.tap(190, 200)
+  t.ok(texts(map._panel).includes('region'), 'until there is a square to tap')
+  map.picked = null
   map.centre()
 
   ui.where.own = '!0a11ce01'
@@ -3384,8 +3392,11 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
 
   ui.open('map')
   map.centre()
+  map.tap(60, 120)
   const [area] = map._areas
-  map.tap(area.rect.x + 1, area.rect.y + area.rect.height - 1)
+  t.equal(area.cell.length, 5, 'the grid of cities, this close')
+  const shown = texts(map._panel)
+  t.ok(shown.includes('#' + area.cell) && shown.includes('city'), 'its code, and its size')
   pressable(map._panel, 'join')!.emit('pointerdown', { x: 2, y: 2 })
   pressable(map._panel, 'join')!.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
@@ -3459,6 +3470,338 @@ test('the map: radios near each other are one mark, tapped apart, or listed when
   map.tap(lena.x, lena.y)
   t.ok(texts(map._panel).includes('2 radios here'), 'tapped again, the list again')
 })
+
+test('the map: two fingers zoom it, and what is drawn moves with them until they lift', async (t) => {
+  const drawn: { scale: number }[] = []
+  const ground = {
+    draw: (look: { scale: number }) => {
+      drawn.push(look)
+      return { source: '/nowhere/map.bmp', width: 760, height: 1600 }
+    }
+  }
+  const messenger = new Messenger()
+  messenger.towns = new Towns(townList as never)
+  const ui = new Ui(messenger, actions(), { compact: true, ground: ground as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.where.set('!00000001', { lat: 46.36, lon: 14.11, about: 0, at: Date.now(), name: 'Lena' })
+  ui.open('map')
+  await new Promise((r) => setTimeout(r, 300))
+  const touch = map._stage.children[1]
+  const finger = (pointerId: number) => (name: string, x: number, y: number) =>
+    touch.emit(name, { x, y, pointerId, pointerType: 'touch' })
+  const [one, two] = [finger(0), finger(1)]
+
+  const from = { ...map.look! }
+  const times = drawn.length
+  const names = () => texts(map._ground)
+  const before = names()
+  const views = [...map._ground.children]
+  t.ok(before.length > 3)
+
+  one('pointerdown', 100, 200)
+  two('pointerdown', 200, 200)
+  t.deepStrictEqual(map.look, from, 'two fingers down move nothing')
+  one('pointermove', 80, 200)
+  two('pointermove', 230, 200)
+  t.equal(map._live!.scale, from.scale * 1.5)
+  // The point between them stays between them.
+  const under = (look: typeof from, x: number) => toEarth(look, map._size, x, 200)
+  t.ok(Math.abs(under(map._live!, 155).lon - under(from, 150).lon) < 1e-6)
+  t.deepStrictEqual([...map._ground.children], views, 'nothing is drawn again meanwhile')
+  t.equal(drawn.length, times)
+
+  const zoomed = { ...map._live! }
+  one('pointerup', 80, 200)
+  t.deepStrictEqual(map._live, zoomed, 'one lifted, it stays put')
+  two('pointermove', 231, 200)
+  t.ok(Math.abs(map._live!.lon - zoomed.lon) < 0.001, 'and the other drags from there')
+  two('pointerup', 231, 200)
+  t.equal(map._live, null)
+  t.equal(map.look!.scale, zoomed.scale)
+  t.equal(drawn.length, times + 1, 'drawn once, at the end')
+  t.equal(map.picked, null, 'and never taken for a tap')
+
+  // Dragged a little: the same names and squares, where they went.
+  const settled = names()
+  one('pointerdown', 200, 300)
+  one('pointermove', 240, 300)
+  ui.render()
+  t.ok(map._live !== null, 'a redraw waits for the finger')
+  one('pointerup', 240, 300)
+  const after = names()
+  const kept = settled.filter((name) => after.includes(name))
+  t.ok(kept.length >= settled.length - 2, kept.length + ' of ' + settled.length + ' names stay')
+
+  // Far enough out, the background is drawn again before it runs out.
+  const count = drawn.length
+  one('pointerdown', 50, 200)
+  two('pointerdown', 350, 200)
+  two('pointermove', 100, 200)
+  t.equal(drawn.length, count + 1)
+  touch.emit('pointercancel', { x: 0, y: 0, pointerId: 0, pointerType: 'touch' })
+  t.equal(map._live, null, 'Android cancels both at once')
+})
+
+test('the map: the areas Bitchat has, by zoom, and the codes round the one picked', (t) => {
+  const messenger = new Messenger()
+  messenger.towns = new Towns(townList as never)
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.open('map')
+  const ljubljana = { lat: 46.0547, lon: 14.505 }
+  const at = (scale: number) => {
+    map.look = { ...ljubljana, scale }
+    ui.render()
+    return texts(map._ground).filter((s) => s.includes('#'))
+  }
+  t.deepStrictEqual(at(1), [], 'from far out, none')
+  for (const [scale, code, town, size] of [
+    [12, 'u2', 'Budapest area', 'region'],
+    [400, 'u24q', 'Kamnik area', 'province'],
+    [2000, 'u24q4', 'near Ljubljana', 'city'],
+    [16_000, 'u24q40', 'near Ljubljana', 'neighborhood']
+  ] as [number, string, string, string][]) {
+    t.deepStrictEqual(at(scale), [], 'no codes until one is picked')
+    const { x, y } = toScreen(map.look!, map._size, ljubljana)
+    map.tap(x, y)
+    t.deepStrictEqual(map.picked, { kind: 'place', cell: code })
+    const panel = texts(map._panel)
+    t.ok(panel.includes(town) && panel.includes('#' + code) && panel.includes(size), size)
+    const codes = at(scale)
+    const near = ['#' + code, ...neighbours(code).map((cell) => '#' + cell)]
+    t.ok(codes.includes('#' + code), 'its code is on the map')
+    t.ok(codes.length > 1 && codes.length <= 9 && codes.every((c) => near.includes(c)), size)
+    map.picked = null
+  }
+
+  // Only those in the same bigger area, which is the one it's in.
+  at(2000)
+  t.deepStrictEqual(map._grid(map.look!), { length: 5, within: 'u24q' })
+  map.picked = { kind: 'place', cell: 'u24q0' }
+  map.look = { ...center('u24q0'), scale: 2000 }
+  ui.render()
+  const codes = texts(map._ground).filter((s) => s.includes('#'))
+  t.ok(codes.length > 1 && codes.every((c) => c.startsWith('#u24q')), 'none past where it ends')
+  // Tapped past it, the map is in the next one.
+  const next = neighbours('u24q0').find((cell) => !cell.startsWith('u24q'))!
+  const past = toScreen(map.look, map._size, center(next))
+  map.tap(past.x, past.y)
+  t.deepStrictEqual(map._grid(map.look), { length: 5, within: next.slice(0, 4) })
+  // Nor does one picked hold on to it once it's off screen.
+  at(2000)
+  map.look = { ...center('u24n8'), scale: 2000 }
+  t.deepStrictEqual(map._grid(map.look), { length: 5, within: map._middle(map.look, 4) })
+  map.picked = null
+
+  // One you're in goes by its town, and is tapped before the grid under it.
+  ui.setup.places = ['u24q4']
+  messenger.followPlace('u24q4')
+  t.deepStrictEqual(at(2000), [])
+  t.ok(texts(map._ground).includes('near Ljubljana'))
+  const { x, y } = toScreen(map.look!, map._size, ljubljana)
+  map.tap(x, y)
+  t.ok(texts(map._panel).includes('open'))
+  t.ok(texts(map._ground).includes('#u24q4'), 'its code too, tapped')
+  map.picked = null
+  at(16_000)
+  map.tap(x, y)
+  t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
+})
+
+test('the map: a finger never seen to lift leaves it where it was', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.open('map')
+  map.look = { lat: 46, lon: 14, scale: 2000 }
+  ui.render()
+  const touch = map._stage.children[1]
+  touch.emit('pointerdown', { x: 100, y: 100, pointerId: 0 })
+  touch.emit('pointermove', { x: 160, y: 100, pointerId: 0 })
+  const live = map._live!
+  touch.emit('pointerdown', { x: 200, y: 200, pointerId: 0 })
+  t.equal(map._live, null)
+  t.deepStrictEqual(map.look, live)
+  touch.emit('pointerup', { x: 200, y: 200, pointerId: 0 })
+
+  // + while another finger drags isn't lost.
+  touch.emit('pointerdown', { x: 100, y: 100, pointerId: 0 })
+  touch.emit('pointermove', { x: 160, y: 100, pointerId: 0 })
+  map.zoom(2)
+  touch.emit('pointermove', { x: 163, y: 100, pointerId: 0 })
+  touch.emit('pointerup', { x: 160, y: 100, pointerId: 0 })
+  t.equal(map.look!.scale, 4000)
+})
+
+test('a drag follows the first finger alone', (t) => {
+  const node = view({})
+  const moves: number[][] = []
+  let ends = 0
+  let downs = 0
+  drag(node, { down: () => downs++, move: (x, y) => moves.push([x, y]), end: () => ends++ })
+  node.emit('pointerdown', { x: 10, y: 10, pointerId: 0 })
+  node.emit('pointerdown', { x: 200, y: 10, pointerId: 1 })
+  node.emit('pointermove', { x: 15, y: 10, pointerId: 0 })
+  node.emit('pointermove', { x: 260, y: 10, pointerId: 1 })
+  node.emit('pointerup', { x: 260, y: 10, pointerId: 1 })
+  t.equal(ends, 0)
+  node.emit('pointerup', { x: 15, y: 10, pointerId: 0 })
+  t.deepStrictEqual(moves, [[5, 0]])
+  t.equal(downs, 1)
+  t.equal(ends, 1)
+  node.destroy()
+})
+
+test("back from someone's info is the chat it was opened from", async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  for (let i = 0; i < 40; i++) stream.serve(':ivo!u@h PRIVMSG #hills :line ' + i + '\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const selected: string[] = []
+  ui.on('select', (contact: { id: string } | null) => selected.push(contact?.id ?? ''))
+  const room = messenger.contacts.get('#hills')!
+  const tap = async (label: string) => {
+    const node = pressable(ui.root, label)!
+    node.emit('pointerdown', { x: 2, y: 2 })
+    node.emit('pointerup', { x: 2, y: 2 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+
+  ui.select(room)
+  await new Promise((r) => setTimeout(r, 700))
+  const list = ui._thread._list
+  list.contentOffset = { y: 120 }
+  await new Promise((r) => setTimeout(r, 400))
+  const place = list.contentOffset.y
+
+  await tap('ivo')
+  t.equal(ui.page, 'contact')
+  t.equal(displayName(ui.selected!), 'ivo')
+  const ivo = ui.selected!
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected, room, 'the channel, not their conversation')
+  await new Promise((r) => setTimeout(r, 400))
+  t.ok(Math.abs(list.contentOffset.y - place) < 2, 'where it was')
+
+  // The arrow does the same.
+  await tap('ivo')
+  await tap('‹')
+  t.equal(ui.selected, room)
+
+  // What comes in meanwhile is read on coming back.
+  await tap('ivo')
+  stream.serve(':mira!u@h PRIVMSG #hills :one more\r\n')
+  t.equal(messenger.unread(room), 1)
+  ui.goBack()
+  t.equal(messenger.unread(room), 0)
+
+  // On to their conversation from there: back is still the channel.
+  await tap('ivo')
+  await tap('message')
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected, ivo)
+  ui.toggleInfo()
+  ui.goBack()
+  t.equal(ui.selected, ivo, 'their own info goes back to them')
+  ui.goBack()
+  t.equal(ui.selected, room)
+  t.equal(selected.at(-1), '#hills', 'and it is the one to reopen')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+
+  // More comes in while reading further up: still where it was.
+  ui.select(room)
+  await new Promise((r) => setTimeout(r, 700))
+  list.contentOffset = { y: 120 }
+  await new Promise((r) => setTimeout(r, 400))
+  const reading = list.contentOffset.y
+  await tap('ivo')
+  t.equal(ui.reading, '#hills', 'the one to open again on starting')
+  stream.serve(':mira!u@h PRIVMSG #hills :and another\r\n')
+  ui.goBack()
+  await new Promise((r) => setTimeout(r, 400))
+  t.ok(Math.abs(list.contentOffset.y - reading) < 2, 'where it was, with more below')
+
+  // Gone while their info is open: the chat it was opened from.
+  await tap('mira')
+  const mira = ui.selected!
+  messenger.contacts.remove(mira)
+  ui.render()
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected, room)
+  ui.goBack()
+
+  // The map's info goes back to the map.
+  ui.open('map')
+  ui.showInfo(ivo)
+  t.equal(ui.reading, '#hills', 'info is no conversation')
+  ui.goBack()
+  t.equal(ui.page, 'map')
+
+  // Side by side, their info takes the middle, over the channel.
+  ui.setWidth(900)
+  ui.select(room)
+  ui.showInfo(ivo)
+  t.equal(ui._center.children[0], ui._contact.root)
+  ui.goBack()
+  t.equal(ui.selected, room)
+
+  // Another picked from the list beside it: nothing's below that one.
+  ui.select(room)
+  ui.showInfo(ivo)
+  ui.pick(room)
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  ui.select(room)
+  ui.showInfo(ivo)
+  ui.select(ivo)
+  ui.pick(room)
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+})
+
+test('an empty field reads dimmer than anything typed, in every theme', (t) => {
+  for (const { colors } of themes) {
+    t.ok(contrast(colors.hint, colors.panel) < contrast(colors.muted, colors.panel) * 0.8)
+    t.ok(contrast(colors.hint, colors.panel) > 3.5, 'and can still be read')
+  }
+  if (Bare.platform !== 'darwin') return
+  const field: any = input('message')
+  field.style = { ...field.style, fontSize: 15 }
+  field.placeholder = 'message, in German'
+  const shown = field._text.placeholderAttributedString
+  t.equal(shown.string, 'message, in German')
+  t.ok(shown.attributesAt(0).foregroundColor)
+  field.destroy()
+})
+
+function contrast(a: string, b: string): number {
+  const light = (color: string) =>
+    [1, 3, 5]
+      .map((i) => parseInt(color.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+  const [low, high] = [light(a), light(b)].sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
 
 test('translations coming in leave what is being read where it is', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })

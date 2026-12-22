@@ -166,6 +166,8 @@ export default class Thread {
   // app opening on the conversation, previews and translations coming in.
   // Lost when they scroll up, back when they scroll down to it.
   _stick: boolean
+  // Back to it: stay where the reader was.
+  _kept: boolean
   // Each message's view, by what it shows: reused when the list is rebuilt,
   // so sending one builds one, not the whole conversation.
   _built: Map<string, any>
@@ -254,6 +256,7 @@ export default class Thread {
     this._end = ''
     this._settling = 0
     this._stick = true
+    this._kept = false
     this._built = new Map()
     this._page = PAGE
     this._earlier = link('show earlier messages', () => this.earlier(), {
@@ -541,6 +544,8 @@ export default class Thread {
       ...this._unhidden,
       ...this._unlocked
     ].join('|')
+    const kept = this._kept
+    this._kept = false
     if (shown === this._shown) return
     this._shown = shown
 
@@ -660,7 +665,7 @@ export default class Thread {
     // halfway would scroll back up.
     // At the end already, or where the reader is, the layout keeps it
     // (`_toBottom`, `_stay`), with nothing to scroll later.
-    if (at !== this._end || Date.now() < this._settling) this.toEnd()
+    if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
     this._end = at
   }
 
@@ -668,6 +673,8 @@ export default class Thread {
   // before is loaded.
   _rested(): void {
     this._rest = null
+    // Someone's info is over it: they're who is selected, not who this is.
+    if (this.ui.page !== 'thread') return
     const contact = this.ui.selected
     if (contact === null || this._list.destroyed) return
     const thread = this.ui.messenger.thread(contact)
@@ -745,7 +752,18 @@ export default class Thread {
     })
   }
 
+  // Whether it's this conversation that was last drawn here.
+  shows(contact: Contact): boolean {
+    return this._playingIn === contact.id
+  }
+
   // A conversation opened anew: its latest page.
+  // Back to it, where the reader was: what came in meanwhile doesn't move
+  // them, unless they were at its end.
+  keep(): void {
+    this._kept = !this._stick
+  }
+
   opened(): void {
     this.menu.show(false)
     this._page = PAGE
@@ -1061,8 +1079,7 @@ export default class Thread {
         fontSize: 11,
         fontWeight: 'bold'
       })
-      // In a channel, their name opens them: their conversation and info,
-      // where two of them can be joined into one person.
+      // In a channel, their name opens their info, where two of them can be joined into one person.
       // A Bitchat name is no node or nick to open.
       head.push(
         contact.channel && msg.via !== 'geo'
@@ -1260,7 +1277,7 @@ export default class Thread {
   }
 
   // Who sent a channel message, as a contact, made one if need be: by nick
-  // on IRC, by node on LoRa. Opened with its info.
+  // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
     const contact =
@@ -1268,10 +1285,7 @@ export default class Thread {
         ? (messenger.contacts.byNick(msg.from!) ?? messenger.addContact({ nicks: [msg.from!] }))
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
-    this.ui.select(contact)
-    if (this.ui.compact) return this.ui.open('contact')
-    this.ui.info = true
-    this.ui.render()
+    this.ui.showInfo(contact)
   }
 
   // A message's text, its links and mentions marked. A link goes on lines
