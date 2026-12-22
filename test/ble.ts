@@ -24,12 +24,12 @@ function phone(t: any, name: string) {
   const c = clock()
   const store = new Corestore(dir(name))
   const keyPair = NoiseSecretStream.keyPair()
-  const ble = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble', answer: 10 })
+  const ble = new LogCarrier(store, b4a.alloc(32, name), { answer: 10 })
   const radio = new FakeRadio()
   const messenger = new Messenger({
     heard: new Heard({ window: 60_000, now: c.now }),
     now: c.now,
-    ble: ble as never
+    logs: ble as never
   })
   messenger.setRadio(radio as never)
   t.teardown(() => store.close())
@@ -39,14 +39,14 @@ function phone(t: any, name: string) {
 type Phone = ReturnType<typeof phone>
 
 // Two phones in range: one encrypted link, as ble-swarm hands it out.
-async function link(a: Phone, b: Phone) {
+async function link(a: Phone, b: Phone, kind = 'bluetooth') {
   const x = new NoiseSecretStream(true, null, { keyPair: a.keyPair })
   const y = new NoiseSecretStream(false, null, { keyPair: b.keyPair })
   for (const s of [x, y, x.rawStream, y.rawStream]) s.on('error', () => {})
   x.rawStream.pipe(y.rawStream).pipe(x.rawStream)
   await Promise.all([x.opened, y.opened])
-  a.ble.add(x as never)
-  b.ble.add(y as never)
+  a.ble.add(x as never, undefined, { link: kind })
+  b.ble.add(y as never, undefined, { link: kind })
   return () => {
     x.destroy()
     y.destroy()
@@ -127,15 +127,16 @@ test('a friend close by gets messages over Bluetooth, delivered', async (t) => {
   const { friend, me } = await meet(mine, theirs)
   const unlink = await link(mine, theirs)
 
-  t.equal(mine.messenger.routeFor(friend), 'ble')
+  t.equal(mine.messenger.routeFor(friend), 'log')
 
   const arrived = once(theirs.messenger, 'message')
   const delivered = once(mine.messenger, 'update', (m) => m.state === 'delivered')
   const msg = mine.messenger.send(friend, 'on the bus?')
-  t.equal(msg.via, 'ble')
+  t.equal(msg.via, 'log')
   const got = await arrived
   t.equal(got.text, 'on the bus?')
-  t.equal(got.via, 'ble')
+  t.equal(got.via, 'log')
+  t.equal(got.link, 'bluetooth')
   t.equal(got.state, 'received')
   t.equal(got.contact, me.id, 'in the thread of whoever they met')
   t.equal(theirs.messenger.trust(got), 'proven', 'written in a log only their phone writes')
@@ -151,44 +152,42 @@ test('Bluetooth comes before the radio, even with their node heard', async (t) =
   const unlink = await link(mine, theirs)
   hearNode(mine.radio)
 
-  t.equal(mine.messenger.routeFor(friend), 'ble')
+  t.equal(mine.messenger.routeFor(friend), 'log')
   unlink()
 })
 
 test('connected over the internet, not close by: the log first, as it says when it arrived', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
-  const { friend, me } = await meet(mine, theirs, { node: IVAN })
-  const unlink = await link(mine, theirs)
-  mine.messenger.across = new Set([friend.id])
-  theirs.messenger.across = new Set([me.id])
+  const { friend } = await meet(mine, theirs, { node: IVAN })
+  const unlink = await link(mine, theirs, 'direct')
   const nostr = new FakeNostr()
   mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
   mine.messenger.link(friend, { nostr: 'a'.repeat(64) })
 
-  t.equal(mine.messenger.routeFor(friend), 'ble', 'no radio heard, no relay up')
+  t.equal(mine.messenger.routeFor(friend), 'log', 'no radio heard, no relay up')
   nostr.relay(true)
   t.equal(
     mine.messenger.routeFor(friend),
-    'ble',
+    'log',
     'before Nostr, which says only that a relay took it'
   )
   hearNode(mine.radio)
-  t.equal(mine.messenger.routeFor(friend), 'ble', 'and before the radio')
+  t.equal(mine.messenger.routeFor(friend), 'log', 'and before the radio')
 
   const arrived = once(theirs.messenger, 'message')
   const delivered = once(mine.messenger, 'update', (m) => m.state === 'delivered')
   const msg = mine.messenger.send(friend, 'over there?')
-  t.equal(msg.via, 'ble')
-  t.ok(msg.direct)
-  t.ok((await arrived).direct)
+  t.equal(msg.via, 'log')
+  t.equal(msg.link, undefined, 'nothing carried it yet')
+  t.equal((await arrived).link, 'direct')
   await delivered
+  t.equal(msg.link, 'direct')
   t.equal(msg.state, 'delivered')
 
   unlink()
-  mine.messenger.across = new Set()
   nostr.relay(false)
-  for (let i = 0; i < 100 && mine.messenger.routeFor(friend) === 'ble'; i++) {
+  for (let i = 0; i < 100 && mine.messenger.routeFor(friend) === 'log'; i++) {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
@@ -221,7 +220,7 @@ test('sent over Nostr while apart, it goes again over the log once you meet, and
   const unlink = await link(mine, theirs)
   const got = await arrived
   t.equal(got.text, 'dinner at 8?')
-  t.equal(got.via, 'ble')
+  t.equal(got.via, 'log')
   t.equal(theirs.messenger.trust(got), 'proven')
   await delivered
   t.equal(msg.via, 'nostr', 'still said to have gone over Nostr')
@@ -257,12 +256,13 @@ test('the original first, then its copy over the log: one message', async (t) =>
 
   const msg = mine.messenger.send(friend, 'here?')
   theirNostr.hear('a'.repeat(64), 'here?', msg.time, msg.rumor)
-  const folded = once(theirs.messenger, 'update', (m) => m.also === 'ble')
+  const folded = once(theirs.messenger, 'update', (m) => m.also === 'log')
   const unlink = await link(mine, theirs)
   await folded
   const lines = theirs.messenger.thread(me)
   t.equal(lines.length, 1)
   t.equal(lines[0].via, 'nostr')
+  t.equal(lines[0].link, 'bluetooth', 'how the copy came')
   unlink()
 })
 
@@ -330,7 +330,7 @@ test('with no other way, it waits and goes once the phones are close', async (t)
   const theirs = phone(t, 'b')
   const { friend, me } = await meet(mine, theirs)
 
-  t.equal(mine.messenger.routeFor(friend), 'ble', 'nothing else reaches them')
+  t.equal(mine.messenger.routeFor(friend), 'log', 'nothing else reaches them')
   const msg = mine.messenger.send(friend, 'see you at the gate')
   t.equal(msg.state, 'sending', 'waiting for them')
 
@@ -348,7 +348,7 @@ test('Bluetooth never sets the route for everyone else', async (t) => {
   await meet(mine, theirs)
   const unlink = await link(mine, theirs)
   t.ok(mine.ble.live(), 'a phone is linked')
-  t.ok(mine.messenger.route() !== 'ble', 'only those met go over it')
+  t.ok(mine.messenger.route() !== 'log', 'only those met go over it')
   unlink()
 })
 
@@ -378,7 +378,7 @@ test('meeting again adds a conversation and keeps the first; the newest is tried
     ['f1', 'f2']
   )
   t.equal(messenger.contacts.byLog('f1'), friend, 'what comes on the first still lands')
-  t.deepStrictEqual(messenger.peerOf(friend).addresses.ble, ['f2', 'f1'])
+  t.deepStrictEqual(messenger.peerOf(friend).addresses.log, ['f2', 'f1'])
 })
 
 test('sent while apart, delivered after a restart', async (t) => {
@@ -391,8 +391,8 @@ test('sent while apart, delivered after a restart', async (t) => {
   const state = mine.ble.toJSON()
   await mine.ble.close()
 
-  const ble = new LogCarrier(mine.store, b4a.alloc(32, 'a'), { name: 'ble', state, answer: 10 })
-  const messenger = new Messenger({ heard: new Heard(), state: saved, ble: ble as never })
+  const ble = new LogCarrier(mine.store, b4a.alloc(32, 'a'), { state, answer: 10 })
+  const messenger = new Messenger({ heard: new Heard(), state: saved, logs: ble as never })
   const again = messenger.thread(messenger.contacts.get(friend.id)!).at(-1)!
   t.equal(again.state, 'sending', 'still waiting, not failed')
   t.equal(again.id, sent.id)
@@ -408,7 +408,7 @@ test('a message that arrives twice is kept once', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
   const { friend } = await meet(mine, theirs)
-  const entry = { via: 'ble', from: 'f1', id: 'abc:0', text: 'once', direct: true, at: 1 }
+  const entry = { via: 'log', from: 'f1', id: 'abc:0', text: 'once', direct: true, at: 1 }
   mine.ble.emit('message', entry)
   mine.ble.emit('message', { ...entry })
   t.equal(mine.messenger.thread(friend).filter((m) => m.text === 'once').length, 1)
@@ -430,7 +430,7 @@ test('only conversations that changed are followed again; a deleted contact dele
   mine.messenger.forget(mine.messenger.contacts.byLog('f1')!)
   await new Promise((resolve) => setTimeout(resolve, 50))
   t.notOk('f1' in mine.ble.toJSON().written, 'its log deleted')
-  t.equal(mine.ble.reaches({ channel: false, addresses: { ble: ['f1'] } }), 'no')
+  t.equal(mine.ble.reaches({ channel: false, addresses: { log: ['f1'] } }), 'no')
 })
 
 test('joining two contacts keeps every conversation followed and its log', async (t) => {
@@ -446,7 +446,7 @@ test('joining two contacts keeps every conversation followed and its log', async
   await new Promise((resolve) => setTimeout(resolve, 50))
   t.deepStrictEqual(Object.keys(ble.toJSON().written).sort(), ['l1', 'l2', 'l3'])
   for (const id of ['l1', 'l2', 'l3']) {
-    t.equal(ble.reaches({ channel: false, addresses: { ble: [id] } }), 'maybe', id)
+    t.equal(ble.reaches({ channel: false, addresses: { log: [id] } }), 'maybe', id)
   }
 })
 
@@ -456,6 +456,6 @@ test("mirroring another device, its contacts don't touch this one's conversation
   await meet(mine, theirs)
   mine.messenger.setContacts([])
   await new Promise((resolve) => setTimeout(resolve, 50))
-  t.equal(mine.ble.reaches({ channel: false, addresses: { ble: ['f1'] } }), 'maybe')
+  t.equal(mine.ble.reaches({ channel: false, addresses: { log: ['f1'] } }), 'maybe')
   t.ok('f1' in mine.ble.toJSON().written)
 })

@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import type { Contact, Message, Reaction, Via } from '../types.ts'
+import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing } from '../contacts.ts'
 import { EACH, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
@@ -101,15 +101,13 @@ function meaning(msg: Message): string {
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
   }
-  if (msg.via === 'ble') {
+  if (msg.via === 'log') {
     if (msg.state === 'delivered') return 'one of their devices has it'
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
     if (msg.state === 'sending') {
-      return msg.direct
-        ? 'waiting on this phone until you are connected again'
-        : 'waiting on this phone until one of their devices is close'
+      return 'waiting on this phone until one of their devices is close or connected'
     }
   }
   if (msg.via === 'nostr' && msg.state === 'delivered') {
@@ -686,6 +684,8 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      // How each went, which can be known only later.
+      ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
@@ -780,11 +780,15 @@ export default class Thread {
       // Nothing new about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
-      const way = msg.direct ? 'direct' : msg.via
+      // One still waiting in their log hasn't gone any way yet: no change
+      // from the link before it.
+      const waits = msg.via === 'log' && msg.link === undefined
+      const way: string =
+        waits && (via === 'bluetooth' || via === 'direct') ? via : (msg.link ?? msg.via)
       if (via !== null && (way !== via || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
-        const now = 'now over ' + (by === msg.via ? over(msg) : pathName(by))
+        const now = 'now over ' + over(msg, by)
         wanted.push(
           reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
@@ -1745,6 +1749,7 @@ export default class Thread {
       msg.reason,
       msg.file === undefined ? '' : this._fileKey(contact, msg),
       msg.also,
+      msg.link,
       msg.repeats,
       msg.reply?.packet,
       reacted(msg),
@@ -1816,11 +1821,10 @@ export default class Thread {
       // One order, whichever copy came first.
       return [msg.via, msg.also]
         .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
-        .map(pathName)
+        .map((via) => pathName(via, msg.link))
         .join(' + ')
     }
-    if (msg.direct) return 'direct connection'
-    if (msg.via !== 'lora') return pathName(msg.via)
+    if (msg.via !== 'lora') return pathName(msg.via, msg.link)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
     return 'lora · direct'
@@ -1851,7 +1855,7 @@ export default class Thread {
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }
     }
-    const across = via === 'ble' && messenger.across.has(contact.id)
+    const across = via === 'log' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
     clear(this._lock)
@@ -2294,7 +2298,7 @@ const DIRECTLY = 'goes straight to their phone over the internet · direct conne
 
 function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
-  if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
+  if (via === 'log') return 'goes straight to their phone when it is close by · bluetooth'
   if (via === 'lora') return 'goes by radio · lora'
   if (via === 'ntfy-private') return 'goes through its ntfy server · encrypted'
   return 'goes over ' + pathName(via)
@@ -2457,21 +2461,23 @@ function page(url: string, kind: Media): string {
 
 // A path as people call it.
 // The order paths are named in, where a message came more than one way.
-const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
+const ORDER: Via[] = ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
 
-function pathName(via: Via): string {
+function pathName(via: Via, link?: LinkKind): string {
   if (via === 'ntfy-private') return 'ntfy'
-  return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
+  if (via === 'log') return link === 'direct' ? 'direct connection' : (link ?? 'phone to phone')
+  return via === 'geo' ? 'bitchat' : via
 }
 
 // How a message came or went, after 'over'.
-function over(msg: Message): string {
-  return msg.direct ? 'a direct connection' : pathName(msg.via)
+function over(msg: Message, via: Via = msg.via): string {
+  if (via !== 'log' || msg.link === 'bluetooth') return pathName(via, msg.link)
+  return msg.link === 'direct' ? 'a direct connection' : 'a link between your phones'
 }
 
 // The colour a path is tagged with.
 function pathColor(via: Via): string {
-  if (via === 'ble') return colors.ble
+  if (via === 'log') return colors.ble
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
   if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy

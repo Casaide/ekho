@@ -123,7 +123,7 @@ test('a backup writes nowhere but over what ekho saves', async (t) => {
 })
 
 test("what's this phone's alone stays out of a backup", (t) => {
-  const line = { id: 1, text: 'hi', via: 'ble', reason: null }
+  const line = { id: 1, text: 'hi', via: 'log', reason: null }
   const saved = {
     messenger: {
       mine: { seq: 5 },

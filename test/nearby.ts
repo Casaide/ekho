@@ -38,8 +38,8 @@ function phone(t: any, name: string, opts = {}) {
   const store = new Corestore(dir(name))
   t.teardown(() => store.close())
   const keyPair = NoiseSecretStream.keyPair()
-  const logs = new LogCarrier(store, b4a.alloc(32, name), { name: 'ble', answer: 10 })
-  const messenger = new Messenger({ heard: new Heard(), ble: logs as never })
+  const logs = new LogCarrier(store, b4a.alloc(32, name), { answer: 10 })
+  const messenger = new Messenger({ heard: new Heard(), logs: logs as never })
   const bt = new FakeBluetooth()
   const nearby = new Nearby(bt, logs, keyPair, {
     known: (key) => messenger.contacts.byBle(key)?.saved === true,
@@ -177,7 +177,7 @@ test('two phones both looking meet, swap keys, and then talk over Bluetooth', as
   a.nearby.stop()
   b.nearby.stop()
 
-  t.equal(a.messenger.routeFor(friend), 'ble')
+  t.equal(a.messenger.routeFor(friend), 'log')
   const arrived = once(b.messenger, 'message')
   a.messenger.send(friend, 'found you')
   const got = await arrived
@@ -301,7 +301,7 @@ test('a meeting not confirmed leaves no conversation behind', async (t) => {
   mb.refuse()
   await refused
   a.nearby.forget(ma)
-  t.equal(a.logs.reaches({ channel: false, addresses: { ble: [ma.log!] } }), 'no')
+  t.equal(a.logs.reaches({ channel: false, addresses: { log: [ma.log!] } }), 'no')
 })
 
 test('a meeting you confirmed that drops keeps its log until the next start', async (t) => {
@@ -319,7 +319,7 @@ test('a meeting you confirmed that drops keeps its log until the next start', as
   await closed
   a.nearby.forget(ma)
   t.equal(
-    a.logs.reaches({ channel: false, addresses: { ble: [ma.log!] } }),
+    a.logs.reaches({ channel: false, addresses: { log: [ma.log!] } }),
     'maybe',
     'they may have saved you'
   )
@@ -370,11 +370,11 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
 
   ui.open('settings')
   t.ok(texts(ui.root).includes('none of your contacts close by'))
-  t.equal(ui.role('ble'), 'ready', 'ready, not off, while on and nobody is near')
+  t.equal(ui.role('log'), 'ready', 'ready, not off, while on and nobody is near')
   ;(p.bt as any).state = 'waiting'
   ui.render()
   t.ok(texts(ui.root).includes("is your phone's bluetooth on?"))
-  t.equal(ui.role('ble'), 'off')
+  t.equal(ui.role('log'), 'off')
 })
 
 test('adding in person over bluetooth: looking, the words, saved, and close by', async (t) => {
@@ -422,12 +422,12 @@ test('adding in person over bluetooth: looking, the words, saved, and close by',
     [friend.id],
     'close by now'
   )
-  t.equal(a.messenger.routeFor(friend), 'ble')
+  t.equal(a.messenger.routeFor(friend), 'log')
 
   ui.open('settings')
   const settings = texts(ui.root)
   t.ok(settings.includes('bo close by'), 'settings says who is close by')
-  t.equal(ui.role('ble'), 'in use', 'and bluetooth shows in use')
+  t.equal(ui.role('log'), 'in use', 'and bluetooth shows in use')
   t.ok(ui.overview().head.endsWith('bluetooth'), 'the status line says bluetooth too')
 })
 

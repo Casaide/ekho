@@ -5,6 +5,7 @@ import fs from 'bare-fs'
 import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
 import type { Core } from './file-core.ts'
+import type { LinkKind } from './types.ts'
 
 // What the two sides of a file tell each other, as data for the app
 // (anypath's `Outgoing.data`), never as a chat line.
@@ -26,7 +27,7 @@ const GETTING = 2
 const GIVING = 8
 // Blocks asked for at a time: over the internet, and close by, where a
 // chat's messages share a link that's slow.
-const WINDOW = { direct: 256, ble: 2 }
+const WINDOW = { direct: 256, bluetooth: 2 }
 // Nothing moved for this long while connected: it's started again.
 const STALLED = 60_000
 // How long until the same is said again on coming back on screen.
@@ -122,7 +123,7 @@ interface Said {
 interface Link {
   conn: any
   contact: string
-  kind: 'ble' | 'direct'
+  kind: LinkKind
 }
 
 // One file's core, open while it moves.
@@ -368,7 +369,7 @@ export default class Files extends EventEmitter {
 
   // A link to a contact, proved theirs: what isn't over is said again, and
   // moves over it.
-  add(conn: any, contact: string, kind: 'ble' | 'direct'): void {
+  add(conn: any, contact: string, kind: LinkKind): void {
     const link = { conn, contact, kind }
     this._links.add(link)
     conn.on('close', () => {
@@ -380,7 +381,7 @@ export default class Files extends EventEmitter {
     for (const run of this._runs.values()) {
       if (run.record.contact !== contact) continue
       if (run.record.way === 'out') run.core?.replicate(conn)
-      else if (kind === 'direct' && run.link?.kind === 'ble' && !run.storing) this._halt(run)
+      else if (kind === 'direct' && run.link?.kind === 'bluetooth' && !run.storing) this._halt(run)
     }
     for (const r of this.records) if (r.contact === contact && (!over(r) || !r.told)) this._tell(r)
     this._pump()

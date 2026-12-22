@@ -86,7 +86,7 @@ Your phone and a saved contact's can connect straight to each other over the int
 
 - **You'll each see the other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. Their info says **connected now**.
-- With someone you added in person, private messages get through even with every relay down. They're marked **direct connection**. Messages still go by radio when their radio is heard, and over Nostr when a relay is up.
+- With someone you added in person, private messages get through even with every relay down. They say **now over a direct connection** where the path changes, and tapping one says how it went. Messages still go by radio when their radio is heard, and over Nostr when a relay is up.
 - Turn it off any time: the connection ends at once.
 - Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
 

@@ -44,7 +44,7 @@ export function portable(saved: any, now = Date.now()): any {
   for (const thread of Object.values<any[]>(state.messenger.threads)) {
     for (const msg of thread) {
       // Waiting in a log that isn't coming along: sent again with a tap.
-      if (msg.via !== 'ble' || (msg.state !== 'sending' && msg.state !== 'relayed')) continue
+      if (msg.via !== 'log' || (msg.state !== 'sending' && msg.state !== 'relayed')) continue
       msg.state = 'failed'
       msg.reason = 'INTERRUPTED'
     }

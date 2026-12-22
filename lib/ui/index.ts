@@ -142,7 +142,7 @@ export interface UiActions {
 const TAPS = 7
 
 // Paths as settings names them.
-const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
+const LABELS: Record<string, string> = { geo: 'places', log: 'bluetooth' }
 
 const PAGES = [
   'onboarding',
@@ -731,7 +731,7 @@ export default class Ui extends EventEmitter {
     this._thread.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
-    if (this.messenger.routeFor(contact) === 'ble' && !this.closeBy().includes(contact)) {
+    if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
       this.nearby?.glance()
     }
     this.open('thread')
@@ -1082,7 +1082,7 @@ export default class Ui extends EventEmitter {
 
   // What a path is doing, in a word or two (lib/ui/role.ts).
   role(name: string): Role {
-    if (name === 'ble') return this._bluetoothRole()
+    if (name === 'log') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
     if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (carrier === null || !carrier.live()) return 'off'

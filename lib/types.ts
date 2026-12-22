@@ -237,8 +237,13 @@ export interface RadioChannel {
   private: boolean
 }
 
+// `log` is a contact's log, over whichever link there is (`LinkKind`);
 // `ntfy-private` is a machine's: sealed messages over its ntfy server.
-export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
+export type Via = 'log' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
+
+// What carries a contact's log: Bluetooth close by, or a direct connection
+// over the internet.
+export type LinkKind = 'bluetooth' | 'direct'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
@@ -289,9 +294,9 @@ export interface Message {
   // Late, and put above where the chat was last read: still unread until
   // the chat is read again.
   unseen?: boolean
-  // In a log (`ble`), and it went or came while the two of you were connected
-  // directly over the internet, not close by.
-  direct?: boolean
+  // In a log (`log`): the link that brought it, or that it went over, as
+  // anypath says. Left out while it waits, or when that isn't known.
+  link?: LinkKind
   // Received in a Bitchat place: its cell, as a channel can have several.
   cell?: string
   // Received over IRC, from a bridge that said it first: who it was in the

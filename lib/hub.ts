@@ -8,6 +8,7 @@ import type { Whois } from './irc.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
 import { cleanName } from 'anypath/ways'
+import { readCommand, writeEntry } from './older.ts'
 import { lastKnown } from './messenger.ts'
 import { isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
@@ -308,7 +309,7 @@ export default class Hub extends EventEmitter {
         done++
         // One that fails is passed over, or nothing after it is ever read.
         try {
-          if (command !== null) this.run(command)
+          if (command !== null) this.run(readCommand(command))
         } catch (err) {
           console.error('linked device: a request failed', err)
         } finally {
@@ -531,7 +532,8 @@ export default class Hub extends EventEmitter {
   _append(entry: Entry): void {
     entry.format = FORMAT
     entry.next = this._next
-    this._tail = this._tail.then(() => this.feed.append(entry))
+    const told = writeEntry(entry)
+    this._tail = this._tail.then(() => this.feed.append(told))
   }
 }
 
@@ -543,7 +545,7 @@ function valid(command: any): boolean {
       typeof command.text === 'string' &&
       command.text.length <= 1000 &&
       (command.via === null ||
-        ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
+        ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.wrote === undefined ||

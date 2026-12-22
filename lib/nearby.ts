@@ -13,7 +13,7 @@ export interface Logs {
   follow(id: string, follow: { logs: never[]; devices: string[] }): void
   unfollow(id: string, opts?: { purge?: boolean }): Promise<void>
   mine(id: string): Promise<{ key: string; encryption: string }>
-  add(conn: unknown, key?: Uint8Array): void
+  add(conn: unknown, key?: Uint8Array, opts?: { link?: string }): void
 }
 
 export interface KeyPair {
@@ -260,7 +260,7 @@ export default class Nearby extends EventEmitter {
     const hex = b4a.toString(key, 'hex')
     if (!this.looking && !this._known(hex)) return conn.destroy()
     this._links.set(conn, hex)
-    this.logs.add(conn, key)
+    this.logs.add(conn, key, { link: 'bluetooth' })
     this.emit('link', conn, hex)
     if (this.looking) this._meet(conn)
     this.emit('update')
