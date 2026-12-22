@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, isPassing } from '../contacts.ts'
 import { EACH, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { explain } from '../trust.ts'
@@ -677,6 +677,8 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      // Joining two people renames their lines.
+      ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...this._unhidden,
@@ -1205,25 +1207,20 @@ export default class Thread {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
       const sender = this.ui.messenger.sender(msg)
-      // In a room with a bridged place, a Bitchat user's IRC copy without
-      // the bridge's mark, so they go by one name.
-      const from =
-        contact.places.length > 0 && msg.via === 'irc' ? msg.from!.replace(/\|ns$/i, '') : msg.from!
       const looks = this.ui.messenger.lookalike(contact, msg)
       const proven = this.ui.messenger.trust(msg)
       // In a channel, people you saved stand out. It says you know the name,
       // not that it's them: only the check says that.
       const known =
         contact.channel && sender?.saved === true && proven !== 'suspect' && looks === null
-      const name = text(sender === null ? from : displayName(sender), {
+      const name = text(this._named(contact, msg), {
         color: known ? colors.accent : colors.text,
         fontSize: 11,
         fontWeight: 'bold'
       })
       // In a channel, their name opens their info, where two of them can be joined into one person.
-      // A Bitchat name is no node or nick to open.
       head.push(
-        contact.channel && msg.via !== 'geo'
+        contact.channel && this.ui.messenger.canOpen(msg)
           ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
           : name
       )
@@ -1465,12 +1462,25 @@ export default class Thread {
   // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
+    if (msg.via === 'geo') return this.ui.showInfo(messenger.placePerson(msg)!)
     const contact =
       msg.via === 'irc'
         ? (messenger.contacts.byNick(msg.from!) ?? messenger.addContact({ nicks: [msg.from!] }))
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
     this.ui.showInfo(contact)
+  }
+
+  // Who a received line shows as from.
+  _named(contact: Contact, msg: Message): string {
+    const sender = this.ui.messenger.sender(msg)
+    // Someone known only from a place goes by the name they use now, unless
+    // you saved or named them.
+    if (sender !== null && !isPassing(sender)) return displayName(sender)
+    // In a room with a bridged place, a Bitchat user's IRC copy without the
+    // bridge's mark, so they go by one name.
+    const bridged = contact.places.length > 0 && msg.via === 'irc'
+    return bridged ? msg.from!.replace(/\|ns$/i, '') : msg.from!
   }
 
   // A message's text, its links and mentions marked. A link goes on lines
@@ -1721,6 +1731,10 @@ export default class Thread {
       reacted(msg),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
+      // Who it's from, which joining two people changes.
+      ...(msg.state === 'received'
+        ? [this._named(contact, msg), this.ui.messenger.trust(msg), this.ui.messenger.canOpen(msg)]
+        : []),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',

@@ -1,9 +1,9 @@
 import type Ui from './index.ts'
-import type { Contact } from '../types.ts'
+import type { Contact, Message } from '../types.ts'
 import type { Person } from '../presence.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
-import { colors, view, text, press, avatar, dot } from './kit.ts'
+import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
 
 // Someone seen, `online` or `offline`: tapping opens their conversation,
 // starting one if there wasn't one. How they're around, and their nodes and
@@ -34,7 +34,11 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
             dot(online)
           ]),
           text(
-            online ? 'online' : 'offline',
+            online
+              ? 'online'
+              : contact !== null && onlyInPlaces(contact)
+                ? 'on bitchat'
+                : 'offline',
             { color: online ? colors.accent : colors.muted, fontSize: 11 },
             1
           )
@@ -42,6 +46,27 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
       ]
     ),
     () => ui.pick(contact ?? addPerson(ui, person))
+  )
+}
+
+// Someone who wrote in a Bitchat place, by their last line there: tapping
+// opens who they are.
+export function writerRow(ui: Ui, msg: Message): any {
+  const { messenger } = ui
+  const contact = messenger.sender(msg)
+  return press(
+    view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
+      contact !== null ? ui.face(contact) : avatar(nameSeed(msg.from!)),
+      view({ flex: 1, gap: 3 }, [
+        text(
+          contact !== null && !isPassing(contact) ? displayName(contact) : msg.from!,
+          { color: colors.text, fontSize: 14, fontWeight: 'bold' },
+          1
+        ),
+        text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
+      ])
+    ]),
+    () => ui.showInfo(messenger.placePerson(msg)!)
   )
 }
 

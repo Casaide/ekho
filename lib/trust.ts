@@ -130,7 +130,7 @@ const ANYONE = ', where anyone can use any name, so this may not be NAME.'
 const UNPROVEN: Record<string, string> = {
   irc: 'Sent over IRC' + ANYONE,
   lora: 'Sent over the radio' + ANYONE,
-  geo: 'Sent in a Bitchat place' + ANYONE,
+  geo: 'You said this Bitchat user is NAME. Nothing they sent proves it.',
   ntfy: 'Sent to an ntfy topic' + ANYONE,
   nostr: "Signed by a Nostr key you didn't get from NAME in person, so it may not be theirs.",
   ble: "Written in a log you didn't get from NAME in person, so it may not be theirs."

@@ -5,6 +5,7 @@ import Contacts, {
   knownFrom,
   migrate,
   waysTo,
+  onlyInPlaces,
   type Address,
   type ContactEntry
 } from './contacts.ts'
@@ -23,6 +24,7 @@ import type {
   IrcMessage,
   Login,
   Message,
+  PlaceKey,
   Proof,
   Quote,
   Radio,
@@ -200,6 +202,8 @@ export default class Messenger extends EventEmitter {
   _reacting: Map<number, { msg: Message; reaction: Reaction }>
   // Linked: whether the phone knows replies and reactions (lib/mirror.ts).
   answers: boolean
+  // Whether the phone, on a linked device, takes people from Bitchat places.
+  takesPlaces: boolean
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -287,6 +291,7 @@ export default class Messenger extends EventEmitter {
     this._rooms = new Map()
     this._reacting = new Map()
     this.answers = false
+    this.takesPlaces = false
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.ble = null
@@ -539,10 +544,55 @@ export default class Messenger extends EventEmitter {
         id: contact.id,
         name: contact.name,
         nodes: contact.nodes,
-        nicks: contact.nicks
+        nicks: contact.nicks,
+        ...(contact.geo.length === 0 ? {} : { geo: contact.geo })
       })
     }
     return contact
+  }
+
+  // Whoever wrote a line in a Bitchat place, as a contact: someone new if the
+  // user hasn't said who they are. Null for a line whose place isn't known,
+  // saved before ekho kept it, or with a phone that can't take them.
+  placePerson(msg: Message): Contact | null {
+    const who = this._placeKey(msg)
+    if (who === null) return null
+    return this.contacts.byGeo(who.key) ?? this.addContact({ geo: [who] })
+  }
+
+  canOpen(msg: Message): boolean {
+    return msg.via !== 'geo' || this._placeKey(msg) !== null
+  }
+
+  _placeKey(msg: Message): PlaceKey | null {
+    if (msg.via !== 'geo' || msg.state !== 'received') return null
+    if (this.relay !== null && !this.takesPlaces) return null
+    const contact = this._of(msg)
+    const only = contact.places.length === 1 ? contact.places[0] : null
+    const cell = msg.cell ?? (isPlace(contact) ? contact.id.slice(PLACE.length) : only)
+    return cell === null ? null : { cell, key: msg.address!, name: msg.from! }
+  }
+
+  // Everyone who wrote in Bitchat places, newest first, by their last line:
+  // in one chat, or in all.
+  wrote(contact: Contact | null = null): Message[] {
+    const last = new Map<string, Message>()
+    for (const c of contact === null ? this.contacts.all() : [contact]) {
+      if (!c.channel) continue
+      for (const msg of this.thread(c)) {
+        if (this._placeKey(msg) === null) continue
+        const before = last.get(msg.address!)
+        if (before === undefined || before.time <= msg.time) last.set(msg.address!, msg)
+      }
+    }
+    return [...last.values()].sort((a, b) => b.time - a.time)
+  }
+
+  // Someone in a place isn't who the user said after all: their lines there
+  // are a stranger's again.
+  notThem(contact: Contact, key: string): void {
+    this.contacts.forgetPlace(contact, key)
+    this.emit('contacts')
   }
 
   // Someone in a private channel with you, by their Nostr key: their
@@ -784,7 +834,10 @@ export default class Messenger extends EventEmitter {
     this._threads.delete(other.id)
     this._read.delete(other.id)
 
+    // Known only from a place, with a name only that place gave: the other's.
+    if (onlyInPlaces(contact) && !onlyInPlaces(other)) contact.name = other.name
     this.contacts.remove(other)
+    for (const geo of other.geo) this.contacts.link(contact, { geo })
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
@@ -1863,6 +1916,12 @@ export default class Messenger extends EventEmitter {
     return own ?? this._linkedTo(cell)?.placeNames[cell] ?? this._town(cell)
   }
 
+  // The conversation a place's lines go to: its own, or the channel it's
+  // linked into; null for one not followed.
+  placeChat(cell: string): Contact | null {
+    return this.contacts.get(PLACE + cell) ?? this._linkedTo(cell)
+  }
+
   _town(cell: string): string {
     return this.towns?.name(cell) ?? '#' + cell
   }
@@ -2342,6 +2401,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
+      cell: m.to,
       time: this.now()
     }
     if (this._copied(contact, msg)) return
@@ -2469,10 +2529,12 @@ export default class Messenger extends EventEmitter {
   }
 
   // Who sent a received message, as a contact, if they're one: in a channel
-  // by their node on LoRa or nick on IRC, otherwise the conversation's.
+  // by their node on LoRa, nick on IRC or key in a place, otherwise the
+  // conversation's.
   _senderOf(contact: Contact, msg: Message): Contact | null {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
+    if (msg.via === 'geo') return this.contacts.byGeo(msg.address!)
     return msg.from === null ? null : this.contacts.byNick(msg.from)
   }
 
@@ -2796,8 +2858,13 @@ function take(ours: Message, msg: Message): void {
 // Whether two contacts have an address in common.
 function shares(a: Contact, b: Contact): boolean {
   const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
+  const keys = (c: Contact) => c.geo.map((g) => g.key)
   return (
-    both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
+    both(keys(a), keys(b)) ||
+    both(a.nostr, b.nostr) ||
+    both(a.ble, b.ble) ||
+    both(a.nodes, b.nodes) ||
+    both(a.nicks, b.nicks)
   )
 }
 

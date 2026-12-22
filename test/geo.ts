@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
+import { isPassing, onlyInPlaces } from '../lib/contacts.ts'
 import Notifier from '../lib/notifier.ts'
 import { place } from '../lib/setup.ts'
 import { FakeGeo, FakeStream, clock } from './helpers.ts'
@@ -405,4 +406,81 @@ test('linking keeps what was read as read', (t) => {
   geo.say(TOWN, KUKU, 'unread', 'kuku')
   messenger.linkPlace(channel, TOWN)
   t.equal(messenger.unread(channel), 1)
+})
+
+// Someone in a place, by their first line there.
+function met(messenger: Messenger, cell: string, key: string) {
+  const line = messenger.wrote(messenger.placeChat(cell)).find((m) => m.address === key)!
+  return messenger.placePerson(line)!
+}
+
+test('someone in a place is known by their key there, not their name', (t) => {
+  const { geo, messenger, place } = bridged()
+  geo.say(TOWN, KUKU, 'hello', 'kuku')
+  const kuku = met(messenger, TOWN, KUKU)
+  t.deepStrictEqual(kuku.geo, [{ cell: TOWN, key: KUKU, name: 'kuku#cc3e' }])
+  t.equal(met(messenger, TOWN, KUKU), kuku, 'one contact, however often they are opened')
+  t.ok(onlyInPlaces(kuku), 'with no way to write to them alone')
+
+  // The same name, and the same end of the key, from someone else.
+  geo.say(TOWN, 'e'.repeat(60) + 'cc3e', 'me too', 'kuku')
+  geo.say(TOWN, KUKU, 'new name', 'renamed')
+  t.deepStrictEqual(
+    messenger.thread(place()!).map((m) => messenger.sender(m) === kuku),
+    [true, false, true]
+  )
+})
+
+test('someone in a place joined with their nick goes by one name, never proven', (t) => {
+  const { geo, stream, messenger, channel } = bridged({ linked: true })
+  geo.say(TOWN, KUKU, 'from bitchat', 'kuku')
+  stream.serve(':georgi!u@h PRIVMSG #town :from irc\r\n')
+  const georgi = messenger.addContact({ nicks: ['georgi'], saved: true })
+  georgi.verified = 1
+
+  const joined = messenger.join(met(messenger, TOWN, KUKU), georgi)
+  t.equal(joined.name, 'georgi', 'not the name only the place gave')
+  t.notOk(onlyInPlaces(joined))
+  const [bitchat, irc] = messenger.thread(channel)
+  t.equal(messenger.sender(bitchat), joined)
+  t.equal(messenger.sender(irc), joined)
+  t.equal(messenger.trust(bitchat), 'unproven')
+  t.equal(messenger.standing(channel, bitchat), 'claimed')
+
+  const again = new Messenger({
+    geo: new FakeGeo() as never,
+    places: [TOWN],
+    ircChannels: ['#town'],
+    state: JSON.parse(JSON.stringify(messenger.toJSON()))
+  })
+  t.equal(again.contacts.byGeo(KUKU)?.name, 'georgi', 'kept over a restart')
+
+  messenger.notThem(joined, KUKU)
+  t.equal(messenger.sender(bitchat), null, 'a stranger again')
+  t.equal(messenger.sender(irc), joined)
+})
+
+test('two people from different places can be joined, each key in its own place', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: [TOWN, SOFIA] })
+  geo.say(TOWN, KUKU, 'here', 'kuku')
+  geo.say(SOFIA, IVAN, 'and here', 'kuku')
+  const joined = messenger.join(met(messenger, TOWN, KUKU), met(messenger, SOFIA, IVAN))
+  t.deepStrictEqual(
+    joined.geo.map((g) => g.cell),
+    [TOWN, SOFIA]
+  )
+  t.equal(messenger.contacts.byGeo(IVAN), joined)
+  t.equal(joined.name, 'kuku#cc3e', 'the one the other was joined to')
+  t.notOk(isPassing(joined), 'one name for both')
+})
+
+test('a line saved before ekho kept its place, in a room with two, opens nobody', (t) => {
+  const { geo, messenger, channel } = bridged({ linked: true })
+  geo.say(TOWN, KUKU, 'old', 'kuku')
+  const [line] = messenger.thread(channel)
+  delete line.cell
+  t.ok(messenger.canOpen(line), 'one place: it can only be there')
+  messenger.linkPlace(channel, SOFIA)
+  t.notOk(messenger.canOpen(line))
 })

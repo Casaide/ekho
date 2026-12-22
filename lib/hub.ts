@@ -54,6 +54,8 @@ export interface Around extends Seen {
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
+  // It takes `geo` in `contact` (missing from an older phone).
+  takesPlaces?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -355,7 +357,8 @@ export default class Hub extends EventEmitter {
         id: command.id,
         name: command.name,
         nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
-        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null)
+        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null),
+        geo: (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
       })
       return
     }
@@ -563,7 +566,8 @@ function valid(command: any): boolean {
       (command.name === null || short(command.name)) &&
       addresses(command.nodes) &&
       addresses(command.nicks) &&
-      command.nodes.length + command.nicks.length > 0
+      (command.geo === undefined || placeKeys(command.geo)) &&
+      command.nodes.length + command.nicks.length + (command.geo?.length ?? 0) > 0
     )
   }
   if (command?.type === 'address') {
@@ -635,4 +639,19 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function placeKeys(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length <= 8 &&
+    value.every(
+      (g) =>
+        typeof g?.cell === 'string' &&
+        /^[0-9b-hjkmnp-z]{1,12}$/.test(g.cell) &&
+        typeof g.key === 'string' &&
+        /^[0-9a-f]{64}$/.test(g.key) &&
+        short(g.name)
+    )
+  )
 }

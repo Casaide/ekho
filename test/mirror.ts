@@ -7,7 +7,7 @@ import Mirror from '../lib/mirror.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
 import { jpegOf } from './crop.ts'
-import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeGeo, FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
 
@@ -829,4 +829,25 @@ test('a linked device asks the phone to connect to someone directly', async (t) 
   mac.setDirect(georgi, true)
   await settle()
   t.deepStrictEqual(asked, [[messenger.contacts.byNick('georgi')!.id, true]])
+})
+
+test('someone from a Bitchat place is opened and joined on the linked device', async (t) => {
+  const { messenger, mac, hub } = await linked()
+  const key = 'b'.repeat(64)
+  const geo = new FakeGeo()
+  messenger.addPaths({ geo: geo as never })
+  messenger.followPlace('sx2ty')
+  geo.say('sx2ty', key, 'hello', 'kuku')
+  await settle()
+  const line = mac.thread(mac.contacts.get('geo:sx2ty')!)[0]
+  t.notOk(mac.canOpen(line), 'not with a phone too old to take them')
+
+  hub.around({ ...around({}), takesPlaces: true })
+  await settle()
+  t.ok(mac.canOpen(line))
+  const georgi = mac.contacts.byNick('georgi')!
+  mac.join(georgi, mac.placePerson(line)!)
+  await settle()
+  t.equal(messenger.contacts.byGeo(key)?.id, georgi.id, 'the phone has them as one')
+  t.equal(mac.contacts.byGeo(key)?.id, georgi.id, 'and so does the mac, after its feed')
 })

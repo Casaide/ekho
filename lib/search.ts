@@ -71,7 +71,13 @@ export default function search(query: string, from: Sources): Found {
   const seen = new Set(people.map((p) => from.contactOf(p)?.id))
   const saved = from.saved
     .filter((c) => !seen.has(c.id))
-    .filter((c) => has(displayName(c)) || c.nicks.some(has) || c.nodes.some(has))
+    .filter(
+      (c) =>
+        has(displayName(c)) ||
+        c.nicks.some(has) ||
+        c.nodes.some(has) ||
+        c.geo.some((g) => has(g.name))
+    )
     .sort(byName)
   const rooms = from.rooms
     .filter((r) => has(r.name))

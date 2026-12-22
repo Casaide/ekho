@@ -88,6 +88,10 @@ export interface Contact {
   nicks: string[]
   // Every Nostr public key (hex) known to be this person.
   nostr: string[]
+  // Who they are in each Bitchat place, as the user said: Bitchat gives
+  // everyone another key in every place, so each holds only there. Never a
+  // way to write to them, nor proof.
+  geo: PlaceKey[]
   // The identity key (hex) of each phone of theirs met in person: what
   // their phone proves it is when it's close by.
   ble: string[]
@@ -188,6 +192,14 @@ export interface SenderProof {
   server?: string
 }
 
+// Someone in a Bitchat place: the place's cell, their key in it (hex), and
+// the name they went by, `nick#beef`.
+export interface PlaceKey {
+  cell: string
+  key: string
+  name: string
+}
+
 export interface ContactLog {
   id: string
   logs: LogKeys[]
@@ -254,6 +266,8 @@ export interface Message {
   // In a log (`ble`), and it went or came while the two of you were connected
   // directly over the internet, not close by.
   direct?: boolean
+  // Received in a Bitchat place: its cell, as a channel can have several.
+  cell?: string
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
@@ -347,7 +361,15 @@ export type Command =
   | { type: 'forget'; contact: string; last: number | null }
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
-  | { type: 'contact'; id: string; name: string | null; nodes: string[]; nicks: string[] }
+  // `geo`: who they are in Bitchat places, for a phone that takes it.
+  | {
+      type: 'contact'
+      id: string
+      name: string | null
+      nodes: string[]
+      nicks: string[]
+      geo?: PlaceKey[]
+    }
   | { type: 'address'; contact: string; node: string | null; nick: string | null }
   | { type: 'join'; contact: string; other: string }
   // Read up to a message, by its id.

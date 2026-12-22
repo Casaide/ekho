@@ -35,6 +35,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
+import { onlyInPlaces } from '../contacts.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
@@ -685,6 +686,8 @@ export default class Ui extends EventEmitter {
   }
 
   select(contact: Contact | null): void {
+    // Nothing to write to them alone: who they are, and where they're met.
+    if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     this.selected = contact
     this.reading = contact?.id ?? null
     this.emit('select', contact)
@@ -1187,6 +1190,7 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
+    if (onlyInPlaces(contact)) return 'on bitchat'
     return this.isOnline(contact) ? 'online' : 'offline'
   }
 
