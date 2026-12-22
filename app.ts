@@ -31,7 +31,7 @@ import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
 import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
-import type { Connection } from './lib/link.ts'
+import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
 import { signalFile } from './lib/signal-image.ts'
@@ -750,10 +750,15 @@ function radioPortsHere(): string[] {
 // Over USB when the radio is plugged in, else over Bluetooth: whichever
 // way it's connected, it just works. A USB port that turns out not to be a
 // radio falls back to Bluetooth; one another app holds says so.
-function connectAny(onstatus: (status: string) => void): Promise<RadioConnection> {
+function connectAny(
+  onstatus: (status: string) => void,
+  stopping: Stopping
+): Promise<RadioConnection> {
   const bluetooth = () =>
     // Asked first; refused, connecting fails and says how to allow it.
-    allowNearby().then(() => connectRadio({ onstatus, onlog: (line) => log.info('radio:', line) }))
+    allowNearby().then(() =>
+      connectRadio({ onstatus, stopping, onlog: (line) => log.info('radio:', line) })
+    )
   const ports = radioPortsHere()
   if (ports.length === 0) return bluetooth()
   onstatus('found a radio on usb')
@@ -762,10 +767,10 @@ function connectAny(onstatus: (status: string) => void): Promise<RadioConnection
     if (i === ports.length) return bluetooth()
     return import('bare-serialport')
       .then(({ default: SerialPort }) =>
-        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus })
+        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus, stopping })
       )
       .catch((err: Error & { fatal?: boolean }) => {
-        if (err.fatal) throw err
+        if (err.fatal || stopping.stopped) throw err
         log.info('radio: usb ' + ports[i] + ': ' + err.message)
         return next(i + 1)
       })
@@ -773,12 +778,12 @@ function connectAny(onstatus: (status: string) => void): Promise<RadioConnection
   return next(0)
 }
 
-function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
+function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<RadioConnection> {
   detail('looking for your radio: keep it close and on, or plug it in')
   return connectAny((status) => {
     log.info('radio:', status)
     detail(status)
-  }).then((connection) => {
+  }, stopping).then((connection) => {
     const client = connection.client
     const state = client as unknown as RadioState
     messenger.node = client.id
@@ -859,15 +864,8 @@ function want(link: 'radio' | 'irc', on: boolean) {
 // up on us meanwhile, IRC reconnects at once, reclaiming the nick. The radio's
 // Bluetooth link outlives a pause too, and the radio queues what arrives.
 // Lines that waited while the phone slept arrive together once it wakes:
-// never judged as someone writing fast (lib/spam.ts). A timer that came late
-// says it slept, whether or not Android said so.
-const TICK = 5_000
-let ticked = Date.now()
-setInterval(() => {
-  const now = Date.now()
-  if (now - ticked > 3 * TICK) messenger.shield.catchUp()
-  ticked = now
-}, TICK)
+// never judged as someone writing fast (lib/spam.ts).
+setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')

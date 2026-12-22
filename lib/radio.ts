@@ -2,6 +2,7 @@ import bluetooth from 'bare-bluetooth'
 import meshtastic from 'bare-meshtastic'
 import type { Radio } from './types.ts'
 import { FatalError } from './link.ts'
+import type { Stopping } from './link.ts'
 import sync from './sync.ts'
 import type { Sync } from './sync.ts'
 
@@ -46,7 +47,11 @@ export interface RadioConnection {
 }
 
 export default function connectRadio(
-  opts: { onstatus?: (status: string) => void; onlog?: (line: string) => void } = {}
+  opts: {
+    onstatus?: (status: string) => void
+    onlog?: (line: string) => void
+    stopping?: Stopping
+  } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
   // Detail for the log that would only confuse on screen.
@@ -121,6 +126,9 @@ export default function connectRadio(
         fail(err as Error)
       }
     }
+
+    if (opts.stopping?.stopped) return fail(new Error('stopped'))
+    if (opts.stopping) opts.stopping.onstop = () => fail(new Error('stopped'))
 
     step(() => {
       central = new Central()

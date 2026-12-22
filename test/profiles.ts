@@ -669,6 +669,29 @@ test('your name starts as your radio or nick has it, and is yours to change', (t
   t.equal(name.value, '', 'cleared: left empty')
 })
 
+test('a name you saved is yours: a radio connecting later never replaces it', (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), nick: 'ana_' }
+  const ui = new Ui(messenger, {} as never, { compact: true, setup })
+  const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
+  const profiling = new Profiling(messenger, { dir })
+  ui.setProfiles(profiling)
+  ui.open('profile')
+  const form = (ui as any)._profile.form
+  t.equal(form._name.value, 'ana_')
+  form.save()
+  ui.setRadioInfo({
+    longName: 'Base',
+    shortName: null,
+    region: null,
+    preset: null,
+    channels: []
+  })
+  t.equal(form._name.value, 'ana_')
+  form.save()
+  t.equal(profiling.profiles.mine!.name, 'ana_')
+})
+
 test('onboarding skips the profile step on a linked device', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, {} as never, { compact: true, onboarded: false, setup: fresh() })

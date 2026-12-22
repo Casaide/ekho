@@ -2421,6 +2421,8 @@ test("someone only Nostr reaches isn't called offline, as nothing can tell", (t)
   t.notOk(texts(ui.root).some((s) => s.includes('offline')))
   setup.nostr = false
   t.equal(ui.reachLine(maya), "nostr is off, so messages can't reach them")
+  maya.conversations = ['walks']
+  t.equal(ui.reachLine(maya), 'gets messages when close by', 'bluetooth still can')
 })
 
 test("in a channel a saved contact's name takes the main colour, a stranger's and a lookalike's don't", (t) => {
@@ -2605,9 +2607,9 @@ test('a canned-looking line: "looks automated", still shown, and why on a tap', 
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   for (const line of [
-    'Браво! Какво ново при теб?',
-    'Добре. Какво ново при теб?',
-    'Ок! Какво ново при теб?'
+    'Чудесно! Как върви денят ти?',
+    'Добре. Как върви денят ти?',
+    'Ок! Как върви денят ти?'
   ]) {
     stream.serve(':replier!u@h PRIVMSG dom :' + line + '\r\n')
   }
@@ -2622,12 +2624,12 @@ test('a canned-looking line: "looks automated", still shown, and why on a tap', 
   ui.render()
   const shown = texts(ui.root)
   t.equal(shown.filter((s) => s === 'looks automated').length, 1, 'only the line that gave it away')
-  t.ok(shown.includes('Ок! Какво ново при теб?'), 'still shown')
+  t.ok(shown.includes('Ок! Как върви денят ти?'), 'still shown')
 
   ui._thread._toggle(messenger.thread(them).at(-1)!)
   t.ok(
     texts(ui.root).includes(
-      'looks automated: said "какво ново при теб" 3 times in their last 20 lines'
+      'looks automated: said "как върви денят ти" 3 times in their last 20 lines'
     ),
     'its details say why, in words'
   )

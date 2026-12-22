@@ -2,6 +2,7 @@ import meshtastic from 'bare-meshtastic'
 import b4a from 'b4a'
 import type { RadioConnection } from './radio.ts'
 import { FatalError } from './link.ts'
+import type { Stopping } from './link.ts'
 import sync from './sync.ts'
 import type { Sync } from './sync.ts'
 
@@ -46,7 +47,7 @@ export type Open = (path: string, opts: { baudRate: number }) => any
 export default function connectSerial(
   path: string,
   open: Open,
-  opts: { onstatus?: (status: string) => void; timeout?: number } = {}
+  opts: { onstatus?: (status: string) => void; timeout?: number; stopping?: Stopping } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
   const timeout = opts.timeout ?? TIMEOUT
@@ -81,6 +82,9 @@ export default function connectSerial(
       }
       reject(explain(cause, path))
     }
+
+    if (opts.stopping?.stopped) return fail(new Error('stopped'))
+    if (opts.stopping) opts.stopping.onstop = () => fail(new Error('stopped'))
 
     try {
       port = open(path, { baudRate: BAUD })

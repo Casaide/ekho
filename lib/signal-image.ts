@@ -64,7 +64,9 @@ export function signalFile(
   try {
     if (!fs.existsSync(file)) {
       fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(file, signalImage(seed, color, ground))
+      // Whole or not at all: half of one would be kept for good.
+      fs.writeFileSync(file + '.new', signalImage(seed, color, ground))
+      fs.renameSync(file + '.new', file)
     }
     return file
   } catch {

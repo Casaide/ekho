@@ -28,6 +28,8 @@ const FLOODED_EACH = 4
 // Lines that queued up while we were away (the phone asleep, the radio not
 // connected) all arrive at once: this long isn't counted towards any rate.
 const CATCH_UP = 20_000
+// Not running for this long, by the clock, the phone slept.
+const SLEPT = 15_000
 // Senders remembered per chat; past that, the one quiet longest goes.
 const SENDERS = 1000
 
@@ -52,12 +54,14 @@ export default class Shield {
 
   _chats: Map<string, Chat>
   _catching: number
+  _ticked: number | null
 
   constructor(opts: { now?: () => number; muted?: Iterable<string> } = {}) {
     this.now = opts.now ?? Date.now
     this.muted = new Set(opts.muted ?? [])
     this._chats = new Map()
     this._catching = -Infinity
+    this._ticked = null
   }
 
   // Why a line from `sender` in `chat` is hidden, or null to show it.
@@ -73,6 +77,7 @@ export default class Shield {
     if (standing === 'trusted') return null
     if (this.muted.has(sender)) return 'muted'
 
+    this._slept()
     const now = this.now()
     const old = opts.old === true
     const c = this._chat(chat)
@@ -87,7 +92,9 @@ export default class Shield {
     s.times = s.times.filter((at) => now - at < MINUTE).slice(-EACH)
     s.times.push(now)
     const fast = s.times.length > EACH ? 'fast' : null
-    if (standing === 'claimed') return fast
+    // Past their own limit it's hidden already, and counts towards no flood:
+    // one person can't make one that hides everyone else.
+    if (standing === 'claimed' || fast !== null) return fast
 
     const shape = shapeOf(opts.text ?? '')
     c.lines = recent(c.lines, now).slice(-FLOOD)
@@ -100,7 +107,7 @@ export default class Shield {
       if (s.times.length > FLOODED_EACH) return 'fast'
     }
     if (c.lines.length > BUSY && copies >= COPIES) return 'flood'
-    return fast
+    return null
   }
 
   // Whether a chat is flooded now: over within a minute of calming.
@@ -112,6 +119,20 @@ export default class Shield {
   // for a moment, how fast they come says nothing about who sent them.
   catchUp(): void {
     this._catching = this.now() + CATCH_UP
+  }
+
+  // Called every few seconds while the app runs, so a gap says the phone
+  // slept, whether or not Android said so. A line can wake it before the
+  // next tick, so each line looks too.
+  tick(): void {
+    this._slept()
+    this._ticked = this.now()
+  }
+
+  _slept(): void {
+    if (this._ticked === null || this.now() - this._ticked <= SLEPT) return
+    this._ticked = this.now()
+    this.catchUp()
   }
 
   _chat(id: string): Chat {

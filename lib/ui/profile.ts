@@ -117,14 +117,15 @@ export class ProfileForm {
       this._name.value = mine?.name ?? ''
       this._about.value = mine?.about ?? ''
     }
-    const suggestion = this.ui.suggestedName()
-    if (this._name.value === this._suggested) {
-      this._suggested = suggestion?.name ?? ''
+    // Only until there's a name of your own.
+    const suggestion = (mine?.name ?? '') === '' ? this.ui.suggestedName() : null
+    if (suggestion !== null && this._name.value === this._suggested) {
+      this._suggested = suggestion.name
       this._name.value = this._suggested
     }
     // Says where the name came from, so it's plain it can be changed.
     const filled =
-      suggestion !== null && this._name.value === suggestion.name && mine?.name !== suggestion.name
+      suggestion !== null && this._name.value === suggestion.name
         ? text(
             (suggestion.from === 'radio' ? "your radio's name" : 'your irc nick') +
               ' · change it if you like',

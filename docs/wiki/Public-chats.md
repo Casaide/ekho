@@ -13,7 +13,7 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 
 ## Looks automated
 
-Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "what's new with you" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. People proven to be your saved contacts are never marked. It works in conversations too, not just public chats.
+Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "how is your day going" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. People proven to be your saved contacts are never marked. It works in conversations too, not just public chats.
 
 ## Mute
 

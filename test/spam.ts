@@ -141,6 +141,24 @@ test('spam: what waited while the phone slept or the radio was off is nobody wri
   t.equal(mesh.thread(mesh.channel!).length, 30)
 })
 
+test("spam: one person writing without pause can't make a flood that hides everyone else", (t) => {
+  const c = clock(0)
+  const shield = new Shield({ now: c.now })
+  for (let i = 0; i < 100; i++) shield.judge('x', 'loud', 'stranger', { text: 'line ' + i })
+  t.equal(shield.flooded('x'), false)
+  t.equal(shield.judge('x', 'new', 'stranger', { text: 'good evening' }), null)
+})
+
+test('spam: the first line after a sleep already counts as catching up', (t) => {
+  const c = clock(0)
+  const shield = new Shield({ now: c.now })
+  shield.tick()
+  c.tick(5_000)
+  shield.tick()
+  c.tick(60_000)
+  for (let i = 0; i < 30; i++) t.equal(shield.judge('x', 'a', 'stranger'), null)
+})
+
 test("spam: what a place replays from before we followed isn't a flood", (t) => {
   const { geo, shown, messenger, place } = setup()
   for (let i = 0; i < 80; i++) {

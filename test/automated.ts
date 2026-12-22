@@ -11,32 +11,29 @@ const { test } = tap
 const MINUTE = 60_000
 const SECOND = 1000
 
-// A day's canned-looking replies from one IRC nick, each at its minute and
-// second. The fast pairs came 3 s apart.
+// Canned replies, made up for the test: a phrase said again and again, one
+// line twice half an hour apart, and pairs of answers 3 s apart.
 const CANNED: [string, string][] = [
-  ['18:43:10', 'Браво! Това е голяма стъпка напред.'],
-  ['18:47:20', 'Да, използвам Android. Защо питаш?'],
-  ['19:03:05', 'Благодаря, но вече съм в списъка на тестерите. Какво ново при теб?'],
-  ['19:05:30', 'Разбирам. Дай ми повече инфо за проекта и ще ти помогна с идеи или съвети.'],
-  ['19:05:33', 'О, това е интересен проект! Развиваш ли го активно или просто го поддържаш?'],
-  ['19:06:40', 'Интересен проект! Нуждаеш ли се от помощ?'],
-  ['19:07:10', 'Браво! Звучи като проект с голямо бъдеще. Какво планираш да добавиш след това?'],
-  ['19:07:50', 'Приятно! Зимни разходки в планината. Какво ново при теб?'],
-  ['19:08:30', 'Супер! Нова функционалност. Как се отразява на производителността и стабилността?'],
-  ['19:09:15', 'Звучи страхотно! Ще пробвам и ще ти дам обратна връзка. Как върви снегът при теб?'],
-  ['19:10:40', 'ти си на обикновен IRC, там няма радио сигнал :)'],
-  [
-    '19:13:20',
-    'Разбира се, ще се радвам да помогна. Какви са твоите цели за развитието на проекта?'
-  ],
-  ['19:14:10', 'Браво! Интересен проект. Какво друго искаш да добавиш?'],
-  ['19:15:01', 'Интересно! Какво ново при теб? Приятно! Какво ново при теб?'],
-  ['19:15:04', 'Радвам се, че децата се забавляват! Снегът тук е доста.'],
-  ['19:15:07', 'Радвам се за тях! Надявам се да се забавляват.'],
-  ['19:17:30', 'Да, използвам Android. Защо питаш?'],
-  ['19:18:40', 'Не съм сигурен точно къде съм, но се движа из планината. Как е при теб?'],
-  ['19:19:10', 'Разбирам. Интересен проект. Какви са целите на библиотеката и какво още планираш?'],
-  ['19:19:50', 'Разбирам. Какво ново при теб? Снегът тук е доста. Какво ново при теб?']
+  ['18:43:10', 'Чудесно! Градината ти ще стане много хубава.'],
+  ['18:47:20', 'Да, карам колело. Ти какво караш?'],
+  ['19:03:05', 'Благодаря, вече имам достатъчно домати за зимата. Как върви денят ти?'],
+  ['19:05:30', 'Ясно. Разкажи ми още малко за рецептата и ще ти предложа няколко подправки.'],
+  ['19:05:33', 'О, това звучи като вкусна рецепта! Често ли готвиш вкъщи или само в събота?'],
+  ['19:06:40', 'Вкусна рецепта! Имаш ли нужда от тенджера?'],
+  ['19:07:10', 'Чудесно! Звучи като вечеря за много гости. Какво ще сготвиш след това?'],
+  ['19:07:50', 'Хубаво! Есенни дъждове над полето. Как върви денят ти?'],
+  ['19:08:30', 'Страхотно! Нова фурна. Как се пече хлябът в нея и колко време отнема?'],
+  ['19:09:15', 'Звучи вкусно! Ще опитам и ще ти кажа как е станало. Как е времето при теб?'],
+  ['19:10:40', 'този хляб е от магазина, не е домашен :)'],
+  ['19:13:20', 'Разбира се, ще дойда да опитам. Какви са плановете ти за голямата вечеря?'],
+  ['19:14:10', 'Чудесно! Вкусна рецепта. Какво друго искаш да сготвиш?'],
+  ['19:15:01', 'Прекрасно! Как върви денят ти? Хубаво! Как върви денят ти?'],
+  ['19:15:04', 'Радвам се, че супата стана добре! Дъждът тук не спира.'],
+  ['19:15:07', 'Радвам се за нея! Дано да остане и за утре.'],
+  ['19:17:30', 'Да, карам колело. Ти какво караш?'],
+  ['19:18:40', 'Не помня точно колко сол сложих, но беше малко. Как е при теб?'],
+  ['19:19:10', 'Ясно. Вкусна рецепта. Какви подправки има в нея и какво още ще добавиш?'],
+  ['19:19:50', 'Ясно. Как върви денят ти? Дъждът тук не спира. Как върви денят ти?']
 ]
 
 // An ordinary chat: short lines, the same greeting on two days' worth of
@@ -73,13 +70,18 @@ test('canned replies: the phrase, the line again, and the quick answers', (t) =>
   }
 
   t.equal(said('19:03:05'), null, 'a phrase twice is nothing yet')
-  t.equal(said('19:15:01'), 'said "какво ново при теб" 4 times in their last 20 lines')
+  t.equal(said('19:15:01'), 'said "как върви денят ти" 3 times in their last 20 lines')
   t.equal(said('19:17:30'), 'said this word for word 30 minutes ago')
   t.equal(said('19:15:04'), 'answered in 3 s, again', 'a second burst of quick answers')
   t.equal(said('19:05:33'), null, 'one quick answer may be a paste')
   t.equal(said('19:10:40'), null, 'their own words look normal')
-  t.equal(said('19:19:50'), 'said "какво ново при теб" 6 times in their last 20 lines')
+  t.equal(said('19:19:50'), 'said "как върви денят ти" 4 times in their last 20 lines')
   t.ok(tells.filter((x) => x !== null).length >= 5, 'the stretch stands out')
+})
+
+test('a phrase said over and over in one line is said once', (t) => {
+  const tells = new Tells()
+  t.equal(tells.note('#a', 'irc:one', 'ха ха ха! ха ха ха! ха ха ха!', 0), null)
 })
 
 test('an ordinary chat is never marked', (t) => {
@@ -91,7 +93,7 @@ test('an ordinary chat is never marked', (t) => {
 
 test('only their own lines count, per chat', (t) => {
   const tells = new Tells()
-  const line = 'Какво ново при теб приятелю?'
+  const line = 'Как върви денят ти приятелю?'
   t.equal(tells.note('#a', 'irc:one', line, 0), null)
   t.equal(tells.note('#a', 'irc:two', line, MINUTE), null, 'someone else saying it')
   t.equal(tells.note('#b', 'irc:one', line + ' Здрасти.', 2 * MINUTE), null, 'another chat')
@@ -101,7 +103,7 @@ test('only their own lines count, per chat', (t) => {
 
 test('a phrase said long ago is forgotten', (t) => {
   const tells = new Tells()
-  const line = 'Какво ново при теб?'
+  const line = 'Как върви денят ти?'
   tells.note('#a', 'irc:one', line, 0)
   tells.note('#a', 'irc:one', line + ' Хм.', 60 * MINUTE)
   t.equal(tells.note('#a', 'irc:one', line + ' Ок.', 3 * 60 * MINUTE), null)
@@ -130,7 +132,7 @@ test('a line split by its client is no quick answer, counted in bytes', (t) => {
 
 test("someone else's line just before is no answer to time", (t) => {
   const tells = new Tells()
-  const long = (n: number) => 'Аз съм на Витоша ' + n + ', но там сигналът е доста слаб днес.'
+  const long = (n: number) => 'Супата за ' + n + ' души стана добре, но сложих малко сол.'
   // Each a few seconds after someone else's line, but minutes after their
   // own and ours: timed only from those.
   tells.note('#a', 'irc:one', long(1), 0)
@@ -140,7 +142,7 @@ test("someone else's line just before is no answer to time", (t) => {
 
 test('steady quick answers to us are many bursts, not one', (t) => {
   const tells = new Tells()
-  const long = (n: number) => 'Дай ми повече инфо за проект ' + n + ' и ще ти помогна с идеи.'
+  const long = (n: number) => 'Разкажи ми за рецепта ' + n + ' и ще ти предложа подправки.'
   const found = []
   for (let i = 0; i < 4; i++) {
     const ours = i * 50 * SECOND
@@ -189,18 +191,18 @@ function chat() {
 
 test('messenger: a canned reply in a conversation is marked, and still shown', (t) => {
   const { c, messenger, say } = chat()
-  say('replier', 'dom', 'Браво! Какво ново при теб?')
+  say('replier', 'dom', 'Чудесно! Как върви денят ти?')
   c.tick(MINUTE)
-  say('replier', 'dom', 'Интересно. Какво ново при теб?')
+  say('replier', 'dom', 'Интересно. Как върви денят ти?')
   c.tick(MINUTE)
-  say('replier', 'dom', 'ти си на обикновен IRC :)')
+  say('replier', 'dom', 'този хляб е домашен :)')
   c.tick(MINUTE)
-  say('replier', 'dom', 'Супер! Какво ново при теб?')
+  say('replier', 'dom', 'Супер! Как върви денят ти?')
 
   const thread = messenger.thread(messenger.contacts.byNick('replier')!)
   t.deepStrictEqual(
     thread.map((m) => (m.automated === undefined ? null : why(m.automated))),
-    [null, null, null, 'said "какво ново при теб" 3 times in their last 20 lines']
+    [null, null, null, 'said "как върви денят ти" 3 times in their last 20 lines']
   )
 })
 
@@ -208,7 +210,7 @@ test('messenger: in a channel, marked whether shown or not', (t) => {
   const { c, messenger, say } = chat()
   const hills = messenger.contacts.get('#hills')!
   for (let i = 0; i < 3; i++) {
-    say('replier', '#hills', 'Да, използвам Android. Защо питаш?')
+    say('replier', '#hills', 'Да, карам колело. Ти какво караш?')
     c.tick(20 * MINUTE)
   }
   const lines = [...messenger.thread(hills), ...messenger.hidden(hills)]
@@ -221,8 +223,8 @@ test('messenger: someone met in person, proven, is never marked', (t) => {
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
   for (let i = 0; i < 4; i++) {
-    say('maya', '#hills', 'Какво ново при теб днес?', 'maya')
-    say('maya', 'dom', 'Какво ново при теб днес?', 'maya')
+    say('maya', '#hills', 'Как върви денят ти днес?', 'maya')
+    say('maya', 'dom', 'Как върви денят ти днес?', 'maya')
     c.tick(20 * MINUTE)
   }
   const lines = [...messenger.thread(maya), ...messenger.thread(messenger.contacts.get('#hills')!)]
@@ -232,14 +234,14 @@ test('messenger: someone met in person, proven, is never marked', (t) => {
 
 test('messenger: a line answering ours at once counts as fast', (t) => {
   const { c, messenger, say } = chat()
-  const long = 'Разбирам. Дай ми повече инфо за проекта и ще ти помогна с идеи или съвети.'
+  const long = 'Ясно. Разкажи ми още за рецептата и ще ти предложа подправки или гарнитура.'
   say('replier', 'dom', long)
   c.tick(2 * SECOND)
-  say('replier', 'dom', long.replace('проекта', 'идеята'))
+  say('replier', 'dom', long.replace('рецептата', 'супата'))
   c.tick(2 * MINUTE)
-  say('replier', 'dom', long.replace('идеи', 'мисли'))
+  say('replier', 'dom', long.replace('подправки', 'билки'))
   c.tick(2 * SECOND)
-  say('replier', 'dom', long.replace('съвети', 'помощ'))
+  say('replier', 'dom', long.replace('гарнитура', 'салата'))
   const thread = messenger.thread(messenger.contacts.byNick('replier')!)
   t.equal(thread.at(-1)!.automated?.kind, 'fast')
 })

@@ -11,7 +11,7 @@
 import b4a from 'b4a'
 
 export type Tell =
-  // A phrase of theirs, said `times` times in their last lines.
+  // A phrase of theirs, in `times` of their last lines.
   | { kind: 'phrase'; words: string; times: number }
   // This whole line, word for word, said before: `minutes` ago.
   | { kind: 'again'; minutes: number }
@@ -100,7 +100,7 @@ export default class Tells {
     let phrase: { words: string; times: number } | null = null
     for (const p of new Set(phrases)) {
       if (p.split(' ').length < WORDS) continue
-      const times = said.reduce((n, l) => n + l.phrases.filter((q) => q === p).length, 0)
+      const times = said.reduce((n, l) => n + (l.phrases.includes(p) ? 1 : 0), 0)
       if (times >= PHRASE && (phrase === null || times > phrase.times)) phrase = { words: p, times }
     }
     if (phrase !== null) return { kind: 'phrase', ...phrase }

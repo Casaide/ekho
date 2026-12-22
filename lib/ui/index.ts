@@ -989,11 +989,13 @@ export default class Ui extends EventEmitter {
     if (contact.channel) return roomOf(this.messenger, contact).reach
     if (this.isOnline(contact)) return 'online'
     if (contact.nodes.length > 0 || contact.nicks.length > 0) return 'offline'
-    if (contact.nostr.length > 0) {
-      const on = this.linking.role === 'linked' || this.setup.nostr
-      return on ? 'gets messages anytime' : "nostr is off, so messages can't reach them"
+    // A linked device sends through the phone, whose paths may be on.
+    const linked = this.linking.role === 'linked'
+    if (contact.nostr.length > 0 && (linked || this.setup.nostr)) return 'gets messages anytime'
+    if (contact.conversations.length > 0 && (linked || this.setup.bluetooth)) {
+      return 'gets messages when close by'
     }
-    if (contact.conversations.length > 0) return 'gets messages when close by'
+    if (contact.nostr.length > 0) return "nostr is off, so messages can't reach them"
     return 'offline'
   }
 
