@@ -3,19 +3,28 @@ import b4a from 'b4a'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
-// test play the server's side with `serve()`.
+// test play the server's side with `serve()`. It answers a PING as any server
+// does, unless `silent`: a client left open by an earlier test would otherwise
+// give up on it two and a half minutes on, in the middle of another.
 export class FakeStream extends EventEmitter {
   lines: string[]
   ended: boolean
+  silent: boolean
 
   constructor() {
     super()
     this.lines = []
     this.ended = false
+    this.silent = false
   }
 
   write(data: Uint8Array): boolean {
-    for (const line of b4a.toString(data).split('\r\n')) if (line) this.lines.push(line)
+    for (const line of b4a.toString(data).split('\r\n')) {
+      if (line) this.lines.push(line)
+      if (line.startsWith('PING') && !this.silent) {
+        queueMicrotask(() => this.serve(':server PONG server ' + line.slice(5) + '\r\n'))
+      }
+    }
     return true
   }
 
