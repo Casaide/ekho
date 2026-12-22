@@ -1340,6 +1340,7 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
+    this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')

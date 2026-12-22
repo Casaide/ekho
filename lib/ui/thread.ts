@@ -1705,11 +1705,9 @@ export default class Thread {
   }
 
   // What was typed to someone deleted, gone with them.
-  dropGone(): void {
-    const { contacts } = this.ui.messenger
-    const gone = [...this._drafts.keys()].filter((id) => contacts.get(id) === null)
-    for (const id of gone) this._drafts.delete(id)
-    if (this._writing === null || contacts.get(this._writing) !== null) return
+  forget(id: string): void {
+    this._drafts.delete(id)
+    if (this._writing !== id) return
     this._writing = null
     this._input.value = ''
     this._replyTo = null

@@ -4264,7 +4264,7 @@ test('what is typed survives another theme, and joining two people', (t) => {
   t.equal(ui._thread._input.value, 'to tomas')
 })
 
-test('someone deleted takes what was typed to them, and a contact given anew is the one shown', (t) => {
+test('a contact given anew is the one shown, and only deleting them drops what was typed', (t) => {
   const { ui, thread, lena, type, messenger } = twoWays(t)
   type('hello')
   messenger.setContacts(messenger.contacts.all().map((c) => ({ ...c, alias: 'L' })))
@@ -4277,5 +4277,11 @@ test('someone deleted takes what was typed to them, and a contact given anew is 
   ui.render()
   messenger.setContacts(before)
   ui.select(messenger.contacts.get(lena.id)!)
-  t.equal(ui._thread._input.value, '')
+  t.equal(thread._input.value, 'hello', 'gone for a moment, until the phone has them too')
+
+  messenger.forget(messenger.contacts.get(lena.id)!)
+  ui.render()
+  messenger.setContacts(before)
+  ui.select(messenger.contacts.get(lena.id)!)
+  t.equal(thread._input.value, '')
 })

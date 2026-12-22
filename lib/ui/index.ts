@@ -423,7 +423,9 @@ export default class Ui extends EventEmitter {
     messenger.on('merged', (from: string, to: string) => {
       this._thread.joined(from, to)
       if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
+      if (this.reading === from) this.reading = to
     })
+    messenger.on('forgotten', (id: string) => this._thread.forget(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -1247,8 +1249,7 @@ export default class Ui extends EventEmitter {
     if (whenUntouched(this._redraw)) return
 
     // As it is now: a linked device gets each contact anew from the phone.
-    // One deleted no longer exists, nor what was typed to it.
-    this._thread.dropGone()
+    // One deleted no longer exists.
     if (this.selected !== null) {
       this.selected = this.messenger.contacts.get(this.selected.id)
       if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
