@@ -1,4 +1,5 @@
 import meshtastic from 'bare-meshtastic'
+import { field, number } from './raw.ts'
 
 const { decode, decodeTelemetry, PORT_TELEMETRY } = meshtastic
 
@@ -50,43 +51,3 @@ const NODE_INFO = 4
 const NODE_NUM = 1
 const NODE_METRICS = 6
 const METRICS_BATTERY = 1
-
-// A protobuf message's field by its number: a nested message's bytes...
-function field(data: Uint8Array, wanted: number): Uint8Array | null {
-  const found = find(data, wanted)
-  return found instanceof Uint8Array ? found : null
-}
-
-// ...or a number.
-function number(data: Uint8Array, wanted: number): number | null {
-  const found = find(data, wanted)
-  return typeof found === 'number' ? found : null
-}
-
-function find(data: Uint8Array, wanted: number): Uint8Array | number | null {
-  let at = 0
-  const varint = () => {
-    let value = 0
-    let scale = 1
-    while (at < data.length) {
-      const byte = data[at++]
-      value += (byte & 0x7f) * scale
-      if (byte < 0x80) break
-      scale *= 128
-    }
-    return value
-  }
-  while (at < data.length) {
-    const tag = varint()
-    const wire = tag & 7
-    let value: Uint8Array | number | null = null
-    if (wire === 0) value = varint()
-    else if (wire === 2) {
-      const length = varint()
-      value = data.subarray(at, at + length)
-      at += length
-    } else at += wire === 1 ? 8 : 4
-    if (Math.floor(tag / 8) === wanted) return value
-  }
-  return null
-}

@@ -41,7 +41,9 @@ A message never goes both ways at once: the bridge copies one path onto the othe
 
 ## Private or not
 
-ekho's own lock shows whether only the people in the conversation can read a message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
+ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. One on Meshtastic's published key has no lock: anyone with a radio can read it.
+
+Inside a conversation it's about the next message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -77,7 +79,11 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
-Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
+Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same.
+
+Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
+
+IRC has no replies, so there one goes as text, written the way people on IRC asked for:
 
 ```
 ↩️ "mirco: and the…": 👍
@@ -97,7 +103,7 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 ## Long conversations
 
-A conversation opens on its latest 40 messages, so a busy channel opens quickly. Tap **show earlier messages** at the top for 40 more, as many times as you like. Previews load for the messages on show.
+A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
 ## Tidy up
 

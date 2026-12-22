@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
+import { roomName } from '../radio-rooms.ts'
 import {
   colors,
   view,
@@ -13,6 +14,8 @@ import {
   topBar,
   titled
 } from './kit.ts'
+
+type Room = ReturnType<Ui['messenger']['radioRooms']>[number]
 
 // `~/settings/radio`: the radio (the T1000-E is LoRa's path), whether its
 // channels' messages show, each channel with the IRC channel it shares or
@@ -32,7 +35,6 @@ export default class RadioScreen {
   }
 
   render(): void {
-    const { messenger } = this.ui
     const info = this.ui.radioInfo
     const content = this._body.content
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
@@ -43,50 +45,89 @@ export default class RadioScreen {
 
     content.appendChild(this.ui.device.root)
 
-    // All channels or none: the radio doesn't say which one a message came on.
+    const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
     content.appendChild(
       switchRow(
         'show radio channel messages',
         "from everyone on your radio's channels, strangers too. off: only messages sent to you.",
-        this.ui.setup.mesh,
+        shown,
         () => this.ui.toggleMesh()
       )
     )
-    content.appendChild(
-      note("one switch for all channels: the radio doesn't say which channel a message came on.")
-    )
 
     content.appendChild(label('channels on this radio'))
-    if (info.channels.length === 0) {
-      content.appendChild(note('connect the radio to see its channels'))
+    const rooms = this._rooms(info.channels)
+    // Linked, the phone says which show.
+    const linked = this.ui.messenger.relay !== null
+    const choose = shown && !linked
+    if (rooms.length === 0) content.appendChild(note('connect the radio to see its channels'))
+    for (const room of rooms) {
+      const { channel } = room
+      // The IRC channel it's one conversation with, if any.
+      const irc = room.id.startsWith('#') ? room.id : null
+      const row = view(
+        {
+          flexDirection: 'row',
+          gap: 10,
+          paddingVertical: 8,
+          alignItems: 'center',
+          cursor: choose ? 'pointer' : 'auto'
+        },
+        [
+          text(channel === null ? '–' : String(channel.index), {
+            color: colors.muted,
+            fontSize: 12,
+            width: 16
+          }),
+          view({ flex: 1, gap: 2 }, [
+            text(room.name, { color: colors.text, fontSize: 13 }),
+            text(channel === null ? 'not on the radio now' : pairing(channel, irc), {
+              color: colors.soft,
+              fontSize: 11
+            })
+          ]),
+          ...(choose
+            ? [
+                text(room.shown ? 'shown' : 'hidden', {
+                  color: room.shown ? colors.accent : colors.muted,
+                  fontSize: 12
+                })
+              ]
+            : [])
+        ]
+      )
+      content.appendChild(choose ? press(row, () => this._show(room.id, !room.shown)) : row)
     }
-    // Disabled slots are left out.
-    for (const channel of info.channels.filter((c) => c.role !== 0)) {
-      const contact = messenger.contacts
-        .all()
-        .find((c) => c.channel && messenger.radioChannel(c) === channel.index)
-      const paired = contact?.id ?? null
+    if (rooms.length > 0) {
       content.appendChild(
-        view({ flexDirection: 'row', gap: 10, paddingVertical: 6, alignItems: 'center' }, [
-          text(String(channel.index), { color: colors.muted, fontSize: 12, width: 16 }),
-          text(channelName(channel), { color: colors.text, fontSize: 13, flex: 1 }),
-          text(pairing(channel, paired), {
-            color: channel.private !== false ? colors.soft : paired ? colors.irc : colors.muted,
-            fontSize: 12
-          })
-        ])
+        note(
+          (choose ? 'each channel is its own chat: tap one to hide or show it. ' : '') +
+            (linked ? 'choose which ones show on your phone. ' : '') +
+            'private channels have their own key and never go over irc or any public path.'
+        )
       )
     }
-    content.appendChild(
-      note('private channels have their own key: they never go over irc or any public path.')
-    )
 
     if (info.region !== null || info.preset !== null) {
       content.appendChild(label('radio details'))
       if (info.region !== null) content.appendChild(detail('region', info.region))
       if (info.preset !== null) content.appendChild(detail('preset', info.preset))
     }
+  }
+
+  // As the messenger has them; before it does, as the radio said.
+  _rooms(channels: RadioChannel[]): Room[] {
+    const rooms = this.ui.messenger.radioRooms()
+    if (rooms.length > 0) return rooms
+    return channels
+      .filter((c) => c.role !== 0)
+      .map((channel) => ({ id: '', name: roomName(channel), channel, shown: false }))
+  }
+
+  _show(id: string, on: boolean): void {
+    this.ui.actions.showRoom(id, on)
+    this.render()
   }
 }
 
@@ -103,19 +144,11 @@ export function titleBar(backButton: any, name: string): any {
   ])
 }
 
-// A channel as the radio names it: the primary one may have no name.
-export function channelName(channel: RadioChannel): string {
-  return channel.name || (channel.role === 1 ? 'primary' : 'unnamed')
-}
-
-// What a radio channel shares: its IRC channel, the one it would be if
-// joined, or that it stays on the radio. A private channel never names an
-// IRC channel, whatever is paired.
+// What a radio channel shares: its IRC channel, or that it stays on the
+// radio. A private channel never names an IRC channel, whatever is paired.
 export function pairing(channel: RadioChannel, paired: string | null): string {
   if (channel.private !== false) return 'private · only on the radio'
-  if (paired !== null) return 'also on irc · ' + paired
-  if (!channel.name) return ''
-  return 'not on irc yet · #' + channel.name.toLowerCase()
+  return paired === null ? 'only on the radio' : 'one chat with irc ' + paired
 }
 
 // A setting in words, with on or off on the right; tapping flips it.

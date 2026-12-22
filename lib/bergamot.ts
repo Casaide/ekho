@@ -15,7 +15,7 @@ export interface ModelFiles {
   dstVocab: string
 }
 
-interface Record {
+export interface Record {
   name: string
   fromLang: string
   toLang: string
@@ -36,9 +36,7 @@ export async function modelFiles(
   const kept = path.join(dir, 'files.json')
   if (fs.existsSync(kept)) return JSON.parse(b4a.toString(fs.readFileSync(kept)))
 
-  const res = await opts.fetch(RECORDS, {})
-  if (!res.ok) throw new Error('the model list said ' + res.status)
-  const records: Record[] = JSON.parse(await res.text()).data
+  const records = await modelRecords(opts.fetch)
   const pick = pickFiles(records, from, to)
   if (pick === null) throw new Error('no ' + from + '-' + to + ' model')
 
@@ -69,6 +67,19 @@ export async function modelFiles(
   // Written last: its being there says every file is.
   await fs.promises.writeFile(kept, JSON.stringify(files))
   return files
+}
+
+// Mozilla's list of models.
+export async function modelRecords(fetch: Fetch): Promise<Record[]> {
+  const res = await fetch(RECORDS, {})
+  if (!res.ok) throw new Error('the model list said ' + res.status)
+  return JSON.parse(await res.text()).data
+}
+
+// The languages there's a released model into, from this one.
+export function targets(records: Record[], from: string): string[] {
+  const codes = new Set(records.filter((r) => r.fromLang === from).map((r) => r.toLang))
+  return [...codes].filter((code) => pickFiles(records, from, code) !== null)
 }
 
 // From Mozilla's list, the newest released model for a pair and its

@@ -2,9 +2,11 @@ import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { roomOf } from './room.ts'
+import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
   colors,
+  lock,
   view,
   text,
   input,
@@ -136,7 +138,11 @@ export default class Chats {
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
-      topBar([view({ flex: 1 }, [this._status]), icon('settings', () => this.ui.open('settings'))]),
+      topBar([
+        view({ flex: 1 }, [this._status]),
+        icon('map', () => this.ui.open('map')),
+        icon('settings', () => this.ui.open('settings'))
+      ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -313,6 +319,7 @@ export default class Chats {
       this.ui.selected?.id === contact.id,
       messenger.radioChannel(contact),
       this.ui.isPinned(contact),
+      allPrivate(messenger, contact),
       this.ui.isHere(contact)
     ].join('\u0000')
   }
@@ -353,6 +360,9 @@ export default class Chats {
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
               text(name, look.name, 1),
+              ...(allPrivate(messenger, contact)
+                ? [view({ alignSelf: 'center' }, [lock(true, 11)])]
+                : []),
               tag === null
                 ? view({})
                 : view({ flexDirection: 'row', gap: 4 }, [

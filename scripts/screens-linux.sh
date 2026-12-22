@@ -32,7 +32,8 @@ echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: non
 scale=2
 
 # shot <file> <width>x<height> <taps> <demo-state args> [app args]: taps
-# are "x,y ..." in the app's own points, made in order once it's up.
+# are "x,y ..." in the app's own points, made in order once it's up;
+# type:some_words types them.
 shot() {
   file=$1 size=$2 taps=$3 state=$4
   shift 4
@@ -45,7 +46,10 @@ shot() {
   pid=$!
   sleep 10
   for c in $taps; do
-    DISPLAY=:99 xdotool mousemove $((${c%,*} * scale)) $((${c#*,} * scale)) click 1
+    case $c in
+      type:*) DISPLAY=:99 xdotool type --delay 40 "$(echo "${c#type:}" | tr _ ' ')" ;;
+      *) DISPLAY=:99 xdotool mousemove $((${c%,*} * scale)) $((${c#*,} * scale)) click 1 ;;
+    esac
     sleep 2
   done
   DISPLAY=:99 xdotool mousemove $((w * scale + 150)) $((h * scale + 150))
@@ -60,9 +64,14 @@ translations=--translations=$PWD/scripts/demo-translations.json
 
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
+shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
+shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
+# The languages to send in, and one picked: typed in English, going out in it.
+shot docs/screenshots/phone-language.png 390x844 '260,808' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '260,808 285,513 100,770 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # The same conversation in each theme but the first, for the wiki.
 shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'

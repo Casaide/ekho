@@ -1,10 +1,11 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import type { Contact, Message, Via } from '../types.ts'
+import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
+import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, lineLock } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
@@ -14,7 +15,8 @@ import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
-import { bulgarianSwitch } from './bulgarian.ts'
+import LanguageMenu, { written } from './languages.ts'
+import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -136,11 +138,10 @@ export default class Thread {
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
-  // Under it, whether what you type here is offered in Bulgarian.
-  _bulgarian: any
   _explained: string | null
   _input: any
   _composer: any
+  menu: LanguageMenu
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
@@ -173,6 +174,23 @@ export default class Thread {
   _viewHeight: number
   // Until when scroll events are ours, from placing it, not the reader's.
   _quiet: number
+  // Where we last put the list, to tell the reader's own scrolling from it.
+  _put: number
+  // Where the list was last scrolled to, by us or by hand.
+  _scrolled: number
+  // While we're putting it somewhere.
+  _placing: boolean
+  // Each message's view, by its id, and the one the reader is at, with how
+  // far down it began: kept there when the list is laid out again.
+  _views: Map<number, any>
+  // Null once it's there.
+  _anchor: { id: number; from: number } | null
+  // How many more times to try, while the platform's own list is too short.
+  _tries: number
+  // Runs once scrolling stops; a translation that came in meanwhile waits
+  // for it, as moving the list under a fling would throw it back.
+  _rest: ReturnType<typeof setTimeout> | null
+  _late: boolean
   _timers: ReturnType<typeof setTimeout>[]
   _emoji: any
   // Sounds and videos playing, by link, in this conversation: kept across
@@ -185,12 +203,12 @@ export default class Thread {
   // "hidden" rows opened, by the message they follow ('' for the top).
   _unlocked: Set<number>
   _unhidden: Set<string>
-  // Sending what's typed in Bulgarian: the switch, the translation shown
-  // above the box, the send button, and the wait before translating.
-  // The offer to send what's typed in Bulgarian, above the box, and what
-  // it says now.
-  _offer: any
-  _offerKey: string
+  // Sending translated: what will go out, above the box, what that says
+  // now, the text last asked for, and the wait before translating.
+  _preview: any
+  _previewKey: string
+  _asked: string
+  _askedOf: Translator | null
   _typing: ReturnType<typeof setTimeout> | null
   // While a command is typed: what could complete it, above the box.
   _complete: any
@@ -208,7 +226,7 @@ export default class Thread {
     this._faceKey = ''
     this._request = view({})
     this._requestKey = ''
-    this._list = scroll({ padding: 16, gap: 14 })
+    this._list = scroll({ padding: PADDING, gap: 14 })
     this._width = 390
     this._list.on('layout', (frame: { width: number; height: number }) => {
       this._viewHeight = frame.height
@@ -221,7 +239,6 @@ export default class Thread {
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
-    this._bulgarian = view({ display: 'none' })
     this._explained = null
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -243,13 +260,35 @@ export default class Thread {
     this._contentHeight = 0
     this._viewHeight = 0
     this._quiet = 0
+    this._put = 0
+    this._scrolled = 0
+    this._placing = false
+    this._views = new Map()
+    this._anchor = null
+    this._tries = 0
+    this._rest = null
+    this._late = false
     this._list.content.on('layout', (frame: { height: number }) => {
       this._contentHeight = frame.height
       if (this._stick) this._toBottom()
+      else this._stay()
     })
     this._list.on('scroll', (offset: { y: number }) => {
-      if (Date.now() < this._quiet) return
+      // Going to the end only ever goes down, so up is the reader's finger,
+      // even while that settles: it's let go. Counted from where we put it, so
+      // a slow drag adds up, and the least of it stops us going there again.
+      const up = offset.y < this._put - 4
+      if (!this._placing && offset.y < this._put - 1) this._drop()
+      // Where we put it, now or last, isn't the reader moving on.
+      if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) this._anchor = null
+      this._scrolled = offset.y
+      if (this._rest !== null) clearTimeout(this._rest)
+      this._rest = setTimeout(() => this._rested(), REST)
+      if (Date.now() < this._quiet && !up) return
       this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
+      if (this._stick) return
+      this._settling = 0
+      this._drop()
     })
     this._timers = []
     this._playing = new Map()
@@ -257,8 +296,10 @@ export default class Thread {
     this._original = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
-    this._offer = view({ display: 'none' })
-    this._offerKey = ''
+    this._preview = view({ display: 'none' })
+    this._previewKey = ''
+    this._asked = ''
+    this._askedOf = null
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
     this._note = press(
@@ -308,7 +349,7 @@ export default class Thread {
       this._renderCount()
       this._grow()
       this._renderCompletions()
-      this._renderOffer()
+      this._renderPreview()
       this._translateSoon()
     })
     this._input.on('layout', (frame: { width: number }) => {
@@ -318,10 +359,12 @@ export default class Thread {
       this._perLine = perLine
       this._grow()
     })
+    this.menu = new LanguageMenu(this.ui)
     this._composer = new Composer(
       this._input,
       () => this._send(),
-      () => this._clearDraft()
+      () => this._clearDraft(),
+      () => this._toggleMenu()
     )
     // How it goes, in two words beside its lock; the info says the rest.
     const route = style.composer.route()
@@ -330,14 +373,7 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [
-      this._privacy,
-      this._bulgarian,
-      this._replying,
-      this._complete,
-      this._note,
-      this._offer
-    ]) {
+    for (const node of [this._privacy, this._replying, this._complete, this._note, this._preview]) {
       this._composer.above.appendChild(node)
     }
     this._grow()
@@ -359,7 +395,8 @@ export default class Thread {
       this._request,
       this._list,
       this._detail,
-      this._composer.root
+      this._composer.root,
+      this.menu.root
     ])
   }
 
@@ -485,7 +522,7 @@ export default class Thread {
       this._open?.id ?? '',
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
-      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '')),
+      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...this._unhidden,
       ...this._unlocked
@@ -494,10 +531,27 @@ export default class Thread {
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
-    const was = this._list.contentOffset.y
+    // Not back there yet from the last rebuild: that's still the place.
+    if (this._anchor === null || !this._views.has(this._anchor.id)) {
+      this._anchor = this._reading(this._list.contentOffset.y)
+    }
+    this._tries = TRIES
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
+    // Opening a conversation, or a message in: its latest of theirs are
+    // translated, apart from drawing; what comes back redraws once a batch.
+    // Asked first, so each is drawn with room for it.
+    const at = contact.id + ':' + thread.length
+    if (at !== this._end) {
+      this.ui.translator?.want(
+        recent
+          .slice(-30)
+          .filter((m) => m.state === 'received' && m.notice !== true)
+          .map((m) => m.text)
+      )
+    }
+    const views = new Map<number, any>()
     // What the list holds, in order: each message's view, reused if it
     // shows the same, with a day's heading before its first, and more room
     // where it turns from theirs to ours, or back. Headings and gaps are
@@ -571,32 +625,94 @@ export default class Thread {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
       }
       side = mine
-      wanted.push(reuse(this._key(contact, msg), () => this._message(contact, msg)))
+      const node = reuse(this._key(contact, msg), () => this._message(contact, msg))
+      views.set(msg.id, node)
+      wanted.push(node)
       hiddenRow(String(msg.id))
     }
     // Room under the last message: scrolled to the end, Android stops at the
     // last child, leaving the content's bottom padding out of view.
     wanted.push(this._pad)
     this._built = built
+    this._views = views
     this._fill(wanted)
+    // Laid out at the end of this turn, before this.
+    queueMicrotask(() => {
+      if (!this._list.destroyed) this._stay()
+    })
     // To the end on opening a conversation and when a message is added;
     // otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
     // halfway would scroll back up.
-    const at = contact.id + ':' + thread.length
-    // Opening a conversation, or a message in: its latest of theirs are
-    // translated, apart from drawing; what comes back redraws once a batch.
-    if (at !== this._end) {
-      this.ui.translator?.want(
-        recent
-          .slice(-30)
-          .filter((m) => m.state === 'received' && m.notice !== true)
-          .map((m) => m.text)
-      )
-    }
-    if (at !== this._end || Date.now() < this._settling || this._stick) this.toEnd()
-    else this._place(was)
+    // At the end already, or where the reader is, the layout keeps it
+    // (`_toBottom`, `_stay`), with nothing to scroll later.
+    if (at !== this._end || Date.now() < this._settling) this.toEnd()
     this._end = at
+  }
+
+  // Scrolling stopped: what's here is translated, and near the top the page
+  // before is loaded.
+  _rested(): void {
+    this._rest = null
+    const contact = this.ui.selected
+    if (contact === null || this._list.destroyed) return
+    const thread = this.ui.messenger.thread(contact)
+    const top = this._list.contentOffset.y
+    const here = thread.slice(-this._page).filter((m) => {
+      const node = this._views.get(m.id)
+      if (node === undefined || node.destroyed || m.state !== 'received') return false
+      const { y, height } = node.measure()
+      return y + height > top - this._viewHeight && y < top + this._viewHeight
+    })
+    this._ask(here)
+    const more = !this._stick && top < this._viewHeight && thread.length > this._page
+    if (more) return this.earlier()
+    if (this._late) {
+      this._late = false
+      this._shown = ''
+      this.render()
+    }
+  }
+
+  // Drawn again when it's back: with room for it now, so nothing moves then.
+  _ask(messages: Message[]): void {
+    const translator = this.ui.translator ?? null
+    if (translator === null) return
+    const texts = messages.filter((m) => m.notice !== true).map((m) => m.text)
+    const before = texts.filter((text) => translator.pending(text)).length
+    translator.want(texts)
+    if (texts.filter((text) => translator.pending(text)).length > before) this._late = true
+  }
+
+  // The message at the top of what's shown, and how far below the top it
+  // starts (above it, when it's part way out).
+  _reading(offset: number): { id: number; from: number } | null {
+    for (const [id, node] of this._views) {
+      if (node.destroyed) continue
+      const { y, height } = node.measure()
+      if (y + height > offset) return { id, from: y - offset }
+    }
+    return null
+  }
+
+  // Laid out again: that message back where it was, whatever changed above.
+  // The platform's own list grows a moment later, a long one on a slow phone,
+  // and can't be scrolled there until then: again until it is, unless the
+  // reader moves on.
+  _stay(): void {
+    const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
+    if (node === undefined || node.destroyed || this._stick) {
+      this._anchor = null
+      return
+    }
+    const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
+    const there = () => Math.abs(y - this._list.contentOffset.y) < 1
+    if (!there()) this._scroll(y)
+    if (there() || this._tries-- === 0) {
+      this._anchor = null
+      return
+    }
+    this._timers.push(setTimeout(() => this._stay(), 50))
   }
 
   // The list's children made `wanted`, moving only what's out of place:
@@ -617,6 +733,7 @@ export default class Thread {
 
   // A conversation opened anew: its latest page.
   opened(): void {
+    this.menu.show(false)
     this._page = PAGE
     this._shown = ''
   }
@@ -628,6 +745,7 @@ export default class Thread {
     this._shown = ''
     this._stick = false
     this._settling = 0
+    this._late = false
     this.render()
   }
 
@@ -637,35 +755,53 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
-    this._place(Number.MAX_SAFE_INTEGER)
+    this._toBottom()
   }
 
   // No longer shown anywhere (a theme change built a new one): nothing
   // pending may touch its views.
   close(): void {
-    for (const timer of this._timers) clearTimeout(timer)
-    this._timers = []
+    if (this._rest !== null) clearTimeout(this._rest)
+    this._rest = null
+    this._drop()
     if (this._typing !== null) clearTimeout(this._typing)
     this._typing = null
   }
 
-  // To the end now, as the content is laid out.
+  // To the end, as the content is laid out. The platform's own list can take
+  // a moment longer to grow, as in `_stay`: again until it's there, unless
+  // the reader moves on.
   _toBottom(): void {
-    this._quiet = Date.now() + 300
-    this._list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
+    this._drop()
+    this._tries = TRIES
+    this._chase()
   }
 
-  // The offset is clamped to the content as last laid out, which may not
-  // have the latest yet: placed again once the layout has caught up, and any
-  // placing still pending is dropped.
-  _place(y: number): void {
+  _chase(): void {
+    this._scroll(Number.MAX_SAFE_INTEGER)
+    if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
+    this._timers = [setTimeout(() => this._chase(), 50)]
+  }
+
+  // How far down the list can be scrolled. Android's leaves out the padding
+  // under the last thing in it.
+  _reach(): number {
+    const under = Bare.platform === 'android' ? PADDING : 0
+    return this._list.content.measure().height - under - this._viewHeight
+  }
+
+  // Whatever was still to be scrolled to, given up.
+  _drop(): void {
     for (const timer of this._timers) clearTimeout(timer)
-    const place = () => {
-      this._quiet = Date.now() + 300
-      this._list.contentOffset = { y }
-    }
-    place()
-    this._timers = [setTimeout(place, 50), setTimeout(place, 250)]
+    this._timers = []
+  }
+
+  _scroll(y: number): void {
+    this._quiet = Date.now() + 300
+    this._placing = true
+    this._list.contentOffset = { y }
+    this._placing = false
+    this._scrolled = this._put = this._list.contentOffset.y
   }
 
   // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.
@@ -758,6 +894,12 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
+    for (const [emoji, who] of byEmoji(msg.reactions ?? [])) {
+      const names = who.map((r) =>
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+      )
+      this._detail.appendChild(row(emoji, names.join(', ')))
+    }
     const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
     this._detail.appendChild(
       row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
@@ -823,8 +965,8 @@ export default class Thread {
       }
     }
     if (msg.state === 'received') {
-      // Any emoji: the common ones a tap away, anything else typed. Sent as
-      // a short text until bare-meshtastic carries Meshtastic's reactions.
+      // Any emoji: the common ones a tap away, anything else typed. On the
+      // message itself over LoRa; elsewhere a short text.
       const picks = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6 })
       for (const emoji of EMOJI) {
         picks.appendChild(
@@ -971,13 +1113,16 @@ export default class Thread {
     })
     // Theirs in Bulgarian shows in English once translated; the original is
     // in its details, on hold.
-    // Ours sent in Bulgarian shows what we typed, its state then saying so
-    // (`sent in Bulgarian`); what went out is in its details, on hold, like
+    // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
     // the original of theirs.
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     const translated = english !== null && english !== msg.text && !this._original.has(msg.id)
-    if (translated) {
-      head.push(text(mine ? 'in Bulgarian' : 'translated', { color: colors.muted, fontSize: 11 }))
+    // On its way: said where it will be, and with room kept for it, so what's
+    // being read doesn't move when it comes.
+    const coming = this._coming(msg)
+    if (translated || coming) {
+      const word = coming ? 'translating' : 'translated'
+      head.push(text(word, { color: colors.muted, fontSize: 11 }))
     }
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
@@ -991,8 +1136,8 @@ export default class Thread {
       head.push(more)
     }
     // Both: the Bulgarian as it was sent, and the English under it.
-    const both = translated && this.ui.originals
-    const shownText = translated && !both ? english : msg.text
+    const both = (translated || coming) && this.ui.originals
+    const shownText = translated && !both ? english! : msg.text
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1016,9 +1161,11 @@ export default class Thread {
     )
     let words = body
     if (both) {
-      const under = plain
-        ? text(english, { color: colors.soft, fontSize: 14, lineHeight: 20 })
-        : this._body(english, colors.soft)
+      const under = coming
+        ? text(msg.text, { fontSize: 14, lineHeight: 20, opacity: 0 })
+        : plain
+          ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
+          : this._body(english!, colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
         view({ flexDirection: 'row' }, [body]),
@@ -1031,6 +1178,21 @@ export default class Thread {
         mine ? [words, bar] : [bar, words]
       )
     ]
+    if (msg.reply !== undefined) {
+      children.unshift(
+        text(
+          '↩️ ' + msg.reply.name + ': ' + msg.reply.text,
+          {
+            color: colors.muted,
+            fontSize: 12,
+            paddingHorizontal: 12,
+            textAlign: mine ? 'right' : 'left'
+          },
+          1
+        )
+      )
+    }
+    if (msg.reactions !== undefined) children.push(reactions(msg.reactions, mine))
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -1296,6 +1458,10 @@ export default class Thread {
   // end again rather than leaving the newest under the box.
   // Null: a translation came in, which changes no card.
   invalidate(url: string | null): void {
+    if (url === null && this._rest !== null) {
+      this._late = true
+      return
+    }
     this._shown = ''
     const contact = this.ui.selected
     if (contact === null || url === null) return
@@ -1303,7 +1469,6 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Everything a message's view shows, so an unchanged one is reused.
   // Whether a line's links show as words: a stranger's, until opened up.
   _plain(contact: Contact, msg: Message): boolean {
     return (
@@ -1314,6 +1479,12 @@ export default class Thread {
     )
   }
 
+  // Whether its translation is on its way.
+  _coming(msg: Message): boolean {
+    return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
+  }
+
+  // Everything a message's view shows, so an unchanged one is reused.
   _key(contact: Contact, msg: Message): string {
     // A stranger's links, as words, ask for no preview.
     const cards = this._plain(contact, msg)
@@ -1333,13 +1504,15 @@ export default class Thread {
       msg.reason,
       msg.also,
       msg.repeats,
+      msg.reply?.packet,
+      reacted(msg),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
       this.ui.originals ? 'both' : '',
-      english ?? '',
+      english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
       Math.round(this._width),
       this._via(contact)
@@ -1436,10 +1609,6 @@ export default class Thread {
       ...this._privacy.style,
       display: this._explained === contact.id ? 'flex' : 'none'
     }
-    clear(this._bulgarian)
-    const offers = this._explained === contact.id && this.ui.toBulgarian !== null
-    this._bulgarian.style = { display: offers ? 'flex' : 'none' }
-    if (offers) this._bulgarian.appendChild(bulgarianSwitch(this.ui, contact))
   }
 
   // The lock on the route line, said in words, or put away again.
@@ -1461,79 +1630,80 @@ export default class Thread {
     return LIMIT.irc
   }
 
-  // The box's parts that follow what's typed: completions, the offer to
-  // send it in Bulgarian, the count and the cross.
+  // The box's parts that follow what's typed: completions, its
+  // translation where that's what goes out, the count and the cross.
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
     this._grow()
     this._renderCompletions()
-    this._renderOffer()
+    this._renderPreview()
     this._renderCount()
   }
 
-  // In a chat that writes Bulgarian, or where you asked for it, what you type
-  // in English is offered in Bulgarian above the box, as you type: tap it to
-  // send that instead.
-  // The model is fetched on the first tap, never by itself.
-  _renderOffer(): void {
-    const tr = this.ui.toBulgarian
+  // Into what this chat's language is, or null where it goes as typed.
+  _translator(): Translator | null {
     const contact = this.ui.selected
-    const value = this._input.value.trim()
-    const wanted =
-      tr !== null &&
-      contact !== null &&
-      value !== '' &&
-      !CYRILLIC.test(value) &&
-      command(value) === null &&
-      this.ui.offersBulgarian(contact)
-    let label = ''
-    let line = ''
-    let action = ''
-    if (wanted && (tr.state === 'off' || tr.state === 'failed')) {
-      label =
-        tr.state === 'failed'
-          ? "couldn't get the translator: " + tr.error
-          : writesBulgarian(this.ui.messenger.thread(contact))
-            ? 'this chat writes Bulgarian'
-            : 'gets the translator first'
-      line = 'send yours in Bulgarian?'
-      action = 'TRANSLATE'
-    } else if (wanted && tr.state !== 'on') {
-      label = 'getting the translator, ' + Math.round(tr.progress * 100) + '%'
-      line = '…'
-    } else if (wanted) {
-      label = 'in Bulgarian'
-      line = tr.translation(value) ?? '…'
-      action = line === '…' ? '' : 'SEND THIS'
-    }
-    const key = [wanted, label, line, action].join('\u0000')
-    if (key === this._offerKey) return
-    this._offerKey = key
-    clear(this._offer)
-    this._offer.style = { display: wanted ? 'flex' : 'none' }
-    if (!wanted) return
-    const look = style.composer.offer()
-    this._offer.appendChild(
-      press(
-        view(look.box, [
-          view({ flex: 1, gap: 2 }, [text(label, look.label), text(line, look.line)]),
-          action === '' ? view({}) : text(action, look.action)
-        ]),
-        () => this._takeOffer()
-      )
-    )
+    const code = contact === null ? null : this.ui.languageOf(contact)
+    return code === null ? null : this.ui.languages!.to(code)
   }
 
-  // The offer tapped: the translator fetched the first time, else the
-  // Bulgarian sent.
-  _takeOffer(): void {
-    const tr = this.ui.toBulgarian!
-    if (tr.state === 'off' || tr.state === 'failed') {
-      tr.start()
-      this._translateSoon()
-      return this.renderCompose()
+  // Whether what's typed goes out translated: a language is chosen, and it's
+  // words in English, not a command, an emoji or only a link.
+  _translates(): boolean {
+    const value = this._input.value
+    if (this._translator() === null || CYRILLIC.test(value) || command(value) !== null) return false
+    return /[a-z]/i.test(value.replace(/https?:\/\/\S+/gi, ''))
+  }
+
+  // The language by send: opens the choice of them over the conversation.
+  _toggleMenu(): void {
+    this.menu.show(!this.menu.open, this._composer.root.measure().height)
+  }
+
+  _fetchTranslator(): void {
+    this.ui.languages!.start(this.ui.languageOf(this.ui.selected!)!)
+  }
+
+  // With a language chosen, what will go out shows above the box as you type;
+  // send waits for it.
+  _renderPreview(): void {
+    const tr = this._translator()
+    const contact = this.ui.selected
+    const code = contact === null ? null : this.ui.languageOf(contact)
+    this._composer.setLanguage(this.ui.languages === null ? null : written(code), code !== null)
+    this.menu.render()
+    const wanted = this._translates()
+    let label = ''
+    let line = ''
+    if (wanted) {
+      const typed = literal(this._input.value)
+      if (tr!.state === 'off') this._fetchTranslator()
+      const asked = typed === this._asked && tr === this._askedOf
+      if (!asked && this._typing === null) this._translateSoon()
+      const failed = tr!.state === 'failed'
+      if (failed) label = "couldn't get the translator · tap to try again"
+      else if (tr!.state === 'on') label = 'goes out as'
+      else label = 'getting the translator, ' + Math.round(tr!.progress * 100) + '%'
+      line = failed ? (tr!.error ?? '') : (tr!.translation(typed) ?? '…')
     }
-    this._send(true)
+    const key = [wanted, code, label, line].join('\u0000')
+    if (key === this._previewKey) return
+    this._previewKey = key
+    clear(this._preview)
+    this._preview.style = { display: wanted ? 'flex' : 'none' }
+    if (!wanted) return
+    const look = style.composer.preview()
+    this._preview.appendChild(
+      press(
+        view(look.box, [
+          view(look.bar),
+          view(look.words, [text(label, look.label), text(line, look.line)])
+        ]),
+        () => {
+          if (tr!.state === 'failed') this._fetchTranslator()
+        }
+      )
+    )
   }
 
   // What's typed, gone; what it answers has its own cancel.
@@ -1542,32 +1712,30 @@ export default class Thread {
     this.renderCompose()
   }
 
-  // Once typing pauses, what's typed is translated for the offer, where
-  // the chat writes Bulgarian.
+  // Once typing pauses, what's typed is translated, where it goes out so.
   _translateSoon(): void {
-    const tr = this.ui.toBulgarian
-    if (tr === null || tr.state === 'off' || tr.state === 'failed') return
     if (this._typing !== null) clearTimeout(this._typing)
+    this._typing = null
+    if (!this._translates()) return
     this._typing = setTimeout(() => {
       this._typing = null
-      const value = this._input.value.trim()
-      const contact = this.ui.selected
-      const offered =
-        value !== '' &&
-        !CYRILLIC.test(value) &&
-        contact !== null &&
-        this.ui.offersBulgarian(contact)
-      if (offered) tr.translate(value)
-      this.renderCompose()
+      this._translateNow()
     }, 400)
   }
 
-  // What goes out: what's typed, or its Bulgarian (`bulgarian`); null while
-  // that's on its way.
-  _outgoing(bulgarian = false): string | null {
+  _translateNow(): void {
+    if (!this._translates()) return
+    this._asked = literal(this._input.value)
+    this._askedOf = this._translator()!
+    this._askedOf.translate(this._asked)
+    this.renderCompose()
+  }
+
+  // What goes out: what's typed, or its translation; null while that's on its
+  // way.
+  _outgoing(): string | null {
     const value = literal(this._input.value)
-    if (!bulgarian || this.ui.toBulgarian === null) return value
-    return this.ui.toBulgarian.translation(value)
+    return this._translates() ? this._translator()!.translation(value) : value
   }
 
   _renderCount(): void {
@@ -1589,17 +1757,15 @@ export default class Thread {
     this._composer.setClear(this._input.value !== '')
   }
 
-  // As tall as the message needs, from one line up to MAX_LINES, by how
-  // many characters of the monospace font fit across.
-  // Send, inside the box: quiet while there's nothing to send, then lit in
-  // the accent (amber when it goes out in Bulgarian), glowing where the
-  // theme glows.
-  // Send: lit once there's something to send, amber when it goes out in
-  // Bulgarian.
+  // Send: lit once there's something to send, amber when it goes out
+  // translated.
   _styleSend(): void {
-    this._composer.setSend(this._input.value.trim() !== '', colors.accent)
+    const ready = this._input.value.trim() !== '' && this._outgoing() !== null
+    this._composer.setSend(ready, this._translates() ? colors.irc : colors.accent)
   }
 
+  // As tall as the message needs, from one line up to MAX_LINES, by how
+  // many characters of the monospace font fit across.
   _grow(): void {
     const value = this._input.value
     const lines =
@@ -1634,7 +1800,7 @@ export default class Thread {
     const channels = [
       ...messenger.contacts
         .all()
-        .filter((c) => c.channel)
+        .filter((c) => c.channel && c.id.startsWith('#'))
         .map((c) => c.id),
       ...this.ui.serverChannels.map((c) => c.name)
     ]
@@ -1700,6 +1866,9 @@ export default class Thread {
           ? asked.channel
           : (asked.channel ?? (contact.channel ? contact.id : null))
       if (channel === null) return this._say('use it as /part #channel, or in the channel')
+      if (asked.name === 'part' && isRadioRoom(contact) && channel === contact.id) {
+        return this._say('a radio channel: hide it in settings, radio')
+      }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
         return this._say(channel + ' is the mesh channel: hide it in settings')
@@ -1721,14 +1890,15 @@ export default class Thread {
     done()
   }
 
-  _send(bulgarian = false): void {
+  _send(): void {
     const contact = this.ui.selected
     // `/whois` and the like do what they say rather than going out.
     const asked = command(this._input.value)
     if (asked !== null && contact !== null) return this._command(asked, contact)
-    const value = this._outgoing(bulgarian)
-    // In Bulgarian, nothing goes until its translation is shown.
-    if (value === null || value === '' || contact === null) return
+    const value = this._outgoing()
+    // In another language, nothing goes until you've seen its translation.
+    if (value === null) return this._translateNow()
+    if (value === '' || contact === null) return
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
     // Too long to go out in one piece: the counter is already red.
     if (bytes(prefix + value) > this._limit()) return
@@ -1749,23 +1919,69 @@ export default class Thread {
   }
 }
 
-// Bulgarian's letters, and a chat that writes Bulgarian: a quarter or more
-// of the last lines others sent there, at least two.
-const CYRILLIC = /[\u0400-\u04FF]/
-
-export function writesBulgarian(thread: Message[]): boolean {
-  const theirs = thread.filter((msg) => msg.state === 'received').slice(-20)
-  const bulgarian = theirs.filter((msg) => CYRILLIC.test(msg.text)).length
-  return bulgarian >= 2 && bulgarian * 4 >= theirs.length
+// Emoji on a message, each once with how many: yours lit, or red when it
+// didn't go out.
+function reactions(all: Reaction[], mine: boolean): any {
+  const chips = byEmoji(all).map(([emoji, who]) => {
+    const own = who.find((r) => r.address === null)
+    const failed = own?.state === 'failed'
+    const color = failed ? colors.failed : own === undefined ? colors.edge : colors.accent
+    return view(
+      {
+        flexDirection: 'row',
+        gap: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderWidth: 1,
+        borderColor: color,
+        borderRadius: 10,
+        opacity: own?.state === 'sending' ? 0.5 : 1
+      },
+      [
+        text(emoji, { color: colors.text, fontSize: 13 }),
+        ...(who.length > 1 ? [text(String(who.length), { color: colors.soft, fontSize: 11 })] : []),
+        ...(failed ? [text('failed', { color: colors.failed, fontSize: 11 })] : [])
+      ]
+    )
+  })
+  return view(
+    {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      paddingHorizontal: 12,
+      justifyContent: mine ? 'flex-end' : 'flex-start'
+    },
+    chips
+  )
 }
+
+function byEmoji(all: Reaction[]): [string, Reaction[]][] {
+  const by = new Map<string, Reaction[]>()
+  for (const r of all) by.set(r.emoji, [...(by.get(r.emoji) ?? []), r])
+  return [...by]
+}
+
+function reacted(msg: Message): string {
+  return (msg.reactions ?? []).map((r) => r.emoji + (r.state ?? '')).join()
+}
+
+// Written in Cyrillic already, so not English to translate.
+const CYRILLIC = /[\u0400-\u04FF]/
 
 // The message input: its font size, the height of one of its lines, its
 // padding, and the most lines it grows to before scrolling.
 // A page's preview card's height: its place is kept while it's fetched.
 const CARD = 86
 
+// Scrolling has stopped after this long without moving, in milliseconds.
+const REST = 120
+// How many times, 50 milliseconds apart, the reader's place is gone back to.
+const TRIES = 60
+// Around what's in the list.
+const PADDING = 16
 // How many messages a conversation shows on opening, and how many more
-// each ask for earlier ones adds.
+// scrolling to its top adds.
 const PAGE = 40
 
 const INPUT_SIZE = 15

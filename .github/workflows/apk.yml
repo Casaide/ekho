@@ -7,6 +7,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      screens:
+        description: Screenshots from the emulator instead of booting each saved state
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -112,4 +117,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/boot-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

@@ -5,9 +5,9 @@ import style from './style.ts'
 // Where a message is written: anything to show before sending (`above`),
 // the input with the count and a small cross to clear it in its corner, then
 // a row along the bottom: how it goes (`route`, filled by the screen) and
-// send at the right; how much of the limit is used runs along the bottom
-// edge. It lays out and lights its parts; what they say, and what send and
-// the cross do, are the screen's.
+// the language it goes out in and send at the right; how much of the limit is
+// used runs along the bottom edge. It lays out and lights its parts; what
+// they say, and what send, the language and the cross do, are the screen's.
 export default class Composer {
   root: any
   input: any
@@ -19,13 +19,15 @@ export default class Composer {
   _rest: any
   _clear: any
   _send: any
+  _language: any
+  _languageLabel: any
   _label: any
   _focused: boolean
   _ready: boolean
   _color: string
   _meterColor: string
 
-  constructor(input: any, onsend: () => void, onclear: () => void) {
+  constructor(input: any, onsend: () => void, onclear: () => void, onlanguage: () => void) {
     const look = style.composer
     this.input = input
     this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
@@ -37,6 +39,8 @@ export default class Composer {
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._label = text('SEND', look.send(false, colors.accent).label)
     this._send = press(view({}, [this._label]), onsend)
+    this._languageLabel = text('', look.language(false).label, 1)
+    this._language = press(view({ display: 'none' }, [this._languageLabel]), onlanguage)
     this._focused = false
     this._ready = false
     this._color = colors.accent
@@ -52,7 +56,7 @@ export default class Composer {
       press(view({}, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
         this.input.focus()
       ),
-      view(look.tools(), [this.route, view({ flex: 1 }), this._send]),
+      view(look.tools(), [this.route, view({ flex: 1 }), this._language, this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
@@ -81,6 +85,15 @@ export default class Composer {
     this._ready = ready
     this._color = color
     this._paint()
+  }
+
+  // The language it goes out in, lit when it's not as typed; null leaves
+  // the choice out.
+  setLanguage(name: string | null, on: boolean): void {
+    const look = style.composer.language(on)
+    this._language.style = { ...look.box, display: name === null ? 'none' : 'flex' }
+    this._languageLabel.style = { ...this._languageLabel.style, ...look.label }
+    this._languageLabel.text = (name ?? '') + ' ▴'
   }
 
   _focus(on: boolean): void {

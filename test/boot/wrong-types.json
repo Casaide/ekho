@@ -1,7 +1,8 @@
 {
   "pinned": 5,
-  "bulgarian": ["#hilltops"],
+  "inBulgarian": ["#hilltops"],
   "originals": "yes",
+  "where": [1],
   "setup": 5,
   "wanted": "yes",
   "onboarded": "true",

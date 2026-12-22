@@ -362,13 +362,12 @@ export default class Onboarding {
   }
 }
 
-// The radio's channels, shown in the mesh channel or hidden. The radio can't
-// yet say which channel a message came on, so it's all of them or none.
+// The radio's channels, shown or hidden. Each can be hidden on its own later.
 export function meshRow(ui: Ui): any {
   return pathRow(
     'mesh',
     ui.setup.mesh
-      ? "what anyone in range says on the radio's channels shows in one conversation, mesh"
+      ? "what anyone in range says on the radio's channels shows, a chat for each"
       : "the radio's channels are hidden: only messages sent to you arrive",
     ui.setup.mesh ? 'shown · tap to hide' : 'hidden · tap to show',
     colors.lora,

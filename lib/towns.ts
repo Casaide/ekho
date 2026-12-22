@@ -38,6 +38,7 @@ export default class Towns {
   _start: number
   _provinces: Map<string, string> | null
   _named: Map<string, Town | null>
+  _big: Map<string, Town | null>
   // Every town's line and its name folded for search, read on the first
   // search only.
   _lines: string[] | null
@@ -48,6 +49,7 @@ export default class Towns {
     this._start = b4a.indexOf(data, '\n\n') + 2
     this._provinces = null
     this._named = new Map()
+    this._big = new Map()
     this._lines = null
     this._keys = null
   }
@@ -102,6 +104,12 @@ export default class Towns {
         where: this._where(town),
         cell: town.cell.slice(0, 5)
       }))
+  }
+
+  // The biggest town in a cell, or null when it has none.
+  biggest(cell: string): Town | null {
+    if (!this._big.has(cell)) this._big.set(cell, this._biggest(cell))
+    return this._big.get(cell)!
   }
 
   // The towns in a cell, biggest first.

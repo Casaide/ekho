@@ -1,5 +1,7 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Via } from '../types.ts'
+import { isPrivateRoom } from '../radio-rooms.ts'
+import { roomOf } from './room.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
 // read it: a lock on each message and on the line above the message box,
@@ -33,6 +35,25 @@ export function privacy(messenger: Messenger, contact: Contact, via: Via, also?:
   return open('the same words also came over ' + also + ': ' + second.says)
 }
 
+// Whether every way a chat has is private, so whatever is said in it is: a
+// lock beside its name in chats.
+export function allPrivate(messenger: Messenger, contact: Contact): boolean {
+  const ways: Via[] = contact.channel
+    ? roomOf(messenger, contact).paths.map(
+        (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
+      )
+    : [
+        ...(contact.nodes.length > 0 ? ['lora' as const] : []),
+        ...(contact.nicks.length > 0 ? ['irc' as const] : []),
+        ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
+        ...(contact.conversations.length > 0 ? ['ble' as const] : [])
+      ]
+  // Before the radio says its channels, a private one's chat has none. Once
+  // it has, one without isn't on it, or not under that key any more.
+  if (ways.length === 0) return isPrivateRoom(contact) && !messenger.channelsKnown
+  return ways.every((via) => path(messenger, contact, via).locked)
+}
+
 function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
   if (via === 'nostr' || via === 'ble') {
     return locked('only the two of you can read it.')
@@ -43,10 +64,10 @@ function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
         'only they can read it, if their radio is up to date (meshtastic 2.5 or later).'
       )
     }
-    // The radio doesn't say which channel a message came on, so the mesh
-    // channel's lines are taken as the primary channel's.
-    const index = messenger.radioChannel(contact) ?? (contact === messenger.channel ? 0 : null)
-    const key = index === null ? null : messenger.radioChannelKey(index)
+    const index = messenger.radioChannel(contact)
+    // Before the radio says its channels, its own conversation knows.
+    const kept = isPrivateRoom(contact) ? 'private' : null
+    const key = index === null ? kept : messenger.radioChannelKey(index)
     if (key === 'private') return locked("only people with this channel's key can read it.")
     if (key === 'public') return open('anyone with a radio nearby can read it.')
     return open('anyone with a radio nearby may be able to read it.')

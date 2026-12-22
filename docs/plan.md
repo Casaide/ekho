@@ -20,7 +20,10 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
 - [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both
 - [ ] Choose which IRC channel pairs with the radio's primary channel, in the app
-- [ ] Show or hide each radio channel on its own, once bare-meshtastic says which channel a packet came on
+- [x] A chat for each radio channel, shown or hidden on its own (`lib/radio-rooms.ts`; the channel is read from the raw packet, `lib/answers.ts`)
+- [x] What you write goes out in a language picked from a menu by send, kept by each chat, with the translation shown before it goes
+- [x] The map: radios where they last said they were, with places over it, offline (`lib/map.ts`, `lib/where.ts`, `lib/ui/map.ts`); untested on a phone
+- [x] A conversation stays in place while translations come in; older messages load and translate as you scroll to them
 - [ ] IRC self-test that sends a code from your nick to your own node through the bridge
 - [x] Contacts UI: every known address on the contact page and on each message, join two contacts as one person, optional alias
 - [x] Contacts are only people you save (save to contacts on their page); everyone else heard is around now, one search
@@ -28,7 +31,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Saved contacts as Android conversation notifications, so marking one priority lets them through Do Not Disturb (`packages/bare-notifications-android`), untested on a phone
 - [ ] Link a saved contact to a phone contact (system picker), so starred contacts get through too
 - [ ] macOS Focus: communication notifications, once the Mac build is signed with a developer account
-- [ ] Reactions and replies on LoRa; reactions over IRC as a new text message
+- [x] Reactions and replies on LoRa as Meshtastic has them (`lib/answers.ts`), over IRC as a new text message; untested with a stock app
 - [x] Settings tab in place of the radio tab: paths in the order tried (bluetooth, radio, nostr, irc), each with its own screen; devices with the always-on device; translate, radio channel messages and the log
 - [x] One search on chats in place of the contacts and channels tabs: close by first (Bluetooth, radio heard, saved), then people and rooms on every path; no tab bar, settings from a gear
 - [x] Meeting someone in person over any Noise stream: three words from the handshake on both phones, both confirm, cards swapped and saved (`lib/meet.ts`, `lib/ui/meet.ts`)

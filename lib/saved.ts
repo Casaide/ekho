@@ -24,10 +24,13 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   originals: boolean,
+  where: object,
   theme: string,
   developer: boolean,
   cleared: object,
-  bulgarian: flags,
+  writesIn: (v) => object(v) && Object.values(v).every((c) => c === undefined || string(c)),
+  // Before v0.63.1, chats sent in Bulgarian: read into `writesIn`.
+  inBulgarian: flags,
   pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
@@ -63,6 +66,12 @@ export function clean(saved: unknown): { state: any; dropped: string[] } {
     } else {
       dropped.push(name)
     }
+  }
+  const bulgarian = state.inBulgarian as Record<string, boolean> | null | undefined
+  delete state.inBulgarian
+  if (bulgarian && !state.writesIn) {
+    const on = Object.keys(bulgarian).filter((id) => bulgarian[id])
+    state.writesIn = Object.fromEntries(on.map((id) => [id, 'bg']))
   }
   return { state, dropped }
 }

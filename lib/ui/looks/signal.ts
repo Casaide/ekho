@@ -145,6 +145,38 @@ export default {
     }
   },
 
+  // A menu that opens upwards from the row along the bottom, over the
+  // conversation, `above` clear of what's under it.
+  menu: {
+    over(above: number) {
+      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
+    },
+    panel(rows: number) {
+      return {
+        position: 'absolute',
+        right: 12,
+        bottom: 6,
+        width: 210,
+        height: Math.min(rows * 44, 330) + 2,
+        backgroundColor: colors.well,
+        borderWidth: 1,
+        borderColor: colors.edge
+      }
+    },
+    row(chosen: boolean) {
+      return {
+        box: {
+          height: 44,
+          paddingHorizontal: 14,
+          flexDirection: 'row',
+          alignItems: 'center',
+          cursor: 'pointer'
+        },
+        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 }
+      }
+    }
+  },
+
   // The message area: edge to edge along the bottom, the route on top, the
   // text, a row of tools with send at its right, and how much of the limit
   // is used along the bottom edge.
@@ -184,24 +216,32 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
-    // The offer above the box to send what's typed in Bulgarian: lit in
-    // IRC's amber, the colour translation has always had here.
-    offer() {
+    // The translation that will go out, above the box: marked in IRC's amber,
+    // the colour translation has always had here.
+    preview() {
+      return {
+        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
+        bar: { width: 2, backgroundColor: colors.irc },
+        words: { flex: 1, gap: 2 },
+        label: { color: colors.irc, fontSize: 11 },
+        line: { color: colors.text, fontSize: 15 }
+      }
+    },
+    // The language it goes out in: outlined as typed, lit when translated.
+    language(on: boolean) {
       return {
         box: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
+          height: 40,
+          maxWidth: 150,
           paddingHorizontal: 10,
-          paddingVertical: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
           borderWidth: 1,
-          borderColor: colors.irc,
-          backgroundColor: colors.well,
+          borderColor: on ? colors.irc : colors.edge,
+          backgroundColor: on ? colors.well : colors.panel,
           cursor: 'pointer'
         },
-        label: { color: colors.irc, fontSize: 11 },
-        line: { color: colors.text, fontSize: 14 },
-        action: { color: colors.irc, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 }
+        label: { color: on ? colors.irc : colors.muted, fontSize: 12 }
       }
     },
     // The row along the bottom: how it goes, and send.
