@@ -86,9 +86,27 @@ Your phone and a saved contact's can connect straight to each other over the int
 
 - **You'll each see the other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. Their info says **connected now**.
-- With someone you added in person, private messages get through even with every relay down. They're marked **direct connection**. Messages still go by radio when their radio is heard, and over Nostr when a relay is up.
+- With someone you added in person, private messages get through even with every relay down. They say **now over a direct connection** where the path changes, and tapping one says how it went. Messages still go by radio when their radio is heard, and over Nostr when a relay is up.
 - Turn it off any time: the connection ends at once.
 - Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
+
+## Use only one relay
+
+If you run a Nostr relay of your own, you and a saved contact can keep your private messages to it, so no public relay sees when you write to each other. Public relays never see what you say either way.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-relay.png" width="230" align="right" alt="A contact asks for your messages to use only one relay">
+
+1. Add your relay in **settings** › **nostr**, and keep the public ones there for everyone else.
+2. Open the contact's info and turn on **use only** your relay.
+3. They see the ask in their chat with you and tap **allow**. Their ekho then connects to it for messages with you, and nobody else.
+
+- **Nothing changes until it works for both.** Your messages use every relay until each phone has heard the other through yours.
+- **Messages wait.** While your phone can't reach the relay, a message says **waiting for your relay** and goes by itself once it can. While theirs can't, the relay holds it for them for as long as it's set to keep messages, so set yours to keep them a good while.
+- It's about relays only: messages still go by radio or Bluetooth when those reach them. They never go over IRC by themselves.
+- Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting, or they may not have seen yet, goes over all your relays.
+- Whoever runs the relay sees both your internet addresses and when you write.
+
+<br clear="right">
 
 ## Online or offline
 

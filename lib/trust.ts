@@ -12,7 +12,7 @@ export type Trust = 'proven' | 'unproven' | 'suspect' | null
 // The path whose keys prove a message that came over each carrier.
 const PATH: Record<string, Proof['path']> = {
   nostr: 'nostr',
-  ble: 'log',
+  log: 'log',
   'ntfy-private': 'machine'
 }
 
@@ -129,7 +129,7 @@ export function explain(
 
 const PROVED: Record<string, string> = {
   nostr: 'signed by their Nostr key',
-  ble: "written in their phone's log"
+  log: "written in their phone's log"
 }
 
 const ANYONE = ', where anyone can use any name, so this may not be NAME.'
@@ -140,5 +140,5 @@ const UNPROVEN: Record<string, string> = {
   geo: 'You said this Bitchat user is NAME. Nothing they sent proves it.',
   ntfy: 'Sent to an ntfy topic' + ANYONE,
   nostr: "Signed by a Nostr key you didn't get from NAME in person, so it may not be theirs.",
-  ble: "Written in a log you didn't get from NAME in person, so it may not be theirs."
+  log: "Written in a log you didn't get from NAME in person, so it may not be theirs."
 }

@@ -1,4 +1,5 @@
 import EventEmitter from 'bare-events'
+import { pieces } from './pieces.ts'
 import b4a from 'b4a'
 import type { Duplex } from 'bare-stream'
 
@@ -197,7 +198,7 @@ export default class Irc extends EventEmitter {
 
   // An action, as `/me` sends it.
   action(target: string, text: string): void {
-    this._send('PRIVMSG ' + target + ' :\x01ACTION ' + text.slice(0, MAX_TEXT) + '\x01')
+    this._send('PRIVMSG ' + target + ' :\x01ACTION ' + pieces(text, MAX_TEXT)[0] + '\x01')
   }
 
   // Who a nick is, answered as a `whois` event.
@@ -582,10 +583,7 @@ function untag(value: string): string {
 }
 
 function split(text: string): string[] {
-  const lines: string[] = []
-  for (const part of text.split('\n')) {
-    for (let i = 0; i < part.length; i += MAX_TEXT) lines.push(part.slice(i, i + MAX_TEXT))
-  }
+  const lines = text.split('\n').flatMap((part) => pieces(part, MAX_TEXT))
   return lines.length ? lines : ['']
 }
 

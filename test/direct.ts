@@ -167,7 +167,7 @@ test(
     const logs = [ana, bo].map((p, i) => {
       const dir = path.join(os.tmpdir(), 'ekho-direct-' + p.name + '-' + hex(crypto.randomBytes(4)))
       const store = new Corestore(dir)
-      return { store, carrier: new LogCarrier(store, new Uint8Array(32).fill(i), { name: 'ble' }) }
+      return { store, carrier: new LogCarrier(store, new Uint8Array(32).fill(i)) }
     })
     t.teardown(async () => {
       for (const { carrier, store } of logs) {
@@ -184,7 +184,7 @@ test(
     // Bo somehow has the keys of Ana's chat with someone else.
     anas.follow('eve', { logs: [], devices: [hex(new Uint8Array(32).fill(9))] })
     const others = await anas.mine('eve')
-    anas.send({ channel: false, addresses: { ble: ['eve'] } }, { text: 'not for bo' })
+    anas.send({ channel: false, addresses: { log: ['eve'] } }, { text: 'not for bo' })
     const spied = logs[1].store.get({
       key: b4a.from(others.key, 'hex'),
       encryption: { key: b4a.from(others.encryption, 'hex') }
@@ -202,7 +202,7 @@ test(
     })
     const got: string[] = []
     bos.on('message', (m: any) => got.push(m.text))
-    const sent = anas.send({ channel: false, addresses: { ble: ['bo'] } }, { text: 'hi bo' })
+    const sent = anas.send({ channel: false, addresses: { log: ['bo'] } }, { text: 'hi bo' })
     let state = sent.state
     anas.on('sent', (s: any) => {
       if (s.id === sent.id) state = s.state

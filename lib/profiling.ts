@@ -88,6 +88,10 @@ export default class Profiling {
       this._keep()
       this.sync()
     })
+    messenger.on('left', (contact: any) => {
+      for (const key of contact.nostr) this.profiles.missed(key)
+      this.sync()
+    })
     this.profiles.on('mine', () => {
       this.sync()
       save()
@@ -237,8 +241,9 @@ function sealed(
   key: string,
   data: { type: string; body: string }
 ): Promise<boolean | null> {
-  if (!carrier.live()) return Promise.resolve(null)
-  const sent = carrier.send({ addresses: { nostr: [key] } }, { text: '', data })
+  const peer = { addresses: { nostr: [key] } }
+  if (carrier.reaches(peer) !== 'now') return Promise.resolve(null)
+  const sent = carrier.send(peer, { text: '', data })
   if (sent.state !== 'sending') return Promise.resolve(sent.state === 'sent')
   return new Promise((resolve) => {
     const done = (ok: boolean) => {

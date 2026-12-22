@@ -474,15 +474,15 @@ test('what a linked device says goes privately never goes another way', async (t
     mac.near = new Set()
     mac.across = new Set()
     mac[linked] = new Set([there.id])
-    mac.setRemote({ ...mac.status(), route: 'irc', live: ['ble', 'nostr', 'irc'] })
+    mac.setRemote({ ...mac.status(), route: 'irc', live: ['log', 'nostr', 'irc'] })
     mac.send(there, 'wherever you are')
     await settle()
-    t.equal(messenger.thread(lena).at(-1)!.via, 'ble', linked)
+    t.equal(messenger.thread(lena).at(-1)!.via, 'log', linked)
   }
 
   // Not linked: Nostr, which reaches them anywhere.
   mac.across = new Set()
-  mac.setRemote({ ...mac.status(), route: 'irc', live: ['ble', 'nostr', 'irc'] })
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['log', 'nostr', 'irc'] })
   mac.send(there, 'wherever you are')
   await settle()
   t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')

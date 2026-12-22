@@ -16,12 +16,14 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
+import OnlyRelays, { alone } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
 import Backups from './lib/backups.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
+import { shared } from './lib/shared.ts'
 import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
@@ -73,7 +75,7 @@ import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
-import type { Command, Contact, RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, Contact, LinkKind, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
@@ -255,7 +257,12 @@ const nostrSecret: Uint8Array = part(
 const makeNostr = () =>
   starts.run(
     'nostr',
-    () => new NostrCarrier(nostrSecret, { state: saved?.nostrSeen ?? undefined }),
+    () =>
+      new NostrCarrier(nostrSecret, {
+        state: saved?.nostrSeen ?? undefined,
+        // One used only for a contact who asked for it (lib/only-relay.ts).
+        aside: (url) => !setup.relays.includes(url)
+      }),
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
@@ -266,7 +273,7 @@ const sockets = new Set<any>()
 // Places' own, checked only when ekho is opened again: public chat, not
 // worth waking for, but who's there is counted from them.
 const placeSockets = new Set<any>()
-function track(socket: any, among = sockets): any {
+function track(socket: any, among: Set<any> = sockets): any {
   among.add(socket)
   socket.on('close', () => among.delete(socket))
   return socket
@@ -476,7 +483,6 @@ const bleSeed: Uint8Array = part(
 )
 function logCarrier(state: unknown) {
   return new LogCarrier(linker.devices.store.namespace('logs'), logSecret(bleSeed), {
-    name: 'ble',
     state: state as never
   })
 }
@@ -545,6 +551,31 @@ const agreements = starts.run(
     }),
   null
 )
+// Contacts you keep to one relay with, so no other sees when you write. A
+// linked device leaves it to its phone.
+const onlyRelays = starts.run(
+  'keeping to one relay',
+  () =>
+    new OnlyRelays(messenger, {
+      relays: () => setup.relays,
+      off: linkedAtStart
+    }),
+  null
+)
+if (onlyRelays !== null) {
+  onlyRelays.oncheck = (urls) => {
+    for (const url of urls) {
+      const socket = relaySockets.get(url)
+      if (socket !== undefined) probe(socket)
+    }
+  }
+}
+// The relays this device connects to: yours, and those kept to with someone.
+function relaysWanted(): string[] {
+  return setup.nostr
+    ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
+    : []
+}
 const direct =
   agreements === null
     ? null
@@ -1313,17 +1344,12 @@ const ui = new Ui(
       ui.render()
     },
 
-    addRelay(url: string) {
-      if (setup.relays.includes(url)) return
-      setup.relays = [...setup.relays, url]
-      syncRelays()
-      syncGeo()
-      save()
-      ui.render()
-    },
+    addRelay: useRelay,
 
     removeRelay(url: string) {
       setup.relays = setup.relays.filter((r) => r !== url)
+      // Nobody can be kept to one that's gone. Said while it's still there.
+      onlyRelays?.drop(url)
       syncRelays()
       syncGeo()
       save()
@@ -1690,7 +1716,7 @@ function wireDirect() {
   const use = (conn: unknown, by: string) =>
     guard('direct', () => {
       across()
-      logs?.add(conn as never, b4a.from(by, 'hex'))
+      logs?.add(conn as never, b4a.from(by, 'hex'), { link: 'direct' })
       sayLogs(conn, by)
       sharing?.links.add(conn as never)
     })
@@ -1744,11 +1770,11 @@ function wireFiles({ place, pick, open }: Saved) {
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
   known = new Attachments(messenger, files, { pick, open, near })
-  const link = (conn: unknown, by: unknown, kind: 'ble' | 'direct') =>
+  const link = (conn: unknown, by: unknown, kind: LinkKind) =>
     guard('files', () => known!.link(conn, by as string, kind))
-  for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'ble')
+  for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'bluetooth')
   for (const [conn, by] of direct?.links() ?? []) link(conn, by, 'direct')
-  nearby?.on('link', (conn, by) => link(conn, by, 'ble'))
+  nearby?.on('link', (conn, by) => link(conn, by, 'bluetooth'))
   direct?.on('link', (conn, by) => link(conn, by, 'direct'))
   files.on('warning', (err) => log.warn('files: ' + (err as Error).message))
   files.on('moving', () => {
@@ -1802,18 +1828,22 @@ function toBackUp() {
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
+setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
 const relayLinks = new Map<string, Link>()
+const relaySockets = new Map<string, any>()
 
 function openRelay(url: string): Promise<Connection> {
   const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
+  relaySockets.set(url, socket)
   nostr!.attach(url, socket)
-  guard('rooms', () => sharing?.relays.attach(url, socket))
+  // One used for a contact alone has nothing of your rooms.
+  if (setup.relays.includes(url)) guard('rooms', () => sharing?.relays.attach(url, socket))
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
@@ -1823,11 +1853,23 @@ function openRelay(url: string): Promise<Connection> {
   })
 }
 
+function useRelay(url: string) {
+  if (setup.relays.includes(url)) return
+  setup.relays = [...setup.relays, url]
+  // Used for a contact alone until now: again, for everything.
+  relayLinks.get(url)?.stop()
+  relayLinks.delete(url)
+  syncRelays()
+  syncGeo()
+  save()
+  ui.render()
+}
+
 // The relay links match the setup: new ones started, removed ones stopped.
 function syncRelays() {
   // A linked device sends through the phone: no relays of its own.
   if (nostr === null || linker.linked) return
-  const wanted = setup.nostr ? setup.relays : []
+  const wanted = relaysWanted()
   for (const url of wanted) {
     if (relayLinks.has(url)) continue
     const link = new Link('nostr', () => openRelay(url), { retry: [0, 5_000, 15_000, 60_000] })
@@ -1844,6 +1886,9 @@ function syncRelays() {
     relayLinks.delete(url)
   }
 }
+
+// One agreed on with someone, or no more: said first, as this comes after.
+messenger.on('contacts', () => syncRelays())
 
 function stopRelays() {
   for (const link of relayLinks.values()) link.stop()
@@ -2069,6 +2114,7 @@ linker.on('role', (role: string) => {
     nearby?.stop()
     ui.nearby = null
     if (agreements !== null) agreements.off = true
+    if (onlyRelays !== null) onlyRelays.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -2104,6 +2150,8 @@ function unlinked() {
   }
   ui.nearby = nearby
   agreements?.own()
+  onlyRelays?.own()
+  messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
   messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
@@ -2247,6 +2295,28 @@ if (Bare.platform === 'android' && openUrl !== null) {
     })
   linked.then(look, look)
   Bare.on('resume', look)
+}
+
+// Shared from another app, with ekho open or closed: who it's for is asked,
+// and nothing is sent by itself.
+if (Bare.platform === 'android') {
+  const android = await starts.wait(
+    'sharing from other apps',
+    async () => (await import('bare-files-android')).default,
+    null
+  )
+  if (android !== null) {
+    const look = () =>
+      guard('sharing from other apps', () => {
+        const given = android.shared()
+        if (given === null) return
+        ui.receive(shared(given, (file) => pickedFrom(file.fd, file.name, file.size)))
+      })
+    linked.then(look, look)
+    const listen = () => guard('sharing from other apps', () => android.onshared(look))
+    linked.then(listen, listen)
+    Bare.on('resume', look)
+  }
 }
 
 // A notification when a message is for you and ekho isn't in front, on
@@ -2433,8 +2503,7 @@ if (service !== null) {
     const relays =
       onboarded &&
       !linker.linked &&
-      ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
-        (ntfy !== null && setup.ntfy.length > 0))
+      ((nostr !== null && relaysWanted().length > 0) || (ntfy !== null && setup.ntfy.length > 0))
     const listening = listen()
     const kept = background(
       wanted,
@@ -2473,7 +2542,7 @@ if (service !== null) {
       nostr: setup.nostr,
       pub: nostr?.publicKey ?? null,
       secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
-      relays: setup.relays,
+      relays: relaysWanted(),
       contacts: messenger.contacts.all(),
       muted: messenger.muted().map((sender) => sender.key)
     })

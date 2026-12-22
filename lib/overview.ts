@@ -133,4 +133,4 @@ function phoneRoute(linked: Linked): Overview {
 }
 
 // Paths as people know them.
-const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
+const LABELS: Record<string, string> = { geo: 'places', log: 'bluetooth' }

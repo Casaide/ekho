@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="casa.cassidy.ekho.testshare">
+  <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
+  <queries>
+    <package android:name="casa.cassidy.ekho" />
+  </queries>
+  <application android:label="Test share app">
+    <activity android:name=".ShareApp" android:exported="true" />
+    <provider android:name=".Photos" android:authorities="casa.cassidy.ekho.testshare" android:exported="false" android:grantUriPermissions="true" />
+  </application>
+</manifest>

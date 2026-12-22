@@ -200,12 +200,12 @@ test('keys: over Bluetooth, only in a conversation with them', (t) => {
   ;(messenger as any)._onkeys(
     null,
     {
-      via: 'ble',
+      via: 'log',
       from: 'x',
       text: '',
       data: { type: TYPE, body: announce(1, { ...maya, nostr: fresh }) }
     },
-    'ble'
+    'log'
   )
   t.deepStrictEqual(contact.seqs, {})
 })

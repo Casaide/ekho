@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import Contacts from '../lib/contacts.ts'
+import Contacts, { onlyRelay } from '../lib/contacts.ts'
 
 const { test } = tap
 
@@ -29,4 +29,36 @@ test('what was agreed about connecting directly loads, and damaged it is as if n
   t.equal(load({ ...direct, said: null }).direct, null)
   t.equal(load({ ...direct, theirs: { on: true } }).direct, null)
   t.equal(load('yes').direct, null)
+})
+
+test('keeping to one relay loads, and damaged it is as if never', (t) => {
+  const side = { on: true, url: 'wss://ours.test', here: true, at: 5 }
+  const kept = {
+    on: true,
+    url: 'wss://ours.test',
+    key: 'a'.repeat(64),
+    no: 0,
+    doubt: false,
+    was: 'wss://ours.test',
+    said: side,
+    sent: 5,
+    seen: 5,
+    owed: false,
+    left: [],
+    others: {},
+    theirs: { ...side, written: 5 }
+  }
+  const load = (value: unknown) =>
+    new Contacts([{ nostr: 'a'.repeat(64), onlyRelay: value as never }]).all()[0]
+  t.deepStrictEqual(load(kept).onlyRelay, kept)
+  t.equal(onlyRelay(load(kept)), 'wss://ours.test')
+  const only = (change: object) => onlyRelay(load({ ...kept, ...change }))
+  t.equal(only({ doubt: true }), null, 'until they answer')
+  t.equal(only({ seen: 4 }), null, 'until they have heard us through it')
+  t.equal(only({ key: 'b'.repeat(64) }), null, 'agreed with another key')
+  t.equal(load(undefined).onlyRelay, null)
+  t.equal(load({ ...kept, url: null }).onlyRelay, null)
+  t.equal(load({ ...kept, said: null }).onlyRelay, null)
+  t.equal(load({ ...kept, theirs: { on: true } }).onlyRelay, null)
+  t.equal(load(7).onlyRelay, null)
 })
