@@ -146,6 +146,7 @@ export default function connectRadio(
           return fail(new FatalError('this device has no Bluetooth Low Energy'))
         }
         if (state !== 'poweredOn' || settled) return
+        stopLooking?.()
         step(() => {
           stopLooking = scan(central, meshtastic.SERVICE_UUID, { onfail: fail })
         })

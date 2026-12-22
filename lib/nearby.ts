@@ -80,7 +80,7 @@ export function sessionKeyPair(): KeyPair {
 // conversations (anypath's LogCarrier) that phone is in.
 //
 // Events: meeting (Meeting), link (conn, key) once a link proved whose it
-// is, unlink (conn, key) when it goes, update.
+// is, unlink (conn, key) when it goes, update, warning (err).
 export default class Nearby extends EventEmitter {
   bt: Swarm
   logs: Logs
@@ -138,8 +138,14 @@ export default class Nearby extends EventEmitter {
     this._pace()
   }
 
+  // It may start a scan at once, which Android throws at while its Bluetooth
+  // is going off: the scan starts again once that's back on.
   _pace(): void {
-    this.bt.setOnline(this.resting && !this.looking)
+    try {
+      this.bt.setOnline(this.resting && !this.looking)
+    } catch (err) {
+      this.emit('warning', err)
+    }
   }
 
   // Looking for someone to add: any phone may link, and meets once theirs

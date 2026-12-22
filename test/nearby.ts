@@ -441,3 +441,14 @@ test('phones close by are scanned for less while the radio is looked for, unless
   nearby.rest(false)
   t.equal(bt.online, false)
 })
+
+test('a scan that will not start as Bluetooth goes off is a warning, never thrown', (t) => {
+  const { bt, nearby } = phone(t, 'ana')
+  bt.setOnline = () => {
+    throw new Error('BT Adapter is not turned on')
+  }
+  const warned: string[] = []
+  nearby.on('warning', (err) => warned.push((err as Error).message))
+  nearby.rest(true)
+  t.deepStrictEqual(warned, ['BT Adapter is not turned on'])
+})
