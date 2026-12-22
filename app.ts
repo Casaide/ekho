@@ -15,7 +15,9 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
-import Sharing, { roomSecret } from './lib/rooms.ts'
+import type { Room } from './lib/rooms.ts'
+import { displayName } from './lib/contacts.ts'
+import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -1340,12 +1342,22 @@ if (profiling !== null) {
   const { profiles } = profiling
   sharing = starts.run('rooms', () => makeSharing(profiles), null)
   sharing?.on('change', saveRooms)
+  sharing?.on('members', () => ui.schedule())
+  sharing?.on('left', (keys: string[]) => messenger.leftRooms(keys))
+  messenger.roommate = (key) => {
+    const found = sharing?.member(key) ?? null
+    if (found === null) return null
+    const room = messenger.contacts.get(found.id)
+    return { name: found.member.name, room: room === null ? 'a channel' : displayName(room) }
+  }
   ui.sharing = sharing
 }
 // Saved ones that won't load are set aside, so the next start begins fresh:
 // what's shared comes back from the others. A newer ekho's are left for it.
 function makeSharing(profiles: Profiling['profiles']): Sharing {
-  const rooms = linkedAtStart ? null : roomsStore.load()
+  const saved = roomsStore.load()
+  // Linked, only where you don't show your name is this device's own.
+  const rooms = linkedAtStart && saved?.format === 1 ? { ...saved, secrets: [], rooms: {} } : saved
   try {
     return new Sharing(profiles, nostrSecret, { saved: rooms })
   } catch (err) {
@@ -1369,18 +1381,26 @@ function saveRoomsNow() {
 }
 Bare.on('suspend', saveRoomsNow)
 Bare.on('exit', saveRoomsNow)
-// Relays are asked again for what they put off, and for everything daily.
-setInterval(() => guard('rooms', () => sharing?.relays.check()), 60_000)
+// Relays are asked again for what they put off, and for everything daily; your
+// card is put again now and then.
+setInterval(() => {
+  guard('rooms', () => {
+    sharing?.relays.check()
+    sharing?.refresh()
+  })
+}, 60_000)
 
 function shareRooms(
   channels: { index: number; name: string | null; role: number; psk: Uint8Array | null }[]
 ) {
   // The phone's rooms are this one's: a radio still connecting as it linked.
   if (linker.linked) return
-  const rooms: [string, Uint8Array][] = []
+  const rooms: Room[] = []
   for (const c of channels) {
     const id = messenger.roomId(c.index)
-    if (id !== null && isPrivate(c.psk)) rooms.push([id, roomSecret(c.name ?? '', c.psk!)])
+    if (id !== null && isPrivate(c.psk)) {
+      rooms.push([id, roomSecret(c.name ?? '', c.psk!), roomGroup(c.psk!)])
+    }
   }
   sharing?.set(rooms)
 }

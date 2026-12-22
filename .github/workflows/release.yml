@@ -16,6 +16,7 @@ on:
       - '.claude/**'
       - 'scripts/demo-state.py'
       - 'scripts/demo-rooms.json'
+      - 'scripts/demo-profiles.json'
       - 'scripts/demo-translations.json'
       - 'scripts/screens-linux.sh'
       - 'store/**'

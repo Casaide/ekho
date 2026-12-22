@@ -2747,7 +2747,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
 
   ui.open('settings')
   ui.render()
-  t.ok(texts(ui.root).includes('people hidden in public chats'))
+  t.ok(texts(ui.root).includes("people you don't hear from"))
   ui.open('muted')
   ui.render()
   t.ok(texts(ui.root).some((s) => s.startsWith('kuku#1111')))

@@ -25,8 +25,10 @@ npx bare-build app.ts \
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
 mkdir -p "$home/.ekho" "$home/.config/gtk-4.0" store/play
-# What's shared in the private channel: its picture.
+# What's shared in the private channel, its picture and cards (which show for
+# 60 days from when they were made), and a profile.
 cp scripts/demo-rooms.json "$home/.ekho/rooms.json"
+cp scripts/demo-profiles.json "$home/.ekho/profiles.json"
 # GTK rings a focused field in its own blue, which no phone draws: off, so
 # the shots look like the app.
 echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \

@@ -4,6 +4,7 @@ import type { Contact } from '../types.ts'
 import { personRow, contactOf } from './people.ts'
 import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
+import { switchRow } from './radio.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import {
@@ -21,6 +22,8 @@ import {
   ago,
   back,
   link,
+  press,
+  avatar,
   topBar,
   titled,
   barButton,
@@ -110,12 +113,12 @@ export default class ContactScreen {
 
   // Who a picture reaches with a path off. Bluetooth links are only ever to
   // people you saved.
-  _limits(): string {
+  _limits(only = 'it only reaches'): string {
     const { nostr, bluetooth } = this.ui.setup
     if (nostr) return ''
     return bluetooth
-      ? ' nostr is off, so it only reaches people you saved, close by over bluetooth.'
-      : ' nostr and bluetooth are off, so it goes out once you turn one on.'
+      ? ' nostr is off, so ' + only + ' people you saved, close by over bluetooth.'
+      : ' nostr and bluetooth are off, so nothing goes out until you turn one on.'
   }
 
   // Null, or why it couldn't be: the radio may have lost the channel since.
@@ -172,6 +175,92 @@ export default class ContactScreen {
         lineHeight: 16
       })
     )
+  }
+
+  // Who else in a private channel uses ekho, as their cards say, each a tap
+  // from a private chat; and whether they see you.
+  _members(contact: Contact): void {
+    const { sharing, messenger, profiling } = this.ui
+    if (!sharing?.has(contact.id) || profiling === null) return
+    const content = this._body.content
+    const members = sharing.members(contact.id)
+    const count =
+      members.length === 0
+        ? 'nobody yet'
+        : members.length + (this.ui.setup.nostr ? ' · tap to message' : '')
+    content.appendChild(label('on ekho in this channel · ' + count))
+    for (const member of members.slice(0, HERE)) {
+      const held = messenger.contacts.byNostr(member.key)
+      const saved = held?.saved ? held : null
+      const sender = 'nostr:' + member.key
+      const muted = saved === null && messenger.muted().some((s) => s.key === sender)
+      const face = saved
+        ? this.ui.face(saved)
+        : avatar('key:' + member.key, 38, { picture: profiling.member(member) })
+      const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
+      content.appendChild(
+        press(
+          view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
+            face,
+            view({ flex: 1, gap: 3 }, [
+              text(called, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+              text(
+                saved
+                  ? 'in your contacts'
+                  : muted
+                    ? 'muted · tap to unmute'
+                    : 'not in your contacts',
+                {
+                  color: colors.muted,
+                  fontSize: 11
+                }
+              )
+            ])
+          ]),
+          () => {
+            if (muted) messenger.unmute(sender)
+            else this.ui.select(messenger.addRoommate(member.key)!)
+          }
+        )
+      )
+    }
+    if (members.length > HERE) {
+      content.appendChild(
+        text('and ' + (members.length - HERE) + ' more', { color: colors.muted, fontSize: 11 })
+      )
+    }
+
+    const mine = profiling.profiles.mine
+    if (mine === null || (mine.name === '' && mine.picture === null)) {
+      content.appendChild(link('add your name and picture', () => this.ui.open('profile')))
+      content.appendChild(
+        text('so people in this channel who use ekho can see who you are.', {
+          color: colors.muted,
+          fontSize: 11,
+          lineHeight: 16
+        })
+      )
+      return
+    }
+    const on = sharing.shows(contact.id)
+    content.appendChild(
+      switchRow(
+        'show my name and picture here',
+        on
+          ? 'people in this channel who use ekho see them.' + this._limits('they only reach')
+          : 'nobody in this channel sees them, unless you saved them.',
+        on,
+        () => {
+          sharing.show(contact.id, !on)
+          this.ui.schedule()
+        }
+      )
+    )
+  }
+
+  _mute(contact: Contact): void {
+    this.ui.messenger.muteRoommate(contact)
+    this.ui.show('chats')
   }
 
   _ask(nick: string): void {
@@ -304,18 +393,17 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : this.ui.reachLine(contact) +
-                  ' · ' +
-                  (contact.saved ? 'in your contacts' : 'not in your contacts') +
-                  ' · ' +
-                  verifiedText(contact),
+              : this.ui.reachLine(contact) + ' · ' + known(contact) + ' · ' + verifiedText(contact),
             { color: contact.verified === null ? colors.muted : colors.accent, fontSize: 11 }
           )
         ])
       ])
     )
 
-    if (contact.channel) this._picture(contact, name)
+    if (contact.channel) {
+      this._picture(contact, name)
+      this._members(contact)
+    }
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.
@@ -505,6 +593,17 @@ export default class ContactScreen {
           ? button('remove from contacts', () => this._save(false), chip(colors.muted))
           : button('save to contacts', () => this._save(true), chip(colors.accent))
       )
+      if (contact.room !== null && !contact.saved) {
+        content.appendChild(
+          button('mute and delete this chat', () => this._mute(contact), chip(colors.failed))
+        )
+        content.appendChild(
+          text('nothing more from them reaches you. unmute them in settings › muted.', {
+            color: colors.muted,
+            fontSize: 11
+          })
+        )
+      }
     }
   }
 
@@ -573,6 +672,12 @@ const PROOF_COLORS: Record<string, 'nostr' | 'ble'> = {
   nostr: 'nostr',
   ble: 'ble',
   log: 'ble'
+}
+
+// How you know them, if you do.
+function known(contact: Contact): string {
+  if (contact.saved) return 'in your contacts'
+  return contact.room === null ? 'not in your contacts' : 'in ' + contact.room + ' with you'
 }
 
 // Met in person, and when, or not.

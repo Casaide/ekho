@@ -1135,11 +1135,19 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // The file of someone's picture, if they're saved and sent one, or of the
-  // one set for everyone in a channel; null for none.
+  // The file of someone's picture, if they're saved and sent one, else the one
+  // on their card in a private channel you share, or of the one set for
+  // everyone in a channel; null for none.
   picture(contact: Contact): string | null {
     if (this.profiling === null) return null
-    return contact.channel ? this.profiling.room(contact) : this.profiling.picture(contact)
+    if (contact.channel) return this.profiling.room(contact)
+    const theirs = this.profiling.picture(contact)
+    if (theirs !== null || this.sharing === null) return theirs
+    for (const key of contact.nostr) {
+      const found = this.sharing.member(key)
+      if (found !== null) return this.profiling.member(found.member)
+    }
+    return null
   }
 
   // Someone's square: their picture, else their signal, drawn from their key

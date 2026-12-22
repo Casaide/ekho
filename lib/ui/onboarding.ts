@@ -229,12 +229,14 @@ export default class Onboarding {
     this.ui.actions.joinLink(code)
   }
 
-  // How your saved contacts see you: a picture and a name.
+  // How your saved contacts and private channels see you: a picture and a name.
   _you(content: any): void {
     content.appendChild(title('you'))
     this._profile.render()
     content.appendChild(this._profile.root)
-    content.appendChild(note('Only people you save see this.', 'center'))
+    content.appendChild(
+      note('Only people you save, and people in your private channels, see this.', 'center')
+    )
     content.appendChild(wide(button('next', () => this.saveProfile(), primary())))
   }
 

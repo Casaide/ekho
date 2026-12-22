@@ -1,6 +1,12 @@
 import EventEmitter from 'bare-events'
 import type Towns from './towns.ts'
-import Contacts, { migrate, waysTo, type Address, type ContactEntry } from './contacts.ts'
+import Contacts, {
+  displayName,
+  migrate,
+  waysTo,
+  type Address,
+  type ContactEntry
+} from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
@@ -30,6 +36,10 @@ import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
+
+const HOUR = 60 * 60_000
+// New people from private channels who can write as people you know, an hour.
+const MATES = 8
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -161,6 +171,9 @@ export default class Messenger extends EventEmitter {
   // it through relay, and remote is its status, as its feed last said.
   relay: ((command: Command) => void) | null
   remote: Status | null
+  // Someone's name and the private channel you share, by their Nostr key; null
+  // for anyone in none with you. The app sets it once rooms start.
+  roommate: (key: string) => { name: string; room: string } | null
   // Saved lines found at start to be our own bridged echoes.
   rechecked: number
 
@@ -218,6 +231,8 @@ export default class Messenger extends EventEmitter {
   _hidden: Map<string, Message[]>
   _muted: Map<string, string>
   _always: Map<string, string>
+  // When each new person from a private channel wrote, this last hour.
+  _mates: number[]
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -240,6 +255,7 @@ export default class Messenger extends EventEmitter {
     this.keep = opts.keep ?? 500
     this.relay = null
     this.remote = null
+    this.roommate = () => null
     this.rechecked = 0
 
     this._threads = new Map()
@@ -271,6 +287,7 @@ export default class Messenger extends EventEmitter {
     this._hidden = new Map()
     this._muted = new Map()
     this._always = new Map()
+    this._mates = []
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -504,6 +521,60 @@ export default class Messenger extends EventEmitter {
     return contact
   }
 
+  // Someone in a private channel with you, by their Nostr key: their
+  // conversation, started if there's none. Null for anyone else. Called what a
+  // saved contact is, they show with the channel's name, since a card can say
+  // any name.
+  addRoommate(key: string): Contact | null {
+    const known = this.contacts.byNostr(key)
+    if (known !== null && (known.saved || known.room !== null)) return known
+    const mate = this.roommate(key)
+    if (mate === null) return known
+    if (known !== null) {
+      known.room = mate.room
+      this.emit('contacts')
+      return known
+    }
+    const name = this._alike(mate.name) === null ? mate.name : mate.name + ' (' + mate.room + ')'
+    return this.addContact({ name: name || null, nostr: key, room: mate.room })
+  }
+
+  // Whether someone new from a private channel can still write as one, this
+  // hour.
+  _takesMate(): boolean {
+    this._mates = this._mates.filter((at) => at > this.now() - HOUR)
+    return this._mates.length < MATES
+  }
+
+  // Someone in a private channel with you, not saved: their conversation
+  // deleted, and nothing more from them until they're unmuted or saved.
+  muteRoommate(contact: Contact): void {
+    const name = displayName(contact)
+    this.forget(contact)
+    for (const key of contact.nostr) this.muteSender('nostr:' + key, name)
+  }
+
+  // People from a private channel you left, or whose key changed: known by
+  // another you share now, or strangers again.
+  leftRooms(keys: string[]): void {
+    let changed = false
+    for (const key of keys) {
+      const contact = this.contacts.byNostr(key)
+      if (contact === null || contact.room === null) continue
+      const room = this.roommate(key)?.room ?? null
+      if (room === contact.room) continue
+      contact.room = room
+      changed = true
+    }
+    if (changed) this.emit('contacts')
+  }
+
+  // Whether a conversation can be deleted: a request, or someone from a
+  // private channel you didn't save.
+  isForgettable(contact: Contact): boolean {
+    return this.isRequest(contact) || (!contact.channel && !contact.saved && contact.room !== null)
+  }
+
   // Record that `contact` is also reachable at a node or a nick, whether or
   // not they run ekho. If another contact already holds that address, they
   // were the same person all along, and the two are joined.
@@ -560,6 +631,7 @@ export default class Messenger extends EventEmitter {
     if (contact.alias === null) contact.alias = other.alias
     this.emit('merged', other.id, contact.id)
     contact.saved = contact.saved || other.saved
+    contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
       contact.verified =
@@ -606,8 +678,16 @@ export default class Messenger extends EventEmitter {
   }
 
   _hookNostr(nostr: Nostr): void {
-    // Saved contacts write freely; anyone else is a stranger, and limited.
-    nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+    // Saved contacts write freely, and so do people in a private channel with
+    // you, though only so many new ones an hour: someone with its key can sign
+    // with any number. Anyone else is a stranger, and limited.
+    nostr.known = (pub) => {
+      const contact = this.contacts.byNostr(pub)
+      if (contact !== null && (contact.saved || contact.room !== null)) return true
+      // Dropped anyway, so it takes no stranger's place.
+      if (this._muted.has('nostr:' + pub)) return true
+      return this.roommate(pub) !== null && this._takesMate()
+    }
     nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
   }
 
@@ -951,7 +1031,11 @@ export default class Messenger extends EventEmitter {
   // A stranger whose name looks like a saved contact's: that contact.
   lookalike(contact: Contact, msg: Message): Contact | null {
     if (msg.from === null || this.standing(contact, msg) !== 'stranger') return null
-    const looks = skeleton(who(msg.from))
+    return this._alike(who(msg.from))
+  }
+
+  _alike(name: string): Contact | null {
+    const looks = skeleton(name)
     if (looks === '') return null
     for (const c of this.contacts.all()) {
       if (!c.saved || c.channel) continue
@@ -1234,11 +1318,12 @@ export default class Messenger extends EventEmitter {
     return this._radioChannels.get(name.toLowerCase()) ?? null
   }
 
-  // A message request: someone not saved who wrote first, not answered yet.
+  // A message request: someone not saved, nor known from a private channel you
+  // share, who wrote first, not answered yet.
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
-    if (contact.channel || contact.saved) return false
+    if (contact.channel || contact.saved || contact.room !== null) return false
     const thread = this.thread(contact)
     return thread.length > 0 && thread.every((m) => m.state === 'received')
   }
@@ -1953,7 +2038,16 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
+    const known = this.contacts.byNostr(m.from)
+    const saved = known?.saved === true
+    // Someone in a channel with you that you muted.
+    if (!saved && this._muted.has('nostr:' + m.from)) return
+    let contact = known
+    if (!saved && !known?.room && this._takesMate()) {
+      contact = this.addRoommate(m.from)
+      if (contact?.room) this._mates.push(this.now())
+    }
+    contact ??= this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
       id: randomId(),
