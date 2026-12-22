@@ -1723,6 +1723,7 @@ function unlinked() {
   ui.nearby = nearby
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
+  messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
   if (profiling !== null) {
     profiling.linked = false
     if (had === null && nostr !== null) profiling.useNostr(nostr)

@@ -797,3 +797,26 @@ test('once stopped, what a forgotten device asks is not done', async (t) => {
   t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'], 'not sent')
   t.equal(messenger.thread(georgi).length, 2)
 })
+
+test('two people joined on the phone are one on the linked device, with everything they said', async (t) => {
+  const { messenger, stream, mac } = await linked()
+  stream.serve(':goran!u@h PRIVMSG dom :new phone\r\n')
+  await settle()
+  const georgi = messenger.contacts.byNick('georgi')!
+  const goran = messenger.contacts.byNick('goran')!
+  const merged: string[][] = []
+  mac.on('merged', (from: string, to: string) => merged.push([from, to]))
+
+  messenger.join(georgi, goran)
+  await settle()
+
+  t.equal(mac.contacts.get(goran.id), null)
+  t.deepStrictEqual(
+    mac
+      .thread(mac.contacts.get(georgi.id)!)
+      .map((m) => m.text)
+      .sort(),
+    ['are you up?', 'new phone']
+  )
+  t.deepStrictEqual(merged, [[goran.id, georgi.id]])
+})

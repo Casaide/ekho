@@ -629,7 +629,6 @@ export default class Messenger extends EventEmitter {
     }
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
-    this.emit('merged', other.id, contact.id)
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
@@ -648,7 +647,10 @@ export default class Messenger extends EventEmitter {
     }
     contact.told = Math.max(contact.told, other.told)
 
+    this.emit('merged', other.id, contact.id)
     this.emit('contacts')
+    // Its messages moved, so linked devices need the whole again.
+    this.emit('linked')
     this._ask({ type: 'join', contact: contact.id, other: other.id })
 
     return contact
@@ -1724,10 +1726,9 @@ export default class Messenger extends EventEmitter {
     // The phone's to offer, not ours.
     this._bridges.clear()
     this._hidden.clear()
-    for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
-    for (const contact of state.contacts) this.contacts.add(migrate(contact))
+    this._replace(state.contacts)
     for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._senders(state)
@@ -1770,10 +1771,22 @@ export default class Messenger extends EventEmitter {
 
   setContacts(contacts: Contact[]): void {
     this.mirrored = true
-    for (const contact of this.contacts.all()) this.contacts.remove(contact)
-    for (const contact of contacts) this.contacts.add(migrate(contact))
+    this._replace(contacts)
     this._keepChannel()
     this.emit('contacts')
+  }
+
+  // The phone's contacts for ours. One that's gone while someone else has
+  // its address was joined into them there.
+  _replace(contacts: Contact[]): void {
+    const before = this.contacts.all()
+    for (const contact of before) this.contacts.remove(contact)
+    for (const contact of contacts) this.contacts.add(migrate(contact))
+    for (const old of before) {
+      if (old.channel || this.contacts.get(old.id) !== null) continue
+      const now = this.contacts.all().find((c) => !c.channel && shares(c, old))
+      if (now !== undefined) this.emit('merged', old.id, now.id)
+    }
   }
 
   setRemote(status: Status | null): void {
@@ -2511,6 +2524,14 @@ function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
   if (msg.reactions === undefined) delete ours.reactions
   Object.assign(ours, msg)
+}
+
+// Whether two contacts have an address in common.
+function shares(a: Contact, b: Contact): boolean {
+  const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
+  return (
+    both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
+  )
 }
 
 // The ways only the two people talking can read, whatever radio they have.

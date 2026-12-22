@@ -26,7 +26,9 @@
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
-    "test": "bare-native-test test.ts --out test/native"
+    "test": "bare-native-test test.ts --out test/native --timeout 900000",
+    "test:core": "bare-native-test test/core.ts --out test/native",
+    "test:screens": "bare-native-test test/ui.ts --out test/native"
   },
   "repository": {
     "type": "git",

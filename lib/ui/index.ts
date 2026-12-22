@@ -420,7 +420,10 @@ export default class Ui extends EventEmitter {
     })
     messenger.on('update', () => this.schedule())
     // Two people joined into one: what was being written to one is the other's.
-    messenger.on('merged', (from: string, to: string) => this._thread.joined(from, to))
+    messenger.on('merged', (from: string, to: string) => {
+      this._thread.joined(from, to)
+      if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
+    })
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -1243,10 +1246,14 @@ export default class Ui extends EventEmitter {
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
-    // A contact joined into another no longer exists.
-    if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {
-      this.selected = null
-      if (this.page === 'thread' || this.page === 'contact') this._down()
+    // As it is now: a linked device gets each contact anew from the phone.
+    // One deleted no longer exists, nor what was typed to it.
+    this._thread.dropGone()
+    if (this.selected !== null) {
+      this.selected = this.messenger.contacts.get(this.selected.id)
+      if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
+        this._down()
+      }
     }
     if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
       this.page = this.tab

@@ -8,6 +8,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 
 // The app's window drawn edge to edge before Android 15 too, where it isn't by
 // itself. Without it Android takes the keyboard's size for its own and never
@@ -23,7 +24,12 @@ public class EdgeToEdge extends ContentProvider {
             new Application.ActivityLifecycleCallbacks() {
               @Override
               public void onActivityCreated(Activity a, Bundle b) {
-                a.getWindow().setDecorFitsSystemWindows(false);
+                // Never worth not starting for.
+                try {
+                  a.getWindow().setDecorFitsSystemWindows(false);
+                } catch (RuntimeException e) {
+                  Log.w("ekho", "edge to edge", e);
+                }
               }
 
               @Override
