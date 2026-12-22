@@ -64,7 +64,9 @@ import type Nearby from '../nearby.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
 import type Backups from '../backups.ts'
-import type { FileRecord } from '../files.ts'
+import type { FileRecord, Picked } from '../files.ts'
+import { drop } from '../shared.ts'
+import type { Shared } from '../shared.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
 import type { Code } from '../qr-image.ts'
@@ -74,6 +76,7 @@ import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
 import MutedScreen from './muted.ts'
+import ShareScreen from './share.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
 import type { LinkState } from './linking.ts'
@@ -146,7 +149,7 @@ export interface UiActions {
 const TAPS = 7
 
 // Paths as settings names them.
-const LABELS: Record<string, string> = { geo: 'places', ble: 'bluetooth' }
+const LABELS: Record<string, string> = { geo: 'places', log: 'bluetooth' }
 
 const PAGES = [
   'onboarding',
@@ -168,7 +171,8 @@ const PAGES = [
   'contact',
   'setup',
   'log',
-  'muted'
+  'muted',
+  'share'
 ] as const
 
 export type Page = (typeof PAGES)[number]
@@ -295,6 +299,8 @@ export default class Ui extends EventEmitter {
   adding: Invite | null
   // The radio in a Meshtastic link that's open, and who sent it, by id.
   link: { user: NodeUser; from: string | null } | null
+  // Shared from another app, until you say who it's for.
+  incoming: Shared | null
   // This build's version; a build that isn't a release has none to give.
   version: string | null
   root: any
@@ -352,6 +358,7 @@ export default class Ui extends EventEmitter {
   _setup!: Setup
   _log!: LogScreen
   _muted!: MutedScreen
+  _share!: ShareScreen
   _onboarding!: Onboarding
 
   constructor(
@@ -426,6 +433,7 @@ export default class Ui extends EventEmitter {
     this.link = null
     this._radios = new Map()
     this._asked = new Map()
+    this.incoming = null
 
     this.linking = {
       role: 'alone',
@@ -551,6 +559,7 @@ export default class Ui extends EventEmitter {
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._muted = new MutedScreen(this)
+    this._share = new ShareScreen(this)
     this._onboarding = new Onboarding(this)
 
     // Errors show here, above an app that keeps working.
@@ -630,8 +639,18 @@ export default class Ui extends EventEmitter {
     } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
       this.onboarded = true
       this.actions.finishOnboarding()
+      this.page = page
+      return this._waited()
     }
     this.page = page
+    this.render()
+  }
+
+  // The first run is over: a machine's link, or a share, that came meanwhile.
+  _waited(): void {
+    // The link over the share, which is let go once nothing leads back to it.
+    if (this.incoming !== null) this.open('share')
+    if (this.adding !== null) this.open('machines')
     this.render()
   }
 
@@ -669,6 +688,7 @@ export default class Ui extends EventEmitter {
     if (this.page === 'chats') return false
     // Not now: it isn't asked again later.
     if (this.page === 'machines') this.adding = null
+    if (this.page === 'share') this._unshare()
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
       return true
@@ -770,7 +790,7 @@ export default class Ui extends EventEmitter {
     this._thread.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
-    if (this.messenger.routeFor(contact) === 'ble' && !this.closeBy().includes(contact)) {
+    if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
       this.nearby?.glance()
     }
     this.open('thread')
@@ -785,13 +805,76 @@ export default class Ui extends EventEmitter {
   // Have the user pick a file for a contact.
   sendFile(contact: Contact): void {
     this.say(null)
-    this.attachments!.send(contact).catch((err) => {
-      const why = (err as Error).message
-      if (why === 'EMPTY') this.say("that file is empty, so there's nothing to send")
-      else if (why === 'NO_SPACE') this.say('not enough space here to send that')
-      else this.say("couldn't open that file")
-      this.schedule()
-    })
+    this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
+  }
+
+  // Files the user chose in another app, one after another: each is copied
+  // first, and needs the room.
+  async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
+    const { messenger } = this
+    let id = contact.id
+    // Joined with someone while one is copied: the rest are theirs.
+    const merged = (from: string, to: string) => {
+      if (from === id) id = to
+    }
+    messenger.on('merged', merged)
+    for (const file of files) {
+      const now = messenger.contacts.get(id)
+      // Deleted meanwhile.
+      if (now === null) {
+        file.close()
+        continue
+      }
+      try {
+        await this.attachments!.offer(now, file)
+      } catch (err) {
+        this._unsent(err as Error)
+      }
+    }
+    messenger.off('merged', merged)
+  }
+
+  _unsent({ message }: Error): void {
+    if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
+    else if (message === 'NO_SPACE') this.say('not enough space here to send that')
+    else this.say("couldn't open that file")
+    this.schedule()
+  }
+
+  // Why no file can go to a contact, in words, or null when one can.
+  whyNoFile(contact: Contact): string | null {
+    return this.attachments === null ? "files didn't start" : this.attachments.why(contact)
+  }
+
+  // Shared from another app: who it's for is asked first. During the first
+  // run it waits for its end, as leaving it would skip the rest.
+  receive(shared: Shared): void {
+    this._unshare()
+    if (shared.text === '' && shared.files.length === 0) {
+      if (this.page === 'share') this.back()
+      return this.showError("couldn't open what was shared")
+    }
+    this.incoming = shared
+    if (!this.onboarded) return
+    if (this.page === 'share') this.render()
+    else this.open('share')
+  }
+
+  // Into that chat's message box, with chats behind it. Nothing is sent.
+  shareWith(contact: Contact): void {
+    const { text: words, files } = this.incoming!
+    this.incoming = null
+    this._thread.add(contact, words, files)
+    this.tab = 'chats'
+    this.page = 'chats'
+    this._history = []
+    this.select(contact)
+  }
+
+  _unshare(): void {
+    if (this.incoming !== null) drop(this.incoming.files)
+    this.incoming = null
+    this._history = this._history.filter(({ page }) => page !== 'share')
   }
 
   // One that was saved, in whichever app opens its kind.
@@ -874,11 +957,7 @@ export default class Ui extends EventEmitter {
       const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
       // Their chat, with chats behind it, whatever led here; met on the
-      // first run, that's done too.
-      if (!this.onboarded) {
-        this.onboarded = true
-        this.actions.finishOnboarding()
-      }
+      // first run, opening it ends that.
       this.tab = 'chats'
       this.page = 'chats'
       this._history = []
@@ -1000,9 +1079,7 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.page = 'chats'
     this.tab = 'chats'
-    // A machine's link opened meanwhile.
-    if (this.adding !== null) return this.open('machines')
-    this.render()
+    this._waited()
   }
 
   // Layout.
@@ -1121,7 +1198,7 @@ export default class Ui extends EventEmitter {
 
   // What a path is doing, in a word or two (lib/ui/role.ts).
   role(name: string): Role {
-    if (name === 'ble') return this._bluetoothRole()
+    if (name === 'log') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
     if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (carrier === null || !carrier.live()) return 'off'
@@ -1453,6 +1530,9 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'map') this.watching?.stop()
+    // Left some other way than back, with no way back to it.
+    const asking = this.page === 'share' || this._history.some(({ page }) => page === 'share')
+    if (this.onboarded && !asking) this._unshare()
     if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
@@ -1554,6 +1634,7 @@ export default class Ui extends EventEmitter {
       this._setup,
       this._log,
       this._muted,
+      this._share,
       this._onboarding
     ]
   }
@@ -1579,7 +1660,8 @@ export default class Ui extends EventEmitter {
       contact: this._contact,
       setup: this._setup,
       log: this._log,
-      muted: this._muted
+      muted: this._muted,
+      share: this._share
     }
     return screens[page]
   }

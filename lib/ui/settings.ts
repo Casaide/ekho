@@ -232,7 +232,7 @@ export default class Settings {
     const bluetooth = this.ui.nearby !== null
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
-      if (carrier.name === 'ble' && !bluetooth) continue
+      if (carrier.name === 'log' && !bluetooth) continue
       if (carrier.name === 'ntfy-private') continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
@@ -266,7 +266,7 @@ export default class Settings {
         this.ui.open('nostr')
       )
     }
-    if (name === 'ble') {
+    if (name === 'log') {
       return way('bluetooth', this._bluetooth(), role, colors.ble, () => this.ui.open('bluetooth'))
     }
     if (name === 'ntfy') {

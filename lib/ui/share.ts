@@ -1,0 +1,146 @@
+import type Ui from './index.ts'
+import type { Contact } from '../types.ts'
+import type { Picked } from '../files.ts'
+import type { Shared } from '../shared.ts'
+import { displayName, onlyInPlaces } from '../contacts.ts'
+import { size } from '../sizes.ts'
+import {
+  colors,
+  view,
+  text,
+  input,
+  scroll,
+  press,
+  clear,
+  box,
+  label,
+  back,
+  lock,
+  topBar,
+  heading
+} from './kit.ts'
+import { allPrivate } from './privacy.ts'
+
+// `~/send to`: something shared from another app, and the chats it can go
+// to, the most recent first. Picking one puts it in that chat's message box,
+// where SEND still decides. Chats that can't take it are below, with why.
+export default class ShareScreen {
+  ui: Ui
+  root: any
+
+  _what: any
+  _find: any
+  _list: any
+  _shown: Shared | null
+  _key: string | null
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._what = view({})
+    this._find = input('find a chat')
+    this._find.on('change', () => this.render())
+    this._list = scroll({ paddingHorizontal: 18, paddingVertical: 10, gap: 4 })
+    this._shown = null
+    this._key = null
+    this.root = view({ flex: 1 }, [
+      topBar([back(() => this.ui.goBack()), heading('~/', 'send to')]),
+      view({ paddingHorizontal: 18, paddingTop: 14, gap: 10 }, [this._what, this._find]),
+      this._list
+    ])
+  }
+
+  render(): void {
+    const { incoming } = this.ui
+    if (incoming === null) return
+    if (incoming !== this._shown) {
+      this._shown = incoming
+      this._key = null
+      this._find.value = ''
+      clear(this._what)
+      this._what.appendChild(what(incoming))
+    }
+
+    const { messenger } = this.ui
+    const typed = this._find.value.trim().toLowerCase()
+    const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
+    const rows = messenger.contacts
+      .all()
+      .filter((c) => !messenger.isRequest(c) && !onlyInPlaces(c))
+      .filter((c) => displayName(c).toLowerCase().includes(typed))
+      .sort((a, b) => last(b) - last(a))
+      .map((contact) => ({ contact, why: this._why(contact) }))
+
+    const listed = rows
+      .map(({ contact: c, why }) =>
+        [c.id, displayName(c), why, this.ui.reachLine(c), this.ui.picture(c)].join('\u0000')
+      )
+      .join('|')
+    const key = typed + '|' + listed
+    if (key === this._key) return
+    this._key = key
+    clear(this._list.content)
+    const add = (node: any) => this._list.content.appendChild(node)
+    const open = rows.filter((r) => r.why === null)
+    const shut = rows.filter((r) => r.why !== null)
+    for (const { contact } of open) add(this._row(contact, null))
+    if (shut.length > 0) add(label("can't take files"))
+    for (const { contact, why } of shut) add(this._row(contact, why))
+    if (rows.length === 0) {
+      const words = typed === '' ? 'no chats yet' : 'nothing found'
+      add(text(words, { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
+    }
+  }
+
+  // Why it can't go to them, or null. Words can go to anyone.
+  _why(contact: Contact): string | null {
+    if (this.ui.incoming!.files.length === 0) return null
+    return this.ui.whyNoFile(contact)
+  }
+
+  _row(contact: Contact, why: string | null): any {
+    const row = view({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, [
+      this.ui.face(contact),
+      view({ flex: 1, gap: 3 }, [
+        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+          view({ flexShrink: 1 }, [
+            text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+          ]),
+          ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
+        ]),
+        text(why ?? this.ui.reachLine(contact), { color: colors.muted, fontSize: 11 }, 1)
+      ])
+    ])
+    if (why !== null) {
+      row.style = { ...row.style, opacity: 0.5 }
+      return row
+    }
+    row.style = { ...row.style, cursor: 'pointer' }
+    return press(row, () => this.ui.shareWith(contact))
+  }
+}
+
+// Its words, its files, and what of it was left out.
+function what({ text: words, cut, files, left }: Shared): any {
+  const line = (value: string, color: string, lines = 1) =>
+    text(value, { color, fontSize: 12, lineHeight: 17 }, lines)
+  return view({ ...box(), gap: 4 }, [
+    ...(files.length === 0 ? [] : [line(filesLine(files), colors.text)]),
+    ...(words === '' ? [] : [line(words, colors.soft, 3)]),
+    ...(cut
+      ? [line('only the start of it: the rest is too long for a message', colors.muted, 2)]
+      : []),
+    ...(left === 0 ? [] : [line(missing(left), colors.muted, 2)])
+  ])
+}
+
+function missing(left: number): string {
+  return (left === 1 ? '1 file' : left + ' files') + " left out: can't be opened, or too many"
+}
+
+// `trip.jpg · 3.4 MB`, or `4 files · 12 MB`; no size when an app didn't say.
+export function filesLine(files: Picked[]): string {
+  const known = files.every((f) => f.size !== null)
+  const total = files.reduce((sum, f) => sum + (f.size ?? 0), 0)
+  const name = files.length === 1 ? files[0].name : files.length + ' files'
+  return name + (known ? ' · ' + size(total) : '')
+}

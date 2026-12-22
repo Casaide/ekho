@@ -10,6 +10,8 @@ import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
 import { standing } from '../agreements.ts'
+import { standing as relayStanding } from '../only-relay.ts'
+import { SUGGESTED_RELAYS } from '../setup.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import { parseLink } from '../radio-link.ts'
@@ -643,6 +645,7 @@ export default class ContactScreen {
           content.appendChild(this._link)
           this._connecting(contact, name)
           this._direct(contact, name)
+          this._onlyRelay(contact, name)
           this._proofs(contact, name)
         }
 
@@ -840,6 +843,34 @@ export default class ContactScreen {
     )
   }
 
+  // Keeping your messages to a relay of your own, or the one they ask for:
+  // offered only where there is one, never for the public ones.
+  _onlyRelay(contact: Contact, name: string): void {
+    const { messenger, setup } = this.ui
+    if (!contact.saved || contact.nostr.length === 0) return
+    const state = contact.onlyRelay
+    const chosen = state?.on === true ? state.url : null
+    const { content } = this._body
+    // Set on the phone, which has the relays.
+    if (messenger.relay !== null) {
+      if (chosen === null) return
+      content.appendChild(says('your messages use only ' + hostOf(chosen) + ', set on your phone.'))
+      return
+    }
+    const urls = new Set(setup.relays.filter((url) => !SUGGESTED_RELAYS.includes(url)))
+    if (chosen !== null) urls.add(chosen)
+    if (relayStanding(contact) === 'asks') urls.add(state!.theirs!.url!)
+    for (const url of urls) {
+      const on = url === chosen
+      const up = messenger.nostr?.up(url) === true
+      content.appendChild(
+        switchRow('use only ' + hostOf(url), onlyThis(contact, name, url, up), on, () =>
+          messenger.setOnlyRelay(contact, on ? null : url)
+        )
+      )
+    }
+  }
+
   // People matching what's typed in "same person as", nearest name first.
   _match(): void {
     clear(this._matches)
@@ -1008,6 +1039,40 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
         Number(names(a).some((n) => n.startsWith(typed)))
     )
     .slice(0, MATCHES)
+}
+
+export function hostOf(url: string): string {
+  return url.replace(/^wss:\/\//, '')
+}
+
+// What saying yes to someone's relay does.
+export const RELAY_SEES =
+  "no other relay then sees when you write to each other. whoever runs this one sees that and your internet address, never what you say. if you can't reach it, messages wait."
+
+// How keeping to one relay stands with someone, under its switch.
+export function onlyThis(contact: Contact, name: string, url: string, up: boolean): string {
+  const at = relayStanding(contact)
+  const { on = false, url: chosen = null, sent = 0, theirs = null } = contact.onlyRelay ?? {}
+  if (!on || chosen !== url) {
+    const asks = at === 'asks' && theirs!.url === url
+    return asks
+      ? name + ' wants to. ' + RELAY_SEES
+      : 'so no public relay sees when you write to each other. ' + name + ' has to say yes too.'
+  }
+  const wait = " until then, messages go over every relay, so you don't miss any."
+  if (at === 'only') {
+    return up
+      ? 'on for both of you. if one of you is offline, messages wait.'
+      : "this phone can't reach it now. messages wait here and send themselves once it can. turn this off to send them over your other relays."
+  }
+  if (at === 'trying') {
+    return up
+      ? 'waiting for ' + name + "'s phone to reach it." + wait
+      : "this phone can't reach it yet." + wait
+  }
+  return sent === 0
+    ? name + ' is asked once a relay is connected.' + wait
+    : 'asked. waiting for ' + name + ' to say yes in ekho.' + wait
 }
 
 // What a direct connection is and what it shows, before either says yes.

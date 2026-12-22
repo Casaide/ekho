@@ -164,7 +164,7 @@ async function linker(t: any) {
     await b.destroy()
     await testnet.destroy()
   })
-  return async (ann: Phone, bob: Phone, kind: 'direct' | 'ble' = 'direct') => {
+  return async (ann: Phone, bob: Phone, kind: 'direct' | 'bluetooth' = 'direct') => {
     const keys = crypto.keyPair()
     const server = b.createServer()
     const theirs = new Promise<any>((resolve) => server.once('connection', resolve))
@@ -388,7 +388,7 @@ test('with both links up it goes over the internet, and either one is enough', a
   await ann.files.offer('bob', picked(bytes))
   await until(() => bob.files.records.length === 1)
   bob.files.want(bob.only)
-  await link(ann, bob, 'ble')
+  await link(ann, bob, 'bluetooth')
   await until(() => bob.only.have > 0)
   const drop = await link(ann, bob, 'direct')
   await until(() => [...bob.files._runs.values()][0]?.link.kind === 'direct')

@@ -38,6 +38,18 @@ exports.pick = function pick() {
   })
 }
 
+// What another app shared with this one (ShareActivity), once: null if
+// nothing was since it was last asked. Ask on starting and on coming back to
+// the app. Its files are open for reading, and the caller's to close.
+exports.shared = function shared() {
+  const json = binding.shared()
+  return json === null ? null : JSON.parse(json)
+}
+
+// Called when something is shared while the app runs, for `shared` to give.
+// One function, for as long as the app runs.
+exports.onshared = binding.onshared
+
 exports.create = binding.create
 exports.write = binding.write
 exports.commit = binding.commit
