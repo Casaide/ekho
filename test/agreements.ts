@@ -81,19 +81,20 @@ test('the key a phone answers to never changes how it is made', (t) => {
 
 test('what is said comes through, and nothing altered does', (t) => {
   const keys = crypto.keyPair()
-  const body = say({ on: true, at: 5, wish: 5, seen: 3, by: ANA }, keys)
+  const body = say({ on: true, at: 5, wish: 5, seen: 3, acked: 0, by: ANA }, keys)
   t.deepStrictEqual(hear(body, 10), {
     on: true,
     at: 5,
     wish: 5,
     seen: 3,
+    acked: 0,
     by: ANA,
     key: hex(keys.publicKey)
   })
   t.equal(hear(body.replace(ANA, EVE), 10), null, 'someone else handing over the key')
   t.equal(hear(body.replace('"at":5', '"at":6'), 10), null)
   t.equal(
-    hear(say({ on: true, at: 2 ** 40, wish: 2 ** 40, seen: 0, by: ANA }, null), 10),
+    hear(say({ on: true, at: 2 ** 40, wish: 2 ** 40, seen: 0, acked: 0, by: ANA }, null), 10),
     null,
     'the future'
   )
@@ -223,10 +224,10 @@ test("a contact can't hand over someone else's key as theirs", (t) => {
   const at = ana.clock.now
   ana.nostr.hearData(EVE, {
     type: TYPE,
-    body: say({ on: true, at, wish: at, seen: 0, by: BO }, bos)
+    body: say({ on: true, at, wish: at, seen: 0, acked: 0, by: BO }, bos)
   })
   t.equal(eves().direct!.theirs, null, 'in his name')
-  const own = JSON.parse(say({ on: true, at, wish: at, seen: 0, by: BO }, bos))
+  const own = JSON.parse(say({ on: true, at, wish: at, seen: 0, acked: 0, by: BO }, bos))
   own.by = EVE
   ana.nostr.hearData(EVE, { type: TYPE, body: JSON.stringify(own) })
   t.equal(eves().direct!.theirs, null, 'in hers, signed for his')
@@ -238,7 +239,7 @@ test('someone met in person agrees only over a key that proves them', (t) => {
   ana.messenger.link(bos(), { nostr: null, node: null, nick: null })
   ana.messenger.contacts.link(bos(), { ble })
   ana.messenger.met(bos(), { ble })
-  const body = say({ on: true, at: 5, wish: 5, seen: 0, by: ble }, null)
+  const body = say({ on: true, at: 5, wish: 5, seen: 0, acked: 0, by: ble }, null)
   ana.nostr.hearData(BO, { type: TYPE, body })
   t.equal(bos().direct, null)
   ana.messenger.met(bos(), { ble, nostr: BO })
@@ -338,4 +339,42 @@ test('said with the clock far ahead, it is said again once it is right', (t) => 
   ana.agreements.settle()
   talk(ana, bo)
   t.equal(standing(anas()), 'asks')
+})
+
+test('a lost last answer is made up for too', (t) => {
+  const { ana, bo, bos, anas } = pair()
+  ana.messenger.setDirect(bos(), true)
+  talk(ana, bo)
+  bo.messenger.setDirect(anas(), true)
+  for (const s of bo.nostr.sends.splice(0)) ana.nostr.hearData(BO, s.out.data!)
+  for (const s of ana.nostr.sends.splice(0)) bo.nostr.hearData(ANA, s.out.data!)
+  // Bo has Ana's key, and his saying so gets lost.
+  t.equal(bo.nostr.sends.splice(0).length, 1)
+  t.deepStrictEqual(ana.agreements.people(), [])
+  for (const who of [ana, bo]) who.clock.now += 25 * 60 * 60_000
+  ana.agreements.settle()
+  talk(ana, bo)
+  t.equal(ana.agreements.people().length, 1)
+})
+
+test('a clock gone far back does not say the same over and over', (t) => {
+  const { ana, bos } = agree()
+  ana.clock.now = 5
+  const { direct } = bos()
+  direct!.said.at = direct!.seen = 100 * 24 * 60 * 60_000
+  ana.messenger.setDirect(bos(), false)
+  ana.nostr.sends.length = 0
+  for (let i = 0; i < 20; i++) ana.nostr.relay(true)
+  t.ok(ana.nostr.sends.length <= 1)
+  t.deepStrictEqual(ana.agreements.people(), [])
+})
+
+test('turned off after sending failed, it is said at once', (t) => {
+  const { ana, bos } = pair()
+  const { send } = ana.nostr
+  ana.nostr.send = (peer, out) => ({ ...send.call(ana.nostr, peer, out), state: 'failed' })
+  ana.messenger.setDirect(bos(), true)
+  ana.nostr.send = send
+  ana.messenger.setDirect(bos(), false)
+  t.equal(ana.nostr.sends.length, 2)
 })

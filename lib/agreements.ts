@@ -21,7 +21,8 @@ const HOUR = 60 * 60_000
 // What one side says: whether they want a direct connection, and once both
 // do, the key they answer to there. `at` rises with each change, and `wish`
 // is the one where they last changed their mind about wanting to; `seen` is
-// the other side's last one taken, so each knows when to say it again. `by`
+// the other side's last one taken, and `acked` the last of its own it knows
+// was taken, so each knows when something got lost. `by`
 // is who says it, by the key the other side knows them by, and the
 // connection's key signs that, so nobody can hand over someone else's.
 export interface Said {
@@ -29,6 +30,7 @@ export interface Said {
   at: number
   wish: number
   seen: number
+  acked: number
   by: string
   key: string | null
 }
@@ -39,8 +41,8 @@ export function say(said: Omit<Said, 'key'>, pair: KeyPair | null): string {
     pair === null
       ? null
       : b4a.toString(crypto.sign(signed(said.by, said.at, key!), pair.secretKey), 'hex')
-  const { on, at, wish, seen, by } = said
-  return JSON.stringify({ v: 1, on, at, wish, seen, by, key, sig })
+  const { on, at, wish, seen, acked, by } = said
+  return JSON.stringify({ v: 1, on, at, wish, seen, acked, by, key, sig })
 }
 
 // As received, at `now`: null unless every field is what it should be, the
@@ -54,14 +56,14 @@ export function hear(body: string, now: number): Said | null {
     return null
   }
   if (typeof s !== 'object' || s === null || s.v !== 1 || typeof s.on !== 'boolean') return null
-  if (!isTime(s.at) || !isTime(s.wish) || !isTime(s.seen) || s.at > now + AHEAD || !isHex(s.by, 64))
-    return null
+  if (![s.at, s.wish, s.seen, s.acked].every(isTime)) return null
+  if (s.at > now + AHEAD || !isHex(s.by, 64)) return null
   if (s.key !== null) {
     if (!s.on || !isHex(s.key, 64) || !isHex(s.sig, 128)) return null
     const sig = b4a.from(s.sig, 'hex')
     if (!crypto.verify(signed(s.by, s.at, s.key), sig, b4a.from(s.key, 'hex'))) return null
   }
-  return { on: s.on, at: s.at, wish: s.wish, seen: s.seen, by: s.by, key: s.key }
+  return { on: s.on, at: s.at, wish: s.wish, seen: s.seen, acked: s.acked, by: s.by, key: s.key }
 }
 
 // The key pair this phone answers to on the internet: its own, from the
@@ -165,6 +167,8 @@ export default class Agreements {
     if (on && !contact.saved) return
     const direct = (contact.direct ??= fresh())
     direct.on = on
+    // A new wish doesn't wait for an old one's next try.
+    this._tries.delete(contact.id)
     if (!on && direct.theirs !== null) direct.no = direct.theirs.wish
     this._messenger.emit('contacts')
   }
@@ -236,7 +240,7 @@ export default class Agreements {
       const { said } = direct
       const now = this._messenger.now()
       // Said while the clock was far ahead, and so refused: again, by now.
-      const lost = said.at > now + AHEAD && said.at !== direct.seen
+      const lost = said.at > now + AHEAD && said.at > direct.seen + 1
       if (lost || said.on !== direct.on || said.key !== key || (said.at > 0 && said.by !== by)) {
         // Above the last they took, whatever the clock did since.
         const at = Math.max(now, (lost ? direct.seen : said.at) + 1)
@@ -285,7 +289,7 @@ export default class Agreements {
     const by = this._by(contact)
     if (by === null) return false
     const pair = key === null ? null : this._pair(key)
-    const body = say({ on, at, wish, seen: direct.theirs?.at ?? 0, by }, pair)
+    const body = say({ on, at, wish, seen: direct.theirs?.at ?? 0, acked: direct.seen, by }, pair)
     // Only a way that reaches them now: one that might later could hold it
     // for days.
     const peer = this._messenger.peerOf(contact)
@@ -334,9 +338,9 @@ export default class Agreements {
       direct.theirs = { on, at, wish, by, key }
       // They hear that we have it, with whatever changes for us.
       direct.owed = true
-    } else if (said.at === known && said.seen < direct.said.at) {
-      // Said again, without our last: our answer was lost. Not at once, so
-      // two phones never go back and forth.
+    } else if (said.at === known && (said.seen < direct.said.at || said.acked < said.at)) {
+      // Said again, without our last or not knowing we have it: our answer
+      // was lost. Not at once, so two phones never go back and forth.
       if (this._messenger.now() - direct.sent > RETRY) direct.owed = true
     }
     this._messenger.emit('contacts')

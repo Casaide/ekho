@@ -330,7 +330,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   ui.render()
   const asks = () => texts(ui.root).includes('bo wants to connect directly')
   t.notOk(asks())
-  const ask = say({ on: true, at: 5, wish: 5, seen: 0, by: BO }, null)
+  const ask = say({ on: true, at: 5, wish: 5, seen: 0, acked: 0, by: BO }, null)
   ana.nostr.hearData(BO, { type: TYPE, body: ask })
   ui.render()
   t.ok(asks())

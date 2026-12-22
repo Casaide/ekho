@@ -121,6 +121,11 @@ shot not-private-typed
 
 start --asked 'irc:jules'
 shot asked
+start --direct 'irc:jules'
+shot direct
+press 'allow'
+press jules
+shot direct-details
 start 'irc:jules'
 press jules
 shot ask
