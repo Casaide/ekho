@@ -478,7 +478,9 @@ export default class Thread {
     // Not while a file of theirs waits: saying yes to that says yes to this.
     const direct =
       !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
-    const relay = !asking && !direct && relayStanding(contact) === 'asks'
+    // On a linked device it's the phone's to answer.
+    const relay =
+      !asking && !direct && messenger.relay === null && relayStanding(contact) === 'asks'
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
       request || mate || asking || direct || relay

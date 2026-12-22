@@ -259,6 +259,9 @@ export default class Messenger extends EventEmitter {
   // Messages waiting for the one relay you and someone keep to, each with
   // when to try it next.
   _waiting: Map<Message, number>
+  // The relays what you send someone over Nostr may go to, or null for every
+  // one (lib/only-relay.ts).
+  relaysTo: (contact: Contact) => string[] | null
   // The conversations followed, and what with.
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
@@ -368,6 +371,10 @@ export default class Messenger extends EventEmitter {
 
     this._pending = new Map()
     this._waiting = new Map()
+    this.relaysTo = (contact) => {
+      const url = onlyRelay(contact)
+      return url === null ? null : [url]
+    }
     this._followed = new Map()
     this.mirrored = false
     this.phone = null
@@ -729,7 +736,7 @@ export default class Messenger extends EventEmitter {
     for (const [key, a] of this._answers) {
       if (a.sent !== null || a.at > this.now()) continue
       const peer = { channel: false, addresses: { nostr: [key] } }
-      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') return
+      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') continue
       // Waits longer each time a relay won't take it.
       a.at = this.now() + a.wait
       a.wait = Math.min(a.wait * 2, HOUR)
@@ -868,8 +875,7 @@ export default class Messenger extends EventEmitter {
     }
     nostr.only = (pub) => {
       const contact = this.contacts.byNostr(pub)
-      const url = contact === null ? null : onlyRelay(contact)
-      return url === null ? null : [url]
+      return contact === null ? null : this.relaysTo(contact)
     }
     nostr.on('message', (m: any) => {
       const contact = this.contacts.byNostr(m.from)
@@ -2050,6 +2056,19 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
+    this._waiting.delete(msg)
+    // Behind what already waits for the same relay, so they go in order.
+    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
+    if (only && this._waitingFor(contact).length > 0) {
+      this._wait(msg)
+      this.emit('update', msg)
+      this.sendWaiting()
+      return
+    }
+    this._carry(contact, msg)
+  }
+
+  _carry(contact: Contact, msg: Message): void {
     this._noteKey(contact, msg)
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
@@ -2075,6 +2094,8 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     msg.address = sent.address
+    if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
+    else delete msg.kept
     this._crossed(msg)
     this._await(contact, msg)
 
@@ -2087,8 +2108,10 @@ export default class Messenger extends EventEmitter {
     if (msg.via !== 'nostr' || msg.state !== 'failed' || onlyRelay(contact) === null) return
     const reason = msg.reason ?? ''
     // Up, but asking for less: not again at once.
-    const busy = /^(rate-limited|error):/.test(reason)
+    const busy = /^(rate-limited|error|auth-required):/.test(reason)
     if (!busy && !AWAY.includes(reason)) return
+    // One that keeps saying no isn't busy: said, for you to choose.
+    if (busy && this.now() - msg.time > REFUSED) return
     this._wait(msg, busy ? this.now() + BUSY : 0)
   }
 
@@ -2102,15 +2125,46 @@ export default class Messenger extends EventEmitter {
   // once it's up; or by every one, if you no longer do.
   sendWaiting(): void {
     if (this._waiting.size === 0 || this.relay !== null || this.nostr === null) return
-    for (const [msg, at] of [...this._waiting]) {
-      const contact = this.contacts.get(msg.contact)
-      if (contact === null || !this.thread(contact).includes(msg)) {
-        this._waiting.delete(msg)
-        continue
+    for (const id of new Set([...this._waiting.keys()].map((msg) => msg.contact))) {
+      const contact = this.contacts.get(id)
+      const waiting = contact === null ? [] : this._waitingFor(contact)
+      // Deleted meanwhile, alone or with their conversation.
+      for (const msg of [...this._waiting.keys()]) {
+        if (msg.contact === id && !waiting.includes(msg)) this._waiting.delete(msg)
       }
-      if (at > this.now() || this.nostr.reaches(this.peerOf(contact)) !== 'now') continue
-      this._waiting.delete(msg)
-      this._dispatch(contact, msg)
+      for (const msg of waiting) {
+        // Sent meanwhile, by what another's sending set off.
+        if (!this._waiting.has(msg)) continue
+        const due = this._waiting.get(msg)! <= this.now()
+        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') break
+        this._waiting.delete(msg)
+        this._carry(contact!, msg)
+      }
+    }
+  }
+
+  // In the order they were written.
+  _waitingFor(contact: Contact): Message[] {
+    if (this._waiting.size === 0) return []
+    return this.thread(contact).filter((msg) => this._waiting.has(msg))
+  }
+
+  // They've read what was sent through the relay the two of you keep to, up
+  // to then.
+  arrived(contact: Contact, until: number): void {
+    for (const msg of this.thread(contact)) {
+      if (msg.kept !== undefined && msg.kept <= until && msg.state === 'sent') delete msg.kept
+    }
+  }
+
+  // They may never go back to that relay for the rest: sent again, by every
+  // one. Twice, for one they did get, rather than not at all.
+  sendAgain(contact: Contact): void {
+    for (const msg of this.thread(contact)) {
+      if (msg.kept === undefined || isWaiting(msg) || msg.state === 'failed') continue
+      delete msg.kept
+      this._wait(msg)
+      this.emit('update', msg)
     }
   }
 
@@ -2119,6 +2173,7 @@ export default class Messenger extends EventEmitter {
     this._waiting.clear()
     for (const thread of this._threads.values()) {
       for (const msg of thread) {
+        delete msg.kept
         if (!isWaiting(msg)) continue
         msg.state = 'failed'
         msg.reason = 'INTERRUPTED'
@@ -2912,6 +2967,8 @@ const WAITING = 'RELAY_WAIT'
 const AWAY = ['NOSTR_OFFLINE', 'RELAY_OFFLINE', 'RELAY_CLOSED']
 // How long to leave a relay that asked for less.
 const BUSY = 60_000
+// How long one may say it's busy, or that it doesn't know us.
+const REFUSED = 24 * 60 * 60_000
 
 export function isWaiting(msg: Message): boolean {
   return msg.state === 'sending' && msg.reason === WAITING

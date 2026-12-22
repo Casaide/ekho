@@ -136,11 +136,15 @@ export interface OnlyRelay {
   // Whether you want to, and which.
   on: boolean
   url: string | null
+  // Their key it was agreed with: another is asked anew.
+  key: string | null
   // Their last ask that you said no to: a later one asks again.
   no: number
-  // Something of theirs came another way since: until they answer again,
-  // every relay is used.
+  // It ended, or something of theirs came another way since: until they
+  // answer again, every relay is used.
   doubt: boolean
+  // The last one agreed on, which either may have left messages at.
+  was: string | null
   // What they should have heard from you, and when it last changed. `here`:
   // you both agreed, so it goes through that relay alone.
   said: { on: boolean; url: string | null; here: boolean; at: number }
@@ -151,7 +155,7 @@ export interface OnlyRelay {
   owed: boolean
   // What they last said, whether it came through that relay, and when they
   // wrote it.
-  theirs: { on: boolean; url: string | null; here: boolean; at: number; signed: number } | null
+  theirs: { on: boolean; url: string | null; here: boolean; at: number; written: number } | null
 }
 
 // What you and a contact said about connecting directly.
@@ -280,6 +284,9 @@ export interface Message {
   // In a log (`ble`), and it went or came while the two of you were connected
   // directly over the internet, not close by.
   direct?: boolean
+  // Sent only through the relay the two of you keep to, and when: until
+  // they're known to have been there since, it may still wait there.
+  kept?: number
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via

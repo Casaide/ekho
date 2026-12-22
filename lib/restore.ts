@@ -1,6 +1,7 @@
 import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
+import { restored } from './only-relay.ts'
 import type { Part } from './backup.ts'
 
 // What a backup holds of ekho's folder, and what of it is left out: the
@@ -29,8 +30,9 @@ const READY = 'ready'
 // The key contacts connect to directly is the next one: they may have been
 // given another, or told no, since this was saved, and a new key is told to
 // each of them again. So are your keys, by a number above any since. Someone
-// you kept to one relay with may have ended it since: every relay is used
-// until they confirm it (lib/only-relay.ts).
+// may keep to one relay with you, or have ended it, since this was saved:
+// each hears where you stand, and every relay is used until they confirm it
+// (lib/only-relay.ts).
 export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
@@ -41,10 +43,10 @@ export function portable(saved: any, now = Date.now()): any {
   const { mine } = state.messenger
   if (mine?.seq > 0) mine.seq = Math.max(mine.seq, now)
   if (state.logs) state.logs = { ...state.logs, written: {}, answered: {}, sent: {} }
-  for (const { onlyRelay } of state.messenger.contacts) {
-    if (!onlyRelay?.on) continue
-    onlyRelay.doubt = true
-    if (onlyRelay.theirs) onlyRelay.theirs.here = false
+  for (const contact of state.messenger.contacts) {
+    if (contact.onlyRelay || (contact.saved && contact.nostr?.length > 0)) {
+      contact.onlyRelay = restored(contact.onlyRelay ?? null)
+    }
   }
   for (const thread of Object.values<any[]>(state.messenger.threads)) {
     for (const msg of thread) {

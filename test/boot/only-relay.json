@@ -35,8 +35,10 @@
             "url": "wss://relay.invalid",
             "here": true,
             "at": 5,
-            "signed": 5
-          }
+            "written": 5
+          },
+          "key": "c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
+          "was": "wss://relay.invalid"
         }
       }
     ],

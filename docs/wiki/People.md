@@ -90,12 +90,12 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 1. Add your relay in **settings** › **nostr**, and keep the public ones there for everyone else.
 2. Open the contact's info and turn on **use only** your relay.
-3. They see the ask in their chat with you and tap **allow**. ekho adds the relay to theirs.
+3. They see the ask in their chat with you and tap **allow**. Their ekho then connects to it for messages with you, and nobody else.
 
 - **Nothing changes until it works for both.** Your messages use every relay until each phone has heard the other through yours.
-- **Messages wait, and are never lost.** While your phone can't reach the relay, a message says **waiting for your relay** and goes by itself once it can. While theirs can't, the relay holds it for them.
+- **Messages wait.** While your phone can't reach the relay, a message says **waiting for your relay** and goes by itself once it can. While theirs can't, the relay holds it for them for as long as it's set to keep messages, so set yours to keep them a good while.
 - It's about relays only: messages still go by radio or Bluetooth when those reach them. They never go over IRC by themselves.
-- Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting goes over all your relays.
+- Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting, or they may not have seen yet, goes over all your relays.
 - Whoever runs the relay sees both your internet addresses and when you write.
 
 <br clear="right">

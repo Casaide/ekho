@@ -269,18 +269,22 @@ function isOnlyRelay(o: any): o is OnlyRelay {
     (s.on ? typeof s.url === 'string' : s.url === null)
   if (!side(o) || !side(o.said)) return false
   if (![o.no, o.sent, o.seen, o.said.at].every(time)) return false
+  if (![o.key, o.was].every((v) => v === null || typeof v === 'string')) return false
   if (![o.doubt, o.owed, o.said.here].every((v) => typeof v === 'boolean')) return false
   const t = o.theirs
-  return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.signed))
+  return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.written))
 }
 
 // The one relay your messages to each other go through, once you both said
-// yes and they were heard through it; null for every one.
+// yes and each heard the other through it; null for every one.
 export function onlyRelay(contact: Contact): string | null {
   const { onlyRelay: state } = contact
-  if (state === null || !state.on || contact.nostr.length === 0) return null
-  const { theirs } = state
-  return theirs !== null && theirs.on && theirs.here && theirs.url === state.url ? state.url : null
+  if (state === null || !state.on || state.doubt) return null
+  if (contact.nostr.length === 0 || contact.nostr[0] !== state.key) return null
+  const { url, said, seen, theirs } = state
+  // What they said came through it, and so did what we said.
+  const heard = theirs !== null && theirs.on && theirs.here && theirs.url === url
+  return heard && said.here && said.url === url && seen === said.at ? url : null
 }
 
 // A key, short enough to read as a name until they're given one.

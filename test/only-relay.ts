@@ -15,14 +15,12 @@ const OURS = 'wss://ours.test'
 const OTHER = 'wss://other.test'
 const PUBLIC = 'wss://public.test'
 
-function person(key: string, relays: string[], state: any = null) {
+function person(key: string, relays: string[], state: any = null, now = 1_000_000_000) {
   const nostr = new FakeNostr()
-  const clock = { now: 1_000_000_000 }
+  const clock = { now }
   const messenger = new Messenger({ nostr: nostr as never, now: () => clock.now, state })
-  const only = new OnlyRelays(messenger, {
-    relays: () => relays,
-    add: (url) => relays.push(url)
-  })
+  nostr.aside = (url) => !relays.includes(url)
+  const only = new OnlyRelays(messenger, { relays: () => relays })
   return { key, relays, nostr, clock, messenger, only }
 }
 
@@ -48,7 +46,7 @@ function talk(a: Person, b: Person): { text: string; relays: string[] }[] {
         went.push({ text: out.data === undefined ? out.text : out.data.type, relays })
         const relay = relays.find((url) => to.nostr.up(url))
         if (relay === undefined) continue
-        const signed = from.clock.now
+        const written = from.clock.now
         const proof = { kind: 'key', key: from.key }
         const data = out.data === undefined ? {} : { data: out.data }
         const text = out.text
@@ -57,7 +55,7 @@ function talk(a: Person, b: Person): { text: string; relays: string[] }[] {
           from: from.key,
           text,
           relay,
-          signed,
+          written,
           proof,
           ...data
         })
@@ -90,14 +88,16 @@ function agree() {
 }
 
 test('what is said comes through, and nothing wrong does', (t) => {
-  const said = { on: true, url: OURS, here: false, at: 5, seen: 3 }
+  const said = { on: true, url: OURS, here: false, up: true, at: 5, seen: 3 }
   t.deepStrictEqual(hear(say(said), 10), said)
-  const off = { on: false, url: null, here: false, at: 5, seen: 3 }
+  const off = { on: false, url: null, here: false, up: false, at: 5, seen: 3 }
   t.deepStrictEqual(hear(say(off), 10), off)
   t.equal(hear(say({ ...said, url: 'ws://plain.test' }), 10), null, 'not a secure one')
   t.equal(hear(say({ ...said, url: null }), 10), null)
   t.equal(hear(say({ ...off, url: OURS }), 10), null)
   t.equal(hear(say({ ...said, at: 2 ** 40 }), 10), null, 'the future')
+  t.equal(hear(say({ ...said, url: 'wss://ours.test@evil.test' }), 10), null, 'another host')
+  t.equal(hear(say({ ...said, url: 'wss://' + 'a'.repeat(100) + '.test' }), 10), null)
   t.equal(hear('null', 10), null)
   t.equal(hear('x'.repeat(2000), 10), null)
 })
@@ -113,7 +113,8 @@ test('every relay is used until both said yes and were heard through the one', (
 
   // Yes, but their phone doesn't reach it yet.
   bo.messenger.setOnlyRelay(anas(), OURS)
-  t.deepStrictEqual(bo.relays, [PUBLIC, OURS], 'added to their relays')
+  t.deepStrictEqual([...bo.only.extra().keys()], [OURS], 'used for ana alone')
+  t.deepStrictEqual(bo.relays, [PUBLIC])
   talk(ana, bo)
   t.equal(standing(anas()), 'trying')
   t.equal(standing(bos()), 'asked', 'not told by any other relay')
@@ -212,13 +213,18 @@ test('one gone unanswered for long says so, for the connection to be checked', (
   const send = ana.nostr.send.bind(ana.nostr)
   ana.nostr.send = (...args) => ({ ...send(...args), state: 'sending' }) as never
   let asked = 0
-  ana.only.onunanswered = () => asked++
+  ana.only.oncheck = () => asked++
   ana.messenger.send(bos(), 'hello?')
   ana.only.check()
   t.equal(asked, 0)
   ana.clock.now += 30_000
   ana.only.check()
   t.equal(asked, 1)
+  // And with nothing sent, every five minutes.
+  ana.clock.now += 20 * 60_000
+  ana.only.check()
+  ana.only.check()
+  t.equal(asked, 2)
 })
 
 test('either turning it off ends it for both, and what waited goes by every relay', (t) => {
@@ -249,7 +255,7 @@ test('either turning it off ends it for both, and what waited goes by every rela
 test('taking the relay off your list, or them off your contacts, ends it', (t) => {
   const { ana, bo, bos, anas } = agree()
   ana.relays.splice(ana.relays.indexOf(OURS), 1)
-  ana.only.settle()
+  ana.only.drop(OURS)
   talk(ana, bo)
   t.equal(standing(bos()), 'off')
   t.equal(standing(anas()), 'off')
@@ -293,7 +299,8 @@ test('two relays wanted: nothing changes until both want the same', (t) => {
 test('they lost it, as from an old backup: seen, and every relay used again', (t) => {
   const { ana, bos } = agree()
   const bo = person(BO, [PUBLIC])
-  bo.clock.now = ana.clock.now + 60_000
+  ana.clock.now += 180_000
+  bo.clock.now = ana.clock.now
   const anas = save(bo, ANA)
   bo.nostr.turn(PUBLIC)
   bo.messenger.send(anas(), 'new phone')
@@ -310,8 +317,7 @@ test('restored from a backup: every relay until they confirm, and nothing sent t
   ana.nostr.turn(PUBLIC)
   ana.messenger.send(bos(), 'waiting')
   const saved = portable({ messenger: ana.messenger.toJSON() })
-  const again = person(ANA, [PUBLIC, OURS], saved.messenger)
-  again.clock.now = ana.clock.now + 60_000
+  const again = person(ANA, [PUBLIC, OURS], saved.messenger, ana.clock.now + 60_000)
   const toBo = () => again.messenger.contacts.byNostr(BO)!
   again.nostr.turn(PUBLIC, OURS)
   t.equal(standing(toBo()), 'trying')
@@ -322,12 +328,144 @@ test('restored from a backup: every relay until they confirm, and nothing sent t
   t.equal(standing(anas()), 'only')
 })
 
+test('restored with the clock behind, it comes right all the same', (t) => {
+  const { ana, bo, anas } = agree()
+  const saved = portable({ messenger: ana.messenger.toJSON() })
+  const again = person(ANA, [PUBLIC, OURS], saved.messenger, ana.clock.now - 60_000)
+  bo.clock.now += 120_000
+  again.nostr.turn(PUBLIC, OURS)
+  talk(again, bo)
+  t.equal(standing(again.messenger.contacts.byNostr(BO)!), 'only')
+  t.equal(standing(anas()), 'only')
+})
+
+test('restored from before it was agreed: they hear it, and send again what waits', (t) => {
+  const before = pair()
+  before.ana.messenger.setOnlyRelay(before.bos(), null)
+  const saved = portable({ messenger: before.ana.messenger.toJSON() })
+  const { ana, bo, anas } = agree()
+  ana.nostr.turn()
+  bo.messenger.send(anas(), 'left there')
+  bo.nostr.sends.length = 0
+  bo.clock.now += 3 * 24 * 60 * 60_000
+
+  // A new phone that knows nothing of the relay.
+  const again = person(ANA, [PUBLIC], saved.messenger, bo.clock.now)
+  again.nostr.turn(PUBLIC)
+  talk(again, bo)
+  const toBo = again.messenger.contacts.byNostr(BO)!
+  t.deepStrictEqual(
+    again.messenger.thread(toBo).map((m) => m.text),
+    ['left there']
+  )
+  t.equal(standing(toBo), 'asks')
+  t.equal(standing(anas()), 'asked')
+})
+
+test('ended while one is away from the relay: what was left there goes again', (t) => {
+  const { ana, bo, bos, anas } = agree()
+  // Bo's phone lost the way there; ana's message sits at the relay.
+  bo.nostr.turn(PUBLIC)
+  ana.messenger.send(bos(), 'one')
+  ana.nostr.sends.length = 0
+  ana.clock.now += 3 * 60 * 60_000
+  bo.clock.now += 3 * 60 * 60_000
+  bo.messenger.setOnlyRelay(anas(), null)
+  talk(ana, bo)
+  t.deepStrictEqual(
+    bo.messenger.thread(anas()).map((m) => m.text),
+    ['one']
+  )
+  t.equal(standing(bos()), 'off')
+})
+
+test('ended while both are there: nothing they read comes twice', (t) => {
+  const { ana, bo, bos, anas } = agree()
+  ana.messenger.send(bos(), 'one')
+  talk(ana, bo)
+  ana.clock.now += 3 * 60 * 60_000
+  bo.clock.now += 3 * 60 * 60_000
+  ana.messenger.setOnlyRelay(bos(), null)
+  talk(ana, bo)
+  t.equal(bo.messenger.thread(anas()).length, 1)
+})
+
+test('off and on again before they hear: agreed anew, never on what they said before', (t) => {
+  const { ana, bo, bos, anas } = agree()
+  ana.messenger.setOnlyRelay(bos(), null)
+  ana.messenger.setOnlyRelay(bos(), OURS)
+  t.equal(standing(bos()), 'trying')
+  t.deepStrictEqual(ana.nostr.only(BO), [PUBLIC, OURS])
+  talk(ana, bo)
+  t.equal(standing(bos()), standing(anas()))
+})
+
+test('another key of theirs is asked anew', (t) => {
+  const { ana, bos } = agree()
+  const next = 'c'.repeat(64)
+  bos().nostr.unshift(next)
+  ana.only.settle()
+  t.equal(standing(bos()), 'asked')
+  const { peer, out } = ana.nostr.sends.at(-1)!
+  t.equal(peer.addresses.nostr[0], next)
+  t.equal(JSON.parse(out.data!.body).here, false)
+  // The old one says nothing about it.
+  const body = say({ on: true, url: OURS, here: true, up: true, at: 2_000_000_000, seen: 0 })
+  const proof = { kind: 'key', key: BO }
+  const said = { via: 'nostr', from: BO, text: '', data: { type: TYPE, body }, proof }
+  ana.nostr.emit('message', { ...said, relay: OURS })
+  t.equal(standing(bos()), 'asked')
+})
+
+test('a relay someone asked for sees nothing of anyone else', (t) => {
+  const { bo } = agree()
+  const ivan = bo.messenger.contacts.add({ nostr: 'd'.repeat(64), saved: true })
+  bo.messenger.send(ivan, 'hi')
+  t.deepStrictEqual(bo.nostr.sends.at(-1)!.relays, [PUBLIC])
+  t.deepStrictEqual([...bo.only.extra().keys()], [OURS])
+  bo.only.drop(OURS)
+  t.equal(bo.only.extra().size, 0)
+})
+
+test('later messages wait behind one the relay is too busy for', (t) => {
+  const { ana, bos } = agree()
+  ana.nostr.turn(PUBLIC)
+  const one = ana.messenger.send(bos(), 'one')
+  ana.messenger._waiting.set(one, ana.clock.now + 60_000)
+  ana.nostr.turn(PUBLIC, OURS)
+  const two = ana.messenger.send(bos(), 'two')
+  t.ok(isWaiting(one) && isWaiting(two))
+  ana.clock.now += 61_000
+  ana.messenger.sendWaiting()
+  const went = ana.nostr.sends.filter((s) => s.relays.length > 0 && s.out.data === undefined)
+  t.deepStrictEqual(
+    went.map((s) => s.out.text),
+    ['one', 'two']
+  )
+})
+
+test('a linked device leaves the asking to its phone', (t) => {
+  const { ana, bo, anas } = pair()
+  const bos = ana.messenger.contacts.byNostr(BO)!
+  ana.messenger.setOnlyRelay(bos, OURS)
+  talk(ana, bo)
+  bo.messenger.relay = () => {}
+  bo.only.off = true
+  const ui = new Ui(bo.messenger, {} as never, { compact: true })
+  ui.select(anas())
+  ui.render()
+  t.notOk(texts(ui.root).includes('allow'))
+  bo.messenger.setOnlyRelay(anas(), OURS)
+  t.equal(standing(anas()), 'asks')
+})
+
 test('a late copy of theirs by another relay heals by itself', (t) => {
   const { ana, bo, bos, anas } = agree()
+  ana.clock.now += 180_000
   const late = { via: 'nostr', from: BO, text: 'late', relay: PUBLIC }
-  ana.nostr.emit('message', { ...late, signed: 5 })
+  ana.nostr.emit('message', { ...late, written: 5 })
   t.equal(standing(bos()), 'only', 'written before')
-  ana.nostr.emit('message', { ...late, signed: bo.clock.now + 60_000 })
+  ana.nostr.emit('message', { ...late, written: bo.clock.now + 180_000 })
   t.equal(standing(bos()), 'trying')
   talk(ana, bo)
   t.equal(standing(bos()), 'only')
@@ -338,11 +476,11 @@ test('said to be through the relay, but come by another, it does not count', (t)
   const { ana, bo, bos } = pair()
   ana.messenger.setOnlyRelay(bos(), OURS)
   talk(ana, bo)
-  const body = say({ on: true, url: OURS, here: true, at: 5, seen: 0 })
+  const body = say({ on: true, url: OURS, here: true, up: true, at: 5, seen: 0 })
   const said = { via: 'nostr', from: BO, text: '', data: { type: TYPE, body } }
-  ana.nostr.emit('message', { ...said, relay: PUBLIC, signed: 5 })
+  ana.nostr.emit('message', { ...said, relay: PUBLIC, written: 5 })
   t.equal(standing(bos()), 'trying')
-  t.deepStrictEqual(ana.nostr.only(BO), null)
+  t.deepStrictEqual(ana.nostr.only(BO), [PUBLIC, OURS])
 })
 
 test('a linked device agrees to nothing, and sends nothing that waits', (t) => {

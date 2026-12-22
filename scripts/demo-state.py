@@ -135,9 +135,10 @@ if '--relay' in sys.argv:
     jules['saved'] = True
     jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
     jules['onlyRelay'] = {
-        'on': False, 'url': None, 'no': 0, 'doubt': False, 'sent': 0, 'seen': 0, 'owed': False,
+        'on': False, 'url': None, 'key': jules['nostr'][0], 'no': 0, 'doubt': False, 'was': None,
+        'sent': 0, 'seen': 0, 'owed': False,
         'said': {'on': False, 'url': None, 'here': False, 'at': 0},
-        'theirs': {'on': True, 'url': 'wss://relay.example.org', 'here': False, 'at': 5, 'signed': 5},
+        'theirs': {'on': True, 'url': 'wss://relay.example.org', 'here': False, 'at': 5, 'written': 5},
     }
 
 # Files in a chat with a contact, on their way and waiting. What's written about

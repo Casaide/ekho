@@ -104,6 +104,7 @@ export class FakeNostr extends EventEmitter {
   caps: Record<string, unknown>
   known: (pub: string) => boolean
   only: (pub: string) => string[] | null
+  aside: (url: string) => boolean
   // The relays that are on, where a test cares which; and the ones each
   // message went to.
   relays: Set<string>
@@ -127,6 +128,7 @@ export class FakeNostr extends EventEmitter {
     }
     this.known = () => false
     this.only = () => null
+    this.aside = () => false
     this.relays = new Set()
     this.sends = []
   }
@@ -158,7 +160,7 @@ export class FakeNostr extends EventEmitter {
 
   // The relays a message can go to, or null for none.
   _for(only: string[] | null): string[] | null {
-    if (only === null) return [...this.relays]
+    if (only === null) return [...this.relays].filter((url) => !this.aside(url))
     const on = only.filter((url) => this.relays.has(url))
     return on.length === 0 ? null : on
   }
