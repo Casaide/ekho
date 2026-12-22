@@ -1,7 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type Backups from '../backups.ts'
-import { SHORTEST, normal, suggest } from '../backup.ts'
+import { SHORTEST, normal } from '../backup.ts'
 import {
   colors,
   view,
@@ -26,7 +26,7 @@ const { Clipboard } = native
 const WHY: Record<string, string> = {
   NOT_A_BACKUP: "that file isn't an ekho backup.",
   NEWER: 'a newer ekho made this backup. update ekho, then try again.',
-  WRONG_PASSPHRASE: "that passphrase doesn't open it. nothing was changed.",
+  WRONG_PASSPHRASE: "that passphrase doesn't open it, or the file is damaged. nothing was changed.",
   DAMAGED: "this backup is damaged and can't be restored. nothing was changed."
 }
 
@@ -55,7 +55,6 @@ export default class BackupScreen {
     this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
     this._words = phrase('at least ' + SHORTEST + ' characters')
-    this._words.value = suggest()
     this._short = false
     this._shown = null
     this.root = view({ flex: 1 }, [titleBar(this._back, 'backup'), this._body])
@@ -65,6 +64,7 @@ export default class BackupScreen {
     const content = this._body.content
     const backups = this.ui.backups!
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    if (this._shown === null) this._words.value = backups.suggested
     const shown = backups.shown + this._short
     if (shown === this._shown) return
     this._shown = shown
@@ -92,7 +92,8 @@ export default class BackupScreen {
       view({ flexDirection: 'row', gap: 18 }, [
         link('copy', () => Clipboard.setString(this._words.value)),
         link('other words', () => {
-          this._words.value = suggest()
+          backups.another()
+          this._words.value = backups.suggested
         })
       ])
     )
@@ -107,6 +108,7 @@ export default class BackupScreen {
       content.appendChild(note("couldn't back up: " + why(backups.failed), colors.failed))
     } else if (backups.made !== null) {
       content.appendChild(note('saved in your downloads: ' + backups.made, colors.accent))
+      content.appendChild(note('it opens with: ' + backups.opens, colors.text))
     }
   }
 

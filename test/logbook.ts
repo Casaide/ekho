@@ -143,6 +143,8 @@ test("a contact's phone can only say its own log, in your conversations", async 
   const message = channel.addMessage({ encoding: c.raw })
   channel.open()
   const send = (value: unknown) => message.send(b4a.from(JSON.stringify(value)))
+  const { key: own, encryption } = await bo.logs.mine(CHAT)
+  send([{ id: CHAT, key: own, encryption }])
   send([{ id: 'with-cy', key: key(5), encryption: key(5) }])
   send([{ id: CHAT, key: key(9), encryption: key(9) }])
   send([{ id: CHAT, key: 'short', encryption: key(5) }, null, 7])

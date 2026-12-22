@@ -94,6 +94,26 @@ test('a backup that turns out damaged changes nothing', async (t) => {
   t.ok(has(dir, 'p2p/db'))
 })
 
+test('one half written when the battery went is thrown away', async (t) => {
+  const dir = folder({ ...now, 'restoring/state.json': '{}', 'restoring/ready': '' })
+  t.equal(takeOver(dir), false)
+  t.notOk(has(dir, 'restoring'))
+  t.equal(said(dir, 'state.json'), '{"is":"now"}')
+})
+
+test('a second restore right after the first replaces all of it too', async (t) => {
+  const dir = folder(now)
+  await stage(dir, parts({ 'state.json': '{"is":"wrong"}', 'rooms.json': '{}' }))
+  takeOver(dir)
+  fs.mkdirSync(path.join(dir, 'p2p'))
+  await stage(dir, parts({ 'state.json': '{"is":"right"}' }))
+  takeOver(dir)
+  t.equal(said(dir, 'state.json'), '{"is":"right"}')
+  t.notOk(has(dir, 'rooms.json'))
+  t.notOk(has(dir, 'p2p'))
+  t.equal(said(dir, 'replaced/state.json'), '{"is":"wrong"}')
+})
+
 test('a backup writes nowhere but over what ekho saves', async (t) => {
   const dir = folder()
   await stage(dir, parts({ '../outside': 'x', 'later.json': '{}', 'state.json': '{}' }))
@@ -106,6 +126,7 @@ test("what's this phone's alone stays out of a backup", (t) => {
   const line = { id: 1, text: 'hi', via: 'ble', reason: null }
   const saved = {
     messenger: {
+      mine: { seq: 5 },
       contacts: [{ id: 'ana', direct: { on: true } }],
       threads: {
         ana: [
@@ -124,7 +145,7 @@ test("what's this phone's alone stays out of a backup", (t) => {
     logs: { positions: { theirs: 4 }, written: { c: 3 }, answered: { c: 2 }, sent: { c: [[2, 1]] } }
   }
   const before = JSON.stringify(saved)
-  const state = portable(saved)
+  const state = portable(saved, 1000)
   t.equal(JSON.stringify(saved), before, 'what ekho goes on with is left as it is')
   t.equal(state.link, null)
   t.equal(state.wakeups, null)
@@ -132,7 +153,8 @@ test("what's this phone's alone stays out of a backup", (t) => {
   t.deepStrictEqual(state.logs, { positions: { theirs: 4 }, written: {}, answered: {}, sent: {} })
   t.deepStrictEqual(state.setup, saved.setup)
   t.deepStrictEqual(state.messenger.contacts, saved.messenger.contacts)
-  t.equal(state.direct, 2)
+  t.equal(state.direct, 3, 'a new key to connect to, told to each contact anew')
+  t.equal(state.messenger.mine.seq, 1000, 'above any keys announced since')
   const states = state.messenger.threads.ana.map((m: any) => m.state)
   t.deepStrictEqual(states, ['failed', 'delivered'], 'what waited can be sent again')
 

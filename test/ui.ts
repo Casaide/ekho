@@ -4583,12 +4583,19 @@ test('backing up from settings: words to keep, a file in downloads, and it comes
   words.value = suggested
   tap('back up')
   t.equal(await shows('saved in your downloads: ekho-backup-'), true)
+  tap('other words')
+  await new Promise((r) => setTimeout(r, 50))
+  t.notEqual(words.value, suggested)
+  t.equal(await shows('it opens with: ' + suggested), true, 'said still, whatever is typed')
+  ui.setTheme('lumen')
+  t.teardown(() => ui.setTheme('phosphor'))
+  t.equal(await shows('it opens with: ' + suggested), true)
 
   tap('choose the file')
   t.equal(await shows('this replaces the contacts'), true)
   ui._backup.form._words.value = 'not these words'
   tap('replace and restore')
-  t.equal(await shows("that passphrase doesn't open it. nothing was changed."), true)
+  t.equal(await shows("that passphrase doesn't open it, or."), true)
   ui._backup.form._words.value = suggested
   tap('replace and restore')
   t.equal(await shows('close ekho and open it again'), true)
@@ -4621,6 +4628,6 @@ test('a backup is offered on the first page of the first run', async (t) => {
   ui.onboarding._restore._words.value = 'Amber otter  pebble lagoon'
   tap('restore')
   t.equal(await shows('close ekho and open it again'), true)
-  tap("don't restore")
-  t.equal(await shows('from your last phone'), true)
+  t.equal(ui.goBack(), true)
+  t.equal(ui.backups!.restoring, 'none', 'left, it never takes over unsaid')
 })

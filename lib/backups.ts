@@ -2,7 +2,7 @@ import EventEmitter from 'bare-events'
 import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
-import { isBackup, open, seal } from './backup.ts'
+import { isBackup, normal, open, seal, suggest } from './backup.ts'
 import { pickedAt } from './downloads.ts'
 import type { Picked, Place, Saving } from './files.ts'
 import { drop, partsOf, stage, unstage } from './restore.ts'
@@ -16,7 +16,9 @@ export interface BackupsOptions {
   place: Place
   // Ask the user for a backup: null where there's no picker.
   pick: (() => Promise<Picked | null>) | null
-  now?: () => number
+  // What the restored state has to say about this install (`stage`).
+  here?: () => Record<string, unknown>
+  now?: () => Date
 }
 
 // `asking`: a file is picked and waits for its passphrase. `ready`: it takes
@@ -30,8 +32,12 @@ export type Restoring = 'none' | 'copying' | 'asking' | 'opening' | 'ready'
 // Events: update.
 export default class Backups extends EventEmitter {
   making: boolean
+  // A passphrase to use, the same until another is asked for.
+  suggested: string
   // What the last one made is called.
   made: string | null
+  // The passphrase that opens it: said beside it, whatever's typed since.
+  opens: string | null
   // Why it couldn't be made, or restored, as lib/backup.ts and the disk say.
   failed: string | null
   restoring: Restoring
@@ -41,17 +47,22 @@ export default class Backups extends EventEmitter {
 
   _opts: BackupsOptions
   _file: string
+  // Called off while it was busy: undone once it's not.
+  _off: boolean
 
   constructor(opts: BackupsOptions) {
     super()
     this.making = false
+    this.suggested = suggest()
     this.made = null
+    this.opens = null
     this.failed = null
     this.restoring = 'none'
     this.picked = null
     this.wrong = null
 
     this._opts = opts
+    this._off = false
     this._file = path.join(opts.dir, 'picked.ekho')
     // From a run that ended before it was used.
     drop(this._file)
@@ -68,19 +79,24 @@ export default class Backups extends EventEmitter {
     return JSON.stringify([making, made, failed, restoring, picked, wrong])
   }
 
+  another(): void {
+    this.suggested = suggest()
+  }
+
   async make(passphrase: string): Promise<void> {
     if (this.making) return
     this.making = true
-    this.made = this.failed = null
+    this.made = this.opens = this.failed = null
     this.emit('update')
-    const { place, saved, now = Date.now } = this._opts
-    const name = 'ekho-backup-' + new Date(now()).toISOString().slice(0, 10) + '.ekho'
+    const { place, saved, now = () => new Date() } = this._opts
+    const name = 'ekho-backup-' + stamp(now()) + '.ekho'
     let saving: Saving | null = null
     try {
       saving = await place.create(name)
       for await (const piece of seal(partsOf(saved()), passphrase)) await saving.write(piece)
       await saving.commit()
       this.made = name
+      this.opens = normal(passphrase)
     } catch (err) {
       this.failed = (err as Error).message
       if (saving !== null) await discard(place, saving)
@@ -92,6 +108,7 @@ export default class Backups extends EventEmitter {
   // Have the user pick a backup to restore.
   async choose(): Promise<void> {
     if (this.restoring === 'copying' || this.restoring === 'opening') return
+    this._off = false
     let picked: Picked | null = null
     try {
       picked = await this._opts.pick!()
@@ -105,6 +122,7 @@ export default class Backups extends EventEmitter {
       this._to('none', (err as Error).message)
     } finally {
       picked?.close()
+      if (this._off) this.cancel()
     }
   }
 
@@ -113,19 +131,25 @@ export default class Backups extends EventEmitter {
     this._to('opening', null)
     const file = pickedAt(this._file)
     try {
-      await stage(this._opts.dir, open(file.chunks, passphrase))
+      await stage(this._opts.dir, open(file.chunks, passphrase), this._opts.here?.())
       drop(this._file)
       this._to('ready', null)
     } catch (err) {
       this._to('asking', (err as Error).message)
     } finally {
       file.close()
+      if (this._off) this.cancel()
     }
   }
 
   // Not this one after all, even once it's ready.
   cancel(): void {
-    if (this.restoring === 'copying' || this.restoring === 'opening') return
+    if (this.restoring === 'copying' || this.restoring === 'opening') {
+      this._off = true
+      return
+    }
+    this._off = false
+    if (this.restoring === 'none' && this.wrong === null) return
     unstage(this._opts.dir)
     drop(this._file)
     this._to('none', null)
@@ -157,6 +181,14 @@ export default class Backups extends EventEmitter {
     }
     if (!known) throw new Error('NOT_A_BACKUP')
   }
+}
+
+// `2026-01-02-090507`, by the phone's clock: each has its own name, as each
+// may have its own passphrase.
+function stamp(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const day = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join('-')
+  return day + '-' + two(at.getHours()) + two(at.getMinutes()) + two(at.getSeconds())
 }
 
 async function discard(place: Place, saving: Saving): Promise<void> {

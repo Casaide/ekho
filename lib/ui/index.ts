@@ -1310,11 +1310,19 @@ export default class Ui extends EventEmitter {
     }, 100)
   }
 
+  // On a screen where a backup is restored: left, it's called off, so none
+  // takes over days later, unsaid.
+  _restoring(): boolean {
+    if (this.page === 'onboarding') return this._onboarding.step === 'restore'
+    return this.page === 'backup'
+  }
+
   render(): void {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'map') this.watching?.stop()
+    if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 

@@ -9,6 +9,7 @@ import { takeOver } from '../lib/restore.ts'
 
 const { test } = tap
 
+const NAME = 'ekho-backup-2026-01-02-090507.ekho'
 const WORDS = 'amber otter pebble lagoon'
 
 function folder(): string {
@@ -26,7 +27,8 @@ function ekho(downloads: string, saved: Record<string, unknown> = {}) {
     saved: () => saved,
     place: new Folder(downloads),
     pick: async () => (file === '' ? null : pickedAt(file)),
-    now: () => Date.UTC(2026, 0, 2)
+    here: () => ({ wakeups: 'undone' }),
+    now: () => new Date(2026, 0, 2, 9, 5, 7)
   })
   return { dir, backups, picks: (name: string) => void (file = path.join(downloads, name)) }
 }
@@ -35,16 +37,16 @@ test('a backup made on one phone is restored on another', async (t) => {
   const downloads = folder()
   const old = ekho(downloads, { 'state.json': { chats: 3 }, 'rooms.json': null })
   await old.backups.make(WORDS)
-  t.equal(old.backups.made, 'ekho-backup-2026-01-02.ekho')
-  t.deepStrictEqual(fs.readdirSync(downloads), ['ekho-backup-2026-01-02.ekho'])
+  t.equal(old.backups.made, NAME)
+  t.deepStrictEqual(fs.readdirSync(downloads), [NAME])
 
   const { dir, backups, picks } = ekho(downloads)
   await backups.choose()
   t.equal(backups.restoring, 'none', 'none picked')
-  picks('ekho-backup-2026-01-02.ekho')
+  picks(NAME)
   await backups.choose()
   t.equal(backups.restoring, 'asking')
-  t.equal(backups.picked, 'ekho-backup-2026-01-02.ekho')
+  t.equal(backups.picked, NAME)
   await backups.restore('something else')
   t.equal(backups.restoring, 'asking', 'and can be tried again')
   t.equal(backups.wrong, 'WRONG_PASSPHRASE')
@@ -53,20 +55,39 @@ test('a backup made on one phone is restored on another', async (t) => {
   t.equal(backups.wrong, null)
   t.deepStrictEqual(fs.readdirSync(dir), ['restoring'], 'nothing else is left behind')
   t.equal(takeOver(dir), true)
-  t.equal(b4a.toString(fs.readFileSync(path.join(dir, 'state.json')) as Uint8Array), '{"chats":3}')
+  t.equal(
+    b4a.toString(fs.readFileSync(path.join(dir, 'state.json')) as Uint8Array),
+    '{"chats":3,"wakeups":"undone"}'
+  )
 })
 
 test('a restore can be called off until ekho is opened again', async (t) => {
   const downloads = folder()
   await ekho(downloads, { 'state.json': {} }).backups.make(WORDS)
   const { dir, backups, picks } = ekho(downloads)
-  picks('ekho-backup-2026-01-02.ekho')
+  picks(NAME)
   await backups.choose()
   await backups.restore(WORDS)
   backups.cancel()
   t.equal(backups.restoring, 'none')
   t.equal(takeOver(dir), false)
   t.deepStrictEqual(fs.readdirSync(dir), [])
+})
+
+test('one called off while it opens never takes over', async (t) => {
+  const downloads = folder()
+  await ekho(downloads, { 'state.json': {} }).backups.make(WORDS)
+  const { dir, backups, picks } = ekho(downloads)
+  picks(NAME)
+  await backups.choose()
+  const opening = backups.restore(WORDS)
+  backups.cancel()
+  await opening
+  t.equal(backups.restoring, 'none')
+  t.deepStrictEqual(fs.readdirSync(dir), [])
+  await backups.choose()
+  await backups.restore(WORDS)
+  t.equal(backups.restoring, 'ready', 'and it can be done again')
 })
 
 test('any other file is turned down as soon as it is picked', async (t) => {

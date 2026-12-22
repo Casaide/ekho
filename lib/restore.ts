@@ -25,12 +25,19 @@ const READY = 'ready'
 // one. Of the logs, how far others' were read stays, so what they wrote
 // since comes in, and nothing about your own: a restored phone writes new
 // ones, and tells the others (lib/logbook.ts).
-export function portable(saved: any): any {
+//
+// The key contacts connect to directly is the next one: they may have been
+// given another, or told no, since this was saved, and a new key is told to
+// each of them again. So are your keys, by a number above any since.
+export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
   state.wakeups = null
   state.askedNotifications = false
   state.askedUnrestricted = false
+  state.direct = (state.direct ?? 0) + 1
+  const { mine } = state.messenger
+  if (mine?.seq > 0) mine.seq = Math.max(mine.seq, now)
   if (state.logs) state.logs = { ...state.logs, written: {}, answered: {}, sent: {} }
   for (const thread of Object.values<any[]>(state.messenger.threads)) {
     for (const msg of thread) {
@@ -52,9 +59,16 @@ export function* partsOf(saved: Record<string, unknown>): Generator<Part> {
 
 // Write a backup's parts beside what's there, to take its place at the next
 // start. Nothing that's there changes, and if this fails nothing will.
-export async function stage(dir: string, parts: AsyncIterable<Part>): Promise<void> {
+// `here` goes over what the state says: what this install has yet to do.
+export async function stage(
+  dir: string,
+  parts: AsyncIterable<Part>,
+  here: Record<string, unknown> = {}
+): Promise<void> {
   const to = path.join(dir, WAITING)
   drop(to)
+  // What a restore before this one replaced: this one's goes there.
+  drop(path.join(dir, REPLACED))
   fs.mkdirSync(to, { recursive: true })
   try {
     const names: string[] = []
@@ -62,11 +76,14 @@ export async function stage(dir: string, parts: AsyncIterable<Part>): Promise<vo
       // One a newer ekho put in, or a name that leads elsewhere.
       if (!FILES.includes(name)) continue
       if (!isObject(bytes)) throw new Error('DAMAGED')
-      write(path.join(to, name), bytes)
+      const state = name === 'state.json'
+      write(path.join(to, name), state ? withThis(bytes, here) : bytes)
       names.push(name)
     }
     if (!names.includes('state.json')) throw new Error('DAMAGED')
-    write(path.join(to, READY), b4a.from(JSON.stringify(names)))
+    // Renamed into place, so it's there whole or not at all.
+    write(path.join(to, READY + '.tmp'), b4a.from(JSON.stringify(names)))
+    fs.renameSync(path.join(to, READY + '.tmp'), path.join(to, READY))
     sync(to)
   } catch (err) {
     drop(to)
@@ -86,13 +103,12 @@ export function unstage(dir: string): void {
 export function takeOver(dir: string): boolean {
   const from = path.join(dir, WAITING)
   const old = path.join(dir, REPLACED)
-  const ready = path.join(from, READY)
-  if (!fs.existsSync(ready)) {
+  const names = waiting(path.join(from, READY))
+  if (names === null) {
     drop(from)
     drop(old)
     return false
   }
-  const names: string[] = JSON.parse(b4a.toString(fs.readFileSync(ready) as Uint8Array))
   fs.mkdirSync(old, { recursive: true })
   for (const name of [...LEFT, ...FILES]) {
     const next = path.join(from, name)
@@ -105,6 +121,21 @@ export function takeOver(dir: string): boolean {
   }
   drop(from)
   return true
+}
+
+// The names of what waits, or null when nothing does.
+function waiting(ready: string): string[] | null {
+  if (!fs.existsSync(ready)) return null
+  try {
+    const names = JSON.parse(b4a.toString(fs.readFileSync(ready) as Uint8Array))
+    return Array.isArray(names) ? names : null
+  } catch {
+    return null
+  }
+}
+
+function withThis(bytes: Uint8Array, here: Record<string, unknown>): Uint8Array {
+  return b4a.from(JSON.stringify({ ...JSON.parse(b4a.toString(bytes)), ...here }))
 }
 
 function isObject(bytes: Uint8Array): boolean {

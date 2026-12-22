@@ -404,6 +404,8 @@ let askToNotify = () => {}
 // What keeps ekho running in the background, checked again whenever the
 // setup is saved: set on Android, by the foreground service below.
 let setupChanged = () => {}
+// Stop that service for good, as ekho is about to close.
+let endService = () => {}
 // Open a link in the browser: set where an addon for it exists.
 let openUrl: ((url: string) => void) | null = null
 
@@ -1329,9 +1331,11 @@ const ui = new Ui(
 
     // At once: a clean end crashes in the window's own (seen on Linux), which
     // Android says to the user, and what's running now is about to be
-    // replaced, so there's nothing to save.
+    // replaced, so there's nothing to save. A moment after the service in the
+    // background is told, or it says Android stopped ekho.
     quit() {
-      os.kill(os.pid(), 'SIGKILL')
+      endService()
+      setTimeout(() => os.kill(os.pid(), 'SIGKILL'), 500)
     },
 
     setBluetooth(on) {
@@ -1717,10 +1721,16 @@ if (downloads) {
   const { place, pick } = downloads
   ui.backups = starts.run(
     'backups',
-    () => new Backups({ dir: DATA, saved: toBackUp, place, pick }),
+    () => new Backups({ dir: DATA, saved: toBackUp, here: stopWaking, place, pick }),
     null
   )
   ui.backups?.on('update', () => ui.schedule())
+}
+// This install's push address is still with whatever wakes it: undone by the
+// restored ekho, which wouldn't know of it.
+function stopWaking() {
+  const { on = false, undo = false, vapid = null } = waking?.state ?? saved?.wakeups ?? {}
+  return on || undo || vapid !== null ? { wakeups: { on: false, undo: true, vapid: null } } : {}
 }
 function toBackUp() {
   return {
@@ -2348,6 +2358,10 @@ if (service !== null) {
     })
   }
   keptRunning = () => shown !== null
+  endService = () => {
+    onScreen = false
+    guard('app: background service', () => service.stop())
+  }
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.
   guard('app: last stop', () => {

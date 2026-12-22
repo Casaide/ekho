@@ -7,6 +7,7 @@ import type { Contact } from './types.ts'
 
 // The slice of anypath's LogCarrier this uses.
 interface Logs {
+  // Each of your logs, once it's ready to write.
   mine(id: string): Promise<{ key: string; encryption: string }>
 }
 
@@ -47,7 +48,7 @@ export default class Logbook {
     if (channel === null) return
     const message = channel.addMessage({
       encoding: c.raw,
-      onmessage: (data: Uint8Array) => this._hear(by, data)
+      onmessage: (data: Uint8Array) => void this._hear(by, data).catch(noop)
     })
     channel.open()
   }
@@ -61,13 +62,18 @@ export default class Logbook {
     if (!conn.destroyed) message.send(b4a.from(JSON.stringify(mine)))
   }
 
-  _hear(by: string, data: Uint8Array): void {
+  async _hear(by: string, data: Uint8Array): Promise<void> {
+    const ids = this._messenger.conversations()
+    const own = await Promise.all(ids.map((id) => this._logs.mine(id)))
+    const ours = new Set(own.map((log) => log.key))
     const contact = this._messenger.contacts.byBle(by)
     if (contact === null) return
     for (const { id, key, encryption } of read(data)) {
       const known = contact.conversations.find((c) => c.id === id)
       if (known === undefined || known.logs.length >= LOGS) continue
-      if (known.logs.some((log) => log.key === key) || taken(this._messenger, key)) continue
+      // Ours, which they follow: what's in it isn't theirs.
+      if (ours.has(key) || known.logs.some((log) => log.key === key)) continue
+      if (taken(this._messenger, key)) continue
       this._messenger.newLog(contact, id, { key, encryption }, by)
     }
   }
