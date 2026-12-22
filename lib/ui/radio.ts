@@ -3,7 +3,7 @@ import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
 import { roomName } from '../radio-rooms.ts'
 import { contactLink } from '../radio-link.ts'
-import qr from './qr.ts'
+import type { Code } from '../qr-image.ts'
 import {
   colors,
   view,
@@ -14,12 +14,16 @@ import {
   detach,
   label,
   link,
+  fitOnApple,
   back,
   topBar,
   titled
 } from './kit.ts'
 
-const { Clipboard } = native
+const { Clipboard, Image } = native
+
+// What a square of the code takes on screen.
+const SQUARE = 5
 
 type Room = ReturnType<Ui['messenger']['radioRooms']>[number]
 
@@ -34,8 +38,8 @@ export default class RadioScreen {
   _body: any
   // Whether your radio's code shows.
   _sharing: boolean
-  // That code, drawn once for its link: it's over a thousand views.
-  _code: { url: string; root: any } | null
+  // That code, drawn once for its link; `code` is null when it can't be.
+  _code: { url: string; code: Code | null } | null
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -53,7 +57,6 @@ export default class RadioScreen {
 
     // Built once and kept: out before the rest is cleared away.
     detach(this.ui.device.root)
-    if (this._code !== null) detach(this._code.root)
     clear(content)
 
     content.appendChild(this.ui.device.root)
@@ -143,13 +146,15 @@ export default class RadioScreen {
     }
     const url = contactLink(user)
     content.appendChild(label('your radio'))
-    if (this._code?.url !== url) {
-      this._code?.root.destroy()
-      this._code = { url, root: qr(url) }
-    }
-    content.appendChild(this._code!.root)
+    if (this._code?.url !== url) this._code = { url, code: this.ui.code(url) }
+    const { code } = this._code
+    if (code !== null) content.appendChild(picture(code))
     content.appendChild(
-      note('anyone with meshtastic can scan this to add your radio. in ekho, they open the link.')
+      note(
+        code === null
+          ? 'send this link to anyone with meshtastic or ekho, to add your radio.'
+          : 'anyone with meshtastic can scan this to add your radio. in ekho, they open the link.'
+      )
     )
     content.appendChild(
       view({ flexDirection: 'row', gap: 16 }, [
@@ -234,4 +239,12 @@ function detail(name: string, value: string): any {
     text(name, { color: colors.muted, fontSize: 12, width: 110 }),
     text(value, { color: colors.text, fontSize: 12, flex: 1 })
   ])
+}
+
+function picture({ source, squares }: Code): any {
+  const image = new Image()
+  image.style = { width: squares * SQUARE, height: squares * SQUARE, resizeMode: 'cover' }
+  image.source = source
+  fitOnApple(image)
+  return image
 }

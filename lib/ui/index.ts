@@ -67,6 +67,7 @@ import type Backups from '../backups.ts'
 import type { FileRecord } from '../files.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
+import type { Code } from '../qr-image.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -241,6 +242,8 @@ export default class Ui extends EventEmitter {
   languages: Languages | null
   // Draws the map's background; null where it can't be.
   ground: GroundFile | null
+  // Draws a QR code to a file; null where it can't be.
+  code: (value: string) => Code | null
   // The language each chat's goes out in, by contact id; none, as typed.
   // Saved (`writesIn`).
   writesIn: Record<string, string>
@@ -368,6 +371,7 @@ export default class Ui extends EventEmitter {
       pinned?: string[]
       languages?: Languages
       ground?: GroundFile
+      code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
       where?: Where
@@ -394,6 +398,7 @@ export default class Ui extends EventEmitter {
     this.pinned = opts.pinned ?? []
     this.languages = opts.languages ?? null
     this.ground = opts.ground ?? null
+    this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.where = opts.where ?? new Where()

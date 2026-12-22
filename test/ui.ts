@@ -5143,13 +5143,23 @@ test("a radio's link pasted in someone's info or in search opens it", async (t) 
 
 test('your own radio is shared as a code and a link, once it says who it is', async (t) => {
   const { messenger, ui, has, tap } = withLinks(t)
+  const drawn: string[] = []
   ui.open('radio')
   t.notOk(has('share your radio'))
   const radio = new KeepingRadio()
   messenger.setRadio(radio as never)
   radio.users.set(radio.id, { ...POCKET, id: radio.id })
   await tap('share your radio')
+  t.ok(has('send this link to anyone'), 'the link alone where no code can be drawn')
+  await tap('close')
+  ui._radio._code = null
+  ui.code = (value: string) => {
+    drawn.push(value)
+    return { source: '/nowhere/code.bmp', squares: 57 }
+  }
+  await tap('share your radio')
   t.ok(has('anyone with meshtastic can scan this'))
+  t.deepStrictEqual(drawn, [contactLink({ ...POCKET, id: radio.id })], 'drawn once')
   await tap('copy link')
   await tap('close')
   t.ok(has('share your radio'))
