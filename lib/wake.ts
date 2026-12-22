@@ -55,6 +55,8 @@ export interface Wake {
   quiet: boolean
   count: number
   at: number
+  // A channel's line with one of our names in it.
+  named?: boolean
 }
 
 // Whether `text` names us: any of our names, at least two letters, anywhere

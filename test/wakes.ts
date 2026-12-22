@@ -459,3 +459,72 @@ test('a push setup is taken with or without the choices for channels, never with
   w.close()
   recorder.close()
 })
+
+test('a line naming us stays the one shown, whatever is said after it', async (t) => {
+  const k = keeper({ status: [503, 201], retry: [80] })
+  k.wakes.set('phone', 'pixel', { ...k.setup, channels: { '#hut': 'all' } })
+  k.stream.serve(':ana!u@h PRIVMSG #hut :kai, help!\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'failing')
+  k.stream.serve(':bo!u@h PRIVMSG #hut :nice weather\r\n')
+  await settle()
+  await until(() => k.posts.length === 2 && k.wakes.pending.length === 0)
+  t.deepStrictEqual(
+    k.opened().map((w) => [w.text, w.count]),
+    [
+      ['kai, help!', 1],
+      ['kai, help!', 2]
+    ]
+  )
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a line that comes while one naming us is on its way is told after it, or with it if that fails', async (t) => {
+  for (const status of [201, 503]) {
+    const k = keeper({ retry: [5], every: 20 })
+    const answers: ((status: number) => void)[] = []
+    const post = k.wakes.post
+    k.wakes.post = async (url, init) => {
+      const answer = new Promise<number>((resolve) => answers.push(resolve))
+      await post(url, init)
+      return { status: await answer, headers: { get: () => null } }
+    }
+    k.wakes.set('phone', 'pixel', { ...k.setup, channels: { '#hut': 'all' } })
+    k.stream.serve(':ana!u@h PRIVMSG #hut :kai, help!\r\n')
+    await settle()
+    await until(() => answers.length === 1)
+    k.stream.serve(':bo!u@h PRIVMSG #hut :nice weather\r\n')
+    await settle()
+    await k.wakes.update()
+    answers[0](status)
+    await until(() => answers.length === 2)
+    answers[1](201)
+    await until(() => k.wakes.pending.length === 0)
+    const last = k.opened().at(-1)
+    if (status === 201) t.deepStrictEqual([last.text, last.count], ['nice weather', 1])
+    else t.deepStrictEqual([last.text, last.count], ['kai, help!', 2])
+    k.wakes.close()
+    k.recorder.close()
+  }
+})
+
+test('what waits is dropped once the user no longer wants it', async (t) => {
+  const k = keeper({ status: [503, 503], retry: [60_000] })
+  const all = { ...k.setup, channels: { '#hut': 'all' } } as const
+  k.wakes.set('phone', 'pixel', all)
+  k.stream.serve(':ana!u@h PRIVMSG #hut :soup is on\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'failing')
+  k.wakes.set('phone', 'pixel', { ...all, muted: ['bo'] })
+  t.equal(k.wakes.pending.length, 1, 'still wanted')
+  k.wakes.set('phone', 'pixel', { ...all, muted: ['ana'] })
+  t.equal(k.wakes.pending.length, 0, 'muted since')
+  k.stream.serve(':ana!u@h PRIVMSG #hut :bread too\r\n')
+  await settle()
+  await until(() => k.wakes.pending.length === 1)
+  k.wakes.set('phone', 'pixel', k.setup)
+  t.equal(k.wakes.pending.length, 0, 'only our name again')
+  k.wakes.close()
+  k.recorder.close()
+})

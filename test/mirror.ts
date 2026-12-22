@@ -846,3 +846,16 @@ test('what notifies in a channel, chosen on a linked device, is so on the phone,
   await settle()
   t.equal(messenger.notifies(there), 'none', 'anything else is skipped')
 })
+
+test('a phone that says nothing of notifications in channels is said to need a newer ekho', async (t) => {
+  const { mac, mirror, hub, outbox } = await linked()
+  let older = 0
+  mirror.on('older', () => older++)
+  hub.around({ radioChannels: [], server: null, heard: {}, nicks: {} } as never)
+  await settle()
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(older, 1)
+  t.equal(outbox.length, 0)
+  hub.close()
+})

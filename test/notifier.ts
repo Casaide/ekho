@@ -238,8 +238,8 @@ test('a channel set to all stays quiet about someone muted', (t) => {
   t.equal(shown.length, 0)
 })
 
-test('a wake-up for a channel waits for the message, unless it names you', (t) => {
-  const { messenger, notifier, shown } = setup()
+test('a wake-up from a channel set to all shows once, unless muted or here already', async (t) => {
+  const { stream, messenger, notifier, shown } = setup()
   notifier.foreground = false
   const wake = (text: string) =>
     notifier.wake({
@@ -255,12 +255,28 @@ test('a wake-up for a channel waits for the message, unless it names you', (t) =
     })
   messenger.setNotify(messenger.channel!, 'all')
   wake('anyone?')
-  t.equal(shown.length, 0, 'it may be muted, or heard by radio already')
+  t.equal(shown.length, 1, 'at once, as the message may take a while')
+  stream.serve(':maria!u@h PRIVMSG #bulgaria :anyone?\r\n')
+  t.equal(shown.length, 1, 'the message itself is not shown again')
+
+  stream.serve(':maria!u@h PRIVMSG #bulgaria :soup is on\r\n')
+  t.equal(shown.length, 2)
+  wake('soup is on')
+  t.equal(shown.length, 2, 'nor its wake-up, coming second')
+
+  messenger.muteSender('irc:maria', 'maria')
+  wake('buy my radio')
+  t.equal(shown.length, 2, 'muted')
+  messenger.unmute('irc:maria')
+
+  messenger.setNotify(messenger.channel!, 'names')
+  wake('anyone else?')
+  t.equal(shown.length, 2, 'from a device not told yet')
   wake('dom?')
-  t.equal(shown.length, 1)
+  t.equal(shown.length, 3)
   messenger.setNotify(messenger.channel!, 'none')
   wake('dom, hello?')
-  t.equal(shown.length, 1, 'from a device not told yet')
+  t.equal(shown.length, 3)
 })
 
 test('what a channel notifies is kept after a restart, and an odd one is as if not chosen', (t) => {
@@ -273,4 +289,31 @@ test('what a channel notifies is kept after a restart, and an odd one is as if n
   for (const contact of state.contacts) if (contact.channel) contact.notify = 'loud'
   const odd = new Messenger({ mesh: true, ircChannel: '#bulgaria', state })
   t.equal(odd.notifies(odd.channel!), 'names')
+})
+
+test('lines from a while ago, catching up, make one notification on a channel set to all', async (t) => {
+  const { messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  notifier.gather = 10
+  const mesh = messenger.channel!
+  messenger.setNotify(mesh, 'all')
+  const old = (text: string) =>
+    messenger._onirc(
+      { from: 'maria', to: '#bulgaria', text, direct: false },
+      Date.now() - 60 * 60_000
+    )
+  old('soup is on')
+  old('bread too')
+  old('all gone')
+  t.equal(shown.length, 0)
+  await new Promise((r) => setTimeout(r, 40))
+  t.deepStrictEqual(
+    shown.map((s) => s.title + ': ' + s.body),
+    ['maria in mesh · 3: all gone']
+  )
+
+  old('washing up')
+  messenger.markRead(mesh)
+  await new Promise((r) => setTimeout(r, 40))
+  t.equal(shown.length, 1, 'read meanwhile')
 })

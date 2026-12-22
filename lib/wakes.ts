@@ -4,6 +4,7 @@ import type { Caps, CarrierState, Incoming, Peer, Seen, Sent } from 'anypath'
 import type { Log, Record } from 'anypath/history'
 import { send, topic } from './push.ts'
 import type { Outcome, Post, Subscription, Urgency, Vapid } from './push.ts'
+import { ircLower } from './irc.ts'
 import { wakes } from './wake.ts'
 import type { Rules, Wake } from './wake.ts'
 
@@ -24,9 +25,6 @@ export interface Pending {
   tries: number
   due: number
   first: number
-  // The last message in it that names them, by its wake-up's id: then it
-  // doesn't wait for the channel's turn (`every`).
-  named?: string
 }
 
 // What's kept between runs: how far this device's history has been read for
@@ -83,6 +81,8 @@ export default class Wakes extends EventEmitter {
 
   // When each channel last woke each phone.
   _last: Map<string, number>
+  // The wake-up on its way to a push server.
+  _out: Pending | null
   _reading: boolean
   _sending: boolean
   _timer: ReturnType<typeof setTimeout> | null
@@ -139,6 +139,7 @@ export default class Wakes extends EventEmitter {
     this.gone = new Set(opts.state?.gone ?? [])
 
     this._last = new Map()
+    this._out = null
     this._reading = false
     this._sending = false
     this._timer = null
@@ -169,10 +170,8 @@ export default class Wakes extends EventEmitter {
       else if (moved || !this.states.has(device) || this.states.get(device) === 'gone') {
         this.states.set(device, 'waiting')
       }
-      // A channel set to nothing since is owed nothing.
-      this.pending = this.pending.filter(
-        (p) => p.device !== device || !p.wake.channel || !silenced(p.wake.conversation, setup)
-      )
+      // What the user has since said not to be told is owed no more.
+      this.pending = this.pending.filter((p) => p.device !== device || wanted(p.wake, setup))
       // How the old way went says nothing of the new one: what's owed goes now.
       if (moved) {
         for (const pending of this.pending) {
@@ -267,7 +266,8 @@ export default class Wakes extends EventEmitter {
         channel: wake.channel,
         quiet: wake.quiet,
         count: 1,
-        at
+        at,
+        ...(wake.channel ? { named: wake.named } : {})
       }
       const urgency: Urgency = wake.channel || wake.quiet ? 'normal' : 'high'
       // One per conversation: a newer wake-up replaces one not yet through,
@@ -277,10 +277,11 @@ export default class Wakes extends EventEmitter {
       )
       if (waiting !== undefined) {
         next.count = waiting.wake.count + 1
-        waiting.wake = next
+        // A line naming them stays the one shown, whatever's said after it.
+        const keep = waiting.wake.named === true && !wake.named && waiting !== this._out
+        waiting.wake = keep ? { ...waiting.wake, count: next.count } : next
         if (urgency === 'high') waiting.urgency = 'high'
         if (wake.named) {
-          waiting.named = next.id
           // Only waiting its turn, not for a push server that failed.
           if (waiting.tries === 0) waiting.due = Math.min(waiting.due, this.now())
         }
@@ -289,7 +290,6 @@ export default class Wakes extends EventEmitter {
       // Before the clock is set, it's dated by the first try.
       const now = this.synced() ? this.now() : 0
       const pending: Pending = { device, wake: next, urgency, tries: 0, due: now, first: now }
-      if (wake.named) pending.named = next.id
       pending.due = this._turn(pending, now)
       this.pending.push(pending)
     }
@@ -297,8 +297,8 @@ export default class Wakes extends EventEmitter {
 
   // When a wake-up may go: now, or for a channel's line that doesn't name
   // them, once the channel's last is `every` old.
-  _turn({ device, wake, named }: Pending, now: number): number {
-    if (!wake.channel || named !== undefined) return now
+  _turn({ device, wake }: Pending, now: number): number {
+    if (!wake.channel || wake.named === true) return now
     const last = this._last.get(device + ' ' + wake.conversation) ?? -Infinity
     return Math.max(now, last + this.every)
   }
@@ -323,7 +323,10 @@ export default class Wakes extends EventEmitter {
     for (const pending of this.pending.filter((p) => p.due <= now)) {
       if (this._closed) break
       // Gone while an earlier one was out: its phone turned push off, say.
-      if (this.pending.includes(pending)) await this._try(pending)
+      if (!this.pending.includes(pending)) continue
+      this._out = pending
+      await this._try(pending)
+      this._out = null
     }
     this._sending = false
     this._changed()
@@ -338,11 +341,11 @@ export default class Wakes extends EventEmitter {
     if (known === undefined) return this._later(pending, null)
     const { setup } = known
     const sent = pending.wake
-    const { named } = pending
     const plaintext = b4a.from(JSON.stringify(sent))
     let after: number | null = null
     try {
       const outcome = await this._post(setup, plaintext, pending)
+      if (outcome.result !== 'sent') unsent(pending, sent)
       if (this._moved(pending, setup)) return
       if (outcome.result === 'sent') {
         this._state(pending.device, 'on')
@@ -352,7 +355,6 @@ export default class Wakes extends EventEmitter {
         if (pending.wake !== sent) {
           pending.wake = { ...pending.wake, count: pending.wake.count - sent.count }
           pending.tries = 0
-          if (pending.named === named) delete pending.named
           pending.due = this._turn(pending, this.now())
           return
         }
@@ -371,6 +373,7 @@ export default class Wakes extends EventEmitter {
       after = outcome.after
     } catch {
       // Offline, or the push server is, or it didn't answer in time.
+      unsent(pending, sent)
       if (this._moved(pending, setup)) return
     }
     this._later(pending, after)
@@ -469,9 +472,20 @@ export function validPush(setup: unknown): setup is PushSetup {
   )
 }
 
-// Whether the user wants nothing from a channel.
-function silenced(conversation: string, setup: PushSetup): boolean {
-  return setup.channels?.[conversation.slice(conversation.indexOf(':') + 1)] === 'none'
+// Whether a wake-up is still one the user wants, by what they last chose.
+function wanted(wake: Wake, setup: PushSetup): boolean {
+  if (!wake.channel) return true
+  if (setup.muted?.includes(ircLower(wake.from))) return false
+  const channel = wake.conversation.slice(wake.conversation.indexOf(':') + 1)
+  const notify = setup.channels?.[channel] ?? 'names'
+  return notify === 'all' || (notify === 'names' && wake.named !== false)
+}
+
+// A wake-up that didn't get through, with others come into it meanwhile: if
+// it named them and those don't, it's still the one to show.
+function unsent(pending: Pending, sent: Wake): void {
+  if (sent.named !== true || pending.wake === sent || pending.wake.named === true) return
+  pending.wake = { ...sent, count: pending.wake.count }
 }
 
 // Whether both reach the phone the same way, whatever else changed.

@@ -243,12 +243,12 @@ export function migrate(entry: ContactEntry): ContactEntry {
   return { ...entry, verified: 0, proofs }
 }
 
-// As saved, or from a phone's feed: one that isn't what it should be is as
-// if neither ever wanted to.
 export function isNotify(value: unknown): value is Notify {
   return value === 'all' || value === 'names' || value === 'none'
 }
 
+// As saved, or from a phone's feed: one that isn't what it should be is as
+// if neither ever wanted to.
 function isDirect(d: any): d is DirectState {
   const time = (v: unknown) => Number.isSafeInteger(v)
   const key = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)

@@ -31,6 +31,9 @@ export default class Mirror extends EventEmitter {
   applied: number
   // The phone's feed format, as its last entry said; 0 until known.
   format: number
+  // Whether the phone takes what notifies you in a channel, as it last said;
+  // null until known.
+  notifies: boolean | null
 
   _applying: boolean
   _tail: Promise<unknown>
@@ -47,6 +50,7 @@ export default class Mirror extends EventEmitter {
     this.outbox = outbox
     this.applied = opts.applied ?? 0
     this.format = 0
+    this.notifies = null
 
     this._applying = false
     this._tail = Promise.resolve()
@@ -54,7 +58,8 @@ export default class Mirror extends EventEmitter {
     messenger.relay = (command: Command) => {
       // A phone too old to do it would skip it, and the change here would
       // be undone without a word: said instead.
-      if (this.format !== 0 && this.format < needs(command)) {
+      const skips = command.type === 'notify' && this.notifies === false
+      if (skips || (this.format !== 0 && this.format < needs(command))) {
         this.emit('older')
         return
       }
@@ -125,6 +130,7 @@ export default class Mirror extends EventEmitter {
       messenger.near = new Set(entry.around.near ?? [])
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
+      this.notifies = entry.around.notifies === true
       messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)

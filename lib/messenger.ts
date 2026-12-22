@@ -1467,14 +1467,12 @@ export default class Messenger extends EventEmitter {
 
   // Everything said in one conversation, into another.
   _pour(from: string, to: string): void {
-    if (from === to || !this._threads.has(from)) return
-    this._join(from, to)
+    if (from === to) return
     const old = this.contacts.get(from)
-    if (old !== null) {
-      const into = this.contacts.get(to)!
-      into.notify ??= old.notify
-      this.contacts.remove(old)
-    }
+    if (old !== null) this.contacts.get(to)!.notify ??= old.notify
+    if (!this._threads.has(from)) return
+    this._join(from, to)
+    if (old !== null) this.contacts.remove(old)
     this.emit('linked')
   }
 
@@ -1848,6 +1846,7 @@ export default class Messenger extends EventEmitter {
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
       if (place.alias !== null) channel.placeNames[cell] = place.alias
+      channel.notify ??= place.notify
       this._join(place.id, channel.id)
       this.contacts.remove(place)
     }
@@ -1870,7 +1869,13 @@ export default class Messenger extends EventEmitter {
     channel.places = channel.places.filter((c) => c !== cell)
     const alias = channel.placeNames[cell] ?? null
     delete channel.placeNames[cell]
-    this.contacts.add({ id: PLACE + cell, name: this._town(cell), alias, channel: true })
+    this.contacts.add({
+      id: PLACE + cell,
+      name: this._town(cell),
+      alias,
+      channel: true,
+      notify: channel.notify
+    })
     this.emit('contacts')
     this.emit('linked')
   }

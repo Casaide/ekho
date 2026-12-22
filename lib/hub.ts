@@ -55,6 +55,8 @@ export interface Around extends Seen {
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
+  // It takes `notify` (missing from an older phone).
+  notifies?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
