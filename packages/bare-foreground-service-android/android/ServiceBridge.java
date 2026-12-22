@@ -2,15 +2,19 @@ package bare.foreground.service.android;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import java.io.File;
 
 public class ServiceBridge {
   private static final Handler main = new Handler(Looper.getMainLooper());
@@ -139,6 +143,44 @@ public class ServiceBridge {
             + "}";
     prefs.edit().remove("reason").remove("at").apply();
     return json;
+  }
+
+  private static ServiceConnection listening = null;
+
+  // Listen for direct messages while the app is closed (ListenService):
+  // JSON { pub, relays } with the person's public key in hex and the relays'
+  // URLs, or "" for off. Started here, so call it while on screen; bound
+  // while the app runs, so the listener knows to keep quiet; `bind` false
+  // lets it go (the app frozen off screen hears nothing, so it tells).
+  public static void listen(String json, boolean bind) throws Exception {
+    File file = ListenService.configFile(app);
+    if (json.isEmpty()) {
+      if (listening != null) app.unbindService(listening);
+      listening = null;
+      file.delete();
+      app.stopService(new Intent(app, ListenService.class));
+      return;
+    }
+    if (!file.exists() || !json.equals(new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8"))) {
+      ListenService.write(file, json);
+    }
+    if (!bind) {
+      if (listening != null) app.unbindService(listening);
+      listening = null;
+      return;
+    }
+    ListenService.start(app);
+    if (listening == null) {
+      listening =
+          new ServiceConnection() {
+            @Override
+            public void onServiceConnected(ComponentName name, IBinder service) {}
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {}
+          };
+      app.bindService(new Intent(app, ListenService.class), listening, 0);
+    }
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

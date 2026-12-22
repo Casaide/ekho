@@ -1,5 +1,11 @@
 import tap from 'bare-tap'
-import { background, stopNotice, CHECK_MINUTES, STOPPED } from '../lib/background.ts'
+import {
+  background,
+  stopNotice,
+  CHECK_MINUTES,
+  STOPPED,
+  STOPPED_LISTENING
+} from '../lib/background.ts'
 
 const { test } = tap
 
@@ -97,4 +103,13 @@ test('once open again: says why messages waited, and what helps', (t) => {
   const swiped = stopNotice({ reason: 'swiped', at }, false)
   t.equal(swiped?.action, null)
   t.ok(swiped?.text.includes('swiped away'))
+})
+
+test('says what still reaches you once ekho is gone, with the listener on', (t) => {
+  const kept = background(
+    { radio: false, irc: false },
+    { radio: 'off', irc: 'off' },
+    { relays: true, listening: true }
+  )
+  t.equal(kept?.stopped, STOPPED_LISTENING)
 })

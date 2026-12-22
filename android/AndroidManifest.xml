@@ -29,6 +29,8 @@
     <service android:name="bare.foreground.service.android.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|remoteMessaging" />
     <provider android:name="bare.foreground.service.android.EdgeToEdge" android:authorities="casa.cassidy.ekho.edgetoedge" android:exported="false" />
     <receiver android:name="bare.foreground.service.android.CheckReceiver" android:exported="false" />
+    <service android:name="bare.foreground.service.android.ListenService" android:exported="false" android:process=":listen" android:foregroundServiceType="remoteMessaging" />
+    <receiver android:name="bare.foreground.service.android.ListenAlarm" android:exported="false" android:process=":listen" />
     <receiver android:name="bare.foreground.service.android.RestartReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

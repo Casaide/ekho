@@ -73,6 +73,7 @@ import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
 import Slept from './lib/slept.ts'
 import { probe } from './lib/probe.ts'
+import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
 const { Window, Clipboard } = native
@@ -2049,10 +2050,11 @@ if (service !== null) {
       !linker.linked &&
       ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
         (ntfy !== null && setup.ntfy.length > 0))
+    const listening = listen()
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },
-      { woken, bluetooth, relays }
+      { woken, bluetooth, relays, listening }
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
@@ -2074,6 +2076,27 @@ if (service !== null) {
         service.askUnrestricted()
       }
     })
+  }
+  // Direct messages while ekho is closed: a listener of its own that
+  // carries on after a swipe, a reboot or an update. Told again each start,
+  // so it knows ekho runs and keeps quiet.
+  let listened: string | null = null
+  const listen = () => {
+    const config = listenFor({
+      onboarded,
+      linked: linker.linked,
+      nostr: setup.nostr,
+      pub: nostr?.publicKey ?? null,
+      relays: setup.relays
+    })
+    const text = JSON.stringify(config)
+    if (text !== listened) {
+      guard('app: listening while closed', () => {
+        service.listen(config)
+        listened = text
+      })
+    }
+    return config !== null && listened === text
   }
   keptRunning = () => shown !== null
   // Why ekho went last time it was listening: said once it's open again,
@@ -2110,9 +2133,16 @@ if (service !== null) {
 
   Bare.on('suspend', () => {
     onScreen = false
+    // Not kept running, ekho may be frozen off screen and hear nothing: the
+    // listener tells of messages meanwhile.
+    if (!keptRunning() && listened !== null && listened !== 'null') {
+      guard('app: listening while closed', () => service.listen(JSON.parse(listened!), false))
+    }
   })
   Bare.on('resume', () => {
     onScreen = true
+    // Told again: bound once more, and started if it went.
+    listened = null
     keepRunning()
     probeSockets('a while off screen')
   })

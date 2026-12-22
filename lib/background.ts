@@ -40,13 +40,14 @@ const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 // stay linked while ekho is off screen; Android freezes an app without a
 // service, and their phones would see you go offline. Bluetooth links
 // keep themselves alive, so no staying awake for them. `relays`: Nostr
-// relays or ntfy topics on: frozen, ekho hears nothing from them. No staying
+// relays or ntfy topics on: frozen, ekho hears nothing from them.
+// `listening`: the listener tells of direct messages once ekho is gone. No staying
 // awake for them: relays keep what was sent, and a dropped socket reconnects
 // and asks for what it missed.
 export function background(
   wanted: Wanted,
   states: States,
-  opts: { woken?: boolean; bluetooth?: boolean; relays?: boolean } = {}
+  opts: { woken?: boolean; bluetooth?: boolean; relays?: boolean; listening?: boolean } = {}
 ): Kept | null {
   const relays = opts.relays === true
   if (!wanted.radio && !wanted.irc && opts.bluetooth !== true && !relays) return null
@@ -66,7 +67,9 @@ export function background(
     stopped:
       woken && wanted.radio
         ? 'Stopped listening to the radio. IRC still reaches you. Tap to start again.'
-        : STOPPED
+        : opts.listening === true
+          ? STOPPED_LISTENING
+          : STOPPED
   }
 }
 
@@ -74,6 +77,10 @@ export function background(
 // away, ended by Android, the phone restarted or ekho updated): it can't
 // start again by itself, so this has to say it plainly.
 export const STOPPED = 'ekho isn’t running, so messages can’t reach you. Tap to open it.'
+// The same while the listener carries on without it (lib/listening.ts):
+// direct messages over the internet still say so, nothing else does.
+export const STOPPED_LISTENING =
+  'ekho is closed. You’ll still hear of new direct messages over the internet; open it for the rest.'
 
 // Why ekho went the last time it was listening, as the service says.
 export interface LastStop {
