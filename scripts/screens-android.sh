@@ -83,9 +83,9 @@ tap 313 56
 shot map-world
 tap 215 270
 shot map-closer
-tap 200 230
-tap 200 230
-tap 200 230
+tap 187 278
+tap 187 278
+tap 187 278
 tap 200 230
 shot map-close
 
@@ -97,6 +97,14 @@ tap 361 159
 tap 361 159
 shot map-grouped
 
+# Before anything is typed: a key press leaves touch mode, and Android then
+# greys whatever has the focus.
+start '!a7c3e91f'
+shot person
+
+start 'radio:private:trail crew'
+shot private
+
 start '#hiking'
 shot thread
 # The options, left of the text.
@@ -105,7 +113,7 @@ shot options
 press 'translate to'
 shot menu
 # Down the list to it.
-adb shell input swipe 800 1300 800 1050 600
+adb shell input swipe 400 1300 400 1050 600
 sleep 2
 shot menu-scrolled
 press Bulgarian
@@ -116,11 +124,5 @@ sleep 5
 adb shell input keyevent 4
 sleep 60
 shot menu-translated
-
-start '!a7c3e91f'
-shot person
-
-start 'radio:private:trail crew'
-shot private
 
 adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true

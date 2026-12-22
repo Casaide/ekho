@@ -35,19 +35,35 @@ export function privacy(messenger: Messenger, contact: Contact, via: Via, also?:
   return open('the same words also came over ' + also + ': ' + second.says)
 }
 
+// Every way a chat has, whether or not it can be used now.
+function waysTo(messenger: Messenger, contact: Contact): Via[] {
+  if (contact.channel) {
+    return roomOf(messenger, contact).paths.map(
+      (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
+    )
+  }
+  return [
+    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
+    ...(contact.nodes.length > 0 ? ['lora' as const] : []),
+    ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
+    ...(contact.nicks.length > 0 ? ['irc' as const] : [])
+  ]
+}
+
+// The way a chat goes now, as the line by the message box says it. With no
+// way to someone up, one they have, never one that couldn't reach them: so
+// the lock there and the one by their name can't disagree.
+export function wayNow(messenger: Messenger, contact: Contact): Via {
+  const via = messenger.routeFor(contact)
+  if (contact.channel) return via
+  const ways = waysTo(messenger, contact)
+  return ways.length === 0 || ways.includes(via) ? via : ways[0]
+}
+
 // Whether every way a chat has is private, so whatever is said in it is: a
-// lock beside its name in chats.
+// lock beside its name, in chats and once it's open.
 export function allPrivate(messenger: Messenger, contact: Contact): boolean {
-  const ways: Via[] = contact.channel
-    ? roomOf(messenger, contact).paths.map(
-        (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
-      )
-    : [
-        ...(contact.nodes.length > 0 ? ['lora' as const] : []),
-        ...(contact.nicks.length > 0 ? ['irc' as const] : []),
-        ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-        ...(contact.conversations.length > 0 ? ['ble' as const] : [])
-      ]
+  const ways = waysTo(messenger, contact)
   // Before the radio says its channels, a private one's chat has none. Once
   // it has, one without isn't on it, or not under that key any more.
   if (ways.length === 0) return isPrivateRoom(contact) && !messenger.channelsKnown
@@ -60,8 +76,10 @@ function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
   }
   if (via === 'lora') {
     if (!contact.channel) {
-      return locked(
-        'only they can read it, if their radio is up to date (meshtastic 2.5 or later).'
+      // An older radio at either end uses the channel's key instead, and
+      // the radio doesn't say which it was: no lock on what isn't known.
+      return open(
+        'radios nearby may be able to read it, unless both of yours run meshtastic 2.5 or later.'
       )
     }
     const index = messenger.radioChannel(contact)

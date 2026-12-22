@@ -6,7 +6,7 @@ import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, lineLock, allPrivate } from './privacy.ts'
+import { privacy, lineLock, allPrivate, wayNow } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -1633,7 +1633,7 @@ export default class Thread {
   }
 
   _via(contact: Contact): Via {
-    return this.ui.messenger.routeFor(contact)
+    return wayNow(this.ui.messenger, contact)
   }
 
   // Room left: LoRa packets and motaba's bridge both have a byte limit.

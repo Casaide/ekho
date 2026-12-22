@@ -2324,14 +2324,14 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
-  t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
-  t.ok(privacy(mesh, node, 'lora').says.includes('up to date'), 'and when it is not')
-  t.equal(privacy(mesh, node, 'lora', 'irc').locked, false, 'unless it also came over irc')
-  t.ok(privacy(mesh, node, 'lora', 'irc').says.includes('also came over irc'))
+  t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
+  t.ok(privacy(mesh, node, 'lora').says.includes('2.5 or later'), 'and when it is')
+  t.equal(privacy(mesh, node, 'nostr', 'irc').locked, false, 'nor one that also came over irc')
+  t.ok(privacy(mesh, node, 'nostr', 'irc').says.includes('also came over irc'))
 
   t.equal(lineLock(mesh, node, { via: 'irc' }, 'irc'), null, 'a line as open as its chat: no lock')
-  t.equal(lineLock(mesh, node, { via: 'lora' }, 'irc'), true, 'a private line in an open chat')
-  t.equal(lineLock(mesh, node, { via: 'irc' }, 'lora'), false, 'an open line in a private chat')
+  t.equal(lineLock(mesh, node, { via: 'nostr' }, 'irc'), true, 'a private line in an open chat')
+  t.equal(lineLock(mesh, node, { via: 'irc' }, 'nostr'), false, 'an open line in a private chat')
   t.equal(lineLock(messenger, sofia, { via: 'irc' }, 'irc'), null)
 
   mesh.setRadioChannels([{ index: 0, name: 'home', role: 1, private: true }])
@@ -3274,7 +3274,10 @@ test('a chat has a lock when every way it has is private', (t) => {
   t.ok(allPrivate(messenger, old), 'though until it says, its chat knows')
 
   const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], saved: true })
-  t.ok(allPrivate(messenger, lena), 'a person by radio')
+  t.notOk(allPrivate(messenger, lena), 'nor a person by radio')
+  lena.nodes = []
+  lena.nostr = ['c'.repeat(64)]
+  t.ok(allPrivate(messenger, lena), 'a person over nostr')
   lena.nicks = ['lena']
   t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
 
@@ -3286,6 +3289,8 @@ test('a chat has a lock when every way it has is private', (t) => {
   lena.nicks = []
   ui.render()
   t.ok(shown())
+  t.equal(ui._thread._route.text, 'via nostr', 'nostr is off, and still the only way to them')
+  t.ok(ui._thread._privacy.text.startsWith('private'), 'so the message box says the same')
 })
 
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
