@@ -2,9 +2,9 @@ import b4a from 'b4a'
 import sodium from 'sodium-universal'
 
 // A value only one device can open: sealed (an anonymous box) to its swarm
-// key, an ed25519 key turned into the X25519 one a box needs. For what goes
-// in a feed every linked device reads, but only one should: the IRC login
-// for the device that keeps IRC, and where to push to.
+// key, an ed25519 key turned into the X25519 one a box needs. For what
+// linking hands over, and what goes in a core several devices read but only
+// one should: the IRC login for a device that keeps IRC, and where to push to.
 
 // Null if `to` isn't a key a box can be sealed to: a device saved with a
 // damaged key gets nothing, and nothing throws.

@@ -134,6 +134,14 @@ export default class AlwaysOn extends EventEmitter {
       if (code === null) throw new Error('not linked yet: give a code from the phone')
       this.emit('log', 'linking…')
       await this.devices.join(code, this.name, { keeps: ['irc'] })
+      // What a phone said over a link before this one is over with it.
+      this._state = {
+        link: this.devices.saved,
+        applied: 0,
+        setup: null,
+        wakes: this._state.wakes ?? null
+      }
+      this._save()
       this.emit('log', 'linked to the phone as ' + this.name)
     }
 

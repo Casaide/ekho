@@ -29,9 +29,9 @@ import type { Profile } from './profiles.ts'
 // (device), as the hub, when a device that runs IRC itself links.
 //
 // History (anypath's): as the hub, this device records what its own paths do
-// into its history core, and each linked device that has one is a path of
+// into its history core, and each linked device that keeps IRC is a path of
 // its own here (`irc via pi`), read from its history core as replication
-// brings it, and sending through it by this device's asks core.
+// brings it, and sending through it by an asks core made for it.
 export default class Linker extends EventEmitter {
   messenger: Messenger
   devices: Devices
@@ -57,7 +57,7 @@ export default class Linker extends EventEmitter {
   profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
-  // Stops doing what each linked device asks for, by its swarm key.
+  // Undoes what following each linked device set up, by its swarm key.
   _stops: Map<string, (() => void)[]>
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
@@ -97,14 +97,14 @@ export default class Linker extends EventEmitter {
       this.code = null
       this.emit('change')
     })
-    // A device just linked starts from the whole state, whatever the feed
-    // held before.
     this.devices.on('linked', (device: Device) => {
-      this.hub?.snapshot()
-      this._follow(device)
-      this._remote(device)
+      // The same one linked again: nothing of the link before goes on.
+      this._detach(device.swarm)
+      this._attach(device)
       this._tellIrc()
       if (keepsIrc(device)) this.emit('runner', device)
+      // It starts from the whole state, whatever the feed held before.
+      else this.hub?.snapshot()
     })
   }
 
@@ -155,9 +155,7 @@ export default class Linker extends EventEmitter {
       this.messenger.paths.off('update', this._onirc)
       this.recorder?.close()
       this.recorder = null
-      for (const device of this.devices.saved.devices) {
-        this.messenger.paths.remove(remoteName(device))
-      }
+      for (const swarm of [...this._stops.keys()]) this._detach(swarm)
       await this._mirror()
       this.emit('role', 'linked')
     } catch (err) {
@@ -183,11 +181,7 @@ export default class Linker extends EventEmitter {
     const device = this.devices.saved.devices.find((d) => d.name === name)
     if (device === undefined) return
     this.devices.forget(device)
-    this.messenger.paths.remove(remoteName(device))
-    this.pushes.delete(device.name)
-    this._pushed.delete(device.swarm)
-    for (const stop of this._stops.get(device.swarm) ?? []) stop()
-    this._stops.delete(device.swarm)
+    this._detach(device.swarm)
   }
 
   // As the hub: give every linked device that runs IRC itself the login.
@@ -248,6 +242,7 @@ export default class Linker extends EventEmitter {
   }
 
   async destroy(): Promise<void> {
+    for (const swarm of [...this._stops.keys()]) this._detach(swarm)
     this.hub?.close()
     await this.hub?.flushed()
     this.hub = null
@@ -276,38 +271,49 @@ export default class Linker extends EventEmitter {
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
     this.recorder = new Recorder(this.messenger.paths, this.devices.history)
-    this.recorder.on('done', (key: string, done: number) => {
-      const device = this.devices.saved.devices.find((d) => d.swarm === key)
-      if (device?.asks === undefined) return
-      device.asks.done = done
-      this.emit('change')
-    })
     this.messenger.paths.on('update', this._onirc)
     this._tellIrc()
     await hub.ready()
     for (const device of this.devices.saved.devices) {
-      await this._follow(device)
-      await this._remote(device)
+      await this._attach(device)
     }
   }
 
-  // A linked device's own paths, as paths of this one: its history read from
-  // where it was left, and its asks done here.
+  // Follow a linked device: the IRC of one that keeps it, or what any other
+  // wants done here. Never what one that keeps IRC wants: it may be someone
+  // else's, and could write to anyone as you.
+  _attach(device: Device): Promise<void> {
+    // Linked while the ones saved were being followed.
+    if (this._stops.has(device.swarm)) return Promise.resolve()
+    this._stops.set(device.swarm, [])
+    return keepsIrc(device) ? this._remote(device) : this._follow(device)
+  }
+
+  // Forgotten, or linked again: nothing more is read, done or sent.
+  _detach(swarm: string): void {
+    for (const stop of this._stops.get(swarm) ?? []) stop()
+    this._stops.delete(swarm)
+    this._pushed.delete(swarm)
+  }
+
+  // Forgotten, linked again or not the hub any more, while its cores opened.
+  _gone(device: Device): boolean {
+    return this.hub === null || !this.devices.saved.devices.includes(device)
+  }
+
+  // The IRC a linked device keeps, as a path of this one: its history read
+  // from where it was left.
   async _remote(device: Device): Promise<void> {
-    if (device.history === undefined || device.asks === undefined) return
-    if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
-    const history = await this.devices.remoteLog<Record>(device.history)
-    const asks = await this.devices.remoteLog<Ask>(device.asks)
-    // Forgotten while they opened.
-    if (this.recorder === null || !this.devices.saved.devices.includes(device)) return
-    // Linked devices know the phone by the key of the core they're given:
-    // that's who their answers to its asks are for.
-    const given = keepsIrc(device) ? this.devices.keep : this.devices.feed
-    const self = b4a.toString(given.key, 'hex')
-    const remote = new RemoteCarrier(remoteName(device), 'irc', history, this.devices.asks, {
+    const history = await this.devices.remoteLog<Record>(device.history!)
+    const asks = await this.devices.asksOf(device)
+    if (this._gone(device)) return
+    // It knows the phone by the key of the core it was given: that's who its
+    // answers to the asks are for.
+    const self = b4a.toString(this.devices.keep.key, 'hex')
+    const remote = new RemoteCarrier(remoteName(device), 'irc', history, asks, {
       self,
       caps: this.messenger.ircCarrier.caps,
-      start: device.history.read,
+      start: device.history!.read,
       // Replicating with it now: what it last said of its IRC is current.
       reachable: () => history.peers.length > 0
     })
@@ -319,24 +325,26 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     this.messenger.paths.add(remote)
-    // One that keeps IRC does what it's asked, and asks nothing.
-    if (!keepsIrc(device)) {
-      this._stopWith(device, this.recorder.follow(asks, device.swarm, device.asks.done))
-    }
     // Its push carrier, read for how waking this phone goes; not a path.
-    const push = new RemoteCarrier('push via ' + device.name, 'push', history, this.devices.asks, {
+    const push = new RemoteCarrier('push via ' + device.name, 'push', history, asks, {
       self,
       caps: remote.caps,
-      start: device.history.read
+      start: device.history!.read
     })
     push.on('update', () => this.emit('change'))
     this.pushes.set(device.name, push)
-    await remote.update()
-    await push.update()
-  }
-
-  _stopWith(device: Device, stop: () => void): void {
-    this._stops.set(device.swarm, [...(this._stops.get(device.swarm) ?? []), stop])
+    this._stops.get(device.swarm)!.push(() => {
+      this.messenger.paths.remove(remote.name)
+      this.pushes.delete(device.name)
+      ;(history as any).off('peer-add', reach)
+      ;(history as any).off('peer-remove', reach)
+      remote.close()
+      push.close()
+    })
+    // Not waited for: what's missing comes once the device can be reached,
+    // which may be never.
+    remote.update()
+    push.update()
   }
 
   // Whether this phone's own IRC is up, for the devices that keep it: they
@@ -345,18 +353,13 @@ export default class Linker extends EventEmitter {
     if (this.hub !== null && this.runsIrc()) this.kept.irc(this.messenger.ircCarrier.live())
   }
 
-  // What a linked device wants done here. Never one that keeps IRC: it may be
-  // someone else's, and could write to anyone as you.
+  // What a linked device wants done here.
   async _follow(device: Device): Promise<void> {
-    if (keepsIrc(device)) return
     const outbox = await this.devices.outboxOf(device)
-    // Forgotten while it opened.
-    if (this.hub === null || !this.devices.saved.devices.includes(device)) return
-    this._stopWith(device, this.hub.follow(outbox, device.swarm, device.done))
+    if (this._gone(device)) return
+    this._stops.get(device.swarm)!.push(this.hub!.follow(outbox, device.swarm, device.done))
   }
 
-  // `catchUp`: on starting up already linked, rather than just linked, when
-  // the hub has only now written its whole state.
   // Linked, with the outbox not open yet: what's done here waits for it.
   _hold(): void {
     this.messenger.relay = (command: Command) => {
@@ -364,6 +367,8 @@ export default class Linker extends EventEmitter {
     }
   }
 
+  // `catchUp`: on starting up already linked, rather than just linked, when
+  // the hub has only now written its whole state.
   async _mirror(catchUp = false): Promise<void> {
     const link = this.devices.saved.hub!
     // Whether the phone is reachable: it's the only peer with its feed.

@@ -1241,6 +1241,11 @@ shownUi = ui
 shownWindow = window
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
+else if (linker.devices.dropped) {
+  ui.showError(
+    'this ekho links devices in a new way: link yours again, once, under settings › devices'
+  )
+}
 
 ui.setWidth(window.size.width)
 window.on('resize', () => ui.setWidth(window.size.width))

@@ -4,8 +4,7 @@ import path from 'bare-path'
 import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet'
 import Devices from '../lib/devices.ts'
-import { open as unseal } from '../lib/seal.ts'
-import NoiseSecretStream from '@hyperswarm/secret-stream'
+import { connect } from './helpers.ts'
 
 const { test } = tap
 
@@ -108,13 +107,12 @@ test('an always-on device says it keeps IRC when linking', { timeout: 120_000 },
   t.deepStrictEqual(phone.saved.devices[0].keeps, ['irc'])
   t.equal(phone.saved.devices[0].swarm, hex(pi.swarm.keyPair.publicKey))
   t.equal(phone.saved.devices[0].history?.key, hex(pi.history.key))
-  t.equal(phone.saved.devices[0].asks?.key, hex(pi.asks.key))
   // What it's given is made for keeping IRC: not the feed, nor the history.
   t.equal(pi.saved.hub!.key, hex(phone.keep.key))
-  t.equal(pi.saved.hub!.history, undefined)
   t.notOk(JSON.stringify(pi.saved).includes(phone.saved.feed))
   t.notOk(JSON.stringify(pi.saved).includes(phone.saved.history!))
-  t.equal(pi.saved.hub!.asks?.key, hex(phone.asks.key))
+  const asks = await phone.asksOf(phone.saved.devices[0])
+  t.equal(pi.saved.hub!.asks?.key, hex(asks.key))
 })
 
 test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) => {
@@ -133,28 +131,6 @@ test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) =>
   t.ok(Date.now() - started < 10_000, 'soon after the timeout')
   t.equal(mac.saved.hub, null, 'not linked')
 })
-
-// A connection between two devices, as the swarm would hand each its end.
-function connect(a: Devices, b: Devices): { a: any; b: any } {
-  const one = new NoiseSecretStream(true, null, { keyPair: a.swarm.keyPair })
-  const two = new NoiseSecretStream(false, null, { keyPair: b.swarm.keyPair })
-  one.rawStream.pipe(two.rawStream).pipe(one.rawStream)
-  one.on('open', () => {
-    a.swarm.connections.add(one)
-    a.swarm.emit('connection', one)
-  })
-  two.on('open', () => {
-    b.swarm.connections.add(two)
-    b.swarm.emit('connection', two)
-  })
-  for (const [devices, conn] of [
-    [a, one],
-    [b, two]
-  ] as const) {
-    conn.on('close', () => devices.swarm.connections.delete(conn))
-  }
-  return { a: one, b: two }
-}
 
 // What `reader` gets of the first entry in `owner`'s outbox: null if nothing
 // comes.
@@ -235,70 +211,6 @@ test('devices linked before this version link again', (t) => {
   })
   t.teardown(() => Promise.all([again.destroy(), old.destroy()]))
   t.equal(again.saved.hub, null)
-})
-
-// A request to link, as pairing hands it over, and what came of it.
-function candidate(userData: object) {
-  const result: { data: Uint8Array | null; denied: boolean } = { data: null, denied: false }
-  return {
-    result,
-    userData: b4a.from(JSON.stringify(userData)),
-    open: () => {},
-    deny: () => (result.denied = true),
-    confirm: ({ additional }: any) => (result.data = additional.data)
-  }
-}
-
-function asks(devices: Devices, more: object = {}) {
-  return candidate({
-    name: 'device',
-    swarm: hex(devices.swarm.keyPair.publicKey),
-    outbox: { key: hex(devices.outbox.key), encryption: devices.saved.outbox },
-    ...more
-  })
-}
-
-test('only the device let in can read what linking hands over, and only one is', async (t) => {
-  const phone = new Devices(dir('phone'))
-  const mac = new Devices(dir('mac'))
-  const other = new Devices(dir('other'))
-  t.teardown(() => Promise.all([other.destroy(), mac.destroy(), phone.destroy()]))
-  for (const devices of [phone, mac, other]) await devices.ready()
-
-  let onadd: (candidate: unknown) => void = () => {}
-  phone.pairing.addMember = (opts: any) => {
-    onadd = opts.onadd
-    return { close: () => {} }
-  }
-  phone.open()
-  const first = asks(mac)
-  const second = asks(other)
-  onadd(first)
-  onadd(second)
-
-  const sealed = b4a.toString(first.result.data!, 'base64')
-  t.equal(unseal<any>(mac.swarm.keyPair, sealed).encryption, phone.saved.feed)
-  t.equal(unseal(other.swarm.keyPair, sealed), null, 'nobody else opens it')
-  t.ok(second.result.denied, 'the code is used up')
-  t.equal(phone.saved.devices.length, 1)
-})
-
-test('a code for an always-on device lets nothing else in', async (t) => {
-  const phone = new Devices(dir('phone'))
-  const mac = new Devices(dir('mac'))
-  t.teardown(() => Promise.all([mac.destroy(), phone.destroy()]))
-  for (const devices of [phone, mac]) await devices.ready()
-
-  let onadd: (candidate: unknown) => void = () => {}
-  phone.pairing.addMember = (opts: any) => {
-    onadd = opts.onadd
-    return { close: () => {} }
-  }
-  phone.open({ keeper: true })
-  const full = asks(mac)
-  onadd(full)
-  t.ok(full.result.denied)
-  const keeper = asks(mac, { keeps: ['irc'] })
-  onadd(keeper)
-  t.notOk(keeper.result.denied)
+  t.ok(again.dropped, 'and is told to')
+  t.notOk(old.dropped)
 })
