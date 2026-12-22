@@ -5,10 +5,25 @@ import { settle } from './helpers.ts'
 
 const { test } = tap
 
+async function* chunks(...parts: Uint8Array[]) {
+  yield* parts
+}
+
+function redirect(to: string) {
+  return {
+    ...page(''),
+    ok: false,
+    status: 302,
+    headers: { get: (name: string) => (name === 'location' ? to : null) }
+  }
+}
+
 function page(body: string, type = 'text/html; charset=utf-8') {
   return {
     ok: true,
+    status: 200,
     headers: { get: (name: string) => (name === 'content-type' ? type : null) },
+    body: chunks(b4a.from(body)),
     text: async () => body,
     arrayBuffer: async () => {
       const bytes = b4a.from(body)
@@ -161,4 +176,63 @@ test('a kept preview is fetched again once it is a week old', async (t) => {
   next.get('https://a.bg/hut')
   await again
   t.equal(fetches, 2)
+})
+
+test('only https is fetched, wherever a link redirects', async (t) => {
+  const asked: string[] = []
+  const previews = new Previews(async (url) => {
+    asked.push(url)
+    if (url === 'https://a.bg/short') return redirect('/long')
+    if (url === 'https://a.bg/router') return redirect('http://192.168.1.1/reboot')
+    if (url === 'https://a.bg/loop') return redirect('/loop')
+    return page('<title>hut</title><meta property="og:image" content="http://192.168.1.1/x.png">')
+  })
+  const links = ['http://192.168.1.1/', 'https://a.bg/router', 'https://a.bg/short']
+  for (const url of links) {
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.get(url)
+    await ready
+  }
+  t.equal(previews.get('http://192.168.1.1/'), null)
+  t.equal(previews.get('https://a.bg/router'), null)
+  t.equal(previews.get('https://a.bg/short')!.title, 'hut', 'a redirect is followed')
+  t.deepStrictEqual(asked, ['https://a.bg/router', 'https://a.bg/short', 'https://a.bg/long'])
+
+  const ready = new Promise((resolve) => previews.once('preview', resolve))
+  previews.get('https://a.bg/loop')
+  await ready
+  t.equal(previews.get('https://a.bg/loop'), null, 'one that never ends is given up on')
+})
+
+test('no more of a page is read than its preview needs', async (t) => {
+  let sent = 0
+  async function* endless() {
+    yield b4a.from('<title>hut</title>')
+    for (;;) {
+      sent++
+      yield b4a.alloc(64 * 1024, 'x')
+    }
+  }
+  const previews = new Previews(async () => ({ ...page(''), body: endless() }))
+  const ready = new Promise((resolve) => previews.on('preview', resolve))
+  previews.get('https://a.bg')
+  await ready
+  t.equal(previews.get('https://a.bg')!.title, 'hut')
+  t.ok(sent <= 8, 'stopped at 512 KB')
+})
+
+test('an image bigger than it says is not kept', async (t) => {
+  const saved: string[] = []
+  const big = b4a.alloc(6 * 1024 * 1024)
+  const previews = new Previews(async () => ({ ...page('', 'image/png'), body: chunks(big) }), {
+    save: async (name) => {
+      saved.push(name)
+      return name
+    }
+  })
+  const ready = new Promise((resolve) => previews.on('preview', resolve))
+  previews.get('https://a.bg/big.png')
+  await ready
+  t.deepStrictEqual(saved, [])
+  t.equal(previews.get('https://a.bg/big.png'), null)
 })

@@ -911,6 +911,18 @@ export default class Messenger extends EventEmitter {
     return 'claimed'
   }
 
+  // Whether a line's links work as they stand, with their previews: ours,
+  // someone saved who's proven to have sent it, or a sender the user always
+  // shows. Anyone else's, in a direct chat too, are words until opened up:
+  // fetching one tells their site where we are. An ntfy topic is one the
+  // user follows, with no sender to judge.
+  opensLinks(contact: Contact, msg: Message): boolean {
+    if (msg.state !== 'received' || msg.via === 'ntfy') return true
+    if (this._always.has(senderKey(msg))) return true
+    const sender = contact.channel ? this._senderOf(contact, msg) : contact
+    return sender !== null && sender.saved && (proves(sender, msg) || vouched(sender, msg))
+  }
+
   // Whether a line is one public chats judge: received in a channel, and
   // not an ntfy topic (no sender) or the bridge's radio, which repeats
   // every IRC line, from everyone, as its own.

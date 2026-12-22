@@ -369,3 +369,21 @@ test('verified: their nick not logged in, in a channel, may not be them', (t) =>
   const line = messenger.thread(messenger.contacts.byNick('#hills')!).at(-1)!
   t.equal(messenger.trust(line), 'suspect')
 })
+
+test('links work as they stand only from someone proven, in a direct chat too', (t) => {
+  const { stream, nostr, messenger, maya } = setup()
+  const last = (contact: any) => messenger.thread(contact).at(-1)!
+
+  fromNostr(nostr, OTHER, 'look https://a.bg')
+  const stranger = messenger.contacts.all().find((c) => c.nostr.includes(OTHER))!
+  t.notOk(messenger.opensLinks(stranger, last(stranger)), 'a stranger writing first')
+
+  messenger.met(maya, { nostr: MAYA })
+  fromNostr(nostr, MAYA, 'look https://a.bg')
+  t.ok(messenger.opensLinks(maya, last(maya)), 'someone you met')
+
+  stream.serve(':maya!u@h PRIVMSG dom :look https://b.bg\r\n')
+  t.notOk(messenger.opensLinks(maya, last(maya)), 'anyone can take their nick')
+
+  t.ok(messenger.opensLinks(maya, messenger.send(maya, 'https://a.bg')), 'your own')
+})
