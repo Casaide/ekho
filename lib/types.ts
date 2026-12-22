@@ -251,6 +251,12 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
+  // Ours over Nostr: sent again over our log once it reached them, as a
+  // relay says only that it took it. Received: a copy sent so, the time its
+  // sender wrote the original, to fold that into it if it comes too.
+  again?: true | number
+  // Received over Nostr: when its sender says they wrote it.
+  written?: number
   // Received long after its sender wrote it (a relay held it): placed where
   // it was written, by `time`, not at the end.
   late?: boolean

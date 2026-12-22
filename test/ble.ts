@@ -194,6 +194,51 @@ test('connected over the internet, not close by: the log first, as it says when 
   t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
 })
 
+test('sent over Nostr while apart, it goes again over the log once you meet, and shows once', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  const theirNostr = new FakeNostr()
+  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
+  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
+  nostr.relay(true)
+
+  // Their phone reaches no relay: it never gets there.
+  const msg = mine.messenger.send(friend, 'dinner at 8?')
+  t.equal(msg.via, 'nostr')
+  t.equal(msg.state, 'sent')
+  const written = msg.time
+
+  const arrived = once(theirs.messenger, 'message')
+  const delivered = once(
+    mine.messenger,
+    'update',
+    (m) => m.id === msg.id && m.state === 'delivered'
+  )
+  const unlink = await link(mine, theirs)
+  const got = await arrived
+  t.equal(got.text, 'dinner at 8?')
+  t.equal(got.via, 'ble')
+  t.equal(theirs.messenger.trust(got), 'proven')
+  await delivered
+  t.equal(msg.also, 'ble', 'over the log too')
+
+  // Their relay comes back with the original: it's the same message.
+  theirNostr.hear('a'.repeat(64), 'dinner at 8?', written - (written % 1000))
+  const lines = theirs.messenger.thread(me)
+  t.equal(lines.length, 1, 'shown once')
+  t.equal(lines[0].also, 'nostr')
+
+  // Already there, nothing goes again.
+  const before = mine.ble.toJSON()
+  mine.messenger._sendAgain()
+  t.deepStrictEqual(mine.ble.toJSON(), before)
+  unlink()
+})
+
 test('apart, the usual way: the radio for a heard node', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')

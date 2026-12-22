@@ -152,6 +152,15 @@ const LATE = 5 * 60 * 1000
 // and keeps, never buried where nobody scrolls.
 const LATE_BACK = 20
 
+// A message of ours over Nostr, sent again over our log once it reaches
+// them: the data's type, and how far back one still goes (a relay keeps
+// wraps about this long).
+export const AGAIN = 'ekho/again'
+const AGAIN_BACK = 2 * 24 * 60 * 60 * 1000
+// The copy and the original are one when their dates are this close: Nostr
+// dates to the second.
+const AGAIN_NEAR = 2000
+
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
 const TWIN_WINDOW = 2 * 60 * 1000
@@ -262,6 +271,8 @@ export default class Messenger extends EventEmitter {
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
+  // Copies over the log of messages sent over Nostr, by the log's id.
+  _again: Map<string, Message>
   // The conversations followed, and what with.
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
@@ -369,6 +380,7 @@ export default class Messenger extends EventEmitter {
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
+    this._again = new Map()
     this._followed = new Map()
     this.mirrored = false
     this.phone = null
@@ -877,6 +889,8 @@ export default class Messenger extends EventEmitter {
     this.paths.add(ble)
     this.on('contacts', () => this._follow())
     this._follow()
+    // Someone's log reached: what went to them over Nostr goes again.
+    ble.on('update', () => this._sendAgain())
   }
 
   // A conversation with them as replicated logs, from meeting them in
@@ -2087,6 +2101,17 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
+    const again = this._again.get(sent.via + ':' + sent.id)
+    if (again !== undefined) {
+      if (sent.state === 'sending') return
+      this._again.delete(sent.via + ':' + sent.id)
+      if (sent.state !== 'delivered') return
+      // They have it: over their log if not over Nostr too.
+      again.also = 'ble'
+      again.state = 'delivered'
+      this.emit('update', again)
+      return
+    }
     if (sent.via === 'lora' && this._reacting.has(sent.id)) {
       const { msg, reaction } = this._reacting.get(sent.id)!
       this._reacting.delete(sent.id)
@@ -2297,7 +2322,79 @@ export default class Messenger extends EventEmitter {
       return
     }
     if (contact === null || !contact.saved) return
+    if (m.data!.type === AGAIN) {
+      if (m.via === 'ble') this._onagain(contact, m)
+      return
+    }
     this.emit('data', m, contact)
+  }
+
+  // What went to someone over Nostr and no further than a relay, sent again
+  // over your log with them now it reaches them: once each, only lately's,
+  // and only to a log, never another relay or IRC.
+  _sendAgain(): void {
+    if (this.ble === null || this.mirrored) return
+    const since = this.now() - AGAIN_BACK
+    for (const contact of this.contacts.all()) {
+      if (contact.channel || contact.conversations.length === 0) continue
+      const peer = this.peerOf(contact)
+      if (this.ble.reaches(peer) !== 'now') continue
+      const thread = this._threads.get(contact.id) ?? []
+      for (let i = thread.length - 1; i >= 0 && thread[i].time >= since; i--) {
+        const msg = thread[i]
+        if (msg.via !== 'nostr' || msg.state !== 'sent') continue
+        if (msg.again !== undefined || msg.also !== undefined || msg.file !== undefined) continue
+        const body = JSON.stringify({ text: msg.text, at: msg.time })
+        const sent = this.ble.send(peer, { text: '', data: { type: AGAIN, body } })
+        if (sent.state === 'failed') continue
+        msg.again = true
+        this._again.set(sent.via + ':' + sent.id, msg)
+        this.emit('update', msg)
+      }
+    }
+  }
+
+  // A copy over their log of what they sent over Nostr: folded into the
+  // original if that came, else theirs now, where they wrote it.
+  _onagain(contact: Contact, m: Incoming): void {
+    let copy: { text: unknown; at: unknown }
+    try {
+      copy = JSON.parse(m.data!.body)
+    } catch {
+      return
+    }
+    if (typeof copy?.text !== 'string' || copy.text === '' || !Number.isFinite(copy.at)) return
+    const { text } = copy
+    const at = copy.at as number
+    const thread = this.thread(contact)
+    const original = thread.find(
+      (o) =>
+        o.state === 'received' &&
+        o.text === text &&
+        Math.abs((typeof o.again === 'number' ? o.again : (o.written ?? -Infinity)) - at) <=
+          AGAIN_NEAR
+    )
+    if (original !== undefined) {
+      if (original.via === 'nostr' && original.also === undefined) {
+        original.also = 'ble'
+        this.emit('update', original)
+      }
+      return
+    }
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text,
+      via: 'ble',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      again: at,
+      ...when(Math.min(at, this.now()), this.now()),
+      ...(this.across.has(contact.id) ? { direct: true } : {}),
+      ...proofOf(m, 'ble')
+    })
   }
 
   // A Nostr direct message: from whoever holds that key, or someone new,
@@ -2314,6 +2411,23 @@ export default class Messenger extends EventEmitter {
     }
     contact ??= this.contacts.add({ nostr: m.from })
 
+    // Come over their log already, sent again when this didn't get here.
+    if (m.written !== undefined) {
+      const copy = this.thread(contact).find(
+        (o) =>
+          typeof o.again === 'number' &&
+          o.via === 'ble' &&
+          o.also === undefined &&
+          o.text === m.text &&
+          Math.abs(o.again - m.written!) <= AGAIN_NEAR
+      )
+      if (copy !== undefined) {
+        copy.also = 'nostr'
+        this.emit('update', copy)
+        return
+      }
+    }
+
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
@@ -2323,6 +2437,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
+      ...(m.written === undefined ? {} : { written: m.written }),
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
