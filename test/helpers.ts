@@ -1,6 +1,9 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
+import BlindPairing from 'blind-pairing'
+import { MemberRequest } from 'blind-pairing-core'
+import type Devices from '../lib/devices.ts'
 import type { Radio } from '../lib/types.ts'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
@@ -434,5 +437,72 @@ export function fakeTimers() {
       }
       now = end
     }
+  }
+}
+
+// A connection between two devices, as the swarm would hand each its end.
+export function connect(a: Devices, b: Devices): { a: any; b: any } {
+  const one = new NoiseSecretStream(true, null, { keyPair: a.swarm.keyPair })
+  const two = new NoiseSecretStream(false, null, { keyPair: b.swarm.keyPair })
+  one.rawStream.pipe(two.rawStream).pipe(one.rawStream)
+  one.on('open', () => {
+    a.swarm.connections.add(one)
+    a.swarm.emit('connection', one)
+  })
+  two.on('open', () => {
+    b.swarm.connections.add(two)
+    b.swarm.emit('connection', two)
+  })
+  for (const [devices, conn] of [
+    [a, one],
+    [b, two]
+  ] as const) {
+    conn.on('close', () => devices.swarm.connections.delete(conn))
+  }
+  return { a: one, b: two }
+}
+
+// Pairing by code with no network: a request reaches whoever has the code
+// open, and the answer comes back, by the real messages. `requests` are the
+// ones made, to send again.
+export class FakePairing {
+  members: Map<string, (request: any) => Promise<unknown>>
+  requests: { hex: string; encoded: Uint8Array }[]
+
+  constructor() {
+    this.members = new Map()
+    this.requests = []
+  }
+
+  addMember({ discoveryKey, onadd }: any) {
+    const hex = b4a.toString(discoveryKey, 'hex')
+    const member = { close: () => this.members.delete(hex), flushed: () => Promise.resolve() }
+    this.members.set(hex, onadd)
+    return member
+  }
+
+  addCandidate({ invite, userData, onadd }: any) {
+    const request = BlindPairing.createRequest(invite, userData)
+    const hex = b4a.toString(request.discoveryKey, 'hex')
+    const encoded = request.encode()
+    this.requests.push({ hex, encoded })
+    this.send(hex, encoded).then((response) => {
+      const paired = response && request.handleResponse(response)
+      if (paired) onadd(paired)
+    })
+    return { request, close: () => Promise.resolve() }
+  }
+
+  async send(hex: string, encoded: Uint8Array): Promise<Uint8Array | null> {
+    const request = MemberRequest.from(encoded)
+    request.discoveryKey = b4a.from(hex, 'hex')
+    const onadd = this.members.get(hex)
+    if (onadd === undefined) return null
+    await onadd(request)
+    return request.response
+  }
+
+  close() {
+    return Promise.resolve()
   }
 }

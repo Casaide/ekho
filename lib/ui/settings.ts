@@ -132,7 +132,7 @@ export default class Settings {
     content.appendChild(
       pathRow(
         'muted',
-        'people hidden in public chats',
+        "people you don't hear from",
         muted === 0 ? 'nobody' : String(muted),
         colors.muted,
         () => this.ui.open('muted')

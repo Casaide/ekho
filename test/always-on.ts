@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
 import fs from 'bare-fs'
+import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
@@ -74,7 +75,7 @@ async function linked(t: any, keep = true) {
     await testnet.destroy()
   })
 
-  linker.open()
+  linker.open({ keeper: true })
   await linker.devices.announced()
   await pi.ready(parse(linker.code!))
   return { bootstrap, messenger, linker, pi, piDir, irc }
@@ -161,7 +162,7 @@ test(
     const own = new FakeStream()
     messenger.setIrc(new Irc(own as never, { nick: 'kai' }))
     own.serve(':irc.example.net 001 kai :Welcome\r\n')
-    t.ok(await until(() => pi.phone?.live() === true), 'it sees the phone’s IRC is up')
+    t.ok(await until(() => pi.phoneUp()), 'it sees the phone’s IRC is up')
 
     linker.keep(SETUP)
     await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -189,6 +190,27 @@ test(
     welcome(irc.last())
     irc.last().serve(':ana!u@h PRIVMSG kai :you there?\r\n')
     t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'and the phone hears it')
+  }
+)
+
+test(
+  'it is given nothing said on the phone, and can’t have it do things',
+  { timeout: 120_000 },
+  async (t) => {
+    const { messenger, linker, pi } = await linked(t)
+    const { key } = pi.devices.saved.hub!
+    t.equal(key, b4a.toString(linker.devices.keep.key, 'hex'), 'a core of its own')
+
+    const before = messenger.contacts.all().length
+    await pi.devices.outbox.append({
+      type: 'contact',
+      id: 'made-up',
+      name: 'eve',
+      nodes: [],
+      nicks: ['eve']
+    } as never)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    t.equal(messenger.contacts.all().length, before, 'nothing it writes is done')
   }
 )
 
@@ -224,7 +246,7 @@ async function rolledBack(t: any, s: any, knows: boolean) {
 }
 
 // Started again as its service does, on the new cores it made: the phone
-// hears of them in its outbox and reads them from the start, with nobody
+// hears of them as they connect and reads them from the start, with nobody
 // linking anything.
 async function startedAgain(t: any, s: any, older: AlwaysOn) {
   const { messenger, linker, irc, bootstrap } = s
@@ -246,10 +268,6 @@ async function startedAgain(t: any, s: any, older: AlwaysOn) {
   await newest.ready()
   t.ok(newest.linked, 'still linked')
   await told
-  t.ok(
-    await until(() => newest.devices.saved.told === newest.devices.saved.fresh),
-    'it knows the phone heard'
-  )
   t.notEqual(linker.devices.saved.devices[0].history.key, before, 'which reads its new history')
   t.ok(await until(() => irc.streams.length > dials), 'on IRC again')
   welcome(irc.last())

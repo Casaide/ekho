@@ -11,8 +11,8 @@ import Keeping from './keeping.ts'
 import type { KeepSetup } from './keeping.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
-import { Recorder, RemoteCarrier } from 'anypath/history'
-import type { Ask, Record } from 'anypath/history'
+import { Recorder } from 'anypath/history'
+import type { Ask } from 'anypath/history'
 import Wakes from './wakes.ts'
 import type { PushSetup, WakesState } from './wakes.ts'
 import type { Post } from './push.ts'
@@ -22,6 +22,8 @@ interface State {
   link: Saved | null
   applied: number
   setup: KeepSetup | null
+  // Whether the phone's own IRC was up, when last heard.
+  phone?: boolean
   // How to wake the phone, and the wake-ups still owed it.
   push?: PushSetup | null
   wakes?: WakesState | null
@@ -37,10 +39,12 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 
 // ekho as an always-on device (keeper.ts): linked to the phone like any
 // other device, it runs IRC with the login the phone sends, and records what
-// its paths do into its own history core, which the phone replicates. No
-// device is special: whichever holds the nick hears IRC, so this one only
-// connects while the phone's own IRC isn't up, never takes the nick from it,
-// and sends what the phone asks while it holds it. No screen, no Messenger.
+// its paths do into its own history core, which the phone replicates. The
+// phone gives it that and no more: not what's said on its other paths, nor
+// any way to have the phone do things. Whichever holds the nick hears IRC, so
+// this one only connects while the phone's own IRC isn't up, never takes the
+// nick from it, and sends what the phone asks while it holds it. No screen, no
+// Messenger.
 //
 // It also wakes the phone when ekho there is closed: each message recorded
 // here that should notify the phone goes to it as a push (lib/wakes.ts),
@@ -62,8 +66,6 @@ export default class AlwaysOn extends EventEmitter {
   carrier: IrcCarrier
   recorder: Recorder | null
   wakes: Wakes | null
-  // The phone's IRC, from its history core.
-  phone: RemoteCarrier | null
   // The client of the attempt under way or connected, for tests.
   client: Irc | null
 
@@ -112,33 +114,20 @@ export default class AlwaysOn extends EventEmitter {
     this.paths = new AnyPath([this.carrier])
     this.recorder = null
     this.wakes = null
-    this.phone = null
     this.irc = new Link('irc', (detail) => this._open(detail), {
       retry: opts.retry ?? [0, 5_000, 15_000, 60_000]
     })
     // The phone may always hold the nick, so always give it the moment.
     // Waits as lib/turn.ts says: long after a restart, short after a drop.
     this.turn = new Turn(this.irc, {
-      elsewhere: () => this.phone?.live() === true,
+      elsewhere: () => this.phoneUp(),
       others: () => true,
       grace: opts.grace,
       again: opts.again
     })
 
     this.devices.on('change', () => this._save())
-    // Our own history no longer matches the copy the phone has (this device
-    // lost the end of it, a power cut say, and wrote on): Hypercore closes
-    // it, so nothing more can be recorded. Listened for from the start, as
-    // it's found the moment the phone replicates.
-    this.devices.history.on('conflict', () => this._forked())
-    this.devices.asks.on('conflict', () => this._forked())
-    // How far it wrote, saved within seconds: a power cut that takes more
-    // than that from the store is seen on opening, and the rest as a fork.
-    this.devices.history.on('append', () => {
-      if (this.renewed) return
-      this._state.written = this.devices.history.length
-      this._save()
-    })
+    this._watch()
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
       this.emit('irc', this.irc.state)
@@ -152,42 +141,50 @@ export default class AlwaysOn extends EventEmitter {
   // Start: link with `code` (as parse() gives it) if not linked yet, then
   // keep IRC as the phone says. Rejects if not linked and no code is given,
   // or the phone doesn't answer.
-  // A code while linked links again, as after the phone forgot it.
+  // A code while linked links again, as after the phone forgot it; the link
+  // it has stays until that's done.
   async ready(code: string | null = null): Promise<void> {
     await this.devices.ready()
-    if (code !== null && this.linked) {
-      this.devices.unlink()
-      // Another phone's feed, maybe: read from its start.
-      this._state.applied = 0
-    }
-    if (!this.linked) {
+    if (code !== null || !this.linked) {
       if (code === null) throw new Error('not linked yet: give a code from the phone')
       this.emit('log', 'linking…')
       await this.devices.join(code, this.name, { keeps: ['irc'] })
+      // What a phone said over a link before this one is over with it.
+      this._state = {
+        link: this.devices.saved,
+        applied: 0,
+        setup: null
+      }
+      this._saveNow()
+      this._watch()
       this.emit('log', 'linked to the phone as ' + this.name)
     }
 
     if (this.devices.history.length < (this._state.written ?? 0)) {
       return this._renew(
+        this.devices.history.length,
         'this device lost the end of its saved messages, a power cut perhaps, so it starts new ones rather than write over what the phone has'
       )
     }
-    // New cores from a run before: the phone hears of them, again if that
-    // run stopped before it could say.
-    await this.devices.tell()
-    if (this.renewed) return
-
-    const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
-    await this._history(self)
+    await this._history()
     // Forked as it started: whatever comes next is for the next run.
     if (this.renewed) return
     const keeping = new Keeping(this.devices.hubFeed!, this.devices.swarm.keyPair, {
       applied: this._state.applied,
       setup: this._state.setup,
-      push: this._state.push ?? null
+      push: this._state.push ?? null,
+      irc: this._state.phone
     })
     this.keeping = keeping
     if (this.renewed) return
+    const { hubFeed } = this.devices
+    hubFeed.on('peer-add', () => this.turn.update())
+    hubFeed.on('peer-remove', () => this.turn.update())
+    keeping.on('irc', (on: any) => {
+      this._state.phone = on
+      this._save()
+      this.turn.update()
+    })
     keeping.on('applied', (applied: number) => {
       this._state.applied = applied
       this._save()
@@ -199,6 +196,12 @@ export default class AlwaysOn extends EventEmitter {
     await keeping.update()
   }
 
+  // Whether the phone's own IRC is up: it last said so, and can be reached
+  // now to have said otherwise.
+  phoneUp(): boolean {
+    return this.keeping?.irc === true && this.devices.hubFeed.peers.length > 0
+  }
+
   // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
     if (this._writing !== null) this._saveNow()
@@ -208,10 +211,28 @@ export default class AlwaysOn extends EventEmitter {
     await this.devices.destroy()
   }
 
+  // The history this device writes, new with each link.
+  _watch(): void {
+    const { history } = this.devices
+    // It no longer matches the copy the phone has (this device lost the end
+    // of it, a power cut say, and wrote on): Hypercore closes it, so nothing
+    // more can be recorded. Listened for from the start, as it's found the
+    // moment the phone replicates.
+    history.on('conflict', () => {
+      if (history === this.devices.history) this._forked()
+    })
+    // How far it wrote, saved within seconds: a power cut that takes more
+    // than that from the store is seen on opening, and the rest as a fork.
+    history.on('append', () => {
+      if (this.renewed || history !== this.devices.history) return
+      this._state.written = history.length
+      this._save()
+    })
+  }
+
   _stop(): void {
     this.keeping?.removeAllListeners()
     this.keeping = null
-    this.phone?.removeAllListeners('update')
     this.wakes?.close()
     this.turn.want(false)
     this.recorder?.close()
@@ -222,32 +243,34 @@ export default class AlwaysOn extends EventEmitter {
   // it starts afresh with new cores.
   _forked(): void {
     this._renew(
+      0,
       "this device's saved messages forked from the phone's copy, so it can't record any more"
     )
   }
 
-  // New cores, opened next run, which tells the phone their keys in this
-  // device's outbox, which it already follows: nobody needs to do anything.
-  // Saved before anything else, so a crash now still starts on them.
-  _renew(why: string): void {
+  // A new core, opened next run, which tells the phone as they connect:
+  // nobody needs to do anything. Saved before anything else, so a crash now
+  // still starts on it. `readable`: how much of the old one the phone can
+  // still read.
+  _renew(readable: number, why: string): void {
     if (this.renewed) return
     this.renewed = true
     this._stop()
     // What was being written as it forked fails: nothing to do about it.
     this.recorder?.flushed().catch(noop)
     this.irc.stop()
-    // What was owed, read and written is of the old cores.
+    // What was owed, read and written is of the old one.
     this._state.wakes = null
     this._state.written = 0
-    this.devices.renew()
+    this.devices.renew(readable)
     this._saveNow()
     this.emit('log', 'history: ' + why + '; new history next run')
     this.emit('renewed')
   }
 
-  // What this device's IRC does, into its history core; the phone's, from
-  // its; and the sends the phone asks, done here.
-  async _history(self: string): Promise<void> {
+  // What this device's IRC does, into its history core, and the sends the
+  // phone asks, done here.
+  async _history(): Promise<void> {
     const hub = this.devices.saved.hub!
     const wakes = new Wakes(this.devices.history, this._post, {
       core: b4a.toString(this.devices.history.key, 'hex').slice(0, 16),
@@ -266,30 +289,13 @@ export default class AlwaysOn extends EventEmitter {
     // owed from the last run goes out as soon as it can.
     wakes.set('phone', 'phone', this._state.push ?? null)
     wakes.update()
-    if (hub.history === undefined || hub.asks === undefined) return
-    const history = await this.devices.remoteLog<Record>(hub.history)
+    if (hub.asks === undefined) return
     const asks = await this.devices.remoteLog<Ask>(hub.asks)
-    const phone = new RemoteCarrier('irc via phone', 'irc', history, this.devices.asks, {
-      self,
-      caps: this.carrier.caps,
-      start: hub.history.read,
-      reachable: () => history.peers.length > 0
-    })
-    this.phone = phone
-    const reach = () => phone.emit('update')
-    ;(history as any).on('peer-add', reach)
-    ;(history as any).on('peer-remove', reach)
-    phone.on('read', (read: number) => {
-      hub.history!.read = read
-      this._save()
-    })
-    phone.on('update', () => this.turn.update())
     this.recorder.on('done', (_key: string, done: number) => {
       hub.asks!.done = done
       this._save()
     })
     this.recorder.follow(asks, hub.key, hub.asks.done)
-    await phone.update()
   }
 
   // How the phone said to wake it, or not to.

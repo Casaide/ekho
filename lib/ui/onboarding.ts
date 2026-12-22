@@ -66,7 +66,7 @@ export default class Onboarding {
       [back(() => this.back()), this._count, this._skip]
     )
     this._body = scroll({ paddingHorizontal: 28, paddingVertical: 20, gap: 14 })
-    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.cropRoot])
+    this.root = view({ flex: 1 }, [this._header, this._body, this._profile.pick.root])
   }
 
   // The pages, in order: the radio's and IRC's steps open from the ways page
@@ -96,8 +96,8 @@ export default class Onboarding {
   // The step before, or false on the first one.
   back(): boolean {
     // Choosing a picture's square: back to the step.
-    if (this._profile.cropping) {
-      this._profile.cancelCrop()
+    if (this._profile.pick.cropping) {
+      this._profile.pick.cancel()
       return true
     }
     if (this.step === 'link') {
@@ -155,7 +155,7 @@ export default class Onboarding {
     detach(this._profile.root)
     detach(this._code)
     clear(content)
-    if (this._profile.showCrop(this._body)) return
+    if (this._profile.pick.show(this._body)) return
 
     const steps: Step[] = this.steps().filter((s) => s !== 'welcome')
     const at = steps.indexOf(this.step)
@@ -229,12 +229,14 @@ export default class Onboarding {
     this.ui.actions.joinLink(code)
   }
 
-  // How your saved contacts see you: a picture and a name.
+  // How your saved contacts and private channels see you: a picture and a name.
   _you(content: any): void {
     content.appendChild(title('you'))
     this._profile.render()
     content.appendChild(this._profile.root)
-    content.appendChild(note('Only people you save see this.', 'center'))
+    content.appendChild(
+      note('Only people you save, and people in your private channels, see this.', 'center')
+    )
     content.appendChild(wide(button('next', () => this.saveProfile(), primary())))
   }
 

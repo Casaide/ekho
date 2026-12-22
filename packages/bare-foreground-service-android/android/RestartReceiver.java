@@ -10,6 +10,13 @@ import android.content.Intent;
 public class RestartReceiver extends BroadcastReceiver {
   @Override
   public void onReceive(Context context, Intent intent) {
-    KeepAliveService.stopped(context);
+    // An exception here would end the process.
+    try {
+      String action = intent.getAction();
+      boolean update = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+      KeepAliveService.stopped(context, update ? "update" : "boot");
+    } catch (Throwable e) {
+      android.util.Log.w("ekho-service", "restart: " + e);
+    }
   }
 }

@@ -87,7 +87,9 @@ try {
   if (!stopping) {
     console.error((err as Error).message)
     if (!keeper.linked) {
-      console.error('On the phone, tap link a device, then run: bare keeper.ts <code>')
+      console.error(
+        'On the phone, under devices, tap link an always-on device, then run: bare keeper.ts <code>'
+      )
     }
     Bare.exit(1)
   }

@@ -15,6 +15,7 @@ import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
+import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import { apply } from '../theme.ts'
@@ -49,6 +50,7 @@ import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
 import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
+import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Languages from '../languages.ts'
@@ -106,7 +108,8 @@ export interface UiActions {
   // Not offered as one chat again this run.
   keepApart(cell: string): void
   // Linking devices (lib/ui/linking.ts).
-  openLink(): void
+  // `keeper`: for an always-on device.
+  openLink(keeper?: boolean): void
   closeLink(): void
   joinLink(code: string): void
   unlink(): void
@@ -249,6 +252,8 @@ export default class Ui extends EventEmitter {
   meeting: Meeting | null
   // Profiles and pictures, once they've loaded; null while they're off.
   profiling: Profiling | null
+  // What's shared with everyone in a private channel, once it's loaded.
+  sharing: Sharing | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   // Developer options (the log) shown: hidden from everyone else, turned on
@@ -366,6 +371,7 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
     this.profiling = null
+    this.sharing = null
 
     this.linking = {
       role: 'alone',
@@ -396,7 +402,11 @@ export default class Ui extends EventEmitter {
     })
     this._build()
 
-    // Lift everything above the on-screen keyboard while it's open.
+    // Lift everything above the on-screen keyboard while it's open. On
+    // Android the window itself stays put (`adjustNothing` in the manifest):
+    // moved by both, the row with the lock and send ends up under the keys.
+    // Before Android 15 it hears of the keyboard only edge to edge
+    // (EdgeToEdge.java).
     Keyboard.on('change', ({ height }: { height: number }) => {
       this.root.style = {
         ...this.root.style,
@@ -415,6 +425,13 @@ export default class Ui extends EventEmitter {
       this.schedule()
     })
     messenger.on('update', () => this.schedule())
+    // Two people joined into one: what was being written to one is the other's.
+    messenger.on('merged', (from: string, to: string) => {
+      this._thread.joined(from, to)
+      if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
+      if (this.reading === from) this.reading = to
+    })
+    messenger.on('forgotten', (id: string) => this._thread.forget(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -512,12 +529,14 @@ export default class Ui extends EventEmitter {
     const channels = this._setup.channels
     const joined = this._setup.joined
     const requests = this._chats.requests
+    const drafts = this._thread.drafts()
     this._log.close()
     this._thread.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
     this._build()
+    this._thread.restore(drafts)
     this._setup.channels = channels
     this._setup.joined = joined
     this._chats.requests = requests
@@ -579,8 +598,12 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'chats') return false
-    if (this.page === 'profile' && this._profile.form.cropping) {
-      this._profile.form.cancelCrop()
+    if (this.page === 'profile' && this._profile.form.pick.cropping) {
+      this._profile.form.pick.cancel()
+      return true
+    }
+    if (this.page === 'contact' && this._contact.pick.cropping) {
+      this._contact.pick.cancel()
       return true
     }
     if (this.page === 'thread' && this._thread.menu.open) {
@@ -1043,7 +1066,7 @@ export default class Ui extends EventEmitter {
       remote
         .query('whois', nick)
         .then((answer: { ok: boolean; value?: unknown }) =>
-          done(answer.ok ? (answer.value as Whois | null) : null)
+          done(answer.ok && isWhois(answer.value) ? answer.value : null)
         )
       return true
     }
@@ -1083,7 +1106,7 @@ export default class Ui extends EventEmitter {
 
   // A short plain line over the working app, never a stack: what went
   // wrong in a few words, dismissed with a tap. The details are in the log.
-  showError(message: string): void {
+  showError(message: string, action?: { label: string; fn: () => void }): void {
     clear(this._banner)
     this._banner.style = {
       flexDirection: 'row',
@@ -1096,6 +1119,18 @@ export default class Ui extends EventEmitter {
     this._banner.appendChild(
       text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
     )
+    if (action !== undefined) {
+      this._banner.appendChild(
+        link(
+          action.label,
+          () => {
+            this.hideError()
+            action.fn()
+          },
+          { color: colors.accent }
+        )
+      )
+    }
     this._banner.appendChild(link('ok', () => this.hideError(), { color: colors.accent }))
   }
 
@@ -1126,15 +1161,29 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Someone's square: their picture if they're saved and sent one, else
-  // their signal, drawn from their key or nick. A channel's in its path's
-  // colour: a place's, a topic's, irc's when the radio can't reach it.
-  face(contact: Contact, size = 38): any {
-    if (contact.channel) {
-      const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-      return avatar(seedOf(contact), size, { color })
+  // The file of someone's picture, if they're saved and sent one, else the one
+  // on their card in a private channel you share, or of the one set for
+  // everyone in a channel; null for none.
+  picture(contact: Contact): string | null {
+    if (this.profiling === null) return null
+    if (contact.channel) return this.profiling.room(contact)
+    const theirs = this.profiling.picture(contact)
+    if (theirs !== null || this.sharing === null) return theirs
+    for (const key of contact.nostr) {
+      const found = this.sharing.member(key)
+      if (found !== null) return this.profiling.member(found.member)
     }
-    return avatar(seedOf(contact), size, { picture: this.profiling?.picture(contact) ?? null })
+    return null
+  }
+
+  // Someone's square: their picture, else their signal, drawn from their key
+  // or nick. A channel's signal is in its path's colour: a place's, a
+  // topic's, irc's when the radio can't reach it.
+  face(contact: Contact, size = 38): any {
+    const picture = this.picture(contact)
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
+    const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
+    return avatar(seedOf(contact), size, { color, picture })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's
@@ -1221,10 +1270,13 @@ export default class Ui extends EventEmitter {
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
-    // A contact joined into another no longer exists.
-    if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {
-      this.selected = null
-      if (this.page === 'thread' || this.page === 'contact') this._down()
+    // As it is now: a linked device gets each contact anew from the phone.
+    // One deleted no longer exists.
+    if (this.selected !== null) {
+      this.selected = this.messenger.contacts.get(this.selected.id)
+      if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
+        this._down()
+      }
     }
     if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
       this.page = this.tab

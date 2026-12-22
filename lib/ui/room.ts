@@ -18,7 +18,7 @@ export interface Room {
   info: string
   // Its info's paths, in the order tried.
   paths: { network: string; address: string; color: string }[]
-  // Why it goes the way it does, said on tapping the line above the
+  // Why it goes the way it does, said on tapping the lock by the
   // message box, when the radio can't reach it.
   why: string
 }

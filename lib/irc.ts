@@ -533,6 +533,19 @@ export interface Whois {
   away: string | null
 }
 
+// Whether an answer from another device is one.
+export function isWhois(value: any): value is Whois {
+  const said = (v: unknown) => v === null || (typeof v === 'string' && v.length <= 512)
+  return (
+    typeof value?.nick === 'string' &&
+    [value.nick, value.user, value.host, value.realname].every(said) &&
+    [value.server, value.account, value.away].every(said) &&
+    Array.isArray(value.channels) &&
+    value.channels.every((c: unknown) => typeof c === 'string') &&
+    (value.idle === null || typeof value.idle === 'number')
+  )
+}
+
 function parse(line: string): Parsed {
   // IRCv3 message tags come first when the server sends them.
   const tags: Record<string, string> = {}

@@ -9,7 +9,7 @@
     "read": [],
     "heard": "now"
   },
-  "link": { "version": 2, "hub": { "key": 5 }, "devices": [1] },
+  "link": { "version": 3, "hub": { "key": 5 }, "devices": [1] },
   "logs": { "sent": "x", "written": 4 },
   "waking": { "on": "yes", "vapid": 3 },
   "cleared": { "#mesh": "x" }

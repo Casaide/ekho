@@ -1,9 +1,8 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
-import Messenger from '../lib/messenger.ts'
-import Hub from '../lib/hub.ts'
-import type { Entry } from '../lib/hub.ts'
+import Keep from '../lib/keep.ts'
+import type { KeepEntry } from '../lib/keep.ts'
 import Keeping from '../lib/keeping.ts'
 import type { KeepSetup } from '../lib/keeping.ts'
 import { deviceKeys, vapidKeys } from '../lib/push.ts'
@@ -32,14 +31,14 @@ function push() {
 }
 
 test('the IRC login and push setup reach only the device they are sealed to', async (t) => {
-  const feed = new FakeLog<Entry>()
-  const hub = new Hub(new Messenger({ mesh: true, ircChannel: '#mesh' }), feed)
+  const feed = new FakeLog<KeepEntry>()
+  const keep = new Keep(feed)
   const pi = crypto.keyPair()
   const mac = crypto.keyPair()
   const toPi = b4a.toString(pi.publicKey, 'hex')
   const setup = push()
-  hub.keep(toPi, SETUP)
-  hub.push(toPi, setup)
+  keep.setup(toPi, SETUP)
+  keep.push(toPi, setup)
   await new Promise((r) => setTimeout(r, 10))
 
   t.notOk(
@@ -64,7 +63,7 @@ test('the IRC login and push setup reach only the device they are sealed to', as
   t.equal(other.setup, null, 'another device reads nothing')
   t.equal(other.push, null)
 
-  hub.push(toPi, null)
+  keep.push(toPi, null)
   await new Promise((r) => setTimeout(r, 10))
   await keeping.update()
   t.equal(keeping.push, null, 'turned off')
@@ -72,22 +71,27 @@ test('the IRC login and push setup reach only the device they are sealed to', as
 })
 
 test('a push setup that is not one is ignored', async (t) => {
-  const feed = new FakeLog<Entry>()
-  const hub = new Hub(new Messenger({ mesh: true, ircChannel: '#mesh' }), feed)
+  const feed = new FakeLog<KeepEntry>()
+  const keep = new Keep(feed)
   const pi = crypto.keyPair()
   const toPi = b4a.toString(pi.publicKey, 'hex')
-  hub.seal(toPi, { type: 'push', setup: { ...push(), endpoint: 'http://plain.example' } } as never)
+  keep.seal(toPi, { type: 'push', setup: { ...push(), endpoint: 'http://plain.example' } } as never)
   await new Promise((r) => setTimeout(r, 10))
   const keeping = new Keeping(feed, pi)
   await keeping.update()
   t.equal(keeping.push, null)
 })
 
-test('an older phone’s login in the clear still works', async (t) => {
-  const feed = new FakeLog<Entry>()
-  const pi = crypto.keyPair()
-  await feed.append({ type: 'keep', to: b4a.toString(pi.publicKey, 'hex'), setup: SETUP })
-  const keeping = new Keeping(feed, pi)
+test('it hears whether the phone’s own IRC is up, once per change', async (t) => {
+  const log = new FakeLog<KeepEntry>()
+  const keep = new Keep(log)
+  const keeping = new Keeping(log, crypto.keyPair())
+  const heard: boolean[] = []
+  keeping.on('irc', (on: any) => heard.push(on))
+  for (const on of [true, true, false]) keep.irc(on)
+  await keep.flushed()
   await keeping.update()
-  t.deepStrictEqual(keeping.setup, SETUP)
+
+  t.deepStrictEqual(heard, [true, false])
+  t.equal(log.length, 2)
 })

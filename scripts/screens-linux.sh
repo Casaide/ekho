@@ -25,6 +25,10 @@ npx bare-build app.ts \
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
 mkdir -p "$home/.ekho" "$home/.config/gtk-4.0" store/play
+# What's shared in the private channel, its picture and cards (which show for
+# 60 days from when they were made), and a profile.
+cp scripts/demo-rooms.json "$home/.ekho/rooms.json"
+cp scripts/demo-profiles.json "$home/.ekho/profiles.json"
 # GTK rings a focused field in its own blue, which no phone draws: off, so
 # the shots look like the app.
 echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
@@ -68,8 +72,15 @@ shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
+# Private ways and one that isn't: the lines where that changes, and who can
+# read it, on tapping the lock.
+anna=nostr:$(printf 'c3%.0s' $(seq 32))
+shot docs/screenshots/phone-private.png 390x844 '150,764 type:see_you_tonight' "$anna"
+shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,_nice_node' 'irc:jules'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
+# A private channel's details, with the picture shared in it.
+shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translations"
 shot docs/screenshots/phone-language.png 390x844 '26,764 100,725' '#hiking' "$translations"

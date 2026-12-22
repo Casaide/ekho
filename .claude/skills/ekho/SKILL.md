@@ -22,7 +22,7 @@ AGENTS.md at the repo root has the product decisions, layout and open questions;
 ## Testing
 
 1. Add or change a bare-tap test in `test/` that uses the module the way the app does. Fakes live in `test/helpers.ts` (`FakeRadio`, `FakeStream`, `clock`).
-2. Register new test files in `test.ts`.
+2. Register new test files in `test/core.ts`.
 3. Run `npm test`, `npm run lint` and `npm run typecheck`.
 4. Without npm access, the core can still be checked under Node 22.18+ with `node --test test.ts`, given stand-in modules for `bare-events`, `b4a` and `bare-tap` in a parent `node_modules`. Never commit the stand-ins.
 

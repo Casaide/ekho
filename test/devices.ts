@@ -4,6 +4,7 @@ import path from 'bare-path'
 import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet'
 import Devices from '../lib/devices.ts'
+import { connect } from './helpers.ts'
 
 const { test } = tap
 
@@ -76,6 +77,8 @@ test(
     t.equal(phone.saved.devices[0].ble, macBle, 'the phone has the Mac’s Bluetooth key')
     t.equal(mac.saved.hub!.ble, phoneBle, 'the Mac has the phone’s Bluetooth key')
 
+    t.equal(mac.saved.hub!.swarm, hex(phone.swarm.keyPair.publicKey), 'and its swarm key')
+
     t.ok(phone.knows(mac.bleKeyPair.publicKey), 'the phone knows the Mac over Bluetooth')
     t.ok(mac.knows(phone.bleKeyPair.publicKey), 'the Mac knows the phone over Bluetooth')
     t.notOk(phone.knows(stranger.bleKeyPair.publicKey), 'but not a stranger')
@@ -103,11 +106,13 @@ test('an always-on device says it keeps IRC when linking', { timeout: 120_000 },
 
   t.deepStrictEqual(phone.saved.devices[0].keeps, ['irc'])
   t.equal(phone.saved.devices[0].swarm, hex(pi.swarm.keyPair.publicKey))
-  // Each has the other's history and asks cores, to read and to do.
   t.equal(phone.saved.devices[0].history?.key, hex(pi.history.key))
-  t.equal(phone.saved.devices[0].asks?.key, hex(pi.asks.key))
-  t.equal(pi.saved.hub!.history?.key, hex(phone.history.key))
-  t.equal(pi.saved.hub!.asks?.key, hex(phone.asks.key))
+  // What it's given is made for keeping IRC: not the feed, nor the history.
+  t.equal(pi.saved.hub!.key, hex(phone.keep.key))
+  t.notOk(JSON.stringify(pi.saved).includes(phone.saved.feed))
+  t.notOk(JSON.stringify(pi.saved).includes(phone.saved.history!))
+  const asks = await phone.asksOf(phone.saved.devices[0])
+  t.equal(pi.saved.hub!.asks?.key, hex(asks.key))
 })
 
 test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) => {
@@ -125,4 +130,87 @@ test('joining a code nobody answers gives up', { timeout: 60_000 }, async (t) =>
   await t.rejects(mac.join('abcdefghjk', 'mac', { timeout: 1000 }), /no answer/)
   t.ok(Date.now() - started < 10_000, 'soon after the timeout')
   t.equal(mac.saved.hub, null, 'not linked')
+})
+
+// What `reader` gets of the first entry in `owner`'s outbox: null if nothing
+// comes.
+async function read(reader: Devices, owner: Devices): Promise<unknown> {
+  const core = reader.store.get({
+    key: owner.outbox.key,
+    valueEncoding: 'json',
+    encryption: { key: b4a.from(owner.saved.outbox, 'hex') }
+  })
+  await core.ready()
+  return core.get(0, { timeout: 2000 }).catch(() => null)
+}
+
+function hubOf(phone: Devices) {
+  return {
+    key: hex(phone.feed.key),
+    encryption: phone.saved.feed,
+    swarm: hex(phone.swarm.keyPair.publicKey),
+    topic: hex(phone.feed.discoveryKey),
+    applied: 0
+  }
+}
+
+test('a linked device replicates with its phone, and nobody else', async (t) => {
+  const phone = new Devices(dir('phone'))
+  const mac = new Devices(dir('mac'))
+  const stranger = new Devices(dir('stranger'))
+  t.teardown(() => Promise.all([stranger.destroy(), mac.destroy(), phone.destroy()]))
+  for (const devices of [phone, mac, stranger]) await devices.ready()
+
+  mac.saved.hub = hubOf(phone)
+  phone.saved.devices = [
+    {
+      name: 'mac',
+      swarm: hex(mac.swarm.keyPair.publicKey),
+      outbox: { key: hex(mac.outbox.key), encryption: mac.saved.outbox },
+      done: 0
+    }
+  ]
+  // One that would take anything it's given.
+  stranger.saved.hub = { ...hubOf(phone), swarm: hex(mac.swarm.keyPair.publicKey) }
+  await mac.outbox.append({ type: 'sync' } as never)
+
+  connect(mac, stranger)
+  t.equal(await read(stranger, mac), null, 'nothing for a stranger, even one with the key')
+  connect(mac, phone)
+  t.deepStrictEqual(await read(phone, mac), { type: 'sync' }, 'the phone gets it')
+})
+
+test('forgetting a device hangs up on it', async (t) => {
+  const phone = new Devices(dir('phone'))
+  const mac = new Devices(dir('mac'))
+  t.teardown(() => Promise.all([mac.destroy(), phone.destroy()]))
+  await phone.ready()
+  await mac.ready()
+
+  const device = {
+    name: 'mac',
+    swarm: hex(mac.swarm.keyPair.publicKey),
+    outbox: { key: hex(mac.outbox.key), encryption: mac.saved.outbox },
+    done: 0
+  }
+  phone.saved.devices = [device]
+  const conns = connect(phone, mac)
+  await new Promise((resolve) => conns.b.once('open', resolve))
+  const closed = new Promise((resolve) => conns.b.once('close', () => resolve(true)))
+  phone.forget(device)
+  t.ok(await closed, 'the open connection is gone')
+  t.notOk(phone.knows(mac.swarm.keyPair.publicKey))
+})
+
+test('devices linked before this version link again', (t) => {
+  const old = new Devices(dir('old'))
+  const again = new Devices(dir('again'), {
+    ...old.saved,
+    version: 2,
+    hub: { key: 'a'.repeat(64), encryption: 'b'.repeat(64), applied: 3 } as never
+  })
+  t.teardown(() => Promise.all([again.destroy(), old.destroy()]))
+  t.equal(again.saved.hub, null)
+  t.ok(again.dropped, 'and is told to')
+  t.notOk(old.dropped)
 })

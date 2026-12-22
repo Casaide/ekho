@@ -52,7 +52,7 @@ export default class Devices {
           ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
           : 'always-on ' +
               linking.keeper +
-              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read what it keeps.',
+              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, direct messages there too. no other chat goes to it.',
         {
           color: linking.keeper === null ? colors.muted : colors.soft,
           fontSize: 12,
@@ -60,6 +60,15 @@ export default class Devices {
         }
       )
     )
+    if (linking.keeper === null && linking.code === null) {
+      content.appendChild(
+        button(
+          'link an always-on device ›',
+          () => this.ui.actions.openLink(true),
+          chip(colors.accent)
+        )
+      )
+    }
     if (linking.keeper !== null && this.ui.waking !== null) this._notifications(linking.keeper)
   }
 

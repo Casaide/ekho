@@ -35,15 +35,21 @@ Nostr carries private messages over the internet, encrypted so only the person y
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
-The message box runs along the bottom. On top, a line like `private · via nostr` says how the next message in this conversation goes, with how much of the limit you've used beside it; the same shows as a line filling along the box's bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send. Tap the line to see who can read it and, when it isn't plain, why it goes that way (for example, their radio hasn't been heard, so it goes over IRC).
+The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
 
 ## Private or not
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-private.png" width="230" align="right" alt="A conversation that stopped being private for one message, and is private again">
+
 ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key and anyone you reach by radio direct message have none.
 
-Inside a conversation it's about the next message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
+Inside a conversation it's about the next message. It sits at the left of the row under the message box: a solid green lock and **private**, or an open orange lock and **not private**. Tap it, or its ⓘ, for who can read it, which way it goes and, where there's something you can do about it, what.
+
+A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**now over irc · not private**), **not private** by the message box, and an orange **SEND**. If you had already started typing while it was private, the first tap on **SEND** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
+
+<br clear="right">
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -64,7 +70,9 @@ ekho marks only what differs from the status line, so a quiet conversation has n
 
 | Label                                   | Meaning                                                                             |
 | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `── now over irc ──`                    | The messages below came or went over the other path.                                |
+| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.    |
+| `now over irc · not private`, in orange | From here on, others can read the messages.                                         |
+| `now over nostr · private again`        | From here on, only the two of you can.                                              |
 | `delivered`                             | Their radio acknowledged it.                                                        |
 | `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
 | `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                            |

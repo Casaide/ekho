@@ -24,10 +24,10 @@ const { Window, Image } = native
 const ANA = 'a'.repeat(64)
 const IVAN = 'b'.repeat(64)
 
-// A tiny JPEG: its start, then filler.
+// A tiny JPEG: its headers, then filler.
 function picture(size = 2000): Uint8Array {
   const data = b4a.alloc(size, 7)
-  data.set([0xff, 0xd8, 0xff, 0xe0])
+  data.set(jpegOf(160, 160, 0))
   return data
 }
 
@@ -51,6 +51,7 @@ test('a profile breaking a limit is refused before or as it is decoded', (t) => 
   t.ok(decode(encode({ ...profile(1), about: 'é'.repeat(140) })), 'about counts letters')
   t.equal(decode(encode({ ...profile(1), picture: picture(PICTURE + 1) })), null, 'big picture')
   t.equal(decode(encode({ ...profile(1), picture: b4a.alloc(100, 1) })), null, 'not a JPEG')
+  t.equal(decode(encode({ ...profile(1), picture: jpegOf(8000, 8000) })), null, 'huge once drawn')
   t.equal(decode(encode(profile(0))), null, 'no version')
   t.equal(decode(encode({ ...profile(1), name: 'Ana\u202e' })), null, 'text turned around')
 })
@@ -447,10 +448,10 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   screen._about.emit('blur')
   t.equal(screen._about.style.borderColor, colors.edge)
   picked.push(jpegOf(640, 480))
-  await screen._pick()
+  await screen.pick.open()
   ui.render()
   t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing the square')
-  await screen._useCrop()
+  await screen.pick.use()
   t.deepStrictEqual(cropped, [{ x: 80, y: 0, side: 480 }], 'the middle square, untouched')
   ui.render()
   t.notOk(texts(ui.root).includes('drag to choose what shows'))
@@ -464,7 +465,7 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   t.equal(pictures(ui.root).length, 1, 'shown')
 
   // Cancelled: the picture stays.
-  await screen._pick()
+  await screen.pick.open()
   screen.save()
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
 })
@@ -475,35 +476,35 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   ui.render()
   const screen = (ui as any)._profile.form
   picked.push(jpegOf(640, 480))
-  await screen._pick()
+  await screen.pick.open()
   ui.render()
 
   // A picture 640 wide shows 280 wide: dragging 35 points left moves the
   // square 80 pixels, to the left edge.
-  const stage = screen._frame.parent
+  const stage = screen.pick._frame.parent
   const touch = stage.children[stage.children.length - 1]
   touch.emit('pointerdown', { x: 100, y: 100 })
   touch.emit('pointermove', { x: 65, y: 100 })
   touch.emit('pointerup', { x: 65, y: 100 })
-  t.deepStrictEqual(screen._cropping.crop.square(), { x: 0, y: 0, side: 480 })
-  t.equal(Math.round(screen._frame.style.left), 0, 'the square shown where it is')
+  t.deepStrictEqual(screen.pick._picked.crop.square(), { x: 0, y: 0, side: 480 })
+  t.equal(Math.round(screen.pick._frame.style.left), 0, 'the square shown where it is')
 
   // The slider all the way right: zoomed in as far as it goes.
-  const track = screen._knob.parent
+  const track = screen.pick._knob.parent
   track.emit('pointerdown', { x: 0, y: 10 })
   track.emit('pointermove', { x: 400, y: 10 })
   track.emit('pointerup', { x: 400, y: 10 })
-  t.equal(screen._cropping.crop.square().side, 160)
+  t.equal(screen.pick._picked.crop.square().side, 160)
 
   // Too big to send: said, and still choosing.
   small.picture = null
-  await screen._useCrop()
+  await screen.pick.use()
   ui.render()
   t.ok(texts(ui.root).includes("couldn't make that picture small enough"))
   t.ok(texts(ui.root).includes('drag to choose what shows'))
   t.equal(cropped.length, 1)
 
-  screen.cancelCrop()
+  screen.pick.cancel()
   ui.render()
   t.notOk(texts(ui.root).includes('drag to choose what shows'))
   t.equal(screen._picture, undefined, 'nothing picked')
@@ -511,10 +512,10 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
 
   // Back while choosing goes back to the profile, not out of it.
   picked.push(jpegOf(640, 480))
-  await screen._pick()
+  await screen.pick.open()
   t.ok(ui.goBack())
   t.equal(ui.page, 'profile')
-  t.notOk(screen.cropping)
+  t.notOk(screen.pick.cropping)
 })
 
 test('a square picked and not saved keeps showing when another pick is cancelled', async (t) => {
@@ -523,12 +524,12 @@ test('a square picked and not saved keeps showing when another pick is cancelled
   ui.render()
   const screen = (ui as any)._profile.form
   picked.push(jpegOf(640, 480))
-  await screen._pick()
-  await screen._useCrop()
+  await screen.pick.open()
+  await screen.pick.use()
   const shown = screen._preview
   picked.push(jpegOf(640, 480))
-  await screen._pick()
-  screen.cancelCrop()
+  await screen.pick.open()
+  screen.pick.cancel()
   t.equal(screen._preview, shown)
   t.ok(fs.existsSync(shown), 'its file is still there')
 })
@@ -539,7 +540,7 @@ test('a picture that is not a JPEG is said, not cropped', async (t) => {
   ui.render()
   const screen = (ui as any)._profile.form
   picked.push(new Uint8Array([1, 2, 3, 4]))
-  await screen._pick()
+  await screen.pick.open()
   ui.render()
   t.ok(texts(ui.root).includes("that picture couldn't be read"))
   t.notOk(texts(ui.root).includes('drag to choose what shows'))
@@ -605,15 +606,15 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   onboarding.goTo('you')
   const form = (onboarding as any)._profile
   picked.push(jpegOf(640, 480))
-  await form._pick()
+  await form.pick.open()
   ui.render()
   t.ok(texts(ui.root).includes('drag to choose what shows'), 'choosing its square')
   // Back while choosing stays on this step.
   t.ok(ui.goBack())
   t.equal(onboarding.step, 'you')
   picked.push(jpegOf(640, 480))
-  await form._pick()
-  await form._useCrop()
+  await form.pick.open()
+  await form.pick.use()
   form._name.value = 'Ana'
   onboarding.saveProfile()
   t.equal(profiling.profiles.mine!.name, 'Ana')

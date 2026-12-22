@@ -177,7 +177,7 @@ export default class Find {
           cursor: 'pointer'
         },
         [
-          avatar(roomSeed(room.name), 38, { color }),
+          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38, { color }),
           view({ flex: 1, gap: 3 }, [
             text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
             text(where, { color, fontSize: 11 }, 1)

@@ -46,8 +46,10 @@ add_dex(
   bare_foreground_service_android_classes
   SOURCES
     android/ServiceBridge.java
+    android/CheckReceiver.java
     android/KeepAliveService.java
     android/RestartReceiver.java
+    android/EdgeToEdge.java
   INCLUDE_JARS
     ${android_jar}
 )

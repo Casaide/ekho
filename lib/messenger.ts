@@ -1,6 +1,12 @@
 import EventEmitter from 'bare-events'
 import type Towns from './towns.ts'
-import Contacts, { migrate, waysTo, type Address, type ContactEntry } from './contacts.ts'
+import Contacts, {
+  displayName,
+  migrate,
+  waysTo,
+  type Address,
+  type ContactEntry
+} from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
@@ -31,6 +37,10 @@ import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
+
+const HOUR = 60 * 60_000
+// New people from private channels who can write as people you know, an hour.
+const MATES = 8
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -162,6 +172,9 @@ export default class Messenger extends EventEmitter {
   // it through relay, and remote is its status, as its feed last said.
   relay: ((command: Command) => void) | null
   remote: Status | null
+  // Someone's name and the private channel you share, by their Nostr key; null
+  // for anyone in none with you. The app sets it once rooms start.
+  roommate: (key: string) => { name: string; room: string } | null
   // Saved lines found at start to be our own bridged echoes.
   rechecked: number
 
@@ -219,6 +232,8 @@ export default class Messenger extends EventEmitter {
   _hidden: Map<string, Message[]>
   _muted: Map<string, string>
   _always: Map<string, string>
+  // When each new person from a private channel wrote, this last hour.
+  _mates: number[]
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -241,6 +256,7 @@ export default class Messenger extends EventEmitter {
     this.keep = opts.keep ?? 500
     this.relay = null
     this.remote = null
+    this.roommate = () => null
     this.rechecked = 0
 
     this._threads = new Map()
@@ -272,6 +288,7 @@ export default class Messenger extends EventEmitter {
     this._hidden = new Map()
     this._muted = new Map()
     this._always = new Map()
+    this._mates = []
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -431,6 +448,14 @@ export default class Messenger extends EventEmitter {
     }
   }
 
+  // Heard after a silence, a node may change how messages go: said at once,
+  // as the screen says who can read them.
+  _mark(node: string): void {
+    const news = !this.heard.recent(node)
+    this.heard.mark(node)
+    if (news) this.emit('status')
+  }
+
   // Attach a connected radio. A previous one, after a reconnect, is let go.
   setRadio(radio: Radio): void {
     if (this._unradio !== null) this._unradio()
@@ -441,8 +466,8 @@ export default class Messenger extends EventEmitter {
     this.lora.attach(radio)
     this._unradio = listen(radio, {
       message: (m: RadioMessage) => this._onradio(m),
-      position: (p: { from: string }) => this.heard.mark(p.from),
-      telemetry: (t: { from: string }) => this.heard.mark(t.from),
+      position: (p: { from: string }) => this._mark(p.from),
+      telemetry: (t: { from: string }) => this._mark(t.from),
       close: () => {
         this.radio = null
         this._unradio!()
@@ -495,6 +520,60 @@ export default class Messenger extends EventEmitter {
       })
     }
     return contact
+  }
+
+  // Someone in a private channel with you, by their Nostr key: their
+  // conversation, started if there's none. Null for anyone else. Called what a
+  // saved contact is, they show with the channel's name, since a card can say
+  // any name.
+  addRoommate(key: string): Contact | null {
+    const known = this.contacts.byNostr(key)
+    if (known !== null && (known.saved || known.room !== null)) return known
+    const mate = this.roommate(key)
+    if (mate === null) return known
+    if (known !== null) {
+      known.room = mate.room
+      this.emit('contacts')
+      return known
+    }
+    const name = this._alike(mate.name) === null ? mate.name : mate.name + ' (' + mate.room + ')'
+    return this.addContact({ name: name || null, nostr: key, room: mate.room })
+  }
+
+  // Whether someone new from a private channel can still write as one, this
+  // hour.
+  _takesMate(): boolean {
+    this._mates = this._mates.filter((at) => at > this.now() - HOUR)
+    return this._mates.length < MATES
+  }
+
+  // Someone in a private channel with you, not saved: their conversation
+  // deleted, and nothing more from them until they're unmuted or saved.
+  muteRoommate(contact: Contact): void {
+    const name = displayName(contact)
+    this.forget(contact)
+    for (const key of contact.nostr) this.muteSender('nostr:' + key, name)
+  }
+
+  // People from a private channel you left, or whose key changed: known by
+  // another you share now, or strangers again.
+  leftRooms(keys: string[]): void {
+    let changed = false
+    for (const key of keys) {
+      const contact = this.contacts.byNostr(key)
+      if (contact === null || contact.room === null) continue
+      const room = this.roommate(key)?.room ?? null
+      if (room === contact.room) continue
+      contact.room = room
+      changed = true
+    }
+    if (changed) this.emit('contacts')
+  }
+
+  // Whether a conversation can be deleted: a request, or someone from a
+  // private channel you didn't save.
+  isForgettable(contact: Contact): boolean {
+    return this.isRequest(contact) || (!contact.channel && !contact.saved && contact.room !== null)
   }
 
   // Record that `contact` is also reachable at a node or a nick, whether or
@@ -552,6 +631,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
+    contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
       contact.verified =
@@ -568,7 +648,10 @@ export default class Messenger extends EventEmitter {
     }
     contact.told = Math.max(contact.told, other.told)
 
+    this.emit('merged', other.id, contact.id)
     this.emit('contacts')
+    // Its messages moved, so linked devices need the whole again.
+    this.emit('linked')
     this._ask({ type: 'join', contact: contact.id, other: other.id })
 
     return contact
@@ -598,8 +681,16 @@ export default class Messenger extends EventEmitter {
   }
 
   _hookNostr(nostr: Nostr): void {
-    // Saved contacts write freely; anyone else is a stranger, and limited.
-    nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+    // Saved contacts write freely, and so do people in a private channel with
+    // you, though only so many new ones an hour: someone with its key can sign
+    // with any number. Anyone else is a stranger, and limited.
+    nostr.known = (pub) => {
+      const contact = this.contacts.byNostr(pub)
+      if (contact !== null && (contact.saved || contact.room !== null)) return true
+      // Dropped anyway, so it takes no stranger's place.
+      if (this._muted.has('nostr:' + pub)) return true
+      return this.roommate(pub) !== null && this._takesMate()
+    }
     nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
   }
 
@@ -834,9 +925,17 @@ export default class Messenger extends EventEmitter {
 
   // What goes before a reply's text where the text has to say it. The name
   // is the one others see: the sender's nick in a channel, theirs in a
-  // direct conversation, ours for our own messages.
+  // direct conversation, ours for our own messages; never what you call them.
+  // What was said privately isn't quoted where others can read it: only
+  // who's answered.
   replyTo(msg: Message): string {
-    return written(this._quote(msg, 0))
+    const quoted = this._quote(msg, 0)
+    const open = SEALED.includes(msg.via) && !SEALED.includes(this.routeFor(this._of(msg)))
+    return open ? '↩️ ' + unlinked(quoted.name) + ': ' : written(quoted)
+  }
+
+  _of(msg: Message): Contact {
+    return this.contacts.get(msg.contact)!
   }
 
   _quote(msg: Message, packet: number): Quote {
@@ -844,7 +943,7 @@ export default class Messenger extends EventEmitter {
     const name =
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
-        : (msg.from ?? contact.nicks[0] ?? contact.alias ?? contact.name)
+        : (msg.from ?? contact.nicks[0] ?? contact.name)
     return { packet, name, text: msg.text.slice(0, QUOTED) }
   }
 
@@ -935,7 +1034,11 @@ export default class Messenger extends EventEmitter {
   // A stranger whose name looks like a saved contact's: that contact.
   lookalike(contact: Contact, msg: Message): Contact | null {
     if (msg.from === null || this.standing(contact, msg) !== 'stranger') return null
-    const looks = skeleton(who(msg.from))
+    return this._alike(who(msg.from))
+  }
+
+  _alike(name: string): Contact | null {
+    const looks = skeleton(name)
     if (looks === '') return null
     for (const c of this.contacts.all()) {
       if (!c.saved || c.channel) continue
@@ -1199,6 +1302,12 @@ export default class Messenger extends EventEmitter {
     return this.radioChannelOf(contact.id)
   }
 
+  // The id of the conversation a radio channel's messages go in, or null for
+  // one the radio doesn't use.
+  roomId(index: number): string | null {
+    return this._rooms.get(index) ?? null
+  }
+
   // Whether a radio channel has its own key, so only those with it can read
   // it ('private'), the public default key ('public'), or not known.
   radioChannelKey(index: number): 'private' | 'public' | null {
@@ -1212,11 +1321,12 @@ export default class Messenger extends EventEmitter {
     return this._radioChannels.get(name.toLowerCase()) ?? null
   }
 
-  // A message request: someone not saved who wrote first, not answered yet.
+  // A message request: someone not saved, nor known from a private channel you
+  // share, who wrote first, not answered yet.
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
-    if (contact.channel || contact.saved) return false
+    if (contact.channel || contact.saved || contact.room !== null) return false
     const thread = this.thread(contact)
     return thread.length > 0 && thread.every((m) => m.state === 'received')
   }
@@ -1231,6 +1341,7 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.ble?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
+    this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
@@ -1300,7 +1411,7 @@ export default class Messenger extends EventEmitter {
   // Nostr where it's up, as someone near when the phone last said may have
   // left. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
-    if (via !== 'nostr' && via !== 'ble') return null
+    if (!SEALED.includes(via)) return null
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
@@ -1584,15 +1695,23 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
-  // Try a failed message again on LoRa.
+  // Try a failed message again on LoRa; one sent privately, only a private
+  // way.
   retry(msg: Message): void {
-    msg.via = 'lora'
+    const now = this.routeFor(this._of(msg))
+    if (!SEALED.includes(msg.via)) msg.via = 'lora'
+    else if (SEALED.includes(now)) msg.via = now
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
 
   // Send a failed LoRa message over IRC instead. Never done automatically.
   sendViaIrc(msg: Message): void {
+    // The words it answers were private too, and aren't ours to show.
+    if (SEALED.includes(msg.via)) {
+      msg.text = unquoted(msg.text)
+      if (msg.wrote !== undefined) msg.wrote = unquoted(msg.wrote)
+    }
     msg.via = 'irc'
     // What it answers goes in the text now.
     if (msg.reply !== undefined && this.relay === null) {
@@ -1621,10 +1740,9 @@ export default class Messenger extends EventEmitter {
     // The phone's to offer, not ours.
     this._bridges.clear()
     this._hidden.clear()
-    for (const contact of this.contacts.all()) this.contacts.remove(contact)
     this._threads.clear()
     this._read.clear()
-    for (const contact of state.contacts) this.contacts.add(migrate(contact))
+    this._replace(state.contacts)
     for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._senders(state)
@@ -1667,10 +1785,22 @@ export default class Messenger extends EventEmitter {
 
   setContacts(contacts: Contact[]): void {
     this.mirrored = true
-    for (const contact of this.contacts.all()) this.contacts.remove(contact)
-    for (const contact of contacts) this.contacts.add(migrate(contact))
+    this._replace(contacts)
     this._keepChannel()
     this.emit('contacts')
+  }
+
+  // The phone's contacts for ours. One that's gone while someone else has
+  // its address was joined into them there.
+  _replace(contacts: Contact[]): void {
+    const before = this.contacts.all()
+    for (const contact of before) this.contacts.remove(contact)
+    for (const contact of contacts) this.contacts.add(migrate(contact))
+    for (const old of before) {
+      if (old.channel || this.contacts.get(old.id) !== null) continue
+      const now = this.contacts.all().find((c) => !c.channel && shares(c, old))
+      if (now !== undefined) this.emit('merged', old.id, now.id)
+    }
   }
 
   setRemote(status: Status | null): void {
@@ -1744,7 +1874,7 @@ export default class Messenger extends EventEmitter {
   }
 
   _onradio(m: RadioMessage): void {
-    this.heard.mark(m.from)
+    this._mark(m.from)
 
     // The bridge's own radio repeats IRC lines onto the mesh, from a node
     // named "irc". While we're on IRC we have each line already, with who
@@ -1935,7 +2065,16 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
+    const known = this.contacts.byNostr(m.from)
+    const saved = known?.saved === true
+    // Someone in a channel with you that you muted.
+    if (!saved && this._muted.has('nostr:' + m.from)) return
+    let contact = known
+    if (!saved && !known?.room && this._takesMate()) {
+      contact = this.addRoommate(m.from)
+      if (contact?.room) this._mates.push(this.now())
+    }
+    contact ??= this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
       id: randomId(),
@@ -2402,9 +2541,27 @@ function take(ours: Message, msg: Message): void {
   Object.assign(ours, msg)
 }
 
+// Whether two contacts have an address in common.
+function shares(a: Contact, b: Contact): boolean {
+  const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
+  return (
+    both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
+  )
+}
+
+// The ways only the two people talking can read, whatever radio they have.
+export const SEALED: Via[] = ['nostr', 'ble']
+
 // A reply as text, for where nothing else says what it answers.
+// Only our own quote marks in it, so `unquoted` can tell where it ends.
 function written(quoted: Quote): string {
-  return '↩️ "' + unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text)) + '": '
+  const said = unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text))
+  return '↩️ "' + said.replaceAll('"', "'") + '": '
+}
+
+// A reply as text with only who it answers, not what they said.
+function unquoted(text: string): string {
+  return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
 }
 
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
@@ -2414,9 +2571,11 @@ function unlinked(text: string): string {
     .join('')
 }
 
-// Only symbols, and few: anything else is words.
+// Only emoji, and few: anything else is words. A number is one only as a
+// keycap, so a code is never taken for a reaction.
 export function isEmoji(text: string): boolean {
-  return text !== '' && [...text].length <= 10 && !/[\p{L}\s]/u.test(text)
+  if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
 }
 
 // What a reply quotes: two words, marked as cut if there were more.

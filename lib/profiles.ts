@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import c from 'compact-encoding'
+import { jpegWithin } from './jpeg.ts'
 
 // What someone shows their saved contacts: a name, a line about them and a
 // small picture. `v` only goes up: the newest wins everywhere.
@@ -22,11 +23,23 @@ export const ABOUT = 140 // characters
 export const PICTURE = 10 * 1024 // bytes
 // Pictures are made this many pixels across.
 export const PICTURE_SIZE = 160
+// The most pixels across one may say it is: a few bytes can claim a size
+// that takes hundreds of MB to draw.
+export const PIXELS = 640
 // The most an encoded profile may be, checked before it's decoded.
 export const FRAME = 12 * 1024
 // A version further ahead of our clock than this is refused, so a wrong
 // clock can't put someone's profile out of reach of their next change.
 export const AHEAD = 24 * 60 * 60 * 1000
+
+// A room's picture is kept among the profiles, by its conversation's id: it
+// shows, and reaches linked devices, as a person's does. Its line about it is
+// the Nostr key of whoever set it.
+const ROOM = 'room:'
+
+export function roomKey(id: string): string {
+  return ROOM + id
+}
 
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
@@ -84,7 +97,7 @@ export function valid(p: Profile): boolean {
     [...p.about].length <= ABOUT &&
     plain(p.name) &&
     plain(p.about) &&
-    (p.picture === null || (p.picture.byteLength <= PICTURE && jpeg(p.picture)))
+    (p.picture === null || isPicture(p.picture))
   )
 }
 
@@ -94,9 +107,13 @@ function plain(value: string): boolean {
   return !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)
 }
 
-// A JPEG starts FF D8 FF.
-function jpeg(data: Uint8Array): boolean {
-  return data.byteLength > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+// A JPEG small enough to keep, and to draw.
+export function isPicture(data: Uint8Array): boolean {
+  return data.byteLength <= PICTURE && jpegWithin(data, PIXELS)
+}
+
+function same(a: Uint8Array | null, b: Uint8Array | null): boolean {
+  return a === b || (a !== null && b !== null && b4a.equals(a, b))
 }
 
 export interface ProfilesOptions {
@@ -161,6 +178,32 @@ export default class Profiles extends EventEmitter {
     return true
   }
 
+  // A room's picture as it is now, set by `by` at `at`, or none. Newer than
+  // the one before whatever its date: the room says which is right.
+  room(key: string, picture: Uint8Array | null, by: string, at: number): void {
+    const before = this._theirs.get(key)
+    if (before === undefined && picture === null) return
+    if (before !== undefined && before.about === by && same(before.picture, picture)) return
+    const v = Math.max(at, (before?.v ?? 0) + 1)
+    this._theirs.set(key, { v, name: '', about: by, picture })
+    this.emit('update', key)
+  }
+
+  // The rooms with a picture here, or that had one, by conversation id.
+  rooms(): string[] {
+    const keys = [...this._theirs.keys()].filter((key) => key.startsWith(ROOM))
+    return keys.map((key) => key.slice(ROOM.length))
+  }
+
+  // Forget every room's, as when the rooms are another device's from now on.
+  leaveRooms(): void {
+    for (const id of this.rooms()) {
+      this._theirs.delete(roomKey(id))
+      this._fed.delete(roomKey(id))
+      this.emit('update', roomKey(id))
+    }
+  }
+
   get(key: string): Profile | null {
     return this._theirs.get(key) ?? null
   }
@@ -210,13 +253,14 @@ export default class Profiles extends EventEmitter {
     this.emit('change')
   }
 
-  // Forget every key but these: a contact removed takes their profile and
-  // what we knew of them with them.
+  // Forget every key but these, and the rooms': a contact removed takes
+  // their profile and what we knew of them with them.
   keep(keys: Set<string>): void {
     let changed = false
     for (const map of [this._theirs, this._held, this._sent, this._heard, this._fed]) {
       for (const key of map.keys()) {
-        if (keys.has(key) || (map === this._fed && key === '')) continue
+        if (keys.has(key) || key.startsWith(ROOM)) continue
+        if (map === this._fed && key === '') continue
         map.delete(key)
         changed = true
       }

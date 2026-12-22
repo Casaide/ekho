@@ -45,6 +45,7 @@ export default class Contacts {
       places: entry.places ?? [],
       placeNames: entry.placeNames ?? {},
       saved: entry.saved ?? false,
+      room: entry.room ?? null,
       verified: entry.verified ?? null,
       proofs: entry.proofs ?? [],
       logins: entry.logins ?? [],
@@ -183,6 +184,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   places?: string[]
   placeNames?: Record<string, string>
   saved?: boolean
+  room?: string | null
   // Saved before proofs, none: see `migrate`.
   verified?: number | null
   proofs?: Proof[]
