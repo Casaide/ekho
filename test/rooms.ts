@@ -19,10 +19,10 @@ const HOME: [string, Uint8Array] = ['radio:private:home', roomSecret('Home', KEY
 const ANA = b4a.alloc(32, 1)
 const BOYAN = b4a.alloc(32, 2)
 
-// A JPEG's start, then filler.
+// A JPEG's headers, then filler.
 function picture(fill = 7, size = 2000): Uint8Array {
   const data = b4a.alloc(size, fill)
-  data.set([0xff, 0xd8, 0xff, 0xe0])
+  data.set(jpegOf(160, 160, 0))
   return data
 }
 
@@ -122,19 +122,32 @@ test('it is there again after a restart, before the radio connects', (t) => {
   t.throws(() => new Sharing(profiles, ANA, { saved: { ...saved, format: 2 } }), NewerError)
 })
 
-test('a new key is a new room: the picture you set goes along, others’ stay behind', async (t) => {
+test('a new key is a new room, with no picture until someone sets one there', async (t) => {
   const ana = phone(ANA)
   const boyan = phone(BOYAN)
   link(t, ana, boyan)
   ana.sharing.setPicture(HOME[0], picture())
   t.ok(await until(() => boyan.shown() !== null))
 
-  const changed: [string, Uint8Array] = [HOME[0], roomSecret('Home', b4a.alloc(32, 6))]
+  // The radio's first channel is the same conversation whatever it is, so
+  // this could be another group's.
+  const changed: [string, Uint8Array] = [HOME[0], roomSecret('Club', b4a.alloc(32, 6))]
   boyan.sharing.set([changed])
-  t.equal(boyan.shown(), null)
+  boyan.sharing.setPicture(HOME[0], picture(9))
   ana.sharing.set([changed])
-  t.deepStrictEqual(ana.shown(), picture())
-  t.ok(await until(() => boyan.shown() !== null))
+  t.equal(ana.shown(), null, 'yours stays behind')
+  t.ok(await until(() => ana.shown() !== null))
+  t.deepStrictEqual(ana.shown(), picture(9))
+})
+
+test('a channel that is no longer private keeps no picture, whatever was saved', (t) => {
+  const ana = phone(ANA)
+  ana.sharing.setPicture(HOME[0], picture())
+  // What it shared was lost, and its key changed to a published one since.
+  const again = new Sharing(ana.profiles, ANA)
+  again.set([])
+  t.equal(ana.shown(), null)
+  t.throws(() => new Sharing(ana.profiles, ANA, { saved: {} as never }), 'not ones it saved')
 })
 
 test('the same room under another conversation keeps its picture; one left does not', (t) => {
@@ -158,7 +171,9 @@ test('only a picture as ekho makes them is shown', (t) => {
   ana.sharing.rooms.put(HOME[0], 'picture', b4a.from('<svg>'), { shared: true })
   t.equal(ana.shown(), null)
   ana.sharing.setPicture(HOME[0], picture(7, PICTURE + 1))
-  t.equal(ana.shown(), null)
+  t.equal(ana.shown(), null, 'too big')
+  ana.sharing.setPicture(HOME[0], jpegOf(8000, 8000))
+  t.equal(ana.shown(), null, 'a few bytes that would draw as hundreds of MB')
 })
 
 test('a room’s picture goes to linked devices as a person’s does, and stays', (t) => {
@@ -171,11 +186,25 @@ test('a room’s picture goes to linked devices as a person’s does, and stays'
   t.ok(mac.mirror(entry.key, entry.profile))
   mac.keep(new Set())
   t.deepStrictEqual(mac.get(roomKey(HOME[0]))!.picture, picture())
+})
 
-  // Becoming a linked device: the room is left, what shows stays.
-  ana.sharing.close()
-  t.notOk(ana.sharing.has(HOME[0]))
-  t.deepStrictEqual(ana.shown(), picture())
+test('becoming a linked device, the pictures are the phone’s', (t) => {
+  const ana = phone(ANA)
+  ana.sharing.setPicture(HOME[0], picture())
+  const [{ key, profile }] = ana.profiles.unfed()
+
+  // It had the same one, then lost the channel.
+  const mac = phone(BOYAN)
+  mac.profiles.mirror(key, profile)
+  mac.sharing.set([])
+  t.equal(mac.shown(), null)
+  mac.sharing.set([HOME])
+  mac.sharing.setPicture(HOME[0], picture(9))
+  mac.sharing.close()
+  t.equal(mac.shown(), null)
+  t.notOk(mac.sharing.has(HOME[0]))
+  t.ok(mac.profiles.mirror(key, profile), 'however old it is')
+  t.deepStrictEqual(mac.shown(), picture())
 })
 
 function texts(node: any): string[] {
@@ -314,4 +343,37 @@ test('a channel anyone can read has no picture to share', (t) => {
   ui.open('contact')
   ui.render()
   t.notOk(texts(ui.root).includes('add picture'))
+})
+
+test('a channel lost while its picture is being cut says so', async (t) => {
+  const { messenger, ui, profiling } = screen(t)
+  const sharing = new Sharing(profiling.profiles, ANA)
+  ui.sharing = sharing
+  const id = messenger.roomId(1)!
+  sharing.set([[id, HOME[1]]])
+  ui.select(messenger.contacts.get(id)!)
+  ui.open('contact')
+  ui.render()
+  await press(ui, 'add picture')
+  sharing.set([])
+  await press(ui, 'use this')
+  t.ok(texts(ui.root).includes("this channel isn't a private one on your radio now"))
+})
+
+test('with paths off, it says who a picture still reaches', (t) => {
+  const { messenger, ui, profiling } = screen(t)
+  ui.sharing = new Sharing(profiling.profiles, ANA)
+  ui.sharing.set([[messenger.roomId(1)!, HOME[1]]])
+  ui.select(messenger.contacts.get(messenger.roomId(1)!)!)
+  ui.open('contact')
+  const says = (words: string) => {
+    ui.render()
+    return texts(ui.root).some((s) => s.includes(words))
+  }
+  Object.assign(ui.setup, { nostr: true, bluetooth: true })
+  t.notOk(says('is off'))
+  ui.setup.nostr = false
+  t.ok(says('people you saved, close by over bluetooth'))
+  ui.setup.bluetooth = false
+  t.ok(says('goes out once you turn one on'))
 })

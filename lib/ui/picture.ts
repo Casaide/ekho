@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
-import Crop, { jpegSize } from '../crop.ts'
+import Crop from '../crop.ts'
+import { jpegSize } from '../jpeg.ts'
 import { colors, view, text, clear, link, button, primary, drag, fitOnApple } from './kit.ts'
 import native from 'bare-native'
 
@@ -23,8 +24,9 @@ export default class PicturePick {
   // Said while choosing, as who will see it.
   note: string | null
 
-  // Called with the square, small enough to send.
-  _used: (picture: Uint8Array) => void
+  // Called with the square, small enough to send; what it returns is said
+  // as the error.
+  _used: (picture: Uint8Array) => string | null
   // The picture being cut, the file showing it, and the square so far.
   _picked: { picture: Uint8Array; file: string | null; crop: Crop } | null
   // The pieces moved as the square moves, without a redraw under the finger.
@@ -33,7 +35,7 @@ export default class PicturePick {
   _knob: any
   _stage: { scale: number; along: (zoom: number) => number; most: number } | null
 
-  constructor(ui: Ui, used: (picture: Uint8Array) => void) {
+  constructor(ui: Ui, used: (picture: Uint8Array) => string | null) {
     this.ui = ui
     this.root = view({ flex: 1, padding: 18, gap: 14, alignItems: 'center' })
     this.error = null
@@ -104,8 +106,7 @@ export default class PicturePick {
       this.error = "couldn't make that picture small enough"
     } else {
       this._picked = null
-      this.error = null
-      this._used(small)
+      this.error = this._used(small)
     }
     this.ui.schedule()
   }

@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import Rooms, { label } from 'anypath/rooms'
 import RoomRelays from 'anypath/rooms/nostr'
 import RoomLinks from 'anypath/rooms/link'
-import { NewerError, PICTURE, roomKey, jpeg } from './profiles.ts'
+import { NewerError, isPicture, roomKey } from './profiles.ts'
 import type Profiles from './profiles.ts'
 
 // The slot a room's picture is in: a square JPEG, or empty for none.
@@ -48,7 +48,9 @@ export default class Sharing extends EventEmitter {
     super()
 
     const saved = opts.saved ?? null
-    if (saved !== null && saved.format !== 1) throw new NewerError()
+    if (saved !== null && saved.format !== 1) {
+      throw saved.format > 1 ? new NewerError() : new Error('Not saved rooms')
+    }
 
     this.rooms = new Rooms(author, {
       shared: [SLOT],
@@ -68,8 +70,9 @@ export default class Sharing extends EventEmitter {
   }
 
   // The private channels the radio has now, each conversation's id with its
-  // secret: a room no longer among them is left. One whose key changed is a
-  // new room, and a picture you set goes along to it.
+  // secret: a room no longer among them is left, and its picture with it. One
+  // whose key changed is a new room, which starts with none: the same
+  // conversation can be another group's now.
   set(rooms: [string, Uint8Array][]): void {
     const wanted = new Map<string, Uint8Array>()
     // Two channels alike are one room.
@@ -80,36 +83,32 @@ export default class Sharing extends EventEmitter {
       seen.add(hex)
     }
 
-    const mine = new Map<string, Uint8Array>()
-    // Under another conversation now, with all that was in them.
+    // The same room under another conversation keeps what was in it.
     const moved = new Map<string, unknown[]>()
     for (const [id, secret] of [...this._secrets]) {
       const now = wanted.get(id)
       if (now !== undefined && b4a.equals(now, secret)) continue
-      const held = this.rooms.get(id, SLOT, { shared: true })
-      if (held?.author === this.rooms.publicKey) mine.set(id, held.data)
       moved.set(b4a.toString(secret, 'hex'), this.rooms.events(id))
       this.rooms.unfollow(id)
       this._secrets.delete(id)
-      this._show(id)
     }
+    // Pictures of rooms not known here too, as when what was saved is lost.
+    for (const id of this._profiles.rooms()) if (!this.has(id)) this._show(id)
     for (const [id, secret] of wanted) {
-      if (this._secrets.has(id)) continue
+      if (this.has(id)) continue
       this._follow(id, secret)
       for (const event of moved.get(b4a.toString(secret, 'hex')) ?? []) this.rooms.take(event)
-      const picture = mine.get(id)
-      if (picture !== undefined && this.rooms.get(id, SLOT, { shared: true }) === null) {
-        this.rooms.put(id, SLOT, picture, { shared: true })
-      }
     }
     this.emit('change')
   }
 
-  // Leave every room, as on becoming a linked device: pictures shown now
-  // stay, as the phone brings its own.
+  // Leave every room, as on becoming a linked device or stopping: whatever
+  // pictures it shows from then on are the phone's, or its own radio's.
   close(): void {
     for (const id of this.rooms.followed()) this.rooms.unfollow(id)
     this._secrets.clear()
+    this._profiles.leaveRooms()
+    this.emit('change')
   }
 
   // Whether what's set in this conversation is shared with everyone in it.
@@ -140,8 +139,7 @@ export default class Sharing extends EventEmitter {
   // is shown.
   _show(id: string): void {
     const held = this.rooms.get(id, SLOT, { shared: true })
-    const picture =
-      held !== null && held.data.byteLength <= PICTURE && jpeg(held.data) ? held.data : null
+    const picture = held !== null && isPicture(held.data) ? held.data : null
     this._profiles.room(roomKey(id), picture, held?.author ?? '', (held?.at ?? 0) * 1000)
   }
 }

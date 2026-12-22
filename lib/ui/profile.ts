@@ -63,6 +63,7 @@ export class ProfileForm {
     this.pick = new PicturePick(ui, (picture) => {
       this._picture = picture
       this._preview = this.ui.profiling?.preview(picture) ?? null
+      return null
     })
   }
 

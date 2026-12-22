@@ -24,10 +24,10 @@ const { Window, Image } = native
 const ANA = 'a'.repeat(64)
 const IVAN = 'b'.repeat(64)
 
-// A tiny JPEG: its start, then filler.
+// A tiny JPEG: its headers, then filler.
 function picture(size = 2000): Uint8Array {
   const data = b4a.alloc(size, 7)
-  data.set([0xff, 0xd8, 0xff, 0xe0])
+  data.set(jpegOf(160, 160, 0))
   return data
 }
 
@@ -51,6 +51,7 @@ test('a profile breaking a limit is refused before or as it is decoded', (t) => 
   t.ok(decode(encode({ ...profile(1), about: 'é'.repeat(140) })), 'about counts letters')
   t.equal(decode(encode({ ...profile(1), picture: picture(PICTURE + 1) })), null, 'big picture')
   t.equal(decode(encode({ ...profile(1), picture: b4a.alloc(100, 1) })), null, 'not a JPEG')
+  t.equal(decode(encode({ ...profile(1), picture: jpegOf(8000, 8000) })), null, 'huge once drawn')
   t.equal(decode(encode(profile(0))), null, 'no version')
   t.equal(decode(encode({ ...profile(1), name: 'Ana\u202e' })), null, 'text turned around')
 })

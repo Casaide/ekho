@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import c from 'compact-encoding'
+import { jpegSize } from './jpeg.ts'
 
 // What someone shows their saved contacts: a name, a line about them and a
 // small picture. `v` only goes up: the newest wins everywhere.
@@ -22,6 +23,9 @@ export const ABOUT = 140 // characters
 export const PICTURE = 10 * 1024 // bytes
 // Pictures are made this many pixels across.
 export const PICTURE_SIZE = 160
+// The most pixels across one may say it is: a few bytes can claim a size
+// that takes hundreds of MB to draw.
+export const PIXELS = 640
 // The most an encoded profile may be, checked before it's decoded.
 export const FRAME = 12 * 1024
 // A version further ahead of our clock than this is refused, so a wrong
@@ -93,7 +97,7 @@ export function valid(p: Profile): boolean {
     [...p.about].length <= ABOUT &&
     plain(p.name) &&
     plain(p.about) &&
-    (p.picture === null || (p.picture.byteLength <= PICTURE && jpeg(p.picture)))
+    (p.picture === null || isPicture(p.picture))
   )
 }
 
@@ -103,9 +107,11 @@ function plain(value: string): boolean {
   return !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)
 }
 
-// A JPEG starts FF D8 FF.
-export function jpeg(data: Uint8Array): boolean {
-  return data.byteLength > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+// A JPEG small enough to keep, and to draw.
+export function isPicture(data: Uint8Array): boolean {
+  if (data.byteLength > PICTURE) return false
+  const size = jpegSize(data)
+  return size !== null && size.width <= PIXELS && size.height <= PIXELS
 }
 
 function same(a: Uint8Array | null, b: Uint8Array | null): boolean {
@@ -185,6 +191,21 @@ export default class Profiles extends EventEmitter {
     this.emit('update', key)
   }
 
+  // The rooms with a picture here, or that had one, by conversation id.
+  rooms(): string[] {
+    const keys = [...this._theirs.keys()].filter((key) => key.startsWith(ROOM))
+    return keys.map((key) => key.slice(ROOM.length))
+  }
+
+  // Forget every room's, as when the rooms are another device's from now on.
+  leaveRooms(): void {
+    for (const id of this.rooms()) {
+      this._theirs.delete(roomKey(id))
+      this._fed.delete(roomKey(id))
+      this.emit('update', roomKey(id))
+    }
+  }
+
   get(key: string): Profile | null {
     return this._theirs.get(key) ?? null
   }
@@ -234,8 +255,8 @@ export default class Profiles extends EventEmitter {
     this.emit('change')
   }
 
-  // Forget every key but these, and the rooms': a contact removed takes their profile and
-  // what we knew of them with them.
+  // Forget every key but these, and the rooms': a contact removed takes
+  // their profile and what we knew of them with them.
   keep(keys: Set<string>): void {
     let changed = false
     for (const map of [this._theirs, this._held, this._sent, this._heard, this._fed]) {

@@ -1344,7 +1344,9 @@ function saveRooms() {
   roomsTimer = setTimeout(saveRoomsNow, 1000)
 }
 function saveRoomsNow() {
-  if (roomsTimer !== null) clearTimeout(roomsTimer)
+  // Only what changed: a linked device leaves the file it didn't load.
+  if (roomsTimer === null) return
+  clearTimeout(roomsTimer)
   roomsTimer = null
   if (sharing !== null) guard('rooms', () => roomsStore.save(sharing))
 }
@@ -1393,8 +1395,9 @@ function wireNearby() {
     tellLinked()
   })
   nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
-  for (const [conn] of nearby.links()) sharing?.links.add(conn as never)
-  nearby.on('link', (conn) => sharing?.links.add(conn as never))
+  const share = (conn: unknown) => guard('rooms', () => sharing?.links.add(conn as never))
+  for (const [conn] of nearby.links()) share(conn)
+  nearby.on('link', share)
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
@@ -1412,7 +1415,7 @@ function openRelay(url: string): Promise<Connection> {
   const socket = new ws.Socket(url, { maxPayload: 65536 })
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   nostr!.attach(url, socket)
-  sharing?.relays.attach(url, socket)
+  guard('rooms', () => sharing?.relays.attach(url, socket))
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
@@ -1675,6 +1678,8 @@ function unlinked() {
     if (nearby !== null) profiling?.useNearby(nearby)
   }
   ui.nearby = nearby
+  // The phone's pictures go with it; the radio brings this device's own.
+  guard('rooms', () => sharing?.close())
   if (profiling !== null) {
     profiling.linked = false
     if (had === null && nostr !== null) profiling.useNostr(nostr)
@@ -1779,7 +1784,7 @@ const notifier =
             ],
             // Their picture, or their signal as it shows in chats.
             picture: (contact) =>
-              profiling?.picture(contact) ??
+              shownUi?.picture(contact) ??
               signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
           }),
         null

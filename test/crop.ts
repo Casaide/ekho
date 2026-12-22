@@ -1,5 +1,6 @@
 import tap from 'bare-tap'
-import Crop, { jpegSize } from '../lib/crop.ts'
+import Crop from '../lib/crop.ts'
+import { jpegSize } from '../lib/jpeg.ts'
 import { PICTURE_SIZE } from '../lib/profiles.ts'
 
 const { test } = tap

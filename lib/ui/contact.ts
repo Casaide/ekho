@@ -63,7 +63,7 @@ export default class ContactScreen {
 
     this._picking = null
     this.pick = new PicturePick(ui, (picture) => {
-      this.ui.sharing!.setPicture(this._picking!.id, picture)
+      return this._share(this._picking!, picture)
     })
 
     const leave = () => (opts.side ? this.ui.toggleInfo() : this.ui.back())
@@ -108,6 +108,25 @@ export default class ContactScreen {
     ])
   }
 
+  // Who a picture reaches with a path off. Bluetooth links are only ever to
+  // people you saved.
+  _limits(): string {
+    const { nostr, bluetooth } = this.ui.setup
+    if (nostr) return ''
+    return bluetooth
+      ? ' nostr is off, so it only reaches people you saved, close by over bluetooth.'
+      : ' nostr and bluetooth are off, so it goes out once you turn one on.'
+  }
+
+  // Null, or why it couldn't be: the radio may have lost the channel since.
+  _share(contact: Contact, picture: Uint8Array | null): string | null {
+    if (!this.ui.sharing!.has(contact.id)) {
+      return "this channel isn't a private one on your radio now"
+    }
+    this.ui.sharing!.setPicture(contact.id, picture)
+    return null
+  }
+
   // A channel's picture, for everyone in it: who set it, and setting it.
   // Only where its key keeps others out; a linked device leaves that to the
   // phone.
@@ -130,6 +149,9 @@ export default class ContactScreen {
         })
       )
     }
+    if (this.pick.error !== null) {
+      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+    }
     if (!sharing?.has(contact.id)) return
 
     const open = () => {
@@ -140,20 +162,15 @@ export default class ContactScreen {
     content.appendChild(
       view({ flexDirection: 'row', gap: 16 }, [
         link(set === null ? 'add picture' : 'change picture', open),
-        ...(set === null ? [] : [link('remove', () => sharing.setPicture(contact.id, null))])
+        ...(set === null ? [] : [link('remove', () => this._share(contact, null))])
       ])
     )
-    if (this.pick.error !== null) {
-      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
-    }
     content.appendChild(
-      text(
-        'everyone in this channel who uses ekho sees it, and can change it.' +
-          (this.ui.setup.nostr
-            ? ''
-            : ' nostr is off, so it only reaches people close by over bluetooth.'),
-        { color: colors.muted, fontSize: 11, lineHeight: 16 }
-      )
+      text('everyone in this channel who uses ekho sees it, and can change it.' + this._limits(), {
+        color: colors.muted,
+        fontSize: 11,
+        lineHeight: 16
+      })
     )
   }
 
