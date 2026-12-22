@@ -88,7 +88,7 @@ export default class Devices {
     switch (waking.status) {
       case 'app':
         say(
-          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, then come back.',
+          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, open it once, then come back.',
           colors.muted
         )
         row([button('find a push app', () => actions.openUrl(PUSH_APPS), primary())])
@@ -103,9 +103,16 @@ export default class Devices {
         break
       case 'starting':
         say(
-          'connecting to ' + app + '… if this stays, update ekho on ' + keeper + '.',
+          'connecting to ' +
+            app +
+            '… if this stays, open ' +
+            app +
+            ' once, and update ekho on ' +
+            keeper +
+            '.',
           colors.muted
         )
+        row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
         break
       case 'on':
         say('on · ' + keeper + ' wakes this phone through ' + app + ' when a message comes.')
@@ -133,9 +140,7 @@ export default class Devices {
         break
       case 'broken':
         say(
-          'notifications when closed couldn’t start' +
-            (waking.error ? ': ' + waking.error : '') +
-            '. everything else in ekho works.',
+          'couldn’t set up notifications for when ekho is closed. messages still come while it’s open. try again, or turn it off for now.',
           colors.failed
         )
         row([
