@@ -12,6 +12,14 @@ const string: Check = (v) => typeof v === 'string'
 const boolean: Check = (v) => typeof v === 'boolean'
 const flags: Check = (v) =>
   object(v) && Object.values(v).every((f) => f === undefined || typeof f === 'boolean')
+// Seconds, or not known yet.
+const time: Check = (v) => v === null || Number.isInteger(v)
+// Message ids, each with when it was sent.
+const seen: Check = (v) =>
+  array(v) &&
+  (v as unknown[]).every(
+    (e) => Array.isArray(e) && e.length === 2 && string(e[0]) && Number.isInteger(e[1])
+  )
 
 const parts: Record<string, Check> = {
   setup: object,
@@ -36,12 +44,18 @@ const parts: Record<string, Check> = {
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
   nostr: string,
-  nostrSeen: (v) =>
+  nostrSeen: (v) => object(v) && (v.since === null || Number.isInteger(v.since)) && seen(v.seen),
+  ntfySeen: (v) =>
     object(v) &&
-    (v.since === null || Number.isInteger(v.since)) &&
-    array(v.seen) &&
-    (v.seen as unknown[]).every(
-      (e) => Array.isArray(e) && e.length === 2 && string(e[0]) && Number.isInteger(e[1])
+    Object.values(v as Record<string, any>).every(
+      (s) =>
+        s !== null &&
+        object(s) &&
+        time(s.since) &&
+        s.topics !== null &&
+        object(s.topics) &&
+        Object.values(s.topics).every(time) &&
+        seen(s.seen)
     ),
   geo: string,
   ble: string,
