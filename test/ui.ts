@@ -239,7 +239,7 @@ test('the log is for developers: seven taps on the name show it, seven more hide
   t.deepStrictEqual(saved, [true], 'kept')
   const shown = texts(ui.root)
   t.ok(shown.includes('connection log'))
-  t.ok(shown.includes('ekho · developer options on'))
+  t.ok(shown.includes('ekho test build · developer options on'))
   ui.open('setup')
   t.ok(texts(ui.root).includes('// log'))
   ui.goBack()
@@ -3104,3 +3104,25 @@ function styleOf(node: any, value: string): any {
   }
   return null
 }
+
+test('settings says which version this is, and seven taps on it still open developer options', async (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, version: '0.62.0' })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('ekho 0.62.0'))
+  for (let i = 0; i < 7; i++) {
+    const node = pressable(ui.root, 'ekho 0.62.0')
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  t.ok(ui.developer)
+  t.ok(texts(ui.root).includes('ekho 0.62.0 · developer options on'))
+
+  const test = new Ui(new Messenger(), actions(), { compact: true, version: '0.1.0' })
+  test.open('settings')
+  t.ok(texts(test.root).includes('ekho test build'), 'not a release')
+})

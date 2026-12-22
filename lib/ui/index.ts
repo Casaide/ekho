@@ -164,6 +164,9 @@ export interface RadioInfo {
   channels: RadioChannel[]
 }
 
+// The version in package.json, which only a release's build changes.
+const UNRELEASED = '0.1.0'
+
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
@@ -227,6 +230,8 @@ export default class Ui extends EventEmitter {
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
+  // This build's version; a build that isn't a release has none to give.
+  version: string | null
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -292,6 +297,7 @@ export default class Ui extends EventEmitter {
       // The theme by name; the first one when not given.
       theme?: string
       developer?: boolean
+      version?: string
     } = {}
   ) {
     super()
@@ -342,6 +348,7 @@ export default class Ui extends EventEmitter {
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
     this.developer = opts.developer ?? false
+    this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
     this.root = view({
       flex: 1,
@@ -827,8 +834,9 @@ export default class Ui extends EventEmitter {
   // (`Meshtastic a910`) has no name to offer.
   suggestedName(): { name: string; from: 'radio' | 'irc' } | null {
     const radio = this.radioInfo.longName
-    if (radio !== null && !/^meshtastic [0-9a-f]{4}$/i.test(radio))
+    if (radio !== null && !/^meshtastic [0-9a-f]{4}$/i.test(radio)) {
       return { name: radio, from: 'radio' }
+    }
     return this.setup.nick === '' ? null : { name: this.setup.nick, from: 'irc' }
   }
 

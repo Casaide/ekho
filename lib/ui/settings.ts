@@ -149,10 +149,15 @@ export default class Settings {
     content.appendChild(
       press(
         view({ alignItems: 'center', paddingVertical: 16 }, [
-          text('ekho' + (this.ui.developer ? ' · developer options on' : ''), {
-            color: colors.muted,
-            fontSize: 11
-          })
+          text(
+            'ekho ' +
+              (this.ui.version ?? 'test build') +
+              (this.ui.developer ? ' · developer options on' : ''),
+            {
+              color: colors.muted,
+              fontSize: 11
+            }
+          )
         ]),
         () => this.ui.tapName()
       )

@@ -13,10 +13,15 @@ export interface Sink {
   // `quiet`: shown without sound or vibration. `person`: someone you met,
   // proven to be who it's from, so the system shows it as their
   // conversation, one the user can make a priority to get through Do Not
-  // Disturb.
+  // Disturb, with an image file of their picture if there is one.
   show(
     id: number,
-    opts: { title: string; body: string; quiet?: boolean; person?: { key: string; name: string } }
+    opts: {
+      title: string
+      body: string
+      quiet?: boolean
+      person?: { key: string; name: string; picture: string | null }
+    }
   ): void
   cancel(id: number): void
 }
@@ -33,6 +38,8 @@ export default class Notifier {
   foreground: boolean
   // Our names, matched in channel lines: the IRC nick and the radio's names.
   names: () => string[]
+  // The image file for someone, or null: shown with what they write.
+  picture: (contact: Contact) => string | null
 
   _ids: Map<string, number>
   _contacts: Map<number, string>
@@ -45,11 +52,16 @@ export default class Notifier {
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
 
-  constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
+  constructor(
+    messenger: Messenger,
+    sink: Sink,
+    opts: { names?: () => string[]; picture?: (contact: Contact) => string | null } = {}
+  ) {
     this.messenger = messenger
     this.sink = sink
     this.foreground = true
     this.names = opts.names ?? (() => [])
+    this.picture = opts.picture ?? (() => null)
 
     this._ids = new Map()
     this._contacts = new Map()
@@ -170,7 +182,9 @@ export default class Notifier {
 
     const name = displayName(contact)
     const title = (contact.channel ? from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
-    const person = proven ? { person: { key: contact.id, name } } : {}
+    const person = proven
+      ? { person: { key: contact.id, name, picture: this.picture(contact) } }
+      : {}
     this.sink.show(id, { title, body: text, ...person })
   }
 

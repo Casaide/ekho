@@ -50,11 +50,12 @@ class Notifications extends EventEmitter {
     return asked
   }
 
-  // `person` ({ key, name }): who it's from, shown as a conversation the user
-  // can make a priority one. `quiet`: no sound or vibration.
+  // `person` ({ key, name, picture }): who it's from, shown as a conversation
+  // the user can make a priority one, with the image file at `picture`, if any. `quiet`: no sound or vibration.
   show(id, { title, body = '', quiet = false, person = null }) {
     this.ready()
-    binding.show(id, title, body, quiet, person ? person.key : '', person ? person.name : '')
+    const { key = '', name = '', picture = null } = person || {}
+    binding.show(id, title, body, quiet, key, name, picture || '')
   }
 
   cancel(id) {

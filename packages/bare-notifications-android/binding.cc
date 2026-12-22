@@ -218,14 +218,14 @@ bare_notifications_android_request(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
-// show(id, title, body, quiet, key, name): `key` and `name` are the person
-// it's from, or empty for none.
+// show(id, title, body, quiet, key, name, picture): `key` and `name` are the
+// person it's from, or empty for none, and `picture` an image file or empty.
 static js_value_t *
 bare_notifications_android_show(js_env_t *env, js_callback_info_t *info) {
   int err;
 
-  size_t argc = 6;
-  js_value_t *argv[6];
+  size_t argc = 7;
+  js_value_t *argv[7];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
 
@@ -243,12 +243,14 @@ bare_notifications_android_show(js_env_t *env, js_callback_info_t *info) {
   jstring body = to_jstring(env, jni, argv[2]);
   jstring key = to_jstring(env, jni, argv[4]);
   jstring name = to_jstring(env, jni, argv[5]);
-  jmethodID show = jni->GetStaticMethodID(bridge_class_ref, "show", "(ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)V");
-  jni->CallStaticVoidMethod(bridge_class_ref, show, (jint) id, title, body, (jboolean) quiet, key, name);
+  jstring picture = to_jstring(env, jni, argv[6]);
+  jmethodID show = jni->GetStaticMethodID(bridge_class_ref, "show", "(ILjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, show, (jint) id, title, body, (jboolean) quiet, key, name, picture);
   jni->DeleteLocalRef(title);
   jni->DeleteLocalRef(body);
   jni->DeleteLocalRef(key);
   jni->DeleteLocalRef(name);
+  jni->DeleteLocalRef(picture);
   rethrow(env, jni);
 
   return undefined(env);

@@ -34,6 +34,10 @@ import Link, { FatalError } from './lib/link.ts'
 import type { Connection } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
+import { signalFile } from './lib/signal-image.ts'
+import { seedOf } from './lib/sigil.ts'
+import { colors } from './lib/ui/kit.ts'
+import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
@@ -1144,6 +1148,7 @@ const ui = new Ui(
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
     developer,
+    version: pkg.version,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -1636,7 +1641,11 @@ const notifier =
               setup.nick,
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
-            ]
+            ],
+            // Their picture, or their signal as it shows in chats.
+            picture: (contact) =>
+              profiling?.picture(contact) ??
+              signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
           }),
         null
       )
