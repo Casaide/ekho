@@ -724,6 +724,7 @@ test('a hub closed while it writes is done once flushed', async (t) => {
   await flushed
   clearInterval(timer)
   t.ok(written > 0)
+})
 
 // An always-on device that started new history says so in its outbox; only
 // what names two cores is taken, and only as from the device it came from.
