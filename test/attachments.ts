@@ -285,6 +285,12 @@ test('a long link fits where it goes privately, and too much is cut', (t: any) =
   t.ok(shows(ana).includes('only the start of it: the rest is too long for a message'))
 })
 
+test('as long over a link close by as over Nostr', (t: any) => {
+  const { ana } = couple(t)
+  ana.messenger.routeFor = () => 'log'
+  t.equal(ana.ui._thread._limit(), 2000)
+})
+
 test('files shared from another app go once SEND is pressed, to who can take them', async (t: any) => {
   const { ana } = couple(t)
   const joe = ana.messenger.contacts.add({ nick: 'joe' })

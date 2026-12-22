@@ -109,6 +109,7 @@ export class FakeNostr extends EventEmitter {
   // The relays that are on, where a test cares which; and the ones each
   // message went to.
   relays: Set<string>
+  refs: string[]
   sends: {
     peer: { addresses: Record<string, string[]> }
     out: { text: string; data?: { type: string; body: string } }
@@ -133,6 +134,7 @@ export class FakeNostr extends EventEmitter {
     this.too = () => []
     this.aside = () => false
     this.relays = new Set()
+    this.refs = []
     this.sends = []
   }
 
@@ -188,8 +190,17 @@ export class FakeNostr extends EventEmitter {
       as: 'native',
       next: [],
       // A rumor id of its own: the one the recipient's carrier names it by.
-      ...(live ? { ref: 'rumor-' + this.sends.length } : {})
+      ...(live ? { ref: this.ref(peer, out) } : {})
     }
+  }
+
+  // The same for the same words to the same key, written the same second.
+  ref(peer: { addresses: Record<string, string[]> }, out: { text: string }): string {
+    const { written } = out as { written?: number }
+    if (written === undefined) return 'rumor-' + (this.refs.push('') as number)
+    const key = [peer.addresses.nostr[0], Math.floor(written / 1000), out.text].join()
+    if (!this.refs.includes(key)) this.refs.push(key)
+    return 'rumor-' + (this.refs.indexOf(key) + 1)
   }
 
   peers(): unknown[] {

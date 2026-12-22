@@ -2253,6 +2253,8 @@ export default class Messenger extends EventEmitter {
       this.sendWaiting()
       return
     }
+    // What waits for a relay is told first, so they read in order.
+    if (msg.via === 'log') this._sendAgainTo(contact)
     this._carry(contact, msg)
   }
 
@@ -2673,26 +2675,45 @@ export default class Messenger extends EventEmitter {
     })
   }
 
-  // What went to someone over Nostr and no further than a relay, sent again
-  // over your log with them now it reaches them: once a run each, only
-  // lately's, and only to a log, never another relay or IRC.
+  // What went to someone over Nostr and no further than a relay, or waits for
+  // one, sent again over your log with them now it reaches them: once a run
+  // each, and only to a log, never another relay or IRC.
   _sendAgain(): void {
     if (this.logs === null || this.mirrored) return
+    for (const contact of this.contacts.all()) this._sendAgainTo(contact)
+  }
+
+  _sendAgainTo(contact: Contact): void {
+    if (this.logs === null || this.mirrored) return
+    if (contact.channel || contact.conversations.length === 0) return
+    const peer = this.peerOf(contact)
+    if (this.logs.reaches(peer) !== 'now') return
     const since = this.now() - AGAIN_BACK
-    for (const contact of this.contacts.all()) {
-      if (contact.channel || contact.conversations.length === 0) continue
-      const peer = this.peerOf(contact)
-      if (this.logs.reaches(peer) !== 'now') continue
-      for (const msg of (this._threads.get(contact.id) ?? []).slice(-AGAIN_LINES)) {
-        if (msg.via !== 'nostr' || msg.state !== 'sent' || msg.rumor === undefined) continue
-        if (msg.time < since || msg.file !== undefined || this._sentAgain.has(msg)) continue
-        const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
-        const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
-        if (sent.state === 'failed') continue
-        this._sentAgain.add(msg)
-        this._again.set(sent.via + ':' + sent.id, msg)
-      }
+    const thread = this.thread(contact)
+    const last = new Set(thread.slice(-AGAIN_LINES))
+    for (const msg of thread) {
+      if (this._sentAgain.has(msg)) continue
+      // One that waits went nowhere yet, however long ago. It keeps waiting
+      // until they say they have it, as the link may go before the log does.
+      if (this._waiting.has(msg)) {
+        // Not without Nostr, which names it.
+        if (this.nostr === null) continue
+        msg.rumor ??= this._refOf(contact, msg)
+      } else if (!last.has(msg) || msg.time < since || msg.state !== 'sent') continue
+      if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
+      const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
+      const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
+      if (sent.state === 'failed') continue
+      this._sentAgain.add(msg)
+      this._again.set(sent.via + ':' + sent.id, msg)
     }
+  }
+
+  // The id it will come in with over Nostr, to know a copy by before then.
+  _refOf(contact: Contact, msg: Message): string {
+    const written = (msg.dated ??= this._datedAt(contact, msg))
+    const action = msg.action === undefined ? {} : { action: msg.action }
+    return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action })
   }
 
   // A copy over their log of what they sent over Nostr: folded into the
@@ -3309,6 +3330,7 @@ export type Nostr = Carrier & {
   only: (pub: string) => string[] | null
   too: (pub: string) => string[]
   up(url: string): boolean
+  ref(peer: Peer, out: Outgoing & { written: number }): string
   send(peer: Peer, out: Outgoing, opts?: { relays?: string[]; too?: string[] }): Sent
 }
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
