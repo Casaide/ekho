@@ -27,6 +27,12 @@ Declare the service and its permissions in your manifest:
     android:name="bare.foreground.service.android.KeepAliveService"
     android:exported="false"
     android:foregroundServiceType="connectedDevice|remoteMessaging" />
+  <!-- Optional: the window edge to edge before Android 15 too, so the app
+       hears about the keyboard. With windowSoftInputMode="adjustNothing". -->
+  <provider
+    android:name="bare.foreground.service.android.EdgeToEdge"
+    android:authorities="your.app.id.edgetoedge"
+    android:exported="false" />
   <receiver
     android:name="bare.foreground.service.android.RestartReceiver"
     android:exported="false">

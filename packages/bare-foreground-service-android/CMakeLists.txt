@@ -48,6 +48,7 @@ add_dex(
     android/ServiceBridge.java
     android/KeepAliveService.java
     android/RestartReceiver.java
+    android/EdgeToEdge.java
   INCLUDE_JARS
     ${android_jar}
 )

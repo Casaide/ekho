@@ -384,6 +384,8 @@ export default class Ui extends EventEmitter {
     // Lift everything above the on-screen keyboard while it's open. On
     // Android the window itself stays put (`adjustNothing` in the manifest):
     // moved by both, the row with the lock and send ends up under the keys.
+    // Before Android 15 it hears of the keyboard only edge to edge
+    // (EdgeToEdge.java).
     Keyboard.on('change', ({ height }: { height: number }) => {
       this.root.style = {
         ...this.root.style,
