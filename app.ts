@@ -418,6 +418,7 @@ const makeMachines = (state: MachinesState | null) =>
     save: () => saveNow({ sync: true }),
     picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
+    leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
     state
   })
 const machines = part(
@@ -1771,7 +1772,11 @@ if (downloads) {
     () => new Backups({ dir: DATA, saved: toBackUp, here: leaving, place, pick }),
     null
   )
-  ui.backups?.on('update', () => ui.schedule())
+  ui.backups?.on('update', () => {
+    ui.schedule()
+    // A restore called off: what waited for it comes in.
+    void machines?.sync()
+  })
 }
 // This install's push address is still with whatever wakes it: undone by the
 // restored ekho, which wouldn't know of it.
@@ -1780,11 +1785,12 @@ function stopWaking() {
   return on || undo || vapid !== null ? { wakeups: { on: false, undo: true, vapid: null } } : {}
 }
 function leaving() {
-  return { ...stopWaking(), ...stopMachines() }
+  return { ...stopWaking(), ...keepMachines() }
 }
-// The same for each machine's address.
-function stopMachines() {
-  return machines === null || machines.state.vapid === null ? {} : { machines: machines.leaving() }
+// The machines' addresses are this install's, and still good: kept, as a
+// machine that only sends would never hear of new ones.
+function keepMachines() {
+  return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
 function toBackUp() {
   return {

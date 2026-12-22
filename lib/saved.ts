@@ -65,7 +65,6 @@ const parts: Record<string, Check> = {
   machines: (v) =>
     object(v) &&
     (v.app === null || string(v.app)) &&
-    (v.undo === undefined || boolean(v.undo)) &&
     (v.vapid === null ||
       (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey))) &&
     v.told !== null &&

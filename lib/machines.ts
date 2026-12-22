@@ -62,8 +62,6 @@ export interface MachinesState {
   app: string | null
   told: Record<string, Told>
   seen: PrivateNtfyState | null
-  // Restored over an ekho that had addresses this one doesn't know: ended.
-  undo?: boolean
 }
 
 // Whether a machine can write to this phone: `elsewhere` this device has no
@@ -91,6 +89,9 @@ export interface MachinesOptions {
   save: () => boolean
   // Linked to another device, whose machines these are then.
   linked?: () => boolean
+  // What's here is about to be replaced (a restore): what comes waits in the
+  // addon, for the ekho that starts next.
+  leaving?: () => boolean
   state?: MachinesState | null
   now?: () => number
 }
@@ -157,8 +158,7 @@ export default class Machines extends EventEmitter {
       vapid: opts.state?.vapid ?? null,
       app: opts.state?.app ?? null,
       told: { ...opts.state?.told },
-      seen: null,
-      undo: opts.state?.undo ?? false
+      seen: null
     }
     this.error = null
 
@@ -237,7 +237,8 @@ export default class Machines extends EventEmitter {
         return all.senders[key]?.status === 'failed' ? 'refused' : 'starting'
       }
       const told = this.state.told[key]
-      if (told?.address !== tellable(address, contact.machine!)) return 'telling'
+      if (told?.address !== tellable(address, contact.machine!, this.carrier.publicKey))
+        return 'telling'
       return told.heard ? 'on' : 'told'
     }, 'broken')
   }
@@ -264,7 +265,7 @@ export default class Machines extends EventEmitter {
   // own, and what came taken in.
   async sync(): Promise<void> {
     if (this._opts.load === null) return
-    if (this.all().length === 0 && this.state.vapid === null && !this.state.undo) return
+    if (this.all().length === 0 && this.state.vapid === null) return
     if (this._syncing) {
       this._again = true
       return
@@ -288,12 +289,6 @@ export default class Machines extends EventEmitter {
     await this.sync()
   }
 
-  // What a restored ekho starts from on this install: its machines get new
-  // addresses, and the ones there are now end.
-  leaving(): MachinesState {
-    return { ...this.toJSON(), vapid: null, told: {}, undo: true }
-  }
-
   toJSON(): MachinesState {
     return { ...this.state, seen: this.carrier.toJSON() }
   }
@@ -307,7 +302,7 @@ export default class Machines extends EventEmitter {
     const machines = this.all()
     // What came goes in first; from a machine since removed, it's dropped.
     this._take(push)
-    // Those asked for with a key that's lost (a restore, a damaged save) end
+    // Those asked for with a key that's lost (a damaged save) end
     // too: an address is tied to its key, so each machine gets a new one.
     const lost = this.state.vapid === null
     for (const key of Object.keys(push.senders().senders)) {
@@ -316,7 +311,8 @@ export default class Machines extends EventEmitter {
       this._asked.delete(key)
       delete this.state.told[key]
     }
-    this.state.undo = false
+    // The addon couldn't say what there is: nothing new on top of that.
+    if (this.error !== null) return
     const { senders } = push.senders()
     this._setOpener(push, machines)
     if (machines.length === 0) {
@@ -325,6 +321,8 @@ export default class Machines extends EventEmitter {
     }
     const app = this._app(push)
     if (app === null) return
+    // Kept to, whatever is installed later.
+    this.state.app = app
     if (this.state.vapid === null) {
       // Saved first: an address is tied to the key it was asked for with.
       this.state.vapid = vapidKeys()
@@ -386,7 +384,7 @@ export default class Machines extends EventEmitter {
       const { key } = contact.machine!
       const address = addressOf(all, key, app)
       if (address === null) continue
-      const said = tellable(address, contact.machine!)
+      const said = tellable(address, contact.machine!, this.carrier.publicKey)
       const told = this.state.told[key]
       if (told?.address === said && this._now() - told.at < TELL) continue
       if (telling.some((t) => t.key === key && t.address === said)) continue
@@ -408,11 +406,12 @@ export default class Machines extends EventEmitter {
     if (sent.state === 'failed') return this._later()
     this._wait = RETRY
     const before = this.state.told[told.key]
-    const tried = this._tried.get(told.key)!
+    // Gone if it was added again meanwhile.
+    const tried = this._tried.get(told.key)
     const wrote = this._wrote.get(told.key) ?? -Infinity
     const heard =
       (before?.address === told.address && before.heard) ||
-      (tried.address === told.address && wrote >= tried.at)
+      (tried?.address === told.address && wrote >= tried.at)
     this.state.told[told.key] = { address: told.address, at: this._now(), heard }
     this._changed()
   }
@@ -437,6 +436,7 @@ export default class Machines extends EventEmitter {
   // What came: into the conversations, then gone from the addon's files once
   // it's saved here. One taken twice, if ekho closed in between, shows once.
   _take(push: SenderPush): void {
+    if (this._opts.leaving?.()) return
     const waiting = push.waiting()
     for (let i = 0; i < waiting.length; i += BATCH) {
       const some = waiting.slice(i, i + BATCH)
@@ -499,9 +499,10 @@ function addressOf(
   return { endpoint, p256dh: all.p256dh, auth: all.auth }
 }
 
-// An address and where it was sent: either changing, it's sent again.
-function tellable(address: Subscription, machine: MachineAddress): string {
-  return [address.endpoint, address.p256dh, address.auth, machine.inbox].join(' ')
+// An address, where it was sent and whose it is (a restore may bring another
+// key): any of them changing, it's sent again.
+function tellable(address: Subscription, machine: MachineAddress, own: string): string {
+  return [address.endpoint, address.p256dh, address.auth, machine.inbox, own].join(' ')
 }
 
 function read(body: string): unknown {
