@@ -47,3 +47,18 @@ exports.lastStop = function lastStop() {
   const json = binding.lastStop()
   return json === '' ? null : JSON.parse(json)
 }
+
+// Listen for direct messages while the app is closed, in a process of its
+// own: { pub, secret, relays, names, muted }, or null for off. It opens each
+// message and tells it only while the app isn't running: while it's bound.
+// Call it on screen. `bound` false lets it go without stopping it, for an app
+// that can't hear its own messages off screen.
+exports.listen = function listen(config, bound = true) {
+  binding.listen(config === null ? '' : JSON.stringify(config), bound)
+}
+
+// The listener's config changed off screen (a mute, a contact): written
+// for it to read, as nothing can be started off screen.
+exports.listenWrite = function listenWrite(config) {
+  binding.listenWrite(config === null ? '' : JSON.stringify(config))
+}

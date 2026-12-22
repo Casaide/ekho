@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: holepunchto/actions/node-base@v1
       - run: npm run lint
+      # How the listener opens messages while ekho is closed, on a JVM.
+      - run: sh packages/bare-foreground-service-android/test/check.sh
   test:
     strategy:
       fail-fast: false

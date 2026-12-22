@@ -26,4 +26,4 @@ Only people in your contacts can offer you files. A file's name is whatever they
 
 ## Not yet
 
-Files in channels, sending from a linked Mac (you see that there was one; the file is on your phone), and pictures shown in the chat itself.
+A notification for a file offered while ekho is closed (it's in the chat when you open ekho), files in channels, sending from a linked Mac (you see that there was one; the file is on your phone), and pictures shown in the chat itself.
