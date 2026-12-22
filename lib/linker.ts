@@ -230,6 +230,7 @@ export default class Linker extends EventEmitter {
 
   async destroy(): Promise<void> {
     this.hub?.close()
+    await this.hub?.flushed()
     this.hub = null
     this.recorder?.close()
     await this.recorder?.flushed()

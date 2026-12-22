@@ -676,3 +676,31 @@ test('a contact made on a linked device takes only addresses nobody on the phone
   t.deepStrictEqual(made.nodes, ['!0000beef'], 'a free node is taken')
   t.equal(messenger.contacts.byNick('georgi')!.id !== 'mac-1', true)
 })
+
+test('a hub closed while it writes is done once flushed', async (t) => {
+  let done: () => void = () => {}
+  let written = 0
+  const feed = {
+    append: () =>
+      new Promise<void>((resolve) => {
+        done = () => {
+          written++
+          resolve()
+        }
+      })
+  }
+  const hub = new Hub(new Messenger(), feed as never)
+  hub.around({ people: [], online: [] } as never)
+  await Promise.resolve()
+  await Promise.resolve()
+  hub.close()
+  const flushed = hub.flushed()
+  let over = false
+  flushed.then(() => (over = true))
+  await Promise.resolve()
+  t.notOk(over, 'still writing')
+  const timer = setInterval(() => done(), 5)
+  await flushed
+  clearInterval(timer)
+  t.ok(written > 0)
+})
