@@ -48,7 +48,7 @@ public class ServiceBridge {
             // Closed for good (swiped away): said before the process ends,
             // as the service may not hear of it in time.
             try {
-              if (a.isFinishing() && !a.isChangingConfigurations()) {
+              if (a.isFinishing() && !a.isChangingConfigurations() && isMain(a)) {
                 KeepAliveService.stopped(app, "swiped");
               }
             } catch (Throwable e) {
@@ -56,6 +56,13 @@ public class ServiceBridge {
             }
           }
         });
+  }
+
+  // The app's own screen, not one passing over it, such as the picker for a
+  // picture or a permission: those finish while ekho runs on.
+  private static boolean isMain(Activity a) {
+    Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+    return launch != null && a.getComponentName().equals(launch.getComponent());
   }
 
   // Start, or update the notification of the running service. Throws if the
