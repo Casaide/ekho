@@ -735,7 +735,7 @@ export default class Thread {
         proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
       this._detail.appendChild(row('who', why, color))
     }
-    if (msg.automated !== undefined) {
+    if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
     }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)

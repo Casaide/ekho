@@ -1888,19 +1888,21 @@ export default class Messenger extends EventEmitter {
   // Whether a line looks automated, marked on it (lib/automated.ts): from
   // anyone not proven to be a saved contact, in a chat or a conversation,
   // never hidden for it. The bridge's radio speaks for everyone, so isn't
-  // one sender. Speed counts only where lines come as sent: a radio, or a
-  // bridge's copy from one (`name|mt`), holds them back and lets them go
-  // together.
+  // one sender. An answer is timed from our last line, never someone
+  // else's, and only where lines come as sent: a radio, or a bridge's copy
+  // from one (`name|mt`), holds them back and lets them go together.
   _tell(contact: Contact, msg: Message, old: boolean): void {
+    // Ours, a bridge's copy of ours included, and ntfy's topics (no sender).
+    if (msg.state !== 'received' || msg.via === 'ntfy') return
     if (msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE) return
     // As public chats trust them: proven, or a login you got in person.
     if (this._always.has(senderKey(msg))) return
     const sender = this._senderOf(contact, msg)
     if (sender !== null && sender.saved && (proves(sender, msg) || vouched(sender, msg))) return
     const paced = msg.via === 'lora' || /\|[a-z]{2}$/i.test(msg.from ?? msg.address ?? '')
-    const since = this.thread(contact).at(-1)?.time ?? null
+    const ours = latest(this.thread(contact), msg.time - SPAN, (m) => m.state !== 'received')
     const tell = this.tells.note(contact.id, senderKey(msg), msg.text, msg.time, {
-      since,
+      ours: ours?.time ?? null,
       old,
       paced
     })
@@ -1969,6 +1971,8 @@ export default class Messenger extends EventEmitter {
 
 // How long after a line the same words from another stranger fold into it.
 const REPEAT_WINDOW = 10 * 60_000
+// How far back our own last line times an answer (lib/automated.ts).
+const SPAN = 2 * 60 * 60_000
 
 // Who sent a line in a public chat, for muting and limits: by the path it
 // came over and their address there. A place's key, a nick (any case), or

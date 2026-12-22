@@ -62,13 +62,7 @@ function at(clock: string): number {
 
 function run(lines: [string, string][]): (Tell | null)[] {
   const tells = new Tells()
-  let since: number | null = null
-  return lines.map(([clock, text]) => {
-    const time = at(clock)
-    const tell = tells.note('#chat', 'irc:them', text, time, { since })
-    since = time
-    return tell
-  })
+  return lines.map(([clock, text]) => tells.note('#chat', 'irc:them', text, at(clock)))
 }
 
 test('canned replies: the phrase, the line again, and the quick answers', (t) => {
@@ -117,22 +111,51 @@ test('speed says nothing for old lines or a paced path', (t) => {
   const long = 'Това е достатъчно дълъг ред, за да се брои като бърз отговор.'
   for (const opts of [{ old: true }, { paced: true }]) {
     const tells = new Tells()
-    tells.note('#a', 'irc:one', long + ' 1', 0, { since: 0, ...opts })
-    t.equal(
-      tells.note('#a', 'irc:one', long + ' 2', 2 * MINUTE, { since: 2 * MINUTE, ...opts }),
-      null
-    )
+    tells.note('#a', 'irc:one', long + ' 1', SECOND, { ours: 0, ...opts })
+    const ours = 2 * MINUTE
+    t.equal(tells.note('#a', 'irc:one', long + ' 2', ours + SECOND, { ours, ...opts }), null)
   }
 })
 
-test('a line split by its client is no quick answer', (t) => {
+test('a line split by its client is no quick answer, counted in bytes', (t) => {
   const tells = new Tells()
-  const split = 'а'.repeat(400)
+  // 230 Cyrillic letters: 460 bytes, past what one IRC line holds.
+  const split = 'а'.repeat(230)
   const next = 'и още малко текст, който идва веднага след него, разделен.'
   tells.note('#a', 'irc:one', split, 0)
-  tells.note('#a', 'irc:one', next, 100, { since: 0 })
+  tells.note('#a', 'irc:one', next, 100)
   tells.note('#a', 'irc:one', split + ' б', 2 * MINUTE)
-  t.equal(tells.note('#a', 'irc:one', next + ' 2', 2 * MINUTE + 100, { since: 2 * MINUTE }), null)
+  t.equal(tells.note('#a', 'irc:one', next + ' 2', 2 * MINUTE + 100), null)
+})
+
+test("someone else's line just before is no answer to time", (t) => {
+  const tells = new Tells()
+  const long = (n: number) => 'Аз съм на Витоша ' + n + ', но там сигналът е доста слаб днес.'
+  // Each a few seconds after someone else's line, but minutes after their
+  // own and ours: timed only from those.
+  tells.note('#a', 'irc:one', long(1), 0)
+  tells.note('#a', 'irc:one', long(2), 2 * MINUTE)
+  t.equal(tells.note('#a', 'irc:one', long(3), 4 * MINUTE), null)
+})
+
+test('steady quick answers to us are many bursts, not one', (t) => {
+  const tells = new Tells()
+  const long = (n: number) => 'Дай ми повече инфо за проект ' + n + ' и ще ти помогна с идеи.'
+  const found = []
+  for (let i = 0; i < 4; i++) {
+    const ours = i * 50 * SECOND
+    found.push(tells.note('#a', 'irc:one', long(i), ours + SECOND, { ours }))
+  }
+  t.equal(found[0], null)
+  t.equal(found.at(-1)!.kind, 'fast')
+})
+
+test('a line resent soon after is no repeat', (t) => {
+  const tells = new Tells()
+  const line = 'някой чува ли ме от Пловдив?'
+  tells.note('#a', 'lora:1', line, 0, { paced: true })
+  t.equal(tells.note('#a', 'lora:1', line, 3 * MINUTE, { paced: true }), null)
+  t.equal(tells.note('#a', 'lora:1', line, 15 * MINUTE, { paced: true })!.kind, 'again')
 })
 
 test('why, in plain words', (t) => {
