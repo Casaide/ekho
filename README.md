@@ -43,7 +43,7 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 
 ## What else it does
 
-- **[Files](https://github.com/Casaide/ekho/wiki/Files)** of any size, straight from your phone to a contact's.
+- **[Files](https://github.com/Casaide/ekho/wiki/Files)** of any size, straight from your phone to a contact's. On Android, share photos, links and words into a chat from other apps.
 - **[Meet in person](https://github.com/Casaide/ekho/wiki/Bluetooth)**, compare three words, and from then on see which messages are proven to be theirs.
 - **[A map](https://github.com/Casaide/ekho/wiki/Map)** of the radios around you and the public chats near them, with no internet.
 - **[Bitchat's public chats](https://github.com/Casaide/ekho/wiki/Messaging)** by area, and **[spam kept out](https://github.com/Casaide/ekho/wiki/Public-chats)** of every public chat.

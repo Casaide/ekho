@@ -32,7 +32,7 @@ function phone(t: any, by: string, saved: any = null) {
   const dir = path.join(os.tmpdir(), 'ekho-test-book-' + Math.random().toString(16).slice(2))
   const store = new Corestore(dir)
   const secret = b4a.from(by, 'hex')
-  const logs = new LogCarrier(store, secret, { name: 'ble', answer: 10, state: saved?.logs })
+  const logs = new LogCarrier(store, secret, { answer: 10, state: saved?.logs })
   t.teardown(async () => {
     await logs.close()
     await store.close()

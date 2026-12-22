@@ -5,6 +5,7 @@ import type {
   Login,
   MachineAddress,
   Notify,
+  OnlyRelay,
   PlaceKey,
   Proof,
   Via
@@ -80,6 +81,7 @@ export default class Contacts {
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
       direct: isDirect(entry.direct) ? entry.direct : null,
+      onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
       machine,
       notify: isNotify(entry.notify) ? entry.notify : null
     }
@@ -251,6 +253,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo'> {
   seqs?: Record<string, number>
   told?: number
   direct?: DirectState | null
+  onlyRelay?: OnlyRelay | null
   machine?: MachineAddress | null
   notify?: Notify | null
 }
@@ -323,6 +326,38 @@ function isDirect(d: any): d is DirectState {
   return time(t.at) && time(t.wish) && key(t.by) && (t.key === null || key(t.key))
 }
 
+// The same, for keeping to one relay.
+function isOnlyRelay(o: any): o is OnlyRelay {
+  const time = (v: unknown) => Number.isSafeInteger(v)
+  const side = (s: any) =>
+    typeof s === 'object' &&
+    s !== null &&
+    typeof s.on === 'boolean' &&
+    (s.on ? typeof s.url === 'string' : s.url === null)
+  if (!side(o) || !side(o.said)) return false
+  if (![o.no, o.sent, o.seen, o.said.at].every(time)) return false
+  if (![o.key, o.was].every((v) => v === null || typeof v === 'string')) return false
+  if (![o.doubt, o.owed, o.said.here].every((v) => typeof v === 'boolean')) return false
+  const left = (l: any) => typeof l?.key === 'string' && time(l.at) && time(l.seen)
+  if (!Array.isArray(o.left) || !o.left.every(left)) return false
+  if (typeof o.others !== 'object' || o.others === null) return false
+  if (!Object.values(o.others).every(time)) return false
+  const t = o.theirs
+  return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.written))
+}
+
+// The one relay your messages to each other go through, once you both said
+// yes and each heard the other through it; null for every one.
+export function onlyRelay(contact: Contact): string | null {
+  const { onlyRelay: state } = contact
+  if (state === null || !state.on || state.doubt) return null
+  if (contact.nostr.length === 0 || contact.nostr[0] !== state.key) return null
+  const { url, said, seen, theirs } = state
+  // What they said came through it, and so did what we said.
+  const heard = theirs !== null && theirs.on && theirs.here && theirs.url === url
+  return heard && said.here && said.url === url && seen === said.at ? url : null
+}
+
 // As saved, or from a phone's feed: one that isn't an address is dropped.
 function isMachine(m: any): m is MachineAddress {
   if (typeof m !== 'object' || m === null) return false
@@ -364,7 +399,7 @@ export function waysTo(contact: Contact): Via[] {
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
     ...(contact.nicks.length > 0 ? ['irc' as const] : []),
     ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
+    ...(contact.conversations.length > 0 ? ['log' as const] : []),
     ...(contact.machine !== null ? ['ntfy-private' as const] : [])
   ]
 }

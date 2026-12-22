@@ -24,6 +24,10 @@ on:
         description: Check a machine's messages while ekho is closed, through a push app, instead of booting
         type: boolean
         default: false
+      share:
+        description: Check sharing into ekho from another app, open and closed, instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -134,4 +138,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

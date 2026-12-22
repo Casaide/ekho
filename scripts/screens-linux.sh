@@ -109,6 +109,8 @@ shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,
 shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
+# A contact asks to keep to a relay of their own.
+shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 # Files in a chat: one here, one waiting for a yes, one offered.
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 # Backing up, with words of its own each time.

@@ -4,7 +4,7 @@ import { TYPE } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
 import type Messenger from './messenger.ts'
-import type { Contact, Message } from './types.ts'
+import type { Contact, LinkKind, Message } from './types.ts'
 
 export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
@@ -19,7 +19,7 @@ export interface AttachmentsOptions {
 interface Link {
   conn: any
   by: string
-  kind: 'ble' | 'direct'
+  kind: LinkKind
 }
 
 // Files in private chats: between the Messenger, which shows each as a line
@@ -64,6 +64,7 @@ export default class Attachments extends EventEmitter {
       if (sent.state === 'failed') files.missed(id)
     })
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
+    messenger.on('left', (contact: any) => files.missed(contact.id))
     messenger.on('forgotten', (id: any) => files.drop(id))
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
@@ -90,7 +91,7 @@ export default class Attachments extends EventEmitter {
   }
 
   // A link proved to be whoever has the key `by`.
-  link(conn: any, by: string, kind: 'ble' | 'direct'): void {
+  link(conn: any, by: string, kind: LinkKind): void {
     const link = { conn, by, kind }
     this._links.set(link, false)
     conn.on('close', () => this._links.delete(link))
@@ -127,9 +128,15 @@ export default class Attachments extends EventEmitter {
   async send(contact: Contact): Promise<boolean> {
     const picked = await this._pick!()
     if (picked === null) return false
+    await this.offer(contact, picked)
+    return true
+  }
+
+  // Offer one the user chose already, here or in another app. Rejects as
+  // `send` does.
+  async offer(contact: Contact, picked: Picked): Promise<void> {
     const { state } = await this.files.offer(contact.id, picked)
     if (state === 'offered' || state === 'wanted') this.allow(contact)
-    return true
   }
 
   // Yes to one of theirs, or try again.

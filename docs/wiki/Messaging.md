@@ -8,7 +8,7 @@ The line at the top of **chats** says how messages go out right now, such as `lo
 
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
 2. **LoRa**, while your radio has heard any other in the last 15 minutes and knows theirs.
-3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it.
+3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it. If you two keep to one relay, it waits for that one.
 4. **IRC**, if they have a nick. A server with a bridge carries it into the mesh.
 
 If nothing else reaches someone you added in person, the message waits for their phone. A channel goes over the radio while others are heard, and over IRC otherwise, if it's on both.
@@ -37,6 +37,7 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 - In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **add**.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
+- With a relay of your own, you and a contact can keep your messages to it: see [[People]].
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
 ## The message box
@@ -80,6 +81,8 @@ ekho marks only what differs from the status line, so a quiet conversation has n
 | `delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
 | `relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
 | `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
+| `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
+| `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
 | `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).                                                                                            |
 | `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                                                                        |
 | `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |

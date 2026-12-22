@@ -487,3 +487,15 @@ test('says whether the server labels messages with accounts', (t) => {
   t.equal(irc.accounts, true)
   irc.quit()
 })
+
+test('a long line is split by bytes, never through a letter', (t) => {
+  const { stream, irc } = client()
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const from = stream.lines.length
+  irc.privmsg('joe', 'ж'.repeat(450))
+  const sent = stream.lines.slice(from).map((l: string) => l.slice('PRIVMSG joe :'.length))
+  t.equal(sent.length, 3)
+  t.equal(sent.join('').trim(), 'ж'.repeat(450))
+  irc.quit()
+})

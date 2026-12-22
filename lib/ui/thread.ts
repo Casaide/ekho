@@ -1,12 +1,13 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import type { Contact, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing } from '../contacts.ts'
-import { EACH, whatConnects } from './contact.ts'
+import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
+import { displayName, isPassing, onlyRelay } from '../contacts.ts'
+import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
+import { standing as relayStanding } from '../only-relay.ts'
 import { explain } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
@@ -20,7 +21,9 @@ import Composer from './composer.ts'
 import MessageOptions from './options.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
 import type { Now } from './attachment.ts'
-import type { FileRecord } from '../files.ts'
+import type { FileRecord, Picked } from '../files.ts'
+import { drop } from '../shared.ts'
+import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
@@ -54,6 +57,11 @@ import {
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
 const LIMIT = { lora: 200, irc: 150 }
+// Over Nostr or a log, private and with no radio in the way: a link of any
+// usual length fits.
+const LONG = 2000
+// The most a failed one can be to go over IRC instead: a few lines there.
+const LONGEST_IRC = 400
 
 // Why a line is hidden, in words.
 const WHY: Record<string, string> = {
@@ -87,6 +95,7 @@ const REASONS: Record<string, string> = {
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no relay connected for places',
   NO_CELL: 'not a place',
+  RELAY_OFFLINE: "the relay you two keep to isn't connected",
   NOT_FOLLOWED: 'not met in person yet'
 }
 
@@ -101,19 +110,21 @@ function meaning(msg: Message): string {
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
   }
-  if (msg.via === 'ble') {
+  if (msg.via === 'log') {
     if (msg.state === 'delivered') return 'one of their devices has it'
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
     if (msg.state === 'sending') {
-      return msg.direct
-        ? 'waiting on this phone until you are connected again'
-        : 'waiting on this phone until one of their devices is close'
+      return 'waiting on this phone until one of their devices is close or connected'
     }
   }
+  if (isWaiting(msg)) {
+    return "waiting on this phone for a relay to take it. it's sent by itself then"
+  }
+  if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
-    return 'a relay took it, and their phone said it has it, over your link'
+    return 'their phone said it has it, over your link'
   }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
@@ -140,8 +151,9 @@ function meaning(msg: Message): string {
 // neither.
 type Meant = 'private' | 'asked' | null
 
-// What's typed and not sent, by conversation, with the message it answers.
-type Drafts = Map<string, { text: string; meant: Meant; answers: Message | null }>
+// What's typed and not sent, by conversation, with the message it answers
+// and the files that go with it.
+type Drafts = Map<string, { text: string; meant: Meant; answers: Message | null; files: Picked[] }>
 
 // A conversation, log style: one line per message with time, who, the path
 // it took and its state, then the text. The composer shows whether the
@@ -189,6 +201,11 @@ export default class Thread {
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
+  // Files shared from another app, to go with the next SEND, and their line
+  // above the box.
+  _adding: Picked[]
+  _added: any
+  _addedKey: string
   // What the list shows, to rebuild it only when that changes.
   _shown: string
   // The files drawn, by their message.
@@ -295,6 +312,9 @@ export default class Thread {
     this._open = null
     this._replyTo = null
     this._replying = view({ display: 'none' })
+    this._adding = []
+    this._added = view({ display: 'none' })
+    this._addedKey = ''
     this._shown = ''
     this._files = new Map()
     this._end = ''
@@ -429,9 +449,15 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [this._told, this._replying, this._complete, this._note, this._preview]) {
-      this._composer.above.appendChild(node)
-    }
+    const above = [
+      this._told,
+      this._replying,
+      this._added,
+      this._complete,
+      this._note,
+      this._preview
+    ]
+    for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
     this.root = view({ flex: 1 }, [
@@ -481,13 +507,17 @@ export default class Thread {
     // Not while a file of theirs waits: saying yes to that says yes to this.
     const direct =
       !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
+    // On a linked device it's the phone's to answer.
+    const relay =
+      !asking && !direct && messenger.relay === null && relayStanding(contact) === 'asks'
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate || asking || direct
+      request || mate || asking || direct || relay
         ? contact.id +
           (mate ? '\u0000mate' : '') +
           (asking ? '\u0000' + ask.id : '') +
-          (direct ? '\u0000direct' : '')
+          (direct ? '\u0000direct' : '') +
+          (relay ? '\u0000relay' + contact.onlyRelay!.theirs!.url : '')
         : bridged !== null
           ? contact.id + '\u0000' + bridged
           : ''
@@ -499,6 +529,7 @@ export default class Thread {
     }
     if (asking) return this._renderAsking(contact, ask)
     if (direct) return this._renderDirect(contact)
+    if (relay) return this._renderRelay(contact)
     if (!request && !mate) return
     this._request.appendChild(
       view(
@@ -589,6 +620,35 @@ export default class Thread {
     )
   }
 
+  // Someone in your contacts wants to keep your messages to one relay.
+  _renderRelay(contact: Contact): void {
+    const { messenger } = this.ui
+    const url = contact.onlyRelay!.theirs!.url!
+    const name = displayName(contact)
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(name + ' wants your messages to use only this relay', {
+            color: colors.text,
+            fontSize: 12
+          }),
+          text(hostOf(url), { color: colors.nostr, fontSize: 12 }),
+          text(RELAY_SEES, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('allow', () => messenger.setOnlyRelay(contact, url), chip(colors.accent)),
+            button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
+          ])
+        ]
+      )
+    )
+  }
+
   _putOff(contact: Contact): void {
     this._later.add(contact.id)
     this.ui.schedule()
@@ -668,6 +728,7 @@ export default class Thread {
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
     this._renderRoute(contact)
     this._renderReplying()
+    this._renderAdded(contact)
     this.renderCompose()
     this._renderDetail(contact)
 
@@ -686,6 +747,8 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      // How each went, which can be known only later.
+      ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
@@ -780,11 +843,14 @@ export default class Thread {
       // Nothing new about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
-      const way = msg.direct ? 'direct' : msg.via
-      if (via !== null && (way !== via || turned) && contact.places.length === 0) {
+      // In their log with no link known, as while it waits: no change to say
+      // but its privacy. Only the log's own link counts, not a copy's.
+      const link = msg.via === 'log' ? msg.link : undefined
+      const way: string | null = msg.via === 'log' && link === undefined ? via : (link ?? msg.via)
+      if (((via !== null && way !== via) || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
-        const now = 'now over ' + (by === msg.via ? over(msg) : pathName(by))
+        const now = 'now over ' + over(msg, by)
         wanted.push(
           reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
@@ -1108,7 +1174,7 @@ export default class Thread {
       )
     }
     if (msg.state === 'failed') {
-      if (contact.nicks.length > 0) {
+      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC) {
         actions.push(
           button(
             SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
@@ -1281,7 +1347,11 @@ export default class Thread {
             ? 'failed · ' + todo
             : msg.bridged !== undefined
               ? 'yours · copied from ' + msg.bridged
-              : msg.state,
+              : isWaiting(msg)
+                ? onlyRelay(contact) !== null
+                  ? 'waiting for your relay'
+                  : 'waiting for a relay'
+                : msg.state,
           {
             color: failed
               ? colors.failed
@@ -1745,6 +1815,7 @@ export default class Thread {
       msg.reason,
       msg.file === undefined ? '' : this._fileKey(contact, msg),
       msg.also,
+      msg.link,
       msg.repeats,
       msg.reply?.packet,
       reacted(msg),
@@ -1810,17 +1881,63 @@ export default class Thread {
     this._replying.appendChild(link('cancel', () => this._reply(null)))
   }
 
+  // What was shared from another app, into this conversation's message box,
+  // after whatever is typed there already.
+  add(contact: Contact, words: string, files: Picked[]): void {
+    const drafts = this.drafts()
+    const draft = drafts.get(contact.id)
+    // Another app's words are never a command: `//` is a plain slash.
+    const plain = words.startsWith('/') ? '/' + words : words
+    const typed = draft?.text.trim() ?? ''
+    drafts.set(contact.id, {
+      text: typed === '' ? plain : (typed + ' ' + words).trim(),
+      meant: draft?.meant ?? null,
+      answers: draft?.answers ?? null,
+      files: [...(draft?.files ?? []), ...files]
+    })
+    this._writing = null
+  }
+
+  // Files waiting for SEND, how they go, and a way to leave them out.
+  _renderAdded(contact: Contact): void {
+    const files = this._adding
+    const connects = this.ui.attachments?.connects(contact) === true
+    const key =
+      files.length === 0 ? '' : [filesLine(files), displayName(contact), connects].join('\u0000')
+    if (key === this._addedKey) return
+    this._addedKey = key
+    clear(this._added)
+    this._added.style = files.length === 0 ? { display: 'none' } : { gap: 2, paddingTop: 8 }
+    if (files.length === 0) return
+    const how =
+      'straight from your phone to ' +
+      displayName(contact) +
+      "'s, once they say yes." +
+      (connects ? " you'll each see the other's internet address." : '')
+    const remove = link('remove', () => {
+      drop(this._adding)
+      this._adding = []
+      this.render()
+    })
+    this._added.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+        text('📎 ' + filesLine(files), { color: colors.text, fontSize: 12, flex: 1 }, 1),
+        remove
+      ])
+    )
+    this._added.appendChild(text(how, { color: colors.muted, fontSize: 11, lineHeight: 16 }, 3))
+  }
+
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
     if (msg.also !== undefined) {
       // One order, whichever copy came first.
       return [msg.via, msg.also]
         .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))
-        .map(pathName)
+        .map((via) => pathName(via, msg.link))
         .join(' + ')
     }
-    if (msg.direct) return 'direct connection'
-    if (msg.via !== 'lora') return pathName(msg.via)
+    if (msg.via !== 'lora') return pathName(msg.via, msg.link)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
     return 'lora · direct'
@@ -1851,7 +1968,7 @@ export default class Thread {
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }
     }
-    const across = via === 'ble' && messenger.across.has(contact.id)
+    const across = via === 'log' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
     clear(this._lock)
@@ -1875,6 +1992,7 @@ export default class Thread {
     this._input.value = draft?.text ?? ''
     this._meant = draft?.meant ?? null
     this._replyTo = draft?.answers ?? null
+    this._adding = draft?.files ?? []
     this.say(null)
   }
 
@@ -1882,19 +2000,28 @@ export default class Thread {
   // place.
   drafts(): Drafts {
     if (this._writing === null) return this._drafts
-    const draft = { text: this._input.value, meant: this._meant, answers: this._replyTo }
-    if (draft.text === '' && draft.answers === null) this._drafts.delete(this._writing)
+    const draft = {
+      text: this._input.value,
+      meant: this._meant,
+      answers: this._replyTo,
+      files: this._adding
+    }
+    const empty = draft.text === '' && draft.answers === null && draft.files.length === 0
+    if (empty) this._drafts.delete(this._writing)
     else this._drafts.set(this._writing, draft)
     return this._drafts
   }
 
   // What was typed to someone deleted, gone with them.
   forget(id: string): void {
-    this._drafts.delete(id)
+    const drafts = this.drafts()
+    drop(drafts.get(id)?.files ?? [])
+    drafts.delete(id)
     if (this._writing !== id) return
     this._writing = null
     this._input.value = ''
     this._replyTo = null
+    this._adding = []
     this._mean(null)
   }
 
@@ -1903,13 +2030,17 @@ export default class Thread {
   }
 
   // Two people joined into one: what was typed to the one that's gone is
-  // the other's, unless they have their own.
+  // the other's, unless they have their own. Files waiting are all theirs.
   joined(from: string, to: string): void {
     const drafts = this.drafts()
     const draft = drafts.get(from)
     drafts.delete(from)
     if (this._writing === from || this._writing === to) this._writing = null
-    if (draft !== undefined && !drafts.has(to)) drafts.set(to, draft)
+    if (draft === undefined) return
+    const kept = drafts.get(to)
+    if (kept === undefined) return void drafts.set(to, draft)
+    const words = kept.text === '' ? { ...draft, answers: kept.answers ?? draft.answers } : kept
+    drafts.set(to, { ...words, files: [...kept.files, ...draft.files] })
   }
 
   // Whether what's typed was typed as private: SEND asks once more if it no
@@ -1968,10 +2099,13 @@ export default class Thread {
     return this.ui.messenger.routeFor(contact)
   }
 
-  // Room left: LoRa packets and motaba's bridge both have a byte limit.
+  // Room left: LoRa packets and motaba's bridge both have a byte limit. A
+  // linked device goes by theirs, as its phone may send over either.
   _limit(): number {
     const contact = this.ui.selected
-    if (contact === null || this._via(contact) === 'lora') return LIMIT.lora
+    if (contact === null || this._next(contact) === 'lora') return LIMIT.lora
+    const own = this.ui.messenger.relay === null
+    if (own && ['nostr', 'log'].includes(this._next(contact))) return LONG
     return LIMIT.irc
   }
 
@@ -2110,9 +2244,12 @@ export default class Thread {
   // Send: lit once there's something to send, green when it goes privately
   // and amber when it doesn't.
   _styleSend(): void {
-    const ready = this._input.value.trim() !== '' && this._outgoing() !== null
+    const typed = this._input.value.trim() !== ''
+    const ready = (typed || this._adding.length > 0) && this._outgoing() !== null
     const contact = this.ui.selected
-    this._composer.setSend(ready, lockColor(contact !== null && this._locked(contact)))
+    // Files only ever go privately.
+    const locked = contact !== null && (this._locked(contact) || (ready && !typed))
+    this._composer.setSend(ready, lockColor(locked))
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
@@ -2195,6 +2332,9 @@ export default class Thread {
     if (asked.name === 'usage') return this.say('use it as ' + asked.usage)
     if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
 
+    // Too long: the counter is already red.
+    if ('text' in asked && bytes(this._input.value) > this._limit()) return
+
     if (asked.name === 'me') {
       if (this._asks(contact)) return
       messenger.send(contact, asked.text, { action: true })
@@ -2242,6 +2382,22 @@ export default class Thread {
     done()
   }
 
+  // The files waiting for SEND, if any. False when they can't go to them any
+  // more, which the note says.
+  _sendAdded(contact: Contact): boolean {
+    const files = this._adding
+    if (files.length === 0) return true
+    const why = this.ui.whyNoFile(contact)
+    if (why !== null) {
+      this.say("files can't go to them: " + why)
+      return false
+    }
+    this._adding = []
+    void this.ui.sendFiles(contact, files)
+    this.render()
+    return true
+  }
+
   _send(): void {
     const contact = this.ui.selected
     if (contact !== null) this._takeDraft(contact)
@@ -2251,11 +2407,16 @@ export default class Thread {
     const value = this._outgoing()
     // In another language, nothing goes until you've seen its translation.
     if (value === null) return this._translateNow()
-    if (value === '' || contact === null) return
+    if (contact === null) return
+    if (value === '') {
+      this._sendAdded(contact)
+      return
+    }
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
     // Too long to go out in one piece: the counter is already red.
     if (bytes(prefix + value) > this._limit()) return
     if (this._asks(contact)) return
+    if (!this._sendAdded(contact)) return
 
     const typed = literal(this._input.value)
     const wrote = value === typed ? {} : { wrote: typed }
@@ -2294,7 +2455,7 @@ const DIRECTLY = 'goes straight to their phone over the internet · direct conne
 
 function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
-  if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
+  if (via === 'log') return 'goes straight to their phone when it is close by · bluetooth'
   if (via === 'lora') return 'goes by radio · lora'
   if (via === 'ntfy-private') return 'goes through its ntfy server · encrypted'
   return 'goes over ' + pathName(via)
@@ -2457,21 +2618,23 @@ function page(url: string, kind: Media): string {
 
 // A path as people call it.
 // The order paths are named in, where a message came more than one way.
-const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
+const ORDER: Via[] = ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
 
-function pathName(via: Via): string {
+function pathName(via: Via, link?: LinkKind): string {
   if (via === 'ntfy-private') return 'ntfy'
-  return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
+  if (via === 'log') return link === 'direct' ? 'direct connection' : (link ?? 'phone to phone')
+  return via === 'geo' ? 'bitchat' : via
 }
 
 // How a message came or went, after 'over'.
-function over(msg: Message): string {
-  return msg.direct ? 'a direct connection' : pathName(msg.via)
+function over(msg: Message, via: Via = msg.via): string {
+  if (via !== 'log' || msg.link === 'bluetooth') return pathName(via, msg.link)
+  return msg.link === 'direct' ? 'a direct connection' : 'a link between your phones'
 }
 
 // The colour a path is tagged with.
 function pathColor(via: Via): string {
-  if (via === 'ble') return colors.ble
+  if (via === 'log') return colors.ble
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
   if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy

@@ -10,6 +10,7 @@
 
 static jclass bridge_class_ref = NULL;
 static js_threadsafe_function_t *picked_tsfn = NULL;
+static js_threadsafe_function_t *shared_tsfn = NULL;
 
 static inline java_vm_t
 get_jvm() {
@@ -182,6 +183,41 @@ on_picked_jni(JNIEnv *jni, jclass, jint id, jint fd, jstring name, jlong size) {
   }
 }
 
+static void
+shared_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
+  if (fn == NULL) return;
+  js_value_t *global;
+  js_get_global(env, &global);
+  js_value_t *result;
+  js_call_function(env, global, fn, 0, NULL, &result);
+}
+
+static void
+on_shared_jni(JNIEnv *jni, jclass) {
+  if (shared_tsfn == NULL) return;
+  js_call_threadsafe_function(shared_tsfn, NULL, js_threadsafe_function_nonblocking);
+}
+
+// onshared(fn): called when something is shared, for `shared` to give.
+static js_value_t *
+bare_files_android_onshared(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  if (shared_tsfn != NULL) return undefined(env);
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, shared_cb, &shared_tsfn);
+  assert(err == 0);
+  err = js_unref_threadsafe_function(env, shared_tsfn);
+  assert(err == 0);
+
+  return undefined(env);
+}
+
 // init(onpicked)
 static js_value_t *
 bare_files_android_init(js_env_t *env, js_callback_info_t *info) {
@@ -249,6 +285,34 @@ bare_files_android_create(js_env_t *env, js_callback_info_t *info) {
   char *utf8 = to_utf8(jni, uri);
   jni->DeleteLocalRef(uri);
   js_value_t *result;
+  err = js_create_string_utf8(env, (const utf8_t *) utf8, strlen(utf8), &result);
+  assert(err == 0);
+  free(utf8);
+  return result;
+}
+
+// shared(): what another app shared, as JSON, or null.
+static js_value_t *
+bare_files_android_shared(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID shared = jni->GetStaticMethodID(bridge_class_ref, "shared", "()Ljava/lang/String;");
+  jstring json = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, shared);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  js_value_t *result;
+  if (json == NULL) {
+    err = js_get_null(env, &result);
+    assert(err == 0);
+    return result;
+  }
+  char *utf8 = to_utf8(jni, json);
+  jni->DeleteLocalRef(json);
   err = js_create_string_utf8(env, (const utf8_t *) utf8, strlen(utf8), &result);
   assert(err == 0);
   free(utf8);
@@ -352,8 +416,9 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
     JNINativeMethod native_methods[] = {
       {"nativeOnPicked", "(IILjava/lang/String;J)V", (void *) on_picked_jni},
+      {"nativeOnShared", "()V", (void *) on_shared_jni},
     };
-    jni->RegisterNatives(bridge_class, native_methods, 1);
+    jni->RegisterNatives(bridge_class, native_methods, 2);
 
     bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
     jni->DeleteLocalRef(bridge_class);
@@ -378,6 +443,8 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_files_android_init)
   V("pick", bare_files_android_pick)
+  V("shared", bare_files_android_shared)
+  V("onshared", bare_files_android_onshared)
   V("create", bare_files_android_create)
   V("write", bare_files_android_write)
   V("commit", bare_files_android_commit)

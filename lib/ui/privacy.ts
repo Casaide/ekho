@@ -86,9 +86,9 @@ function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
 }
 
 function path(contact: Contact, via: Via, key: Key): Privacy {
-  if (via === 'nostr' || via === 'ble') {
+  if (via === 'nostr' || via === 'log') {
     const says = 'only you and ' + displayName(contact) + ' can read it.'
-    if (via === 'ble') return locked(says)
+    if (via === 'log') return locked(says)
     return locked(says + " the relay passing it on sees who it's for, not what it says.")
   }
   if (via === 'ntfy-private') {

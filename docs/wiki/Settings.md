@@ -10,7 +10,7 @@ Every way ekho can send a message, in the order it tries them, then machines. Th
 
 - **bluetooth**: your contacts' phones close by, tried first while one is in range. On from the start; turn it off from its screen. Computers without Bluetooth don't show it, as in the picture. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
-- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with.
+- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. With one of your own there, you and a contact can keep to it: see [[People]].
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
 - **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
