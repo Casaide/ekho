@@ -3586,3 +3586,50 @@ test('/join offers irc channels, never a radio channel’s own name', (t) => {
   t.ok(offered.includes('#hills'))
   t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
 })
+
+test("a stranger's direct message loads nothing until its link is asked for", (t) => {
+  const messenger = new Messenger()
+  const fetched: string[] = []
+  const asked: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => asked.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'kestrel',
+    text: 'see https://a.bg/1',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  const kestrel = messenger.contacts.byNode('!a1b2c3d4')!
+  ui.select(kestrel)
+  ui.render()
+  t.ok(texts(ui.root).includes('show link'))
+  t.deepStrictEqual(fetched, [])
+
+  const [line] = messenger.thread(kestrel)
+  ui._thread._toggle(line)
+  t.deepStrictEqual(asked, [], 'nothing opened by a tap on it')
+
+  ui._thread._unlocked.add(line.id)
+  ui.render()
+  t.ok(fetched.includes('https://a.bg/1'), 'asked for: loaded')
+})

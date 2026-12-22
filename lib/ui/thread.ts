@@ -1482,13 +1482,12 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Whether a line's links show as words: a stranger's, until opened up.
+  // Whether a line's links show as words, until opened up.
   _plain(contact: Contact, msg: Message): boolean {
     return (
-      msg.state === 'received' &&
       !this._unlocked.has(msg.id) &&
       links(msg.text).length > 0 &&
-      this.ui.messenger.standing(contact, msg) !== 'trusted'
+      !this.ui.messenger.opensLinks(contact, msg)
     )
   }
 
