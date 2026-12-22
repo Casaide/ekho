@@ -1967,8 +1967,7 @@ if (Bare.platform === 'android' && notifier !== null) {
           ui.setWaking({
             status: current.status(),
             app: state?.distributor ?? null,
-            apps: push === null ? [] : push.distributors(),
-            error: current.error ?? state?.reason ?? null
+            apps: push === null ? [] : push.distributors()
           })
         })
       // Names and notification ids for wake-ups shown while ekho is closed,

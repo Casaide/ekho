@@ -164,8 +164,6 @@ export interface Waking {
   status: WakingStatus
   app: string | null
   apps: { id: string; name: string }[]
-  // Why the push addon failed, when it did.
-  error?: string | null
 }
 
 // A screen to go back to, and who its conversation or info was with.

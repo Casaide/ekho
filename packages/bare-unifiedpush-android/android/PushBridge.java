@@ -104,6 +104,8 @@ public class PushBridge {
               .putExtra("token", token)
               .putExtra("pi", identity(context)));
       token = null;
+      // Its endpoint is no use any more: the new app gives its own.
+      prefs.edit().remove("endpoint").putString("status", "none").apply();
     }
     if (token == null) token = UUID.randomUUID().toString();
     keys(context);
@@ -111,6 +113,9 @@ public class PushBridge {
     Intent intent =
         new Intent(DISTRIBUTOR + "REGISTER")
             .setPackage(distributor)
+            // One just installed and never opened is stopped, and would
+            // otherwise not hear this.
+            .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             .putExtra("token", token)
             .putExtra("message", about)
             .putExtra("vapid", vapid)
@@ -137,7 +142,8 @@ public class PushBridge {
   }
 
   // Where things stand, as JSON: { distributor, endpoint, p256dh, auth,
-  // status } (status: none, registering, on, failed, gone).
+  // status } (status: none, registering, on, failed, gone). A null one is left
+  // out, as JSONObject does; state.js puts it back.
   public static String state(Context context) throws Exception {
     SharedPreferences prefs = prefs(context);
     JSONObject state = new JSONObject();
