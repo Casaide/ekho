@@ -2,15 +2,19 @@ package bare.foreground.service.android;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import java.io.File;
 
 public class ServiceBridge {
   private static final Handler main = new Handler(Looper.getMainLooper());
@@ -139,6 +143,79 @@ public class ServiceBridge {
             + "}";
     prefs.edit().remove("reason").remove("at").apply();
     return json;
+  }
+
+  private static ServiceConnection listening = null;
+
+  private static synchronized void let(ServiceConnection connection) {
+    try {
+      app.unbindService(connection);
+    } catch (Throwable e) {
+      // Already gone.
+    }
+    if (listening == connection) listening = null;
+  }
+
+  // Listen for direct messages while the app is closed (ListenService):
+  // JSON { pub, secret, relays, names, muted } (the person's Nostr key and
+  // its secret in hex, the relays' URLs, saved contacts' keys by name, keys
+  // muted), or "" for off. Started here, so call it while on screen; bound
+  // while the app runs, so the listener knows to keep quiet; `bind` false
+  // lets it go (the app frozen off screen hears nothing, so it tells).
+  public static synchronized void listen(String json, boolean bind) throws Exception {
+    File file = ListenService.configFile(app);
+    if (json.isEmpty()) {
+      if (listening != null) app.unbindService(listening);
+      listening = null;
+      file.delete();
+      new File(file.getPath() + ".tmp").delete();
+      app.stopService(new Intent(app, ListenService.class));
+      return;
+    }
+    if (!file.exists() || !json.equals(new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8"))) {
+      ListenService.write(file, json);
+    }
+    if (!bind) {
+      if (listening != null) app.unbindService(listening);
+      listening = null;
+      return;
+    }
+    ListenService.start(app);
+    if (listening == null) {
+      listening =
+          new ServiceConnection() {
+            @Override
+            public void onServiceConnected(ComponentName name, IBinder service) {}
+
+            @Override
+            public void onServiceDisconnected(ComponentName name) {}
+
+            // Android gave the binding up (the service ended for good):
+            // dropped, so the next listen() binds again.
+            @Override
+            public void onBindingDied(ComponentName name) {
+              let(this);
+            }
+
+            @Override
+            public void onNullBinding(ComponentName name) {
+              let(this);
+            }
+          };
+      app.bindService(new Intent(app, ListenService.class), listening, 0);
+    }
+  }
+
+  // The config only, for the listener to read when a message comes: allowed
+  // off screen, as nothing is started or bound. "" for off: it stops itself.
+  public static synchronized void listenWrite(String json) throws Exception {
+    File file = ListenService.configFile(app);
+    if (json.isEmpty()) {
+      file.delete();
+      new File(file.getPath() + ".tmp").delete();
+    } else {
+      ListenService.write(file, json);
+    }
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

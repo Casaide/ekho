@@ -50,6 +50,13 @@ add_dex(
     android/KeepAliveService.java
     android/RestartReceiver.java
     android/EdgeToEdge.java
+    android/ListenService.java
+    android/ListenAlarm.java
+    android/Relay.java
+    android/WebSocket.java
+    android/Nip44.java
+    android/Sealed.java
+    android/Told.java
   INCLUDE_JARS
     ${android_jar}
 )
