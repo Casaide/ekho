@@ -22,6 +22,14 @@ const EVE = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
+async function until(done: () => boolean, ms = 20_000) {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) throw new Error('never happened')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 let n = 0
 // Someone's ekho with a relay on, and what's in it about the other.
 function person(t: any, key: string, other: string, name: string) {
@@ -107,7 +115,8 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
     'said before anything is picked'
   )
   await press(ana.ui, 'choose a file')
-  await settle()
+  // Packing takes as long as the machine needs.
+  await until(() => ana.files.records[0]?.state === 'offered')
   t.ok(shows(ana).includes('waiting for bo to say yes'))
   t.ok(shows(ana).includes('3.4 MB'))
 

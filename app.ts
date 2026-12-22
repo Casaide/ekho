@@ -19,6 +19,9 @@ import Direct from './lib/direct.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import Backups from './lib/backups.ts'
+import { portable, takeOver } from './lib/restore.ts'
+import Logbook from './lib/logbook.ts'
 import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
@@ -182,6 +185,9 @@ function key(hex: unknown): Uint8Array {
   if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex)) throw new Error('not a key')
   return b4a.from(hex, 'hex')
 }
+
+// A backup restored last run takes its place, before anything is read.
+if (starts.run('restore', () => takeOver(DATA), false)) log.info('app: restored from a backup')
 
 // A damaged file shouldn't stop the app: it's kept aside, and ekho starts
 // fresh and says so.
@@ -399,6 +405,8 @@ let askToNotify = () => {}
 // What keeps ekho running in the background, checked again whenever the
 // setup is saved: set on Android, by the foreground service below.
 let setupChanged = () => {}
+// Stop that service for good, as ekho is about to close.
+let endService = () => {}
 // Open a link in the browser: set where an addon for it exists.
 let openUrl: ((url: string) => void) | null = null
 
@@ -720,42 +728,46 @@ function save() {
   timer = setTimeout(saveNow, 1000)
 }
 
+// Everything ekho keeps but profiles, rooms and files on their way.
+function state() {
+  return {
+    messenger,
+    setup,
+    wanted,
+    onboarded,
+    // The open conversation too, to reopen on start.
+    open: ui.reading,
+    askedNotifications,
+    askedUnrestricted,
+    translate,
+    theme,
+    developer,
+    cleared: ui.cleared,
+    pinned: ui.pinned,
+    writesIn: ui.writesIn,
+    originals: ui.originals,
+    where,
+    link: linker.devices.saved,
+    nostr: b4a.toString(nostrSecret, 'hex'),
+    // What relays already gave us, so a restart doesn't take it twice.
+    nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
+    // How far each ntfy server was read. Linked, the phone reads them.
+    ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
+    geo: b4a.toString(geoSeed, 'hex'),
+    ble: b4a.toString(bleSeed, 'hex'),
+    logs: logs?.toJSON(),
+    direct: agreements?.generation ?? saved?.direct ?? 0,
+    wakeups: waking?.state ?? saved?.wakeups ?? null
+  }
+}
+
 // At once, when ekho is paused or closing too.
 function saveNow() {
   if (timer !== null) clearTimeout(timer)
   timer = null
   setupChanged()
   try {
-    // The open conversation too, to reopen on start.
-    const open = ui.reading
-    store.save({
-      messenger,
-      setup,
-      wanted,
-      onboarded,
-      open,
-      askedNotifications,
-      askedUnrestricted,
-      translate,
-      theme,
-      developer,
-      cleared: ui.cleared,
-      pinned: ui.pinned,
-      writesIn: ui.writesIn,
-      originals: ui.originals,
-      where,
-      link: linker.devices.saved,
-      nostr: b4a.toString(nostrSecret, 'hex'),
-      // What relays already gave us, so a restart doesn't take it twice.
-      nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
-      // How far each ntfy server was read. Linked, the phone reads them.
-      ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
-      geo: b4a.toString(geoSeed, 'hex'),
-      ble: b4a.toString(bleSeed, 'hex'),
-      logs: logs?.toJSON(),
-      direct: agreements?.generation ?? saved?.direct ?? 0,
-      wakeups: waking?.state ?? saved?.wakeups ?? null
-    })
+    store.save(state())
   } catch (err) {
     console.error('save:', (err as Error).message)
   }
@@ -1318,6 +1330,15 @@ const ui = new Ui(
       save()
     },
 
+    // At once: a clean end crashes in the window's own (seen on Linux), which
+    // Android says to the user, and what's running now is about to be
+    // replaced, so there's nothing to save. A moment after the service in the
+    // background is told, or it says Android stopped ekho.
+    quit() {
+      endService()
+      setTimeout(() => os.kill(os.pid(), 'SIGKILL'), 500)
+    },
+
     setBluetooth(on) {
       setup.bluetooth = on
       save()
@@ -1462,7 +1483,11 @@ async function saving(): Promise<Saved> {
   const open = (file: string) => {
     openUrl?.('file://' + file.split('/').map(encodeURIComponent).join('/'))
   }
-  if (Bare.platform !== 'darwin') return { place, pick: null, open }
+  if (Bare.platform !== 'darwin') {
+    // `--pick=<file>`: that file wherever one is picked, to try it on Linux.
+    const file = Bare.argv.map((a) => /^--pick=(.+)$/.exec(a)).find((m) => m !== null)
+    return { place, pick: file ? async () => pickedAt(file[1]) : null, open }
+  }
   const pick = (await import('bare-pick-file-darwin')).default
   return {
     place,
@@ -1577,6 +1602,14 @@ const nearName = (key: string) => {
   const contact = messenger.contacts.byBle(key)
   return contact === null ? 'a phone' : contact.name
 }
+// The log you write in each conversation, said on every link: another than
+// the one they know once ekho was restored.
+let logbook: Logbook | null = null
+function sayLogs(conn: unknown, by: string) {
+  if (logs === null) return
+  logbook ??= new Logbook(messenger, logs)
+  logbook.add(conn as never, by)
+}
 function wireNearby() {
   if (nearby === null) return
   nearby.on('meeting', (meeting) => ui.meet(meeting as never))
@@ -1589,6 +1622,9 @@ function wireNearby() {
   const share = (conn: unknown) => guard('rooms', () => sharing?.links.add(conn as never))
   for (const [conn] of nearby.links()) share(conn)
   nearby.on('link', share)
+  const say = (conn: unknown, by: unknown) => guard('logs', () => sayLogs(conn, by as string))
+  for (const [conn, by] of nearby.links()) say(conn, by)
+  nearby.on('link', say)
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
@@ -1607,6 +1643,7 @@ function wireDirect() {
     guard('direct', () => {
       across()
       logs?.add(conn as never, b4a.from(by, 'hex'))
+      sayLogs(conn, by)
       sharing?.links.add(conn as never)
     })
   for (const [conn, by] of direct.links()) use(conn, by)
@@ -1677,6 +1714,31 @@ function wireFiles({ place, pick, open }: Saved) {
     settleLinker()
   })
   ui.attachments = known
+}
+
+// Everything saved, in one locked file, and one brought back: it waits in
+// ekho's folder and takes over at the next start (lib/restore.ts).
+if (downloads) {
+  const { place, pick } = downloads
+  ui.backups = starts.run(
+    'backups',
+    () => new Backups({ dir: DATA, saved: toBackUp, here: stopWaking, place, pick }),
+    null
+  )
+  ui.backups?.on('update', () => ui.schedule())
+}
+// This install's push address is still with whatever wakes it: undone by the
+// restored ekho, which wouldn't know of it.
+function stopWaking() {
+  const { on = false, undo = false, vapid = null } = waking?.state ?? saved?.wakeups ?? {}
+  return on || undo || vapid !== null ? { wakeups: { on: false, undo: true, vapid: null } } : {}
+}
+function toBackUp() {
+  return {
+    'state.json': portable(state()),
+    'profiles.json': profiling ?? profilesStore.load(),
+    'rooms.json': sharing ?? roomsStore.load()
+  }
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
@@ -2326,6 +2388,10 @@ if (service !== null) {
     return on
   }
   keptRunning = () => shown !== null
+  endService = () => {
+    onScreen = false
+    guard('app: background service', () => service.stop())
+  }
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.
   guard('app: last stop', () => {
