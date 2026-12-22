@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -44,6 +45,15 @@ public class ServiceBridge {
           @Override
           public void onActivityDestroyed(Activity a) {
             if (current == a) current = null;
+            // Closed for good (swiped away): said before the process ends,
+            // as the service may not hear of it in time.
+            try {
+              if (a.isFinishing() && !a.isChangingConfigurations()) {
+                KeepAliveService.stopped(app, "swiped");
+              }
+            } catch (Throwable e) {
+              // Only a word lost.
+            }
           }
         });
   }
@@ -95,6 +105,33 @@ public class ServiceBridge {
               new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                   .setData(Uri.parse("package:" + app.getPackageName())));
         });
+  }
+
+  // Wake the phone every `minutes` while the service runs, for the app to
+  // check its connections (CheckReceiver); 0 for never. At once if the
+  // service runs, else from its next start.
+  public static void check(int minutes) {
+    KeepAliveService.prefs(app).edit().putInt("check", minutes).apply();
+    if (KeepAliveService.running) {
+      if (minutes > 0) CheckReceiver.schedule(app);
+      else CheckReceiver.cancel(app);
+    }
+  }
+
+  // Why the app went last time it was wanted, as JSON { reason, at }
+  // (reason: killed, swiped, boot or update), or "" if it didn't. Read once.
+  public static String lastStop() {
+    SharedPreferences prefs = KeepAliveService.prefs(app);
+    String reason = prefs.getString("reason", null);
+    if (reason == null) return "";
+    String json =
+        "{\"reason\":\""
+            + reason
+            + "\",\"at\":"
+            + prefs.getLong("at", 0)
+            + "}";
+    prefs.edit().remove("reason").remove("at").apply();
+    return json;
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

@@ -4,6 +4,7 @@
 #include <js.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 static jclass bridge_class_ref = NULL;
 
@@ -181,6 +182,57 @@ bare_foreground_service_android_ask_unrestricted(js_env_t *env, js_callback_info
   return undefined(env);
 }
 
+// check(minutes)
+static js_value_t *
+bare_foreground_service_android_check(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  int32_t minutes = 0;
+  if (argc < 1 || js_get_value_int32(env, argv[0], &minutes) != 0) {
+    js_throw_error(env, NULL, "check: expected a number of minutes");
+    return NULL;
+  }
+
+  WITH_JNI
+
+  jmethodID check = jni->GetStaticMethodID(bridge_class_ref, "check", "(I)V");
+  if (check != NULL) jni->CallStaticVoidMethod(bridge_class_ref, check, (jint) minutes);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+// lastStop(): the JSON the bridge keeps, or ""
+static js_value_t *
+bare_foreground_service_android_last_stop(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID last = jni->GetStaticMethodID(bridge_class_ref, "lastStop", "()Ljava/lang/String;");
+  jstring out = NULL;
+  if (last != NULL) out = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, last);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  const char *utf = out == NULL ? NULL : jni->GetStringUTFChars(out, NULL);
+  const char *chars = utf == NULL ? "" : utf;
+  js_value_t *result;
+  err = js_create_string_utf8(env, (const utf8_t *) chars, strlen(chars), &result);
+  assert(err == 0);
+  if (utf != NULL) jni->ReleaseStringUTFChars(out, utf);
+  if (out != NULL) jni->DeleteLocalRef(out);
+
+  return result;
+}
+
 static js_value_t *
 bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -211,6 +263,8 @@ bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
   V("background", bare_foreground_service_android_background)
   V("unrestricted", bare_foreground_service_android_unrestricted)
   V("askUnrestricted", bare_foreground_service_android_ask_unrestricted)
+  V("check", bare_foreground_service_android_check)
+  V("lastStop", bare_foreground_service_android_last_stop)
 #undef V
 
   return exports;

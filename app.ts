@@ -69,7 +69,9 @@ import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import outlines from './lib/outlines.bin' with { type: 'binary' }
-import { background } from './lib/background.ts'
+import { background, stopNotice } from './lib/background.ts'
+import Slept from './lib/slept.ts'
+import { probe } from './lib/probe.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
 const { Window, Clipboard } = native
@@ -238,6 +240,38 @@ const makeNostr = () =>
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
+// The WebSockets open now (Nostr relays, ntfy servers), checked when the
+// phone wakes from sleep: one may have dropped with no word meanwhile, and
+// would wait forever for messages that never come (lib/probe.ts).
+const sockets = new Set<any>()
+function track(socket: any): any {
+  sockets.add(socket)
+  socket.on('close', () => sockets.delete(socket))
+  return socket
+}
+// (Places' sockets aren't among them: public chat, caught up when opened.)
+function probeSockets(why: string): void {
+  // ntfy takes a dropped topic up again only when asked.
+  takeUpTopics()
+  for (const socket of sockets) {
+    probe(socket).then((alive) => {
+      if (alive !== false) return
+      log.info('app: a connection didn’t answer after ' + why + ', connecting again')
+      takeUpTopics()
+    })
+  }
+}
+function takeUpTopics(): void {
+  guard('ntfy: reconnect', () => {
+    if (ntfy === null || linker.linked) return
+    for (const url of setup.ntfy) ntfy.reconnect(url)
+  })
+}
+// Ticks often, so a short wake has time left to connect again.
+const slept = new Slept({ every: 5_000 })
+slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
+slept.start()
+
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
 const makeNtfy = () =>
@@ -246,7 +280,7 @@ const makeNtfy = () =>
     () =>
       new NtfyCarrier({
         open(url: string) {
-          const socket = new ws.Socket(url, { maxPayload: 65536 })
+          const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
           socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
           return socket
         },
@@ -1451,7 +1485,7 @@ if (reopen) ui.select(reopen)
 const relayLinks = new Map<string, Link>()
 
 function openRelay(url: string): Promise<Connection> {
-  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   nostr!.attach(url, socket)
   guard('rooms', () => sharing?.relays.attach(url, socket))
@@ -1971,6 +2005,9 @@ const service =
         null
       )
     : null
+// How to keep each phone maker's own app killer away from an app.
+const DONT_KILL = 'https://dontkillmyapp.com/'
+
 if (service !== null) {
   let shown: string | null = null
   let onScreen = true
@@ -1995,6 +2032,8 @@ if (service !== null) {
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
+    // Short wakes to check the connections while the phone sleeps.
+    guard('app: background checks', () => service.check(kept?.check ?? 0))
     try {
       if (kept === null) service.stop()
       else service.start(kept)
@@ -2013,6 +2052,24 @@ if (service !== null) {
     })
   }
   keptRunning = () => shown !== null
+  // Why ekho went last time it was listening: said once it's open again,
+  // with what helps.
+  guard('app: last stop', () => {
+    // A feature that didn't start, or devices to link again, is said first;
+    // this can wait.
+    if (starts.failed.length > 0 || linker.devices.dropped) return
+    const notice = stopNotice(service.lastStop(), service.unrestricted())
+    if (notice === null) return
+    log.info('app: ' + notice.text)
+    ui.showError(
+      notice.text,
+      notice.action === 'battery'
+        ? { label: 'allow', fn: () => guard('app: battery', () => service.askUnrestricted()) }
+        : notice.action === 'how'
+          ? { label: 'how', fn: () => ui.actions.openUrl(DONT_KILL) }
+          : undefined
+    )
+  })
   // Relays and topics turned on or off are saved, so checked then.
   setupChanged = keepRunning
   const close = leave
@@ -2033,6 +2090,7 @@ if (service !== null) {
   Bare.on('resume', () => {
     onScreen = true
     keepRunning()
+    probeSockets('a while off screen')
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.
