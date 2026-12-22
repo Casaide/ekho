@@ -1,4 +1,5 @@
 import type { Hidden } from './spam.ts'
+import type { Tell } from './automated.ts'
 import type EventEmitter from 'bare-events'
 
 // The slice of a bare-meshtastic Client that ekho uses.
@@ -198,6 +199,9 @@ export interface Message {
   after?: number | null
   // Others who said the same words since, folded into this one.
   repeats?: number
+  // Received from someone not proven, and looking automated: what gave it
+  // away (lib/automated.ts). Marked, never hidden for it.
+  automated?: Tell
   // The exact address it came from or went to: a node ID, a nick or a
   // channel. Shown in message info, since one person can have several.
   address: string | null

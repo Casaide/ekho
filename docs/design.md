@@ -156,6 +156,16 @@ Anyone can write in a place, an IRC channel or a radio channel, and a place's ke
 - **anypath's part.** `GeoCarrier` limits each key (10 a minute) besides each cell (300), so one key can't use a cell's allowance before ekho sees who sent what.
 - **Not done.** Proof of work: Bitchat's iOS app sends none on place chat and Android has it off by default, so it can only ever be a pass during floods, not a gate; left for later. Muting from a linked Mac (the phone judges; the Mac shows its result). Warmed-up keys: a spammer who talks quietly first still gets two lines a minute per key in a flood, bounded by the carrier's cap.
 
+## Lines that look automated
+
+Some senders answer with canned replies: the same question again and again, a line word for word half an hour later, two answers on different topics seconds apart. It may be a bot, an auto-reply, or a person sharing a nick with one, so ekho marks lines, never people, and hides nothing for it (`lib/automated.ts`).
+
+- **Who's looked at.** Every received line on IRC, a radio or in a place (direct or in a channel) from anyone not proven to be a saved contact, by the same trust as public chats: a login you got in person counts. The bridge's radio speaks for everyone, so it isn't one sender.
+- **Tells,** over a sender's last 20 lines in that chat within two hours: a sentence of three words or more said 3 times (sentences split at `.!?…`, compared as words alone, any case); the whole line (20 characters or more) said before, word for word; or a line of 40 characters or more arriving faster than 10 characters a second after the line before it in the chat, in two bursts a minute or more apart (one burst may be a paste). A line after one of theirs of 300 characters or more may be its second half, split by the client, so isn't fast. Speed says nothing for lines from another device's history or a place's replay (`old`), or over a radio or a bridge's copy from one (`name|mt`), which hold lines back and let them go together.
+- **Shown** as "looks automated" beside the name; the message's details say why in one line ("said "какво ново при теб" 4 times in their last 20 lines"). The mark rides on the message (`Message.automated`), so linked devices and the saved thread keep it.
+- **Why no model.** qvac's `decide()` runs a small model on the device (a 449 MB download) and judges one input at a time; the tells are counts across lines, which we'd have to work out and hand it anyway. Kept for later, as something to turn on, if the counts miss what people see.
+- **The numbers** are first guesses, tuned on one day's canned replies (5 of 20 lines marked, the second half of the stretch) and an ordinary chat (none).
+
 ## Links
 
 Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags, or just where it goes until those arrive. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.

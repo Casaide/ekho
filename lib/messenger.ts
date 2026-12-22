@@ -23,6 +23,7 @@ import type {
 } from './types.ts'
 import { vouched, proves, trust, type Trust } from './trust.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
+import Tells from './automated.ts'
 import b4a from 'b4a'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
@@ -193,6 +194,8 @@ export default class Messenger extends EventEmitter {
   // What's hidden in public chats (lib/spam.ts), and the lines hidden, by
   // chat. Muted senders and those always shown, by `senderKey`.
   shield: Shield
+  // What gives a line away as automated (lib/automated.ts).
+  tells: Tells
   hiddenKept: number
   _hidden: Map<string, Message[]>
   _muted: Map<string, string>
@@ -240,6 +243,7 @@ export default class Messenger extends EventEmitter {
     this._telling = new Map()
     this._apart = new Set()
     this.shield = new Shield({ now: () => this.now() })
+    this.tells = new Tells()
     this.hiddenKept = opts.hiddenKept ?? 200
     this._hidden = new Map()
     this._muted = new Map()
@@ -1850,6 +1854,7 @@ export default class Messenger extends EventEmitter {
   // same words from a stranger as a line just shown fold into it. `old`:
   // said before we were listening.
   _public(contact: Contact, msg: Message, old = false): void {
+    this._tell(contact, msg, old)
     const standing = this.standing(contact, msg)
     if (standing === 'trusted') return this._push(contact, msg)
     const why = this.shield.judge(contact.id, senderKey(msg), standing, { old })
@@ -1878,6 +1883,28 @@ export default class Messenger extends EventEmitter {
       }
     }
     this._push(contact, msg)
+  }
+
+  // Whether a line looks automated, marked on it (lib/automated.ts): from
+  // anyone not proven to be a saved contact, in a chat or a conversation,
+  // never hidden for it. The bridge's radio speaks for everyone, so isn't
+  // one sender. Speed counts only where lines come as sent: a radio, or a
+  // bridge's copy from one (`name|mt`), holds them back and lets them go
+  // together.
+  _tell(contact: Contact, msg: Message, old: boolean): void {
+    if (msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE) return
+    // As public chats trust them: proven, or a login you got in person.
+    if (this._always.has(senderKey(msg))) return
+    const sender = this._senderOf(contact, msg)
+    if (sender !== null && sender.saved && (proves(sender, msg) || vouched(sender, msg))) return
+    const paced = msg.via === 'lora' || /\|[a-z]{2}$/i.test(msg.from ?? msg.address ?? '')
+    const since = this.thread(contact).at(-1)?.time ?? null
+    const tell = this.tells.note(contact.id, senderKey(msg), msg.text, msg.time, {
+      since,
+      old,
+      paced
+    })
+    if (tell !== null) msg.automated = tell
   }
 
   _hide(contact: Contact, msg: Message, why: Hidden, after?: number | null): void {

@@ -2532,6 +2532,40 @@ test('someone met in person: a check on proven messages, "not proven" on the res
   )
 })
 
+test('a canned-looking line: "looks automated", still shown, and why on a tap', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  for (const line of [
+    'Браво! Какво ново при теб?',
+    'Добре. Какво ново при теб?',
+    'Ок! Какво ново при теб?'
+  ]) {
+    stream.serve(':replier!u@h PRIVMSG dom :' + line + '\r\n')
+  }
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const them = messenger.contacts.byNick('replier')!
+  ui.select(them)
+  ui.render()
+  const shown = texts(ui.root)
+  t.equal(shown.filter((s) => s === 'looks automated').length, 1, 'only the line that gave it away')
+  t.ok(shown.includes('Ок! Какво ново при теб?'), 'still shown')
+
+  ui._thread._toggle(messenger.thread(them).at(-1)!)
+  t.ok(
+    texts(ui.root).includes(
+      'looks automated: said "какво ново при теб" 3 times in their last 20 lines'
+    ),
+    'its details say why, in words'
+  )
+})
+
 // Whether the node showing exactly `value` is hidden.
 function hiddenText(node: any, value: string): boolean {
   if (node.text === value) return node.style?.display === 'none'

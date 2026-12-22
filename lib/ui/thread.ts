@@ -16,6 +16,7 @@ import type { Mention } from '../mentions.ts'
 import Composer, { tool } from './composer.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
+import { why as automatedWhy } from '../automated.ts'
 import {
   colors,
   view,
@@ -734,6 +735,9 @@ export default class Thread {
         proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
       this._detail.appendChild(row('who', why, color))
     }
+    if (msg.automated !== undefined) {
+      this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
+    }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
@@ -905,6 +909,10 @@ export default class Thread {
         head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
       } else if (proven === 'unproven' && !contact.channel) {
         head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
+      }
+      // Canned-looking: said, never hidden; why is in the details.
+      if (msg.automated !== undefined) {
+        head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))
       }
     }
     // The path shows where it changes (a line between messages) and in the
@@ -1275,6 +1283,7 @@ export default class Thread {
       msg.reason,
       msg.also,
       msg.repeats,
+      msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',

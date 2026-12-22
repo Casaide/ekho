@@ -11,6 +11,10 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 - **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They never notify you or count as unread, and they aren't kept after ekho closes.
 - **Mentions:** someone you haven't saved naming you notifies you at most once a minute per chat.
 
+## Looks automated
+
+Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "what's new with you" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. People proven to be your saved contacts are never marked. It works in conversations too, not just public chats.
+
 ## Mute
 
 Hold a message and tap **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
