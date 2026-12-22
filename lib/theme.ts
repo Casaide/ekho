@@ -18,6 +18,8 @@ export interface Colors {
   text: string
   soft: string
   muted: string
+  // What an empty text field says: dimmer than anything written.
+  hint: string
   accent: string
   // Path tags: LoRa softer than the accent, so state colours stand out.
   lora: string
@@ -64,6 +66,7 @@ const phosphor: Theme = {
     text: '#D8E2DD',
     soft: '#A9B5B0',
     muted: '#7C8A84',
+    hint: '#66736E',
     accent: '#5CF29B',
     lora: '#8FD9AE',
     irc: '#E8B04B',
@@ -96,6 +99,7 @@ const lumen: Theme = {
     text: '#E6F6FF',
     soft: '#B3CCE0',
     muted: '#7F9AB2',
+    hint: '#64757D',
     accent: '#3FE0FF',
     lora: '#93D3F2',
     irc: '#F2BC57',

@@ -2,4 +2,7 @@
 <resources>
   <color name="ground">#0A0D0C</color>
   <color name="accent">#5CF29B</color>
+  <!-- What an empty text field says (`hint` in lib/theme.ts): one for every
+       theme, as Android reads it before ekho picks one. -->
+  <color name="hint">#66736E</color>
 </resources>
