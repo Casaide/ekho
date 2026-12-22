@@ -420,6 +420,8 @@ export default class Ui extends EventEmitter {
     messenger.on('message', (_msg: Message, contact: Contact) => {
       // A message arriving in the open conversation is read already.
       if (this._reading(contact)) this.messenger.markRead(contact)
+      // Swiped away until now, whenever the message says it was sent.
+      delete this.cleared[contact.id]
       this.schedule()
     })
     messenger.on('update', () => this.schedule())

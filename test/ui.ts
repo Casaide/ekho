@@ -978,6 +978,25 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   t.equal(order(), 'sofia first')
 })
 
+test('a chat swiped away comes back with a message sent before the last one', async (t) => {
+  const ntfy = new FakeNtfy()
+  const alerts = 'https://ntfy.example.org/alerts'
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [alerts] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ntfy.hear(alerts, 'door opened')
+  ui.clear(messenger.contacts.get(alerts)!)
+  ui.render()
+  t.notOk(texts(ui.root).includes('alerts'))
+
+  ntfy.hear(alerts, 'sent while ekho was closed', Date.now() - 60_000)
+  ui.render()
+  t.ok(texts(ui.root).includes('alerts'))
+})
+
 test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const cleared: string[] = []

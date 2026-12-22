@@ -294,10 +294,13 @@ const makeNtfy = (state?: NtfyState) =>
           async publish(url: string, text: string) {
             const res = await fetch(url, { method: 'POST', body: text })
             let id: string | null = null
+            let time: number | null = null
             try {
-              id = (await res.json()).id ?? null
+              const sent = await res.json()
+              id = sent.id ?? null
+              time = sent.time ?? null
             } catch {}
-            return { status: res.status, id }
+            return { status: res.status, id, time }
           }
         },
         { state }

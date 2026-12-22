@@ -2274,8 +2274,9 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.to,
-      // When it was sent, if that was while ekho was closed.
-      time: m.at ?? this.now()
+      // When it was sent, if that was while ekho was closed. Never later than
+      // now, should the server's clock be ahead.
+      time: Math.min(m.at ?? Infinity, this.now())
     })
   }
 
