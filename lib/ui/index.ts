@@ -162,6 +162,12 @@ export interface Waking {
   error?: string | null
 }
 
+// A screen to go back to, and who its conversation or info was with.
+interface Below {
+  page: Page
+  contact: string | null
+}
+
 // What the radio told us about itself, for the radio screen.
 export interface RadioInfo {
   longName: string | null
@@ -256,7 +262,8 @@ export default class Ui extends EventEmitter {
   // Being woken while ekho is closed, on Android; null elsewhere.
   waking: Waking | null
 
-  _history: Page[]
+  // The screens below this one, to go back to.
+  _history: Below[]
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
   // Taps on the app's name in settings, towards developer options.
@@ -515,13 +522,13 @@ export default class Ui extends EventEmitter {
       this.tab = page
       this._history = []
     } else if (page !== this.page) {
-      this._history.push(this.page)
+      this._history.push(this._here())
     }
     // The log and adding someone in person sit over onboarding, and go back
     // to it. Anything else (a conversation, from meeting someone) leaves it,
     // so it's finished: saved, it never shows again after a restart.
     if ((page === 'log' || page === 'meet') && this.page === 'onboarding') {
-      this._history = ['onboarding']
+      this._history = [{ page: 'onboarding', contact: null }]
     } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
       this.onboarded = true
       this.actions.finishOnboarding()
@@ -579,8 +586,44 @@ export default class Ui extends EventEmitter {
     this.goBack()
   }
 
+  // A conversation or info comes back with who it was with; one with someone
+  // who's gone since is passed over.
   back(): void {
-    this.page = this._history.pop() ?? this.tab
+    const { contacts } = this.messenger
+    let below = this._history.pop()
+    while (below !== undefined && below.contact !== null && contacts.get(below.contact) === null) {
+      below = this._history.pop()
+    }
+    this.page = below?.page ?? this.tab
+    if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
+    this.render()
+  }
+
+  // Back with someone: their conversation is as it was left, unless another
+  // was opened meanwhile, and what came in is read.
+  _return(contact: Contact): void {
+    if (this.selected?.id !== contact.id) {
+      this.selected = contact
+      this.emit('select', contact)
+    }
+    if (this.page !== 'thread') return
+    if (!this._thread.shows(contact)) this._thread.opened()
+    this.messenger.markRead(contact)
+  }
+
+  // This screen, to come back to.
+  _here(): Below {
+    const about = this.page === 'thread' || this.page === 'contact'
+    return { page: this.page, contact: about ? (this.selected?.id ?? null) : null }
+  }
+
+  // Someone's info over whatever is open, without opening their conversation:
+  // back is where you were.
+  showInfo(contact: Contact): void {
+    const here = this._here()
+    if (here.page !== 'contact') this._history.push(here)
+    this.selected = contact
+    this.page = 'contact'
     this.render()
   }
 
@@ -592,7 +635,13 @@ export default class Ui extends EventEmitter {
       this._history = []
       return this.render()
     }
-    if (this.page === 'contact') this.page = this._history.pop() ?? this.tab
+    // From someone's info: over the conversation it was opened from, unless
+    // that's this one.
+    if (this.page === 'contact') {
+      const below = this._history.pop()
+      this.page = below?.page ?? this.tab
+      if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
+    }
     this._thread.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
@@ -649,7 +698,7 @@ export default class Ui extends EventEmitter {
     this.meeting = null
     this.nearby?.stop()
     // Back never returns to a search that has ended.
-    this._history = this._history.filter((page) => page !== 'meet')
+    this._history = this._history.filter(({ page }) => page !== 'meet')
   }
 
   // Someone next to you, met over Bluetooth or a typed code: their name and
