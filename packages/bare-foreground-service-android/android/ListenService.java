@@ -21,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
@@ -48,7 +47,12 @@ public class ListenService extends Service implements Relay.Listener {
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING: allowed to start
   // after a reboot, unlike data sync.
   static final int REMOTE_MESSAGING = 512;
-  static final int REMEMBER = 2000;
+  // Wraps are remembered for as long as a relay may send them again (its
+  // backlog is asked for two days and an hour back), and then a day more,
+  // by when they reached us: so nothing is told twice, however many come.
+  // A cap all the same, for a flood beyond any person's.
+  static final long KEEP = Relay.BACK + 86_400;
+  static final int REMEMBER = 20_000;
   static final long ANSWER = 10_000;
 
   static volatile ListenService instance = null;
@@ -56,7 +60,8 @@ public class ListenService extends Service implements Relay.Listener {
   private HandlerThread thread;
   private Handler handler;
   private final Map<String, Relay> relays = new HashMap<>();
-  private final LinkedHashSet<String> seen = new LinkedHashSet<>();
+  // By key, when each reached us (seconds), oldest first.
+  private final java.util.LinkedHashMap<String, Long> seen = new java.util.LinkedHashMap<>();
   private String pub = null;
   private byte[] secret = null;
   private final Map<String, String> names = new HashMap<>();
@@ -74,10 +79,7 @@ public class ListenService extends Service implements Relay.Listener {
   static final long STRANGERS_EVERY = 5 * 60_000;
   private long strangersAt = -STRANGERS_EVERY;
   private boolean strangersWaiting = false;
-  // When ekho last stopped listening itself (seconds, less a margin for
-  // clocks): only what was written since is told.
-  private long since = 0;
-  static final long MARGIN = 5 * 60;
+
   private PowerManager.WakeLock awake = null;
   private ConnectivityManager.NetworkCallback network = null;
 
@@ -122,7 +124,6 @@ public class ListenService extends Service implements Relay.Listener {
     thread = new HandlerThread("listen");
     thread.start();
     handler = new Handler(thread.getLooper());
-    post(this::loadSince);
   }
 
   @Override
@@ -133,6 +134,12 @@ public class ListenService extends Service implements Relay.Listener {
       foreground();
     } catch (Throwable e) {
       Log.w(Relay.TAG, "foreground: " + e);
+      // Tried again later, in case Android allows it then.
+      try {
+        ListenAlarm.schedule(this, ListenAlarm.LATER);
+      } catch (Throwable ignored) {
+        // No alarm: ekho starts it when it's opened.
+      }
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -266,7 +273,7 @@ public class ListenService extends Service implements Relay.Listener {
   @Override
   public boolean known(String key) {
     synchronized (seen) {
-      return seen.contains(key);
+      return seen.containsKey(key);
     }
   }
 
@@ -274,7 +281,7 @@ public class ListenService extends Service implements Relay.Listener {
   public void onWrap(Relay relay, String id, JSONObject wrap, boolean quiet) {
     // Seen already (the same wrap from another relay): nothing to wake for.
     synchronized (seen) {
-      if (seen.contains(id)) return;
+      if (seen.containsKey(id)) return;
     }
     // The phone may have woken only for this packet: awake until it's
     // noted, or told, and no longer.
@@ -283,8 +290,10 @@ public class ListenService extends Service implements Relay.Listener {
         () -> {
           try {
             synchronized (seen) {
-              if (!seen.add(id)) return;
-              while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
+              if (seen.containsKey(id)) return;
+              long at = System.currentTimeMillis() / 1000;
+              seen.put(id, at);
+              forget(at);
             }
             saveSeen();
             if (quiet || bound > 0) return;
@@ -294,7 +303,7 @@ public class ListenService extends Service implements Relay.Listener {
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
             long now = System.currentTimeMillis() / 1000;
-            int said = told.add(message, pub, names, muted, now, since);
+            int said = told.add(message, pub, names, muted, now);
             if (said == Told.CONTACT) tellSoon();
             if (said == Told.STRANGER) strangersSoon();
           } finally {
@@ -412,6 +421,16 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(getFilesDir(), "listen-seen.txt");
   }
 
+  // The oldest let go: past KEEP, or past the cap. Hold `seen`.
+  private void forget(long now) {
+    java.util.Iterator<Map.Entry<String, Long>> oldest = seen.entrySet().iterator();
+    while (oldest.hasNext()) {
+      Map.Entry<String, Long> entry = oldest.next();
+      if (seen.size() <= REMEMBER && entry.getValue() >= now - KEEP) break;
+      oldest.remove();
+    }
+  }
+
   private void loadSeen() {
     synchronized (seen) {
       seen.clear();
@@ -426,7 +445,12 @@ public class ListenService extends Service implements Relay.Listener {
         return;
       }
       synchronized (seen) {
-        for (int i = 1; i < lines.size(); i++) seen.add(lines.get(i));
+        long now = System.currentTimeMillis() / 1000;
+        for (int i = 1; i < lines.size(); i++) {
+          String[] line = lines.get(i).split(" ");
+          seen.put(line[0], line.length > 1 ? Long.parseLong(line[1]) : now);
+        }
+        forget(now);
       }
     } catch (Throwable e) {
       synchronized (seen) {
@@ -452,7 +476,9 @@ public class ListenService extends Service implements Relay.Listener {
     try {
       StringBuilder text = new StringBuilder(pub).append('\n');
       synchronized (seen) {
-        for (String id : seen) text.append(id).append('\n');
+        for (Map.Entry<String, Long> entry : seen.entrySet()) {
+          text.append(entry.getKey()).append(' ').append(entry.getValue()).append('\n');
+        }
       }
       write(seenFile(), text.toString());
     } catch (Throwable e) {
@@ -489,27 +515,8 @@ public class ListenService extends Service implements Relay.Listener {
     post(
         () -> {
           bound = 0;
-          since = System.currentTimeMillis() / 1000 - MARGIN;
-          try {
-            write(sinceFile(), Long.toString(since));
-          } catch (Throwable e) {
-            Log.w(Relay.TAG, "since: " + e);
-          }
         });
     return true;
-  }
-
-  private File sinceFile() {
-    return new File(getFilesDir(), "listen-since.txt");
-  }
-
-  // When ekho last let go, or else now: nothing from before this run.
-  private void loadSince() {
-    try {
-      since = Long.parseLong(new String(Files.readAllBytes(sinceFile().toPath()), StandardCharsets.UTF_8).trim());
-    } catch (Throwable e) {
-      since = System.currentTimeMillis() / 1000 - MARGIN;
-    }
   }
 
   @Override

@@ -58,7 +58,11 @@ final class Relay implements Runnable {
   static final int FLOOD = 60;
   static final int BACKLOG = 500;
   private long minute = 0;
+  private int count = 0;
   private int stored = 0;
+  // Asked again once already for this flood: not again until a connection
+  // goes a minute with nothing ignored.
+  private boolean retried = false;
   // Wraps ignored for a flood: subscribed again to have them.
   private volatile boolean missed = false;
   private final Object waiting = new Object();
@@ -172,35 +176,25 @@ final class Relay implements Runnable {
 
   // More new wraps a minute than anyone writes: the rest are ignored until
   // the minute ends, so a relay flooding us can't keep the phone awake. It
-  // isn't dropped: any other relay of the person's still carries what's real,
-  // and this one is listened to again next minute.
-  // A relay's stored ones are counted on their own, in a minute no
-  // reconnect starts again; live ones against one budget for every relay,
-  // so more relays don't let more through. What's ignored is asked for
-  // again once the minute is over (`missed`), as the relay won't resend it.
+  // isn't dropped: any other relay of the person's still carries what's real.
+  // Stored and live ones are counted apart, in a minute no reconnect starts
+  // again. Live ones ignored are asked for once more after the minute
+  // (`missed`), as the relay won't send them again by itself; ignored
+  // stored ones aren't, or a relay holding more than we take would have us
+  // asking again and again.
   private boolean flooding() {
     long now = SystemClock.elapsedRealtime();
     if (minute == 0 || now - minute > 60_000) {
       minute = now;
+      count = 0;
       stored = 0;
       ignoring = false;
     }
-    if (caughtUp ? live(now) : ++stored <= BACKLOG) return false;
+    if (caughtUp ? ++count <= FLOOD : ++stored <= BACKLOG) return false;
     if (!ignoring) Log.i(TAG, url + " sent too many in a minute, the rest ignored");
     ignoring = true;
-    missed = true;
+    if (caughtUp && !retried) missed = true;
     return true;
-  }
-
-  private static long liveMinute = 0;
-  private static int liveCount = 0;
-
-  private static synchronized boolean live(long now) {
-    if (liveMinute == 0 || now - liveMinute > 60_000) {
-      liveMinute = now;
-      liveCount = 0;
-    }
-    return ++liveCount <= FLOOD;
   }
 
   private boolean tagged(JSONObject event) {
@@ -246,9 +240,12 @@ final class Relay implements Runnable {
     if (open != null && missed && SystemClock.elapsedRealtime() - minute > 60_000) {
       Log.i(TAG, url + ": asking again for what was ignored");
       missed = false;
+      retried = true;
       open.close();
       return;
     }
+    // A quiet minute: the flood is over, and the next one may be asked again.
+    if (!ignoring && SystemClock.elapsedRealtime() - minute > 60_000) retried = false;
     if (open != null && pinged == open && !ponged) {
       Log.i(TAG, url + " didn't answer, connecting again");
       attempt = 0;

@@ -14,6 +14,8 @@ import android.util.Log;
 // connected again. Runs in the listener's own process.
 public class ListenAlarm extends BroadcastReceiver {
   static final long EVERY = 10 * 60_000;
+  // While Android won't start it: tried again, further apart.
+  static final long LATER = 60 * 60_000;
   static final long AWAKE = 30_000;
 
   @Override
@@ -30,8 +32,9 @@ public class ListenAlarm extends BroadcastReceiver {
         schedule(context);
       } else if (ListenService.config(context) != null) {
         // Gone, but wanted: Android lets it start again from here only for
-        // an app left out of battery saving. Started, it sets the next alarm;
-        // refused, there's none, and ekho starts it again when it's opened.
+        // an app left out of battery saving. Started, it sets the next alarm
+        // itself; refused, it's tried again in an hour.
+        schedule(context, LATER);
         ListenService.start(context);
       }
     } catch (Throwable e) {
@@ -40,11 +43,15 @@ public class ListenAlarm extends BroadcastReceiver {
   }
 
   static void schedule(Context context) {
+    schedule(context, EVERY);
+  }
+
+  static void schedule(Context context, long after) {
     context
         .getSystemService(AlarmManager.class)
         .setAndAllowWhileIdle(
             AlarmManager.ELAPSED_REALTIME_WAKEUP,
-            SystemClock.elapsedRealtime() + EVERY,
+            SystemClock.elapsedRealtime() + after,
             pending(context));
   }
 

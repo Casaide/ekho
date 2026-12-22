@@ -28,20 +28,12 @@ final class Told {
   static final int STRANGER = 2;
 
   // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
-  // `since`: when ekho last stopped listening itself, by the sender's clock
-  // less a margin; what was written before it, ekho had the chance to tell.
-  int add(
-      Sealed message,
-      String pub,
-      Map<String, String> names,
-      Set<String> muted,
-      long now,
-      long since) {
+  int add(Sealed message, String pub, Map<String, String> names, Set<String> muted, long now) {
     // Chat only (kind 14): ekho shows nothing else that's sealed (its own
     // data, files) as a message.
     if (message.kind != 14) return NOTHING;
     if (message.from.equals(pub)) return NOTHING;
-    if (message.at < now - OLDEST || message.at < since) return NOTHING;
+    if (message.at < now - OLDEST) return NOTHING;
     String name = names.get(message.from);
     if (name == null) {
       if (muted.contains(message.from)) return NOTHING;
