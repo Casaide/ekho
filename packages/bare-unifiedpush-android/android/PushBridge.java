@@ -119,6 +119,11 @@ public class PushBridge {
             .putExtra("token", token)
             .putExtra("message", about)
             .putExtra("vapid", vapid)
+            // For push apps on the spec before this one (AND_2), as ntfy was
+            // until 1.21 and phones ship it built in: without these they
+            // never answer.
+            .putExtra("application", context.getPackageName())
+            .putExtra("features", new String[] {"org.unifiedpush.android.distributor.feature.BYTES_MESSAGE"})
             .putExtra("pi", identity(context));
     broadcast(context, intent);
   }

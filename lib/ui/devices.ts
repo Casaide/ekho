@@ -85,6 +85,10 @@ export default class Devices {
 
     content.appendChild(label('notifications when ekho is closed'))
     const app = waking.apps.find((a) => a.id === waking.app)?.name ?? 'your push app'
+    const others = waking.apps.filter((a) => a.id !== waking.app)
+    const use = others.map((a) =>
+      button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+    )
     switch (waking.status) {
       case 'app':
         say(
@@ -103,13 +107,26 @@ export default class Devices {
         break
       case 'starting':
         say(
-          'connecting to ' +
+          'waiting for ' +
             app +
-            '… if this stays, open ' +
-            app +
-            ' once, and update ekho on ' +
+            ' to answer… if it doesn’t, use another push app' +
+            (others.length === 0
+              ? ', such as ntfy: install it, open it once, then come back.'
+              : '.'),
+          colors.muted
+        )
+        row([
+          ...(others.length === 0
+            ? [button('find a push app', () => actions.openUrl(PUSH_APPS), chip(colors.accent))]
+            : use),
+          button('turn off', () => actions.pushOff(), chip(colors.muted))
+        ])
+        break
+      case 'telling':
+        say(
+          'waiting for ' +
             keeper +
-            '.',
+            ' to confirm… if it doesn’t, check that it’s on and online, and has the newest ekho.',
           colors.muted
         )
         row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
@@ -122,11 +139,7 @@ export default class Devices {
         say(refusal(app, waking.reason ?? null), colors.failed)
         row([
           button('try again', () => actions.usePushApp(waking.app!), chip(colors.accent)),
-          ...waking.apps
-            .filter((a) => a.id !== waking.app)
-            .map((a) =>
-              button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
-            ),
+          ...use,
           button('turn off', () => actions.pushOff(), chip(colors.muted))
         ])
         break

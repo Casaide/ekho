@@ -34,7 +34,8 @@ export interface WakingState {
 // What settings shows: `keeper` no device that stays on is linked; `off`
 // not turned on (or turned off); `broken` the push addon failed, and only it;
 // `app` no push app installed; `choose` several, none chosen; `starting`
-// waiting for the push app; `refused` the push app said no (its reason in the
+// waiting for the push app; `telling` waiting for the device that stays on to
+// say it knows where to push; `refused` the push app said no (its reason in the
 // addon's state); `insecure` its server has no https address, which the device
 // that stays on won't use; `on` working; `stopped` the push app or the device
 // that stays on says it isn't.
@@ -45,6 +46,7 @@ export type WakingStatus =
   | 'app'
   | 'choose'
   | 'starting'
+  | 'telling'
   | 'refused'
   | 'insecure'
   | 'on'
@@ -217,7 +219,7 @@ export default class Waking extends EventEmitter {
     if (remote === 'gone' || remote === 'failing') return 'stopped'
     // Until the device that stays on says it has it (an older one never
     // does: it needs updating).
-    if (remote === null) return 'starting'
+    if (remote === null) return 'telling'
     return 'on'
   }
 

@@ -1771,8 +1771,21 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
 
   ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.includes('open ntfy once')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for ntfy to answer')))
+  t.ok(texts(ui.root).includes('use Sunup'), 'another one here can be used instead')
   t.ok(texts(ui.root).includes('turn off'), 'a way out while it waits')
+
+  ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps: apps.slice(0, 1) })
+  ui.render()
+  t.ok(texts(ui.root).includes('find a push app'), 'with no other, where to get one')
+  t.notOk(
+    texts(ui.root).some((value) => value.includes('pi to')),
+    'the always-on device has no part in it yet'
+  )
+
+  ui.setWaking({ status: 'telling', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for pi to confirm')))
 
   ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
   ui.render()

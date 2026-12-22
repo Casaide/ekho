@@ -140,7 +140,7 @@ test('one push app is used without asking; the endpoint goes to the keeper', asy
   t.equal(push.registered[0].vapid, w.state.vapid!.publicKey, 'signed with our own key')
   t.equal(w.status(), 'starting')
   push.give('https://push.example.net/up/1')
-  t.equal(w.status(), 'starting', 'until the keeper says it has it')
+  t.equal(w.status(), 'telling', 'until the keeper says it has it')
   setRemote('waiting')
   t.equal(w.status(), 'on')
   t.deepStrictEqual(handed, [
@@ -353,6 +353,19 @@ test('a push server without https is said, and never handed over', async (t) => 
   t.equal(handed.length, 0)
   await w.use('ntfy')
   t.equal(push.unregistered, 1, 'from scratch, for an endpoint on the new server')
+})
+
+test('the push app never answers: another can be used, without turning it off first', async (t) => {
+  const { w, push } = waking(['builtin'])
+  await w.start()
+  t.equal(w.status(), 'starting')
+  push.apps.push({ id: 'ntfy', name: 'ntfy' })
+  await w.start()
+  t.equal(push.registered.at(-1)!.distributor, 'builtin', 'never switched by itself')
+  await w.use('ntfy')
+  t.equal(push.registered.at(-1)!.distributor, 'ntfy')
+  push.give('https://push.example.net/up/1')
+  t.equal(w.status(), 'telling')
 })
 
 test('several push apps: the user chooses', async (t) => {
