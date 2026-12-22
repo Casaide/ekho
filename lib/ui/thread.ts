@@ -1205,6 +1205,9 @@ export default class Thread {
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    // Held by a relay and come in long after: it's where it was written,
+    // above newer lines, so it says so.
+    if (msg.late === true) head.push(text('came late', { color: colors.accent, fontSize: 11 }))
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
