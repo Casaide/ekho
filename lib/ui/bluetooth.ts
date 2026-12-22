@@ -44,14 +44,14 @@ export default class BluetoothScreen {
     }
     content.appendChild(
       note(
-        'messages wait on your phone and go when one of their devices is close. any device in the conversation passes on what it has, so a room, or your own devices, all catch up.'
+        'ekho looks for phones only while add in person is open. your contacts close by link then too, and stay linked until you move apart. messages for them wait on your phone until then.'
       )
     )
 
     content.appendChild(label('close by now'))
     const near = this.ui.closeBy()
     if (near.length === 0) {
-      content.appendChild(note(on ? 'none of your contacts are in range' : 'bluetooth is off'))
+      content.appendChild(note(on ? 'none of your contacts are linked' : 'bluetooth is off'))
     }
     for (const contact of near) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))

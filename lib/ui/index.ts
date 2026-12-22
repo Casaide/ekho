@@ -884,7 +884,7 @@ export default class Ui extends EventEmitter {
   }
 
   // Bluetooth never sets the route for everyone: it's in use while a
-  // saved contact is close by, ready while on and looking for them.
+  // saved contact is close by, ready while on.
   _bluetoothRole(): 'in use' | 'ready' | 'off' {
     if (this.closeBy().length > 0) return 'in use'
     if (!this.setup.bluetooth || this.nearby === null) return 'off'

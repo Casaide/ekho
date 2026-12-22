@@ -10,7 +10,9 @@ import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
+import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
+import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
@@ -409,12 +411,15 @@ function makeNearby() {
   if (bt !== null) return
   if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
   const carrier = logs
+  const searching = starts.run('bluetooth', () => new Searching(bluetooth), null)
+  if (searching === null) return
   bt = starts.run(
     'bluetooth',
     () =>
       new BluetoothSwarm({
         keyPair: sessionKeyPair(),
         topic: crypto.hash(b4a.from('ekho nearby')),
+        backend: searching.backend,
         shouldConnect: () => nearby?.shouldConnect() ?? false
       }),
     null
@@ -426,6 +431,7 @@ function makeNearby() {
     () =>
       new Nearby(swarm, carrier, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        search: (on) => searching.search(on),
         nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: cardName(),
@@ -840,10 +846,6 @@ function nodeOf(node: {
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
-  // Only Android limits scans, for all of ekho's Bluetooth together.
-  if (Bare.platform === 'android') {
-    nearby?.rest(radioLink.state === 'connecting' || radioLink.state === 'waiting')
-  }
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)

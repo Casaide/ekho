@@ -11,7 +11,7 @@ A phone and desktop messenger for the Bulgarian Meshtastic community. You messag
 - **Nothing public until you choose.** No server, channel or radio channel is on by default: the first run asks for each (`lib/setup.ts`, `lib/ui/onboarding.ts`). The app is global; don't add a default server or channel.
 - **Drop-in.** Nobody else needs the app. Recipients keep stock Meshtastic apps or IRC clients.
 - **Nostr** carries private direct messages (anypath's `NostrCarrier`, NIP-17) over relays, on from the first run with the four well-known public ones Bitchat ships with (the user can turn Nostr off or choose other relays; onboarding says what's lost without it). It's private, so it isn't one of the public things that wait for a choice. The install's Nostr key is made once and saved with the app's state.
-- **Bluetooth** reaches saved contacts' phones close by, on from the first run (the user can turn it off; adding someone in person needs it): each conversation met in person is a set of replicated logs, one per device (anypath's `LogCarrier`), carried over ble-swarm links (`lib/nearby.ts`).
+- **Bluetooth** reaches saved contacts' phones close by, on from the first run (the user can turn it off; adding someone in person needs it): each conversation met in person is a set of replicated logs, one per device (anypath's `LogCarrier`), carried over ble-swarm links (`lib/nearby.ts`). It searches for phones only while **add in person** is open (`lib/searching.ts`), never by itself; the rest of the time it can be found and keeps its links.
 - **Profiles**: a picture, name and line about you, sent only to saved contacts, over Bluetooth links and Nostr (`lib/profiling.ts`); off by itself if it fails to load.
 - **Places** are Bitchat's public location channels (anypath's `GeoCarrier`), followed by geohash in settings; none by default.
 - **Notifications while closed** come from the always-on device through UnifiedPush (`lib/wakes.ts`, `packages/bare-unifiedpush-android`): see docs/design.md.
@@ -187,7 +187,7 @@ From the server's welcome, MOTD and NickServ (seen on 2026-11-25):
 - Android ignores the service filter in `discoverServices`, so pick the Meshtastic service by UUID rather than `services[0]`.
 - Request an MTU of 512 before syncing, as the [Meshtastic client API](https://meshtastic.org/docs/development/device/client-api/) asks; Android starts at 23. A no-op on Apple.
 - The client's `syncTimeout` is for the whole sync, not for silence: put off, and watched by `lib/sync.ts` instead.
-- Android drops a scan past 5 starts in 30 seconds, counted over the whole app, with no error. Keep starting over (`lib/scan.ts`), and keep other Bluetooth scans quiet meanwhile.
+- Android drops a scan past 5 starts in 30 seconds, counted over the whole app, with no error. Keep starting over (`lib/scan.ts`), and never scan for anything else all the time.
 - On any failure, hang up: disconnect the radio and stop the scan, or it stays connected to the phone, stops advertising, and the next attempt never finds it.
 
 ## Open questions
