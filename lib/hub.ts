@@ -299,6 +299,8 @@ export default class Hub extends EventEmitter {
           if (command !== null) this.run(command)
         } catch (err) {
           console.error('linked device: a request failed', err)
+        } finally {
+          this._local = null
         }
         this.emit('done', key, done)
       }

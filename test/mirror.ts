@@ -459,6 +459,13 @@ test('what a linked device says goes privately never goes another way', async (t
   t.equal(sent.via, 'nostr')
   t.equal(sent.state, 'failed', 'rather than in the open')
 
+  // No relay up, and the phone has another way by now: still not that one.
+  there.nicks = []
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['irc'] })
+  t.equal(mac.send(there, 'still only for you').via, 'nostr')
+  await settle()
+  t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')
+
   // Close by when the phone last said, but Nostr reaches them anywhere.
   there.conversations = [{ topic: 'ab', logs: {} } as never]
   mac.near = new Set([there.id])
