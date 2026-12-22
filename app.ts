@@ -1967,7 +1967,8 @@ if (Bare.platform === 'android' && notifier !== null) {
           ui.setWaking({
             status: current.status(),
             app: state?.distributor ?? null,
-            apps: push === null ? [] : push.distributors()
+            apps: push === null ? [] : push.distributors(),
+            reason: state?.reason ?? null
           })
         })
       // Names and notification ids for wake-ups shown while ekho is closed,
@@ -1978,6 +1979,7 @@ if (Bare.platform === 'android' && notifier !== null) {
           push.conversations(notifier.directory())
           current.update()
         })
+      current.on('refused', (reason: any) => log.warn('push: refused: ' + (reason ?? 'no reason')))
       let said: string | null = null
       current.on('change', () => {
         // Said once per reason, so the boot test and errors.log see it.
@@ -1988,6 +1990,7 @@ if (Bare.platform === 'android' && notifier !== null) {
       })
       messenger.on('contacts', contacts)
       linker.on('runner', () => void current.start())
+      linker.on('forgot', () => void current.renew())
       linker.on('change', show)
       // Back from installing a push app, or its settings.
       Bare.on('resume', () => {

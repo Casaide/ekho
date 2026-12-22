@@ -179,6 +179,52 @@ test('a gone endpoint stops until the phone sends a new one', async (t) => {
   k.recorder.close()
 })
 
+test('set up again after its push server refused: waiting, and what is owed goes', async (t) => {
+  const k = keeper({ status: [401, 503, 201], retry: [60_000] })
+  k.wakes.set('phone', 'pixel', k.setup)
+  k.stream.serve(':bo!u@h PRIVMSG kai :one\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'failing')
+  k.stream.serve(':bo!u@h PRIVMSG kai :two\r\n')
+  await settle()
+  await until(() => k.posts.length === 2 && k.wakes.pending[0].tries === 1)
+
+  k.wakes.set('phone', 'pixel', { ...k.setup, names: ['kai', 'kai2'] })
+  t.equal(k.wakes.states.get('phone'), 'failing', 'other changes say nothing about it')
+  k.wakes.set('phone', 'pixel', { ...k.setup, endpoint: 'https://push.example.net/up/new' })
+  t.equal(k.wakes.states.get('phone'), 'waiting')
+  await until(() => k.posts.length === 3 && k.wakes.pending.length === 0)
+  t.equal(k.posts[2]?.url, 'https://push.example.net/up/new', 'without waiting out the retry')
+  t.equal(k.wakes.states.get('phone'), 'on')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a new way sent while a wake-up is out the old way: it goes the new way at once', async (t) => {
+  for (const status of [503, 401, 201, 410]) {
+    const k = keeper({ status: [status, 201], retry: [60_000] })
+    const { post } = k.wakes
+    let answer = () => {}
+    k.wakes.post = async (url, init) => {
+      const result = await post(url, init)
+      if (url === k.setup.endpoint) await new Promise<void>((resolve) => (answer = resolve))
+      return result
+    }
+    k.wakes.set('phone', 'pixel', k.setup)
+    k.stream.serve(':bo!u@h PRIVMSG kai :hello?\r\n')
+    await settle()
+    await until(() => k.posts.length === 1)
+    await settle()
+    k.wakes.set('phone', 'pixel', { ...k.setup, endpoint: 'https://push.example.net/up/new' })
+    answer()
+    await until(() => k.posts.length === 2 && k.wakes.pending.length === 0)
+    t.equal(k.posts[1]?.url, 'https://push.example.net/up/new', 'after ' + status)
+    t.equal(k.wakes.states.get('phone'), 'on')
+    k.wakes.close()
+    k.recorder.close()
+  }
+})
+
 test('what is owed survives a restart, and nothing is sent twice', async (t) => {
   const k = keeper({ status: [503], retry: [60_000] })
   k.wakes.set('phone', 'pixel', k.setup)

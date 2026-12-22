@@ -21,19 +21,37 @@ export interface UnifiedPush extends EventEmitter {
 
 // What's kept between runs: whether the user turned it on, and the key
 // pushes to this phone are signed with (made here, handed only to the device
-// that stays on, sealed). Off until the user turns it on.
+// that stays on, sealed). Off until the user turns it on. `undo`: the
+// registration there is is still to go, as a device since forgotten knows it,
+// or this was turned off. `app`: the push app to use again after that.
 export interface WakingState {
   on: boolean
+  undo?: boolean
+  app?: string
   vapid: Vapid | null
 }
 
 // What settings shows: `keeper` no device that stays on is linked; `off`
 // not turned on (or turned off); `broken` the push addon failed, and only it;
 // `app` no push app installed; `choose` several, none chosen; `starting`
-// waiting for the push app; `on` working; `stopped` the push app or the
-// device that stays on says it isn't.
+// waiting for the push app; `refused` the push app said no (its reason in the
+// addon's state); `insecure` its server has no https address, which the device
+// that stays on won't use; `on` working; `stopped` the push app or the device
+// that stays on says it isn't.
 export type WakingStatus =
-  'keeper' | 'off' | 'broken' | 'app' | 'choose' | 'starting' | 'on' | 'stopped'
+  | 'keeper'
+  | 'off'
+  | 'broken'
+  | 'app'
+  | 'choose'
+  | 'starting'
+  | 'refused'
+  | 'insecure'
+  | 'on'
+  | 'stopped'
+
+// Those that setting up again only helps from scratch.
+const AGAIN: WakingStatus[] = ['stopped', 'refused', 'insecure']
 
 // On the phone: being woken while ekho is closed. The push addon is loaded
 // (`load`) only once the user turns this on, never just by starting ekho.
@@ -44,7 +62,8 @@ export type WakingStatus =
 // Nothing here throws: whatever the addon does wrong makes the status
 // `broken`, with the reason in `error`, and the rest of ekho carries on.
 //
-// Events: change, when the status or what's saved changed.
+// Events: change, when the status or what's saved changed; refused (reason),
+// when the push app says no.
 export default class Waking extends EventEmitter {
   load: () => Promise<UnifiedPush>
   push: UnifiedPush | null
@@ -86,12 +105,19 @@ export default class Waking extends EventEmitter {
   // this phone may have changed: load the addon if it's on, register if one
   // push app is all there is, and hand over what's current.
   async start(): Promise<void> {
-    if (!this.state.on || !this._safe(() => this.keeper(), false)) return
+    const kept = this._safe(() => this.keeper(), false)
+    // The one it was handed to went, before ekho undid that by itself.
+    if (this.state.on && !kept && this.state.vapid !== null) {
+      this.state = { on: true, undo: true, vapid: null }
+    }
+    if (!this.state.undo && (!this.state.on || !kept)) return
     await this._load()
     this._safe(() => {
       const push = this.push
       if (push === null) return
-      const { distributor } = push.state()
+      if (this.state.undo && !this._undo(push)) return
+      if (!this.state.on || !this.keeper()) return
+      const distributor = push.state().distributor ?? this.state.app ?? null
       const found = push.distributors()
       // The one chosen, again, unless it was removed and another is here.
       if (distributor !== null && (found.length === 0 || has(found, distributor))) {
@@ -101,6 +127,17 @@ export default class Waking extends EventEmitter {
       if (found.length === 1) this._register(push, found[0].id)
     }, undefined)
     this._changed()
+  }
+
+  // A device that stays on was forgotten: it still knows where to push, so
+  // that endpoint and its keys go, and any other gets new ones. Saved first,
+  // so it's done on the next start if not now.
+  async renew(): Promise<void> {
+    if (!this.state.on) return
+    this.state = { on: true, undo: true, vapid: null }
+    this.error = null
+    this._changed()
+    await this.start()
   }
 
   // The user turned it on, or is trying again after it broke.
@@ -120,7 +157,7 @@ export default class Waking extends EventEmitter {
     this._safe(() => {
       const push = this.push
       if (push === null) return
-      if (this._status() === 'stopped') push.unregister()
+      if (AGAIN.includes(this._status())) push.unregister()
       this._register(push, distributor)
     }, undefined)
     this._changed()
@@ -128,10 +165,13 @@ export default class Waking extends EventEmitter {
 
   // Off: no more wake-ups, and new keys next time.
   turnOff(): void {
-    this.state = { on: false, vapid: null }
+    this.state = { on: false, undo: true, vapid: null }
     this.error = null
-    this._safe(() => this.push?.unregister(), undefined)
     this._hand(null)
+    const { push } = this
+    if (push !== null) this._safe(() => this._undo(push), false)
+    // Not loaded, as when it broke: once it is.
+    else void this.start()
     this._changed()
   }
 
@@ -141,7 +181,7 @@ export default class Waking extends EventEmitter {
       const push = this.push
       if (push === null || !this.state.on || this.state.vapid === null) return
       const current = push.state()
-      if (current.endpoint === null) return
+      if (current.endpoint === null || !secure(current.endpoint)) return
       if (current.p256dh === undefined || current.auth === undefined || current.auth === null) {
         return
       }
@@ -164,12 +204,15 @@ export default class Waking extends EventEmitter {
     if (push === null) return 'starting'
     const current = push.state()
     if (current.status === 'broken') return 'broken'
+    // Before whether it's installed: one that refuses may hide itself too.
+    if (current.status === 'failed') return 'refused'
     const found = push.distributors()
     if (current.distributor === null || !has(found, current.distributor)) {
       return found.length === 0 ? 'app' : 'choose'
     }
-    if (current.status === 'failed' || current.status === 'gone') return 'stopped'
+    if (current.status === 'gone') return 'stopped'
     if (current.endpoint === null) return 'starting'
+    if (!secure(current.endpoint)) return 'insecure'
     const remote = this.remote()
     if (remote === 'gone' || remote === 'failing') return 'stopped'
     // Until the device that stays on says it has it (an older one never
@@ -189,7 +232,10 @@ export default class Waking extends EventEmitter {
     try {
       const push = await this.load()
       push.on('endpoint', () => this.update())
-      push.on('failed', () => this._changed())
+      push.on('failed', (reason: string | null) => {
+        this.emit('refused', reason)
+        this._changed()
+      })
       push.on('broken', (reason: string) => this._broke(reason))
       push.on('unregistered', () => {
         this._hand(null)
@@ -201,8 +247,20 @@ export default class Waking extends EventEmitter {
     }
   }
 
+  // End the registration there is. False if it's still there: tried again on
+  // the next start rather than kept.
+  _undo(push: UnifiedPush): boolean {
+    const { distributor } = push.state()
+    push.unregister()
+    if (this.error !== null) return false
+    delete this.state.undo
+    if (this.state.on && distributor !== null) this.state.app = distributor
+    return true
+  }
+
   _register(push: UnifiedPush, distributor: string): void {
     this.state.vapid ??= vapidKeys()
+    delete this.state.app
     push.register(distributor, this.state.vapid.publicKey, 'ekho messages')
   }
 
@@ -237,4 +295,8 @@ export default class Waking extends EventEmitter {
 
 function has(apps: { id: string }[], id: string): boolean {
   return apps.some((a) => a.id === id)
+}
+
+function secure(endpoint: string): boolean {
+  return endpoint.startsWith('https://')
 }

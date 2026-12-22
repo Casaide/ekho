@@ -123,7 +123,9 @@ public class PushBridge {
     broadcast(context, intent);
   }
 
-  // Unregister, and forget the keys: a new registration gets new ones.
+  // Unregister, and forget the keys: a new registration gets new ones. The
+  // app's conversations are kept, as it says them only when they change, and
+  // what was shown, as it may come again by the new way.
   public static void unregister(Context context) throws Exception {
     SharedPreferences prefs = prefs(context);
     String token = prefs.getString("token", null);
@@ -137,7 +139,15 @@ public class PushBridge {
       broadcast(context, intent);
     }
     String force = prefs.getString("force", null);
-    prefs.edit().clear().putString("force", force).commit();
+    String conversations = prefs.getString("conversations", null);
+    String seen = prefs.getString("seen", null);
+    prefs
+        .edit()
+        .clear()
+        .putString("force", force)
+        .putString("conversations", conversations)
+        .putString("seen", seen)
+        .commit();
     Keys.forget();
   }
 

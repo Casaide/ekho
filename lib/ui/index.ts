@@ -164,6 +164,8 @@ export interface Waking {
   status: WakingStatus
   app: string | null
   apps: { id: string; name: string }[]
+  // Why the push app refused, as it said it (`refused`).
+  reason?: string | null
 }
 
 // A screen to go back to, and who its conversation or info was with.

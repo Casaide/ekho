@@ -1787,6 +1787,20 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   )
   t.ok(texts(ui.root).includes('ntfy'))
 
+  ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps, reason: 'ACTION_REQUIRED' })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('ntfy isn’t ready: open it')))
+  t.ok(texts(ui.root).includes('use Sunup'), 'or another push app')
+  t.ok(texts(ui.root).includes('try again'))
+
+  ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps: [], reason: 'NETWORK' })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('your push app couldn’t get online')))
+
+  ui.setWaking({ status: 'insecure', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('ekho needs https')))
+
   ui.setWaking({ status: 'off', app: null, apps: [] })
   ui.render()
   t.ok(texts(ui.root).includes('turn on'), 'off until the user turns it on')

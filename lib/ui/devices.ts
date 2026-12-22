@@ -118,6 +118,31 @@ export default class Devices {
         say('on · ' + keeper + ' wakes this phone through ' + app + ' when a message comes.')
         row([button('turn off', () => actions.pushOff(), chip(colors.muted))])
         break
+      case 'refused':
+        say(refusal(app, waking.reason ?? null), colors.failed)
+        row([
+          button('try again', () => actions.usePushApp(waking.app!), chip(colors.accent)),
+          ...waking.apps
+            .filter((a) => a.id !== waking.app)
+            .map((a) =>
+              button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+            ),
+          button('turn off', () => actions.pushOff(), chip(colors.muted))
+        ])
+        break
+      case 'insecure':
+        say(
+          app +
+            '’s server address starts with http, and ekho needs https. change the server in ' +
+            app +
+            ', then try again.',
+          colors.failed
+        )
+        row([
+          button('try again', () => actions.usePushApp(waking.app!), chip(colors.accent)),
+          button('turn off', () => actions.pushOff(), chip(colors.muted))
+        ])
+        break
       case 'stopped':
         say(
           'stopped: ' + app + ' or ' + keeper + ' can’t reach this phone. tap to set it up again.',
@@ -152,6 +177,19 @@ export default class Devices {
         break
     }
   }
+}
+
+// Why the push app said no, and what to do: its reasons are UnifiedPush's.
+function refusal(app: string, reason: string | null): string {
+  if (reason === 'ACTION_REQUIRED') {
+    return (
+      app + ' isn’t ready: open it, check that unifiedpush is on in its settings, then try again.'
+    )
+  }
+  if (reason === 'NETWORK') {
+    return app + ' couldn’t get online. check your connection, then try again.'
+  }
+  return app + ' couldn’t set this up. try again, or use another push app.'
 }
 
 // The push apps that work with ekho, on UnifiedPush's own page.

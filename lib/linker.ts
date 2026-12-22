@@ -37,7 +37,8 @@ const FORKED = 'forked'
 // device joins or leaves an IRC channel; place (cell, follow, name), topic
 // (url, follow) and link (channel, cell, link), as the hub, when a linked
 // device follows a place or topic or links a place into a channel; runner
-// (device), as the hub, when a device that runs IRC itself links; unreadable
+// (device), as the hub, when a device that runs IRC itself links; forgot
+// (device), as the hub, when one is forgotten; unreadable
 // (name, error) and renewed (name), as the hub, when a linked device's
 // history can't be read, and when it started a new one.
 //
@@ -205,6 +206,8 @@ export default class Linker extends EventEmitter {
     this.error = null
     this.devices.forget(device)
     this._detach(device.swarm)
+    // It still has all it was told, such as where to wake this phone.
+    if (keepsIrc(device)) this.emit('forgot', device)
   }
 
   // As the hub: give every linked device that runs IRC itself the login.
