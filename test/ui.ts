@@ -5099,6 +5099,14 @@ test("a radio's link left open is the one you come back to", (t) => {
   ui.back()
   t.equal(ui.page, 'node')
   t.ok(has('Ana Pocket'))
+
+  ui.showInfo(ana)
+  ui.openLink(contactLink(GATEWAY), ana)
+  ui.back()
+  ui.select(ana)
+  ui.back()
+  t.equal(ui.page, 'node')
+  t.ok(has('Ana Pocket'), 'by way of the conversation too')
 })
 
 test('irc that knew nothing of a nick is asked again a while later', (t) => {

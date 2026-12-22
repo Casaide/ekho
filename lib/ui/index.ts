@@ -759,6 +759,7 @@ export default class Ui extends EventEmitter {
       let below = this._history.pop()
       while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
+      if (below?.link !== undefined) this.link = below.link
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
     this._thread.opened()
