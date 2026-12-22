@@ -15,6 +15,9 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
+import type { Room } from './lib/rooms.ts'
+import { displayName } from './lib/contacts.ts'
+import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
@@ -41,6 +44,7 @@ import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
+import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
@@ -55,7 +59,7 @@ import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
 import type { Command, RadioChannel, RadioState } from './lib/types.ts'
-import { radioChannel } from './lib/psk.ts'
+import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
@@ -65,7 +69,9 @@ import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import outlines from './lib/outlines.bin' with { type: 'binary' }
-import { background } from './lib/background.ts'
+import { background, stopNotice } from './lib/background.ts'
+import Slept from './lib/slept.ts'
+import { probe } from './lib/probe.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
 const { Window, Clipboard } = native
@@ -81,6 +87,7 @@ let shownUi: Ui | null = null
 // Profiles, started once the window shows (below); the card you hand over
 // in person reads your name from it.
 let profiling: Profiling | null = null
+let sharing: Sharing | null = null
 let shownWindow: InstanceType<typeof Window> | null = null
 
 // The whole stack goes to the log; on screen, one plain line (lib/plain.ts).
@@ -217,7 +224,7 @@ let serverChannels: { name: string; users: number; topic: string }[] | null = nu
 let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
-const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
+const linkedAtStart = saved?.link?.version === LINK_VERSION && saved.link.hub !== null
 // Nostr: this install's own key, made once, and a carrier for the relays
 // the user adds. A linked device has none: the phone's paths are its own.
 const nostrSecret: Uint8Array = part(
@@ -233,6 +240,38 @@ const makeNostr = () =>
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
+// The WebSockets open now (Nostr relays, ntfy servers), checked when the
+// phone wakes from sleep: one may have dropped with no word meanwhile, and
+// would wait forever for messages that never come (lib/probe.ts).
+const sockets = new Set<any>()
+function track(socket: any): any {
+  sockets.add(socket)
+  socket.on('close', () => sockets.delete(socket))
+  return socket
+}
+// (Places' sockets aren't among them: public chat, caught up when opened.)
+function probeSockets(why: string): void {
+  // ntfy takes a dropped topic up again only when asked.
+  takeUpTopics()
+  for (const socket of sockets) {
+    probe(socket).then((alive) => {
+      if (alive !== false) return
+      log.info('app: a connection didn’t answer after ' + why + ', connecting again')
+      takeUpTopics()
+    })
+  }
+}
+function takeUpTopics(): void {
+  guard('ntfy: reconnect', () => {
+    if (ntfy === null || linker.linked) return
+    for (const url of setup.ntfy) ntfy.reconnect(url)
+  })
+}
+// Ticks often, so a short wake has time left to connect again.
+const slept = new Slept({ every: 5_000 })
+slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
+slept.start()
+
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
 const makeNtfy = () =>
@@ -241,7 +280,7 @@ const makeNtfy = () =>
     () =>
       new NtfyCarrier({
         open(url: string) {
-          const socket = new ws.Socket(url, { maxPayload: 65536 })
+          const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
           socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
           return socket
         },
@@ -849,8 +888,10 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
 
     // What the radio knows: its channels, paired with IRC ones by name;
     // the nodes it has heard of, by name, for contacts; and itself.
-    radioChannels = [...state.channels.values()].map(radioChannel)
+    const channels = [...state.channels.values()]
+    radioChannels = channels.map(radioChannel)
     messenger.setRadioChannels(radioChannels)
+    guard('rooms', () => shareRooms(channels))
     presence.self.node = client.id
     where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
@@ -1002,8 +1043,8 @@ const ui = new Ui(
       ui.setChannels(serverChannels, setup.channels)
     },
 
-    openLink() {
-      linker.open()
+    openLink(keeper = false) {
+      linker.open({ keeper })
     },
 
     closeLink() {
@@ -1251,6 +1292,11 @@ shownUi = ui
 shownWindow = window
 // What didn't start before the window was up.
 if (starts.failed.length > 0) ui.showError(starts.message())
+else if (linker.devices.dropped) {
+  ui.showError(
+    'this ekho links devices in a new way: link yours again, once, under settings › devices'
+  )
+}
 
 ui.setWidth(window.size.width)
 window.on('resize', () => ui.setWidth(window.size.width))
@@ -1322,6 +1368,77 @@ async function picker() {
   return pick
 }
 
+// The rooms you share with others: found through each private channel's name
+// and key, so what's set in one reaches everyone in it (lib/rooms.ts). In a
+// file of its own and started apart, like profiles, which show its pictures.
+const roomsStore = new Store(path.join(DATA, 'rooms.json'))
+if (profiling !== null) {
+  const { profiles } = profiling
+  sharing = starts.run('rooms', () => makeSharing(profiles), null)
+  sharing?.on('change', saveRooms)
+  sharing?.on('members', () => ui.schedule())
+  sharing?.on('left', (keys: string[]) => messenger.leftRooms(keys))
+  messenger.roommate = (key) => {
+    const found = sharing?.member(key) ?? null
+    if (found === null) return null
+    const room = messenger.contacts.get(found.id)
+    return { name: found.member.name, room: room === null ? 'a channel' : displayName(room) }
+  }
+  ui.sharing = sharing
+}
+// Saved ones that won't load are set aside, so the next start begins fresh:
+// what's shared comes back from the others. A newer ekho's are left for it.
+function makeSharing(profiles: Profiling['profiles']): Sharing {
+  const saved = roomsStore.load()
+  // Linked, only where you don't show your name is this device's own.
+  const rooms = linkedAtStart && saved?.format === 1 ? { ...saved, secrets: [], rooms: {} } : saved
+  try {
+    return new Sharing(profiles, nostrSecret, { saved: rooms })
+  } catch (err) {
+    if (!(err instanceof NewerError)) {
+      fs.renameSync(roomsStore.file, roomsStore.file + '.broken-' + Date.now())
+    }
+    throw err
+  }
+}
+let roomsTimer: ReturnType<typeof setTimeout> | null = null
+function saveRooms() {
+  if (roomsTimer !== null) return
+  roomsTimer = setTimeout(saveRoomsNow, 1000)
+}
+function saveRoomsNow() {
+  // Only what changed: a linked device leaves the file it didn't load.
+  if (roomsTimer === null) return
+  clearTimeout(roomsTimer)
+  roomsTimer = null
+  if (sharing !== null) guard('rooms', () => roomsStore.save(sharing))
+}
+Bare.on('suspend', saveRoomsNow)
+Bare.on('exit', saveRoomsNow)
+// Relays are asked again for what they put off, and for everything daily; your
+// card is put again now and then.
+setInterval(() => {
+  guard('rooms', () => {
+    sharing?.relays.check()
+    sharing?.refresh()
+  })
+}, 60_000)
+
+function shareRooms(
+  channels: { index: number; name: string | null; role: number; psk: Uint8Array | null }[]
+) {
+  // The phone's rooms are this one's: a radio still connecting as it linked.
+  if (linker.linked) return
+  const rooms: Room[] = []
+  for (const c of channels) {
+    const id = messenger.roomId(c.index)
+    if (id !== null && isPrivate(c.psk)) {
+      rooms.push([id, roomSecret(c.name ?? '', c.psk!), roomGroup(c.psk!)])
+    }
+  }
+  sharing?.set(rooms)
+}
+
 function saveProfilesNow() {
   if (profilesTimer !== null) clearTimeout(profilesTimer)
   profilesTimer = null
@@ -1351,6 +1468,9 @@ function wireNearby() {
     tellLinked()
   })
   nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
+  const share = (conn: unknown) => guard('rooms', () => sharing?.links.add(conn as never))
+  for (const [conn] of nearby.links()) share(conn)
+  nearby.on('link', share)
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
@@ -1365,11 +1485,15 @@ if (reopen) ui.select(reopen)
 const relayLinks = new Map<string, Link>()
 
 function openRelay(url: string): Promise<Connection> {
-  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   nostr!.attach(url, socket)
+  guard('rooms', () => sharing?.relays.attach(url, socket))
   return Promise.resolve({
-    close: () => nostr!.detach(url),
+    close: () => {
+      sharing?.relays.detach(url)
+      nostr!.detach(url)
+    },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
   })
 }
@@ -1583,6 +1707,8 @@ messenger.on('contacts', () => {
   ]
   setup.ntfy = contacts.filter((c) => isUrl(c.id)).map((c) => c.id)
 })
+// Before the phone's pictures come in, this device's own go.
+linker.on('joined', () => guard('rooms', () => sharing?.close()))
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
 // back.
@@ -1629,6 +1755,9 @@ function unlinked() {
     if (nearby !== null) profiling?.useNearby(nearby)
   }
   ui.nearby = nearby
+  // The phone's pictures go with it; the radio brings this device's own.
+  guard('rooms', () => sharing?.close())
+  messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
   if (profiling !== null) {
     profiling.linked = false
     if (had === null && nostr !== null) profiling.useNostr(nostr)
@@ -1733,7 +1862,7 @@ const notifier =
             ],
             // Their picture, or their signal as it shows in chats.
             picture: (contact) =>
-              profiling?.picture(contact) ??
+              shownUi?.picture(contact) ??
               signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
           }),
         null
@@ -1876,6 +2005,9 @@ const service =
         null
       )
     : null
+// How to keep each phone maker's own app killer away from an app.
+const DONT_KILL = 'https://dontkillmyapp.com/'
+
 if (service !== null) {
   let shown: string | null = null
   let onScreen = true
@@ -1900,6 +2032,8 @@ if (service !== null) {
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
+    // Short wakes to check the connections while the phone sleeps.
+    guard('app: background checks', () => service.check(kept?.check ?? 0))
     try {
       if (kept === null) service.stop()
       else service.start(kept)
@@ -1918,6 +2052,24 @@ if (service !== null) {
     })
   }
   keptRunning = () => shown !== null
+  // Why ekho went last time it was listening: said once it's open again,
+  // with what helps.
+  guard('app: last stop', () => {
+    // A feature that didn't start, or devices to link again, is said first;
+    // this can wait.
+    if (starts.failed.length > 0 || linker.devices.dropped) return
+    const notice = stopNotice(service.lastStop(), service.unrestricted())
+    if (notice === null) return
+    log.info('app: ' + notice.text)
+    ui.showError(
+      notice.text,
+      notice.action === 'battery'
+        ? { label: 'allow', fn: () => guard('app: battery', () => service.askUnrestricted()) }
+        : notice.action === 'how'
+          ? { label: 'how', fn: () => ui.actions.openUrl(DONT_KILL) }
+          : undefined
+    )
+  })
   // Relays and topics turned on or off are saved, so checked then.
   setupChanged = keepRunning
   const close = leave
@@ -1938,6 +2090,7 @@ if (service !== null) {
   Bare.on('resume', () => {
     onScreen = true
     keepRunning()
+    probeSockets('a while off screen')
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.

@@ -37,6 +37,9 @@ start() {
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   adb push "$shots/state.json" "$files/state.json" > /dev/null
+  # What's shared in the private channel, and a profile.
+  adb push scripts/demo-rooms.json "$files/rooms.json" > /dev/null
+  adb push scripts/demo-profiles.json "$files/profiles.json" > /dev/null
   adb shell chown -R "$uid:$uid" "$files"
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
@@ -101,8 +104,25 @@ shot map-grouped
 start '!a7c3e91f'
 shot person
 
+# Private, and where that changes; then someone with no private way, with
+# who can read it, on tapping the lock.
+start "nostr:$(printf 'c3%.0s' $(seq 32))"
+shot changes
+press message
+adb shell input text see%syou%stonight
+sleep 2
+shot private-typed
+start 'irc:jules'
+press 'not private'
+press message
+adb shell input text thanks
+sleep 2
+shot not-private-typed
+
 start 'radio:private:trail crew'
 shot private
+press 'Trail crew'
+shot private-details
 
 start '#hiking'
 shot thread

@@ -14,7 +14,7 @@ The first time you open ekho, it asks a few quick things. **Nothing public is jo
 1. **Ways to reach people:** **internet** (private messages over Nostr, through four well-known public relays that pass messages on but can't read them) and **bluetooth** (your contacts' phones close by, no radio or internet) are on. Turn internet off and messages sent to you that way wait until it's back on. If your phone's Bluetooth is off, or ekho isn't allowed to use it, it says so here. Under **if you have them**:
    - **lora radio:** tap **set up**. Disconnect it from the Meshtastic app first, since it pairs with one phone at a time, then tap **connect radio**. Any Meshtastic radio with Bluetooth works, such as a Seeed T1000-E. The first time, your phone asks for the radio's PIN. **mesh** shows or hides your radio's channels, where everyone in range talks, strangers included; it starts hidden. Direct messages to you always arrive.
    - **irc:** tap **set up**, then enter a server (host, port and whether it uses TLS), a nick and a password. No server is filled in for you. Tap **register** the first time if the server wants registered nicks, or **log in**. Then pick channels to join, if any; none is joined for you, and if the server puts everyone in a channel, ekho leaves it unless you join it.
-2. **You:** a picture and your name. If your radio or IRC has a name for you already, it's filled in to change or keep. Only people you save see them; public chats see your nick or radio name.
+2. **You:** a picture and your name. If your radio or IRC has a name for you already, it's filled in to change or keep. People you save see them, and people in your private channels (you can turn that off for each); public chats see your nick or radio name.
 3. **Add a friend:** if they're next to you, both tap **add someone** and check the three words match. Allow nearby devices and notifications when asked.
 
 Already use ekho on another device? Tap **link this one to it** on the welcome screen and type the code from that device's settings, devices, link a device.
@@ -29,4 +29,7 @@ On Android, ekho keeps a small notification while it runs in the background, so 
 
 - The first time, ekho asks to run without battery restrictions. Allow it: otherwise Android, and some phone makers' battery savers, stop ekho after a while. You can change it later in Settings, Apps, ekho, Battery (choose Unrestricted).
 - Back from chats and home both leave ekho running. Swiping it away from recent apps closes it.
-- If ekho stops anyway (swiped away, the phone restarted, or after an update), a notification says so. Tap it to start listening again.
+- Don't swipe ekho away from recent apps if you want messages at once: closed, it can't hear anything until you open it again.
+- If ekho stops anyway (swiped away, the phone restarted, or after an update), a notification says "ekho isn't running, so messages can't reach you". Tap it to open ekho. Nostr, ntfy and Bluetooth messages sent meanwhile arrive then; IRC ones only with an always-on device.
+- If Android keeps stopping ekho, it says so when you open it, with a button to let it run without battery limits. Some phones (Xiaomi, Huawei, Samsung and others) have their own app killer as well; [dontkillmyapp.com](https://dontkillmyapp.com/) shows what to change on each.
+- While the phone sleeps, ekho wakes it for a moment every ten minutes or so, to check its Nostr and ntfy connections are still up, so a message usually waits no longer than that.

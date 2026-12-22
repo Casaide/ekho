@@ -18,7 +18,7 @@
     </intent>
   </queries>
   <application android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:label="${name}" android:icon="@mipmap/ic_launcher" android:theme="@style/Ekho">
-    <activity android:name="${activity}" android:exported="true" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
+    <activity android:name="${activity}" android:exported="true" android:windowSoftInputMode="adjustNothing" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -27,6 +27,8 @@
     <activity android:name="bare.notifications.android.AskActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="bare.pick.image.android.PickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <service android:name="bare.foreground.service.android.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|remoteMessaging" />
+    <provider android:name="bare.foreground.service.android.EdgeToEdge" android:authorities="casa.cassidy.ekho.edgetoedge" android:exported="false" />
+    <receiver android:name="bare.foreground.service.android.CheckReceiver" android:exported="false" />
     <receiver android:name="bare.foreground.service.android.RestartReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

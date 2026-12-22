@@ -14,9 +14,9 @@ cd ekho
 npm install
 ```
 
-1. On the phone, go to **settings** › **devices** and tap **link a device ›** to get a code.
+1. On the phone, go to **settings** › **devices** and tap **link an always-on device ›** to get a code.
 2. On the always-on device, run `bare keeper.ts <code>`. Add `--name pi` to choose how the phone lists it.
-3. That's it. The phone hands it your IRC login. Whichever of the two is connected keeps the nick, and the other goes through it.
+3. That's it. The phone hands it your IRC login, and no message from your other chats. Whichever of the two is connected keeps the nick, and the other goes through it.
 
 After the first time, start it with `bare keeper.ts` and no code; it's still linked. Keep it running with whatever your system uses for services, set to start it again whenever it stops: after a power cut it may stop once on purpose, to start on fresh history. On a Pi, a systemd unit like this, enabled with `systemctl enable --now ekho-keeper`:
 
@@ -60,7 +60,7 @@ bare keeper.ts --name alex --data ~/.ekho-keeper-alex <code>
 bare keeper.ts --name sam --data ~/.ekho-keeper-sam <code>
 ```
 
-They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust.
+They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, direct messages there included. Your chats over Nostr, Bluetooth or the radio aren't sent to it. With notifications on, it's also told your radio's name and your contacts' IRC nicks, to know what should wake you.
 
 ## What changes
 
@@ -68,6 +68,6 @@ They never share history or logins. Whoever runs the device can read what it kee
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** LoRa still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
-- **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. Treat it like any of your devices.
+- **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **forget** it under **settings** › **devices**, then change your IRC password: forgetting it stops anything new reaching it, but can't take back what it has.
 
 Not yet tried on a Raspberry Pi: if it doesn't start, see [[Troubleshooting]] and say what it printed.

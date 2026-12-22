@@ -135,8 +135,6 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'profile') {
       const profile = readProfile(entry)
       if (profile !== null) this.emit('profile', entry.key, profile)
-    } else if (entry.type === 'keep' || entry.type === 'sealed') {
-      // For a device that runs IRC itself, not for this one.
     } else {
       messenger.setRemote(entry.status)
     }

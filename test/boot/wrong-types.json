@@ -8,7 +8,7 @@
   "onboarded": "true",
   "open": 12,
   "messenger": { "contacts": "nobody", "messages": 7, "heard": [1, 2] },
-  "link": { "version": 2, "hub": "nope", "devices": "none" },
+  "link": { "version": 3, "hub": "nope", "devices": "none" },
   "nostr": "not hex",
   "geo": 42,
   "ble": { "seed": true },

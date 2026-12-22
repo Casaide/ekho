@@ -2,7 +2,8 @@ import type Ui from './index.ts'
 import type { Sender } from '../messenger.ts'
 import { colors, view, text, scroll, button, chip, clear, label, back } from './kit.ts'
 
-// `~/muted`: people hidden in public chats, each with unmute, and people in
+// `~/muted`: people hidden in public chats, or from a private channel whose
+// private messages are dropped, each with unmute, and people in
 // places always shown, each with stop.
 export default class MutedScreen {
   ui: Ui
@@ -36,7 +37,7 @@ export default class MutedScreen {
     const content = this._list.content
     clear(content)
 
-    content.appendChild(label('muted · hidden in public chats'))
+    content.appendChild(label('muted'))
     const muted = messenger.muted()
     if (muted.length === 0) {
       content.appendChild(note('nobody. hold a line in a chat to mute who wrote it.'))
@@ -68,5 +69,6 @@ function note(value: string): any {
 // Where they were muted: the path, in words.
 function path(key: string): string {
   const via = key.slice(0, key.indexOf(':'))
+  if (via === 'nostr') return 'in private chats'
   return via === 'geo' ? 'in places' : via === 'lora' ? 'on the radio' : 'on irc'
 }

@@ -6,6 +6,7 @@ import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
+import { jpegOf } from './crop.ts'
 import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
@@ -602,10 +603,10 @@ test('a phone flooded in a public chat sends a linked device only its newest hid
   t.ok(mac.hidden(mac.contacts.get('#bulgaria')!).length <= 20)
 })
 
-// A small JPEG, as far as profiles check: it starts FF D8 FF.
+// A small JPEG, as far as profiles check: its headers.
 function jpeg(fill: number) {
-  const data = new Uint8Array(64).fill(fill)
-  data.set([0xff, 0xd8, 0xff])
+  const data = jpegOf(160, 160)
+  data.fill(fill, 40)
   return data
 }
 
@@ -774,18 +775,48 @@ test('a hub closed while it writes is done once flushed', async (t) => {
   t.ok(written > 0)
 })
 
-// An always-on device that started new history says so in its outbox; only
-// what names two cores is taken, and only as from the device it came from.
-test('a linked device’s new history cores come from its own outbox', async (t) => {
-  const { hub, outbox } = await linked()
-  const told: unknown[][] = []
-  hub.on('history', (...args: unknown[]) => told.push(args))
+test('once stopped, what a forgotten device asks is not done', async (t) => {
+  const { stream, messenger } = phone()
+  const outbox = new FakeLog<Command>()
+  const feed = new FakeLog<Entry>()
+  const hub = new Hub(messenger, feed)
+  await hub.ready()
+  const stop = hub.follow(outbox, 'mac')
 
-  const history = { key: 'a'.repeat(64), encryption: 'b'.repeat(64) }
-  const asks = { key: 'c'.repeat(64), encryption: 'd'.repeat(64) }
-  await outbox.append({ type: 'history', fresh: 1, history, asks: { key: 'nope' } } as never)
-  await outbox.append({ type: 'history', history, asks } as never)
-  await outbox.append({ type: 'history', fresh: 1, history, asks })
+  const georgi = messenger.contacts.byNick('georgi')!
+  const mac = new Messenger({ mesh: true, ircChannel: '#mesh' })
+  const mirror = new Mirror(mac, feed, outbox)
+  await mirror.update()
+  mac.send(mac.contacts.byNick('georgi')!, 'one')
   await settle()
-  t.deepStrictEqual(told, [['mac', 1, history, asks]])
+  t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'])
+
+  stop()
+  mac.send(mac.contacts.byNick('georgi')!, 'two')
+  await settle()
+  t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'], 'not sent')
+  t.equal(messenger.thread(georgi).length, 2)
+})
+
+test('two people joined on the phone are one on the linked device, with everything they said', async (t) => {
+  const { messenger, stream, mac } = await linked()
+  stream.serve(':goran!u@h PRIVMSG dom :new phone\r\n')
+  await settle()
+  const georgi = messenger.contacts.byNick('georgi')!
+  const goran = messenger.contacts.byNick('goran')!
+  const merged: string[][] = []
+  mac.on('merged', (from: string, to: string) => merged.push([from, to]))
+
+  messenger.join(georgi, goran)
+  await settle()
+
+  t.equal(mac.contacts.get(goran.id), null)
+  t.deepStrictEqual(
+    mac
+      .thread(mac.contacts.get(georgi.id)!)
+      .map((m) => m.text)
+      .sort(),
+    ['are you up?', 'new phone']
+  )
+  t.deepStrictEqual(merged, [[goran.id, georgi.id]])
 })
