@@ -1600,12 +1600,15 @@ export default class Messenger extends EventEmitter {
 
   // The way the phone is asked to take, when this linked device said the
   // message is private: one that is, whatever the phone has learned since.
-  // Nostr where it's up, as someone near when the phone last said may have
-  // left. Null leaves it to the phone.
+  // Their log while the phone said they're linked, as it says when it
+  // arrived, and waits for them if they've just left; else Nostr where it's
+  // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (!SEALED.includes(via)) return null
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
+    const linked = this.near.has(contact.id) || this.across.has(contact.id)
+    if (linked && live.includes('ble') && contact.conversations.length > 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
     return live.includes('ble') ? 'ble' : 'nostr'
   }

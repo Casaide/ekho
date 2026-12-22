@@ -187,9 +187,11 @@ test('connected over the internet, not close by: the log first, as it says when 
 
   unlink()
   mine.messenger.across = new Set()
-  while (mine.messenger.routeFor(friend) === 'ble') await new Promise((r) => setTimeout(r, 10))
-  t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
   nostr.relay(false)
+  for (let i = 0; i < 100 && mine.messenger.routeFor(friend) === 'ble'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
 })
 
 test('apart, the usual way: the radio for a heard node', async (t) => {
