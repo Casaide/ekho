@@ -134,6 +134,7 @@ export default class PicturePick {
     const touch = view({ position: 'absolute', left: 0, top: 0, width, height })
     let from = { x: crop.x, y: crop.y }
     drag(touch, {
+      down: () => (from = { x: crop.x, y: crop.y }),
       move: (dx, dy) => {
         crop.x = from.x
         crop.y = from.y
@@ -142,7 +143,6 @@ export default class PicturePick {
       },
       end: () => (from = { x: crop.x, y: crop.y })
     })
-    touch.on('pointerdown', () => (from = { x: crop.x, y: crop.y }))
 
     const stage = view({ width, height }, [image, ...this._shades, this._frame, touch])
 
@@ -171,6 +171,7 @@ export default class PicturePick {
     let zoomFrom = crop.zoom
     const along = (zoom: number) => (most === 1 ? 0 : (zoom - 1) / (most - 1))
     drag(track, {
+      down: () => (zoomFrom = crop.zoom),
       move: (dx) => {
         const t = Math.min(1, Math.max(0, along(zoomFrom) + dx / (TRACK - KNOB)))
         crop.setZoom(1 + t * (most - 1))
@@ -178,7 +179,6 @@ export default class PicturePick {
       },
       end: () => (zoomFrom = crop.zoom)
     })
-    track.on('pointerdown', () => (zoomFrom = crop.zoom))
 
     const shown = this.root
     shown.appendChild(

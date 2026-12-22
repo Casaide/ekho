@@ -626,7 +626,7 @@ function saveNow() {
   setupChanged()
   try {
     // The open conversation too, to reopen on start.
-    const open = ui.selected?.id ?? null
+    const open = ui.reading
     store.save({
       messenger,
       setup,

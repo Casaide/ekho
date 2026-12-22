@@ -23,14 +23,34 @@ export interface Size {
   height: number
 }
 
+// A point on screen.
+export interface At {
+  x: number
+  y: number
+}
+
 export interface Rect extends Size {
   x: number
   y: number
 }
 
-// From the whole world to a few streets.
+// The areas marked off: how many letters of geohash they have, and the
+// bigger one they're all inside, or null for the whole world.
+export interface Grid {
+  length: number
+  within: string | null
+}
+
+// From the whole world to a few houses, for the smallest areas to show.
 const LEAST = 1
-const MOST = 60_000
+const MOST = 400_000
+// The letters of the areas Bitchat has a chat for: region, province, city,
+// neighborhood, block and building. It has none of 1 or 3.
+const LEVELS = [8, 7, 6, 5, 4, 2]
+// How wide an area has to be for the grid to show areas that
+// size: any narrower and they'd be a mesh. A region shows sooner.
+const ROOM = 60
+const REGION = 44
 // What's shown around a single point: about 15 km across on a phone.
 const NEAR = 4_000
 // A degree of latitude, in metres.
@@ -73,11 +93,37 @@ export function zoomed(look: Look, by: number): Look {
 
 // Closer or further out, with what's at that point of the screen kept there.
 export function zoomedAt(look: Look, size: Size, x: number, y: number, by: number): Look {
-  const at = toEarth(look, size, x, y)
+  return pinched(look, size, { x, y }, { x, y }, by)
+}
+
+// Closer or further out as fingers do it: what was at `from` is at `to`.
+export function pinched(look: Look, size: Size, from: At, { x, y }: At, by: number): Look {
+  const { lon: under } = toEarth(look, size, from.x, from.y)
+  // Past a pole too, where there's nothing: a finger there still drags.
+  const over = look.lat - (from.y - size.height / 2) / look.scale
   const { scale } = zoomed(look, by)
-  const lat = clamp(at.lat + (y - size.height / 2) / scale, -85, 85)
-  const lon = turn(at.lon - (x - size.width / 2) / (narrow({ lat, lon: 0, scale }) * scale))
+  const lat = clamp(over + (y - size.height / 2) / scale, -85, 85)
+  const lon = turn(under - (x - size.width / 2) / (narrow({ lat, lon: 0, scale }) * scale))
   return { lat, lon, scale }
+}
+
+// Where what was drawn for one look goes on screen in another: `x` and `y`,
+// after it's made `across` as wide and `down` as tall from the top left.
+export function carried(
+  drawn: Look,
+  look: Look,
+  size: Size
+): At & { across: number; down: number } {
+  const wide = narrow(look) * look.scale
+  const across = wide / (narrow(drawn) * drawn.scale)
+  const down = look.scale / drawn.scale
+  const middle = toScreen(look, size, drawn)
+  return {
+    x: middle.x - (across * size.width) / 2,
+    y: middle.y - (down * size.height) / 2,
+    across,
+    down
+  }
 }
 
 // Everything in `points` at once, with room around it, leaving `below` free
@@ -120,7 +166,22 @@ export function cellRect(look: Look, size: Size, cell: string): Rect {
   return { x: middle.x - width / 2, y: middle.y - height / 2, width, height }
 }
 
-// The biggest town of each part of what's shown, biggest first: whatever the
+// How many letters the areas shown have: the smallest there's room for, or
+// null from so far out that not even regions fit.
+export function gridAt(look: Look): number | null {
+  const across = (length: number) => wide(length) * narrow(look) * look.scale
+  return LEVELS.find((length) => across(length) >= (length === 2 ? REGION : ROOM)) ?? null
+}
+
+// The bigger area that one of so many letters is in, or was before it was
+// cut up: null for a region, which is in none.
+export function holding(cell: string, length: number): string | null {
+  const up = LEVELS[LEVELS.indexOf(length) + 1]
+  return up === undefined ? null : cell.slice(0, up)
+}
+
+// The biggest town of each part of what's shown and half a screen around it,
+// which a drag brings in, biggest first: whatever the
 // zoom, a few names spread over it rather than a crowd round a city.
 export function townsIn(
   look: Look,
@@ -142,7 +203,7 @@ export function townsIn(
       )
     })
   }
-  return cellsIn(look, size, length)
+  return cellsIn(look, { width: size.width * 2, height: size.height * 2 }, length)
     .map((cell) => towns.biggest(cell))
     .filter((town) => town !== null)
     .sort((a, b) => b.population - a.population)
@@ -184,11 +245,11 @@ function cellsIn(look: Look, size: Size, length: number): string[] {
 }
 
 // How many degrees a cell of so many letters is.
-function wide(length: number): number {
+export function wide(length: number): number {
   return 360 / 2 ** Math.ceil((length * 5) / 2)
 }
 
-function tall(length: number): number {
+export function tall(length: number): number {
   return 180 / 2 ** Math.floor((length * 5) / 2)
 }
 
