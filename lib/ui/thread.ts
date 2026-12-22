@@ -752,7 +752,7 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
-    this._place(Number.MAX_SAFE_INTEGER)
+    this._toBottom()
   }
 
   // No longer shown anywhere (a theme change built a new one): nothing
@@ -766,9 +766,21 @@ export default class Thread {
     this._typing = null
   }
 
-  // To the end now, as the content is laid out.
+  // To the end, as the content is laid out. The platform's own list can take
+  // a moment longer to grow, as in `_stay`: again until it's there, unless
+  // the reader moves on.
   _toBottom(): void {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers = []
+    this._tries = TRIES
+    this._chase()
+  }
+
+  _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
+    const end = this._list.content.measure().height - this._viewHeight
+    if (end - this._list.contentOffset.y < 1 || this._tries-- === 0) return
+    this._timers = [setTimeout(() => this._chase(), 50)]
   }
 
   _scroll(y: number): void {
@@ -777,16 +789,6 @@ export default class Thread {
     this._list.contentOffset = { y }
     this._placing = false
     this._scrolled = this._list.contentOffset.y
-  }
-
-  // The offset is clamped to the content as last laid out, which may not
-  // have the latest yet: placed again once the layout has caught up, and any
-  // placing still pending is dropped.
-  _place(y: number): void {
-    for (const timer of this._timers) clearTimeout(timer)
-    const place = () => this._scroll(y)
-    place()
-    this._timers = [setTimeout(place, 50), setTimeout(place, 250)]
   }
 
   // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.

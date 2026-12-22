@@ -3348,6 +3348,20 @@ test('translations coming in leave what is being read where it is', async (t) =>
   await wait(700)
   const end = () => thread._contentHeight - thread._viewHeight - thread._list.contentOffset.y
   t.ok(Math.abs(end()) < 2, 'opened at its end')
+
+  // On a slow phone the list grows later than its layout: it's gone to once
+  // it has, however long that takes.
+  const { _scroll: scroll } = thread
+  thread._scroll = () => {
+    thread._list.contentOffset = { y: 40 }
+  }
+  thread._stick = true
+  thread._toBottom()
+  await wait(500)
+  thread._scroll = scroll
+  for (let i = 0; i < 100 && Math.abs(end()) >= 2; i++) await wait(50)
+  t.ok(Math.abs(end()) < 2, 'and at its end once a slow list has grown')
+  thread._stick = true
   const tall = thread._contentHeight
 
   // The newest come back: as long as what they stand in for.
