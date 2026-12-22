@@ -16,6 +16,5 @@ export function check(minutes: number): void
 export interface LastStop {
   reason: 'killed' | 'swiped' | 'boot' | 'update'
   at: number
-  kills: number
 }
 export function lastStop(): LastStop | null

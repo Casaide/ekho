@@ -30,6 +30,6 @@ On Android, ekho keeps a small notification while it runs in the background, so 
 - The first time, ekho asks to run without battery restrictions. Allow it: otherwise Android, and some phone makers' battery savers, stop ekho after a while. You can change it later in Settings, Apps, ekho, Battery (choose Unrestricted).
 - Back from chats and home both leave ekho running. Swiping it away from recent apps closes it.
 - Don't swipe ekho away from recent apps if you want messages at once: closed, it can't hear anything until you open it again.
-- If ekho stops anyway (swiped away, the phone restarted, or after an update), a notification says "ekho isn't running, so messages can't reach you". Tap it to open ekho. Nothing is lost: what came meanwhile arrives then.
+- If ekho stops anyway (swiped away, the phone restarted, or after an update), a notification says "ekho isn't running, so messages can't reach you". Tap it to open ekho. Nostr, ntfy and Bluetooth messages sent meanwhile arrive then; IRC ones only with an always-on device.
 - If Android keeps stopping ekho, it says so when you open it, with a button to let it run without battery limits. Some phones (Xiaomi, Huawei, Samsung and others) have their own app killer as well; [dontkillmyapp.com](https://dontkillmyapp.com/) shows what to change on each.
-- While the phone sleeps, ekho wakes it for a moment every ten minutes or so, to check its Nostr and ntfy connections are still up, so a message waits at most that long.
+- While the phone sleeps, ekho wakes it for a moment every ten minutes or so, to check its Nostr and ntfy connections are still up, so a message usually waits no longer than that.

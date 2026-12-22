@@ -45,6 +45,15 @@ public class ServiceBridge {
           @Override
           public void onActivityDestroyed(Activity a) {
             if (current == a) current = null;
+            // Closed for good (swiped away): said before the process ends,
+            // as the service may not hear of it in time.
+            try {
+              if (a.isFinishing() && !a.isChangingConfigurations()) {
+                KeepAliveService.stopped(app, "swiped");
+              }
+            } catch (Throwable e) {
+              // Only a word lost.
+            }
           }
         });
   }
@@ -99,8 +108,8 @@ public class ServiceBridge {
   }
 
   // Wake the phone every `minutes` while the service runs, for the app to
-  // check its connections (CheckReceiver); 0 for never. Takes effect at the
-  // next start of the service.
+  // check its connections (CheckReceiver); 0 for never. At once if the
+  // service runs, else from its next start.
   public static void check(int minutes) {
     KeepAliveService.prefs(app).edit().putInt("check", minutes).apply();
     if (KeepAliveService.running) {
@@ -109,9 +118,8 @@ public class ServiceBridge {
     }
   }
 
-  // Why the app went last time it was wanted, as JSON { reason, at, kills }
-  // (reason: killed, swiped, boot or update; kills: how many times the
-  // system ended it since this was last read), or "" if it didn't. Read once.
+  // Why the app went last time it was wanted, as JSON { reason, at }
+  // (reason: killed, swiped, boot or update), or "" if it didn't. Read once.
   public static String lastStop() {
     SharedPreferences prefs = KeepAliveService.prefs(app);
     String reason = prefs.getString("reason", null);
@@ -121,10 +129,8 @@ public class ServiceBridge {
             + reason
             + "\",\"at\":"
             + prefs.getLong("at", 0)
-            + ",\"kills\":"
-            + prefs.getInt("kills", 0)
             + "}";
-    prefs.edit().remove("reason").remove("at").remove("kills").apply();
+    prefs.edit().remove("reason").remove("at").apply();
     return json;
   }
 

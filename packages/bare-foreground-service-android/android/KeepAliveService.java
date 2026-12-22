@@ -142,12 +142,22 @@ public class KeepAliveService extends Service {
     SharedPreferences prefs = prefs(context);
     String text = prefs.getString("stopped", null);
     if (text == null) return;
-    prefs
-        .edit()
-        .putString("reason", reason)
-        .putLong("at", System.currentTimeMillis())
-        .putInt("kills", prefs.getInt("kills", 0) + (reason.equals("killed") ? 1 : 0))
-        .apply();
+    // The first word wins where a later one is only its echo: a swipe ends
+    // the process, which the system then restarts as a "kill", and a kill
+    // not yet seen stays one through a restart of the phone.
+    String before = prefs.getString("reason", null);
+    long ago = System.currentTimeMillis() - prefs.getLong("at", 0);
+    boolean echo =
+        ("swiped".equals(before) && reason.equals("killed") && ago < 60_000)
+            || ("killed".equals(before) && !reason.equals("swiped"));
+    if (!echo) {
+      // Written now: the process is about to end.
+      prefs
+          .edit()
+          .putString("reason", reason)
+          .putLong("at", System.currentTimeMillis())
+          .commit();
+    }
 
     NotificationManager manager = context.getSystemService(NotificationManager.class);
     if (manager.getNotificationChannel(STOPPED_CHANNEL) == null) {

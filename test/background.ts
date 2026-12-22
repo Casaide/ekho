@@ -81,20 +81,20 @@ test('relays get a short wake every few minutes, to notice a dropped connection'
 test('once open again: says why messages waited, and what helps', (t) => {
   const at = 1_766_000_000_000
   t.equal(stopNotice(null, false), null, 'nothing when it never stopped')
-  t.equal(stopNotice({ reason: 'boot', at, kills: 0 }, false), null, 'a restart is no fault')
-  t.equal(stopNotice({ reason: 'update', at, kills: 0 }, false), null)
+  t.equal(stopNotice({ reason: 'boot', at }, false), null, 'a restart is no fault')
+  t.equal(stopNotice({ reason: 'update', at }, false), null)
 
-  const killed = stopNotice({ reason: 'killed', at, kills: 2 }, false)
+  const killed = stopNotice({ reason: 'killed', at }, false)
   t.equal(killed?.action, 'battery', 'battery limits: the button lifts them')
   t.ok(killed?.text.includes('without battery limits'))
 
   t.equal(
-    stopNotice({ reason: 'killed', at, kills: 1 }, true)?.action,
+    stopNotice({ reason: 'killed', at }, true)?.action,
     'how',
     'already unrestricted: the phone maker’s own killer'
   )
 
-  const swiped = stopNotice({ reason: 'swiped', at, kills: 0 }, false)
+  const swiped = stopNotice({ reason: 'swiped', at }, false)
   t.equal(swiped?.action, null)
-  t.ok(swiped?.text.includes('recent apps'))
+  t.ok(swiped?.text.includes('swiped away'))
 })

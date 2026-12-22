@@ -230,14 +230,26 @@ function track(socket: any): any {
   socket.on('close', () => sockets.delete(socket))
   return socket
 }
+// (Places' sockets aren't among them: public chat, caught up when opened.)
 function probeSockets(why: string): void {
+  // ntfy takes a dropped topic up again only when asked.
+  takeUpTopics()
   for (const socket of sockets) {
     probe(socket).then((alive) => {
-      if (!alive) log.info('app: a connection didn’t answer after ' + why + ', connecting again')
+      if (alive !== false) return
+      log.info('app: a connection didn’t answer after ' + why + ', connecting again')
+      takeUpTopics()
     })
   }
 }
-const slept = new Slept()
+function takeUpTopics(): void {
+  guard('ntfy: reconnect', () => {
+    if (ntfy === null || linker.linked) return
+    for (const url of setup.ntfy) ntfy.reconnect(url)
+  })
+}
+// Ticks often, so a short wake has time left to connect again.
+const slept = new Slept({ every: 5_000 })
 slept.on('woke', (ms: number) => probeSockets(Math.round(ms / 60_000) + ' min asleep'))
 slept.start()
 
@@ -1821,6 +1833,8 @@ if (service !== null) {
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.
   guard('app: last stop', () => {
+    // A feature that didn't start is said first; this can wait.
+    if (starts.failed.length > 0) return
     const notice = stopNotice(service.lastStop(), service.unrestricted())
     if (notice === null) return
     log.info('app: ' + notice.text)

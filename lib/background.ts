@@ -79,7 +79,6 @@ export const STOPPED = 'ekho isn’t running, so messages can’t reach you. Tap
 export interface LastStop {
   reason: 'killed' | 'swiped' | 'boot' | 'update'
   at: number
-  kills: number
 }
 
 // What to say about it once ekho is open again, if anything, and what the
@@ -93,19 +92,19 @@ export function stopNotice(
   if (last === null) return null
   if (last.reason === 'swiped') {
     return {
-      text: 'ekho was closed from recent apps, so messages waited until now. Leave it in the background to get them at once.',
+      text: 'ekho was swiped away, so you may have missed messages. Don’t swipe it away to get them at once.',
       action: null
     }
   }
   if (last.reason !== 'killed') return null
   if (!unrestricted) {
     return {
-      text: 'Android stopped ekho to save battery, so messages waited until now. Let it run without battery limits.',
+      text: 'Android stopped ekho to save battery, so you may have missed messages. Let it run without battery limits.',
       action: 'battery'
     }
   }
   return {
-    text: 'Your phone stopped ekho in the background, so messages waited until now. Some phones need one more setting.',
+    text: 'Your phone stopped ekho in the background, so you may have missed messages. Some phones need one more setting.',
     action: 'how'
   }
 }

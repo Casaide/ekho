@@ -57,6 +57,6 @@ test('one that does not answer is ended, so it connects again', async (t) => {
 
 test('one still connecting is left alone', async (t) => {
   const socket = new FakeSocket(false, false)
-  t.equal(await probe(socket, 20), false)
+  t.equal(await probe(socket, 20), null, 'not open: nothing to say')
   t.equal(socket.destroyed, null, 'its own connect goes on')
 })

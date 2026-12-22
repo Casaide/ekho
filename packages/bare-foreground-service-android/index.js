@@ -41,9 +41,8 @@ exports.check = function check(minutes) {
   binding.check(minutes)
 }
 
-// Why the app went the last time it was wanted to run: { reason, at, kills }
-// (reason: killed, swiped, boot or update; kills: times the system ended it
-// since last read), or null. Read once.
+// Why the app went the last time it was wanted to run: { reason, at }
+// (reason: killed, swiped, boot or update), or null. Read once.
 exports.lastStop = function lastStop() {
   const json = binding.lastStop()
   return json === '' ? null : JSON.parse(json)
