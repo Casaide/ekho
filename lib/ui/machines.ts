@@ -121,7 +121,7 @@ export default class MachinesScreen {
   }
 
   _row(contact: Contact): any {
-    const status = this.ui.machines?.status(contact) ?? null
+    const status = linked(this.ui) ? null : (this.ui.machines?.status(contact) ?? null)
     return press(
       view(
         {
@@ -188,6 +188,8 @@ export function standing(ui: Ui, contact: Contact): any[] {
   // It asks about this one, whenever it gets to it.
   const own = ui.ownKey()
   const yours = own === null ? [] : [fact('your key', shortKey(own))]
+  // Linked, it's the phone's: its machine, and its key.
+  if (linked(ui)) return [says(name + ' messages you through your phone.'), ...yours]
   switch (status) {
     case 'on':
       return [says(name + ' can message you, even when ekho is closed.'), ...yours]
@@ -261,6 +263,10 @@ export function fact(name: string, value: string): any {
 
 function says(words: string, color: string = colors.muted): any {
   return text(words, { color, fontSize: 12, lineHeight: 18 })
+}
+
+function linked(ui: Ui): boolean {
+  return ui.linking.role === 'linked'
 }
 
 // A topic, to tell from another: its server, and the topic as it's random.

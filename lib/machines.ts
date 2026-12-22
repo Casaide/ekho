@@ -134,6 +134,10 @@ export default class Machines extends EventEmitter {
   _now: () => number
   // Addresses on their way to machines, by the sending's id.
   _telling: Map<number, { key: string; address: string }>
+  // The address each machine is being told, since when, and when it last
+  // wrote: it may write before its server's answer reaches us.
+  _tried: Map<string, { address: string; at: number }>
+  _wrote: Map<string, number>
   _opener: string
   _syncing: boolean
   _again: boolean
@@ -160,6 +164,8 @@ export default class Machines extends EventEmitter {
     this._asked = new Map()
     this._now = opts.now ?? Date.now
     this._telling = new Map()
+    this._tried = new Map()
+    this._wrote = new Map()
     this._opener = ''
     this._syncing = false
     this._again = false
@@ -191,6 +197,7 @@ export default class Machines extends EventEmitter {
     // Added, or added again: it's to hear where to write.
     messenger.on('machine', ((contact: Contact) => {
       delete this.state.told[contact.machine!.key]
+      this._tried.delete(contact.machine!.key)
       this._known = ''
     }) as never)
   }
@@ -370,6 +377,9 @@ export default class Machines extends EventEmitter {
       const told = this.state.told[key]
       if (told?.address === said && this._now() - told.at < TELL) continue
       if (telling.some((t) => t.key === key && t.address === said)) continue
+      if (this._tried.get(key)?.address !== said) {
+        this._tried.set(key, { address: said, at: this._now() })
+      }
       const data = hello({ name: this._opts.name(), way: { push: address, vapid } })
       const peer = { channel: false, addresses: { [this.carrier.name]: [key] } }
       const sent = this.carrier.send(peer, { text: '', data })
@@ -385,13 +395,18 @@ export default class Machines extends EventEmitter {
     if (sent.state === 'failed') return this._later()
     this._wait = RETRY
     const before = this.state.told[told.key]
-    const heard = before?.address === told.address && before.heard
+    const tried = this._tried.get(told.key)!
+    const wrote = this._wrote.get(told.key) ?? -Infinity
+    const heard =
+      (before?.address === told.address && before.heard) ||
+      (tried.address === told.address && wrote >= tried.at)
     this.state.told[told.key] = { address: told.address, at: this._now(), heard }
     this._changed()
   }
 
   // It wrote, to the address it was last told.
   _onheard(key: string): void {
+    this._wrote.set(key, this._now())
     const told = this.state.told[key]
     if (told !== undefined) told.heard = true
   }

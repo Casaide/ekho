@@ -4642,6 +4642,11 @@ test("a machine's info says how it stands, and what to do", (t) => {
   t.ok(says('something went wrong'))
   now('starting')
   now('elsewhere')
+  ui.linking.role = 'linked'
+  ui.render()
+  t.ok(says('through your phone'), "linked, it's the phone's")
+  t.notOk(says('link this device'))
+  ui.linking.role = 'alone'
   machines.installed = []
   now('app')
   t.ok(says('install a push app'))

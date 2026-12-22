@@ -297,6 +297,18 @@ function inTime<T>(promise: Promise<T>, ms: number): Promise<T> {
   })
 }
 
+async function post(url: string, text: string) {
+  const res = await fetch(url, { method: 'POST', body: text })
+  let id: string | null = null
+  let time: number | null = null
+  try {
+    const sent = await res.json()
+    id = sent.id ?? null
+    time = sent.time ?? null
+  } catch {}
+  return { status: res.status, id, time }
+}
+
 const ntfyNet = {
   open(url: string) {
     const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
@@ -305,15 +317,7 @@ const ntfyNet = {
   },
   async publish(url: string, text: string) {
     // One that never answers would leave a message on its way for good.
-    const res = await inTime<any>(fetch(url, { method: 'POST', body: text }), 30_000)
-    let id: string | null = null
-    let time: number | null = null
-    try {
-      const sent = await res.json()
-      id = sent.id ?? null
-      time = sent.time ?? null
-    } catch {}
-    return { status: res.status, id, time }
+    return inTime(post(url, text), 30_000)
   }
 }
 const makeNtfy = (state?: NtfyState) =>

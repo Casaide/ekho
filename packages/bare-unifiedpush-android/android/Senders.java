@@ -275,8 +275,10 @@ final class Senders {
     for (StatusBarNotification shown : manager.getActiveNotifications()) {
       Bundle extras = shown.getNotification().extras;
       if (shown.getId() != id || extras.getStringArrayList("ekho.lines") == null) continue;
+      long[] shownAt = extras.getLongArray("ekho.times");
+      if (shownAt == null) continue;
       lines.addAll(extras.getStringArrayList("ekho.lines"));
-      for (long time : extras.getLongArray("ekho.times")) times.add(time);
+      for (long time : shownAt) times.add(time);
       count += extras.getInt("ekho.count");
     }
     lines.add(shorten(text));
@@ -289,7 +291,7 @@ final class Senders {
     // A conversation, as bare-notifications-android shows one: Android lists
     // it, and the user can let it through Do Not Disturb.
     Icon face = face(known.optString("picture", ""));
-    String key = known.getString("key");
+    String key = known.optString("key", "machine:" + sender);
     Person person = new Person.Builder().setKey(key).setName(name).setIcon(face).build();
     shortcut(context, key, name, person, face);
     Notification.MessagingStyle style =
@@ -326,18 +328,23 @@ final class Senders {
         context, id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
+  // One Android won't take costs only that, never the notification.
   private static void shortcut(
       Context context, String key, String name, Person person, Icon face) {
-    Intent launch =
-        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-    ShortcutInfo.Builder builder =
-        new ShortcutInfo.Builder(context, key)
-            .setShortLabel(name)
-            .setLongLived(true)
-            .setPerson(person)
-            .setIntent(launch.setAction(Intent.ACTION_VIEW));
-    if (face != null) builder.setIcon(face);
-    context.getSystemService(ShortcutManager.class).pushDynamicShortcut(builder.build());
+    try {
+      Intent launch =
+          context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+      ShortcutInfo.Builder builder =
+          new ShortcutInfo.Builder(context, key)
+              .setShortLabel(name)
+              .setLongLived(true)
+              .setPerson(person)
+              .setIntent(launch.setAction(Intent.ACTION_VIEW));
+      if (face != null) builder.setIcon(face);
+      context.getSystemService(ShortcutManager.class).pushDynamicShortcut(builder.build());
+    } catch (RuntimeException e) {
+      Log.w(TAG, "push: " + e);
+    }
   }
 
   // Null for one that won't load: it never stops the message.
