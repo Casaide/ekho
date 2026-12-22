@@ -3361,6 +3361,20 @@ test('translations coming in leave what is being read where it is', async (t) =>
   thread._scroll = scroll
   for (let i = 0; i < 100 && Math.abs(end()) >= 2; i++) await wait(50)
   t.ok(Math.abs(end()) < 2, 'and at its end once a slow list has grown')
+
+  // The reader dragging up slowly while it's still being gone to isn't
+  // pulled back down.
+  const reach = thread._reach
+  thread._reach = () => Infinity
+  thread._toBottom()
+  const from = thread._list.contentOffset.y
+  for (let i = 1; i <= 6; i++) {
+    thread._list.contentOffset = { y: from - i * 3 }
+    await wait(60)
+  }
+  await wait(200)
+  t.ok(Math.abs(thread._list.contentOffset.y - (from - 18)) < 2, 'a slow drag up is left alone')
+  thread._reach = reach
   thread._stick = true
   const tall = thread._contentHeight
 

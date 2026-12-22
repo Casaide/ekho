@@ -174,6 +174,8 @@ export default class Thread {
   _viewHeight: number
   // Until when scroll events are ours, from placing it, not the reader's.
   _quiet: number
+  // Where we last put the list, to tell the reader's own scrolling from it.
+  _put: number
   // Where the list was last scrolled to, by us or by hand.
   _scrolled: number
   // While we're putting it somewhere.
@@ -224,7 +226,7 @@ export default class Thread {
     this._faceKey = ''
     this._request = view({})
     this._requestKey = ''
-    this._list = scroll({ padding: 16, gap: 14 })
+    this._list = scroll({ padding: PADDING, gap: 14 })
     this._width = 390
     this._list.on('layout', (frame: { width: number; height: number }) => {
       this._viewHeight = frame.height
@@ -258,6 +260,7 @@ export default class Thread {
     this._contentHeight = 0
     this._viewHeight = 0
     this._quiet = 0
+    this._put = 0
     this._scrolled = 0
     this._placing = false
     this._views = new Map()
@@ -272,8 +275,10 @@ export default class Thread {
     })
     this._list.on('scroll', (offset: { y: number }) => {
       // Going to the end only ever goes down, so up is the reader's finger,
-      // even while that settles: it's let go.
-      const up = offset.y < this._scrolled - 4
+      // even while that settles: it's let go. Counted from where we put it, so
+      // a slow drag adds up, and the least of it stops us going there again.
+      const up = offset.y < this._put - 4
+      if (!this._placing && offset.y < this._put - 1) this._drop()
       // Where we put it, now or last, isn't the reader moving on.
       if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) this._anchor = null
       this._scrolled = offset.y
@@ -283,8 +288,7 @@ export default class Thread {
       this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
       if (this._stick) return
       this._settling = 0
-      for (const timer of this._timers) clearTimeout(timer)
-      this._timers = []
+      this._drop()
     })
     this._timers = []
     this._playing = new Map()
@@ -701,8 +705,7 @@ export default class Thread {
       this._anchor = null
       return
     }
-    const end = this._list.content.measure().height - this._viewHeight
-    const y = Math.max(0, Math.min(end, node.measure().y - this._anchor!.from))
+    const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
     if (!there()) this._scroll(y)
     if (there() || this._tries-- === 0) {
@@ -760,8 +763,7 @@ export default class Thread {
   close(): void {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
-    for (const timer of this._timers) clearTimeout(timer)
-    this._timers = []
+    this._drop()
     if (this._typing !== null) clearTimeout(this._typing)
     this._typing = null
   }
@@ -770,17 +772,28 @@ export default class Thread {
   // a moment longer to grow, as in `_stay`: again until it's there, unless
   // the reader moves on.
   _toBottom(): void {
-    for (const timer of this._timers) clearTimeout(timer)
-    this._timers = []
+    this._drop()
     this._tries = TRIES
     this._chase()
   }
 
   _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
-    const end = this._list.content.measure().height - this._viewHeight
-    if (end - this._list.contentOffset.y < 1 || this._tries-- === 0) return
+    if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
     this._timers = [setTimeout(() => this._chase(), 50)]
+  }
+
+  // How far down the list can be scrolled. Android's leaves out the padding
+  // under the last thing in it.
+  _reach(): number {
+    const under = Bare.platform === 'android' ? PADDING : 0
+    return this._list.content.measure().height - under - this._viewHeight
+  }
+
+  // Whatever was still to be scrolled to, given up.
+  _drop(): void {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers = []
   }
 
   _scroll(y: number): void {
@@ -788,7 +801,7 @@ export default class Thread {
     this._placing = true
     this._list.contentOffset = { y }
     this._placing = false
-    this._scrolled = this._list.contentOffset.y
+    this._scrolled = this._put = this._list.contentOffset.y
   }
 
   // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.
@@ -1965,6 +1978,8 @@ const CARD = 86
 const REST = 120
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
+// Around what's in the list.
+const PADDING = 16
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
