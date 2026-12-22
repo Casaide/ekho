@@ -154,12 +154,10 @@ const LATE_BACK = 20
 
 // A message of ours over Nostr, sent again over our log once it reaches
 // them: the data's type, and how far back one still goes (a relay keeps
-// wraps about this long).
+// wraps about this long), in the last so many lines.
 export const AGAIN = 'ekho/again'
 const AGAIN_BACK = 2 * 24 * 60 * 60 * 1000
-// The copy and the original are one when their dates are this close: Nostr
-// dates to the second.
-const AGAIN_NEAR = 2000
+const AGAIN_LINES = 50
 
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
@@ -271,8 +269,12 @@ export default class Messenger extends EventEmitter {
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
-  // Copies over the log of messages sent over Nostr, by the log's id.
+  // Copies over the log of messages sent over Nostr, by the log's id, and
+  // the messages they copy: this run's, so after a restart each goes again
+  // once and the other side keeps one.
   _again: Map<string, Message>
+  _sentAgain: Set<Message>
+  _againSoon: boolean
   // The conversations followed, and what with.
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
@@ -381,6 +383,8 @@ export default class Messenger extends EventEmitter {
 
     this._pending = new Map()
     this._again = new Map()
+    this._sentAgain = new Set()
+    this._againSoon = false
     this._followed = new Map()
     this.mirrored = false
     this.phone = null
@@ -890,7 +894,7 @@ export default class Messenger extends EventEmitter {
     this.on('contacts', () => this._follow())
     this._follow()
     // Someone's log reached: what went to them over Nostr goes again.
-    ble.on('update', () => this._sendAgain())
+    ble.on('update', () => this._sendAgainSoon())
   }
 
   // A conversation with them as replicated logs, from meeting them in
@@ -2059,6 +2063,9 @@ export default class Messenger extends EventEmitter {
       return
     }
     const sent = carrier.send(this.peerOf(contact), out)
+    // Its own id, to know a copy sent again another way as this one.
+    if (sent.ref !== undefined) msg.rumor = sent.ref
+    else delete msg.rumor
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -2103,11 +2110,15 @@ export default class Messenger extends EventEmitter {
   _onsent(sent: Sent): void {
     const again = this._again.get(sent.via + ':' + sent.id)
     if (again !== undefined) {
-      if (sent.state === 'sending') return
+      // Only their own device having it says they do.
+      if (sent.state !== 'delivered' && sent.state !== 'failed') return
       this._again.delete(sent.via + ':' + sent.id)
-      if (sent.state !== 'delivered') return
-      // They have it: over their log if not over Nostr too.
-      again.also = 'ble'
+      // Tried again at the next chance.
+      if (sent.state === 'failed') {
+        this._sentAgain.delete(again)
+        return
+      }
+      if (again.state !== 'sent') return
       again.state = 'delivered'
       this.emit('update', again)
       return
@@ -2329,9 +2340,19 @@ export default class Messenger extends EventEmitter {
     this.emit('data', m, contact)
   }
 
+  // Once for everything the logs did this turn: they say so often.
+  _sendAgainSoon(): void {
+    if (this._againSoon) return
+    this._againSoon = true
+    queueMicrotask(() => {
+      this._againSoon = false
+      this._sendAgain()
+    })
+  }
+
   // What went to someone over Nostr and no further than a relay, sent again
-  // over your log with them now it reaches them: once each, only lately's,
-  // and only to a log, never another relay or IRC.
+  // over your log with them now it reaches them: once a run each, only
+  // lately's, and only to a log, never another relay or IRC.
   _sendAgain(): void {
     if (this.ble === null || this.mirrored) return
     const since = this.now() - AGAIN_BACK
@@ -2339,17 +2360,14 @@ export default class Messenger extends EventEmitter {
       if (contact.channel || contact.conversations.length === 0) continue
       const peer = this.peerOf(contact)
       if (this.ble.reaches(peer) !== 'now') continue
-      const thread = this._threads.get(contact.id) ?? []
-      for (let i = thread.length - 1; i >= 0 && thread[i].time >= since; i--) {
-        const msg = thread[i]
-        if (msg.via !== 'nostr' || msg.state !== 'sent') continue
-        if (msg.again !== undefined || msg.also !== undefined || msg.file !== undefined) continue
-        const body = JSON.stringify({ text: msg.text, at: msg.time })
+      for (const msg of (this._threads.get(contact.id) ?? []).slice(-AGAIN_LINES)) {
+        if (msg.via !== 'nostr' || msg.state !== 'sent' || msg.rumor === undefined) continue
+        if (msg.time < since || msg.file !== undefined || this._sentAgain.has(msg)) continue
+        const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
         const sent = this.ble.send(peer, { text: '', data: { type: AGAIN, body } })
         if (sent.state === 'failed') continue
-        msg.again = true
+        this._sentAgain.add(msg)
         this._again.set(sent.via + ':' + sent.id, msg)
-        this.emit('update', msg)
       }
     }
   }
@@ -2357,22 +2375,17 @@ export default class Messenger extends EventEmitter {
   // A copy over their log of what they sent over Nostr: folded into the
   // original if that came, else theirs now, where they wrote it.
   _onagain(contact: Contact, m: Incoming): void {
-    let copy: { text: unknown; at: unknown }
+    let copy: { id: unknown; text: unknown; at: unknown }
     try {
       copy = JSON.parse(m.data!.body)
     } catch {
       return
     }
-    if (typeof copy?.text !== 'string' || copy.text === '' || !Number.isFinite(copy.at)) return
-    const { text } = copy
-    const at = copy.at as number
-    const thread = this.thread(contact)
-    const original = thread.find(
-      (o) =>
-        o.state === 'received' &&
-        o.text === text &&
-        Math.abs((typeof o.again === 'number' ? o.again : (o.written ?? -Infinity)) - at) <=
-          AGAIN_NEAR
+    if (typeof copy?.id !== 'string' || typeof copy.text !== 'string' || copy.text === '') return
+    const { id, text } = copy
+    // Only among theirs: an id is all a copy says.
+    const original = this.thread(contact).find(
+      (o) => o.state === 'received' && o.rumor === id && (o.via === 'nostr' || o.via === 'ble')
     )
     if (original !== undefined) {
       if (original.via === 'nostr' && original.also === undefined) {
@@ -2390,8 +2403,9 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      again: at,
-      ...when(Math.min(at, this.now()), this.now()),
+      rumor: id,
+      // When they wrote it, by their word, as over Nostr: their own line.
+      ...when(Number.isFinite(copy.at) ? (copy.at as number) : m.at, this.now()),
       ...(this.across.has(contact.id) ? { direct: true } : {}),
       ...proofOf(m, 'ble')
     })
@@ -2412,18 +2426,15 @@ export default class Messenger extends EventEmitter {
     contact ??= this.contacts.add({ nostr: m.from })
 
     // Come over their log already, sent again when this didn't get here.
-    if (m.written !== undefined) {
+    if (m.id !== undefined) {
       const copy = this.thread(contact).find(
-        (o) =>
-          typeof o.again === 'number' &&
-          o.via === 'ble' &&
-          o.also === undefined &&
-          o.text === m.text &&
-          Math.abs(o.again - m.written!) <= AGAIN_NEAR
+        (o) => o.state === 'received' && o.via === 'ble' && o.rumor === m.id
       )
       if (copy !== undefined) {
-        copy.also = 'nostr'
-        this.emit('update', copy)
+        if (copy.also === undefined) {
+          copy.also = 'nostr'
+          this.emit('update', copy)
+        }
         return
       }
     }
@@ -2437,7 +2448,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      ...(m.written === undefined ? {} : { written: m.written }),
+      ...(m.id === undefined ? {} : { rumor: m.id }),
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3050,7 +3061,7 @@ function noop() {}
 // came in late, else now.
 function when(written: number | undefined, now: number): { time: number; late?: true } {
   if (written === undefined || now - written <= LATE) return { time: now }
-  return { time: written, late: true }
+  return { time: Math.max(0, written), late: true }
 }
 
 // Where a message said at `time` goes: after everything said by then, but
