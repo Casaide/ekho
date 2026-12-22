@@ -806,7 +806,7 @@ export default class Thread {
             chip(colors.text)
           )
         )
-      } else if (english !== msg.text) {
+      } else if (english !== msg.text && !this.ui.originals) {
         const original = this._original.has(msg.id)
         actions.push(
           button(
@@ -990,7 +990,9 @@ export default class Thread {
       )
       head.push(more)
     }
-    const shownText = translated ? english : msg.text
+    // Both: the Bulgarian as it was sent, and the English under it.
+    const both = translated && this.ui.originals
+    const shownText = translated && !both ? english : msg.text
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1012,10 +1014,24 @@ export default class Thread {
       },
       head
     )
+    const words = both
+      ? view({ flex: 1, gap: 4 }, [
+          view({ flexDirection: 'row' }, [body]),
+          view({ flexDirection: 'row' }, [
+            text(english, {
+              color: colors.soft,
+              fontSize: 13,
+              lineHeight: 19,
+              flex: 1,
+              textAlign: mine ? 'right' : 'left'
+            })
+          ])
+        ])
+      : body
     const children = [
       view(
         { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
-        mine ? [body, bar] : [bar, body]
+        mine ? [words, bar] : [bar, words]
       )
     ]
     if (msg.repeats !== undefined) {
@@ -1318,6 +1334,7 @@ export default class Thread {
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
+      this.ui.originals ? 'both' : '',
       english ?? '',
       cards.join(','),
       Math.round(this._width),

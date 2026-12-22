@@ -105,7 +105,21 @@ export default class Settings {
 
     content.appendChild(label('messages'))
     const translate = this._translate()
-    if (translate !== null) content.appendChild(translate)
+    if (translate !== null) {
+      content.appendChild(translate)
+      if (this.ui.translator!.state !== 'off') {
+        const both = this.ui.originals
+        content.appendChild(
+          pathRow(
+            'original',
+            'show it above the English',
+            both ? 'shown' : 'hidden',
+            both ? colors.accent : colors.muted,
+            () => this.ui.showOriginals(!both)
+          )
+        )
+      }
+    }
     content.appendChild(
       pathRow(
         'mesh',

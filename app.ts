@@ -582,6 +582,7 @@ function saveNow() {
       cleared: ui.cleared,
       pinned: ui.pinned,
       bulgarian: ui.bulgarian,
+      originals: ui.originals,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
@@ -1141,6 +1142,7 @@ const ui = new Ui(
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
     bulgarian: saved?.bulgarian ?? {},
+    originals: saved?.originals ?? false,
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
@@ -1180,6 +1182,7 @@ ui.on('select', save)
 ui.on('clear', save)
 ui.on('pin', save)
 ui.on('bulgarian', save)
+ui.on('originals', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()

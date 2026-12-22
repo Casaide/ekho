@@ -1,6 +1,7 @@
 {
   "pinned": ["#hilltops"],
   "bulgarian": { "#hilltops": true },
+  "originals": true,
   "messenger": {
     "contacts": [
       {

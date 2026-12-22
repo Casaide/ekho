@@ -2880,6 +2880,57 @@ class FakeToBulgarian extends EventEmitter {
   }
 }
 
+test('both languages show together when asked: the Bulgarian, and the English under it', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':nikola!u@h PRIVMSG #hills :Добро утро\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  const translator = {
+    state: 'on',
+    progress: 1,
+    error: null,
+    on() {},
+    want() {},
+    translation: (text: string) => (text === 'Добро утро' ? 'Good morning' : null)
+  }
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    translator: translator as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  messenger.send(hills, 'Здравей', { wrote: 'Hello' })
+
+  ui.select(hills)
+  let shown = texts(ui.root)
+  t.ok(shown.includes('Good morning') && !shown.includes('Добро утро'), 'the English alone')
+  t.ok(shown.includes('Hello') && !shown.includes('Здравей'))
+
+  ui.back()
+  ui.open('settings')
+  let saved = 0
+  ui.on('originals', () => saved++)
+  const row = pressable(ui.root, 'show it above the English')!
+  row.emit('pointerdown', { x: 2, y: 2 })
+  row.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(saved, 1, 'kept')
+  t.ok(ui.originals)
+
+  ui.select(hills)
+  shown = texts(ui.root)
+  t.ok(shown.indexOf('Добро утро') !== -1)
+  t.equal(shown.indexOf('Good morning'), shown.indexOf('Добро утро') + 1, 'the English under it')
+  t.equal(shown.indexOf('Hello'), shown.indexOf('Здравей') + 1, 'ours too')
+})
+
 test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
   const sent: string[] = []

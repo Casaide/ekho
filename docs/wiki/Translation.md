@@ -12,6 +12,10 @@ In **settings**, under **messages**, tap **translate**. Mozilla's Bulgarian→En
 
 - **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **translated**. English words in it, like "hop to gw", are left as they are.
 - **The original:** hold the message. Its details show the original, with **show original** or **show english** to switch.
+- **Both together:** in **settings**, under **translate**, turn on **original**. Each translated message then shows the Bulgarian with the English under it, and so do the ones you send in Bulgarian. Handy if you're learning.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-translate-both.png" width="260" alt="Each message in Bulgarian with the English under it">
+
 - **Anything else:** hold any message and tap **translate**. Bulgarian written in Latin letters ("kvo gotvite") is spelled in Cyrillic first, as the model reads Cyrillic.
 
 Only the latest messages translate as you open a conversation; older ones translate when you hold them. Each translation is kept, so it's done once.

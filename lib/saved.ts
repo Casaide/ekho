@@ -23,6 +23,7 @@ const parts: Record<string, Check> = {
   askedNotifications: boolean,
   askedUnrestricted: boolean,
   translate: boolean,
+  originals: boolean,
   theme: string,
   developer: boolean,
   cleared: object,

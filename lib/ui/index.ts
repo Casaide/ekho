@@ -201,6 +201,9 @@ export default class Ui extends EventEmitter {
   // Chats where the user said whether to offer it, by contact id; the rest
   // go by whether the chat writes Bulgarian. Saved (`bulgarian`).
   bulgarian: Record<string, boolean>
+  // A translated message shows both: the Bulgarian, and the English under
+  // it, to learn from. Saved (`originals`).
+  originals: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   radioInfo: RadioInfo
@@ -293,6 +296,7 @@ export default class Ui extends EventEmitter {
       pinned?: string[]
       toBulgarian?: Translator
       bulgarian?: Record<string, boolean>
+      originals?: boolean
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
@@ -315,6 +319,7 @@ export default class Ui extends EventEmitter {
     this.pinned = opts.pinned ?? []
     this.toBulgarian = opts.toBulgarian ?? null
     this.bulgarian = opts.bulgarian ?? {}
+    this.originals = opts.originals ?? false
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -714,6 +719,13 @@ export default class Ui extends EventEmitter {
     this.bulgarian[contact.id] = on
     this.emit('bulgarian', contact)
     this.render()
+  }
+
+  // Show the original with each translation, or only the translation.
+  showOriginals(on: boolean): void {
+    this.originals = on
+    this.emit('originals')
+    this.schedule()
   }
 
   isPinned(contact: Contact): boolean {
