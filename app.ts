@@ -300,11 +300,7 @@ const messengerOpts = {
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
 }
 // Who's in the places on the map, while it's open and the user asked for it.
-const watching = new Watching((cells) => {
-  if (geo === null || linker.linked) return
-  geo.watch(cells)
-  syncGeo()
-})
+const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
   () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
@@ -1484,6 +1480,9 @@ function syncGeo() {
     link.stop()
     geoLinks.delete(url)
   }
+  // Last, so only relays that are to know hear where the map looks: never
+  // the user's own, standing in for Bitchat's until its list is had.
+  geo.watch(georelayList === null ? [] : watching.cells)
 }
 
 // Presence in the places followed, about once a minute, as Bitchat does.

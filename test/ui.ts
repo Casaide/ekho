@@ -2190,7 +2190,12 @@ test('leaving the map stops watching its places', async (t) => {
   const setup = fresh()
   setup.mapPeople = true
   const ui = new Ui(new Messenger(), actions(), { compact: true, setup, watching })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
   ui.open('map')
+  await laidOut(ui._map)
   ui._map.look = { ...center('u24q4'), scale: 2000 }
   ui.render()
   await new Promise((r) => setTimeout(r, 50))
@@ -2202,7 +2207,7 @@ test('leaving the map stops watching its places', async (t) => {
   await new Promise((r) => setTimeout(r, 50))
   t.deepStrictEqual(watched, [], 'whatever is drawn meanwhile')
   ui.setVisible(true)
-  await new Promise((r) => setTimeout(r, 300))
+  await until(() => watched.includes('u24q4'))
   t.ok(watched.includes('u24q4'), 'back on it, asked again')
 
   ui.goBack()
@@ -3400,6 +3405,17 @@ test('a message on a radio channel stays as private as it was when it went', (t)
   t.equal(privacy(messenger, slot, 'lora').locked, false, 'nor a slot whose key was never known')
 })
 
+// The map takes its size once the system lays it out, later on a busy
+// machine, and is drawn anew for it.
+function laidOut(map: any): Promise<void> {
+  return until(
+    () =>
+      map.look !== null &&
+      map._stage.measure().height > 100 &&
+      Math.abs(map._ground.measure().height - map._stage.measure().height) < 1
+  )
+}
+
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
   let followed = ''
@@ -3416,11 +3432,7 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
   // Android cuts a child of a view that hides its overflow to its own box.
-  const laidOut = () => map._ground.measure().height > 100
-  // Not a number until it's laid out, which comes later on a busy machine.
-  for (let i = 0; i < 250 && !laidOut(); i++) {
-    await new Promise((r) => setTimeout(r, 20))
-  }
+  await laidOut(map)
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
   const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
   for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
@@ -3555,7 +3567,7 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   const map = ui._map
   ui.where.set('!00000001', { lat: 46.36, lon: 14.11, about: 0, at: Date.now(), name: 'Lena' })
   ui.open('map')
-  await new Promise((r) => setTimeout(r, 300))
+  await laidOut(map)
   const touch = map._stage.children[1]
   const finger = (pointerId: number) => (name: string, x: number, y: number) =>
     touch.emit(name, { x, y, pointerId, pointerType: 'touch' })
@@ -3735,8 +3747,8 @@ test('the map: who is in each area, once asked for', async (t) => {
   geo.busy.u24q4 = { here: 5, messages: 9, last: now - 3 * 60_000 }
   geo.busy.u24q5 = { here: 0, messages: 0, last: null }
   ui.open('map')
+  await laidOut(map)
   map.look = { ...center('u24q4'), scale: 2000 }
-  map._held = true
   ui.render()
   const press = async (node: any) => {
     node.emit('pointerdown', { x: 2, y: 2 })
