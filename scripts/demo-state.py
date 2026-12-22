@@ -113,6 +113,21 @@ if theme:
 # `--originals`: translated messages show the original too.
 if '--originals' in sys.argv:
     state['originals'] = True
+# For the map: radios around the place, some heard lately. All made up.
+spots = {
+    '!0a11ce01': (51.4995, -0.1246, 0, 1),
+    lena['id']: (51.5230, -0.0700, 0, 4),
+    tomas['id']: (51.4720, -0.0650, 0, 14),
+    '!51d6e0aa': (51.5560, -0.1500, 0, 7),
+    '!4a4b0e22': (51.4600, -0.1700, 1459, 9), '!7f00c3d1': (51.5450, -0.0150, 0, 900),
+}
+names = {'!51d6e0aa': 'Ridge relay', '!4a4b0e22': 'Harbour', '!7f00c3d1': 'Old mill'}
+if '--map' in sys.argv:
+    state['where'] = {'own': '!0a11ce01', 'spots': {
+        id: {'lat': lat, 'lon': lon, 'about': about, 'at': now - ago * minute,
+             'name': names.get(id, id)}
+        for id, (lat, lon, about, ago) in spots.items()}}
+    state['messenger']['heard'] = {id: now - s[3] * minute for id, s in spots.items()}
 # A first run starts with nothing chosen.
 if '--first-run' not in sys.argv:
     state['setup'] = {

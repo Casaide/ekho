@@ -3190,3 +3190,54 @@ test('settings says which version this is, and seven taps on it still open devel
   test.open('settings')
   t.ok(texts(test.root).includes('ekho test build'), 'not a release')
 })
+
+test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
+  const messenger = new Messenger()
+  let followed = ''
+  const ui = new Ui(messenger, actions({ followPlace: (cell: string) => (followed = cell) }), {
+    compact: true
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+
+  ui.open('map')
+  t.ok(texts(map._panel).includes('no radios yet'))
+
+  ui.where.own = '!0a11ce01'
+  ui.where.set('!0a11ce01', { lat: 46.36, lon: 14.11, about: 0, at: Date.now() })
+  ui.where.set('!a7c3e91f', { lat: 46.38, lon: 14.16, about: 0, at: Date.now(), name: 'Lena' })
+  messenger.heard.mark('!a7c3e91f')
+  ui.render()
+  t.ok(texts(map._panel).includes('1 radio heard lately'), 'your own is not counted')
+  t.ok(texts(map._ground).includes('you'))
+
+  const [lena] = map._marks
+  map.tap(lena.x + 5, lena.y - 5)
+  t.deepStrictEqual(texts(map._panel).slice(0, 2), ['Lena', '4.4 km away · heard just now'])
+
+  const before = { ...map.look! }
+  map.move(100, 0)
+  t.ok(map.look!.lon < before.lon, 'dragged right, it looks further west')
+  t.equal(Math.round(map._marks[0].x), Math.round(lena.x + 100))
+  ui.where.set('!0a11ce01', { lat: 46.4, lon: 14.2, about: 0, at: Date.now() })
+  ui.render()
+  t.ok(map.look!.lon < before.lon, 'and stays there')
+
+  pressable(map._panel, 'message')!.emit('pointerdown', { x: 2, y: 2 })
+  pressable(map._panel, 'message')!.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected!.name, 'Lena')
+
+  ui.open('map')
+  map.centre()
+  const [area] = map._areas
+  map.tap(area.rect.x + 1, area.rect.y + area.rect.height - 1)
+  pressable(map._panel, 'join')!.emit('pointerdown', { x: 2, y: 2 })
+  pressable(map._panel, 'join')!.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(followed, area.cell)
+})

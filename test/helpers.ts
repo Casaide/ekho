@@ -280,7 +280,12 @@ export class FakeGeo extends FakeNtfy {
 // and the end of the list.
 export const fromRadio = {
   myInfo: (num: number) => proto([[3, proto([[1, num]])]]),
-  node: (num: number, longName: string, battery: number | null = null) =>
+  node: (
+    num: number,
+    longName: string,
+    battery: number | null = null,
+    position: Uint8Array | null = null
+  ) =>
     proto([
       [
         4,
@@ -294,30 +299,40 @@ export const fromRadio = {
               [3, b4a.from(longName.slice(0, 4))]
             ])
           ],
+          ...(position === null ? [] : ([[3, position]] as [number, Uint8Array][])),
           ...(battery === null ? [] : ([[6, proto([[1, battery]])]] as [number, Uint8Array][]))
         ])
       ]
     ]),
   telemetry: (from: number, battery: number) =>
-    proto([
-      [
-        2,
-        b4a.concat([
-          // `from` is a fixed32.
-          b4a.from([(1 << 3) | 5, from & 255, (from >> 8) & 255, (from >> 16) & 255, from >>> 24]),
-          proto([
-            [
-              4,
-              proto([
-                [1, 67],
-                [2, proto([[2, proto([[1, battery]])]])]
-              ])
-            ]
-          ])
-        ])
-      ]
-    ]),
+    heard(from, 67, proto([[2, proto([[1, battery]])]])),
+  position: (from: number, position: Uint8Array) => heard(from, 3, position),
   complete: (id: number) => proto([[7, id]])
+}
+
+// Where a radio is, as it says it: degrees, when (seconds), and how many bits
+// are kept when it's rounded.
+export function position(lat: number, lon: number, time = 0, bits = 0): Uint8Array {
+  return b4a.concat([
+    fixed32(1, Math.round(lat * 1e7)),
+    fixed32(2, Math.round(lon * 1e7)),
+    ...(time === 0 ? [] : [fixed32(4, time)]),
+    ...(bits === 0 ? [] : [varint(23 * 8), varint(bits)])
+  ])
+}
+
+// Something heard from another radio, on a port.
+function heard(from: number, port: number, payload: Uint8Array): Uint8Array {
+  const data = proto([
+    [1, port],
+    [2, payload]
+  ])
+  return proto([[2, b4a.concat([fixed32(1, from), proto([[4, data]])])]])
+}
+
+function fixed32(field: number, value: number): Uint8Array {
+  const n = value >>> 0
+  return b4a.from([(field << 3) | 5, n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24])
 }
 
 // The id in a request for the node list, as `complete` answers with.

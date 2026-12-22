@@ -42,6 +42,8 @@ import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
+import Where from './lib/where.ts'
+import type { Spot } from './lib/where.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
@@ -305,6 +307,12 @@ let waking: Waking | null = null
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
 let translate: boolean = saved?.translate ?? false
+// Where radios last said they were, for the map.
+const where = part(
+  'map',
+  () => new Where(saved?.where ?? {}),
+  () => new Where()
+)
 // How ekho looks on this device, by theme name (lib/theme.ts): a device's
 // own choice, never sent to linked devices.
 let theme: string | null = saved?.theme ?? null
@@ -583,6 +591,7 @@ function saveNow() {
       pinned: ui.pinned,
       bulgarian: ui.bulgarian,
       originals: ui.originals,
+      where,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
@@ -796,10 +805,14 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     radioChannels = [...state.channels.values()].map(radioChannel)
     messenger.setRadioChannels(radioChannels)
     presence.self.node = client.id
+    where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
     client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
 
     ui.setBattery(state.battery)
+    // Where the radios in its list are, and each one heard after.
+    for (const [id, spot] of state.spots) where.set(id, spot)
+    client.on('spot', (id: string, spot: Spot) => where.set(id, spot))
     client.on('battery', (battery: Battery) => {
       ui.setBattery(battery)
       tellLinked()
@@ -1143,6 +1156,7 @@ const ui = new Ui(
     pinned: saved?.pinned ?? [],
     bulgarian: saved?.bulgarian ?? {},
     originals: saved?.originals ?? false,
+    where,
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
@@ -1420,6 +1434,7 @@ function tellLinked() {
     heard[node] = at - (at % 60_000)
   }
   linker.hub.around({
+    where: where.shared(),
     radioChannels,
     server: serverChannels,
     ...presence.toJSON(),
@@ -1440,6 +1455,7 @@ linker.on('around', (around: Around) => {
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server
   ui.setBattery(around.battery ?? null)
+  where.load(around.where ?? {})
   const joined = messenger.contacts
     .all()
     .filter((c) => c.channel)

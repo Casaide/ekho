@@ -8,6 +8,7 @@ import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
 import type { Battery } from './battery.ts'
+import type { Spot } from './where.ts'
 import { seal } from './seal.ts'
 import { lastKnown } from './messenger.ts'
 import { toJSON } from './profiles.ts'
@@ -46,6 +47,8 @@ export interface Around extends Seen {
   near?: string[]
   // The phone's radio's battery, once it said.
   battery?: Battery | null
+  // Where radios last said they were (lib/where.ts).
+  where?: Record<string, Spot>
 }
 
 // What goes in the feed, in order: the whole state first, then each change.

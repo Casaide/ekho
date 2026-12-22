@@ -9,6 +9,7 @@ import { overview, linkedOverview } from '../overview.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import type { Battery } from '../battery.ts'
+import Where from '../where.ts'
 import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
@@ -42,6 +43,7 @@ import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
+import MapScreen from './map.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
 import ProfileScreen from './profile.ts'
@@ -131,6 +133,7 @@ const PAGES = [
   'nostr',
   'ntfy',
   'places',
+  'map',
   'bluetooth',
   'meet',
   'thread',
@@ -210,6 +213,8 @@ export default class Ui extends EventEmitter {
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
   battery: Battery | null
+  // Where radios last said they were, for the map.
+  where: Where
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
   compact: boolean
@@ -271,6 +276,7 @@ export default class Ui extends EventEmitter {
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _places!: PlacesScreen
+  _map!: MapScreen
   _meet!: MeetScreen
   _bluetooth!: BluetoothScreen
   _profile!: ProfileScreen
@@ -297,6 +303,7 @@ export default class Ui extends EventEmitter {
       toBulgarian?: Translator
       bulgarian?: Record<string, boolean>
       originals?: boolean
+      where?: Where
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
@@ -320,6 +327,7 @@ export default class Ui extends EventEmitter {
     this.toBulgarian = opts.toBulgarian ?? null
     this.bulgarian = opts.bulgarian ?? {}
     this.originals = opts.originals ?? false
+    this.where = opts.where ?? new Where()
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -388,6 +396,10 @@ export default class Ui extends EventEmitter {
     this.radio.on('change', () => this.schedule())
     this.irc.on('change', () => this.schedule())
     this.presence.on('change', () => this.schedule())
+    // Only while it's looked at: a busy mesh says where it is all day.
+    this.where.on('change', () => {
+      if (this.page === 'map') this.schedule()
+    })
     this.toBulgarian?.on('change', () => this._thread.renderCompose())
     this.toBulgarian?.on('translated', () => this._thread.renderCompose())
     this.translator?.on('change', () => this.schedule())
@@ -421,6 +433,7 @@ export default class Ui extends EventEmitter {
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._places = new PlacesScreen(this)
+    this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
     this._bluetooth = new BluetoothScreen(this)
     this._profile = new ProfileScreen(this)
@@ -1197,6 +1210,7 @@ export default class Ui extends EventEmitter {
       this._nostr,
       this._ntfy,
       this._places,
+      this._map,
       this._bluetooth,
       this._profile,
       this._meet,
@@ -1217,6 +1231,7 @@ export default class Ui extends EventEmitter {
       nostr: this._nostr,
       ntfy: this._ntfy,
       places: this._places,
+      map: this._map,
       bluetooth: this._bluetooth,
       profile: this._profile,
       meet: this._meet,

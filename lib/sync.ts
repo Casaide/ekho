@@ -1,6 +1,7 @@
 import meshtastic from 'bare-meshtastic'
 import { batteryOf } from './battery.ts'
 import type { Battery } from './battery.ts'
+import { spotOf } from './where.ts'
 import type { Timers } from './link.ts'
 
 const { Client } = meshtastic
@@ -32,7 +33,8 @@ export interface Sync {
 //   within `first`.
 //
 // The client also has `battery` (Battery, null until the radio says), and
-// emits it as `battery` each time.
+// emits it as `battery` each time; and `spots`, where each radio in the list
+// says it is, emitting `spot` (id, spot) for those and each heard after.
 export default function sync(
   stream: any,
   opts: {
@@ -49,6 +51,7 @@ export default function sync(
   }
   const client = new Client(stream, { syncTimeout: NEVER })
   client.battery = null
+  client.spots = new Map()
   let watching = true
   let nodes = 0
   let quiet = 0
@@ -86,15 +89,22 @@ export default function sync(
       wait()
     }
     let battery: Battery | null
+    let placed: ReturnType<typeof spotOf>
     try {
       battery = batteryOf(data, client.nodeNum, Date.now())
+      placed = spotOf(data, Date.now())
     } catch {
       // Not a message that can be read: the client says so itself.
       return
     }
-    if (battery === null) return
-    client.battery = battery
-    client.emit('battery', battery)
+    if (battery !== null) {
+      client.battery = battery
+      client.emit('battery', battery)
+    }
+    if (placed !== null) {
+      client.spots.set(placed.id, placed.spot)
+      client.emit('spot', placed.id, placed.spot)
+    }
   })
   client.on('node', () => {
     if (!watching) return

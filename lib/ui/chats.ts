@@ -136,7 +136,11 @@ export default class Chats {
     this._list = scroll({ paddingTop: 6 })
 
     this.root = view({ flex: 1 }, [
-      topBar([view({ flex: 1 }, [this._status]), icon('settings', () => this.ui.open('settings'))]),
+      topBar([
+        view({ flex: 1 }, [this._status]),
+        icon('map', () => this.ui.open('map')),
+        icon('settings', () => this.ui.open('settings'))
+      ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [

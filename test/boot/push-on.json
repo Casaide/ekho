@@ -2,6 +2,13 @@
   "pinned": ["#hilltops"],
   "bulgarian": { "#hilltops": true },
   "originals": true,
+  "where": {
+    "own": "!e2f4a910",
+    "spots": {
+      "!a7c3e91f": { "lat": 46.35, "lon": 14.1, "about": 0, "at": 1766000000000 },
+      "!bad00001": { "lat": "north" }
+    }
+  },
   "messenger": {
     "contacts": [
       {

@@ -24,6 +24,7 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   originals: boolean,
+  where: object,
   theme: string,
   developer: boolean,
   cleared: object,

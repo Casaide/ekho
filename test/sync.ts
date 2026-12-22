@@ -4,7 +4,7 @@ import meshtastic from 'bare-meshtastic'
 import sync from '../lib/sync.ts'
 import { low, said } from '../lib/battery.ts'
 import type { Battery } from '../lib/battery.ts'
-import { fromRadio, settle, wanted } from './helpers.ts'
+import { fromRadio, position, settle, wanted } from './helpers.ts'
 
 const { test } = tap
 const { Mailbox } = meshtastic
@@ -207,6 +207,28 @@ test("sync: the radio's own battery is read as it syncs and from its telemetry",
   await settle()
   t.equal(said(client.battery), '15%', 'a radio with none to measure says nothing')
   t.equal(heard.length, 3)
+})
+
+test('sync: where each radio says it is, from its list and as it says so', async (t) => {
+  const { radio, client } = setup()
+  const placed: string[] = []
+  client.on('spot', (id: string) => placed.push(id))
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.node(7, 'someone', null, position(46.36, 14.11, 1_700_000_000)))
+  radio.push(fromRadio.node(8, 'keeps it to themselves'))
+  radio.push(fromRadio.position(9, position(-33.86, 151.2, 0, 13)))
+  await settle()
+  t.deepStrictEqual(placed, ['!00000007', '!00000009'])
+  t.deepStrictEqual(client.spots.get('!00000007'), {
+    lat: 46.36,
+    lon: 14.11,
+    about: 0,
+    at: 1_700_000_000_000,
+    name: 'someone'
+  })
+  t.equal(client.spots.get('!00000009').lat, -33.86, 'south of the equator')
+  t.equal(client.spots.get('!00000009').about, 2918, 'rounded by its owner, and by how much')
 })
 
 test('sync: a message that makes no sense is an error, never a crash', async (t) => {
