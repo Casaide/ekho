@@ -6,7 +6,7 @@ import Ui from '../lib/ui/index.ts'
 import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
-import { allPrivate, privacy, lineLock } from '../lib/ui/privacy.ts'
+import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
@@ -2326,8 +2326,9 @@ test('each path says whether it is private: a lock, one word, and who can read i
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
   t.ok(privacy(mesh, node, 'lora').says.includes('2.5 or later'), 'and when it is')
-  t.equal(privacy(mesh, node, 'nostr', 'irc').locked, false, 'nor one that also came over irc')
-  t.ok(privacy(mesh, node, 'nostr', 'irc').says.includes('also came over irc'))
+  const both = privacyOf(mesh, node, { via: 'nostr', also: 'irc' })
+  t.equal(both.locked, false, 'nor one that also came over irc')
+  t.ok(both.says.includes('also came over irc'))
 
   t.equal(lineLock(mesh, node, { via: 'irc' }, 'irc'), null, 'a line as open as its chat: no lock')
   t.equal(lineLock(mesh, node, { via: 'nostr' }, 'irc'), true, 'a private line in an open chat')
@@ -3270,6 +3271,8 @@ test('a chat has a lock when every way it has is private', (t) => {
 
   const old = messenger.contacts.add({ id: 'radio:private:gone', name: 'Gone', channel: true })
   t.notOk(allPrivate(messenger, old), 'nor one the radio no longer has')
+  t.notOk(privacy(messenger, old, 'lora').locked, 'by the message box too')
+  t.notOk(roomOf(messenger, old).info.includes('private'), 'and in its info')
   messenger.setRadioChannels([])
   t.ok(allPrivate(messenger, old), 'though until it says, its chat knows')
 
@@ -3291,6 +3294,38 @@ test('a chat has a lock when every way it has is private', (t) => {
   t.ok(shown())
   t.equal(ui._thread._route.text, 'via nostr', 'nostr is off, and still the only way to them')
   t.ok(ui._thread._privacy.text.startsWith('private'), 'so the message box says the same')
+  t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
+})
+
+test('a message on a radio channel stays as private as it was when it went', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio)
+  const key = (own: boolean) =>
+    messenger.setRadioChannels([{ index: 0, name: 'Home', role: 1, private: own }])
+  key(false)
+  const mesh = messenger.contacts.all().find((c) => messenger.radioChannel(c) === 0)!
+  const old = messenger.send(mesh, 'before it had a key')
+  radio.emit('message', {
+    from: '!a7c3e91f',
+    name: 'Lena',
+    text: 'me too',
+    direct: false,
+    channel: 0
+  })
+  const theirs = messenger.thread(mesh).at(-1)!
+  key(true)
+  const now = messenger.contacts.all().find((c) => messenger.radioChannel(c) === 0)!
+  const recent = messenger.send(now, 'and after')
+
+  t.equal(privacyOf(messenger, now, recent).locked, true)
+  for (const msg of [old, theirs]) {
+    t.equal(privacyOf(messenger, now, msg).locked, false, msg.text)
+    t.equal(lineLock(messenger, now, msg, 'lora'), false, 'marked open in a private chat')
+  }
+  const unsaid = { via: 'lora' as const }
+  t.equal(privacyOf(messenger, now, unsaid).locked, false, 'one that does not say: not claimed')
+  t.equal(lineLock(messenger, now, unsaid, 'lora'), null, 'nor marked')
 })
 
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {

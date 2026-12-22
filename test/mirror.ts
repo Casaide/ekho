@@ -442,6 +442,24 @@ test('a linked device names the path the phone will take, from what it can send 
   t.equal(mac.send(maria, 'hi').via, 'irc')
 })
 
+test('what a linked device says goes privately never goes another way', async (t) => {
+  const { messenger, mac } = await linked()
+  // The phone has no Nostr, only a nick for them on IRC, which is up.
+  const lena = messenger.addContact({ name: 'lena', nick: 'lena', saved: true })
+  lena.nostr = ['ab'.repeat(32)]
+  await settle()
+  const there = mac.contacts.get(lena.id) ?? mac.addContact({ name: 'lena', nick: 'lena' })
+  there.nostr = ['ab'.repeat(32)]
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['nostr', 'irc'] })
+
+  t.equal(mac.send(there, 'only for you').via, 'nostr')
+  await settle()
+  const sent = messenger.thread(lena).at(-1)!
+  t.equal(sent.text, 'only for you')
+  t.equal(sent.via, 'nostr')
+  t.equal(sent.state, 'failed', 'rather than in the open')
+})
+
 test('the phone tells a linked device which paths can send', async (t) => {
   const { messenger } = await linked()
   t.deepStrictEqual(messenger.status().live, ['irc'])

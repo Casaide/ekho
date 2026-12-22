@@ -6,7 +6,7 @@ import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, lineLock, allPrivate, wayNow } from './privacy.ts'
+import { privacy, privacyOf, lineLock, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -70,6 +70,7 @@ const REASONS: Record<string, string> = {
   NO_RADIO_CHANNEL: 'not a channel on the radio',
   INTERRUPTED: 'interrupted',
   NOSTR_OFFLINE: 'no nostr relay connected',
+  BLE_OFFLINE: 'bluetooth is off',
   NO_KEY: 'no nostr key for them',
   NTFY_OFFLINE: 'ntfy server not connected',
   NTFY_UNREACHABLE: 'ntfy server unreachable',
@@ -913,7 +914,7 @@ export default class Thread {
       )
       this._detail.appendChild(row(emoji, names.join(', ')))
     }
-    const lock = privacy(this.ui.messenger, contact, msg.via, msg.also)
+    const lock = privacyOf(this.ui.messenger, contact, msg)
     this._detail.appendChild(
       row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
     )
@@ -1632,7 +1633,7 @@ export default class Thread {
   }
 
   _via(contact: Contact): Via {
-    return wayNow(this.ui.messenger, contact)
+    return this.ui.messenger.routeFor(contact)
   }
 
   // Room left: LoRa packets and motaba's bridge both have a byte limit.

@@ -129,7 +129,7 @@ Most often the Meshtastic app is still connected to it. Close it, then try again
 That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for MeshCore, `|bc` for Bitchat, `|ns` for Nostr.
 
 **Are my messages private?**
-Private messages over the radio are encrypted between the two radios. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.
+A lock shows when only the people in a chat can read it: over Nostr, over Bluetooth, and on a radio channel with its own key. Direct messages over the radio are encrypted between the two radios if both run Meshtastic 2.5 or later, but the radio doesn't tell ekho, so they have no lock. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.
 
 **Something's wrong.**
 Open **settings** › **connection log**, copy it, and [open an issue](https://github.com/Casaide/ekho/issues) with it.

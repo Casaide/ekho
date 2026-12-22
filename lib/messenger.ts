@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import type Towns from './towns.ts'
-import Contacts, { migrate, type Address, type ContactEntry } from './contacts.ts'
+import Contacts, { migrate, waysTo, type Address, type ContactEntry } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
@@ -1289,7 +1289,9 @@ export default class Messenger extends EventEmitter {
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
     const best = options[0]?.carrier
-    return best === undefined ? this.route() : (networkOf(this.paths.get(best)!) as Via)
+    return best === undefined
+      ? wayOr(contact, this.route())
+      : (networkOf(this.paths.get(best)!) as Via)
   }
 
   // On a linked device, the way the phone will take, from what it said can
@@ -1297,7 +1299,8 @@ export default class Messenger extends EventEmitter {
   // its answer replaces this.
   _guess(contact: Contact): Via {
     if (isRadioRoom(contact)) return 'lora'
-    const fallback = contact.channel && this.radioChannel(contact) === null ? 'irc' : this.route()
+    const fallback =
+      contact.channel && this.radioChannel(contact) === null ? 'irc' : wayOr(contact, this.route())
     const live = this.remote?.live
     if (live === undefined) return fallback
     const { addresses } = this.peerOf(contact)
@@ -1404,7 +1407,9 @@ export default class Messenger extends EventEmitter {
         local: msg.id,
         contact: contact.id,
         text,
-        via: opts.via ?? null,
+        // The phone picks the way, except where this device just said it's
+        // private: then it's that one or none.
+        via: opts.via ?? (msg.via === 'nostr' || msg.via === 'ble' ? msg.via : null),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote })
@@ -1657,10 +1662,19 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
+    this._noteKey(contact, msg)
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
-    const sent = this._carrierFor(msg.via).send(this.peerOf(contact), out)
+    const carrier = this._carrierFor(msg.via)
+    // Never turned on here: the only way to someone can be one of those.
+    if (carrier === null) {
+      msg.state = 'failed'
+      msg.reason = msg.via.toUpperCase() + '_OFFLINE'
+      this.emit('update', msg)
+      return
+    }
+    const sent = carrier.send(this.peerOf(contact), out)
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -1784,9 +1798,9 @@ export default class Messenger extends EventEmitter {
 
   // The carrier for a path: our own if it's up, else a linked device's that
   // is, else our own, to fail with a reason.
-  _carrierFor(via: Via): Carrier {
+  _carrierFor(via: Via): Carrier | null {
     const up = this.paths.carriers.find((c) => networkOf(c) === via && c.live())
-    return up ?? this.paths.get(via)!
+    return up ?? this.paths.get(via)
   }
 
   // `at`: when it was said, for a line from a linked device's history.
@@ -2193,7 +2207,18 @@ export default class Messenger extends EventEmitter {
     if (after === undefined) this.emit('hidden', contact)
   }
 
+  // Whether the radio channel a message is on has its own key, as it is now.
+  _noteKey(contact: Contact, msg: Message): void {
+    if (!contact.channel || msg.via !== 'lora') return
+    const index = this.radioChannel(contact)
+    const key = index === null ? null : this.radioChannelKey(index)
+    if (key === null) delete msg.key
+    else msg.key = key
+  }
+
   _push(contact: Contact, msg: Message): void {
+    // On a linked device, the phone has said.
+    if (msg.state === 'received' && this.relay === null) this._noteKey(contact, msg)
     let thread = this._threads.get(contact.id)
     if (thread === undefined) {
       thread = []
@@ -2434,4 +2459,11 @@ function noop() {}
 export function lastKnown(thread: Message[]): number | null {
   for (let i = thread.length - 1; i >= 0; i--) if (thread[i].ref !== undefined) return thread[i].id
   return null
+}
+
+// With no way to someone up, where a message fails and says why: the route,
+// if it's a way to them at all, else one that is.
+function wayOr(contact: Contact, route: Via): Via {
+  const ways = contact.channel ? [] : waysTo(contact)
+  return ways.length === 0 || ways.includes(route) ? route : ways[0]
 }

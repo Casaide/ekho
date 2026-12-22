@@ -200,6 +200,10 @@ export interface Message {
   // Received over LoRa: its packet's id, by which others name it. Ours have
   // it as `id`.
   packet?: number
+  // On a radio channel, whether it had a key of its own when this was sent
+  // or received: it can be changed later, and this stays as readable as it
+  // was. Left out when not known.
+  key?: 'private' | 'public'
   // What it answers, over LoRa, where a reply names the packet: who said
   // it, and how it starts. Elsewhere that's written in the text itself.
   reply?: Quote

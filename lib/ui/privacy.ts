@@ -1,5 +1,6 @@
 import type Messenger from '../messenger.ts'
-import type { Contact, Via } from '../types.ts'
+import type { Contact, Message, Via } from '../types.ts'
+import { waysTo } from '../contacts.ts'
 import { isPrivateRoom } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
@@ -19,58 +20,67 @@ export interface Privacy {
 export function lineLock(
   messenger: Messenger,
   contact: Contact,
-  msg: { via: Via; also?: Via },
+  msg: Line,
   chat: Via
 ): boolean | null {
-  const locked = privacy(messenger, contact, msg.via, msg.also).locked
+  // Nothing is claimed either way about one from before its key was kept.
+  if (msg.via === 'lora' && contact.channel && keyOf(messenger, contact, msg) === null) return null
+  const { locked } = privacyOf(messenger, contact, msg)
   return locked === privacy(messenger, contact, chat).locked ? null : locked
 }
 
-// A message that came both ways (`also`) is only as private as the open one.
-export function privacy(messenger: Messenger, contact: Contact, via: Via, also?: Via): Privacy {
-  const first = path(messenger, contact, via)
-  if (also === undefined || !first.locked) return first
-  const second = path(messenger, contact, also)
+type Line = Pick<Message, 'via' | 'also' | 'key'>
+
+// Who can read a message, as it went. One that came both ways (`also`) is
+// only as private as the open one.
+export function privacyOf(messenger: Messenger, contact: Contact, msg: Line): Privacy {
+  const key = keyOf(messenger, contact, msg)
+  const first = path(contact, msg.via, key)
+  if (msg.also === undefined || !first.locked) return first
+  const second = path(contact, msg.also, key)
   if (second.locked) return first
-  return open('the same words also came over ' + also + ': ' + second.says)
+  return open('the same words also came over ' + msg.also + ': ' + second.says)
 }
 
-// Every way a chat has, whether or not it can be used now.
-function waysTo(messenger: Messenger, contact: Contact): Via[] {
-  if (contact.channel) {
-    return roomOf(messenger, contact).paths.map(
-      (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
-    )
-  }
-  return [
-    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
-    ...(contact.nodes.length > 0 ? ['lora' as const] : []),
-    ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.nicks.length > 0 ? ['irc' as const] : [])
-  ]
-}
-
-// The way a chat goes now, as the line by the message box says it. With no
-// way to someone up, one they have, never one that couldn't reach them: so
-// the lock there and the one by their name can't disagree.
-export function wayNow(messenger: Messenger, contact: Contact): Via {
-  const via = messenger.routeFor(contact)
-  if (contact.channel) return via
-  const ways = waysTo(messenger, contact)
-  return ways.length === 0 || ways.includes(via) ? via : ways[0]
+// Who could read what's sent on a path now.
+export function privacy(messenger: Messenger, contact: Contact, via: Via): Privacy {
+  return path(contact, via, keyNow(messenger, contact))
 }
 
 // Whether every way a chat has is private, so whatever is said in it is: a
 // lock beside its name, in chats and once it's open.
 export function allPrivate(messenger: Messenger, contact: Contact): boolean {
-  const ways = waysTo(messenger, contact)
+  const ways: Via[] = contact.channel
+    ? roomOf(messenger, contact).paths.map(
+        (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
+      )
+    : waysTo(contact)
   // Before the radio says its channels, a private one's chat has none. Once
   // it has, one without isn't on it, or not under that key any more.
   if (ways.length === 0) return isPrivateRoom(contact) && !messenger.channelsKnown
-  return ways.every((via) => path(messenger, contact, via).locked)
+  return ways.every((via) => privacy(messenger, contact, via).locked)
 }
 
-function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
+type Key = 'private' | 'public' | null
+
+// Whether a radio channel has a key of its own now, null if not known.
+function keyNow(messenger: Messenger, contact: Contact): Key {
+  const index = messenger.radioChannel(contact)
+  if (index !== null) return messenger.radioChannelKey(index)
+  // Before the radio says its channels, a private one's conversation knows.
+  return isPrivateRoom(contact) && !messenger.channelsKnown ? 'private' : null
+}
+
+// The same when a message went. The key is the channel's to change, so for
+// one that doesn't say, only what can't have been otherwise: a private
+// channel's conversation is only ever that channel's.
+function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
+  if (msg.key !== undefined) return msg.key
+  const now = keyNow(messenger, contact)
+  return now === 'private' && !isPrivateRoom(contact) ? null : now
+}
+
+function path(contact: Contact, via: Via, key: Key): Privacy {
   if (via === 'nostr' || via === 'ble') {
     return locked('only the two of you can read it.')
   }
@@ -82,10 +92,6 @@ function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
         'radios nearby may be able to read it, unless both of yours run meshtastic 2.5 or later.'
       )
     }
-    const index = messenger.radioChannel(contact)
-    // Before the radio says its channels, its own conversation knows.
-    const kept = isPrivateRoom(contact) ? 'private' : null
-    const key = index === null ? kept : messenger.radioChannelKey(index)
     if (key === 'private') return locked("only people with this channel's key can read it.")
     if (key === 'public') return open('anyone with a radio nearby can read it.')
     return open('anyone with a radio nearby may be able to read it.')
