@@ -70,6 +70,24 @@ told() {
   adb shell dumpsys notification --noredact | grep "pkg=$app" | grep -c "id=${1:-$told_id}" || true
 }
 
+# ekho's lasting notifications: its service's and the listener's share one,
+# so exactly one whatever runs. Not counting what's told, or "ekho stopped".
+lasting() {
+  adb shell dumpsys notification --noredact | grep "NotificationRecord" | grep "pkg=$app " |
+    grep -v -e "id=$told_id " -e "id=$stranger_id " -e "id=1701537904 " -e "tag=ranker_group" | grep -c . || true
+}
+
+one() {
+  got=$(lasting)
+  if [ "$got" = 1 ]; then
+    echo "ok   one lasting notification ($1)"
+  else
+    echo "FAIL one lasting notification ($1): $got"
+    adb shell dumpsys notification --noredact | grep "NotificationRecord" | grep "pkg=$app " || true
+    failed=1
+  fi
+}
+
 # The title of what's told: the friend's name.
 titled() {
   adb shell dumpsys notification --noredact | grep -A40 "id=$told_id" |
@@ -143,6 +161,7 @@ launch
 sleep 40
 wrap
 check open 0
+one open
 
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service
@@ -172,6 +191,7 @@ done
 check data 0
 wrap
 check swiped 1
+one swiped
 if [ "$(titled)" -gt 0 ]; then
   echo "ok   named (told as from Friend)"
 else
@@ -223,6 +243,7 @@ booted
 sleep 30
 wrap
 check rebooted 1
+one rebooted
 
 launch
 sleep 15
