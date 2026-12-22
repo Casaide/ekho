@@ -13,7 +13,7 @@ export interface Response {
   ok: boolean
   status: number
   headers: { get(name: string): string | null }
-  body: AsyncIterable<Uint8Array> | null
+  body: (AsyncIterable<Uint8Array> & { cancel(): Promise<void> }) | null
   text(): Promise<string>
   arrayBuffer(): Promise<ArrayBuffer>
 }
@@ -143,10 +143,17 @@ export default class Previews extends EventEmitter {
     const embed = oembed(url)
     if (embed !== null) return this._embed(url, embed)
 
-    const res = await this._get(url, {
-      accept: 'text/html, image/*',
-      'user-agent': 'ekho (link preview)'
-    })
+    const headers = { accept: 'text/html, image/*', 'user-agent': 'ekho (link preview)' }
+    const found = await this._get(url, headers, (res) => this._page(url, res))
+    if (found === null || found.imageUrl === null || found.image !== null) return found
+    // The page's image is a bonus: the preview shows without it if it fails.
+    try {
+      found.image = await this._image(found.imageUrl)
+    } catch {}
+    return found
+  }
+
+  async _page(url: string, res: Response): Promise<Preview | null> {
     if (!res.ok) return null
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     const length = Number(res.headers.get('content-length') ?? 0)
@@ -159,20 +166,14 @@ export default class Previews extends EventEmitter {
     }
 
     if (!type.includes('html') || length > PAGE) return null
-    const found = preview(url, b4a.toString(await start(res, PAGE)))
-    if (found === null || found.imageUrl === null) return found
-    // The page's image is a bonus: the preview shows without it if it fails.
-    try {
-      found.image = await this._image(found.imageUrl)
-    } catch {}
-    return found
+    return preview(url, b4a.toString(await start(res, PAGE)))
   }
 
   // A video's title, channel and thumbnail, from its oEmbed JSON.
   async _embed(url: string, from: string): Promise<Preview | null> {
-    const res = await this._get(from, { accept: 'application/json' })
-    if (!res.ok) return null
-    const about = JSON.parse(b4a.toString(await start(res, PAGE)))
+    const about = await this._get(from, { accept: 'application/json' }, async (res) =>
+      res.ok ? JSON.parse(b4a.toString(await start(res, PAGE))) : {}
+    )
     if (typeof about.title !== 'string') return null
     const found: Preview = {
       url,
@@ -222,27 +223,38 @@ export default class Previews extends EventEmitter {
     })
   }
 
-  // Fetched, following redirects ourselves so that each is checked.
-  async _get(url: string, headers: Record<string, string>): Promise<Response> {
+  // What `use` makes of a site's answer, which is closed after, read or not.
+  // Redirects are followed here rather than by fetch, so that each is checked.
+  async _get<T>(
+    url: string,
+    headers: Record<string, string>,
+    use: (res: Response) => Promise<T>
+  ): Promise<T> {
     let at = url
     for (let hop = 0; hop <= HOPS; hop++) {
       if (!/^https:\/\//i.test(at)) throw new Error('not https')
-      const res = await timed(this.fetch(at, { headers, redirect: 'manual' }))
-      const to = res.headers.get('location')
-      if (res.status < 300 || res.status > 399 || to === null) return res
-      // What it says beside the redirect isn't wanted: this closes it.
-      await start(res, 1)
+      const asked = this.fetch(at, { headers, redirect: 'manual' })
+      let to: string | null
+      try {
+        const res = await timed(asked)
+        to = res.status >= 300 && res.status <= 399 ? res.headers.get('location') : null
+        if (to === null) return await use(res)
+      } finally {
+        // One that answers after we've given up is closed too.
+        asked.then(close, noop)
+      }
       at = new URL(to, at).href
     }
     throw new Error('too many redirects')
   }
 
-  async _image(url: string): Promise<string | null> {
-    const res = await this._get(url, { accept: 'image/*' })
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-    const length = Number(res.headers.get('content-length') ?? 0)
-    if (!res.ok || !(type in TYPES) || length > IMAGE) return null
-    return this._keep(url, type, res)
+  _image(url: string): Promise<string | null> {
+    return this._get(url, { accept: 'image/*' }, async (res) => {
+      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+      const length = Number(res.headers.get('content-length') ?? 0)
+      if (!res.ok || !(type in TYPES) || length > IMAGE) return null
+      return this._keep(url, type, res)
+    })
   }
 
   async _keep(url: string, type: string, res: Response): Promise<string | null> {
@@ -268,11 +280,16 @@ async function read(res: Response, max: number, until: number): Promise<Uint8Arr
   for await (const chunk of res.body) {
     chunks.push(chunk)
     size += chunk.byteLength
-    // Leaving the loop closes the connection.
     if (size >= max || Date.now() > until) break
   }
   return b4a.concat(chunks).subarray(0, max)
 }
+
+function close(res: Response): void {
+  res.body?.cancel().catch(noop)
+}
+
+function noop(): void {}
 
 // A promise, or an error once it's taken too long.
 function timed<T>(promise: Promise<T>): Promise<T> {

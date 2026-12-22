@@ -27,6 +27,7 @@ import { vouched, proves, trust, type Trust } from './trust.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
+import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
@@ -914,10 +915,9 @@ export default class Messenger extends EventEmitter {
   // Whether a line's links work as they stand, with their previews: ours,
   // someone saved who's proven to have sent it, or a sender the user always
   // shows. Anyone else's, in a direct chat too, are words until opened up:
-  // fetching one tells their site where we are. An ntfy topic is one the
-  // user follows, with no sender to judge.
+  // fetching one tells their site where we are.
   opensLinks(contact: Contact, msg: Message): boolean {
-    if (msg.state !== 'received' || msg.via === 'ntfy') return true
+    if (msg.state !== 'received') return true
     if (this._always.has(senderKey(msg))) return true
     const sender = contact.channel ? this._senderOf(contact, msg) : contact
     return sender !== null && sender.saved && (proves(sender, msg) || vouched(sender, msg))
@@ -2355,7 +2355,14 @@ function take(ours: Message, msg: Message): void {
 
 // A reply as text, for where nothing else says what it answers.
 function written(quoted: Quote): string {
-  return '↩️ "' + quoted.name + ': ' + quote(quoted.text) + '": '
+  return '↩️ "' + unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text)) + '": '
+}
+
+// Links as a word: what's quoted goes out as ours, and theirs aren't.
+function unlinked(text: string): string {
+  return parts(text)
+    .map((p) => (p.url === null ? p.text : 'link'))
+    .join('')
 }
 
 // Only symbols, and few: anything else is words.

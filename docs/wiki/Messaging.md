@@ -100,7 +100,7 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. That's how to share a voice note: record it, upload it, send the link.
 - Previews are kept for a week, so they don't load again.
-- Only links from someone you added in person, sent in a way that proves it's them, load by themselves: loading one tells its site your internet address. For anyone else's, tap **show link**.
+- Only links from someone you added in person, sent in a way that proves it's them, load by themselves: loading one tells its site your internet address. For anyone else's, tap **show link**. Someone you chose to **always show** in a place counts too.
 - Only secure (`https`) links have previews.
 
 ## Long conversations

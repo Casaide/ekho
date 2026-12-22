@@ -79,9 +79,9 @@ export interface Preview {
 
 // From the start of a page's HTML. Null if it has no title to show.
 export function preview(url: string, html: string): Preview | null {
-  // Neither goes past the next `<`: a page of tags never closed would be
-  // searched to its end from each one, for minutes.
-  const metas = html.match(/<meta\b[^<>]*>/gi) ?? []
+  // Only as far as the last `>`, and a title's tag never past the next `<`:
+  // a page of tags never closed would be searched to its end from each one.
+  const metas = html.slice(0, html.lastIndexOf('>') + 1).match(/<meta\b[^>]*>/gi) ?? []
   const meta = (name: string) => {
     for (const tag of metas) {
       const key = attribute(tag, 'property') ?? attribute(tag, 'name')

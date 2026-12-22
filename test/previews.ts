@@ -5,8 +5,23 @@ import { settle } from './helpers.ts'
 
 const { test } = tap
 
-async function* chunks(...parts: Uint8Array[]) {
-  yield* parts
+// How many answers were closed.
+let closed = 0
+
+function chunks(...parts: Uint8Array[]) {
+  return body(
+    (async function* () {
+      yield* parts
+    })()
+  )
+}
+
+function body(source: AsyncGenerator<Uint8Array>) {
+  return Object.assign(source, {
+    cancel: async () => {
+      closed++
+    }
+  })
 }
 
 function redirect(to: string) {
@@ -213,7 +228,7 @@ test('no more of a page is read than its preview needs', async (t) => {
       yield b4a.alloc(64 * 1024, 'x')
     }
   }
-  const previews = new Previews(async () => ({ ...page(''), body: endless() }))
+  const previews = new Previews(async () => ({ ...page(''), body: body(endless()) }))
   const ready = new Promise((resolve) => previews.on('preview', resolve))
   previews.get('https://a.bg')
   await ready
@@ -235,4 +250,22 @@ test('an image bigger than it says is not kept', async (t) => {
   await ready
   t.deepStrictEqual(saved, [])
   t.equal(previews.get('https://a.bg/big.png'), null)
+})
+
+test("an answer that isn't wanted is closed", async (t) => {
+  closed = 0
+  const previews = new Previews(async (url) =>
+    url === 'https://a.bg/gone'
+      ? { ...page('not here'), ok: false, status: 404 }
+      : url === 'https://a.bg/x.pdf'
+        ? page('pdf', 'application/pdf')
+        : redirect('https://a.bg/gone')
+  )
+  for (const url of ['https://a.bg/gone', 'https://a.bg/x.pdf', 'https://a.bg/old']) {
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.get(url)
+    await ready
+  }
+  await settle()
+  t.equal(closed, 4, 'each of them, and the redirect')
 })

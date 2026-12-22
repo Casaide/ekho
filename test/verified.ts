@@ -387,3 +387,13 @@ test('links work as they stand only from someone proven, in a direct chat too', 
 
   t.ok(messenger.opensLinks(maya, messenger.send(maya, 'https://a.bg')), 'your own')
 })
+
+test("answering a stranger's link doesn't make it one of ours", (t) => {
+  const { stream, messenger } = setup()
+  stream.serve(':eve!u@h PRIVMSG dom :https://a.bg/xyz look at this\r\n')
+  const eve = messenger.contacts.byNick('eve')!
+  messenger.react(messenger.thread(eve)[0], '👍')
+
+  const ours = messenger.thread(eve).at(-1)!
+  t.equal(ours.text, '↩️ "eve: link look…": 👍')
+})
