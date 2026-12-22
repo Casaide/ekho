@@ -54,6 +54,8 @@ add_dex(
     android/ListenAlarm.java
     android/Relay.java
     android/WebSocket.java
+    android/Nip44.java
+    android/Sealed.java
   INCLUDE_JARS
     ${android_jar}
 )
