@@ -279,6 +279,17 @@ test('over Nostr, a relay that takes nothing is tried again later, not at once',
   t.notOk(a.due(IVAN), 'sent once the wait is over')
 })
 
+test('over Nostr, one sent before they had you saved comes when they ask', async (t) => {
+  const { a, b, na, nb } = nostrPair()
+  a.set({ name: 'Ana', about: '', picture: null })
+  a.sent(IVAN, a.mine!.v) // Taken by a relay, and dropped at the other end.
+  await na.sync([IVAN])
+  t.equal(b.get(ANA), null)
+  await nb.ask(ANA)
+  await tick()
+  t.equal(b.get(ANA)!.name, 'Ana')
+})
+
 test('over Nostr, no relay up holds nothing back for when one is', async (t) => {
   const c = clock()
   const a = new Profiles({ now: c.now })

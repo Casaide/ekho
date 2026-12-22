@@ -75,6 +75,9 @@ export default class Profiling {
     messenger.on('data', (m: any) => {
       if (m.via === 'nostr' && this.nostr !== null) this.nostr.ondata(m.from, m.data).catch(noop)
     })
+    messenger.on('connected', (key: string) => {
+      if (!this.linked) this.nostr?.ask(key).catch(noop)
+    })
     // Someone newly saved, as on meeting: say again what we hold on every
     // link, and send to their Nostr key.
     messenger.on('contacts', () => {

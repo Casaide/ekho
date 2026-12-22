@@ -41,6 +41,14 @@ Messages proven to be from someone you met in person arrive as their own convers
 
 Nobody else, no channel, and no unproven message gets through. ekho doesn't need access to your phone's contacts for this.
 
+## Connect with someone from IRC or the radio
+
+![Someone from IRC asking to connect](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-connect.png)
+
+You know someone from IRC or their radio, and you both use ekho? Open their info and tap **ask to connect on ekho**. They get a short message with your ekho contact, the way you already talk. If they tap **connect**, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message.
+
+Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Connecting doesn't prove who someone is, as anyone can use a nick or a radio name: they stay **not verified** until you meet. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
+
 ## Message requests
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.

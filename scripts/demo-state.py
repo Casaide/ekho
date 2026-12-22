@@ -115,6 +115,11 @@ lena_said = threads[lena['id']]
 lena_said[3]['reply'] = {'packet': 1, 'name': 'Lena', 'text': lena_said[2]['text']}
 lena_said[4]['reactions'] = [{'emoji': '🎉', 'from': None, 'address': None, 'state': 'delivered'}]
 lena_said[1]['reactions'] = [{'emoji': '👍', 'from': 'Lena', 'address': lena['id']}]
+# Someone from IRC asks to connect on ekho.
+if '--asked' in sys.argv:
+    ask = 'I use ekho to chat privately. My contact: nostr:npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd code k7f3x9q2mp'
+    threads[jules['id']].append(msg(jules['id'], ask, 'irc', 'received', 3, address='jules'))
+
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if args and args[0] == anna['id']:
     contacts.append(anna)

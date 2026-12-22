@@ -2,6 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { whatConnects } from './contact.ts'
 import { explain } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, SEALED } from '../messenger.ts'
@@ -143,6 +144,8 @@ export default class Thread {
   // Above the messages, in a message request: what can be done with it.
   _request: any
   _requestKey: string
+  // Who asked to connect and was put off, until ekho starts again.
+  _later: Set<string>
   _list: any
   // By the message box: ekho's lock, and `private` or `not private`.
   _lock: any
@@ -247,6 +250,7 @@ export default class Thread {
     this._faceKey = ''
     this._request = view({})
     this._requestKey = ''
+    this._later = new Set()
     this._list = scroll({ padding: PADDING, gap: 14 })
     this._width = 390
     this._list.on('layout', (frame: { width: number; height: number }) => {
@@ -452,10 +456,12 @@ export default class Thread {
       thread.length > 0 &&
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
+    const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
+    const asking = ask !== null && !this._later.has(contact.id)
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate
-        ? contact.id + (mate ? '\u0000mate' : '')
+      request || mate || asking
+        ? contact.id + (mate ? '\u0000mate' : '') + (asking ? '\u0000' + ask.id : '')
         : bridged !== null
           ? contact.id + '\u0000' + bridged
           : ''
@@ -465,6 +471,7 @@ export default class Thread {
     if (bridged !== null) {
       return this._renderBridge(contact, cell!, bridged)
     }
+    if (asking) return this._renderAsking(contact, ask)
     if (!request && !mate) return
     this._request.appendChild(
       view(
@@ -494,6 +501,44 @@ export default class Thread {
         ]
       )
     )
+  }
+
+  // Someone you know from IRC or the radio asks to connect on ekho.
+  _renderAsking(contact: Contact, ask: Message): void {
+    const { messenger } = this.ui
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(displayName(contact) + ' wants to connect on ekho', {
+            color: colors.text,
+            fontSize: 12
+          }),
+          text(whatConnects(messenger, ask), {
+            color: colors.muted,
+            fontSize: 11,
+            lineHeight: 16
+          }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('connect', () => messenger.connect(contact, ask), chip(colors.accent)),
+            button('not now', () => this._putOff(contact), chip(colors.muted)),
+            ...(messenger.isRequest(contact)
+              ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
+              : [])
+          ])
+        ]
+      )
+    )
+  }
+
+  _putOff(contact: Contact): void {
+    this._later.add(contact.id)
+    this.ui.schedule()
   }
 
   // A place a bridge copies onto a channel: what that means, and the offer
