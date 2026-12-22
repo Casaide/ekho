@@ -43,9 +43,9 @@ It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
 
 Android sometimes closes ekho to save memory, and then nothing on the phone is listening. The always-on device can wake it: when a message comes for you, it sends a wake-up through a push app on your phone, and you get the notification even with ekho closed.
 
-1. Install a push app: [ntfy](https://ntfy.sh) or Sunup both work as they are. Any [UnifiedPush app](https://unifiedpush.org/users/distributors/) does. Open it once, so Android lets it run.
-2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, tap **turn on**. ekho uses your push app, or asks which one if you have several. If it says it couldn’t set them up, tap **try again**, or **turn off**. Messages still come while ekho is open.
-3. It says **on** once it works.
+1. Install a push app: [ntfy](https://ntfy.sh) or Sunup both work as they are. Any [UnifiedPush app](https://unifiedpush.org/users/distributors/) does. Open it once, so Android lets it run. Some phones, such as those with /e/OS, have one built in, and ekho uses it if it’s the only one.
+2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, tap **turn on**. ekho uses your push app, or asks which one if you have several. If your push app doesn’t answer, install another and pick it there. If it says it couldn’t set them up, tap **try again**, or **turn off**. Messages still come while ekho is open.
+3. It says **on** once it works. If your push app says no, or its server has no https address, ekho says so and what to change.
 
 The wake-up is encrypted to your phone: the push app and its server see only that something came, not who wrote or what. Direct messages and lines naming you wake you; busy channels don't. Radio messages aren't covered yet: they wait on your radio until ekho opens.
 
@@ -68,6 +68,6 @@ They never share history or logins. Whoever runs the device can read what it kee
 - **Nothing missed.** Lines said while your phone slept arrive when it's back, dated when they were said, and count as unread. Each line shows once, even if both devices heard it.
 - **The radio stays on the phone.** LoRa still works with no internet at all.
 - **If the always-on device is off,** the phone connects to IRC itself, as before.
-- **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **forget** it under **settings** › **devices**, then change your IRC password: forgetting it stops anything new reaching it, but can't take back what it has.
+- **It holds your IRC password,** sent from the phone over the encrypted link and sealed so only it can read it. If you lose it or stop trusting it, **forget** it under **settings** › **devices**, then change your IRC password: forgetting it stops anything new reaching it, and its wake-ups reaching your phone, but can't take back what it has.
 
 Not yet tried on a Raspberry Pi: if it doesn't start, see [[Troubleshooting]] and say what it printed.

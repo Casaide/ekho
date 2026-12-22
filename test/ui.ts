@@ -978,6 +978,25 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   t.equal(order(), 'sofia first')
 })
 
+test('a chat swiped away comes back with a message sent before the last one', async (t) => {
+  const ntfy = new FakeNtfy()
+  const alerts = 'https://ntfy.example.org/alerts'
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [alerts] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ntfy.hear(alerts, 'door opened')
+  ui.clear(messenger.contacts.get(alerts)!)
+  ui.render()
+  t.notOk(texts(ui.root).includes('alerts'))
+
+  ntfy.hear(alerts, 'sent while ekho was closed', Date.now() - 60_000)
+  ui.render()
+  t.ok(texts(ui.root).includes('alerts'))
+})
+
 test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const cleared: string[] = []
@@ -1771,8 +1790,21 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
 
   ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.includes('open ntfy once')))
+  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for ntfy to answer')))
+  t.ok(texts(ui.root).includes('use Sunup'), 'another one here can be used instead')
   t.ok(texts(ui.root).includes('turn off'), 'a way out while it waits')
+
+  ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps: apps.slice(0, 1) })
+  ui.render()
+  t.ok(texts(ui.root).includes('find a push app'), 'with no other, where to get one')
+  t.notOk(
+    texts(ui.root).some((value) => value.includes('pi to')),
+    'the always-on device has no part in it yet'
+  )
+
+  ui.setWaking({ status: 'telling', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('waiting for pi to confirm')))
 
   ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
   ui.render()
@@ -1786,6 +1818,20 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
     'says it stopped, and how to fix it'
   )
   t.ok(texts(ui.root).includes('ntfy'))
+
+  ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps, reason: 'ACTION_REQUIRED' })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('ntfy isn’t ready: open it')))
+  t.ok(texts(ui.root).includes('use Sunup'), 'or another push app')
+  t.ok(texts(ui.root).includes('try again'))
+
+  ui.setWaking({ status: 'refused', app: 'io.heckel.ntfy', apps: [], reason: 'NETWORK' })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.startsWith('your push app couldn’t get online')))
+
+  ui.setWaking({ status: 'insecure', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('ekho needs https')))
 
   ui.setWaking({ status: 'off', app: null, apps: [] })
   ui.render()

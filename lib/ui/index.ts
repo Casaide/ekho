@@ -164,6 +164,8 @@ export interface Waking {
   status: WakingStatus
   app: string | null
   apps: { id: string; name: string }[]
+  // Why the push app refused, as it said it (`refused`).
+  reason?: string | null
 }
 
 // A screen to go back to, and who its conversation or info was with.
@@ -420,6 +422,8 @@ export default class Ui extends EventEmitter {
     messenger.on('message', (_msg: Message, contact: Contact) => {
       // A message arriving in the open conversation is read already.
       if (this._reading(contact)) this.messenger.markRead(contact)
+      // Swiped away until now, whenever the message says it was sent.
+      delete this.cleared[contact.id]
       this.schedule()
     })
     messenger.on('update', () => this.schedule())

@@ -82,3 +82,23 @@ test("nostr's seen wraps come through, and a damaged copy is dropped on its own"
     'nostrSeen'
   ])
 })
+
+test('how far ntfy was read comes through, and a damaged copy is dropped on its own', (t) => {
+  const server = {
+    since: 1_700_000_000,
+    topics: { alerts: 1_690_000_000, pi: null },
+    seen: [['a', 5]]
+  }
+  const good = { 'https://ntfy.example.org': server }
+  t.deepStrictEqual(clean({ ntfySeen: good }), { state: { ntfySeen: good }, dropped: [] })
+  t.deepStrictEqual(clean({ ntfySeen: {} }).dropped, [])
+  for (const bad of [
+    { x: null },
+    { x: { ...server, since: 'x' } },
+    { x: { ...server, topics: null } },
+    { x: { ...server, topics: { alerts: 'x' } } },
+    { x: { ...server, seen: [['a']] } }
+  ]) {
+    t.deepStrictEqual(clean({ ntfySeen: bad }).dropped, ['ntfySeen'])
+  }
+})

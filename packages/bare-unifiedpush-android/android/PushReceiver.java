@@ -31,7 +31,10 @@ public class PushReceiver extends BroadcastReceiver {
         }
         break;
       case PushBridge.CONNECTOR + "REGISTRATION_FAILED":
-        PushBridge.onFailed(app, token, intent.getStringExtra("reason"));
+        String reason = intent.getStringExtra("reason");
+        // In words, from push apps on the spec before this one (AND_2).
+        if (reason == null) reason = intent.getStringExtra("message");
+        PushBridge.onFailed(app, token, reason);
         break;
       case PushBridge.CONNECTOR + "UNREGISTERED":
         PushBridge.onUnregistered(app, token);
