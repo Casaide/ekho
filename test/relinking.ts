@@ -345,3 +345,40 @@ test('a request that isn’t one stops nothing after it', { timeout: 60_000 }, a
   mac.say('hi')
   t.ok(await until(() => phone.said('hi') === 1))
 })
+
+test(
+  'a code used once links nothing more, not even the same device again',
+  { timeout: 60_000 },
+  async (t) => {
+    const phone = await onPhone(t)
+    phone.online()
+    const mac = await onMac(t, phone)
+    await mac.link()
+    await mac.linker.unlink()
+    await mac.linker.join(parse(phone.code())!)
+    t.notOk(mac.linker.linked)
+    t.ok(mac.linker.error!.includes('that code is used'))
+
+    await mac.link()
+    phone.linker.forget('mac')
+    const { hex, encoded } = phone.pairing.requests.at(-1)!
+    await phone.pairing.send(hex, encoded)
+    t.deepStrictEqual(phone.linker.state().devices, [], 'forgotten stays forgotten')
+  }
+)
+
+test(
+  'a phone starts with an always-on device off that has lines left to read',
+  { timeout: 60_000 },
+  async (t) => {
+    const phone = await onPhone(t)
+    await onPi(t, phone, 'pi')
+    const { saved } = phone.linker.devices
+    const [pi] = saved.devices
+    pi.past = [{ ...pi.history!, read: 0, length: 5 }]
+    const again = new Linker(new Messenger(), dir('phone'), saved, { name: 'phone', bootstrap: [] })
+    t.teardown(() => again.destroy())
+    await again.ready()
+    t.equal(again.runsIrc(), true)
+  }
+)
