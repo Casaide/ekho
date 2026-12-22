@@ -11,6 +11,7 @@ import Notifier from '../lib/notifier.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import { clean } from '../lib/saved.ts'
+import { portable } from '../lib/restore.ts'
 import { wentPrivate, allPrivate } from '../lib/ui/privacy.ts'
 import parse from '../packages/bare-unifiedpush-android/state.js'
 import { FakeLog, clock, settle } from './helpers.ts'
@@ -162,6 +163,7 @@ function setup(
     push?: FakePush
     load?: (() => Promise<any>) | null
     linked?: () => boolean
+    leaving?: () => boolean
     phone?: Uint8Array
   } = {}
 ) {
@@ -196,6 +198,7 @@ function setup(
       return saving
     },
     linked: opts.linked,
+    leaving: opts.leaving,
     state: opts.state,
     now: time.now
   })
@@ -464,6 +467,91 @@ test('another push app: kept to the first, until that is gone', async (t) => {
   await settle()
   t.equal(s.push.regs[s.nas.key].distributor, 'sunup')
   t.ok((s.way() as any).push.endpoint.includes('sunup'), 'and the machine knows')
+})
+
+test('restored from a backup, each machine knows where to write', async (t) => {
+  const s = setup()
+  s.messenger.addMachine(s.address)
+  await settle()
+  const old = s.push.regs[s.nas.key].endpoint
+  const backup = portable({
+    ...JSON.parse(JSON.stringify({ messenger: s.messenger, machines: s.machines })),
+    link: null
+  })
+  // On another phone: nothing there, and the machine hears of the new one.
+  const messenger = new Messenger({ state: backup.messenger })
+  const other = setup({ messenger, phone: s.phone.secret, state: backup.machines })
+  await other.machines.sync()
+  await settle()
+  t.equal(other.topics.posts.length, 1)
+  t.equal(other.machines.status(messenger.contacts.byMachine(s.nas.key)!), 'told')
+
+  // Over the same ekho its address stays, as a machine that only sends would
+  // never hear of another; one for a machine that isn't in the backup ends.
+  s.push.regs.gone = { distributor: 'ntfy', status: 'on', endpoint: 'https://push.example.org/x' }
+  const kept = JSON.parse(JSON.stringify(s.machines))
+  const same = { messenger: new Messenger({ state: backup.messenger }), push: s.push, state: kept }
+  const again = setup({ ...same, phone: s.phone.secret })
+  await again.machines.sync()
+  await settle()
+  t.deepStrictEqual(Object.keys(s.push.regs), [s.nas.key])
+  t.equal(s.push.regs[s.nas.key].endpoint, old)
+  t.equal(again.topics.posts.length, 0, 'which it knows')
+
+  // From another ekho, with another key: told, as it only takes a known one.
+  const another = setup({ ...same, messenger: new Messenger({ state: backup.messenger }) })
+  await another.machines.sync()
+  await settle()
+  t.equal(another.topics.posts.length, 1)
+
+  const none = setup({ push: s.push, state: kept })
+  await none.machines.sync()
+  t.deepStrictEqual(s.push.regs, {}, 'with no machines in it either')
+})
+
+test('what comes while a restore waits is kept for after it', async (t) => {
+  let leaving = false
+  const s = setup({ leaving: () => leaving })
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  leaving = true
+  s.say('fire')
+  await settle()
+  t.equal(s.messenger.thread(contact).length, 0)
+  t.equal(s.push.files.length, 1)
+  leaving = false
+  await s.machines.sync()
+  t.equal(s.messenger.thread(contact).length, 1, 'called off')
+})
+
+test('an address asked for with a lost key ends, once the addon says what there is', async (t) => {
+  const s = setup()
+  s.push.regs[s.nas.key] = { distributor: 'ntfy', status: 'on', endpoint: 'https://x.example.org/' }
+  const { senders } = s.push
+  s.push.senders = () => {
+    s.push.emit('broken', 'no keystore')
+    return { p256dh: null, auth: null, senders: {} }
+  }
+  s.messenger.addMachine(s.address)
+  await settle()
+  t.equal(s.machines.toJSON().vapid, null, 'nothing on top of what may be there')
+  s.push.senders = senders
+  await s.machines.sync()
+  await settle()
+  t.ok(s.push.regs[s.nas.key].endpoint!.includes('push.example.org'), 'a new one')
+})
+
+test('added again while it is being told', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await Promise.resolve()
+  await Promise.resolve()
+  s.messenger.addMachine(s.address)
+  await settle()
+  await s.machines.sync()
+  await settle()
+  t.equal(s.machines.status(contact), 'told')
+  t.equal(s.machines.error, null)
 })
 
 test('told once its server is back', async (t) => {

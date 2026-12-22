@@ -23,6 +23,7 @@ A messenger for Meshtastic radios. You message people, not networks: one convers
 - [[IRC commands]]: `/whois`, `/me`, `/msg`, `/join`, `/part`
 - [[Linking a Mac]]: the desktop, mirroring your phone
 - [[Always-on device]]: a Pi that keeps IRC, so nothing said while your phone sleeps is lost
+- [[Backup]]: a locked copy of everything, and bringing it back on another phone
 - [[Troubleshooting]]
 
 These pages live in the repository, in `docs/wiki/`, and are published here on every merge. Edit them there.

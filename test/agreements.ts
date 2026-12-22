@@ -3,6 +3,7 @@ import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
 import Agreements, { TYPE, hear, linkKeyPair, say, standing } from '../lib/agreements.ts'
 import Messenger from '../lib/messenger.ts'
+import { portable } from '../lib/restore.ts'
 import { FakeNostr } from './helpers.ts'
 
 const { test } = tap
@@ -377,4 +378,42 @@ test('turned off after sending failed, it is said at once', (t) => {
   ana.nostr.send = send
   ana.messenger.setDirect(bos(), false)
   t.equal(ana.nostr.sends.length, 2)
+})
+
+test('restored from before the key was changed, both find each other again', (t) => {
+  const { ana, bo, bos, anas } = agree()
+  const backup = portable({
+    messenger: ana.messenger,
+    direct: ana.agreements.generation
+  })
+  // Off and on again since: another key, said later than the backup knows.
+  for (const on of [false, true]) {
+    ana.clock.now += 1000
+    bo.clock.now += 1000
+    ana.messenger.setDirect(bos(), on)
+    talk(ana, bo)
+    if (on) bo.messenger.setDirect(anas(), true)
+    talk(ana, bo)
+  }
+  t.equal(standing(anas()), 'both')
+
+  ana.clock.now += 1000
+  bo.clock.now += 1000
+  const nostr = new FakeNostr()
+  nostr.relay(true)
+  const messenger = new Messenger({
+    nostr: nostr as never,
+    now: () => ana.clock.now,
+    state: backup.messenger
+  })
+  const agreements = new Agreements(messenger, ana.seed, hex(new Uint8Array(32).fill(1)), {
+    generation: backup.direct
+  })
+  const again = { ...ana, nostr, messenger, agreements }
+  agreements.settle()
+  talk(again, bo)
+  const [hers] = agreements.people()
+  const [his] = bo.agreements.people()
+  t.equal(his.key, hex(hers.pair.publicKey), 'he looks for the key she answers to')
+  t.equal(hers.key, hex(his.pair.publicKey), 'and she for his')
 })
