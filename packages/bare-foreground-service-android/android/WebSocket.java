@@ -192,6 +192,9 @@ final class WebSocket {
         for (int i = 0; i < 8; i++) length = (length << 8) | next();
       }
       if (length > MAX || length < 0) throw new IOException("frame too big");
+      // Control frames (close, ping, pong) are short and whole, as the
+      // protocol says: a relay sending others is broken or hostile.
+      if (opcode >= 0x8 && (length > 125 || !fin)) throw new IOException("bad control frame");
       byte[] mask = null;
       if ((second & 0x80) != 0) {
         mask = new byte[4];

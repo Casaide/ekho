@@ -43,6 +43,11 @@ final class Relay implements Runnable {
   // How long a connection lasts to count as good without that.
   private static final long LASTED = 60_000;
   private long opened = 0;
+  private static final java.util.regex.Pattern HEX64 =
+      java.util.regex.Pattern.compile("[0-9a-f]{64}");
+  static final int FLOOD = 60;
+  private long minute = 0;
+  private int count = 0;
   private final Object waiting = new Object();
 
   Relay(String url, String pub, boolean firstRun, Listener listener) {
@@ -130,6 +135,14 @@ final class Relay implements Runnable {
         JSONObject event = message.getJSONObject(2);
         if (event.optInt("kind") != 1059 || !tagged(event) || data(event)) return;
         String id = event.getString("id");
+        if (!HEX64.matcher(id).matches()) return;
+        if (flooding()) {
+          Log.i(TAG, url + " sent too many in a minute, left alone");
+          refused = true;
+          WebSocket open = socket;
+          if (open != null) open.close();
+          return;
+        }
         listener.onWrap(this, id, firstRun && !caughtUp);
       } else if ("EOSE".equals(type)) {
         caughtUp = true;
@@ -164,6 +177,19 @@ final class Relay implements Runnable {
     return false;
   }
 
+  // More wraps a minute than anyone writes, once its stored ones are in: a
+  // relay flooding us is dropped, as any other relay of the person's still
+  // carries what's real.
+  private boolean flooding() {
+    if (!caughtUp) return false;
+    long now = System.currentTimeMillis();
+    if (now - minute > 60_000) {
+      minute = now;
+      count = 0;
+    }
+    return ++count > FLOOD;
+  }
+
   private boolean tagged(JSONObject event) {
     JSONArray tags = event.optJSONArray("tags");
     if (tags == null) return false;
@@ -174,7 +200,9 @@ final class Relay implements Runnable {
     return false;
   }
 
-  // Whether it still answers: a ping now, checked by `stale` a little later.
+  // Whether it still answers: a ping now, checked by `dropIfStale` a little
+  // later. Written on a thread of its own: a write can block for as long as
+  // a relay doesn't read, and the caller's thread serves every relay.
   void ping() {
     WebSocket open = socket;
     if (open == null) {
@@ -183,11 +211,18 @@ final class Relay implements Runnable {
     }
     ponged = false;
     pinged = open;
-    try {
-      open.ping();
-    } catch (IOException e) {
-      open.close();
-    }
+    Thread thread =
+        new Thread(
+            () -> {
+              try {
+                open.ping();
+              } catch (Throwable e) {
+                open.close();
+              }
+            },
+            "ping " + url);
+    thread.setDaemon(true);
+    thread.start();
   }
 
   // Closed if the last ping got no pong, so it connects again at once.
