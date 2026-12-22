@@ -58,7 +58,7 @@ test('with no path at all, the line says so and where to fix it', (t) => {
   })
   t.deepStrictEqual(overview({ ...quiet, radio: 'on', irc: 'failed' }), {
     tone: 'off',
-    head: 'no path',
+    head: 'offline',
     why: 'no radios heard, irc off',
     action: 'setup'
   })

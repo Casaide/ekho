@@ -1,0 +1,108 @@
+#!/bin/sh
+# Screenshots of the real Android app with demo data (scripts/demo-state.py),
+# on a running emulator: what the Linux build draws isn't always what
+# Android does (it once left the map blank). Each is printed to the log as
+# base64 between markers, so it can be read back without artifact storage.
+#
+#   sh scripts/screens-android.sh build/ekho.apk
+# Needs adb and an emulator image that allows `adb root` (google_apis). Run
+# it from Actions > APK > Run workflow, with screens ticked.
+set -e
+
+apk=$1
+app=casa.cassidy.ekho
+files=/data/data/$app/files
+shots=$(mktemp -d)
+
+adb root > /dev/null
+for _ in $(seq 30); do
+  [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
+  sleep 1
+done
+adb install -r "$apk"
+for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTIFICATIONS; do
+  adb shell pm grant $app android.permission.$permission
+done
+adb shell dumpsys deviceidle whitelist +$app > /dev/null
+# A phone's shape, whatever the emulator's.
+adb shell wm size 1080x2340
+adb shell wm density 440
+uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
+
+# start <demo-state args>: ekho, fresh, with that state.
+start() {
+  adb shell am force-stop $app
+  sleep 2
+  python3 scripts/demo-state.py "$@" > "$shots/state.json"
+  adb shell rm -rf "$files"
+  adb shell mkdir -p "$files"
+  adb push "$shots/state.json" "$files/state.json" > /dev/null
+  adb shell chown -R "$uid:$uid" "$files"
+  adb shell restorecon -R "$files" 2> /dev/null || true
+  adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+    "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
+  sleep 25
+}
+
+# tap <x> <y>, in the phone's own points.
+tap() {
+  adb shell input tap $(($1 * 440 / 160)) $(($2 * 440 / 160))
+  sleep 4
+}
+
+# press <words>: what says exactly that, or starts with it.
+press() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  at=$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys
+for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
+    if text.startswith(sys.argv[1]):
+        a, b, c, d = map(int, re.findall(r"\d+", box))
+        print((a + c) // 2, (b + d) // 2)
+        break
+' "$1")
+  if [ -z "$at" ]; then
+    echo "nothing says $1" && return
+  fi
+  adb shell input tap $at
+  sleep 4
+}
+
+shot() {
+  adb exec-out screencap -p > "$shots/$1.png"
+  echo "-----BEGIN $1"
+  base64 -w 200 "$shots/$1.png"
+  echo "-----END $1"
+}
+
+start --no-places
+shot chats
+tap 313 56
+shot map-world
+tap 212 400
+shot map-closer
+tap 212 400
+tap 212 400
+tap 212 400
+shot map-close
+
+start --map
+tap 313 56
+shot map-radios
+
+start '#hiking'
+shot thread
+press 'as typed'
+shot menu
+press Bulgarian
+press message
+adb shell input text see%syou%sat%sthe%shut%stomorrow
+sleep 5
+shot menu-chosen
+sleep 60
+shot menu-translated
+
+start '!a7c3e91f'
+shot person
+
+adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true

@@ -89,7 +89,7 @@ function route(local: Local): Overview {
   const head = local.others.length > 0 ? local.others.join(' · ') : null
   const tone = head === null ? 'off' : 'other'
   if (local.radio === 'on') {
-    return { tone, head: head ?? 'no path', why: 'no radios heard, irc off', action: 'setup' }
+    return { tone, head: head ?? 'offline', why: 'no radios heard, irc off', action: 'setup' }
   }
   return { tone, head: head ?? 'offline', why: 'no radio, irc off', action: 'radio' }
 }

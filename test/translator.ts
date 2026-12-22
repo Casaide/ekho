@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import Translator, { bulgarian, cyrillic, forModel } from '../lib/translator.ts'
-import { pickFiles } from '../lib/bergamot.ts'
+import { pickFiles, targets } from '../lib/bergamot.ts'
 import { settle } from './helpers.ts'
 
 const { test } = tap
@@ -123,6 +123,7 @@ test('the newest released model of a pair is picked, with its vocabulary', (t) =
   t.equal(pick.srcVocab.name, 'vocab.bgen.spm')
   t.equal(pick.dstVocab.name, 'vocab.bgen.spm')
   t.equal(pickFiles(records, 'bg', 'de'), null)
+  t.deepStrictEqual(targets(records, 'bg'), ['en'], 'only what has a whole model')
 })
 
 test('any text can be translated when asked, Latin Bulgarian spelled in Cyrillic first', async (t) => {

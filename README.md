@@ -38,7 +38,7 @@ ekho is a messenger for people with a Meshtastic radio, any with Bluetooth, such
 - **A map of who's around.** The radios yours has heard, where they last said they were, with the public chats near them. It works with no internet.
 - **Replies and reactions** over the radio are the ones people on the Meshtastic app see.
 - **Links come alive.** Pages show a preview with their picture, and a link to a sound or video plays right in the conversation: send a voice note as a link to the recording.
-- **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on **in Bulgarian** by the send button to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
+- **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Pick a language by the send button to write in English and send in Bulgarian, German, Spanish or many more, with the translation shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
 - **You decide on failures.** If a radio message isn't delivered, ekho never resends it behind your back. Tap it to try the radio again or send it over the internet instead.
 
 <p align="center">

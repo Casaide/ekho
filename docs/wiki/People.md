@@ -1,6 +1,6 @@
 # People
 
-Find anyone from the search at the top of **chats**. Tap it before typing and it shows a button to **add someone in person** (see [[Bluetooth]]), then who's **close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **online** or **offline**, with the ways they're around now (radio, IRC, Bluetooth). Tap someone to open your conversation with them. **cancel** or back leaves search.
+Find anyone from the search at the top of **chats**. Tap it before typing and it shows a button to **add someone in person** (see [[Bluetooth]]), then who's **close by now** (saved contacts whose phone is in range over Bluetooth, then radios heard lately, the most recent first), then your **saved contacts**, then **your rooms**. Type, and it searches every path: rooms first, then people by name, nick or node, the closest first, one row per person, **online** or **offline**. Tap someone to open your conversation with them. **cancel** or back leaves search.
 
 ## Save to contacts
 
@@ -64,6 +64,6 @@ In a person's info, tap **whois** beside their nick. The server's answer shows u
 
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so for someone only it reaches ekho says **gets messages anytime** instead: it keeps your message until they're back.
+Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
 In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them: only the **✓** is.

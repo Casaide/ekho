@@ -21,7 +21,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both
 - [ ] Choose which IRC channel pairs with the radio's primary channel, in the app
 - [x] A chat for each radio channel, shown or hidden on its own (`lib/radio-rooms.ts`; the channel is read from the raw packet, `lib/answers.ts`)
-- [x] Sending in Bulgarian is a switch by send, in every chat, with the Bulgarian shown before it goes
+- [x] What you write goes out in a language picked from a menu by send, kept by each chat, with the translation shown before it goes
 - [x] The map: radios where they last said they were, with places over it, offline (`lib/map.ts`, `lib/where.ts`, `lib/ui/map.ts`); untested on a phone
 - [x] A conversation stays in place while translations come in; older messages load and translate as you scroll to them
 - [ ] IRC self-test that sends a code from your nick to your own node through the bridge

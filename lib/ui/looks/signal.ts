@@ -145,6 +145,38 @@ export default {
     }
   },
 
+  // A menu that opens upwards from the row along the bottom, over the
+  // conversation, `above` clear of what's under it.
+  menu: {
+    over(above: number) {
+      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
+    },
+    panel(rows: number) {
+      return {
+        position: 'absolute',
+        right: 12,
+        bottom: 6,
+        width: 210,
+        height: Math.min(rows * 44, 330) + 2,
+        backgroundColor: colors.well,
+        borderWidth: 1,
+        borderColor: colors.edge
+      }
+    },
+    row(chosen: boolean) {
+      return {
+        box: {
+          height: 44,
+          paddingHorizontal: 14,
+          flexDirection: 'row',
+          alignItems: 'center',
+          cursor: 'pointer'
+        },
+        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 }
+      }
+    }
+  },
+
   // The message area: edge to edge along the bottom, the route on top, the
   // text, a row of tools with send at its right, and how much of the limit
   // is used along the bottom edge.
@@ -184,7 +216,7 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
-    // The Bulgarian that will go out, above the box: marked in IRC's amber,
+    // The translation that will go out, above the box: marked in IRC's amber,
     // the colour translation has always had here.
     preview() {
       return {
@@ -195,11 +227,12 @@ export default {
         line: { color: colors.text, fontSize: 15 }
       }
     },
-    // The switch to send in Bulgarian: outlined when off, lit when on.
-    bulgarian(on: boolean) {
+    // The language it goes out in: outlined as typed, lit when translated.
+    language(on: boolean) {
       return {
         box: {
           height: 40,
+          maxWidth: 150,
           paddingHorizontal: 10,
           alignItems: 'center',
           justifyContent: 'center',
