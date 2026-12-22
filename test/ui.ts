@@ -3227,7 +3227,11 @@ test('settings says which version this is, and seven taps on it still open devel
 })
 
 test('a chat has a lock when every way it has is private', (t) => {
-  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  const messenger = new Messenger({
+    mesh: true,
+    ircChannels: ['#hills'],
+    ircServer: 'irc.example.net'
+  })
   messenger.setRadioChannels([
     { index: 0, name: 'Home', role: 1, private: true },
     { index: 1, name: 'Open', role: 2, private: false },
