@@ -3348,7 +3348,7 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
   // Android cuts a child of a view that hides its overflow to its own box.
-  await new Promise((r) => setTimeout(r, 300))
+  await until(() => map._ground.measure().height > 100)
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
   const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
   for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
