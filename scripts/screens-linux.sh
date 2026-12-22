@@ -65,6 +65,7 @@ translations=--translations=$PWD/scripts/demo-translations.json
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
+shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"

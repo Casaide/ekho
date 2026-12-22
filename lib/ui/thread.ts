@@ -673,6 +673,8 @@ export default class Thread {
   // before is loaded.
   _rested(): void {
     this._rest = null
+    // Someone's info is over it: they're who is selected, not who this is.
+    if (this.ui.page !== 'thread') return
     const contact = this.ui.selected
     if (contact === null || this._list.destroyed) return
     const thread = this.ui.messenger.thread(contact)
@@ -748,6 +750,11 @@ export default class Thread {
     wanted.forEach((node, i) => {
       if (content.children[i] !== node) content.insertChild(node, i)
     })
+  }
+
+  // Whether it's this conversation that was last drawn here.
+  shows(contact: Contact): boolean {
+    return this._playingIn === contact.id
   }
 
   // A conversation opened anew: its latest page.
@@ -1066,8 +1073,7 @@ export default class Thread {
         fontSize: 11,
         fontWeight: 'bold'
       })
-      // In a channel, their name opens them: their conversation and info,
-      // where two of them can be joined into one person.
+      // In a channel, their name opens their info, where two of them can be joined into one person.
       // A Bitchat name is no node or nick to open.
       head.push(
         contact.channel && msg.via !== 'geo'
@@ -1265,7 +1271,7 @@ export default class Thread {
   }
 
   // Who sent a channel message, as a contact, made one if need be: by nick
-  // on IRC, by node on LoRa. Opened with its info.
+  // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
     const contact =
@@ -1273,10 +1279,7 @@ export default class Thread {
         ? (messenger.contacts.byNick(msg.from!) ?? messenger.addContact({ nicks: [msg.from!] }))
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
-    this.ui.select(contact)
-    if (this.ui.compact) return this.ui.open('contact')
-    this.ui.info = true
-    this.ui.render()
+    this.ui.showInfo(contact)
   }
 
   // A message's text, its links and mentions marked. A link goes on lines

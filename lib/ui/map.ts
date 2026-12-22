@@ -3,14 +3,18 @@ import type { Contact } from '../types.ts'
 import type { Spot } from '../where.ts'
 import {
   apart,
+  carried,
   cellRect,
   countriesIn,
   far,
   fit,
+  gridAt,
   grouped,
+  holding,
   lived,
   moved,
   overlaps,
+  pinched,
   rule,
   toEarth,
   toScreen,
@@ -19,8 +23,9 @@ import {
   zoomed,
   zoomedAt
 } from '../map.ts'
-import type { Look, Point, Rect, Size } from '../map.ts'
-import { center, encode } from 'anypath/geohash'
+import type { Grid, Look, Point, Rect, Size } from '../map.ts'
+import type { Shift } from '../fingers.ts'
+import { center, encode, level, neighbours } from 'anypath/geohash'
 import native from 'bare-native'
 import { displayName } from '../contacts.ts'
 import { addPerson } from './people.ts'
@@ -33,7 +38,7 @@ import {
   button,
   primary,
   chip,
-  drag,
+  pinch,
   press,
   heading,
   topBar,
@@ -45,12 +50,17 @@ import { icon } from './icons.ts'
 
 const { Image } = native
 
-// A Bitchat city place, the size offered to join: about 5 km across.
+// The size of place that names where you're looking: a city's.
 const CITY = 5
 // A place smaller than this on screen is too small to tap, or see.
 const SMALL = 26
-// Places offered to join at once, besides those followed.
-const OFFERED = 3
+// The codes around the one picked are fainter than its own. A letter of one is
+// this wide, and a line this tall.
+const NEXT = 0.55
+const CODE = 5.8
+const LINE = 14
+// Two radios are told apart down to about this close.
+const PART = 60_000
 // Radios drawn at once, the newest.
 const DRAWN = 150
 // How near a mark a tap has to be.
@@ -63,6 +73,8 @@ const LISTED = 5
 const LISTING = 40
 // Room kept at the bottom for the panel there.
 const BELOW = 190
+// Closer than this to how it was drawn, the background is drawn again.
+const COARSE = 4
 // Past this it was a drag, not a tap.
 const SLIPPED = 8
 const LETTER = 7.3
@@ -93,7 +105,7 @@ interface Crowd {
 
 interface Area {
   cell: string
-  name: string
+  town: string | null
   followed: boolean
   rect: Rect
 }
@@ -117,6 +129,9 @@ export default class MapScreen {
   // Null until it's first drawn, and to start over.
   look: Look | null
 
+  // Where it's been moved to while fingers are on it: what's drawn for `look`
+  // is carried there whole, and drawn again once they lift.
+  _live: Look | null
   _back: any
   _stage: any
   // Coastlines and borders, a picture drawn again only when what's looked at
@@ -124,8 +139,12 @@ export default class MapScreen {
   _land: any
   _landAt: { left: number; top: number; width: number; height: number }
   _landKey: string
+  // What the background was drawn for.
+  _landLook: Look | null
   _ground: any
   _panel: any
+  // What the ground says, to draw it again only when that changes.
+  _groundKey: string | null
   // How far a round distance is, in the corner.
   _rule: any
   _size: Size
@@ -135,16 +154,23 @@ export default class MapScreen {
   // What the panel lists, for a list not to be built again under a finger.
   _panelKey: string | null
   _areas: Area[]
+  // Towns named at that scale when last drawn: they stay as it moves.
+  _named: Set<string>
+  _namedAt: number
 
   constructor(ui: Ui) {
     this.ui = ui
     this.picked = null
     this.look = null
+    this._live = null
     this._size = { width: 390, height: 700 }
     this._held = false
     this._crowds = []
     this._panelKey = null
+    this._groundKey = null
     this._areas = []
+    this._named = new Set()
+    this._namedAt = 0
 
     this._back = back(() => this.ui.back())
     // As big as the stage, and in a holder that doesn't cut it off: Android
@@ -156,25 +182,33 @@ export default class MapScreen {
     fitOnApple(this._land)
     this._landAt = { left: 0, top: 0, width: 0, height: 0 }
     this._landKey = ''
+    this._landLook = null
     this._panel = view({ position: 'absolute', left: 12, right: 12, bottom: 12 })
     this._rule = view({ position: 'absolute', left: 14, top: 14, gap: 3 })
-    // Over the map and under the panel: a drag moves it, a tap picks what's
-    // nearest.
+    // Over the map and under the panel: a finger moves it, two zoom it, a tap
+    // picks what's nearest.
     const touch = view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 })
-    let by = { x: 0, y: 0 }
-    let down = { x: 0, y: 0 }
-    touch.on('pointerdown', (e: { x: number; y: number }) => {
-      by = { x: 0, y: 0 }
-      down = { x: e.x, y: e.y }
-    })
-    drag(touch, {
-      move: (dx, dy) => {
-        by = { x: dx, y: dy }
-        if (slipped(by)) this._slide(dx, dy)
+    let tapped = { x: 0, y: 0 }
+    let tap = true
+    // Where it was as a finger last came or went.
+    let from: Look | null = null
+    pinch(touch, {
+      down: (x, y) => {
+        tapped = { x, y }
+        tap = true
+      },
+      change: (count) => {
+        from = this._live ?? this.look
+        if (count > 1) tap = false
+      },
+      move: (shift) => {
+        if (tap && !slipped(shift)) return
+        tap = false
+        if (from !== null) this._carry(pinched(from, this._size, shift.from, shift.to, shift.by))
       },
       end: () => {
-        if (slipped(by)) this.move(by.x, by.y)
-        else this.tap(down.x, down.y)
+        if (tap) this.tap(tapped.x, tapped.y)
+        else this._settle()
       }
     })
     const zoom = (label: string, by: number) =>
@@ -251,9 +285,28 @@ export default class MapScreen {
     this.render()
   }
 
+  // With the fingers, everything as it's drawn: only the background is drawn
+  // again, when it would run out or go coarse.
+  _carry(look: Look): void {
+    this._held = true
+    this._live = look
+    if (!this._covers(look)) this._drawLand(look)
+    this._place(look)
+  }
+
+  // They've lifted: drawn for where it is.
+  _settle(): void {
+    if (this._live === null) return
+    this.look = this._live
+    this._live = null
+    this.render()
+  }
+
   // The radio nearest the finger, or a closer look at the several there, else
   // the place under it, else nothing.
   tap(x: number, y: number): void {
+    // Laid out anew, and not drawn since.
+    if (this.look === null) this.render()
     let nearest: Crowd | null = null
     let best = REACH
     for (const crowd of this._crowds) {
@@ -272,29 +325,41 @@ export default class MapScreen {
       const all = this._crowds.find((crowd) => crowd.of.some((mark) => mark.id === id))
       if (all !== undefined && all.of.length > 1) return this._split(all)
     }
-    // The smallest place there: a street's is inside its city's.
-    const area = this._areas
-      .filter(({ rect }) => overlaps(rect, { x, y, width: 0, height: 0 }))
-      .sort((a, b) => a.rect.width - b.rect.width)[0]
+    const cell = this._placeAt(x, y)
     this.picked =
       nearest !== null
         ? { kind: 'radio', id: nearest.of[0].id }
-        : area !== undefined
-          ? { kind: 'place', cell: area.cell }
+        : cell !== null
+          ? { kind: 'place', cell }
           : null
     // From far out there's nothing to pick yet, so it's the way in.
-    if (this.picked === null && this.look !== null && !this._pickable(this.look)) {
+    if (this.picked === null && this.look !== null && gridAt(this.look) === null) {
       this._held = true
       this.look = zoomedAt(this.look, this._size, x, y, 4)
     }
     this.render()
   }
 
+  // The place under a finger: the smallest one you're in, when it's no bigger
+  // than those of the grid, else the grid's.
+  _placeAt(x: number, y: number): string | null {
+    const look = this.look!
+    const length = gridAt(look)
+    const mine = this._areas
+      .filter(({ cell, followed }) => followed && cell.length >= (length ?? 0))
+      .filter(({ rect }) => overlaps(rect, { x, y, width: 0, height: 0 }))
+      .sort((a, b) => b.cell.length - a.cell.length)[0]
+    if (mine !== undefined) return mine.cell
+    if (length === null) return null
+    const { lat, lon } = toEarth(look, this._size, x, y)
+    return encode(lat, lon, length)
+  }
+
   // In on them until they come apart; those that never do are listed.
   _split(crowd: Crowd): void {
     const { lat, lon } = toEarth(this.look!, this._size, crowd.x, crowd.y)
     let look = this.look!
-    for (let last = 0; look.scale !== last;) {
+    for (let last = 0; look.scale !== last && look.scale < PART;) {
       last = look.scale
       const at = zoomed({ lat, lon, scale: look.scale }, 1.5)
       look = at
@@ -312,19 +377,45 @@ export default class MapScreen {
   render(): void {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     const look = (this.look ??= this._first())
-    clear(this._ground)
-    this._drawRule(look)
-    this._crowds = []
-    this._areas = []
-    this._drawLand(look)
-    this._slide(0, 0)
-    this._draw(look)
+    if (this._live === null) this._drawLand(look)
+    this._place(this._live ?? look)
+    // Everything over the background, only when it says something else.
+    const says = this._says(look)
+    if (says !== this._groundKey) {
+      this._groundKey = says
+      clear(this._ground)
+      this._drawRule(look)
+      this._crowds = []
+      this._areas = []
+      this._draw(look)
+    }
     // A list being scrolled is left alone while it says the same.
     const listed = this._listed()
     if (listed !== null && listed === this._panelKey) return
     this._panelKey = listed
     clear(this._panel)
     this._panel.appendChild(this._about(look))
+  }
+
+  // All that's drawn over the background.
+  _says(look: Look): string {
+    const { messenger, setup } = this.ui
+    return JSON.stringify([
+      look,
+      this._size,
+      this.picked,
+      this.me,
+      this._radios().map(([id, spot]) => [
+        id,
+        spot.lat,
+        spot.lon,
+        spot.about,
+        this._nameOf(id),
+        this._lately(id)
+      ]),
+      setup.places.map((cell) => [cell, this._townOf(cell)]),
+      messenger.towns !== null
+    ])
   }
 
   // What the list of radios says, when it's shown.
@@ -337,17 +428,37 @@ export default class MapScreen {
     ])
   }
 
-  _slide(x: number, y: number): void {
-    const { left, top, width, height } = this._landAt
+  // The background and what's over it, where they go for `look`.
+  _place(look: Look): void {
+    const land = { ...this._landAt }
     this._land.style = {
       position: 'absolute',
-      left: left + x,
-      top: top + y,
-      width,
-      height,
-      resizeMode: 'stretch'
+      ...land,
+      resizeMode: 'stretch',
+      ...carry(this._landLook ?? look, look, this._size, land)
     }
-    this._ground.style = { ...this._ground.style, ...this._size, left: x, top: y }
+    this._ground.style = {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      ...this._size,
+      ...carry(this.look ?? look, look, this._size, { left: 0, top: 0 })
+    }
+  }
+
+  // Whether the background still fills the screen, finely enough.
+  _covers(look: Look): boolean {
+    if (this._landLook === null) return false
+    const { width, height } = this._size
+    const { x, y, across, down } = carried(this._landLook, look, this._size)
+    const { _landAt: at } = this
+    return (
+      down <= COARSE &&
+      x + at.left * across <= 0 &&
+      y + at.top * down <= 0 &&
+      x + (at.left + at.width) * across >= width &&
+      y + (at.top + at.height) * down >= height
+    )
   }
 
   // What to look at before anyone moves it: you and the radios and places
@@ -375,17 +486,21 @@ export default class MapScreen {
   _drawLand(look: Look): void {
     const { ui, _size: size } = this
     if (ui.ground === null) return
-    const key = [look.lat, look.lon, look.scale, size.width, size.height, colors.land].join()
+    // Which areas they are changes once the fingers lift.
+    const grid = this._grid(this.look ?? look)
+    const key = JSON.stringify([look, size, colors.land, grid])
     if (key === this._landKey) return
     this._landKey = key
     const { towns } = ui.messenger
     const picture = ui.ground.draw(
       look,
       size,
-      { ...colors, town: colors.accent },
-      towns === null ? [] : lived(look, size, towns)
+      { ...colors, town: colors.accent, grid: colors.geo },
+      towns === null ? [] : lived(look, size, towns),
+      grid
     )
     this._land.source = picture?.source ?? null
+    this._landLook = look
     if (picture === null) return
     // Half a screen more on every side, to drag in.
     this._landAt = {
@@ -459,7 +574,7 @@ export default class MapScreen {
       at.y < size.height * 1.5
 
     const towns = ui.messenger.towns === null ? [] : townsIn(look, size, ui.messenger.towns)
-    this._areas = this._places(look, towns).filter(
+    this._areas = this._places(look).filter(
       ({ rect }) =>
         rect.width >= SMALL &&
         overlaps(rect, {
@@ -469,7 +584,7 @@ export default class MapScreen {
           height: size.height * 2
         })
     )
-    for (const area of this._areas) this._ground.appendChild(this._square(area))
+    for (const area of this._areas) this._ground.appendChild(this._square(area, look))
 
     // Marks first, so no name is written over one; then names, whoever is
     // picked before anyone else.
@@ -517,8 +632,14 @@ export default class MapScreen {
         picked
       )
     }
-    for (const { rect, name: value, followed } of this._areas) {
-      // Over it, else under or beside it; one you're in is always named.
+    // The code of the one picked comes before any town, those around it after.
+    const picked = this.picked?.kind === 'place' ? this.picked.cell : null
+    if (picked !== null) this._code(picked, look, taken, true)
+    const mine = this._areas.filter((area) => area.followed)
+    for (const { rect, cell, town } of mine) {
+      const value = town ?? '#' + cell
+      if (town === null && cell === picked) continue
+      // Over it, else under or beside it; over it anyway if none is free.
       const x = rect.x + rect.width / 2
       const beside = (rect.width + value.length * LETTER) / 2 + 6
       const middle = rect.y + rect.height / 2 - 8
@@ -529,7 +650,7 @@ export default class MapScreen {
         [x - beside, middle]
       ]
       if (spots.some(([x, y]) => name(x, y, value, colors.geo, true))) continue
-      if (followed) name(spots[0][0], spots[0][1], value, colors.geo, true, true)
+      name(spots[0][0], spots[0][1], value, colors.geo, true, true)
     }
     // Nor is a town or country named under the scale or the zoom buttons.
     taken.push(
@@ -563,47 +684,122 @@ export default class MapScreen {
         )
       }
     }
-    const named = new Set(this._areas.map((a) => a.name))
-    for (const town of towns) {
+    const named = new Set(mine.map((a) => a.town))
+    // Moved but no closer: those named already come first, so none gives way
+    // to one that only just came in.
+    const before = this._namedAt === look.scale ? this._named : new Set<string>()
+    this._named = new Set()
+    this._namedAt = look.scale
+    for (const town of [
+      ...towns.filter(({ cell }) => before.has(cell)),
+      ...towns.filter(({ cell }) => !before.has(cell))
+    ]) {
       if (named.has(town.name)) continue
       const at = toScreen(look, size, town.at)
       if (!seen(at) || !name(at.x, at.y + 3, town.name, colors.soft, false, false, SPREAD)) continue
+      this._named.add(town.cell)
       this._ground.appendChild(disc(at, 1.5, { backgroundColor: colors.soft }))
+    }
+    if (picked !== null) {
+      for (const cell of this._beside(picked, look)) this._code(cell, look, taken, false)
     }
   }
 
-  // The places followed, and a few to join: the one you're in, and those of
-  // the biggest towns shown.
-  _places(look: Look, towns: { name: string; cell: string }[]): Area[] {
-    const { messenger, setup } = this.ui
-    const { me } = this
-    const near = [
-      ...(me === null ? [] : [encode(me.lat, me.lon, CITY)]),
-      // Where you're looking, so there's always one, however far from a town.
-      this._middle(look),
-      ...towns.map((t) => t.cell.slice(0, CITY))
-    ]
-    const within = (cell: string) => setup.places.some((p) => p.startsWith(cell) || cell === p)
-    const offered = [...new Set(near)].filter((cell) => !within(cell)).slice(0, OFFERED)
-    const picked = this.picked
-    if (picked?.kind === 'place' && !within(picked.cell) && !offered.includes(picked.cell)) {
-      offered.push(picked.cell)
+  // Those around the one picked, in the same bigger area.
+  _beside(cell: string, look: Look): string[] {
+    const grid = this._grid(look)
+    if (grid === null || grid.length !== cell.length) return []
+    return neighbours(cell).filter((near) => near.startsWith(grid.within ?? ''))
+  }
+
+  // An area's code inside it, wherever nothing's written yet. The one picked
+  // always says its own; the rest are fainter, and only where they fit.
+  _code(cell: string, look: Look, taken: Rect[], picked: boolean): void {
+    const { width: right, height } = this._size
+    const rect = cellRect(look, this._size, cell)
+    // The part of it that's seen, clear of the panel.
+    const [left, top] = [Math.max(0, rect.x), Math.max(0, rect.y)]
+    const across = Math.min(right, rect.x + rect.width) - left
+    const down = Math.min(height - BELOW, rect.y + rect.height) - top
+    const width = (cell.length + 1) * CODE + 4
+    const fits = across >= width && down >= LINE + 4
+    if (!fits && (!picked || across <= 0 || down <= 0)) return
+    const x = left + (across - width) / 2
+    const spots = (
+      fits
+        ? [top + 3, top + down - LINE - 3, top + (down - LINE) / 2]
+        : [Math.min(rect.y, rect.y + (rect.height - SMALL) / 2) - LINE - 2]
+    ).map((y) => ({ x, y, width, height: LINE }))
+    const at =
+      spots.find((spot) => !taken.some((t) => overlaps(t, spot))) ?? (picked ? spots[0] : null)
+    if (at === null) return
+    taken.push(at)
+    this._ground.appendChild(
+      text(
+        '#' + cell,
+        {
+          position: 'absolute',
+          left: at.x,
+          top: at.y,
+          width,
+          textAlign: 'center',
+          color: colors.geo,
+          opacity: picked ? 1 : NEXT,
+          fontSize: 9.5,
+          fontWeight: picked ? 'bold' : 'normal'
+        },
+        1
+      )
+    )
+  }
+
+  // The areas marked off: those in the bigger one that holds the place
+  // picked, while it's on screen, else the middle of it.
+  _grid(look: Look): Grid | null {
+    const length = gridAt(look)
+    if (length === null) return null
+    const middle = holding(this._middle(look, length), length)
+    if (this.picked?.kind !== 'place' || middle === null) return { length, within: middle }
+    const { cell } = this.picked
+    const shown = overlaps(cellRect(look, this._size, cell), { x: 0, y: 0, ...this._size })
+    return {
+      length,
+      within: shown && cell.length >= middle.length ? holding(cell, length) : middle
     }
+  }
+
+  // The places followed, and the one picked: the rest are the grid's.
+  _places(look: Look): Area[] {
+    const { places } = this.ui.setup
+    const { picked } = this
     const area = (cell: string, followed: boolean) => ({
       cell,
-      name: followed ? messenger.placeName(cell) : (messenger.towns?.name(cell) ?? '#' + cell),
+      town: this._townOf(cell),
       followed,
       // One you're in still shows, and takes a tap, from far out.
       rect: followed ? least(cellRect(look, this._size, cell)) : cellRect(look, this._size, cell)
     })
     return [
-      ...setup.places.map((cell) => area(cell, true)),
-      ...offered.map((cell) => area(cell, false))
+      ...places.map((cell) => area(cell, true)),
+      ...(picked?.kind === 'place' && !places.includes(picked.cell)
+        ? [area(picked.cell, false)]
+        : [])
     ]
   }
 
-  _square({ cell, followed, rect }: Area): any {
+  // What it's called, or null when only its code is known.
+  _townOf(cell: string): string | null {
+    const { messenger, setup } = this.ui
+    const name = setup.places.includes(cell)
+      ? messenger.placeName(cell)
+      : (messenger.towns?.name(cell) ?? null)
+    return name === '#' + cell ? null : name
+  }
+
+  _square({ cell, followed, rect }: Area, look: Look): any {
     const picked = this.picked?.kind === 'place' && this.picked.cell === cell
+    // One of the bigger ones, seen from inside it, would only tint the map.
+    const around = cell.length < (gridAt(look) ?? 0)
     return view(
       {
         position: 'absolute',
@@ -617,8 +813,8 @@ export default class MapScreen {
         opacity: picked || followed ? 1 : 0.6
       },
       // Filled once it's yours: you're in it.
-      followed || picked
-        ? [view({ flex: 1, backgroundColor: colors.geo, opacity: picked ? 0.25 : 0.12 })]
+      (followed || picked) && !around
+        ? [view({ flex: 1, backgroundColor: colors.geo, opacity: picked ? 0.16 : 0.12 })]
         : []
     )
   }
@@ -783,8 +979,8 @@ export default class MapScreen {
       (spot.about > 0 ? '' : old === null || old < 3_600_000 ? '.' : ', ' + ago(old) + '.')
     const open = (page: 'thread' | 'contact') => {
       const contact = this._contact(id) ?? this._add(id)
-      this.ui.select(contact)
-      if (page === 'contact') this.ui.open('contact')
+      if (page === 'contact') this.ui.showInfo(contact)
+      else this.ui.select(contact)
     }
     return panel([
       text(this._nameOf(id), { color: colors.lora, fontSize: 16, fontWeight: 'bold' }, 1),
@@ -808,7 +1004,7 @@ export default class MapScreen {
   _aboutPlace(cell: string): any {
     const { messenger, setup, actions } = this.ui
     const followed = setup.places.includes(cell)
-    const name = followed ? messenger.placeName(cell) : (messenger.towns?.name(cell) ?? '#' + cell)
+    const town = this._townOf(cell)
     // Its own chat, or the channel it's linked into.
     const chat = () =>
       messenger.contacts.get('geo:' + cell) ??
@@ -819,7 +1015,16 @@ export default class MapScreen {
       if (contact !== null) this.ui.select(contact)
     }
     return panel([
-      text(name, { color: colors.geo, fontSize: 16, fontWeight: 'bold' }, 1),
+      view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
+        ...(town === null
+          ? []
+          : [
+              text(town, { color: colors.text, fontSize: 16, fontWeight: 'bold', flexShrink: 1 }, 1)
+            ]),
+        text('#' + cell, { color: colors.geo, fontSize: 14 }, 1),
+        view({ flex: 1 }),
+        text(level(cell) ?? '', { color: colors.muted, fontSize: 12 }, 1)
+      ]),
       text('A public chat for everyone in this square.', { color: colors.text, fontSize: 13 }),
       text(
         followed
@@ -850,17 +1055,11 @@ export default class MapScreen {
     return this.ui.messenger.towns?.name(this._middle(look)) ?? null
   }
 
-  // Close enough for a city's place to be drawn, and tapped; further out a tap
-  // zooms in.
-  _pickable(look: Look): boolean {
-    return cellRect(look, this._size, this._middle(look)).width >= SMALL
-  }
-
   // The place in the middle of what's seen, clear of the panel.
-  _middle(look: Look): string {
+  _middle(look: Look, length = CITY): string {
     const { width, height } = this._size
     const { lat, lon } = toEarth(look, this._size, width / 2, (height - BELOW) / 2)
-    return encode(lat, lon, CITY)
+    return encode(lat, lon, length)
   }
 
   // With no radios to count: where you're looking, and how to get into a
@@ -877,7 +1076,7 @@ export default class MapScreen {
         1
       ),
       ...(name === null ? [] : [text(where, { color: colors.soft, fontSize: 12 })]),
-      text(this._pickable(look) ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
+      text(gridAt(look) !== null ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
         color: colors.text,
         fontSize: 13
       }),
@@ -944,8 +1143,28 @@ function around(at: { x: number; y: number }, by: number): Rect {
   return { x: at.x - by, y: at.y - by, width: by * 2, height: by * 2 }
 }
 
-function slipped(by: { x: number; y: number }): boolean {
-  return Math.abs(by.x) > SLIPPED || Math.abs(by.y) > SLIPPED
+function slipped({ from, to }: Shift): boolean {
+  return Math.abs(to.x - from.x) > SLIPPED || Math.abs(to.y - from.y) > SLIPPED
+}
+
+// Moves and stretches a view at `left` and `top`, drawn for one look, to
+// where it goes in another.
+function carry(
+  drawn: Look,
+  look: Look,
+  size: Size,
+  { left, top }: { left: number; top: number }
+): object {
+  const { x, y, across, down } = carried(drawn, look, size)
+  return {
+    transformOrigin: [0, 0],
+    transform: [
+      { translateX: x + (across - 1) * left },
+      { translateY: y + (down - 1) * top },
+      { scaleX: across },
+      { scaleY: down }
+    ]
+  }
 }
 
 function count(n: number): string {

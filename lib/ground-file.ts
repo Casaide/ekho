@@ -2,7 +2,7 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import type Ground from './ground.ts'
 import type { Paints, Patch } from './ground.ts'
-import type { Look, Size } from './map.ts'
+import type { Grid, Look, Size } from './map.ts'
 
 // Pixels drawn for each of the screen's: enough for a thin line to be
 // smooth, without a file for every pixel of a phone.
@@ -29,9 +29,15 @@ export default class GroundFile {
 
   // Null when it can't be drawn or written: a full disk costs the background,
   // not the map.
-  draw(look: Look, size: Size, paints: Paints, towns: Patch[]): Picture | null {
+  draw(
+    look: Look,
+    size: Size,
+    paints: Paints,
+    towns: Patch[],
+    grid: Grid | null = null
+  ): Picture | null {
     try {
-      const opts = { sharp: SHARP, towns }
+      const opts = { sharp: SHARP, towns, grid }
       const { image, width, height } = this._ground.draw(look, size, paints, opts)
       const source = path.join(this._dir, 'map-' + this._next + '.bmp')
       fs.mkdirSync(this._dir, { recursive: true })
