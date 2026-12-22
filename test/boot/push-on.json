@@ -535,7 +535,15 @@
           "name": "7777777777777777777777777777777777777777777777777777777777777777",
           "encryption": "7c4ff55b7e745876ee668fe139eaf1fd7a62a766fc060fb26a4a8625e25bf865"
         },
-        "done": 0
+        "done": 0,
+        "past": [
+          {
+            "key": "5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b",
+            "encryption": "6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c",
+            "read": 3,
+            "length": 40
+          }
+        ]
       }
     ],
     "hub": null,
