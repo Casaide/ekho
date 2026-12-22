@@ -132,6 +132,9 @@ export default class MapScreen {
   // Where it's been moved to while fingers are on it: what's drawn for `look`
   // is carried there whole, and drawn again once they lift.
   _live: Look | null
+  // Where it was as a finger last came or went. Null once a button has moved
+  // it: those still down let go of it.
+  _from: Look | null
   _back: any
   _stage: any
   // Coastlines and borders, a picture drawn again only when what's looked at
@@ -163,6 +166,7 @@ export default class MapScreen {
     this.picked = null
     this.look = null
     this._live = null
+    this._from = null
     this._size = { width: 390, height: 700 }
     this._held = false
     this._crowds = []
@@ -190,8 +194,6 @@ export default class MapScreen {
     const touch = view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 })
     let tapped = { x: 0, y: 0 }
     let tap = true
-    // Where it was as a finger last came or went.
-    let from: Look | null = null
     pinch(touch, {
       down: (x, y) => {
         // One that was never seen to lift left it where it was.
@@ -200,13 +202,14 @@ export default class MapScreen {
         tap = true
       },
       change: (count) => {
-        from = this._live ?? this.look
+        this._from = this._live ?? this.look
         if (count > 1) tap = false
       },
       move: (shift) => {
         if (tap && !slipped(shift)) return
         tap = false
-        if (from !== null) this._carry(pinched(from, this._size, shift.from, shift.to, shift.by))
+        if (this._from !== null)
+          this._carry(pinched(this._from, this._size, shift.from, shift.to, shift.by))
       },
       end: () => {
         if (tap) this.tap(tapped.x, tapped.y)
@@ -268,6 +271,7 @@ export default class MapScreen {
 
   centre(): void {
     this._live = null
+    this._from = null
     this._held = false
     this.look = null
     this.render()
@@ -275,6 +279,7 @@ export default class MapScreen {
 
   zoom(by: number): void {
     this._settle()
+    this._from = null
     if (this.look === null) return
     this._held = true
     const { width, height } = this._size

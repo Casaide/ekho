@@ -3639,6 +3639,7 @@ test('the map: a finger never seen to lift leaves it where it was', (t) => {
   touch.emit('pointerdown', { x: 100, y: 100, pointerId: 0 })
   touch.emit('pointermove', { x: 160, y: 100, pointerId: 0 })
   map.zoom(2)
+  touch.emit('pointermove', { x: 163, y: 100, pointerId: 0 })
   touch.emit('pointerup', { x: 160, y: 100, pointerId: 0 })
   t.equal(map.look!.scale, 4000)
 })
@@ -3751,6 +3752,7 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   // The map's info goes back to the map.
   ui.open('map')
   ui.showInfo(ivo)
+  t.equal(ui.reading, '#hills', 'info is no conversation')
   ui.goBack()
   t.equal(ui.page, 'map')
 
@@ -3765,6 +3767,12 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   // Another picked from the list beside it: nothing's below that one.
   ui.select(room)
   ui.showInfo(ivo)
+  ui.pick(room)
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  ui.select(room)
+  ui.showInfo(ivo)
+  ui.select(ivo)
   ui.pick(room)
   ui.goBack()
   t.equal(ui.page, 'chats')
