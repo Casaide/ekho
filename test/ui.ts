@@ -3353,6 +3353,23 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.ok(asked.has('ред номер 62'), 'what is on screen is translated')
   await wait(400)
   t.equal(thread._views.size, 80, 'and no more until scrolled again')
+
+  // On a slow phone the list itself grows later than its layout: gone back to
+  // the place until it's reached, over a redraw in between.
+  ui.select(messenger.contacts.get('#hills')!)
+  await wait(700)
+  thread._list.contentOffset = { y: 100 }
+  const before = thread._reading(100)
+  const scroll = thread._scroll
+  thread._scroll = () => {}
+  thread.earlier()
+  await wait(150)
+  thread._shown = ''
+  thread.render()
+  await wait(50)
+  thread._scroll = scroll
+  for (let i = 0; i < 100 && back().id !== before.id; i++) await wait(50)
+  t.equal(back().id, before.id, 'still at the same message')
 })
 
 test('/join offers irc channels, never a radio channel’s own name', (t) => {

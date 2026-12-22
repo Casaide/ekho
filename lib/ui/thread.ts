@@ -173,10 +173,15 @@ export default class Thread {
   _quiet: number
   // Where the list was last scrolled to, by us or by hand.
   _scrolled: number
+  // While we're putting it somewhere.
+  _placing: boolean
   // Each message's view, by its id, and the one the reader is at, with how
   // far down it began: kept there when the list is laid out again.
   _views: Map<number, any>
+  // Null once it's there.
   _anchor: { id: number; from: number } | null
+  // How many more times to try, while the platform's own list is too short.
+  _tries: number
   // Runs once scrolling stops; a translation that came in meanwhile waits
   // for it, as moving the list under a fling would throw it back.
   _rest: ReturnType<typeof setTimeout> | null
@@ -250,8 +255,10 @@ export default class Thread {
     this._viewHeight = 0
     this._quiet = 0
     this._scrolled = 0
+    this._placing = false
     this._views = new Map()
     this._anchor = null
+    this._tries = 0
     this._rest = null
     this._late = false
     this._list.content.on('layout', (frame: { height: number }) => {
@@ -263,8 +270,9 @@ export default class Thread {
       // Going to the end only ever goes down, so up is the reader's finger,
       // even while that settles: it's let go.
       const up = offset.y < this._scrolled - 4
+      // Where we put it, now or last, isn't the reader moving on.
+      if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) this._anchor = null
       this._scrolled = offset.y
-      this._anchor = null
       if (this._rest !== null) clearTimeout(this._rest)
       this._rest = setTimeout(() => this._rested(), REST)
       if (Date.now() < this._quiet && !up) return
@@ -512,8 +520,11 @@ export default class Thread {
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
-    const was = this._list.contentOffset.y
-    this._anchor = this._reading(was)
+    // Not back there yet from the last rebuild: that's still the place.
+    if (this._anchor === null || !this._views.has(this._anchor.id)) {
+      this._anchor = this._reading(this._list.contentOffset.y)
+    }
+    this._tries = TRIES
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
@@ -614,6 +625,10 @@ export default class Thread {
     this._built = built
     this._views = views
     this._fill(wanted)
+    // Laid out at the end of this turn, before this.
+    queueMicrotask(() => {
+      if (!this._list.destroyed) this._stay()
+    })
     // To the end on opening a conversation and when a message is added;
     // otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
@@ -670,22 +685,24 @@ export default class Thread {
   }
 
   // Laid out again: that message back where it was, whatever changed above.
+  // The platform's own list grows a moment later, a long one on a slow phone,
+  // and can't be scrolled there until then: again until it is, unless the
+  // reader moves on.
   _stay(): void {
     const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
-    if (node === undefined || node.destroyed) return
-    const y = Math.max(0, node.measure().y - this._anchor!.from)
-    this._anchor = null
-    if (Math.abs(y - this._list.contentOffset.y) < 1) return
-    this._scroll(y)
-    // Android's own content isn't as tall yet: once more when it is, unless
-    // the reader moved on.
-    const stopped = this._scrolled
-    if (Math.abs(stopped - y) < 1) return
-    this._timers.push(
-      setTimeout(() => {
-        if (this._list.contentOffset.y === stopped) this._scroll(y)
-      }, 50)
-    )
+    if (node === undefined || node.destroyed || this._stick) {
+      this._anchor = null
+      return
+    }
+    const end = this._list.content.measure().height - this._viewHeight
+    const y = Math.max(0, Math.min(end, node.measure().y - this._anchor!.from))
+    const there = () => Math.abs(y - this._list.contentOffset.y) < 1
+    if (!there()) this._scroll(y)
+    if (there() || this._tries-- === 0) {
+      this._anchor = null
+      return
+    }
+    this._timers.push(setTimeout(() => this._stay(), 50))
   }
 
   // The list's children made `wanted`, moving only what's out of place:
@@ -748,7 +765,9 @@ export default class Thread {
 
   _scroll(y: number): void {
     this._quiet = Date.now() + 300
+    this._placing = true
     this._list.contentOffset = { y }
+    this._placing = false
     this._scrolled = this._list.contentOffset.y
   }
 
@@ -1943,6 +1962,8 @@ const CARD = 86
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
+// How many times, 50 milliseconds apart, the reader's place is gone back to.
+const TRIES = 60
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
