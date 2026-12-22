@@ -455,6 +455,23 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
   t.ok(results().includes('ana'), 'found by name though nobody sees them now')
 })
 
+test('a place in search shows its town and its code', (t) => {
+  const messenger = new Messenger({
+    geo: new FakeGeo() as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList)
+  })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui._chats.search(true)
+  const shown = texts(ui._chats._find.root.content).join(' | ')
+  t.ok(shown.includes('#sx2ty'), shown)
+})
+
 test('a stranger writing first waits in requests: back returns, reply accepts, delete drops', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

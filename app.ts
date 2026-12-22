@@ -246,16 +246,18 @@ let nostr = linkedAtStart ? null : makeNostr()
 // phone wakes from sleep: one may have dropped with no word meanwhile, and
 // would wait forever for messages that never come (lib/probe.ts).
 const sockets = new Set<any>()
-function track(socket: any): any {
-  sockets.add(socket)
-  socket.on('close', () => sockets.delete(socket))
+// Places' own, checked only when ekho is opened again: public chat, not
+// worth waking for, but who's there is counted from them.
+const placeSockets = new Set<any>()
+function track(socket: any, among = sockets): any {
+  among.add(socket)
+  socket.on('close', () => among.delete(socket))
   return socket
 }
-// (Places' sockets aren't among them: public chat, caught up when opened.)
-function probeSockets(why: string): void {
+function probeSockets(why: string, open = false): void {
   // ntfy takes a dropped topic up again only when asked.
   takeUpTopics()
-  for (const socket of sockets) {
+  for (const socket of open ? [...sockets, ...placeSockets] : sockets) {
     probe(socket).then((alive) => {
       if (alive !== false) return
       log.info('app: a connection didn’t answer after ' + why + ', connecting again')
@@ -1568,7 +1570,7 @@ function fetchGeorelays() {
 }
 
 function openGeoRelay(url: string): Promise<Connection> {
-  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  const socket = track(new ws.Socket(url, { maxPayload: 65536 }), placeSockets)
   socket.on('error', (err: Error) => log.info('places: ' + url + ': ' + err.message))
   geo!.attach(url, socket)
   return Promise.resolve({
@@ -2145,7 +2147,7 @@ if (service !== null) {
     // Told again: bound once more, and started if it went.
     listened = null
     keepRunning()
-    probeSockets('a while off screen')
+    probeSockets('a while off screen', true)
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.
