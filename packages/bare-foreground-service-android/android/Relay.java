@@ -7,16 +7,19 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 // One Nostr relay the listener keeps a subscription on: gift wraps (kind
-// 1059) tagged with the person's public key, nothing else. It never sees
-// who wrote or what: those are sealed inside, for ekho to open.
+// 1059) tagged with the person's public key, nothing else, handed to the
+// listener to open. A wrap is known by a hash of its sealed content, not by
+// the id it comes with, which nothing here checks: a relay can't silence a
+// real wrap with a broken copy under its id, nor bring one back under
+// another.
 final class Relay implements Runnable {
   interface Listener {
     // `quiet`: from the relay's stored backlog the first time ever, which
     // ekho has already shown.
-    void onWrap(Relay relay, String id, JSONObject wrap, boolean quiet);
+    void onWrap(Relay relay, String key, JSONObject wrap, boolean quiet);
 
-    // Taken already, from this relay or another.
-    boolean known(String id);
+    // Taken already, from this relay or another, by `key`.
+    boolean known(String key);
   }
 
   static final String TAG = "ekho-listen";
@@ -56,6 +59,7 @@ final class Relay implements Runnable {
   static final int BACKLOG = 500;
   private long minute = 0;
   private int count = 0;
+  private int stored = 0;
   private final Object waiting = new Object();
 
   Relay(String url, String pub, boolean firstRun, Listener listener) {
@@ -143,23 +147,17 @@ final class Relay implements Runnable {
       if ("EVENT".equals(type)) {
         JSONObject event = message.getJSONObject(2);
         if (event.optInt("kind") != 1059 || !tagged(event)) return;
-        String id = event.getString("id");
-        if (!Sealed.HEX64.matcher(id).matches()) return;
-        if (listener.known(id) || flooding()) return;
-        listener.onWrap(this, id, event, firstRun && !everCaughtUp);
+        String key = Sealed.key(event.getString("content"));
+        if (listener.known(key) || flooding()) return;
+        listener.onWrap(this, key, event, firstRun && !everCaughtUp);
       } else if ("EOSE".equals(type)) {
-        // The live limit counts from here: the backlog's count isn't its.
-        if (!caughtUp) {
-          minute = 0;
-          count = 0;
-        }
         caughtUp = true;
         everCaughtUp = true;
         through = true;
       } else if ("CLOSED".equals(type)) {
         String why = message.optString(2, "");
         Log.i(TAG, url + " closed the subscription: " + why);
-          // Anything else (rate-limited, blocked, an error): tried again later,
+        // Anything else (rate-limited, blocked, an error): tried again later,
         // further apart each time, as the connection didn't get through.
         if (why.startsWith("auth-required") || why.startsWith("restricted")) refused = true;
         through = false;
@@ -175,14 +173,17 @@ final class Relay implements Runnable {
   // the minute ends, so a relay flooding us can't keep the phone awake. It
   // isn't dropped: any other relay of the person's still carries what's real,
   // and this one is listened to again next minute.
+  // Backlog and live are counted apart, in the same minute, which no
+  // reconnect starts again.
   private boolean flooding() {
     long now = SystemClock.elapsedRealtime();
     if (minute == 0 || now - minute > 60_000) {
       minute = now;
       count = 0;
+      stored = 0;
       ignoring = false;
     }
-    if (++count <= (caughtUp ? FLOOD : BACKLOG)) return false;
+    if (caughtUp ? ++count <= FLOOD : ++stored <= BACKLOG) return false;
     if (!ignoring) Log.i(TAG, url + " sent too many in a minute, the rest ignored");
     ignoring = true;
     return true;

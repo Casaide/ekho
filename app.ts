@@ -2084,8 +2084,8 @@ if (service !== null) {
   // carries on after a swipe, a reboot or an update. Told again each start,
   // so it knows ekho runs and keeps quiet.
   let listened: string | null = null
-  const listen = () => {
-    const config = listenFor({
+  const listenConfig = () =>
+    listenFor({
       onboarded,
       linked: linker.linked,
       nostr: setup.nostr,
@@ -2095,6 +2095,8 @@ if (service !== null) {
       contacts: messenger.contacts.all(),
       muted: messenger.muted().map((sender) => sender.key)
     })
+  const listen = () => {
+    const config = listenConfig()
     const text = JSON.stringify(config)
     if (text !== listened) {
       guard('app: listening while closed', () => {
@@ -2135,9 +2137,20 @@ if (service !== null) {
   linker.on('change', keepRunning)
   // Bluetooth turned on or off.
   bt?.on('update', keepRunning)
-  // Who the listener names or leaves out: contacts saved, renamed, muted.
-  messenger.on('contacts', keepRunning)
-  messenger.on('hidden', keepRunning)
+  // Who the listener names or leaves out: contacts saved, renamed, muted
+  // (mutes say so as contacts). Off screen only the file is written, to be
+  // read when a message comes, as nothing can be started then.
+  messenger.on('contacts', () => {
+    if (onScreen) return keepRunning()
+    if (listened === null || listened === 'null') return
+    const config = listenConfig()
+    const text = JSON.stringify(config)
+    if (text === listened) return
+    guard('app: listening while closed', () => {
+      service.listenWrite(config)
+      listened = text
+    })
+  })
   keepRunning()
 
   Bare.on('suspend', () => {

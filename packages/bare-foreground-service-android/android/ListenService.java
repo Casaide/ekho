@@ -45,8 +45,6 @@ public class ListenService extends Service implements Relay.Listener {
   static final int NEW_ID = 0x656b6873;
   static final int STRANGER_ID = 0x656b6874;
   static final String STRANGER_CHANNEL = "requests";
-  static final int LINES = 5;
-  static final int LONGEST = 300;
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING: allowed to start
   // after a reboot, unlike data sync.
   static final int REMOTE_MESSAGING = 512;
@@ -63,16 +61,11 @@ public class ListenService extends Service implements Relay.Listener {
   private byte[] secret = null;
   private final Map<String, String> names = new HashMap<>();
   private final java.util.Set<String> muted = new java.util.HashSet<>();
-  // What's told: lines from contacts, newest last, and how many from people
-  // not saved.
-  private final java.util.ArrayDeque<String> lines = new java.util.ArrayDeque<>();
-  private final java.util.Set<String> writers = new java.util.HashSet<>();
-  private int strangers = 0;
+  private final Told told = new Told();
   // Wraps taken and not yet noted or told: awake until there are none.
   private int pending = 0;
   private long configured = 0;
   private int bound = 0;
-  private int told = 0;
   private boolean destroyed = false;
   private boolean saving = false;
   // Told at most once a second, however fast they come.
@@ -263,9 +256,9 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   @Override
-  public boolean known(String id) {
+  public boolean known(String key) {
     synchronized (seen) {
-      return seen.contains(id);
+      return seen.contains(key);
     }
   }
 
@@ -286,35 +279,17 @@ public class ListenService extends Service implements Relay.Listener {
               while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
             }
             saveSeen();
-            if (quiet || bound > 0 || secret == null) return;
+            if (quiet || bound > 0) return;
+            // Contacts or mutes changed off screen: ekho wrote them only.
+            reload();
+            if (destroyed || secret == null) return;
             Sealed message = Sealed.open(wrap, secret);
-            if (message == null || !said(message)) return;
-            tellSoon();
+            if (message == null) return;
+            if (told.add(message, pub, names, muted, System.currentTimeMillis() / 1000)) tellSoon();
           } finally {
             awake(-1);
           }
         });
-  }
-
-  // A message to tell of, noted: true if there's something to say.
-  private boolean said(Sealed message) {
-    // Chat (14) and files (15) only: ekho's own data (a profile, a key
-    // notice) and anything else are passed over, as are our own copies.
-    if (message.kind != 14 && message.kind != 15) return false;
-    if (message.from.equals(pub) || muted.contains(message.from)) return false;
-    String name = names.get(message.from);
-    if (name == null) {
-      strangers++;
-      return true;
-    }
-    String text = message.kind == 15 ? "sent a file" : message.content.trim();
-    if (text.isEmpty()) return false;
-    if (text.length() > LONGEST) text = text.substring(0, LONGEST) + "…";
-    writers.add(name);
-    lines.addLast(name + ": " + text);
-    while (lines.size() > LINES) lines.removeFirst();
-    told++;
-    return true;
   }
 
   // Held while any wrap waits: one lock, not counted by Android, so a
@@ -347,8 +322,8 @@ public class ListenService extends Service implements Relay.Listener {
                 telling = false;
                 if (destroyed || bound > 0) return;
                 toldAt = SystemClock.elapsedRealtime();
-                if (told > 0) tell();
-                if (strangers > 0) tellStrangers();
+                if (told.messages > 0) tell();
+                if (told.strangers > 0) tellStrangers();
               } finally {
                 awake(-1);
               }
@@ -365,26 +340,16 @@ public class ListenService extends Service implements Relay.Listener {
           new NotificationChannel(
               NEW_CHANNEL, "Messages while ekho is closed", NotificationManager.IMPORTANCE_HIGH));
     }
-    String last = lines.peekLast();
-    String title;
-    String text;
-    if (writers.size() == 1) {
-      title = writers.iterator().next();
-      text = last.substring(title.length() + 2);
-    } else {
-      title = told + " new messages";
-      text = last;
-    }
     Notification.InboxStyle style = new Notification.InboxStyle();
-    for (String line : lines) style.addLine(writers.size() == 1 ? line.substring(title.length() + 2) : line);
-    if (told > lines.size()) style.setSummaryText(told + " new messages");
+    for (String line : told.lines()) style.addLine(line);
+    if (told.messages > told.lines().size()) style.setSummaryText(told.messages + " new messages");
     Notification notification =
         new Notification.Builder(this, NEW_CHANNEL)
             .setSmallIcon(ServiceBridge.icon(this))
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(told.title())
+            .setContentText(told.text())
             .setStyle(style)
-            .setNumber(told)
+            .setNumber(told.messages)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
@@ -405,9 +370,9 @@ public class ListenService extends Service implements Relay.Listener {
     Notification notification =
         new Notification.Builder(this, STRANGER_CHANNEL)
             .setSmallIcon(ServiceBridge.icon(this))
-            .setContentTitle(strangers == 1 ? "Someone new wrote to you" : strangers + " messages from people you haven’t saved")
+            .setContentTitle(told.strangersTitle())
             .setContentText("Open ekho to see who.")
-            .setNumber(strangers)
+            .setNumber(told.strangers)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
@@ -481,10 +446,7 @@ public class ListenService extends Service implements Relay.Listener {
     post(
         () -> {
           bound++;
-          told = 0;
-          strangers = 0;
-          lines.clear();
-          writers.clear();
+          told.clear();
           NotificationManager manager = getSystemService(NotificationManager.class);
           manager.cancel(NEW_ID);
           manager.cancel(STRANGER_ID);

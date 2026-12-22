@@ -182,6 +182,10 @@ fi
 curl -s -X POST $relay/stranger > /dev/null
 sleep 10
 check stranger 1 $stranger_id
+if adb shell dumpsys notification --noredact | grep -A40 "id=$stranger_id" | grep -q "hello"; then
+  echo "FAIL stranger: their words were shown"
+  failed=1
+fi
 
 launch
 sleep 15

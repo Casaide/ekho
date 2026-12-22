@@ -73,8 +73,56 @@ public class Check {
       expect("wrap: " + c.getString("name"), ok);
     }
 
+    told();
+
     System.out.println(passed + " passed, " + failed + " failed");
     System.exit(failed == 0 ? 0 : 1);
+  }
+
+  // What's told, as ekho would tell it.
+  static void told() {
+    String me = "aa".repeat(32);
+    String ana = "01".repeat(32);
+    String ivo = "02".repeat(32);
+    String stranger = "03".repeat(32);
+    String hushed = "04".repeat(32);
+    java.util.Map<String, String> names = new java.util.HashMap<>();
+    names.put(ana, "Ana");
+    names.put(ivo, "Ivo");
+    java.util.Set<String> muted = java.util.Set.of(hushed);
+    long now = 1_800_000_000L;
+
+    Told told = new Told();
+    expect("own copy", !told.add(new Sealed(me, 14, "hi", now), me, names, muted, now));
+    expect("a file", !told.add(new Sealed(ana, 15, "https://f", now), me, names, muted, now));
+    expect("app data", !told.add(new Sealed(ana, 30078, "{}", now), me, names, muted, now));
+    expect("written long ago", !told.add(new Sealed(ana, 14, "old", now - 4 * 86_400), me, names, muted, now));
+    expect("empty", !told.add(new Sealed(ana, 14, "  ", now), me, names, muted, now));
+    expect("muted stranger", !told.add(new Sealed(hushed, 14, "buy now", now), me, names, muted, now));
+    expect("nothing yet", told.messages == 0 && told.strangers == 0);
+
+    expect("stranger", told.add(new Sealed(stranger, 14, "secret words", now), me, names, muted, now));
+    expect("stranger counted, not said", told.strangers == 1 && told.messages == 0);
+    expect("stranger title", told.strangersTitle().equals("Someone new wrote to you"));
+
+    told.add(new Sealed(ana, 14, "are you up?", now), me, names, muted, now);
+    told.add(new Sealed(ana, 14, "ok: call at one", now - 2 * 86_400), me, names, muted, now);
+    expect("one person: titled by name", told.title().equals("Ana"));
+    expect("one person: their words", told.text().equals("ok: call at one"));
+    expect("one person: lines alone", told.lines().equals(java.util.List.of("are you up?", "ok: call at one")));
+
+    told.add(new Sealed(ivo, 14, "/me waves", now), me, names, muted, now);
+    expect("several: counted", told.title().equals("3 new messages"));
+    expect("several: by name", told.text().equals("Ivo: * waves"));
+    for (int i = 0; i < 4; i++) told.add(new Sealed(ivo, 14, "line " + i, now), me, names, muted, now);
+    expect("newest five", told.lines().size() == 5 && told.lines().get(4).equals("Ivo: line 3"));
+    expect("all counted", told.messages == 7);
+
+    String emoji = "x".repeat(299) + "👋👋";
+    told.clear();
+    told.add(new Sealed(ana, 14, emoji, now), me, names, muted, now);
+    expect("cut whole", told.text().equals("x".repeat(299) + "👋…"));
+    expect("cleared", told.strangers == 0 && told.messages == 1 && told.title().equals("Ana"));
   }
 
   // The vectors give the second key as a secret.

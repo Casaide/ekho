@@ -157,8 +157,9 @@ public class ServiceBridge {
   }
 
   // Listen for direct messages while the app is closed (ListenService):
-  // JSON { pub, relays } with the person's public key in hex and the relays'
-  // URLs, or "" for off. Started here, so call it while on screen; bound
+  // JSON { pub, secret, relays, names, muted } (the person's Nostr key and
+  // its secret in hex, the relays' URLs, saved contacts' keys by name, keys
+  // muted), or "" for off. Started here, so call it while on screen; bound
   // while the app runs, so the listener knows to keep quiet; `bind` false
   // lets it go (the app frozen off screen hears nothing, so it tells).
   public static void listen(String json, boolean bind) throws Exception {
@@ -202,6 +203,14 @@ public class ServiceBridge {
           };
       app.bindService(new Intent(app, ListenService.class), listening, 0);
     }
+  }
+
+  // The config only, for the listener to read when a message comes: allowed
+  // off screen, as nothing is started or bound. "" for off: it stops itself.
+  public static void listenWrite(String json) throws Exception {
+    File file = ListenService.configFile(app);
+    if (json.isEmpty()) file.delete();
+    else ListenService.write(file, json);
   }
 
   // The app's own small icon if it has one (res/drawable/ic_notification),

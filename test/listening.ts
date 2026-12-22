@@ -65,7 +65,7 @@ test('listening: only WebSocket relays, each once', (t) => {
   t.equal(listenFor({ ...on, relays: ['https://relay.example.org'] }), null)
 })
 
-test('listening: saved contacts by name, never strangers, channels or the muted', (t) => {
+test('listening: saved contacts by name, never strangers or channels; muted strangers apart', (t) => {
   const a = '01'.repeat(32)
   const b = '02'.repeat(32)
   const c = '03'.repeat(32)
@@ -78,9 +78,10 @@ test('listening: saved contacts by name, never strangers, channels or the muted'
       contact({ name: '#mesh', channel: true, nostr: [d] }),
       contact({ name: 'Ivo', nostr: [d] })
     ],
-    muted: ['nostr:' + d, 'irc:someone']
+    muted: ['nostr:' + c, 'nostr:' + d, 'irc:someone']
   })
-  t.deepStrictEqual(config?.names, { [a]: 'Mum', [b]: 'Mum' })
-  t.deepStrictEqual(config?.muted, [d])
-  t.deepStrictEqual(Object.keys(config!.names), [a, b], 'sorted by key')
+  // A saved contact muted in a public chat still has their direct messages.
+  t.deepStrictEqual(config?.names, { [a]: 'Mum', [b]: 'Mum', [d]: 'Ivo' })
+  t.deepStrictEqual(config?.muted, [c])
+  t.deepStrictEqual(Object.keys(config!.names), [a, b, d], 'sorted by key')
 })

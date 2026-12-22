@@ -7,8 +7,9 @@ import { displayName } from './contacts.ts'
 // say who wrote. Null for off: Nostr off or no relays, a device linked to a
 // phone (the phone has the key), or not set up yet.
 //
-// It shows what ekho would: a saved contact's name and words; for anyone
-// else only that someone new wrote; nothing at all for someone muted.
+// It shows what ekho would: a saved contact's name and words (a mute is for
+// public chats, and ekho still brings a saved contact's direct messages);
+// for anyone else only that someone new wrote; nothing for someone muted.
 
 export interface Listen {
   pub: string
@@ -16,7 +17,7 @@ export interface Listen {
   relays: string[]
   // Saved contacts' keys, by name to show.
   names: Record<string, string>
-  // Keys muted: nothing from them is told.
+  // Keys muted and not saved: nothing from them is told.
   muted: string[]
 }
 
@@ -37,16 +38,19 @@ export function listenFor(opts: {
   // Only WebSocket URLs: the listener speaks nothing else.
   const relays = [...new Set(opts.relays.filter((url) => /^wss?:\/\/[^/]/.test(url)))].sort()
   if (relays.length === 0) return null
-  const muted = [
-    ...new Set(opts.muted.filter((key) => key.startsWith('nostr:')).map((key) => key.slice(6)))
-  ].sort()
   const names: Record<string, string> = {}
   for (const contact of opts.contacts) {
     if (!contact.saved || contact.channel) continue
-    for (const key of contact.nostr) {
-      if (!muted.includes(key)) names[key] = displayName(contact)
-    }
+    for (const key of contact.nostr) names[key] = displayName(contact)
   }
+  const muted = [
+    ...new Set(
+      opts.muted
+        .filter((key) => key.startsWith('nostr:'))
+        .map((key) => key.slice(6))
+        .filter((key) => names[key] === undefined)
+    )
+  ].sort()
   // Sorted, so the same contacts in another order change nothing.
   const sorted: Record<string, string> = {}
   for (const key of Object.keys(names).sort()) sorted[key] = names[key]

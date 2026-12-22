@@ -13,11 +13,25 @@ final class Sealed {
   final String from;
   final int kind;
   final String content;
+  // When its sender wrote it, by their clock (seconds).
+  final long at;
 
-  private Sealed(String from, int kind, String content) {
+  Sealed(String from, int kind, String content, long at) {
     this.from = from;
     this.kind = kind;
     this.content = content;
+    this.at = at;
+  }
+
+  // What a wrap is known by: a hash of its sealed content, which can't be
+  // changed without it failing to open.
+  static String key(String content) throws java.security.GeneralSecurityException {
+    byte[] hash =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    StringBuilder out = new StringBuilder();
+    for (byte b : hash) out.append(String.format("%02x", b));
+    return out.toString();
   }
 
   // Null for anything that isn't a wrap sealed to `secret` as NIP-59 says.
@@ -25,6 +39,8 @@ final class Sealed {
     try {
       String once = wrap.getString("pubkey");
       if (!HEX64.matcher(once).matches()) return null;
+      // The cheap checks first: no curve maths for what can't be a payload.
+      if (!Nip44.plausible(wrap.getString("content"))) return null;
       byte[] outer = Nip44.conversationKey(secret, Nip44.hex(once));
       if (outer == null) return null;
       String text = Nip44.decrypt(wrap.getString("content"), outer);
@@ -36,14 +52,17 @@ final class Sealed {
       if (!HEX64.matcher(from).matches()) return null;
       byte[] inner = Nip44.conversationKey(secret, Nip44.hex(from));
       if (inner == null) return null;
+      if (!Nip44.plausible(seal.getString("content"))) return null;
       text = Nip44.decrypt(seal.getString("content"), inner);
       if (text == null) return null;
 
       JSONObject rumor = new JSONObject(text);
       // The rumor says who wrote too: it must be the seal's sender.
       if (!from.equals(rumor.optString("pubkey"))) return null;
-      if (!rumor.has("kind")) return null;
-      return new Sealed(from, rumor.getInt("kind"), rumor.optString("content", ""));
+      Object kind = rumor.opt("kind");
+      Object at = rumor.opt("created_at");
+      if (!(kind instanceof Integer) || !(at instanceof Number)) return null;
+      return new Sealed(from, (Integer) kind, rumor.optString("content", ""), ((Number) at).longValue());
     } catch (Throwable e) {
       return null;
     }

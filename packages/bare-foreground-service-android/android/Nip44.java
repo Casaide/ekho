@@ -40,6 +40,12 @@ final class Nip44 {
     return x == null ? null : fixed(x);
   }
 
+  // Whether it could be a version 2 payload, by its length and first letter.
+  static boolean plausible(String payload) {
+    int length = payload.length();
+    return length >= 132 && length <= 87472 && payload.charAt(0) == 'A';
+  }
+
   // The plaintext, or null if it isn't a version 2 payload under this key.
   static String decrypt(String payload, byte[] conversationKey) throws GeneralSecurityException {
     int length = payload.length();

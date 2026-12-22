@@ -233,7 +233,7 @@ bare_foreground_service_android_last_stop(js_env_t *env, js_callback_info_t *inf
   return result;
 }
 
-// listen(json, bind): the listener's { pub, relays }, or "" for off
+// listen(json, bind): the listener's config (lib/listening.ts in ekho), or "" for off
 static js_value_t *
 bare_foreground_service_android_listen(js_env_t *env, js_callback_info_t *info) {
   int err;
@@ -256,6 +256,34 @@ bare_foreground_service_android_listen(js_env_t *env, js_callback_info_t *info) 
   jstring json = to_jstring(env, jni, argv[0]);
   jmethodID listen = jni->GetStaticMethodID(bridge_class_ref, "listen", "(Ljava/lang/String;Z)V");
   if (listen != NULL) jni->CallStaticVoidMethod(bridge_class_ref, listen, json, (jboolean) bind);
+  jni->DeleteLocalRef(json);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+// listenWrite(json): the listener's config written for it to read, without
+// starting or binding it, so it's allowed off screen; "" for off.
+static js_value_t *
+bare_foreground_service_android_listen_write(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  js_value_type_t type;
+  if (argc < 1 || js_typeof(env, argv[0], &type) != 0 || type != js_string) {
+    js_throw_error(env, NULL, "listenWrite: expected a string");
+    return NULL;
+  }
+
+  WITH_JNI
+
+  jstring json = to_jstring(env, jni, argv[0]);
+  jmethodID write = jni->GetStaticMethodID(bridge_class_ref, "listenWrite", "(Ljava/lang/String;)V");
+  if (write != NULL) jni->CallStaticVoidMethod(bridge_class_ref, write, json);
   jni->DeleteLocalRef(json);
   rethrow(env, jni);
 
@@ -295,6 +323,7 @@ bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
   V("check", bare_foreground_service_android_check)
   V("lastStop", bare_foreground_service_android_last_stop)
   V("listen", bare_foreground_service_android_listen)
+  V("listenWrite", bare_foreground_service_android_listen_write)
 #undef V
 
   return exports;

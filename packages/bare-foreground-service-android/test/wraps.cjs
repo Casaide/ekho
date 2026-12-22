@@ -50,6 +50,32 @@ cases.push({
   wrap: nip17.wrapEvent(me, { publicKey: pub }, 'sent from another device'),
   want: want(me, 14, 'sent from another device')
 })
+// A seal around any rumor, as its sender can make one.
+function sealOf(rumor, sender, to) {
+  const seal = finalizeEvent(
+    {
+      kind: 13,
+      content: nip44.encrypt(JSON.stringify(rumor), nip44.getConversationKey(sender, to)),
+      created_at: Math.floor(Date.now() / 1000),
+      tags: []
+    },
+    sender
+  )
+  return nip59.createWrap(seal, to)
+}
+{
+  const rumor = nip59.createRumor({ kind: 14, content: 'hi', tags: [] }, friend)
+  cases.push({
+    name: 'a kind that is not a number',
+    wrap: sealOf({ ...rumor, kind: '14' }, friend, pub),
+    want: null
+  })
+  cases.push({
+    name: 'no time',
+    wrap: sealOf({ ...rumor, created_at: undefined }, friend, pub),
+    want: null
+  })
+}
 cases.push({
   name: 'to someone else',
   wrap: nip17.wrapEvent(friend, { publicKey: getPublicKey(other) }, 'not yours'),

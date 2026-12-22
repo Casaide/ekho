@@ -29,3 +29,4 @@ export interface Listen {
   muted: string[]
 }
 export function listen(config: Listen | null, bound?: boolean): void
+export function listenWrite(config: Listen | null): void

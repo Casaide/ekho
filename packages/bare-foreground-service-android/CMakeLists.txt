@@ -56,6 +56,7 @@ add_dex(
     android/WebSocket.java
     android/Nip44.java
     android/Sealed.java
+    android/Told.java
   INCLUDE_JARS
     ${android_jar}
 )
