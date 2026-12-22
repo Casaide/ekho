@@ -46,7 +46,7 @@ final class Relay implements Runnable {
   // Stored ones in on this connection (`caughtUp`), or on any (`everCaughtUp`).
   private boolean caughtUp = false;
   private boolean everCaughtUp = false;
-  private boolean ignoring = false;
+  private volatile boolean ignoring = false;
   // Whether this connection got to its stored events' end: one that drops
   // before it isn't a good one, and the waits between tries grow.
   private volatile boolean through = false;
@@ -57,12 +57,12 @@ final class Relay implements Runnable {
   // and while they come. More is ignored until the minute ends.
   static final int FLOOD = 60;
   static final int BACKLOG = 500;
-  private long minute = 0;
+  private volatile long minute = 0;
   private int count = 0;
   private int stored = 0;
   // Asked again once already for this flood: not again until a connection
   // goes a minute with nothing ignored.
-  private boolean retried = false;
+  private volatile boolean retried = false;
   // Wraps ignored for a flood: subscribed again to have them.
   private volatile boolean missed = false;
   private final Object waiting = new Object();
@@ -185,6 +185,9 @@ final class Relay implements Runnable {
   private boolean flooding() {
     long now = SystemClock.elapsedRealtime();
     if (minute == 0 || now - minute > 60_000) {
+      // A minute with nothing ignored, or a gap since the last: that flood
+      // is over, and the next one may be asked for again.
+      if (!ignoring || now - minute > 120_000) retried = false;
       minute = now;
       count = 0;
       stored = 0;
@@ -244,8 +247,6 @@ final class Relay implements Runnable {
       open.close();
       return;
     }
-    // A quiet minute: the flood is over, and the next one may be asked again.
-    if (!ignoring && SystemClock.elapsedRealtime() - minute > 60_000) retried = false;
     if (open != null && pinged == open && !ponged) {
       Log.i(TAG, url + " didn't answer, connecting again");
       attempt = 0;

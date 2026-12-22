@@ -448,7 +448,13 @@ public class ListenService extends Service implements Relay.Listener {
         long now = System.currentTimeMillis() / 1000;
         for (int i = 1; i < lines.size(); i++) {
           String[] line = lines.get(i).split(" ");
-          seen.put(line[0], line.length > 1 ? Long.parseLong(line[1]) : now);
+          long at = now;
+          try {
+            if (line.length > 1) at = Long.parseLong(line[1]);
+          } catch (NumberFormatException e) {
+            // Kept as taken now.
+          }
+          seen.put(line[0], at);
         }
         forget(now);
       }
