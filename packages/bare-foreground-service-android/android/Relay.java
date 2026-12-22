@@ -150,14 +150,14 @@ final class Relay implements Runnable {
   }
 
   // Sealed data, not a message: ekho's own (a profile, a key notice) says
-  // so outside the seal with the kind inside (`k`). Chat (14) and files (15)
+  // so outside the seal with the kind inside (`kind`). Chat (14) and files (15)
   // are messages; a wrap that says nothing may be either, and counts.
   private boolean data(JSONObject event) {
     JSONArray tags = event.optJSONArray("tags");
     if (tags == null) return false;
     for (int i = 0; i < tags.length(); i++) {
       JSONArray tag = tags.optJSONArray(i);
-      if (tag == null || !"k".equals(tag.optString(0))) continue;
+      if (tag == null || !"kind".equals(tag.optString(0))) continue;
       String kind = tag.optString(1);
       return !kind.equals("14") && !kind.equals("15");
     }

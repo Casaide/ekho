@@ -27,7 +27,7 @@ const server = http.createServer((req, res) => {
           req.url === '/data'
             ? [
                 ['p', sub.pub],
-                ['k', '30078']
+                ['kind', '30078']
               ]
             : [['p', sub.pub]],
         content: crypto.randomBytes(200).toString('base64'),
