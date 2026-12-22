@@ -55,7 +55,10 @@ test(
     t.ok(phone.code, 'a code to type')
     await phone.devices.announced()
     t.pass('code announced')
+    let first = false
+    mac.on('joined', () => (first = mac.linked && mac.mirror === null))
     await mac.join(phone.code!.replace('-', ''))
+    t.ok(first, 'said before anything of the phone’s is applied')
     t.equal(mac.error, null)
     t.ok(mac.linked, 'linked')
     t.deepStrictEqual(phone.state().devices, ['mac'])

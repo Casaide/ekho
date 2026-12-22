@@ -526,7 +526,7 @@ export default class Thread {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }
     // Their picture or initials beside their name, redrawn only when it changes.
-    const faceKey = contact.id + (this.ui.profiling?.picture(contact) ?? '')
+    const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
       clear(this._face)

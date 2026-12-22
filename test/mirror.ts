@@ -6,6 +6,7 @@ import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
+import { jpegOf } from './crop.ts'
 import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
@@ -602,10 +603,10 @@ test('a phone flooded in a public chat sends a linked device only its newest hid
   t.ok(mac.hidden(mac.contacts.get('#bulgaria')!).length <= 20)
 })
 
-// A small JPEG, as far as profiles check: it starts FF D8 FF.
+// A small JPEG, as far as profiles check: its headers.
 function jpeg(fill: number) {
-  const data = new Uint8Array(64).fill(fill)
-  data.set([0xff, 0xd8, 0xff])
+  const data = jpegOf(160, 160)
+  data.fill(fill, 40)
   return data
 }
 
