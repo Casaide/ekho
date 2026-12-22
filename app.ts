@@ -18,8 +18,8 @@ import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
-import Watching, { relaysFor } from './lib/watching.ts'
-import { closest, georelays } from 'anypath/geohash'
+import Watching, { placeRelays } from './lib/watching.ts'
+import { georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
@@ -945,7 +945,6 @@ setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
-  watching.stop()
   nearby?.away(true)
   ui.setVisible(false)
 })
@@ -1425,26 +1424,20 @@ const GEORELAYS =
   'https://raw.githubusercontent.com/permissionlesstech/bitchat/refs/heads/main/relays/online_relays_gps.csv'
 let georelayList: Georelay[] | null = null
 let fetchingGeorelays = false
+// When it was last asked for: not again at once when it can't be had.
+let askedGeorelays = -Infinity
 const geoLinks = new Map<string, Link>()
 
-// The most relays the map's places are heard on, beside those of the places
-// followed.
-const WATCH_RELAYS = 12
-
-function geoRelays(): string[] {
-  if (georelayList === null || georelayList.length === 0) return setup.relays
-  const followed = setup.places.flatMap((cell) => closest(georelayList!, cell))
-  return [...new Set([...followed, ...relaysFor(georelayList, watching.cells, WATCH_RELAYS)])]
-}
-
 function fetchGeorelays() {
-  if (fetchingGeorelays || georelayList !== null) return
+  if (fetchingGeorelays || georelayList !== null || Date.now() - askedGeorelays < 60_000) return
   fetchingGeorelays = true
+  askedGeorelays = Date.now()
   fetch(GEORELAYS)
     .then((res: any) => (res.ok ? res.text() : ''))
     .then((csv: string) => {
-      georelayList = georelays(csv)
-      log.info('places: ' + georelayList.length + ' relays listed')
+      const listed = georelays(csv)
+      if (listed.length > 0) georelayList = listed
+      log.info('places: ' + listed.length + ' relays listed')
     })
     .catch((err: Error) => log.info('places: no relay list: ' + err.message))
     .finally(() => {
@@ -1469,7 +1462,11 @@ function syncGeo() {
   if (geo === null || linker.linked) return
   const any = setup.places.length > 0 || watching.cells.length > 0
   if (any) fetchGeorelays()
-  const wanted = any ? geoRelays() : []
+  const { followed, aside } = placeRelays(georelayList, setup.relays, setup.places, watching.cells)
+  const wanted = [...followed, ...aside]
+  // Those only the map needs aren't told which places we're in, nor on
+  // their way out.
+  geo.aside([...aside, ...geoLinks.keys()].filter((url) => !followed.includes(url)))
   for (const url of wanted) {
     if (geoLinks.has(url)) continue
     const link = new Link('places', () => openGeoRelay(url), {
@@ -1477,7 +1474,7 @@ function syncGeo() {
     })
     link.on('change', () => {
       log.info('places: ' + url + ' ' + link.state)
-      ui.render()
+      ui.schedule()
     })
     geoLinks.set(url, link)
     link.start()
@@ -1494,7 +1491,10 @@ setInterval(() => {
   if (geo === null || linker.linked) return
   geo.announce()
   // Who's there and how long ago the last message was, kept true on screen.
-  if (setup.places.length > 0) ui.schedule()
+  if (setup.places.length === 0 && watching.cells.length === 0) return
+  ui.schedule()
+  // The list of relays, if it couldn't be had before.
+  if (georelayList === null) syncGeo()
 }, 60_000)
 
 // Bring back what was up last time, unless another device holds the radio

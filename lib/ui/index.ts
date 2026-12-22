@@ -886,6 +886,9 @@ export default class Ui extends EventEmitter {
   // Back on screen, the open conversation's new messages are read.
   setVisible(visible: boolean): void {
     this.visible = visible
+    // Nobody looks at the map now; back on it, it's asked for again.
+    if (!visible) this.watching?.stop()
+    else if (this.page === 'map') this.schedule()
     if (this.selected !== null && this._reading(this.selected)) {
       this.messenger.markRead(this.selected)
     }

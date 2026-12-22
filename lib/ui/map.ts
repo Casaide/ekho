@@ -470,7 +470,7 @@ export default class MapScreen {
         }
       )
     )
-    if (!on) return ui.watching.stop()
+    if (!on || !ui.visible) return ui.watching.stop()
     const length = gridAt(look)
     const picked = this.picked?.kind === 'place' ? [this.picked.cell] : []
     ui.watching.look([
@@ -484,7 +484,8 @@ export default class MapScreen {
     const { messenger, setup } = this.ui
     const length = gridAt(look)
     const cells = new Set([
-      ...setup.places,
+      // One bigger than those shown would count in a square that isn't it.
+      ...setup.places.filter((cell) => cell.length >= (length ?? 0)),
       ...(length === null || !setup.mapPeople ? [] : areasIn(look, this._size, length))
     ])
     return [...cells].flatMap((cell) => {
@@ -1163,7 +1164,14 @@ export default class MapScreen {
         }
       ),
       buttons([
-        button('show people', () => this.ui.actions.setMapPeople(true), primary()),
+        button(
+          'show people',
+          () => {
+            this.picked = null
+            this.ui.actions.setMapPeople(true)
+          },
+          primary()
+        ),
         button(
           'not now',
           () => {

@@ -32,9 +32,9 @@ Bitchat splits the world into areas, each with its own public chat and a code, l
 
 Tap the person button on the map to see how many people are in each public chat. The number shows only where someone is, and it's bright when someone wrote in the last 10 minutes. Tap an area for when the last message was.
 
-It counts people as Bitchat does: anyone who wrote, or had the place open, in the last 5 minutes. For areas smaller than a city only people who wrote can be counted, because apps don't say who's reading there. So no number doesn't mean nobody.
+It counts people as Bitchat does: anyone who wrote, or whose app said they're in the place, in the last 5 minutes. For areas smaller than a city only people who wrote can be counted, because apps don't say who's reading there. So no number doesn't mean nobody.
 
-It's off until you ask, because the servers Bitchat uses then see your internet address and which areas you look at. They're asked only while the map is open. Tap the button again to turn it off. It works on the phone, not on a linked Mac.
+It's off until you ask, because the servers Bitchat uses then see your internet address and which areas you look at. They're asked only while the map is open. Tap the button again to turn it off. It works on the phone, not on a linked Mac. When very many areas fit on the screen, only the 80 nearest the middle are counted.
 
 A place you've joined shows the same under its name in its chat, without turning anything on.
 

@@ -51,6 +51,30 @@ export default class Watching {
   }
 }
 
+// The most relays the map's cells are heard on, beside those of the places
+// followed.
+const ASIDE = 12
+
+// Where Bitchat's users are heard: `followed`, the relays nearest each place
+// followed, or the user's own until Bitchat's list is had; and `aside`, more
+// for the cells watched only. Those wait for the list: the user's own relays
+// aren't Bitchat's servers, and are never told where the user looks.
+export function placeRelays(
+  relays: Georelay[] | null,
+  own: string[],
+  followed: string[],
+  watched: string[]
+): { followed: string[]; aside: string[] } {
+  if (relays === null || relays.length === 0) {
+    return { followed: followed.length === 0 ? [] : own, aside: [] }
+  }
+  const near = [...new Set(followed.flatMap((cell) => closest(relays, cell)))]
+  return {
+    followed: near,
+    aside: relaysFor(relays, watched, ASIDE).filter((url) => !near.includes(url))
+  }
+}
+
 // The relays to hear these cells on, at most `most`: the nearest to each
 // first, then each one's second nearest, so none goes without while another
 // has five.

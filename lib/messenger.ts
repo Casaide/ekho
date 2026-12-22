@@ -1488,7 +1488,13 @@ export default class Messenger extends EventEmitter {
   // How busy a place followed is; null on a linked device, which follows none
   // itself.
   busy(cell: string): Busy | null {
-    return this.geo?.activity(cell) ?? null
+    if (this.geo === null) return null
+    const busy = this.geo.activity(cell)
+    // Others' only: what we just said is the last message too.
+    const place = this.contacts.get(PLACE + cell)
+    const newest = place === null ? undefined : this.thread(place).at(-1)
+    if (newest === undefined || newest.from !== null || newest.state === 'failed') return busy
+    return { ...busy, last: Math.max(busy.last ?? 0, newest.time) }
   }
 
   // The channel a bridge was seen copying a place onto, by its id, while

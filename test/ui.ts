@@ -2180,6 +2180,8 @@ test('a place says who is there and when someone last wrote', (t) => {
   t.equal(under(), '1 person here')
   geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
   t.equal(under(), 'last message 45m ago')
+  messenger.send(messenger.contacts.get('geo:sx2ty')!, 'hello')
+  t.equal(under(), 'last message just now', 'your own counts too')
 })
 
 test('leaving the map stops watching its places', async (t) => {
@@ -2193,6 +2195,16 @@ test('leaving the map stops watching its places', async (t) => {
   ui.render()
   await new Promise((r) => setTimeout(r, 50))
   t.ok(watched.includes('u24q4'))
+
+  ui.setVisible(false)
+  t.deepStrictEqual(watched, [], 'nor off screen')
+  ui.render()
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(watched, [], 'whatever is drawn meanwhile')
+  ui.setVisible(true)
+  await new Promise((r) => setTimeout(r, 300))
+  t.ok(watched.includes('u24q4'), 'back on it, asked again')
+
   ui.goBack()
   t.deepStrictEqual(watched, [])
 })
@@ -3745,6 +3757,14 @@ test('the map: who is in each area, once asked for', async (t) => {
   t.ok(setup.mapPeople)
   t.deepStrictEqual(counts(), ['5'], 'only where someone is')
   t.equal(watching._wanted[0], 'u24q4', 'the middle first')
+  setup.places = ['u2']
+  geo.busy.u2 = { here: 40, messages: 1, last: now }
+  ui.render()
+  t.deepStrictEqual(counts(), ['5'], 'a region is not counted in one of its squares')
+  setup.places = []
+  await press(map._people.children[0])
+  t.notOk(texts(map._panel).includes("see who's here"), 'turned off, it does not ask again')
+  setup.mapPeople = true
 
   map.picked = { kind: 'place', cell: 'u24q4' }
   ui.render()

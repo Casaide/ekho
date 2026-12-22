@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import Watching, { relaysFor } from '../lib/watching.ts'
+import Watching, { placeRelays, relaysFor } from '../lib/watching.ts'
 
 const { test } = tap
 
@@ -58,4 +58,26 @@ test('each place gets its nearest relay before any gets a second', (t) => {
   ])
   t.equal(relaysFor(relays, ['u2', 'xn'], 12).length, 3)
   t.deepStrictEqual(relaysFor(relays, [], 12), [])
+})
+
+test("relays for the map are kept apart from those of the places you're in", (t) => {
+  const relays = [
+    { url: 'wss://vienna.example.org', lat: 48.2, lon: 16.4 },
+    { url: 'wss://prague.example.org', lat: 50.1, lon: 14.4 },
+    { url: 'wss://berlin.example.org', lat: 52.5, lon: 13.4 },
+    { url: 'wss://warsaw.example.org', lat: 52.2, lon: 21 },
+    { url: 'wss://zagreb.example.org', lat: 45.8, lon: 16 },
+    { url: 'wss://tokyo.example.org', lat: 35.7, lon: 139.7 }
+  ]
+  const own = ['wss://mine.example.org']
+  const here = placeRelays(relays, own, ['u24q4'], ['u24q5', 'xn'])
+  t.equal(here.followed.length, 5)
+  t.deepStrictEqual(here.aside, ['wss://tokyo.example.org'], 'only those not used already')
+
+  t.deepStrictEqual(placeRelays(null, own, ['u24q4'], ['xn']), { followed: own, aside: [] })
+  t.deepStrictEqual(
+    placeRelays(null, own, [], ['xn']),
+    { followed: [], aside: [] },
+    'without the list, your own are never told where you look'
+  )
 })
