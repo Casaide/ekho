@@ -26,6 +26,7 @@ const parts: Record<string, Check> = {
   theme: string,
   developer: boolean,
   cleared: object,
+  bulgarian: flags,
   pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),

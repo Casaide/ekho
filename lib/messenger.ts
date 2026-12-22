@@ -366,6 +366,8 @@ export default class Messenger extends EventEmitter {
     if (this._unradio !== null) this._unradio()
 
     this.radio = radio
+    // The radio hands over what it kept while we weren't connected.
+    this.shield.catchUp()
     this.lora.attach(radio)
     this._unradio = listen(radio, {
       message: (m: RadioMessage) => this._onradio(m),
@@ -1857,7 +1859,7 @@ export default class Messenger extends EventEmitter {
     this._tell(contact, msg, old)
     const standing = this.standing(contact, msg)
     if (standing === 'trusted') return this._push(contact, msg)
-    const why = this.shield.judge(contact.id, senderKey(msg), standing, { old })
+    const why = this.shield.judge(contact.id, senderKey(msg), standing, { text: msg.text, old })
     if (why !== null) return this._hide(contact, msg, why)
 
     if (foldable(msg.text)) {

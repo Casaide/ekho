@@ -13,7 +13,8 @@ import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
-import Composer, { tool } from './composer.ts'
+import Composer from './composer.ts'
+import { bulgarianSwitch } from './bulgarian.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -50,7 +51,7 @@ const LIMIT = { lora: 200, irc: 150 }
 const WHY: Record<string, string> = {
   muted: 'muted',
   fast: 'too fast',
-  flood: 'new here during a flood',
+  flood: 'part of a flood',
   repeat: 'said already'
 }
 
@@ -135,10 +136,11 @@ export default class Thread {
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
+  // Under it, whether what you type here is offered in Bulgarian.
+  _bulgarian: any
   _explained: string | null
   _input: any
   _composer: any
-  _toolsKey: string
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
@@ -219,6 +221,7 @@ export default class Thread {
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
+    this._bulgarian = view({ display: 'none' })
     this._explained = null
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -315,8 +318,11 @@ export default class Thread {
       this._perLine = perLine
       this._grow()
     })
-    this._toolsKey = ''
-    this._composer = new Composer(this._input, () => this._send())
+    this._composer = new Composer(
+      this._input,
+      () => this._send(),
+      () => this._clearDraft()
+    )
     // How it goes, in two words beside its lock; the info says the rest.
     const route = style.composer.route()
     this._composer.route.appendChild(
@@ -324,7 +330,14 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [this._privacy, this._replying, this._complete, this._note, this._offer]) {
+    for (const node of [
+      this._privacy,
+      this._bulgarian,
+      this._replying,
+      this._complete,
+      this._note,
+      this._offer
+    ]) {
       this._composer.above.appendChild(node)
     }
     this._grow()
@@ -925,6 +938,11 @@ export default class Thread {
     if (msg.also !== undefined || contact.places.length > 0) {
       head.push(text('[' + this._path(msg) + ']', { color: pathColor(msg.via), fontSize: 11 }))
     }
+    // A stranger's links are words until the reader opens them up: no tap
+    // that opens a page, no preview fetched, which would tell their server
+    // where we are.
+    const urls = links(msg.text)
+    const plain = this._plain(contact, msg)
     if (mine) {
       // Failed says what to do; why is in the details.
       const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
@@ -961,11 +979,17 @@ export default class Thread {
     if (translated) {
       head.push(text(mine ? 'in Bulgarian' : 'translated', { color: colors.muted, fontSize: 11 }))
     }
-    // A stranger's links are words until the reader opens them up: no tap
-    // that opens a page, no preview fetched, which would tell their server
-    // where we are.
-    const urls = links(msg.text)
-    const plain = this._plain(contact, msg)
+    // Where a tap opens the link, the way to reply, react and see details
+    // is here to see; holding anywhere on the message does the same.
+    if (urls.length > 0 && !plain && !failed) {
+      const more = press(
+        view({ paddingHorizontal: 10, paddingVertical: 4, cursor: 'pointer' }, [
+          text('•••', { color: colors.soft, fontSize: 11 })
+        ]),
+        () => this._hold(msg)
+      )
+      head.push(more)
+    }
     const shownText = translated ? english : msg.text
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
@@ -1038,7 +1062,7 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).map((url) => this._link(url, mine))
+      : urls.slice(0, 2).map((url) => this._link(url, mine, () => this._hold(msg)))
     return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
       top,
       bubble,
@@ -1111,20 +1135,21 @@ export default class Thread {
   // A link to open: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
-  _link(url: string, mine: boolean): any {
+  _link(url: string, mine: boolean, hold: () => void): any {
     const kind = media(url)
-    if (kind !== null) return this._media(url, kind, mine)
+    if (kind !== null) return this._media(url, kind, mine, hold)
     const previews = this.ui.previews
     const preview = previews?.get(url) ?? null
     const open = () => this.ui.actions.openUrl(url)
     const side = mine ? 'flex-end' : 'flex-start'
     // Tried, with nothing to show (or no previews at all): just where it goes.
     if (preview === null && (previews === null || previews.tried(url))) {
-      return button('↗ ' + host(url), open, {
-        ...chip(colors.accent),
-        fontSize: 11,
-        alignSelf: side
-      })
+      return button(
+        '↗ ' + host(url),
+        open,
+        { ...chip(colors.accent), fontSize: 11, alignSelf: side },
+        hold
+      )
     }
     const card = {
       borderWidth: 1,
@@ -1147,7 +1172,7 @@ export default class Thread {
         preview === null
           ? view({ width: 232, height: 174 })
           : picture(preview.image!, 232, 174, 'contain')
-      return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open)
+      return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open, hold)
     }
 
     // A page: a small square of its picture beside where it's from, its
@@ -1173,12 +1198,12 @@ export default class Thread {
       [about]
     )
     if (preview?.image) row.insertBefore(picture(preview.image, 56, 56, 'cover'), about)
-    return press(row, open)
+    return press(row, open, hold)
   }
 
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
-  _media(url: string, kind: Media, mine: boolean): any {
+  _media(url: string, kind: Media, mine: boolean, hold: () => void): any {
     const name = fileName(url)
     const card = (children: any[]) =>
       view(
@@ -1215,7 +1240,8 @@ export default class Thread {
           }),
           about
         ]),
-        () => this._play(url, kind)
+        () => this._play(url, kind),
+        hold
       )
     }
     detach(player)
@@ -1389,6 +1415,10 @@ export default class Thread {
       ...this._privacy.style,
       display: this._explained === contact.id ? 'flex' : 'none'
     }
+    clear(this._bulgarian)
+    const offers = this._explained === contact.id && this.ui.toBulgarian !== null
+    this._bulgarian.style = { display: offers ? 'flex' : 'none' }
+    if (offers) this._bulgarian.appendChild(bulgarianSwitch(this.ui, contact))
   }
 
   // The lock on the route line, said in words, or put away again.
@@ -1411,18 +1441,18 @@ export default class Thread {
   }
 
   // The box's parts that follow what's typed: completions, the offer to
-  // send it in Bulgarian, the tools and the count.
+  // send it in Bulgarian, the count and the cross.
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
     this._grow()
     this._renderCompletions()
     this._renderOffer()
-    this._renderTools()
     this._renderCount()
   }
 
-  // In a chat that writes Bulgarian, what you type in English is offered
-  // in Bulgarian above the box, as you type: tap it to send that instead.
+  // In a chat that writes Bulgarian, or where you asked for it, what you type
+  // in English is offered in Bulgarian above the box, as you type: tap it to
+  // send that instead.
   // The model is fetched on the first tap, never by itself.
   _renderOffer(): void {
     const tr = this.ui.toBulgarian
@@ -1434,7 +1464,7 @@ export default class Thread {
       value !== '' &&
       !CYRILLIC.test(value) &&
       command(value) === null &&
-      writesBulgarian(this.ui.messenger.thread(contact))
+      this.ui.offersBulgarian(contact)
     let label = ''
     let line = ''
     let action = ''
@@ -1442,7 +1472,9 @@ export default class Thread {
       label =
         tr.state === 'failed'
           ? "couldn't get the translator: " + tr.error
-          : 'this chat writes Bulgarian'
+          : writesBulgarian(this.ui.messenger.thread(contact))
+            ? 'this chat writes Bulgarian'
+            : 'gets the translator first'
       line = 'send yours in Bulgarian?'
       action = 'TRANSLATE'
     } else if (wanted && tr.state !== 'on') {
@@ -1483,28 +1515,9 @@ export default class Thread {
     this._send(true)
   }
 
-  // The composer's tools: clear, while there's something to clear.
-  _renderTools(): void {
-    const clearable = this._input.value !== '' || this._replyTo !== null
-    const key = String(clearable)
-    if (key === this._toolsKey) return
-    this._toolsKey = key
-    const tools = []
-    if (clearable) {
-      tools.push(
-        tool(
-          (color) => glyph('clear', color),
-          () => this._clearDraft()
-        )
-      )
-    }
-    this._composer.setTools(tools)
-  }
-
-  // What's typed and what it answers, gone.
+  // What's typed, gone; what it answers has its own cancel.
   _clearDraft(): void {
     this._input.value = ''
-    this._reply(null)
     this.renderCompose()
   }
 
@@ -1522,7 +1535,7 @@ export default class Thread {
         value !== '' &&
         !CYRILLIC.test(value) &&
         contact !== null &&
-        writesBulgarian(this.ui.messenger.thread(contact))
+        this.ui.offersBulgarian(contact)
       if (offered) tr.translate(value)
       this.renderCompose()
     }, 400)
@@ -1552,7 +1565,7 @@ export default class Thread {
         ? colors.accent
         : pathColor(this._via(contact))
     this._composer.setMeter(this._input.value === '' ? 0 : used, limit, color)
-    this._renderTools()
+    this._composer.setClear(this._input.value !== '')
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
@@ -1738,7 +1751,7 @@ const INPUT_SIZE = 15
 const INPUT_LINE = 20
 const INPUT_PAD = 7
 const INPUT_LEFT = 18
-const INPUT_RIGHT = 64
+const INPUT_RIGHT = 92
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.
 const INPUT_CHAR = 0.62

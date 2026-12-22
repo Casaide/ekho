@@ -2672,7 +2672,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
 
   const spammer = '1'.repeat(64)
   geo.say('sx8dc', spammer, 'win big at https://spam.example now', 'kuku')
-  for (let i = 0; i < 6; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
+  for (let i = 0; i < 16; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
   const place = messenger.contacts.get('geo:sx8dc')!
   ui.select(place)
   ui.render()
@@ -2689,7 +2689,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui.render()
   shown = texts(ui.root)
   t.ok(
-    shown.some((s) => s.includes('again 5') && s.includes('too fast')),
+    shown.some((s) => s.includes('again 15') && s.includes('too fast')),
     'opened: why'
   )
 
@@ -2700,7 +2700,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui._thread._act(() => messenger.mute(first))
   t.equal(messenger.thread(place).length, 0)
   ui.render()
-  t.ok(texts(ui.root).includes('7 hidden'))
+  t.ok(texts(ui.root).includes('17 hidden'))
 
   ui.open('settings')
   ui.render()
@@ -2765,7 +2765,7 @@ test('the message box: send lights once there is something to send, the cross cl
   const composer = thread._composer
   const lit = () => composer._send.style.backgroundColor
 
-  t.equal(composer._tools.children.length, 0, 'nothing to clear yet')
+  t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
   const row = composer._send.parent
@@ -2783,15 +2783,14 @@ test('the message box: send lights once there is something to send, the cross cl
     'and the count shows'
   )
 
-  // The cross is a drawn glyph, so its tool is the one without words.
-  const tools = composer._tools.children
-  const cross = tools[tools.length - 1]
+  const cross = composer._clear
+  t.equal(cross.style.display, 'flex', 'a cross to clear it, in the corner of the text')
   cross.emit('pointerdown', { x: 5, y: 5 })
   cross.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(thread._input.value, '', 'the cross clears what was typed')
   t.equal(lit(), empty, 'and send goes quiet')
-  t.equal(composer._tools.children.length, 0, 'nothing left to clear')
+  t.equal(composer._clear.style.display, 'none', 'nothing left to clear')
 })
 
 test('adding someone in person during onboarding comes back to it, and leaving it for a chat finishes it', (t) => {
@@ -2946,6 +2945,74 @@ test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to 
   const at = shown.lastIndexOf('in Bulgarian')
   t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
   t.notOk(shown.includes('sent in bg'))
+
+  // Asked for in a chat that writes English, and kept there; turned off here.
+  const travel = messenger.contacts.get('#travel')!
+  let saves = 0
+  ui.on('bulgarian', () => saves++)
+  ui.select(travel)
+  t.notOk(texts(ui.root).includes('write in Bulgarian'), 'nothing in the way')
+  tap('via irc')
+  await new Promise((r) => setTimeout(r, 50))
+  tap('write in Bulgarian')
+  await new Promise((r) => setTimeout(r, 50))
+  type('see you there')
+  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:see you there'); i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  t.ok(texts(ui.root).includes('bg:see you there'), 'offered where they write English')
+  t.deepStrictEqual(ui.bulgarian, { '#travel': true })
+  t.equal(saves, 1)
+  const bansko = messenger.contacts.get('#bansko')!
+  ui.select(bansko)
+  ui.open('contact')
+  tap('write in Bulgarian')
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.offersBulgarian(bansko), false, 'off in a chat that writes Bulgarian')
+})
+
+test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const opened: string[] = []
+  const previews = {
+    get: () => ({ site: 'example.test', title: 'A hut', description: null, image: null }),
+    tried: () => true,
+    on() {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  messenger.send(hills, 'https://example.test/hut')
+  messenger.send(hills, 'no link here')
+  ui.select(hills)
+
+  const press = async (node: any, ms: number) => {
+    node.emit('pointerdown', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, ms))
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const details = () => texts(ui._thread._detail).some((s) => s.includes('reply'))
+  t.equal(texts(ui.root).filter((s) => s === '•••').length, 1, 'only where a tap opens the link')
+  await press(pressable(ui.root, '•••'), 20)
+  t.ok(details(), 'reply, react and details')
+  ui._thread._act(() => {})
+  t.notOk(details())
+
+  await press(pressable(ui.root, 'A hut'), 20)
+  t.deepStrictEqual(opened, ['https://example.test/hut'], 'a tap on the card opens the link')
+  await press(pressable(ui.root, 'A hut'), 700)
+  t.ok(details(), 'holding it opens the same')
+  t.equal(opened.length, 1)
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {

@@ -14,7 +14,8 @@ test('a saved state of the right shape comes through whole', (t) => {
     theme: 'lumen',
     developer: true,
     cleared: { '#mesh': 3 },
-    pinned: ['#mesh']
+    pinned: ['#mesh'],
+    bulgarian: { '#mesh': true, '#hills': false }
   }
   t.deepStrictEqual(clean(state), { state, dropped: [] })
 })
@@ -28,7 +29,8 @@ test('parts of the wrong shape are dropped and named, the rest kept', (t) => {
     theme: 7,
     wanted: { radio: 'yes' },
     developer: 'yes',
-    pinned: [1]
+    pinned: [1],
+    bulgarian: { '#mesh': 'yes' }
   })
   t.deepStrictEqual(state, { onboarded: true })
   t.deepStrictEqual(dropped, [
@@ -38,7 +40,8 @@ test('parts of the wrong shape are dropped and named, the rest kept', (t) => {
     'theme',
     'wanted',
     'developer',
-    'pinned'
+    'pinned',
+    'bulgarian'
   ])
 })
 

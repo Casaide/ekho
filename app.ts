@@ -577,6 +577,7 @@ function saveNow() {
       developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
+      bulgarian: ui.bulgarian,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
@@ -853,6 +854,17 @@ function want(link: 'radio' | 'irc', on: boolean) {
 // it back from. On return a PING checks the server is still there; if it gave
 // up on us meanwhile, IRC reconnects at once, reclaiming the nick. The radio's
 // Bluetooth link outlives a pause too, and the radio queues what arrives.
+// Lines that waited while the phone slept arrive together once it wakes:
+// never judged as someone writing fast (lib/spam.ts). A timer that came late
+// says it slept, whether or not Android said so.
+const TICK = 5_000
+let ticked = Date.now()
+setInterval(() => {
+  const now = Date.now()
+  if (now - ticked > 3 * TICK) messenger.shield.catchUp()
+  ticked = now
+}, TICK)
+
 Bare.on('suspend', () => {
   log.info('app: paused')
   ui.setVisible(false)
@@ -1126,6 +1138,7 @@ const ui = new Ui(
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
+    bulgarian: saved?.bulgarian ?? {},
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
@@ -1163,6 +1176,7 @@ window.on('resize', () => ui.setWidth(window.size.width))
 ui.on('select', save)
 ui.on('clear', save)
 ui.on('pin', save)
+ui.on('bulgarian', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()

@@ -1,12 +1,13 @@
-import { colors, view, text, press, clear } from './kit.ts'
+import { colors, view, text, press } from './kit.ts'
+import { glyph } from './icons.ts'
 import style from './style.ts'
 
 // Where a message is written: anything to show before sending (`above`),
-// the input with the count in its corner, then one row of buttons along the
-// bottom: how it goes (`route`, filled by the screen), the tools, and send at
-// the right; how much of the limit is used runs along the bottom edge. It
-// lays out and lights its parts; what they say, and what send and the tools
-// do, are the screen's.
+// the input with the count and a small cross to clear it in its corner, then
+// a row along the bottom: how it goes (`route`, filled by the screen) and
+// send at the right; how much of the limit is used runs along the bottom
+// edge. It lays out and lights its parts; what they say, and what send and
+// the cross do, are the screen's.
 export default class Composer {
   root: any
   input: any
@@ -16,7 +17,7 @@ export default class Composer {
   _rule: any
   _used: any
   _rest: any
-  _tools: any
+  _clear: any
   _send: any
   _label: any
   _focused: boolean
@@ -24,7 +25,7 @@ export default class Composer {
   _color: string
   _meterColor: string
 
-  constructor(input: any, onsend: () => void) {
+  constructor(input: any, onsend: () => void, onclear: () => void) {
     const look = style.composer
     this.input = input
     this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
@@ -33,7 +34,7 @@ export default class Composer {
     this._rule = view(look.rule(false))
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
-    this._tools = view({ flexDirection: 'row', alignItems: 'center', gap: look.tools().gap })
+    this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._label = text('SEND', look.send(false, colors.accent).label)
     this._send = press(view({}, [this._label]), onsend)
     this._focused = false
@@ -48,8 +49,10 @@ export default class Composer {
       this._rule,
       this.above,
       // A tap anywhere on the text's line is a tap on the input.
-      press(view({}, [this.input, view(look.corner(), [this._count])]), () => this.input.focus()),
-      view(look.tools(), [this.route, this._tools, view({ flex: 1 }), this._send]),
+      press(view({}, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
+        this.input.focus()
+      ),
+      view(look.tools(), [this.route, view({ flex: 1 }), this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
@@ -68,10 +71,9 @@ export default class Composer {
     this._rest.style = { flex: Math.max(0, limit - used) }
   }
 
-  // The tools left of send, in order; each from `tool`.
-  setTools(nodes: any[]): void {
-    clear(this._tools)
-    for (const node of nodes) this._tools.appendChild(node)
+  // The cross that clears what's typed, shown while there's something to.
+  setClear(on: boolean): void {
+    this._clear.style = style.composer.clear(on)
   }
 
   // Send, lit in `color` while there's something to send.
@@ -93,16 +95,4 @@ export default class Composer {
     this._send.style = send.box
     this._label.style = send.label
   }
-}
-
-// A button for the composer's row: an icon or a short word in a box, lit in
-// `color` while `on`.
-export function tool(
-  content: (color: string) => any,
-  onpress: () => void,
-  on = false,
-  color = colors.accent
-): any {
-  const look = style.composer.tool(on, color)
-  return press(view(look.box, [content(look.color)]), onpress)
 }

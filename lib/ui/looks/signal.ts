@@ -156,9 +156,27 @@ export default {
     rule(focused: boolean) {
       return { height: 1, backgroundColor: focused ? colors.edge : colors.line }
     },
-    // The count, in the input's top right corner.
+    // The count and the cross, in the input's top right corner.
     corner() {
-      return { position: 'absolute', top: 0, right: 14 }
+      return {
+        position: 'absolute',
+        top: 0,
+        right: 6,
+        flexDirection: 'row',
+        alignItems: 'center'
+      }
+    },
+    // The cross: small to look at, with room around it for a thumb.
+    clear(on: boolean) {
+      return {
+        display: on ? 'flex' : 'none',
+        width: 34,
+        height: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ scale: 0.7 }],
+        cursor: 'pointer'
+      }
     },
     count(over: boolean) {
       return { color: over ? colors.failed : colors.muted, fontSize: 11 }
@@ -186,7 +204,7 @@ export default {
         action: { color: colors.irc, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 }
       }
     },
-    // The row along the bottom: how it goes, the tools, send.
+    // The row along the bottom: how it goes, and send.
     tools() {
       return {
         flexDirection: 'row',
@@ -203,23 +221,6 @@ export default {
       return {
         box: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, cursor: 'pointer' },
         word: { fontSize: 12 }
-      }
-    },
-    // A button: boxed like send, so it reads as one; lit while on.
-    tool(on: boolean, color: string) {
-      return {
-        box: {
-          minWidth: 40,
-          height: 40,
-          paddingHorizontal: 10,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderWidth: 1,
-          borderColor: on ? color : colors.edge,
-          backgroundColor: on ? colors.well : colors.panel,
-          cursor: 'pointer'
-        },
-        color: on ? color : colors.soft
       }
     },
     send(ready: boolean, color: string) {

@@ -34,7 +34,7 @@ import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
-import Thread from './thread.ts'
+import Thread, { writesBulgarian } from './thread.ts'
 import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
@@ -195,6 +195,9 @@ export default class Ui extends EventEmitter {
   pinned: string[]
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
+  // Chats where the user said whether to offer it, by contact id; the rest
+  // go by whether the chat writes Bulgarian. Saved (`bulgarian`).
+  bulgarian: Record<string, boolean>
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   radioInfo: RadioInfo
@@ -284,6 +287,7 @@ export default class Ui extends EventEmitter {
       cleared?: Record<string, number>
       pinned?: string[]
       toBulgarian?: Translator
+      bulgarian?: Record<string, boolean>
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
@@ -304,6 +308,7 @@ export default class Ui extends EventEmitter {
     this.cleared = opts.cleared ?? {}
     this.pinned = opts.pinned ?? []
     this.toBulgarian = opts.toBulgarian ?? null
+    this.bulgarian = opts.bulgarian ?? {}
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -688,6 +693,19 @@ export default class Ui extends EventEmitter {
     // Back in the list, if it was swiped away.
     if (on) delete this.cleared[contact.id]
     this.emit('pin', contact)
+    this.render()
+  }
+
+  // Whether what you type in a chat is offered in Bulgarian: as you said,
+  // else where they write it.
+  offersBulgarian(contact: Contact): boolean {
+    return this.bulgarian[contact.id] ?? writesBulgarian(this.messenger.thread(contact))
+  }
+
+  // Saved (`bulgarian`).
+  offerBulgarian(contact: Contact, on: boolean): void {
+    this.bulgarian[contact.id] = on
+    this.emit('bulgarian', contact)
     this.render()
   }
 

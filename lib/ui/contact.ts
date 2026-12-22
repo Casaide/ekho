@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import { bulgarianSwitch } from './bulgarian.ts'
 import { displayName } from '../contacts.ts'
 import type { Contact } from '../types.ts'
 import { personRow, contactOf } from './people.ts'
@@ -402,6 +403,7 @@ export default class ContactScreen {
       )
     }
 
+    if (this.ui.toBulgarian !== null) content.appendChild(bulgarianSwitch(this.ui, contact))
     content.appendChild(button('message', () => this.ui.select(contact), primary()))
     const pinned = this.ui.isPinned(contact)
     content.appendChild(
