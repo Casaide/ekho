@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
-import { displayName } from '../contacts.ts'
-import type { Contact } from '../types.ts'
+import { displayName, knownFrom } from '../contacts.ts'
+import type { Contact, Message } from '../types.ts'
+import type Messenger from '../messenger.ts'
 import { personRow, contactOf } from './people.ts'
 import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
@@ -140,7 +141,7 @@ export default class ContactScreen {
     if (set !== null) {
       const by = messenger.contacts.byNostr(set.by)
       const who =
-        set.by === messenger.mine.nostr || set.by === sharing?.rooms.publicKey
+        set.by === (messenger.phone ?? messenger.mine.nostr) || set.by === sharing?.rooms.publicKey
           ? 'you'
           : by?.saved
             ? displayName(by)
@@ -478,7 +479,7 @@ export default class ContactScreen {
           content.appendChild(
             view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
               text(named, { color: colors.geo, fontSize: 12 }),
-              text(named === '#' + cell ? '' : cell, {
+              text(named === '#' + cell ? '' : '#' + cell, {
                 color: colors.muted,
                 fontSize: 11,
                 flex: 1
@@ -559,6 +560,7 @@ export default class ContactScreen {
         }
       }
       content.appendChild(this._link)
+      this._connecting(contact, name)
       this._proofs(contact, name)
 
       // Found by name, nick or node as you type: a list of everyone
@@ -605,6 +607,36 @@ export default class ContactScreen {
         )
       }
     }
+  }
+
+  // Someone known only from IRC or the radio: asking them to connect on
+  // ekho, or saying yes.
+  _connecting(contact: Contact, name: string): void {
+    const { messenger } = this.ui
+    if (!this.ui.setup.nostr || !messenger.canConnect(contact)) return
+    const { content } = this._body
+    // As shown: a tap says yes only to what they could read.
+    const ask = messenger.asking(contact)
+    if (ask !== null) {
+      content.appendChild(label(name + ' wants to connect on ekho'))
+      content.appendChild(says(whatConnects(messenger, ask)))
+    }
+    const asked = messenger.asked(contact)
+    const title =
+      ask !== null ? 'connect on ekho' : asked ? 'ask again to connect' : 'ask to connect on ekho'
+    const connect = () => {
+      messenger.connect(contact, ask)
+      this.render()
+    }
+    content.appendChild(button(title, connect, chip(colors.accent)))
+    if (ask !== null) return
+    content.appendChild(
+      says(
+        asked
+          ? 'asked. waiting for ' + name + ' to say yes in ekho.'
+          : "sends them a short message. if they use ekho and say yes, you chat privately and see each other's profile."
+      )
+    )
   }
 
   // People matching what's typed in "same person as", nearest name first.
@@ -663,6 +695,25 @@ export default class ContactScreen {
     this.ui.selected = contact
     this.render()
   }
+}
+
+// What saying yes to being asked does, and what to be sure of first.
+export function whatConnects(messenger: Messenger, ask: Message): string {
+  const holder = messenger.askedAs(ask)
+  if (holder !== null) {
+    return (
+      'they say they are ' +
+      displayName(holder) +
+      ', ' +
+      knownFrom(holder) +
+      '. connect only if you know that, as it joins the two chats.'
+    )
+  }
+  return "you'd chat privately and see each other's profile. anyone can use a nick or a radio name, so be sure it's them."
+}
+
+function says(words: string): any {
+  return text(words, { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }
 
 const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }

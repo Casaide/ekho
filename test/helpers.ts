@@ -240,6 +240,7 @@ export class FakeNtfy extends EventEmitter {
 export class FakeGeo extends FakeNtfy {
   cells: string[]
   announced: number
+  busy: Record<string, { here: number; messages: number; last: number | null }>
   nick: string | null
 
   constructor() {
@@ -248,6 +249,7 @@ export class FakeGeo extends FakeNtfy {
     this.caps = { text: 2000, direct: false, broadcast: true, private: false, receipts: null }
     this.cells = []
     this.announced = 0
+    this.busy = {}
     this.nick = null
   }
 
@@ -261,6 +263,10 @@ export class FakeGeo extends FakeNtfy {
 
   followed(): string[] {
     return [...this.cells]
+  }
+
+  activity(cell: string): { here: number; messages: number; last: number | null } {
+    return this.busy[cell] ?? { here: 0, messages: 0, last: null }
   }
 
   announce(): void {

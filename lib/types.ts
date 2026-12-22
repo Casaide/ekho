@@ -233,6 +233,9 @@ export interface Message {
   // thread, never saved.
   hidden?: Hidden
   after?: number | null
+  // On a line asking to connect (lib/connect.ts): our nick or node it was
+  // sent to, which a yes to it answers as.
+  asked?: string
   // Others who said the same words since, folded into this one.
   repeats?: number
   // Received from someone not proven, and looking automated: what gave it

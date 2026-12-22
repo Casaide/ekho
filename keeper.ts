@@ -62,6 +62,13 @@ keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
 // They open on starting again, which the service does (Restart= in its
 // unit). Close the store first, as stopping unclosed is how data goes missing.
 let stopping = false
+// Closing the store cancels reads still waiting on the phone: on the way
+// out on purpose, that's expected, not a crash.
+Bare.on('unhandledRejection', (err: any) => {
+  if (stopping && err?.code === 'REQUEST_CANCELLED') return
+  console.error('Uncaught (in promise)', err)
+  Bare.exit(1)
+})
 keeper.on('renewed', () => {
   console.error('history: new cores ready; starting again to open them')
   stopping = true

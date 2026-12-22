@@ -28,6 +28,7 @@ import {
   settle
 } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
+import Watching from '../lib/watching.ts'
 import Towns from '../lib/towns.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
 import { schnorr } from '@noble/curves/secp256k1.js'
@@ -66,6 +67,7 @@ function actions(own = {}) {
     followTopic() {},
     unfollowTopic() {},
     followPlace() {},
+    setMapPeople() {},
     unfollowPlace() {},
     linkPlace() {},
     unlinkPlace() {},
@@ -451,6 +453,23 @@ test('saved contacts show in search, before typing and by name, seen or not', (t
   ui._chats._search.value = 'an'
   ui.render()
   t.ok(results().includes('ana'), 'found by name though nobody sees them now')
+})
+
+test('a place in search shows its town and its code', (t) => {
+  const messenger = new Messenger({
+    geo: new FakeGeo() as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList)
+  })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui._chats.search(true)
+  const shown = texts(ui._chats._find.root.content).join(' | ')
+  t.ok(shown.includes('#sx2ty'), shown)
 })
 
 test('a stranger writing first waits in requests: back returns, reply accepts, delete drops', (t) => {
@@ -2145,7 +2164,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.ok(texts(ui.root).some((v) => v.endsWith('goes over bitchat')))
 })
 
-test('a place shows by its town everywhere, with its code in its details', (t) => {
+test('a place shows by its town and its code', (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({
     geo: geo as never,
@@ -2162,8 +2181,12 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
 
   ui.open('chats')
   const shown = texts(ui.root)
-  t.equal(shown[shown.indexOf('near Bansko') + 2], 'bitchat', 'in chats, by its town')
-  t.notOk(shown.includes('#sx2ty'), 'not by its code')
+  const named = shown.indexOf('near Bansko')
+  t.deepStrictEqual(
+    shown.slice(named, named + 4),
+    ['near Bansko', '#sx2ty', '·', 'bitchat'],
+    'in chats, by its town and its code'
+  )
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -2176,6 +2199,70 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
   t.ok(listed.includes('near Bansko'))
   t.ok(listed.includes('about 5 km across · #sx2ty in bitchat'))
   t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
+})
+
+test('a place says who is there and when someone last wrote', (t) => {
+  const geo = new FakeGeo()
+  const now = 10 * 3_600_000
+  const messenger = new Messenger({
+    geo: geo as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList),
+    now: () => now
+  })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(messenger.contacts.get('geo:sx2ty')!)
+
+  const under = () => {
+    ui.render()
+    return ui._thread._sub.text
+  }
+  t.equal(ui._thread._title.text, 'near Bansko')
+  t.equal(ui._thread._code.text, '#sx2ty', 'its code beside its town')
+  t.equal(under(), 'bitchat place', 'nobody counted is not said to be nobody')
+
+  geo.busy.sx2ty = { here: 5, messages: 9, last: now - 3 * 60_000 }
+  t.equal(under(), '5 people here · last message 3m ago')
+  geo.busy.sx2ty = { here: 1, messages: 0, last: null }
+  t.equal(under(), '1 person here')
+  geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
+  t.equal(under(), 'last message 45m ago')
+  messenger.send(messenger.contacts.get('geo:sx2ty')!, 'hello')
+  t.equal(under(), 'last message just now', 'your own counts too')
+})
+
+test('leaving the map stops watching its places', async (t) => {
+  let watched: string[] = []
+  const watching = new Watching((cells) => (watched = cells), { wait: 1 })
+  const setup = fresh()
+  setup.mapPeople = true
+  const ui = new Ui(new Messenger(), actions(), { compact: true, setup, watching })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.open('map')
+  await laidOut(ui._map)
+  ui._map.look = { ...center('u24q4'), scale: 2000 }
+  ui.render()
+  await new Promise((r) => setTimeout(r, 50))
+  t.ok(watched.includes('u24q4'))
+
+  ui.setVisible(false)
+  t.deepStrictEqual(watched, [], 'nor off screen')
+  ui.render()
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(watched, [], 'whatever is drawn meanwhile')
+  ui.setVisible(true)
+  await until(() => watched.includes('u24q4'))
+  t.ok(watched.includes('u24q4'), 'back on it, asked again')
+
+  ui.goBack()
+  t.deepStrictEqual(watched, [])
 })
 
 test('a place is found by typing its town', (t) => {
@@ -2283,7 +2370,8 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    t.equal(rows[rows.indexOf(name) + 2], tag, id + ': its mark in chats')
+    // After its name, and a place's code.
+    t.equal(rows[rows.indexOf('·', rows.indexOf(name)) + 1], tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
@@ -2517,7 +2605,7 @@ test('search puts adding someone in person first, and says a place or topic you 
   t.equal(shown[0], '+ add someone in person', 'first, before who is close by')
   t.equal(shown[1], '// close by now')
   const after = (name: string) => shown[shown.indexOf(name) + 1]
-  t.equal(after('Bansko'), 'bitchat place', 'a place by its name, not irc')
+  t.equal(after('Bansko'), '#sx2ty · bitchat place', 'a place by its name and code, not irc')
   t.equal(after('#sofia'), 'irc only')
 })
 
@@ -3376,6 +3464,17 @@ test('a message on a radio channel stays as private as it was when it went', (t)
   t.equal(privacy(messenger, slot, 'lora').locked, false, 'nor a slot whose key was never known')
 })
 
+// The map takes its size once the system lays it out, later on a busy
+// machine, and is drawn anew for it.
+function laidOut(map: any): Promise<void> {
+  return until(
+    () =>
+      map.look !== null &&
+      map._stage.measure().height > 100 &&
+      Math.abs(map._ground.measure().height - map._stage.measure().height) < 1
+  )
+}
+
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
   let followed = ''
@@ -3392,11 +3491,7 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
   // Android cuts a child of a view that hides its overflow to its own box.
-  const laidOut = () => map._ground.measure().height > 100
-  // Not a number until it's laid out, which comes later on a busy machine.
-  for (let i = 0; i < 250 && !laidOut(); i++) {
-    await new Promise((r) => setTimeout(r, 20))
-  }
+  await laidOut(map)
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
   const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
   for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
@@ -3531,7 +3626,7 @@ test('the map: two fingers zoom it, and what is drawn moves with them until they
   const map = ui._map
   ui.where.set('!00000001', { lat: 46.36, lon: 14.11, about: 0, at: Date.now(), name: 'Lena' })
   ui.open('map')
-  await new Promise((r) => setTimeout(r, 300))
+  await laidOut(map)
   const touch = map._stage.children[1]
   const finger = (pointerId: number) => (name: string, x: number, y: number) =>
     touch.emit(name, { x, y, pointerId, pointerType: 'touch' })
@@ -3656,6 +3751,104 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   at(16_000)
   map.tap(x, y)
   t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
+})
+
+test("the map: contacts and the chats you're in are in the main colour, the rest not", (t) => {
+  const messenger = new Messenger()
+  const setup = fresh()
+  setup.places = ['u24q4']
+  messenger.followPlace('u24q4')
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], nicks: [] })
+  messenger.addContact({ name: 'Kit', nodes: ['!0b22c3d4'], nicks: [] })
+  for (const id of ['!a7c3e91f', '!0b22c3d4']) {
+    messenger.heard.mark(id)
+    ui.where.set(id, { lat: 46.05, lon: 14.5, about: 0, at: Date.now() })
+  }
+  const map = ui._map
+  t.equal(map._color(['!a7c3e91f']), colors.soft, 'only talked to')
+  messenger.save(lena, true)
+  t.equal(map._color(['!a7c3e91f']), colors.accent)
+  t.equal(map._color(['!0b22c3d4']), colors.soft)
+  t.equal(map._color(['!0b22c3d4', '!a7c3e91f']), colors.accent, 'one of them among others')
+  t.equal(map._chatColor('u24q4'), colors.accent)
+  t.equal(map._chatColor('u24q5'), colors.geo)
+  ui.open('map')
+  t.ok(texts(map._panel).includes("your contacts, and chats you're in"), 'and says so')
+})
+
+test('the map: who is in each area, once asked for', async (t) => {
+  const geo = new FakeGeo()
+  const now = 10 * 3_600_000
+  const messenger = new Messenger({ geo: geo as never, now: () => now })
+  messenger.towns = new Towns(townList as never)
+  const setup = fresh()
+  const watching = new Watching(() => {})
+  const ui: InstanceType<typeof Ui> = new Ui(
+    messenger,
+    actions({
+      setMapPeople: (on: boolean) => {
+        setup.mapPeople = on
+        ui.render()
+      }
+    }),
+    { compact: true, setup, watching }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  geo.busy.u24q4 = { here: 5, messages: 9, last: now - 3 * 60_000 }
+  geo.busy.u24q5 = { here: 0, messages: 0, last: null }
+  ui.open('map')
+  await laidOut(map)
+  map.look = { ...center('u24q4'), scale: 2000 }
+  ui.render()
+  const press = async (node: any) => {
+    node.emit('pointerdown', { x: 2, y: 2 })
+    node.emit('pointerup', { x: 2, y: 2 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const counts = () => texts(map._ground).filter((s) => /^\d+$/.test(s))
+  t.deepStrictEqual(counts(), [], 'nothing until asked for')
+  t.deepStrictEqual(watching._wanted, [], 'and nobody told where you look')
+
+  await press(map._people.children[0])
+  t.ok(
+    texts(map._panel).some((s) => s.includes('internet address')),
+    'says what it tells'
+  )
+  t.notOk(setup.mapPeople)
+  await press(pressable(map._panel, 'show people'))
+  t.ok(setup.mapPeople)
+  t.deepStrictEqual(counts(), ['5'], 'only where someone is')
+  t.equal(watching._wanted[0], 'u24q4', 'the middle first')
+  setup.places = ['u2']
+  geo.busy.u2 = { here: 40, messages: 1, last: now }
+  ui.render()
+  t.deepStrictEqual(counts(), ['5'], 'a region is not counted in one of its squares')
+  setup.places = []
+  await press(map._people.children[0])
+  t.notOk(texts(map._panel).includes("see who's here"), 'turned off, it does not ask again')
+  setup.mapPeople = true
+
+  map.picked = { kind: 'place', cell: 'u24q4' }
+  ui.render()
+  t.ok(texts(map._panel).includes('5 people here · last message 3m ago'))
+
+  geo.busy.u24q4.here = 6
+  ui.render()
+  t.deepStrictEqual(counts(), ['6'], 'kept up to date')
+
+  await press(map._people.children[0])
+  t.notOk(setup.mapPeople, 'and off again')
+  t.deepStrictEqual(counts(), [])
+  t.deepStrictEqual(watching._wanted, [])
 })
 
 test('the map: a finger never seen to lift leaves it where it was', (t) => {

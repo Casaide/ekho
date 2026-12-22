@@ -21,7 +21,8 @@ import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
-import { closest, georelays } from 'anypath/geohash'
+import Watching, { placeRelays } from './lib/watching.ts'
+import { georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
@@ -244,16 +245,18 @@ let nostr = linkedAtStart ? null : makeNostr()
 // phone wakes from sleep: one may have dropped with no word meanwhile, and
 // would wait forever for messages that never come (lib/probe.ts).
 const sockets = new Set<any>()
-function track(socket: any): any {
-  sockets.add(socket)
-  socket.on('close', () => sockets.delete(socket))
+// Places' own, checked only when ekho is opened again: public chat, not
+// worth waking for, but who's there is counted from them.
+const placeSockets = new Set<any>()
+function track(socket: any, among = sockets): any {
+  among.add(socket)
+  socket.on('close', () => among.delete(socket))
   return socket
 }
-// (Places' sockets aren't among them: public chat, caught up when opened.)
-function probeSockets(why: string): void {
+function probeSockets(why: string, open = false): void {
   // ntfy takes a dropped topic up again only when asked.
   takeUpTopics()
-  for (const socket of sockets) {
+  for (const socket of open ? [...sockets, ...placeSockets] : sockets) {
     probe(socket).then((alive) => {
       if (alive !== false) return
       log.info('app: a connection didn’t answer after ' + why + ', connecting again')
@@ -337,6 +340,8 @@ const messengerOpts = {
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
   places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
 }
+// Who's in the places on the map, while it's open and the user asked for it.
+const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
   () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
@@ -1224,6 +1229,12 @@ const ui = new Ui(
       ui.render()
     },
 
+    setMapPeople(on) {
+      setup.mapPeople = on
+      save()
+      ui.render()
+    },
+
     setMesh(on) {
       setup.mesh = on
       messenger.setMesh(on)
@@ -1261,6 +1272,7 @@ const ui = new Ui(
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
     where,
+    watching,
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
     ground,
@@ -1294,7 +1306,7 @@ shownWindow = window
 if (starts.failed.length > 0) ui.showError(starts.message())
 else if (linker.devices.dropped) {
   ui.showError(
-    'this ekho links devices in a new way: link yours again, once, under settings › devices'
+    'Linking is safer now, so your devices were disconnected. Link them again in settings › devices.'
   )
 }
 
@@ -1534,21 +1546,20 @@ const GEORELAYS =
   'https://raw.githubusercontent.com/permissionlesstech/bitchat/refs/heads/main/relays/online_relays_gps.csv'
 let georelayList: Georelay[] | null = null
 let fetchingGeorelays = false
+// When it was last asked for: not again at once when it can't be had.
+let askedGeorelays = -Infinity
 const geoLinks = new Map<string, Link>()
 
-function geoRelays(): string[] {
-  if (georelayList === null || georelayList.length === 0) return setup.relays
-  return [...new Set(setup.places.flatMap((cell) => closest(georelayList!, cell)))]
-}
-
 function fetchGeorelays() {
-  if (fetchingGeorelays || georelayList !== null) return
+  if (fetchingGeorelays || georelayList !== null || Date.now() - askedGeorelays < 60_000) return
   fetchingGeorelays = true
+  askedGeorelays = Date.now()
   fetch(GEORELAYS)
     .then((res: any) => (res.ok ? res.text() : ''))
     .then((csv: string) => {
-      georelayList = georelays(csv)
-      log.info('places: ' + georelayList.length + ' relays listed')
+      const listed = georelays(csv)
+      if (listed.length > 0) georelayList = listed
+      log.info('places: ' + listed.length + ' relays listed')
     })
     .catch((err: Error) => log.info('places: no relay list: ' + err.message))
     .finally(() => {
@@ -1558,7 +1569,7 @@ function fetchGeorelays() {
 }
 
 function openGeoRelay(url: string): Promise<Connection> {
-  const socket = new ws.Socket(url, { maxPayload: 65536 })
+  const socket = track(new ws.Socket(url, { maxPayload: 65536 }), placeSockets)
   socket.on('error', (err: Error) => log.info('places: ' + url + ': ' + err.message))
   geo!.attach(url, socket)
   return Promise.resolve({
@@ -1567,11 +1578,17 @@ function openGeoRelay(url: string): Promise<Connection> {
   })
 }
 
-// The place relays match the places followed: none while there are none.
+// The place relays match the places followed and the ones watched on the
+// map: none while there are none.
 function syncGeo() {
   if (geo === null || linker.linked) return
-  if (setup.places.length > 0) fetchGeorelays()
-  const wanted = setup.places.length === 0 ? [] : geoRelays()
+  const any = setup.places.length > 0 || watching.cells.length > 0
+  if (any) fetchGeorelays()
+  const { followed, aside } = placeRelays(georelayList, setup.relays, setup.places, watching.cells)
+  const wanted = [...followed, ...aside]
+  // Those only the map needs aren't told which places we're in, nor on
+  // their way out.
+  geo.aside([...aside, ...geoLinks.keys()].filter((url) => !followed.includes(url)))
   for (const url of wanted) {
     if (geoLinks.has(url)) continue
     const link = new Link('places', () => openGeoRelay(url), {
@@ -1579,7 +1596,7 @@ function syncGeo() {
     })
     link.on('change', () => {
       log.info('places: ' + url + ' ' + link.state)
-      ui.render()
+      ui.schedule()
     })
     geoLinks.set(url, link)
     link.start()
@@ -1589,11 +1606,20 @@ function syncGeo() {
     link.stop()
     geoLinks.delete(url)
   }
+  // Last, so only relays that are to know hear where the map looks: never
+  // the user's own, standing in for Bitchat's until its list is had.
+  geo.watch(georelayList === null ? [] : watching.cells)
 }
 
 // Presence in the places followed, about once a minute, as Bitchat does.
 setInterval(() => {
-  if (geo !== null && !linker.linked) geo.announce()
+  if (geo === null || linker.linked) return
+  geo.announce()
+  // Who's there and how long ago the last message was, kept true on screen.
+  if (setup.places.length === 0 && watching.cells.length === 0) return
+  ui.schedule()
+  // The list of relays, if it couldn't be had before.
+  if (georelayList === null) syncGeo()
 }, 60_000)
 
 // Bring back what was up last time, unless another device holds the radio
@@ -1624,6 +1650,7 @@ function tellLinked() {
   }
   linker.hub.around({
     answers: true,
+    me: messenger.mine.nostr,
     radioChannels,
     server: serverChannels,
     ...presence.toJSON(),
@@ -2089,7 +2116,7 @@ if (service !== null) {
   Bare.on('resume', () => {
     onScreen = true
     keepRunning()
-    probeSockets('a while off screen')
+    probeSockets('a while off screen', true)
   })
   // No stop on exit: the system restarts a service whose process died, and
   // it then says ekho stopped and how to start it again.

@@ -5,7 +5,7 @@ import search from '../search.ts'
 import type { Found, Room } from '../search.ts'
 import { displayName } from '../contacts.ts'
 import { personRow, contactOf } from './people.ts'
-import { roomOf } from './room.ts'
+import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
 import { mark } from './echo.ts'
@@ -166,7 +166,10 @@ export default class Find {
     const name = joined !== null ? displayName(joined) : room.name
     const color = reach?.tag?.color ?? (room.radio ? colors.lora : colors.irc)
     const paths = reach !== null ? reach.reach : room.radio ? 'radio and irc' : 'irc'
-    const where = [room.users > 0 ? room.users + ' here' : '', paths].filter(Boolean).join(' · ')
+    const code = joined !== null ? codeOf(joined) : ''
+    const where = [code, room.users > 0 ? room.users + ' here' : '', paths]
+      .filter(Boolean)
+      .join(' · ')
     return press(
       view(
         {

@@ -103,7 +103,7 @@ export default class Composer {
     if (color === this._optionsColor) return
     this._optionsColor = color
     clear(this._options)
-    this._options.appendChild(glyph('settings', color))
+    this._options.appendChild(glyph('options', color))
   }
 
   _focus(on: boolean): void {

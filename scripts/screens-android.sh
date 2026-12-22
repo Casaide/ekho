@@ -119,6 +119,12 @@ adb shell input text thanks
 sleep 2
 shot not-private-typed
 
+start --asked 'irc:jules'
+shot asked
+start 'irc:jules'
+press jules
+shot ask
+
 start 'radio:private:trail crew'
 shot private
 press 'Trail crew'

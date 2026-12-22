@@ -350,6 +350,12 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   ui.sharing = null
   profiling.profiles.room(roomKey(home.id), picture(), boyan, Date.now())
   ui.render()
+  // On a linked device, set on the phone: you.
+  messenger.phone = boyan
+  ui.render()
+  t.ok(by()!.includes('set by you'))
+  messenger.phone = null
+  ui.render()
   // A linked device shows it, and leaves setting it to the phone.
   t.notOk(texts(ui.root).includes('change picture'))
 

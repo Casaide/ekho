@@ -55,12 +55,13 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Proof of work in places, as a pass during floods, and on our own place messages
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)
-- [ ] What's busy around you: places nearby with people and messages counted, without announcing you (anypath `GeoCarrier.watch`)
+- [x] Who's in places and when someone last wrote: under a place's name, and on the map once asked for (`lib/busy.ts`, `lib/watching.ts`); untested on a phone
 - [x] Profiles: a picture, name and about line for saved contacts, over Bluetooth links and Nostr (`lib/profiles.ts`); untested on a phone
 - [x] Signals: a picture drawn from each person's key or nick and each room's name for anyone without one (`lib/sigil.ts`)
 - [x] Profiles: drag-and-zoom crop, and mirrored to a linked Mac (feed format 7); untested on a phone
 - [x] A picture for a private radio channel, shared with everyone in it over Nostr and Bluetooth (`lib/rooms.ts`); untested on a phone
 - [x] People in a private radio channel see each other's name and picture, with a switch per channel, and a private chat is a tap away; untested on a phone
+- [x] Connect with someone known only from IRC or the radio: Nostr keys swapped over the way you talk, once both say yes (`lib/connect.ts`); untested on a phone
 - [ ] Rooms next: a radio on someone's card, checked by a code sent to it over LoRa
 - [ ] Rooms after that: direct links over the internet, off until switched on; files once both agree
 - [ ] Profiles next: a chat line when a picture changes, a public Nostr profile

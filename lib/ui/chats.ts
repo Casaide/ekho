@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { roomOf } from './room.ts'
+import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
 import {
@@ -337,6 +337,7 @@ export default class Chats {
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const tag = contact.channel ? roomOf(messenger, contact).tag : null
+    const code = codeOf(contact)
     const failed = msg !== null && msg.state === 'failed'
 
     const look = style.row(unread > 0)
@@ -361,6 +362,7 @@ export default class Chats {
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
               text(name, look.name, 1),
+              ...(code === '' ? [] : [text(code, { color: colors.geo, fontSize: 11 })]),
               ...(allPrivate(messenger, contact)
                 ? [view({ alignSelf: 'center' }, [lock(true, 11)])]
                 : []),

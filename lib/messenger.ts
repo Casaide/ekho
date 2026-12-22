@@ -2,6 +2,7 @@ import EventEmitter from 'bare-events'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
+  knownFrom,
   migrate,
   waysTo,
   type Address,
@@ -11,6 +12,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
+import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
@@ -35,11 +37,16 @@ import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
+import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
 // New people from private channels who can write as people you know, an hour.
 const MATES = 8
+// A yes to connecting a relay didn't take waits this long, doubling; the same
+// one goes again only after this long.
+const ANSWER_RETRY = 60_000
+const ANSWER_AGAIN = 5 * 60_000
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -233,6 +240,12 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
+  // Your last yes to each key that asked to connect: when to try it again,
+  // how long the wait is after, and what it's sent as once it's on its way.
+  _answers: Map<
+    string,
+    { code: string; body: string; since: number; at: number; wait: number; sent: string | null }
+  >
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -240,6 +253,8 @@ export default class Messenger extends EventEmitter {
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
   mirrored: boolean
+  // On a linked device, the phone's Nostr key, once it said.
+  phone: string | null
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -288,6 +303,7 @@ export default class Messenger extends EventEmitter {
     this._muted = new Map()
     this._always = new Map()
     this._mates = []
+    this._answers = new Map()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -321,6 +337,7 @@ export default class Messenger extends EventEmitter {
     })
     // A path came up: anyone still to hear of your keys may be reachable.
     this.paths.on('update', () => {
+      this._sendAnswers()
       this._announce()
       // What can send changed: linked devices hear it with the status.
       this.emit('status')
@@ -340,6 +357,7 @@ export default class Messenger extends EventEmitter {
     this._pending = new Map()
     this._followed = new Map()
     this.mirrored = false
+    this.phone = null
     this._unradio = null
     this._unirc = null
 
@@ -602,6 +620,149 @@ export default class Messenger extends EventEmitter {
     }
 
     return contact
+  }
+
+  // Whether someone can be asked to connect on ekho: known by a radio or a
+  // nick alone, not met, and this device has a Nostr key. Not a bridge's
+  // radio, which speaks for everyone on IRC. A linked device leaves it to
+  // the phone.
+  canConnect(contact: Contact): boolean {
+    return (
+      this.relay === null &&
+      this._mine.nostr !== null &&
+      !contact.channel &&
+      contact.verified === null &&
+      contact.nostr.length === 0 &&
+      (contact.nicks.length > 0 ||
+        (contact.nodes.length > 0 && contact.name.toLowerCase() !== BRIDGE))
+    )
+  }
+
+  // Whether you've asked them.
+  asked(contact: Contact): boolean {
+    return this.canConnect(contact) && this._asks(contact).some((m) => m.state !== 'failed')
+  }
+
+  // The last line of theirs that asks you, or null.
+  asking(contact: Contact): Message | null {
+    if (!this.canConnect(contact)) return null
+    return this.thread(contact).findLast((m) => this._invitation(m) !== null) ?? null
+  }
+
+  // Who has the key someone asks with already, if it's someone you know.
+  askedAs(ask: Message): Contact | null {
+    return this._holder(invited(ask.text)!.key)
+  }
+
+  // Someone you know who has `key`. Never joined to whoever only says it's
+  // theirs without you, as they'd take being met in person with it.
+  _holder(key: string): Contact | null {
+    const holder = this.contacts.byNostr(key)
+    return holder !== null && knownFrom(holder) !== null ? holder : null
+  }
+
+  // Ask someone to connect, or with their line asking you, say yes to it.
+  // Their key is kept with them, which proves nothing about who they are;
+  // yours goes to it, sealed, with the code they sent. Returns who they are
+  // now, another contact if that one had the key.
+  connect(contact: Contact, ask: Message | null = null): Contact {
+    if (ask === null) {
+      this.send(contact, invite({ key: this._mine.nostr!, code: newCode() }))
+      return contact
+    }
+    const { key, code } = invited(ask.text)!
+    this._answer(key, code, ask.asked ?? '')
+    // Saved under whoever you know that has the key already.
+    const holder = this.askedAs(ask)
+    if (holder !== null) {
+      this.join(holder, contact)
+      this.save(holder, true)
+      return holder
+    }
+    this._connect(contact, key)
+    return contact
+  }
+
+  _invitation(msg: Message): Invitation | null {
+    if (msg.state !== 'received' || (msg.via !== 'lora' && msg.via !== 'irc')) return null
+    const ask = invited(msg.text)
+    return ask === null || ask.key === this._mine.nostr ? null : ask
+  }
+
+  // Your lines asking them. One shown as failed may still have arrived, with
+  // only the radio's answer lost.
+  _asks(contact: Contact): Message[] {
+    return this.thread(contact).filter((m) => {
+      return m.state !== 'received' && invited(m.text)?.key === this._mine.nostr
+    })
+  }
+
+  _connect(contact: Contact, key: string): void {
+    this.link(contact, { nostr: key })
+    this.save(contact, true)
+  }
+
+  // Your yes, until a relay takes it. The same one asked for again right
+  // away, as by a line that came twice, goes once.
+  _answer(key: string, code: string, as: string): void {
+    const last = this._answers.get(key)
+    if (last?.code === code && this.now() - last.since < ANSWER_AGAIN) return
+    const body = answer(code, as)
+    this._answers.set(key, { code, body, since: this.now(), at: 0, wait: ANSWER_RETRY, sent: null })
+    this._sendAnswers()
+  }
+
+  _sendAnswers(): void {
+    for (const [key, a] of this._answers) {
+      if (a.sent !== null || a.at > this.now()) continue
+      const peer = { channel: false, addresses: { nostr: [key] } }
+      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') return
+      // Waits longer each time a relay won't take it.
+      a.at = this.now() + a.wait
+      a.wait = Math.min(a.wait * 2, HOUR)
+      const out = { text: '', data: { type: CONNECT, body: a.body } }
+      const sent = this.paths.send(peer, out, { via: 'nostr' })
+      if (sent.state !== 'failed') a.sent = sent.via + ':' + sent.id
+    }
+  }
+
+  // Someone said yes: whoever you asked with that code, by the nick or node
+  // you asked them at. A key someone you know has is only said, never
+  // joined without you.
+  _onconnect(m: Incoming): void {
+    if (this.mirrored || this._muted.has('nostr:' + m.from)) return
+    const { code, as } = answered(m.data!.body)
+    const contact = this.contacts.all().find((c) => {
+      return this.canConnect(c) && this._asks(c).some((a) => invited(a.text)!.code === code)
+    })
+    if (contact === undefined || !goesBy(contact, as)) return
+    const holder = this._holder(m.from)
+    if (holder !== null) return this._sameAs(contact, holder)
+    this._connect(contact, m.from)
+    this.emit('connected', m.from)
+  }
+
+  // They answered with the key of someone you know: a line saying so, once.
+  _sameAs(contact: Contact, holder: Contact): void {
+    const text =
+      '🔑 answered as ' +
+      displayName(holder) +
+      ', ' +
+      knownFrom(holder) +
+      '. if they are one person, join them with "same person as" in their info'
+    if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text,
+      via: 'nostr',
+      state: 'received',
+      reason: null,
+      address: null,
+      time: this.now(),
+      notice: true
+    })
   }
 
   // Mark two contacts as one person: `other`'s addresses and messages move
@@ -1595,6 +1756,18 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // How busy a place followed is; null on a linked device, which follows none
+  // itself.
+  busy(cell: string): Busy | null {
+    if (this.geo === null) return null
+    const busy = this.geo.activity(cell)
+    // Others' only: what we just said is the last message too.
+    const place = this.contacts.get(PLACE + cell)
+    const newest = place === null ? undefined : this.thread(place).at(-1)
+    if (newest === undefined || newest.from !== null || newest.state === 'failed') return busy
+    return { ...busy, last: Math.max(busy.last ?? 0, newest.time) }
+  }
+
   // The channel a bridge was seen copying a place onto, by its id, while
   // the user hasn't linked them: ekho offers to, and never does it itself.
   bridgedTo(cell: string): string | null {
@@ -1834,6 +2007,12 @@ export default class Messenger extends EventEmitter {
   // An announcement of your keys sent, or not: told, or to try again.
   _ontold(sent: Sent): void {
     const key = sent.via + ':' + sent.id
+    const yes = [...this._answers.values()].find((a) => a.sent === key)
+    if (yes !== undefined) {
+      // Tried again later, once a path says anything.
+      if (sent.state === 'failed') yes.sent = null
+      return
+    }
     const telling = this._telling.get(key)
     if (telling === undefined || sent.state === 'sending') return
     this._telling.delete(key)
@@ -2043,6 +2222,10 @@ export default class Messenger extends EventEmitter {
     if (m.data!.type === KEYS) {
       if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
       else if (contact !== null) this._onkeys(contact, m, 'ble')
+      return
+    }
+    if (m.data!.type === CONNECT) {
+      if (m.via === 'nostr') this._onconnect(m)
       return
     }
     if (contact === null || !contact.saved) return
@@ -2329,6 +2512,8 @@ export default class Messenger extends EventEmitter {
     // Ours, a bridge's copy of ours included, and ntfy's topics (no sender).
     if (msg.state !== 'received' || msg.via === 'ntfy') return
     if (msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE) return
+    // Asking to connect, again perhaps: ekho wrote that.
+    if (invited(msg.text) !== null) return
     // As public chats trust them: proven, or a login you got in person.
     if (this._always.has(senderKey(msg))) return
     const sender = this._senderOf(contact, msg)
@@ -2367,7 +2552,18 @@ export default class Messenger extends EventEmitter {
 
   _push(contact: Contact, msg: Message): void {
     // On a linked device, the phone has said.
-    if (msg.state === 'received' && this.relay === null) this._noteKey(contact, msg)
+    if (msg.state === 'received' && this.relay === null) {
+      this._noteKey(contact, msg)
+      // Asked again by someone you said yes to: your answer never came.
+      const ask = this._invitation(msg)
+      if (ask !== null) {
+        const me = msg.via === 'lora' ? this.node : (this.irc?.nick ?? this._mine.irc?.nick)
+        msg.asked = me ?? ''
+      }
+      if (ask !== null && contact.saved && contact.nostr.includes(ask.key)) {
+        this._answer(ask.key, ask.code, msg.asked!)
+      }
+    }
     let thread = this._threads.get(contact.id)
     if (thread === undefined) {
       thread = []
@@ -2485,6 +2681,7 @@ export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string):
 export type Geo = Carrier & {
   follow(cell: string): void
   unfollow(cell: string): void
+  activity(cell: string): Busy
   nick?: string | null
 }
 
@@ -2575,6 +2772,12 @@ function quote(text: string): string {
 // secret.
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
+}
+
+// Whether they're known by that nick or node.
+function goesBy(contact: Contact, as: string): boolean {
+  const name = as.toLowerCase()
+  return contact.nodes.includes(name) || contact.nicks.some((n) => n.toLowerCase() === name)
 }
 
 // A conversation with them, added to or new, with that log if given.

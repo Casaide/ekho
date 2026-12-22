@@ -59,6 +59,12 @@ export default class ProfileNostr {
     }
   }
 
+  // Ask a key for theirs: we hold none. What they sent before you had them
+  // saved was dropped.
+  async ask(key: string): Promise<void> {
+    await this.send(key, { type: HAVE, body: '0:' + this.profiles.said() })
+  }
+
   // Data from a saved contact's key.
   async ondata(key: string, data: { type: string; body: string }): Promise<void> {
     if (!this._allowed(key)) return
