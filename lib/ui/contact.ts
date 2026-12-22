@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, knownFrom } from '../contacts.ts'
 import type { Contact, Message } from '../types.ts'
 import type Messenger from '../messenger.ts'
 import { personRow, contactOf } from './people.ts'
@@ -700,11 +700,13 @@ export default class ContactScreen {
 // What saying yes to being asked does, and what to be sure of first.
 export function whatConnects(messenger: Messenger, ask: Message): string {
   const holder = messenger.askedAs(ask)
-  if (holder?.saved) {
+  if (holder !== null) {
     return (
       'they say they are ' +
       displayName(holder) +
-      ', in your contacts. connect only if you know that, as it joins the two chats.'
+      ', ' +
+      knownFrom(holder) +
+      '. connect only if you know that, as it joins the two chats.'
     )
   }
   return "you'd chat privately and see each other's profile. anyone can use a nick or a radio name, so be sure it's them."

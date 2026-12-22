@@ -3,6 +3,7 @@ import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
+import { whatConnects } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
 import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
 
@@ -24,7 +25,7 @@ function person(nick: string, key: string) {
   stream.lines.length = 0
   nostr.relay(true)
   messenger.setKeys({
-    nostr: { publicKey: key, secretKey: new Uint8Array(32) },
+    nostr: { publicKey: key, secretKey: new Uint8Array(32).fill(1) },
     ble: { publicKey: new Uint8Array(32), secretKey: new Uint8Array(64) },
     irc: null
   })
@@ -206,6 +207,44 @@ test('someone whose key you have saved: the two chats become theirs', (t) => {
   t.equal(bo.messenger.askedAs(bo.messenger.asking(toAna)!), mira)
   t.equal(yes(bo), mira)
   t.equal(bo.messenger.contacts.byNick('ana'), mira)
+})
+
+test('met in person and taken off your contacts: nobody saying they are them becomes them', (t) => {
+  const { ana, bo, toBo } = pair()
+  const { contacts } = bo.messenger
+  const mira = contacts.add({ name: 'Mira', nostr: ANA })
+  mira.verified = 5
+  mira.proofs = [{ path: 'nostr', key: ANA, how: 'met' }] as never
+  const eve = contacts.add({ nick: 'eve' })
+  bo.stream.serve(':eve!u@h PRIVMSG bo :' + invite({ key: ANA, code: newCode() }) + '\r\n')
+  const ask = bo.messenger.asking(eve)!
+  t.equal(bo.messenger.askedAs(ask), mira, 'named before you say yes')
+  t.ok(whatConnects(bo.messenger, ask).includes('Mira, who you met in person'))
+
+  // A yes with her key joins nobody by itself.
+  const other = ana.messenger.contacts.add({ name: 'Mira', nostr: BO })
+  other.verified = 5
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  yes(bo)
+  relay(bo, ana)
+  t.equal(ana.messenger.contacts.byNostr(BO), other)
+  t.equal(toBo.verified, null)
+  t.ok(ana.messenger.thread(toBo).some((m) => m.notice && m.text.includes('who you met in person')))
+
+  // Yes to her: hers, saved again, under her name.
+  t.equal(bo.messenger.connect(eve, ask), mira)
+  t.ok(mira.saved)
+  t.equal(mira.name, 'Mira')
+})
+
+test('someone met in a private channel, unsaved, is named too', (t) => {
+  const { bo } = pair()
+  const mira = bo.messenger.contacts.add({ name: 'Mira', nostr: EVE })
+  mira.room = 'trail crew'
+  const eve = bo.messenger.contacts.add({ nick: 'eve' })
+  bo.stream.serve(':eve!u@h PRIVMSG bo :' + invite({ key: EVE, code: newCode() }) + '\r\n')
+  t.equal(bo.messenger.askedAs(bo.messenger.asking(eve)!), mira)
 })
 
 test('their first private message arriving before their answer joins the same chat', (t) => {

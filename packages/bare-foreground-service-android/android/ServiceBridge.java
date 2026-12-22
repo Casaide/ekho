@@ -147,6 +147,15 @@ public class ServiceBridge {
 
   private static ServiceConnection listening = null;
 
+  private static void let(ServiceConnection connection) {
+    try {
+      app.unbindService(connection);
+    } catch (Throwable e) {
+      // Already gone.
+    }
+    if (listening == connection) listening = null;
+  }
+
   // Listen for direct messages while the app is closed (ListenService):
   // JSON { pub, relays } with the person's public key in hex and the relays'
   // URLs, or "" for off. Started here, so call it while on screen; bound
@@ -178,6 +187,18 @@ public class ServiceBridge {
 
             @Override
             public void onServiceDisconnected(ComponentName name) {}
+
+            // Android gave the binding up (the service ended for good):
+            // dropped, so the next listen() binds again.
+            @Override
+            public void onBindingDied(ComponentName name) {
+              let(this);
+            }
+
+            @Override
+            public void onNullBinding(ComponentName name) {
+              let(this);
+            }
           };
       app.bindService(new Intent(app, ListenService.class), listening, 0);
     }

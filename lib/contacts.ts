@@ -204,6 +204,14 @@ export function displayName(contact: Contact): string {
   return contact.alias ?? contact.name
 }
 
+// How you know them, in words, or null for a stranger. Someone met in person
+// is known though you took them off your contacts.
+export function knownFrom(contact: Contact): string | null {
+  if (contact.saved) return 'in your contacts'
+  if (contact.verified !== null) return 'who you met in person'
+  return contact.room === null ? null : 'in ' + contact.room + ' with you'
+}
+
 // A contact's id from a nick or, for someone known only on Nostr or by
 // their phone, a key.
 function idOf(

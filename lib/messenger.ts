@@ -2,6 +2,7 @@ import EventEmitter from 'bare-events'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
+  knownFrom,
   migrate,
   waysTo,
   type Address,
@@ -648,9 +649,16 @@ export default class Messenger extends EventEmitter {
     return this.thread(contact).findLast((m) => this._invitation(m) !== null) ?? null
   }
 
-  // Who has the key someone asks with already, if anyone.
+  // Who has the key someone asks with already, if it's someone you know.
   askedAs(ask: Message): Contact | null {
-    return this.contacts.byNostr(invited(ask.text)!.key)
+    return this._holder(invited(ask.text)!.key)
+  }
+
+  // Someone you know who has `key`. Never joined to whoever only says it's
+  // theirs without you, as they'd take being met in person with it.
+  _holder(key: string): Contact | null {
+    const holder = this.contacts.byNostr(key)
+    return holder !== null && knownFrom(holder) !== null ? holder : null
   }
 
   // Ask someone to connect, or with their line asking you, say yes to it.
@@ -664,9 +672,13 @@ export default class Messenger extends EventEmitter {
     }
     const { key, code } = invited(ask.text)!
     this._answer(key, code, ask.asked ?? '')
-    // Saved under whoever has the key already, if you do.
+    // Saved under whoever you know that has the key already.
     const holder = this.askedAs(ask)
-    if (holder !== null && holder.saved) return this.join(holder, contact)
+    if (holder !== null) {
+      this.join(holder, contact)
+      this.save(holder, true)
+      return holder
+    }
     this._connect(contact, key)
     return contact
   }
@@ -715,7 +727,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // Someone said yes: whoever you asked with that code, by the nick or node
-  // you asked them at. A key someone you saved has is only said, never
+  // you asked them at. A key someone you know has is only said, never
   // joined without you.
   _onconnect(m: Incoming): void {
     if (this.mirrored || this._muted.has('nostr:' + m.from)) return
@@ -724,18 +736,20 @@ export default class Messenger extends EventEmitter {
       return this.canConnect(c) && this._asks(c).some((a) => invited(a.text)!.code === code)
     })
     if (contact === undefined || !goesBy(contact, as)) return
-    const holder = this.contacts.byNostr(m.from)
-    if (holder !== null && holder.saved) return this._sameAs(contact, holder)
+    const holder = this._holder(m.from)
+    if (holder !== null) return this._sameAs(contact, holder)
     this._connect(contact, m.from)
     this.emit('connected', m.from)
   }
 
-  // They answered with the key of someone you saved: a line saying so, once.
+  // They answered with the key of someone you know: a line saying so, once.
   _sameAs(contact: Contact, holder: Contact): void {
     const text =
       '🔑 answered as ' +
       displayName(holder) +
-      ', in your contacts. if they are one person, join them with "same person as" in their info'
+      ', ' +
+      knownFrom(holder) +
+      '. if they are one person, join them with "same person as" in their info'
     if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
     this._push(contact, {
       id: randomId(),

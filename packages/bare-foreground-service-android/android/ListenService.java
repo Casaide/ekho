@@ -58,6 +58,10 @@ public class ListenService extends Service implements Relay.Listener {
   private int told = 0;
   private boolean destroyed = false;
   private boolean saving = false;
+  // Told at most once a second, however fast they come.
+  private long toldAt = 0;
+  private boolean telling = false;
+  private PowerManager.WakeLock awake = null;
   private ConnectivityManager.NetworkCallback network = null;
 
   // Start it from ekho on screen, a boot, an update, or an alarm where
@@ -114,7 +118,7 @@ public class ListenService extends Service implements Relay.Listener {
       return START_NOT_STICKY;
     }
     instance = this;
-    handler.post(this::reload);
+    post(this::reload);
     return START_STICKY;
   }
 
@@ -197,44 +201,88 @@ public class ListenService extends Service implements Relay.Listener {
   // From the alarm or a new network: every relay pinged, and the ones that
   // don't answer connect again.
   void check() {
-    handler.post(
+    post(
         () -> {
           reload();
           if (destroyed) return;
           for (Relay relay : relays.values()) relay.ping();
           handler.postDelayed(
-              () -> {
-                for (Relay relay : relays.values()) relay.dropIfStale();
-              },
+              guarded(
+                  () -> {
+                    for (Relay relay : relays.values()) relay.dropIfStale();
+                  }),
               ANSWER);
         });
   }
 
+  // Every task on the listener's thread, caught: one that throws would end
+  // the process, and with it every relay.
+  private void post(Runnable task) {
+    handler.post(guarded(task));
+  }
+
+  private static Runnable guarded(Runnable task) {
+    return () -> {
+      try {
+        task.run();
+      } catch (Throwable e) {
+        Log.w(Relay.TAG, "listener: " + e);
+      }
+    };
+  }
+
   @Override
   public void onWrap(Relay relay, String id, boolean quiet) {
+    // Seen already (the same wrap from another relay): nothing to wake for.
+    synchronized (seen) {
+      if (seen.contains(id)) return;
+    }
     // The phone may have woken only for this packet: awake until it's told.
     try {
-      getSystemService(PowerManager.class)
-          .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":wrap")
-          .acquire(5_000);
+      synchronized (this) {
+        if (awake == null) {
+          awake =
+              getSystemService(PowerManager.class)
+                  .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":wrap");
+          awake.setReferenceCounted(false);
+        }
+        awake.acquire(5_000);
+      }
     } catch (Throwable e) {
       // Told a little later, then.
     }
-    handler.post(
+    post(
         () -> {
-          if (!seen.add(id)) return;
-          while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
+          synchronized (seen) {
+            if (!seen.add(id)) return;
+            while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
+          }
           saveSeen();
           if (quiet || bound > 0) return;
-          tell();
+          told++;
+          tellSoon();
         });
+  }
+
+  private void tellSoon() {
+    if (telling) return;
+    long wait = Math.max(0, toldAt + 1_000 - System.currentTimeMillis());
+    telling = true;
+    handler.postDelayed(
+        guarded(
+            () -> {
+              telling = false;
+              if (destroyed || bound > 0 || told == 0) return;
+              toldAt = System.currentTimeMillis();
+              tell();
+            }),
+        wait);
   }
 
   // One notification, however many come: it sounds once, then counts. A
   // stranger, or someone muted, can't make it ring again and again, and
   // the listener can't tell them apart from anyone else.
   private void tell() {
-    told++;
     NotificationManager manager = getSystemService(NotificationManager.class);
     if (manager.getNotificationChannel(NEW_CHANNEL) == null) {
       manager.createNotificationChannel(
@@ -269,7 +317,9 @@ public class ListenService extends Service implements Relay.Listener {
         file.delete();
         return;
       }
-      for (int i = 1; i < lines.size(); i++) seen.add(lines.get(i));
+      synchronized (seen) {
+        for (int i = 1; i < lines.size(); i++) seen.add(lines.get(i));
+      }
     } catch (Throwable e) {
       seen.clear();
     }
@@ -280,17 +330,20 @@ public class ListenService extends Service implements Relay.Listener {
     if (saving) return;
     saving = true;
     handler.postDelayed(
-        () -> {
-          saving = false;
-          writeSeen();
-        },
+        guarded(
+            () -> {
+              saving = false;
+              writeSeen();
+            }),
         1_000);
   }
 
   private void writeSeen() {
     try {
       StringBuilder text = new StringBuilder(pub).append('\n');
-      for (String id : seen) text.append(id).append('\n');
+      synchronized (seen) {
+        for (String id : seen) text.append(id).append('\n');
+      }
       write(seenFile(), text.toString());
     } catch (Throwable e) {
       Log.w(Relay.TAG, "seen: " + e);
@@ -311,7 +364,7 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   private void opened() {
-    handler.post(
+    post(
         () -> {
           bound++;
           told = 0;
@@ -321,7 +374,7 @@ public class ListenService extends Service implements Relay.Listener {
 
   @Override
   public boolean onUnbind(Intent intent) {
-    handler.post(() -> bound = 0);
+    post(() -> bound = 0);
     return true;
   }
 
@@ -338,7 +391,7 @@ public class ListenService extends Service implements Relay.Listener {
       // Nothing to undo.
     }
     // On its own thread, which owns the relays.
-    handler.post(
+    post(
         () -> {
           destroyed = true;
           for (Relay relay : relays.values()) relay.stop();
