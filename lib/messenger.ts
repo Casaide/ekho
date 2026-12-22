@@ -546,14 +546,16 @@ export default class Messenger extends EventEmitter {
     for (const key of contact.nostr) this.muteSender('nostr:' + key, name)
   }
 
-  // People no longer in any private channel with you, as when its key changed
-  // to leave them out: strangers again, unless saved.
+  // People from a private channel you left, or whose key changed: known by
+  // another you share now, or strangers again.
   leftRooms(keys: string[]): void {
     let changed = false
     for (const key of keys) {
       const contact = this.contacts.byNostr(key)
-      if (contact === null || contact.saved || contact.room === null) continue
-      contact.room = null
+      if (contact === null || contact.room === null) continue
+      const room = this.roommate(key)?.room ?? null
+      if (room === contact.room) continue
+      contact.room = room
       changed = true
     }
     if (changed) this.emit('contacts')

@@ -175,8 +175,7 @@ export default class Sharing extends EventEmitter {
       for (const event of moved.get(hex) ?? []) this.rooms.take(event)
     }
     this.refresh()
-    const left = [...authors].filter((key) => this.member(key) === null)
-    if (left.length > 0) this.emit('left', left)
+    if (authors.size > 0) this.emit('left', [...authors])
     this.emit('change')
   }
 

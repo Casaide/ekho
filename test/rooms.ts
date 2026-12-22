@@ -496,6 +496,8 @@ test('someone left behind by a new key is no longer in the room', (t) => {
   ana.sharing.on('left', (keys: string[]) => messenger.leftRooms(keys))
   const chat = messenger.addRoommate(key)!
   t.equal(chat.room, 'Home')
+  // Saving them doesn't keep them known by the channel.
+  chat.saved = true
   // The same people under another name are all still there.
   ana.sharing.set([['radio:private:base', HOME[1], HOME[2]]])
   t.equal(chat.room, 'Home')
