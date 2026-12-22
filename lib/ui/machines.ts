@@ -157,6 +157,8 @@ export default class MachinesScreen {
   _add(): void {
     const contact = this.ui.messenger.addMachine(this.ui.adding!)
     this.ui.adding = null
+    // Something shared still waits for its chat.
+    if (this.ui.incoming !== null) return this.ui.back()
     // Its info over chats: how it stands, and your key while it asks.
     this.ui.open('chats')
     this.ui.showInfo(contact)

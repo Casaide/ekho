@@ -2035,8 +2035,9 @@ export default class Thread {
     if (this._writing === from || this._writing === to) this._writing = null
     if (draft === undefined) return
     const kept = drafts.get(to)
-    if (kept === undefined) drafts.set(to, draft)
-    else drafts.set(to, { ...kept, files: [...kept.files, ...draft.files] })
+    if (kept === undefined) return void drafts.set(to, draft)
+    const words = kept.text === '' ? { ...draft, answers: kept.answers ?? draft.answers } : kept
+    drafts.set(to, { ...words, files: [...kept.files, ...draft.files] })
   }
 
   // Whether what's typed was typed as private: SEND asks once more if it no
