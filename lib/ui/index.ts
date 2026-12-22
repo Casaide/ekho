@@ -42,6 +42,7 @@ import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
 import Devices from './devices.ts'
+import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
@@ -55,6 +56,7 @@ import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type Backups from '../backups.ts'
 import type { FileRecord } from '../files.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
@@ -128,6 +130,8 @@ export interface UiActions {
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
+  // Close ekho, for a restore to take over when it's opened again.
+  quit(): void
 }
 
 // Taps on the app's name that turn developer options on or off.
@@ -143,6 +147,7 @@ const PAGES = [
   'profile',
   'radio',
   'devices',
+  'backup',
   'nostr',
   'ntfy',
   'places',
@@ -233,6 +238,8 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
+  // Backing up and restoring; null until it's started, and on a linked device.
+  backups: Backups | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -304,6 +311,7 @@ export default class Ui extends EventEmitter {
   _settings!: Settings
   _radio!: RadioScreen
   _devices!: Devices
+  _backup!: BackupScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _places!: PlacesScreen
@@ -366,6 +374,7 @@ export default class Ui extends EventEmitter {
     this.nearby = opts.nearby ?? null
     this.direct = null
     this.attachments = null
+    this.backups = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -482,6 +491,7 @@ export default class Ui extends EventEmitter {
     this._settings = new Settings(this)
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
+    this._backup = new BackupScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._places = new PlacesScreen(this)
@@ -1392,6 +1402,7 @@ export default class Ui extends EventEmitter {
       this._settings,
       this._radio,
       this._devices,
+      this._backup,
       this._nostr,
       this._ntfy,
       this._places,
@@ -1413,6 +1424,7 @@ export default class Ui extends EventEmitter {
       settings: this._settings,
       radio: this._radio,
       devices: this._devices,
+      backup: this._backup,
       nostr: this._nostr,
       ntfy: this._ntfy,
       places: this._places,

@@ -31,7 +31,7 @@ export type MeetState = 'opening' | 'comparing' | 'waiting' | 'met' | 'refused' 
 
 // 64 words, short and unlike each other when said aloud: three of them are
 // 18 bits, so someone in the middle is caught all but once in 262,144.
-const WORDS = [
+export const WORDS = [
   'amber',
   'anchor',
   'apple',

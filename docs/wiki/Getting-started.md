@@ -5,6 +5,8 @@
 - **Android:** the APK from the [latest release](https://github.com/Casaide/ekho/releases/latest). Android 13 or later.
 - **Mac:** the zip from the same release. Apple Silicon Macs only. It's signed ad hoc, so macOS asks once before opening it.
 
+Had ekho before? **restore it** on the first page brings everything back from a [[Backup]].
+
 ## Set it up
 
 ![Each step of the first run](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/onboarding.png)
