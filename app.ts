@@ -51,7 +51,8 @@ import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
 import Translator, { bulgarian, forModel } from './lib/translator.ts'
-import { modelFiles } from './lib/bergamot.ts'
+import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
+import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
 import type { Command, RadioChannel, RadioState } from './lib/types.ts'
 import { radioChannel } from './lib/psk.ts'
@@ -569,16 +570,29 @@ function translatorFor(from: string, to: string, opts = {}) {
   })
   return translator
 }
-// Translations are kept between sessions, like previews, so each is done once.
+// Translations are kept between sessions, like previews, so each is done
+// once. With the store closed (it couldn't open), only for this session.
+function keptTranslations(pair: string): Kept<string> | null {
+  try {
+    return new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+  } catch (err) {
+    log.warn('translations ' + pair + ': not kept: ' + (err as Error).message)
+    return null
+  }
+}
 const translator = translatorFor('bg', 'en', {
   detect: bulgarian,
   prepare: forModel,
-  kept: new Kept<string>(linker.devices.store.get({ name: 'translations-bg-en' }))
+  kept: keptTranslations('bg-en')
 })
-// What you write, in Bulgarian, when you choose to send it so.
-const toBulgarian = translatorFor('en', 'bg', {
-  kept: new Kept<string>(linker.devices.store.get({ name: 'translations-en-bg' }))
-})
+// What you write, in the language you choose for a chat.
+const languages = new Languages(
+  (code) =>
+    translatorFor('en', code, {
+      kept: keptTranslations('en-' + code)
+    }),
+  { fetch: async () => (demo !== null ? [] : targets(await modelRecords(fetch), 'en')) }
+)
 // On Android and Apple Silicon Macs (the Mac build is Apple Silicon only, as
 // QVAC's runtime comes per processor).
 const translates = Bare.platform === 'android' || Bare.platform === 'darwin' || demo !== null
@@ -612,7 +626,7 @@ function saveNow() {
       developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
-      inBulgarian: ui.bulgarian,
+      writesIn: ui.writesIn,
       originals: ui.originals,
       where,
       link: linker.devices.saved,
@@ -1193,11 +1207,11 @@ const ui = new Ui(
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
-    bulgarian: saved?.inBulgarian ?? {},
+    writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
     where,
     translator: translates ? translator : undefined,
-    toBulgarian: translates ? toBulgarian : undefined,
+    languages: translates ? languages : undefined,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
     developer,
@@ -1234,7 +1248,7 @@ window.on('resize', () => ui.setWidth(window.size.width))
 ui.on('select', save)
 ui.on('clear', save)
 ui.on('pin', save)
-ui.on('bulgarian', save)
+ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('theme', (name) => {
   theme = name as string

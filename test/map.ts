@@ -2,7 +2,20 @@ import tap from 'bare-tap'
 import b4a from 'b4a'
 import { center, encode } from 'anypath/geohash'
 import Towns from '../lib/towns.ts'
-import { apart, cellRect, far, fit, moved, toEarth, toScreen, townsIn, zoomed } from '../lib/map.ts'
+import {
+  apart,
+  cellRect,
+  far,
+  fit,
+  landIn,
+  moved,
+  toEarth,
+  toScreen,
+  townsIn,
+  world,
+  zoomed,
+  zoomedAt
+} from '../lib/map.ts'
 
 const { test } = tap
 
@@ -61,7 +74,7 @@ test('map: zooming stops at both ends', (t) => {
   for (let i = 0; i < 30; i++) look = zoomed(look, 2)
   t.equal(look.scale, 60_000)
   for (let i = 0; i < 30; i++) look = zoomed(look, 0.5)
-  t.equal(look.scale, 40)
+  t.equal(look.scale, 1)
 })
 
 test('map: a cell is drawn where its square is', (t) => {
@@ -98,4 +111,35 @@ test('map: towns are spread over what is shown, biggest first', (t) => {
   t.notOk(wide.includes('Tiny'), 'a village waits for a closer look')
   const near = townsIn({ ...center('sx2wq'), scale: 4000 }, SIZE, towns)
   t.ok(near.some((x) => x.name === 'Tiny'))
+})
+
+test('map: zoomed in on a point, it stays under the finger', (t) => {
+  const from = world(SIZE)
+  const at = toEarth(from, SIZE, 280, 300)
+  const { x, y } = toScreen(zoomedAt(from, SIZE, 280, 300, 4), SIZE, at)
+  t.ok(close(x, 280, 1) && close(y, 300, 1), x + ', ' + y)
+})
+
+test('map: the whole world, its land where it is, and its biggest towns', (t) => {
+  const look = world(SIZE, { below: 190 })
+  const west = toScreen(look, SIZE, { lat: 0, lon: -169 })
+  const east = toScreen(look, SIZE, { lat: 0, lon: 179 })
+  t.ok(west.x >= 0 && east.x <= SIZE.width, 'all of it across')
+
+  const land = (at: { lat: number; lon: number }, from = look) => {
+    const { x, y } = toScreen(from, SIZE, at)
+    return landIn(from, SIZE).some(
+      (r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+    )
+  }
+  const places = { paris: { lat: 48.8, lon: 2.3 }, tokyo: { lat: 35.7, lon: 139.6 } }
+  for (const at of [...Object.values(places), { lat: -15.8, lon: -47.9 }]) t.ok(land(at))
+  t.notOk(land({ lat: 35, lon: -45 }), 'the Atlantic is sea')
+  t.notOk(land({ lat: -30, lon: 80 }), 'and the Indian Ocean')
+  const near = { ...places.tokyo, scale: 10 }
+  t.ok(land(places.tokyo, near) && !land({ lat: 35, lon: 150 }, near), 'closer in too')
+  t.deepStrictEqual(landIn({ ...near, scale: 100 }, SIZE), [], 'no squares from close by')
+
+  const towns = townsIn(look, SIZE, null as never).map((t) => t.name)
+  t.ok(towns.length > 100 && towns.includes('Tokyo'), 'without reading the town list')
 })

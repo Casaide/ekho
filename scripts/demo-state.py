@@ -149,7 +149,7 @@ if '--first-run' not in sys.argv:
         'mesh': True, 'meshChannel': '#mesh',
         'relays': ['wss://relay.example.net'],
         'ntfy': [topic['id']],
-        'places': ['u10j0'],
+        'places': [] if '--no-places' in sys.argv else ['u10j0'],
         'bluetooth': True,
     }
 json.dump(state, sys.stdout, ensure_ascii=False, indent=1)

@@ -15,6 +15,8 @@ import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
+import LanguageMenu, { written } from './languages.ts'
+import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -139,6 +141,7 @@ export default class Thread {
   _explained: string | null
   _input: any
   _composer: any
+  menu: LanguageMenu
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
@@ -171,12 +174,19 @@ export default class Thread {
   _viewHeight: number
   // Until when scroll events are ours, from placing it, not the reader's.
   _quiet: number
+  // Where we last put the list, to tell the reader's own scrolling from it.
+  _put: number
   // Where the list was last scrolled to, by us or by hand.
   _scrolled: number
+  // While we're putting it somewhere.
+  _placing: boolean
   // Each message's view, by its id, and the one the reader is at, with how
   // far down it began: kept there when the list is laid out again.
   _views: Map<number, any>
+  // Null once it's there.
   _anchor: { id: number; from: number } | null
+  // How many more times to try, while the platform's own list is too short.
+  _tries: number
   // Runs once scrolling stops; a translation that came in meanwhile waits
   // for it, as moving the list under a fling would throw it back.
   _rest: ReturnType<typeof setTimeout> | null
@@ -193,11 +203,12 @@ export default class Thread {
   // "hidden" rows opened, by the message they follow ('' for the top).
   _unlocked: Set<number>
   _unhidden: Set<string>
-  // Sending in Bulgarian: what will go out, above the box, what that says
+  // Sending translated: what will go out, above the box, what that says
   // now, the text last asked for, and the wait before translating.
   _preview: any
   _previewKey: string
   _asked: string
+  _askedOf: Translator | null
   _typing: ReturnType<typeof setTimeout> | null
   // While a command is typed: what could complete it, above the box.
   _complete: any
@@ -215,7 +226,7 @@ export default class Thread {
     this._faceKey = ''
     this._request = view({})
     this._requestKey = ''
-    this._list = scroll({ padding: 16, gap: 14 })
+    this._list = scroll({ padding: PADDING, gap: 14 })
     this._width = 390
     this._list.on('layout', (frame: { width: number; height: number }) => {
       this._viewHeight = frame.height
@@ -249,9 +260,12 @@ export default class Thread {
     this._contentHeight = 0
     this._viewHeight = 0
     this._quiet = 0
+    this._put = 0
     this._scrolled = 0
+    this._placing = false
     this._views = new Map()
     this._anchor = null
+    this._tries = 0
     this._rest = null
     this._late = false
     this._list.content.on('layout', (frame: { height: number }) => {
@@ -261,18 +275,20 @@ export default class Thread {
     })
     this._list.on('scroll', (offset: { y: number }) => {
       // Going to the end only ever goes down, so up is the reader's finger,
-      // even while that settles: it's let go.
-      const up = offset.y < this._scrolled - 4
+      // even while that settles: it's let go. Counted from where we put it, so
+      // a slow drag adds up, and the least of it stops us going there again.
+      const up = offset.y < this._put - 4
+      if (!this._placing && offset.y < this._put - 1) this._drop()
+      // Where we put it, now or last, isn't the reader moving on.
+      if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) this._anchor = null
       this._scrolled = offset.y
-      this._anchor = null
       if (this._rest !== null) clearTimeout(this._rest)
       this._rest = setTimeout(() => this._rested(), REST)
       if (Date.now() < this._quiet && !up) return
       this._stick = offset.y >= this._contentHeight - this._viewHeight - 40
       if (this._stick) return
       this._settling = 0
-      for (const timer of this._timers) clearTimeout(timer)
-      this._timers = []
+      this._drop()
     })
     this._timers = []
     this._playing = new Map()
@@ -283,6 +299,7 @@ export default class Thread {
     this._preview = view({ display: 'none' })
     this._previewKey = ''
     this._asked = ''
+    this._askedOf = null
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
     this._note = press(
@@ -342,11 +359,12 @@ export default class Thread {
       this._perLine = perLine
       this._grow()
     })
+    this.menu = new LanguageMenu(this.ui)
     this._composer = new Composer(
       this._input,
       () => this._send(),
       () => this._clearDraft(),
-      () => this._toggleBulgarian()
+      () => this._toggleMenu()
     )
     // How it goes, in two words beside its lock; the info says the rest.
     const route = style.composer.route()
@@ -377,7 +395,8 @@ export default class Thread {
       this._request,
       this._list,
       this._detail,
-      this._composer.root
+      this._composer.root,
+      this.menu.root
     ])
   }
 
@@ -512,8 +531,11 @@ export default class Thread {
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
-    const was = this._list.contentOffset.y
-    this._anchor = this._reading(was)
+    // Not back there yet from the last rebuild: that's still the place.
+    if (this._anchor === null || !this._views.has(this._anchor.id)) {
+      this._anchor = this._reading(this._list.contentOffset.y)
+    }
+    this._tries = TRIES
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
@@ -614,6 +636,10 @@ export default class Thread {
     this._built = built
     this._views = views
     this._fill(wanted)
+    // Laid out at the end of this turn, before this.
+    queueMicrotask(() => {
+      if (!this._list.destroyed) this._stay()
+    })
     // To the end on opening a conversation and when a message is added;
     // otherwise where the reader was. A rebuild while a scroll to the end is
     // still settling goes to the end too: restoring the offset it caught
@@ -670,22 +696,23 @@ export default class Thread {
   }
 
   // Laid out again: that message back where it was, whatever changed above.
+  // The platform's own list grows a moment later, a long one on a slow phone,
+  // and can't be scrolled there until then: again until it is, unless the
+  // reader moves on.
   _stay(): void {
     const node = this._anchor === null ? undefined : this._views.get(this._anchor.id)
-    if (node === undefined || node.destroyed) return
-    const y = Math.max(0, node.measure().y - this._anchor!.from)
-    this._anchor = null
-    if (Math.abs(y - this._list.contentOffset.y) < 1) return
-    this._scroll(y)
-    // Android's own content isn't as tall yet: once more when it is, unless
-    // the reader moved on.
-    const stopped = this._scrolled
-    if (Math.abs(stopped - y) < 1) return
-    this._timers.push(
-      setTimeout(() => {
-        if (this._list.contentOffset.y === stopped) this._scroll(y)
-      }, 50)
-    )
+    if (node === undefined || node.destroyed || this._stick) {
+      this._anchor = null
+      return
+    }
+    const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
+    const there = () => Math.abs(y - this._list.contentOffset.y) < 1
+    if (!there()) this._scroll(y)
+    if (there() || this._tries-- === 0) {
+      this._anchor = null
+      return
+    }
+    this._timers.push(setTimeout(() => this._stay(), 50))
   }
 
   // The list's children made `wanted`, moving only what's out of place:
@@ -706,6 +733,7 @@ export default class Thread {
 
   // A conversation opened anew: its latest page.
   opened(): void {
+    this.menu.show(false)
     this._page = PAGE
     this._shown = ''
   }
@@ -727,7 +755,7 @@ export default class Thread {
   toEnd(): void {
     this._stick = true
     this._settling = Date.now() + 400
-    this._place(Number.MAX_SAFE_INTEGER)
+    this._toBottom()
   }
 
   // No longer shown anywhere (a theme change built a new one): nothing
@@ -735,31 +763,45 @@ export default class Thread {
   close(): void {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
-    for (const timer of this._timers) clearTimeout(timer)
-    this._timers = []
+    this._drop()
     if (this._typing !== null) clearTimeout(this._typing)
     this._typing = null
   }
 
-  // To the end now, as the content is laid out.
+  // To the end, as the content is laid out. The platform's own list can take
+  // a moment longer to grow, as in `_stay`: again until it's there, unless
+  // the reader moves on.
   _toBottom(): void {
+    this._drop()
+    this._tries = TRIES
+    this._chase()
+  }
+
+  _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
+    if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
+    this._timers = [setTimeout(() => this._chase(), 50)]
+  }
+
+  // How far down the list can be scrolled. Android's leaves out the padding
+  // under the last thing in it.
+  _reach(): number {
+    const under = Bare.platform === 'android' ? PADDING : 0
+    return this._list.content.measure().height - under - this._viewHeight
+  }
+
+  // Whatever was still to be scrolled to, given up.
+  _drop(): void {
+    for (const timer of this._timers) clearTimeout(timer)
+    this._timers = []
   }
 
   _scroll(y: number): void {
     this._quiet = Date.now() + 300
+    this._placing = true
     this._list.contentOffset = { y }
-    this._scrolled = this._list.contentOffset.y
-  }
-
-  // The offset is clamped to the content as last laid out, which may not
-  // have the latest yet: placed again once the layout has caught up, and any
-  // placing still pending is dropped.
-  _place(y: number): void {
-    for (const timer of this._timers) clearTimeout(timer)
-    const place = () => this._scroll(y)
-    place()
-    this._timers = [setTimeout(place, 50), setTimeout(place, 250)]
+    this._placing = false
+    this._scrolled = this._put = this._list.contentOffset.y
   }
 
   // Hidden lines: "3 hidden", tapped to show them, dimmed, each with why.
@@ -1071,8 +1113,7 @@ export default class Thread {
     })
     // Theirs in Bulgarian shows in English once translated; the original is
     // in its details, on hold.
-    // Ours sent in Bulgarian shows what we typed, its state then saying so
-    // (`sent in Bulgarian`); what went out is in its details, on hold, like
+    // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
     // the original of theirs.
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     const translated = english !== null && english !== msg.text && !this._original.has(msg.id)
@@ -1080,7 +1121,7 @@ export default class Thread {
     // being read doesn't move when it comes.
     const coming = this._coming(msg)
     if (translated || coming) {
-      const word = mine ? 'in Bulgarian' : coming ? 'translating' : 'translated'
+      const word = coming ? 'translating' : 'translated'
       head.push(text(word, { color: colors.muted, fontSize: 11 }))
     }
     // Where a tap opens the link, the way to reply, react and see details
@@ -1590,7 +1631,7 @@ export default class Thread {
   }
 
   // The box's parts that follow what's typed: completions, its
-  // Bulgarian where that's what goes out, the count and the cross.
+  // translation where that's what goes out, the count and the cross.
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
     this._grow()
@@ -1599,55 +1640,53 @@ export default class Thread {
     this._renderCount()
   }
 
-  // Whether this chat's switch to send in Bulgarian is on.
-  _switched(): boolean {
+  // Into what this chat's language is, or null where it goes as typed.
+  _translator(): Translator | null {
     const contact = this.ui.selected
-    return this.ui.toBulgarian !== null && contact !== null && this.ui.sendsBulgarian(contact)
+    const code = contact === null ? null : this.ui.languageOf(contact)
+    return code === null ? null : this.ui.languages!.to(code)
   }
 
-  // Whether what's typed goes out in Bulgarian: the switch is on, and it's
+  // Whether what's typed goes out translated: a language is chosen, and it's
   // words in English, not a command, an emoji or only a link.
   _translates(): boolean {
     const value = this._input.value
-    if (!this._switched() || CYRILLIC.test(value) || command(value) !== null) return false
+    if (this._translator() === null || CYRILLIC.test(value) || command(value) !== null) return false
     return /[a-z]/i.test(value.replace(/https?:\/\/\S+/gi, ''))
   }
 
-  // The switch by send. Turned on the first time, the model is fetched.
-  _toggleBulgarian(): void {
-    const contact = this.ui.selected!
-    this.ui.sendBulgarian(contact, !this.ui.sendsBulgarian(contact))
-    if (this._switched()) this._fetchTranslator()
-    this.renderCompose()
+  // The language by send: opens the choice of them over the conversation.
+  _toggleMenu(): void {
+    this.menu.show(!this.menu.open, this._composer.root.measure().height)
   }
 
   _fetchTranslator(): void {
-    const tr = this.ui.toBulgarian!
-    if (tr.state === 'off' || tr.state === 'failed') tr.start()
+    this.ui.languages!.start(this.ui.languageOf(this.ui.selected!)!)
   }
 
-  // With the switch on, the Bulgarian that will go out shows above the box as
-  // you type; send waits for it.
+  // With a language chosen, what will go out shows above the box as you type;
+  // send waits for it.
   _renderPreview(): void {
-    const tr = this.ui.toBulgarian
+    const tr = this._translator()
     const contact = this.ui.selected
-    this._composer.setBulgarian(
-      contact !== null && this.ui.canSendBulgarian(contact) ? this._switched() : null
-    )
+    const code = contact === null ? null : this.ui.languageOf(contact)
+    this._composer.setLanguage(this.ui.languages === null ? null : written(code), code !== null)
+    this.menu.render()
     const wanted = this._translates()
     let label = ''
     let line = ''
     if (wanted) {
       const typed = literal(this._input.value)
       if (tr!.state === 'off') this._fetchTranslator()
-      if (typed !== this._asked && this._typing === null) this._translateSoon()
+      const asked = typed === this._asked && tr === this._askedOf
+      if (!asked && this._typing === null) this._translateSoon()
       const failed = tr!.state === 'failed'
       if (failed) label = "couldn't get the translator · tap to try again"
       else if (tr!.state === 'on') label = 'goes out as'
       else label = 'getting the translator, ' + Math.round(tr!.progress * 100) + '%'
       line = failed ? (tr!.error ?? '') : (tr!.translation(typed) ?? '…')
     }
-    const key = [wanted, label, line].join('\u0000')
+    const key = [wanted, code, label, line].join('\u0000')
     if (key === this._previewKey) return
     this._previewKey = key
     clear(this._preview)
@@ -1687,15 +1726,16 @@ export default class Thread {
   _translateNow(): void {
     if (!this._translates()) return
     this._asked = literal(this._input.value)
-    this.ui.toBulgarian!.translate(this._asked)
+    this._askedOf = this._translator()!
+    this._askedOf.translate(this._asked)
     this.renderCompose()
   }
 
-  // What goes out: what's typed, or its Bulgarian; null while that's on its
+  // What goes out: what's typed, or its translation; null while that's on its
   // way.
   _outgoing(): string | null {
     const value = literal(this._input.value)
-    return this._translates() ? this.ui.toBulgarian!.translation(value) : value
+    return this._translates() ? this._translator()!.translation(value) : value
   }
 
   _renderCount(): void {
@@ -1717,8 +1757,8 @@ export default class Thread {
     this._composer.setClear(this._input.value !== '')
   }
 
-  // Send: lit once there's something to send, amber when it goes out in
-  // Bulgarian.
+  // Send: lit once there's something to send, amber when it goes out
+  // translated.
   _styleSend(): void {
     const ready = this._input.value.trim() !== '' && this._outgoing() !== null
     this._composer.setSend(ready, this._translates() ? colors.irc : colors.accent)
@@ -1856,7 +1896,7 @@ export default class Thread {
     const asked = command(this._input.value)
     if (asked !== null && contact !== null) return this._command(asked, contact)
     const value = this._outgoing()
-    // In Bulgarian, nothing goes until you've seen its translation.
+    // In another language, nothing goes until you've seen its translation.
     if (value === null) return this._translateNow()
     if (value === '' || contact === null) return
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
@@ -1926,15 +1966,8 @@ function reacted(msg: Message): string {
   return (msg.reactions ?? []).map((r) => r.emoji + (r.state ?? '')).join()
 }
 
-// Bulgarian's letters, and a chat that writes Bulgarian: a quarter or more
-// of the last lines others sent there, at least two.
+// Written in Cyrillic already, so not English to translate.
 const CYRILLIC = /[\u0400-\u04FF]/
-
-export function writesBulgarian(thread: Message[]): boolean {
-  const theirs = thread.filter((msg) => msg.state === 'received').slice(-20)
-  const bulgarian = theirs.filter((msg) => CYRILLIC.test(msg.text)).length
-  return bulgarian >= 2 && bulgarian * 4 >= theirs.length
-}
 
 // The message input: its font size, the height of one of its lines, its
 // padding, and the most lines it grows to before scrolling.
@@ -1943,6 +1976,10 @@ const CARD = 86
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
+// How many times, 50 milliseconds apart, the reader's place is gone back to.
+const TRIES = 60
+// Around what's in the list.
+const PADDING = 16
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40

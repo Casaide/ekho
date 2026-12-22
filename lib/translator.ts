@@ -50,6 +50,12 @@ export default class Translator extends EventEmitter {
   _looked: Set<string>
   _busy: string[]
   _running: boolean
+  // Which start this is: one stopped, or started again, meanwhile gives up.
+  _turn: number
+  // Under way, and shared by a start that comes before it's done; and what
+  // the model has now, waited for before it's unloaded.
+  _fetching: Promise<ModelFiles> | null
+  _batch: Promise<string[]> | null
 
   constructor(
     files: (onprogress: (done: number) => void) => Promise<ModelFiles>,
@@ -75,36 +81,55 @@ export default class Translator extends EventEmitter {
     this._looked = new Set()
     this._busy = []
     this._running = false
+    this._turn = 0
+    this._fetching = null
+    this._batch = null
   }
 
   async start(): Promise<void> {
     if (this.state !== 'off' && this.state !== 'failed') return
+    const turn = ++this._turn
     this._set('downloading')
     try {
-      const files = await this.files((done) => {
-        this.progress = done
-        this.emit('change')
-      })
+      const files = await this._fetch()
       // Turned off meanwhile: left off.
-      if (this.state === 'off') return
+      if (this._turn !== turn) return
       this._set('loading')
       const model = await this.open(files)
-      if (this.state === 'off') return void (await model.unload())
+      if (this._turn !== turn) return void (await model.unload())
       this._model = model
       this._set('on')
       this._run()
     } catch (err) {
+      if (this._turn !== turn) return
       this.error = (err as Error).message
       this._set('failed')
     }
   }
 
+  // One download, however many starts wait for it.
+  async _fetch(): Promise<ModelFiles> {
+    this._fetching ??= this.files((done) => {
+      this.progress = done
+      if (this.state === 'downloading') this.emit('change')
+    })
+    try {
+      return await this._fetching
+    } finally {
+      this._fetching = null
+    }
+  }
+
   async stop(): Promise<void> {
     const model = this._model
+    this._turn++
     this._model = null
     this._queue = []
     this._set('off')
-    if (model !== null) await model.unload()
+    if (model === null) return
+    // Unloaded under it, a batch might never come back.
+    await this._batch?.catch(() => {})
+    await model.unload()
   }
 
   // The translation of a text: ready, or null while it's on its way
@@ -149,10 +174,12 @@ export default class Translator extends EventEmitter {
     this._running = true
     await this._recall()
     const fresh = this._queue.splice(-BATCH).reverse()
-    if (fresh.length > 0 && this._model !== null) {
+    const model = this._model
+    if (fresh.length > 0 && model !== null) {
       this._busy = fresh
       try {
-        const out = await this._model.runBatch(fresh.map(this.prepare))
+        this._batch = model.runBatch(fresh.map(this.prepare))
+        const out = await this._batch
         fresh.forEach((text, i) => {
           const english = out[i].trim()
           this._known.set(text, english)
@@ -163,6 +190,7 @@ export default class Translator extends EventEmitter {
         // A text the model can't take stays as written.
         for (const text of fresh) this._known.set(text, text)
       }
+      this._batch = null
       this._busy = []
       this.emit('translated', fresh)
     }

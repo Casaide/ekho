@@ -41,7 +41,9 @@ A message never goes both ways at once: the bridge copies one path onto the othe
 
 ## Private or not
 
-ekho's own lock shows whether only the people in the conversation can read a message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
+ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. One on Meshtastic's published key has no lock: anyone with a radio can read it.
+
+Inside a conversation it's about the next message. It sits at the left of the row under the message box, beside the way it goes (**via irc**): a solid green lock is private, an open amber lock is not. Tap it, or its ⓘ, for who can read it, in one sentence.
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |

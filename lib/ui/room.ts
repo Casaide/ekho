@@ -80,7 +80,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   const names = paths.map((p) => p.network).filter((n, i, all) => all.indexOf(n) === i)
   const reach =
     names.length === 0
-      ? 'not on the radio yet'
+      ? 'waiting for your radio'
       : names.length === 1
         ? names[0] + ' only'
         : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)

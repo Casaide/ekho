@@ -3,10 +3,11 @@ import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
+import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
-import { privacy, lineLock } from '../lib/ui/privacy.ts'
-import { addPerson } from '../lib/ui/people.ts'
+import { allPrivate, privacy, lineLock } from '../lib/ui/privacy.ts'
+import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
 import { find } from '../lib/theme.ts'
@@ -799,6 +800,12 @@ test('a theme chosen before shows from the start', (t) => {
   t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground)
 })
 
+// Until `done`, or two seconds: a window is laid out when its platform gets
+// to it, which on a busy machine takes longer than any wait picked here.
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 40 && !done(); i++) await new Promise((r) => setTimeout(r, 50))
+}
+
 test('a long list has a bar to show where you are, and a mouse can drag it', async (t) => {
   const list = scroll({ gap: 0 })
   const window = new Window(380, 400)
@@ -807,10 +814,9 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.teardown(() => window.hide())
 
   for (let i = 0; i < 40; i++) list.content.appendChild(view({ height: 40 }))
-  await new Promise((r) => setTimeout(r, 100))
-
   const [, rail] = list.children
   const [bar] = rail.children
+  await until(() => bar.style.display === 'flex')
   t.equal(bar.style.display, 'flex', 'shown when there is more than fits')
   t.ok(bar.style.height < 400 / 2, 'as long as the share shown')
 
@@ -821,7 +827,7 @@ test('a long list has a bar to show where you are, and a mouse can drag it', asy
   t.equal(list.contentOffset.y, 0, 'dragged to the top, it is at the top')
 
   for (const child of [...list.content.children].slice(2)) child.destroy()
-  await new Promise((r) => setTimeout(r, 100))
+  await until(() => bar.style.display === 'none')
   t.equal(bar.style.display, 'none', 'gone once it all fits')
 })
 
@@ -833,9 +839,9 @@ test('the bar lights when the reader scrolls, not when a chat is put at its end'
   t.teardown(() => window.hide())
 
   for (let i = 0; i < 12; i++) list.content.appendChild(view({ height: 40 }))
-  await new Promise((r) => setTimeout(r, 100))
   const [, rail] = list.children
   const [bar] = rail.children
+  await until(() => bar.style.display === 'flex')
   const resting = bar.style.opacity
 
   list.contentOffset = { y: Number.MAX_SAFE_INTEGER }
@@ -2402,7 +2408,7 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   t.equal(ui.reachLine(ivo), 'online', 'online when the bridge shows their node on irc')
 })
 
-test("someone only Nostr reaches isn't called offline, as nothing can tell", (t) => {
+test('everyone is online or offline, whichever way they are reached', (t) => {
   const messenger = new Messenger({ nostr: new FakeNostr() as never })
   const setup = fresh()
   const ui = new Ui(messenger, actions(), { compact: true, setup })
@@ -2413,17 +2419,21 @@ test("someone only Nostr reaches isn't called offline, as nothing can tell", (t)
 
   const maya = messenger.addContact({ name: 'Maya', nostr: 'ab'.repeat(32), saved: true })
   ui.select(maya)
-  t.ok(texts(ui.root).includes('gets messages anytime'), 'in the conversation')
-  ui.open('contact')
-  t.ok(
-    texts(ui.root).some((s) => s.startsWith('gets messages anytime · ')),
-    'and in their info'
-  )
-  t.notOk(texts(ui.root).some((s) => s.includes('offline')))
+  t.ok(texts(ui.root).includes('offline'), 'only nostr: in the conversation')
   setup.nostr = false
-  t.equal(ui.reachLine(maya), "nostr is off, so messages can't reach them")
+  t.equal(ui.reachLine(maya), 'offline')
+
+  const near: unknown[] = []
+  ui.closeBy = () => near as never
   maya.conversations = [{}] as never
-  t.equal(ui.reachLine(maya), 'gets messages when close by', 'bluetooth still can')
+  t.equal(ui.reachLine(maya), 'offline', 'met in person, and away')
+  near.push(maya)
+  t.equal(ui.reachLine(maya), 'online', 'and close by')
+  t.deepStrictEqual(
+    texts(personRow(ui, { name: 'Maya', nodes: [], nicks: [] }, maya)).slice(-1),
+    ['online'],
+    'the same in a list'
+  )
 })
 
 test("in a channel a saved contact's name takes the main colour, a stranger's and a lookalike's don't", (t) => {
@@ -2862,18 +2872,26 @@ test('the message box counts a line as soon as a word wraps onto it', (t) => {
   t.equal(wrapped('hi ' + 'a'.repeat(25), 10), 4)
 })
 
-// The English to Bulgarian translator, as the thread uses it.
-class FakeToBulgarian extends EventEmitter {
+// A translator from English into `code`, as the thread uses it.
+class FakeInto extends EventEmitter {
   state = 'off'
   progress = 0
   error: string | null = null
   done = new Map<string, string>()
+  code: string
+  constructor(code: string) {
+    super()
+    this.code = code
+  }
+  stop() {
+    this.state = 'off'
+  }
   start() {
     this.state = 'on'
     this.emit('change')
   }
   translate(text: string) {
-    this.done.set(text, 'bg:' + text)
+    this.done.set(text, this.code + ':' + text)
     this.emit('translated', [text])
   }
   translation(text: string) {
@@ -2944,22 +2962,15 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
 })
 
-test('a switch in the message box sends in Bulgarian, shown before it goes', async (t) => {
-  const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
-  const tr = new FakeToBulgarian()
-  const translator = Object.assign(new EventEmitter(), {
-    state: 'off',
-    progress: 0,
-    error: null,
-    want() {},
-    pending: () => false,
-    translation: () => null
+test('a menu by send picks the language a chat goes out in, shown before it goes', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills', '#travel'] })
+  const languages = new Languages((code) => new FakeInto(code) as never, {
+    fetch: async () => ['bg', 'de', 'xx']
   })
   const ui = new Ui(messenger, actions(), {
     compact: true,
     setup: fresh(),
-    toBulgarian: tr as never,
-    translator: translator as never
+    languages
   })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -2968,18 +2979,16 @@ test('a switch in the message box sends in Bulgarian, shown before it goes', asy
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
-  stream.serve(':ivo!u@h PRIVMSG #bansko :Някой ще ходи ли до хижата?\r\n')
-  stream.serve(':kal!u@h PRIVMSG #bansko :Аз, утре\r\n')
-  stream.serve(':sam!u@h PRIVMSG #travel :anyone at the hut?\r\n')
   const travel = messenger.contacts.get('#travel')!
-  const bansko = messenger.contacts.get('#bansko')!
+  const hills = messenger.contacts.get('#hills')!
   const thread = ui._thread
+  const { menu } = thread
   const type = (value: string) => {
     thread._input.value = value
     thread._input.emit('change', value)
   }
-  const tap = async (label: string) => {
-    const node = pressable(ui.root, label)!
+  const tap = async (label: string, within = ui.root) => {
+    const node = pressable(within, label)!
     node.emit('pointerdown', { x: 5, y: 5 })
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
@@ -2992,52 +3001,78 @@ test('a switch in the message box sends in Bulgarian, shown before it goes', asy
     }
     return texts(ui.root).includes(words)
   }
-  const offered = () => thread._composer._bulgarian.style.display === 'flex'
   const last = (contact: typeof travel) => messenger.thread(contact).at(-1)!
 
   ui.select(travel)
-  t.notOk(offered(), 'no switch for someone who reads no Bulgarian')
-  ui.select(bansko)
-  t.ok(offered(), 'there where they write it')
-  translator.state = 'on'
-  ui.select(travel)
-  t.ok(offered(), 'and in every chat with translation on')
-
   type('on my way')
   await new Promise((r) => setTimeout(r, 500))
-  t.notOk(texts(ui.root).includes('goes out as'), 'nothing in the way while it is off')
+  t.notOk(texts(ui.root).includes('goes out as'), 'nothing in the way as typed')
   await tap('SEND')
-  t.equal(last(travel).text, 'on my way', 'off, it goes as typed')
+  t.equal(last(travel).text, 'on my way')
 
   let saves = 0
-  ui.on('bulgarian', () => saves++)
-  await tap('in Bulgarian')
-  t.equal(tr.state, 'on', 'turned on, the translator is fetched')
+  ui.on('writesIn', () => saves++)
+  await tap('as typed ▴')
+  t.ok(menu.open)
+  t.deepStrictEqual(
+    texts(menu.root).filter((s) => s !== '' && s !== '✓'),
+    ['as typed', 'Bulgarian', 'German'],
+    'those there are, by name'
+  )
+  ui.select(hills)
+  t.notOk(menu.open, 'another chat puts it away')
+  ui.select(travel)
+  await tap('as typed ▴')
+  t.ok(ui.goBack() && ui.page === 'thread', 'back puts the menu away first')
+  t.notOk(menu.open)
+
+  await tap('as typed ▴')
+  await tap('German', menu.root)
+  t.notOk(menu.open, 'picked, it closes')
+  t.equal(languages.to('de').state, 'on', 'and its translator is fetched')
   t.equal(saves, 1)
-  t.deepStrictEqual(ui.bulgarian, { '#travel': true }, 'kept by the chat')
+  t.deepStrictEqual(ui.writesIn, { '#travel': 'de' }, 'kept by the chat')
+  t.ok(texts(ui.root).includes('German ▴'))
 
   type('see you there')
   await tap('SEND')
-  t.equal(last(travel).text, 'on my way', 'nothing goes before its Bulgarian was seen')
-  t.ok(await shows('bg:see you there'), 'it shows above the box')
+  t.equal(last(travel).text, 'on my way', 'nothing goes before its translation was seen')
+  t.ok(await shows('de:see you there'), 'it shows above the box')
   await tap('SEND')
-  t.equal(last(travel).text, 'bg:see you there', 'then goes out')
+  t.equal(last(travel).text, 'de:see you there', 'then goes out')
   t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
   t.equal(thread._input.value, '', 'and the box empties')
   t.notOk(texts(ui.root).includes('goes out as'))
 
+  ui.select(hills)
+  await tap('as typed ▴')
+  t.equal(texts(menu.root).filter((s) => s !== '' && s !== '✓')[1], 'German', 'used ones first')
+  ui.select(travel)
+
   type('and you?')
-  t.ok(await shows('bg:and you?'), 'as you type, with no tap')
+  t.ok(await shows('de:and you?'), 'as you type, with no tap')
+  await tap('German ▴')
+  await tap('Bulgarian', menu.root)
+  t.ok(await shows('bg:and you?'), 'another language, translated again')
+  t.equal(languages.to('de').state, 'off', 'one model loaded at a time')
   for (const as of ['☕', 'https://example.test/hut', 'Добре']) {
     type(as)
     await tap('SEND')
     t.equal(last(travel).text, as, 'nothing to translate goes as it is')
   }
 
-  ui.select(bansko)
+  ui.select(hills)
   type('hello')
   await tap('SEND')
-  t.equal(last(bansko).text, 'hello', 'each chat has its own')
+  t.equal(last(hills).text, 'hello', 'each chat has its own')
+
+  ui.select(travel)
+  await tap('Bulgarian ▴')
+  await tap('as typed', menu.root)
+  type('bye')
+  await tap('SEND')
+  t.equal(last(travel).text, 'bye', 'and back to as typed')
+  t.deepStrictEqual(ui.writesIn, {})
 })
 
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
@@ -3196,6 +3231,35 @@ test('settings says which version this is, and seven taps on it still open devel
   t.ok(texts(test.root).includes('ekho test build'), 'not a release')
 })
 
+test('a chat has a lock when every way it has is private', (t) => {
+  const messenger = new Messenger({
+    mesh: true,
+    ircChannels: ['#hills'],
+    ircServer: 'irc.example.net'
+  })
+  messenger.setRadioChannels([
+    { index: 0, name: 'Home', role: 1, private: true },
+    { index: 1, name: 'Open', role: 2, private: false },
+    { index: 2, name: 'Hut', role: 2, private: true }
+  ])
+  const on = (index: number) =>
+    messenger.contacts.all().find((c) => messenger.radioChannel(c) === index)!
+  t.ok(allPrivate(messenger, on(2)), 'a radio channel with its own key')
+  t.ok(allPrivate(messenger, on(0)), 'the first one too')
+  t.notOk(allPrivate(messenger, on(1)), 'not one anyone can read')
+  t.notOk(allPrivate(messenger, messenger.contacts.get('#hills')!), 'nor irc')
+
+  const old = messenger.contacts.add({ id: 'radio:private:gone', name: 'Gone', channel: true })
+  t.notOk(allPrivate(messenger, old), 'nor one the radio no longer has')
+  messenger.setRadioChannels([])
+  t.ok(allPrivate(messenger, old), 'though until it says, its chat knows')
+
+  const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], saved: true })
+  t.ok(allPrivate(messenger, lena), 'a person by radio')
+  lena.nicks = ['lena']
+  t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
+})
+
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
   let followed = ''
@@ -3209,7 +3273,17 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   const map = ui._map
 
   ui.open('map')
-  t.ok(texts(map._panel).includes('no radios yet'))
+  t.ok(texts(map._panel).includes('public chats by area'))
+  t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
+  t.ok(map._land.children.length > 100, 'and its land')
+  // Android cuts a child of a view that hides its overflow to its own box.
+  await new Promise((r) => setTimeout(r, 300))
+  t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
+  const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
+  for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
+  t.ok(map.look!.scale > 300, 'tapped, it zooms in there')
+  t.ok(map._areas.length > 0, 'until there is a square to tap')
+  map.centre()
 
   ui.where.own = '!0a11ce01'
   ui.where.set('!0a11ce01', { lat: 46.36, lon: 14.11, about: 0, at: Date.now() })
@@ -3279,6 +3353,34 @@ test('translations coming in leave what is being read where it is', async (t) =>
   await wait(700)
   const end = () => thread._contentHeight - thread._viewHeight - thread._list.contentOffset.y
   t.ok(Math.abs(end()) < 2, 'opened at its end')
+
+  // On a slow phone the list grows later than its layout: it's gone to once
+  // it has, however long that takes.
+  const { _scroll: scroll } = thread
+  thread._scroll = () => {
+    thread._list.contentOffset = { y: 40 }
+  }
+  thread._stick = true
+  thread._toBottom()
+  await wait(500)
+  thread._scroll = scroll
+  for (let i = 0; i < 100 && Math.abs(end()) >= 2; i++) await wait(50)
+  t.ok(Math.abs(end()) < 2, 'and at its end once a slow list has grown')
+
+  // The reader dragging up slowly while it's still being gone to isn't
+  // pulled back down.
+  const reach = thread._reach
+  thread._reach = () => Infinity
+  thread._toBottom()
+  const from = thread._list.contentOffset.y
+  for (let i = 1; i <= 6; i++) {
+    thread._list.contentOffset = { y: from - i * 3 }
+    await wait(60)
+  }
+  await wait(200)
+  t.ok(Math.abs(thread._list.contentOffset.y - (from - 18)) < 2, 'a slow drag up is left alone')
+  thread._reach = reach
+  thread._stick = true
   const tall = thread._contentHeight
 
   // The newest come back: as long as what they stand in for.
@@ -3353,6 +3455,23 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.ok(asked.has('ред номер 62'), 'what is on screen is translated')
   await wait(400)
   t.equal(thread._views.size, 80, 'and no more until scrolled again')
+
+  // On a slow phone the list itself grows later than its layout: gone back to
+  // the place until it's reached, over a redraw in between.
+  ui.select(messenger.contacts.get('#hills')!)
+  await wait(700)
+  thread._list.contentOffset = { y: 100 }
+  const before = thread._reading(100)
+  const scroll = thread._scroll
+  thread._scroll = () => {}
+  thread.earlier()
+  await wait(150)
+  thread._shown = ''
+  thread.render()
+  await wait(50)
+  thread._scroll = scroll
+  for (let i = 0; i < 100 && back().id !== before.id; i++) await wait(50)
+  t.equal(back().id, before.id, 'still at the same message')
 })
 
 test('/join offers irc channels, never a radio channel’s own name', (t) => {

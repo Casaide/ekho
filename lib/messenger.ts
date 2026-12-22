@@ -1176,6 +1176,11 @@ export default class Messenger extends EventEmitter {
     this._read.delete(from)
   }
 
+  // Whether the radio has said which channels it has.
+  get channelsKnown(): boolean {
+    return this._channels.length > 0
+  }
+
   // The radio channel paired with a channel contact, or null: IRC only.
   radioChannel(contact: Contact): number | null {
     return this.radioChannelOf(contact.id)

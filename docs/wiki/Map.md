@@ -2,7 +2,11 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map.png" width="260" alt="The map: radios heard nearby, and public chats as boxes">
 
-Tap the pin at the top of **chats** for a map of the radios around you. It works with no internet: the background is towns only, kept in the app, and nothing about where you look is sent anywhere.
+Tap the pin at the top of **chats** for a map of public chats, and of the radios around you if you have one. It's also a button in search and on the **places** screen. It works with no internet: the background is kept in the app, and nothing about where you look is sent anywhere.
+
+With no radio and no place joined it opens on the whole world. Tap where you want to look to zoom in, until the squares of public chats show. The panel at the bottom names the area you're looking at.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-world.png" width="260" alt="The map with no radio: the whole world, to zoom in from">
 
 - **Filled green squares are radios**, where each last said it was. Grey outlines are ones not heard lately. Tap one for who it is, how far away, and a button to message them.
 - **A circle around one** means its owner shares a rough position. They're somewhere within it.

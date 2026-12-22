@@ -35,7 +35,7 @@ import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
-import Thread, { writesBulgarian } from './thread.ts'
+import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
@@ -50,6 +50,7 @@ import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
+import type Languages from '../languages.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -201,11 +202,11 @@ export default class Ui extends EventEmitter {
   cleared: Record<string, number>
   // The chats pinned to the top of the list, by contact id. Saved (`pin`).
   pinned: string[]
-  // What you write, in Bulgarian, when sending it so.
-  toBulgarian: Translator | null
-  // Chats where the user said whether to offer it, by contact id; the rest
-  // go by whether the chat writes Bulgarian. Saved (`bulgarian`).
-  bulgarian: Record<string, boolean>
+  // What you write can go out in these, where translators run.
+  languages: Languages | null
+  // The language each chat's goes out in, by contact id; none, as typed.
+  // Saved (`writesIn`).
+  writesIn: Record<string, string>
   // A translated message shows both: the Bulgarian, and the English under
   // it, to learn from. Saved (`originals`).
   originals: boolean
@@ -302,8 +303,8 @@ export default class Ui extends EventEmitter {
       translator?: Translator
       cleared?: Record<string, number>
       pinned?: string[]
-      toBulgarian?: Translator
-      bulgarian?: Record<string, boolean>
+      languages?: Languages
+      writesIn?: Record<string, string>
       originals?: boolean
       where?: Where
       nearby?: Nearby
@@ -326,8 +327,8 @@ export default class Ui extends EventEmitter {
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
     this.pinned = opts.pinned ?? []
-    this.toBulgarian = opts.toBulgarian ?? null
-    this.bulgarian = opts.bulgarian ?? {}
+    this.languages = opts.languages ?? null
+    this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.where = opts.where ?? new Where()
     this.nearby = opts.nearby ?? null
@@ -402,8 +403,8 @@ export default class Ui extends EventEmitter {
     this.where.on('change', () => {
       if (this.page === 'map') this.schedule()
     })
-    this.toBulgarian?.on('change', () => this._thread.renderCompose())
-    this.toBulgarian?.on('translated', () => this._thread.renderCompose())
+    this.languages?.on('change', () => this._thread.renderCompose())
+    this.languages?.on('translated', () => this._thread.renderCompose())
     this.translator?.on('change', () => this.schedule())
     this.translator?.on('translated', () => {
       this._thread.invalidate(null)
@@ -558,6 +559,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'chats') return false
     if (this.page === 'profile' && this._profile.form.cropping) {
       this._profile.form.cancelCrop()
+      return true
+    }
+    if (this.page === 'thread' && this._thread.menu.open) {
+      this._thread.menu.show(false)
       return true
     }
     if (TABS.includes(this.page)) this.open('chats')
@@ -734,24 +739,20 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Whether what you type in a chat goes out in Bulgarian: its own switch.
-  sendsBulgarian(contact: Contact): boolean {
-    return this.bulgarian[contact.id] ?? false
+  // The language what you type in a chat goes out in; null as typed.
+  languageOf(contact: Contact): string | null {
+    return this.languages === null ? null : (this.writesIn[contact.id] ?? null)
   }
 
-  // Whether the switch shows by the message box: everywhere for someone who
-  // has translation on, else where they write Bulgarian or it's on.
-  canSendBulgarian(contact: Contact): boolean {
-    if (this.toBulgarian === null) return false
-    if (this.translator !== null && this.translator.state !== 'off') return true
-    return this.sendsBulgarian(contact) || writesBulgarian(this.messenger.thread(contact))
-  }
-
-  // Saved (`bulgarian`).
-  sendBulgarian(contact: Contact, on: boolean): void {
-    this.bulgarian[contact.id] = on
-    this.emit('bulgarian', contact)
+  // Kept by the chat, and saved (`writesIn`). Picked the first time, its
+  // model is fetched.
+  writeIn(contact: Contact, code: string | null): void {
+    if (code === null) delete this.writesIn[contact.id]
+    else this.writesIn[contact.id] = code
+    if (code !== null) this.languages!.start(code)
+    this.emit('writesIn', contact)
     this.render()
+    this._thread.renderCompose()
   }
 
   // Show the original with each translation, or only the translation.
@@ -1028,21 +1029,11 @@ export default class Ui extends EventEmitter {
   // Words shared by screens.
 
   // Under a name: a channel's paths, or a person `online` or `offline`,
-  // one word for every path. How they're reached, and on which, is a tap
-  // away in their info. Only the radio and IRC can tell someone is away, so
-  // for someone on neither it says how messages get to them instead.
+  // one word for every path and nothing else. How they're reached, and on
+  // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    if (this.isOnline(contact)) return 'online'
-    if (contact.nodes.length > 0 || contact.nicks.length > 0) return 'offline'
-    // A linked device sends through the phone, whose paths may be on.
-    const linked = this.linking.role === 'linked'
-    if (contact.nostr.length > 0 && (linked || this.setup.nostr)) return 'gets messages anytime'
-    if (contact.conversations.length > 0 && (linked || this.setup.bluetooth)) {
-      return 'gets messages when close by'
-    }
-    if (contact.nostr.length > 0) return "nostr is off, so messages can't reach them"
-    return 'offline'
+    return this.isOnline(contact) ? 'online' : 'offline'
   }
 
   // Profiles loaded: pictures show from now on, and as they change.
