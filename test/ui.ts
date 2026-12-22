@@ -3402,11 +3402,18 @@ test('the map: radios near each other are one mark, tapped apart, or listed when
   const same = map._crowds.find((c) => c.of.length === 2)!
   map.tap(same.x, same.y)
   t.ok(texts(map._panel).includes('2 radios here'), 'at one spot, they are listed')
+  const [list] = map._panel.children
+  put('!00000003', 47.8, 16.1, 'Summit')
+  ui.render()
+  t.equal(map._panel.children[0], list, 'the same list while it says the same')
   const row = pressable(map._panel, 'Lena')!
   row.emit('pointerdown', { x: 5, y: 5 })
   row.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(texts(map._panel)[0], 'Lena')
+  const lena = map._crowds.find((c) => c.of[0].id === '!00000001')!
+  map.tap(lena.x, lena.y)
+  t.ok(texts(map._panel).includes('2 radios here'), 'tapped again, the list again')
 })
 
 test('translations coming in leave what is being read where it is', async (t) => {

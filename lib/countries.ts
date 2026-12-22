@@ -132,7 +132,7 @@ export const COUNTRIES: [string, number, number, number][] = [
   ['Denmark', 56.5, 9.5, 2.6],
   ['Netherlands', 51.9, 5.4, 2.6],
   ['Benin', 10.5, 2.3, 2.6],
-  ['Macedonia', 41.6, 21.7, 2.4],
+  ['North Macedonia', 41.6, 21.7, 2.4],
   ['El Salvador', 13.8, -88.9, 2.4],
   ['Vietnam', 11.4, 107.4, 2.3],
   ['Slovenia', 46.3, 14.7, 2.3],

@@ -50,7 +50,7 @@ const TINT = 0.2
 // A border's dash, and as much again between two.
 const DASH = 4
 // The outlines run past the date line on either side, and so can the screen.
-const TURNS = [-720, -360, 0, 360, 720]
+const TURNS = [-1080, -720, -360, 0, 360, 720, 1080]
 const HEADER = 54 + 256 * 4
 
 export default class Ground {
@@ -250,12 +250,28 @@ function disc(
   y: number,
   radius: number
 ): void {
+  const [inside, outside] = [(radius - 0.5) ** 2, (radius + 0.5) ** 2]
   const bottom = Math.min(height - 1, Math.ceil(y + radius))
-  const right = Math.min(width - 1, Math.ceil(x + radius))
   for (let py = Math.max(0, Math.floor(y - radius)); py <= bottom; py++) {
-    for (let px = Math.max(0, Math.floor(x - radius)); px <= right; px++) {
-      const cover = Math.min(1, radius + 0.5 - Math.hypot(px + 0.5 - x, py + 0.5 - y))
-      if (cover > 0) put(pixels, py * width + px, TOWN, cover)
+    const off = (py + 0.5 - y) ** 2
+    if (off >= outside) continue
+    // Close in one covers the screen, so only its edge is worked out by the
+    // pixel.
+    const wide = Math.sqrt(outside - off)
+    const full = off < inside ? Math.sqrt(inside - off) : -1
+    const row = py * width
+    const right = Math.min(width - 1, Math.ceil(x + wide))
+    for (let px = Math.max(0, Math.floor(x - wide)); px <= right; px++) {
+      // Nobody lives in the sea.
+      const at = row + px
+      if ((pixels[at] & LAND) === 0) continue
+      const from = Math.abs(px + 0.5 - x)
+      if (from <= full) {
+        pixels[at] = LAND | TOWN | COVER
+        continue
+      }
+      const cover = Math.min(1, radius + 0.5 - Math.sqrt(from * from + off))
+      if (cover > 0) put(pixels, at, TOWN, cover)
     }
   }
 }

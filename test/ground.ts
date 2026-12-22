@@ -41,6 +41,7 @@ const PLACES: [string, number, number, string][] = [
   ['Fiji', -17.8, 178, LAND],
   ['the sea by it', -20, -179.9, SEA],
   ['Antarctica', -80, 100, LAND],
+  ['Antarctica, near the pole', -87, 20, LAND],
   ['the Arctic', 84, 0, SEA]
 ]
 
@@ -82,6 +83,10 @@ test('ground: where people live is tinted', (t) => {
   const towns = [{ lat: 46.6, lon: 2.5, about: 0.01 }]
   t.notEqual(at(look, 0, 0, { towns }), LAND)
   t.equal(at(look, 40, 0, { towns }), LAND)
+
+  const sea = { lat: 43.2, lon: 15.2, scale: 1500 }
+  const wide = [{ lat: 43.2, lon: 15.2, about: 0.01 }]
+  t.equal(at(sea, 0, 0, { towns: wide }), SEA, 'never the sea')
 })
 
 test('ground: a file to show, never the one showing', (t) => {
@@ -92,10 +97,13 @@ test('ground: a file to show, never the one showing', (t) => {
   const two = file.draw(world(SIZE), SIZE, PAINTS, [])!
   t.notEqual(one.source, two.source)
   t.ok(Math.abs(one.width - SIZE.width * 2) < 4 && one.height === SIZE.height * 2)
-  t.equal(b(fs.readFileSync(one.source)), 'BM')
+  t.equal(b(fs.readFileSync(one.source) as Uint8Array), 'BM')
 
   const nowhere = new GroundFile(ground, path.join(one.source, 'inside-a-file'))
   t.equal(nowhere.draw(world(SIZE), SIZE, PAINTS, []), null, 'nowhere to write it: no background')
+
+  const broken = new GroundFile(new Ground(new Uint8Array(0)), dir)
+  t.equal(broken.draw(world(SIZE), SIZE, PAINTS, []), null, 'outlines that are no good: none')
 })
 
 function b(file: Uint8Array): string {

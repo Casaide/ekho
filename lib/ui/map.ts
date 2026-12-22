@@ -132,6 +132,8 @@ export default class MapScreen {
   // Moved by hand: it no longer follows what comes in.
   _held: boolean
   _crowds: Crowd[]
+  // What the panel lists, for a list not to be built again under a finger.
+  _panelKey: string | null
   _areas: Area[]
 
   constructor(ui: Ui) {
@@ -141,6 +143,7 @@ export default class MapScreen {
     this._size = { width: 390, height: 700 }
     this._held = false
     this._crowds = []
+    this._panelKey = null
     this._areas = []
 
     this._back = back(() => this.ui.back())
@@ -261,6 +264,14 @@ export default class MapScreen {
       }
     }
     if (nearest !== null && nearest.of.length > 1) return this._split(nearest)
+    // Again on the one picked, with others under it: all of them.
+    if (nearest !== null && this._isPicked(nearest.of[0].id)) {
+      const [{ id }] = nearest.of
+      this.picked = null
+      this.render()
+      const all = this._crowds.find((crowd) => crowd.of.some((mark) => mark.id === id))
+      if (all !== undefined && all.of.length > 1) return this._split(all)
+    }
     // The smallest place there: a street's is inside its city's.
     const area = this._areas
       .filter(({ rect }) => overlaps(rect, { x, y, width: 0, height: 0 }))
@@ -302,14 +313,28 @@ export default class MapScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     const look = (this.look ??= this._first())
     clear(this._ground)
-    clear(this._panel)
     this._drawRule(look)
     this._crowds = []
     this._areas = []
     this._drawLand(look)
     this._slide(0, 0)
     this._draw(look)
+    // A list being scrolled is left alone while it says the same.
+    const listed = this._listed()
+    if (listed !== null && listed === this._panelKey) return
+    this._panelKey = listed
+    clear(this._panel)
     this._panel.appendChild(this._about(look))
+  }
+
+  // What the list of radios says, when it's shown.
+  _listed(): string | null {
+    if (this.picked?.kind !== 'radios') return null
+    const { ids } = this.picked
+    return JSON.stringify([
+      colors.text,
+      ...ids.map((id) => [id, this._nameOf(id), this._lately(id)])
+    ])
   }
 
   _slide(x: number, y: number): void {

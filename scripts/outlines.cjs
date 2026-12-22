@@ -35,6 +35,7 @@ function read(file) {
     name: g.properties.name,
     polygons: g.type === 'Polygon' ? [g.arcs] : (g.arcs ?? [])
   }))
+  crimea(arcs, countries)
   // One between two countries is a border; one with nothing over it is coast.
   // Land is what an odd number of coasts are crossed to get to, so it's the
   // odd ones that have to be coast.
@@ -56,6 +57,29 @@ function read(file) {
     [...used].filter(([, times]) => times % 2 !== 0).map(([at]) => at)
   )
   return { arcs, countries, used }
+}
+
+// Natural Earth draws borders as they're held; nearly every country, and the
+// UN, has Crimea in Ukraine.
+function crimea(arcs, countries) {
+  const russia = countries.find((c) => c.name === 'Russia')
+  const ukraine = countries.find((c) => c.name === 'Ukraine')
+  const there = ([outer]) => {
+    const points = outer.flatMap((i) => arcs[i < 0 ? ~i : i])
+    return points.every(([x, y]) => x > 32 && x < 37 && y > 44 && y < 46.5)
+  }
+  const parts = russia.polygons.filter(there)
+  if (parts.length === 0) throw new Error('Crimea is not a part of its own here')
+  russia.polygons = russia.polygons.filter((p) => !there(p))
+  ukraine.polygons.push(...parts)
+}
+
+// Antarctica goes all the way round, so its coast has two ends: closed over
+// the pole.
+function closed(arc) {
+  const [from, to] = [arc[0], arc[arc.length - 1]]
+  if (Math.abs(Math.abs(to[0] - from[0]) - 360) > 0.01) return arc
+  return [...arc, [to[0], -90], [from[0], -90], from]
 }
 
 // Every coast put where it follows on from the last round its land, over the
@@ -92,9 +116,9 @@ function pack({ arcs, used }, { unit, slack, least }) {
   for (const [i, times] of used) {
     const arc = arcs[i]
     const [from, to] = [arc[0], arc[arc.length - 1]]
-    const closed = from[0] === to[0] && from[1] === to[1]
-    if (closed && Math.max(span(arc, 0), span(arc, 1)) < least) continue
-    lines.push({ border: times % 2 === 0, points: simple(arc, slack) })
+    const round = from[0] === to[0] && from[1] === to[1]
+    if (round && Math.max(span(arc, 0), span(arc, 1)) < least) continue
+    lines.push({ border: times % 2 === 0, points: closed(simple(arc, slack)) })
   }
   const bytes = []
   const varint = (n) => {
@@ -157,6 +181,7 @@ function off([x, y], [ax, ay], [bx, by]) {
 // Each country's name goes in the middle of the longest run of its biggest
 // part, so it's on land whatever its shape.
 const FULL = {
+  Macedonia: 'North Macedonia',
   'United States of America': 'United States',
   'Dem. Rep. Congo': 'DR Congo',
   'Central African Rep.': 'Central African Republic',

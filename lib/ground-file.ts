@@ -27,18 +27,20 @@ export default class GroundFile {
     this._next = 0
   }
 
-  // Null when it can't be written: a full disk costs the background, not
-  // the map.
+  // Null when it can't be drawn or written: a full disk costs the background,
+  // not the map.
   draw(look: Look, size: Size, paints: Paints, towns: Patch[]): Picture | null {
-    const { image, width, height } = this._ground.draw(look, size, paints, { sharp: SHARP, towns })
-    const source = path.join(this._dir, 'map-' + this._next + '.bmp')
     try {
+      const opts = { sharp: SHARP, towns }
+      const { image, width, height } = this._ground.draw(look, size, paints, opts)
+      const source = path.join(this._dir, 'map-' + this._next + '.bmp')
       fs.mkdirSync(this._dir, { recursive: true })
       fs.writeFileSync(source, image)
-    } catch {
+      this._next = 1 - this._next
+      return { source, width: width / SHARP, height: height / SHARP }
+    } catch (err) {
+      console.warn('map: no background', err)
       return null
     }
-    this._next = 1 - this._next
-    return { source, width: width / SHARP, height: height / SHARP }
   }
 }
