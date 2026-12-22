@@ -1,0 +1,220 @@
+import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
+import meshtastic from 'bare-meshtastic'
+import sync from '../lib/sync.ts'
+import { low, said } from '../lib/battery.ts'
+import type { Battery } from '../lib/battery.ts'
+import { fromRadio, settle, wanted } from './helpers.ts'
+
+const { test } = tap
+const { Mailbox } = meshtastic
+
+const OWN = 0xe2f4a910
+
+// A radio over Bluetooth, as Mailbox sees one: each read is answered with the
+// next message in its queue, or with nothing when it's empty; `deaf` ones
+// get no answer at all.
+class FakePeripheral extends EventEmitter {
+  queue: Uint8Array[]
+  asked: number
+  deaf: boolean
+  reads: number
+
+  constructor() {
+    super()
+    this.queue = []
+    this.asked = 0
+    this.deaf = false
+    this.reads = 0
+  }
+
+  read(characteristic: { uuid: string }) {
+    this.reads++
+    if (this.deaf) return
+    this.emit('read', characteristic, this.queue.shift() ?? new Uint8Array(0))
+  }
+
+  write(characteristic: { uuid: string }, message: Uint8Array) {
+    this.asked = wanted(message)
+    this.emit('write', characteristic)
+  }
+
+  // A message put in its queue, and word that it's there.
+  push(message: Uint8Array) {
+    this.queue.push(message)
+    this.emit('notify', { uuid: meshtastic.FROM_NUM_UUID })
+  }
+}
+
+// Timers run by hand: `tick` moves time on, in order.
+function fakeTimers() {
+  let now = 0
+  let ids = 0
+  const waiting = new Map<number, { at: number; fn: () => void }>()
+  return {
+    setTimeout(fn: () => void, ms: number) {
+      waiting.set(++ids, { at: now + ms, fn })
+      return ids
+    },
+    clearTimeout: (id: unknown) => void waiting.delete(id as number),
+    tick(ms: number) {
+      const end = now + ms
+      while (true) {
+        const next = [...waiting].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)
+        if (next.length === 0) break
+        const [id, timer] = next[0]
+        waiting.delete(id)
+        now = timer.at
+        timer.fn()
+      }
+      now = end
+    }
+  }
+}
+
+function setup() {
+  const radio = new FakePeripheral()
+  const timers = fakeTimers()
+  const said: string[] = []
+  const stalls: string[] = []
+  const fromRadioChar = { uuid: meshtastic.FROM_RADIO_UUID }
+  const mailbox = new Mailbox(
+    radio as never,
+    {
+      toRadio: { uuid: meshtastic.TO_RADIO_UUID },
+      fromRadio: fromRadioChar,
+      fromNum: { uuid: meshtastic.FROM_NUM_UUID }
+    } as never
+  )
+  const { client, stop } = sync(mailbox, {
+    onstatus: (s) => said.push(s),
+    onstall: (err) => stalls.push(err.message),
+    first: { ms: 90_000, reason: 'no answer' },
+    ask: () => radio.read(fromRadioChar),
+    timers
+  })
+  let ready = false
+  client.on('ready', () => (ready = true))
+  client.sync()
+  return { radio, timers, said, stalls, client, stop, ready: () => ready }
+}
+
+test('sync: a long node list over a slow link finishes, however long it takes', async (t) => {
+  const { radio, timers, said, stalls, client, ready } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  await settle()
+  // 60 nodes, one every 4 seconds: 4 minutes in all.
+  for (let i = 0; i < 60; i++) {
+    timers.tick(4_000)
+    radio.push(fromRadio.node(1000 + i, 'node ' + i))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  await settle()
+  t.equal(said.at(-1), 'getting its list of radios: 60 so far', 'the count shows as it goes')
+  t.notOk(ready())
+  radio.push(fromRadio.complete(radio.asked))
+  await settle()
+  t.ok(ready())
+  t.equal(client.nodes.size, 60)
+  timers.tick(10 * 60_000)
+  t.deepStrictEqual(stalls, [], 'nothing waits once it finished')
+})
+
+test('sync: a read that goes unanswered is asked again, and the list carries on', async (t) => {
+  const { radio, timers, said, stalls, ready } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.node(1, 'one'))
+  await settle()
+
+  // The next read gets no answer, and no word comes that more is waiting.
+  radio.deaf = true
+  radio.push(fromRadio.node(2, 'two'))
+  await settle()
+  radio.queue.push(fromRadio.complete(radio.asked))
+  radio.deaf = false
+  timers.tick(5_000)
+  await settle()
+  t.ok(
+    said.includes('waiting for the radio, 1 in its list so far: keep it close'),
+    'says it waits, and what helps'
+  )
+  t.ok(ready(), 'finished')
+  t.deepStrictEqual(stalls, [])
+})
+
+test('sync: a radio that goes silent half way ends it, once, with what to do', async (t) => {
+  const { radio, timers, stalls } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.node(1, 'one'))
+  await settle()
+  radio.deaf = true
+  timers.tick(29_000)
+  t.deepStrictEqual(stalls, [], 'half a minute of quiet first')
+  timers.tick(60_000)
+  t.deepStrictEqual(stalls, ['the radio stopped answering: keep it close, or turn it off and on'])
+})
+
+test('sync: a radio that never answers is given time for its PIN, and left alone meanwhile', async (t) => {
+  const { radio, timers, stalls } = setup()
+  await settle()
+  const reads = radio.reads
+  timers.tick(80_000)
+  t.equal(radio.reads, reads)
+  t.deepStrictEqual(stalls, [])
+  timers.tick(20_000)
+  t.deepStrictEqual(stalls, ['no answer'])
+})
+
+test('sync: hanging up stops the watching', async (t) => {
+  const { radio, timers, stalls, stop } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  await settle()
+  stop()
+  timers.tick(10 * 60_000)
+  t.deepStrictEqual(stalls, [])
+})
+
+test("sync: the radio's own battery is read as it syncs and from its telemetry", async (t) => {
+  const { radio, client } = setup()
+  const heard: Battery[] = []
+  client.on('battery', (battery: Battery) => heard.push(battery))
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.node(7, 'someone', 12))
+  radio.push(fromRadio.telemetry(7, 11))
+  await settle()
+  t.equal(client.battery, null, "others' batteries aren't ours")
+
+  radio.push(fromRadio.node(OWN, 'mine', 87))
+  await settle()
+  t.equal(said(client.battery), '87%')
+  t.notOk(low(client.battery))
+
+  radio.push(fromRadio.telemetry(OWN, 101))
+  await settle()
+  t.equal(said(client.battery), 'plugged in')
+  t.notOk(low(client.battery))
+
+  radio.push(fromRadio.telemetry(OWN, 15))
+  await settle()
+  t.ok(low(client.battery))
+
+  radio.push(fromRadio.telemetry(OWN, 0))
+  await settle()
+  t.equal(said(client.battery), '15%', 'a radio with none to measure says nothing')
+  t.equal(heard.length, 3)
+})
+
+test('sync: a message that makes no sense is an error, never a crash', async (t) => {
+  const { radio, client } = setup()
+  const errors: Error[] = []
+  client.on('error', (err: Error) => errors.push(err))
+  await settle()
+  radio.push(new Uint8Array([0x12, 0x7f, 0x01]))
+  await settle()
+  t.ok(errors.length >= 1)
+})

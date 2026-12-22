@@ -37,6 +37,7 @@ import Notifier from './lib/notifier.ts'
 import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
+import type { Battery } from './lib/battery.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
@@ -787,6 +788,12 @@ function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
     client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
 
+    ui.setBattery(state.battery)
+    client.on('battery', (battery: Battery) => {
+      ui.setBattery(battery)
+      tellLinked()
+    })
+
     const self = state.nodes.get(state.nodeNum)?.user ?? null
     radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
     ui.setRadioInfo({
@@ -822,6 +829,10 @@ function nodeOf(node: {
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
+  // Linked, it's the phone's radio's that shows.
+  if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
+    ui.setBattery(null)
+  }
   ui.render()
 })
 // Positions and telemetry mark nodes heard without a message to save on, and
@@ -1379,8 +1390,9 @@ linker.on('change', () => {
 })
 
 // As the phone: what it sees around it, for a linked Mac to show the same
-// channels, people and nodes. Heard times to the minute, so a radio busy
-// with telemetry doesn't change it every few seconds.
+// channels, people and nodes. Heard times to the minute, and the battery's
+// to the quarter hour, so a radio busy with telemetry doesn't change it
+// every few seconds.
 function tellLinked() {
   if (linker.hub === null) return
   const heard: Record<string, number> = {}
@@ -1393,7 +1405,9 @@ function tellLinked() {
     ...presence.toJSON(),
     heard,
     bridges: messenger.bridges(),
-    near: ui.closeBy().map((c) => c.id)
+    near: ui.closeBy().map((c) => c.id),
+    battery:
+      ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
 }
 presence.on('change', tellLinked)
@@ -1405,6 +1419,7 @@ linker.on('around', (around: Around) => {
   presence.load(around)
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server
+  ui.setBattery(around.battery ?? null)
   const joined = messenger.contacts
     .all()
     .filter((c) => c.channel)

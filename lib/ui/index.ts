@@ -6,6 +6,9 @@ import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
+import { NOBODY } from './role.ts'
+import type { Role } from './role.ts'
+import type { Battery } from '../battery.ts'
 import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
@@ -195,6 +198,9 @@ export default class Ui extends EventEmitter {
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   radioInfo: RadioInfo
+  // The radio's battery, or the phone's radio's when linked; null while
+  // there's none to say.
+  battery: Battery | null
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
   compact: boolean
@@ -300,6 +306,7 @@ export default class Ui extends EventEmitter {
     this.toBulgarian = opts.toBulgarian ?? null
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
+    this.battery = null
     this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
     this.visible = true
@@ -770,7 +777,11 @@ export default class Ui extends EventEmitter {
   // How messages go out now, in one line: the phone's route when linked.
   overview(): Overview {
     if (this.linking.role === 'linked') {
-      return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
+      return linkedOverview({
+        online: this.linking.online,
+        remote: this.messenger.remote,
+        battery: this.battery
+      })
     }
     const paths = this.messenger.paths
     const own = paths.get('irc')!.live()
@@ -788,7 +799,8 @@ export default class Ui extends EventEmitter {
       via,
       others,
       heard: this.messenger.heard.count(),
-      near: this.closeBy().length
+      near: this.closeBy().length,
+      battery: this.battery
     })
   }
 
@@ -813,11 +825,11 @@ export default class Ui extends EventEmitter {
     return carrier.name !== 'irc' && (carrier as { network?: string }).network === 'irc'
   }
 
-  // What a path is doing: `in use` for the route, `ready` if it could send,
-  // `off` otherwise.
-  role(name: string): 'in use' | 'ready' | 'off' {
+  // What a path is doing, in a word or two (lib/ui/role.ts).
+  role(name: string): Role {
     if (name === 'ble') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
+    if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
   }
@@ -846,6 +858,11 @@ export default class Ui extends EventEmitter {
   setRadioInfo(info: RadioInfo): void {
     this.radioInfo = info
     this.render()
+  }
+
+  setBattery(battery: Battery | null): void {
+    this.battery = battery
+    this.schedule()
   }
 
   // Who a nick is, asked of IRC: this device's, the phone's when linked, or

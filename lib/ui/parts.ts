@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import { low, said } from '../battery.ts'
 import {
   colors,
   view,
@@ -11,9 +12,13 @@ import {
   spinner,
   status,
   label,
+  ago,
   pathRow
 } from './kit.ts'
 import { server } from '../setup.ts'
+import { NOBODY } from './role.ts'
+import type { Role } from './role.ts'
+import type { Status } from '../messenger.ts'
 
 // The radio's card: state with a spinner while connecting, what we know of
 // the device once it's up, and the one button that fits. Shown on onboarding
@@ -34,7 +39,12 @@ export class DeviceCard {
     this.ui = ui
 
     this._dot = view({})
-    this._title = text('t1000-e', { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 })
+    this._title = text('your radio', {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: 'bold',
+      flex: 1
+    })
     this._role = text('', { color: colors.muted, fontSize: 12 })
     this._state = text('', { color: colors.muted, fontSize: 12 })
     this._wheel = spinner()
@@ -74,7 +84,7 @@ export class DeviceCard {
 
     clear(this._dot)
     this._dot.appendChild(dot(on))
-    this._title.text = on && info.longName ? info.longName : 't1000-e'
+    this._title.text = on && info.longName ? info.longName : 'your radio'
     this._roleIs(this.ui.role('lora'))
 
     const words: Record<string, string> = {
@@ -90,11 +100,8 @@ export class DeviceCard {
 
     clear(this._details)
     if (on) {
-      const row = (name: string, value: string) =>
-        view({ flexDirection: 'row' }, [
-          text(name, { color: colors.muted, fontSize: 12, width: 110 }),
-          text(value, { color: colors.text, fontSize: 12, flex: 1 })
-        ])
+      const battery = this._battery()
+      if (battery !== null) this._details.appendChild(battery)
       this._details.appendChild(
         row('node', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
       )
@@ -109,11 +116,26 @@ export class DeviceCard {
         ? button('disconnect', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
         : busy
           ? button('cancel', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
-          : button('connect t1000-e', () => this.ui.actions.connectRadio(), chip(colors.accent))
+          : button('connect radio', () => this.ui.actions.connectRadio(), chip(colors.accent))
     )
   }
 
-  _roleIs(role: string): void {
+  // The radio's battery, red when it's low; null when it never said. When it
+  // last said only once that's a while ago: it says about every minute.
+  _battery(): any {
+    const battery = this.ui.battery
+    if (battery === null) return null
+    const old = Date.now() - battery.at
+    return row(
+      'battery',
+      said(battery) +
+        (low(battery) ? ' · charge it soon' : '') +
+        (old > STALE ? ' · ' + ago(old) : ''),
+      low(battery) ? colors.failed : colors.text
+    )
+  }
+
+  _roleIs(role: Role): void {
     this._role.text = role
     this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 12 }
   }
@@ -125,25 +147,39 @@ export class DeviceCard {
     this._dot.appendChild(dot(proxied.on))
     this._title.text = 'via your phone'
     const remote = this.ui.messenger.remote
-    this._roleIs(remote !== null && remote.route === 'lora' && remote.radio ? 'in use' : 'off')
+    this._roleIs(remoteRole(remote))
     this._wheel.animating = false
     this._wheel.style = { ...this._wheel.style, display: 'none' }
     this._state.text = proxied.state
 
     clear(this._details)
-    const row = (name: string, value: string) =>
-      view({ flexDirection: 'row' }, [
-        text(name, { color: colors.muted, fontSize: 12, width: 110 }),
-        text(value, { color: colors.text, fontSize: 12, flex: 1 })
-      ])
     if (this.ui.linking.online) {
       this._details.appendChild(row('radio', status.radio ? 'connected' : 'not connected'))
+      const battery = this._battery()
+      if (status.radio && battery !== null) this._details.appendChild(battery)
       this._details.appendChild(row('irc', status.irc ? 'connected' : 'not connected'))
       this._details.appendChild(row('radios heard', status.heard + ' · last 15m'))
       this._details.appendChild(row('route', status.route))
     }
     clear(this._buttons)
   }
+}
+
+// After this long, a battery's reading says how old it is.
+const STALE = 20 * 60_000
+
+function row(name: string, value: string, color = colors.text): any {
+  return view({ flexDirection: 'row' }, [
+    text(name, { color: colors.muted, fontSize: 12, width: 110 }),
+    text(value, { color, fontSize: 12, flex: 1 })
+  ])
+}
+
+// What the phone's radio is doing, in the words `Ui.role` has for ours.
+function remoteRole(remote: Status | null): Role {
+  if (remote === null || !remote.radio) return 'off'
+  if (remote.heard === 0) return NOBODY
+  return remote.route === 'lora' ? 'in use' : 'ready'
 }
 
 // The IRC login: server, nick and password while logged out, the state, and

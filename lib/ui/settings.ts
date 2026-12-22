@@ -1,4 +1,6 @@
 import { displayName } from '../contacts.ts'
+import { NOBODY } from './role.ts'
+import { said } from '../battery.ts'
 import type Ui from './index.ts'
 import {
   colors,
@@ -23,7 +25,8 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 // ready, none and faded when off.
 function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
   const echo = new Echo(24)
-  const lit = state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : 0
+  const lit =
+    state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : state === NOBODY ? 1 : 0
   echo.paint(lit === 0 ? colors.muted : color, lit, {
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'
@@ -254,7 +257,14 @@ export default class Settings {
     if (radio.state === 'off') return 'not connected'
     if (radio.state !== 'on') return radio.detail || radio.state
     const name = this.ui.radioInfo.longName ?? 'connected'
-    return name + ' · ' + messenger.heard.count() + ' heard'
+    const { battery } = this.ui
+    return (
+      name +
+      ' · ' +
+      messenger.heard.count() +
+      ' heard' +
+      (battery === null ? '' : ' · battery ' + said(battery))
+    )
   }
 
   // The server and nick, and the always-on device it goes through, if one

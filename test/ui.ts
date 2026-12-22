@@ -15,7 +15,15 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
+import {
+  FakeGeo,
+  FakeNostr,
+  FakeNtfy,
+  FakeRadio,
+  FakeStream,
+  noisePair,
+  settle
+} from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 import Towns from '../lib/towns.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
@@ -1194,9 +1202,17 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   t.equal(ui.role('irc'), 'in use')
   ui.open('settings')
 
-  // A node heard: LoRa takes over, IRC stands ready.
+  // Connected, with nobody in range: not off.
   const fake = new FakeRadio()
   messenger.setRadio(fake as never)
+  t.equal(ui.role('lora'), 'no radios nearby')
+  ui.render()
+  t.ok(texts(ui.root).includes('no radios nearby'), 'on settings')
+  ui.open('radio')
+  t.ok(texts(ui.root).includes('no radios nearby'), 'and on its own screen')
+  ui.open('settings')
+
+  // A node heard: LoRa takes over, IRC stands ready.
   fake.emit('message', {
     from: '!a1b2c3d4',
     name: 'ivan',
@@ -2911,4 +2927,52 @@ test('same person as: a search, not a list of everyone', async (t) => {
   ui._contact._same.value = 'zz'
   ui._contact._match()
   t.ok(texts(ui.root).includes('nobody by that name'))
+})
+
+test("the radio's battery shows on its card, and is said on chats once low", async (t) => {
+  let up = () => {}
+  const radio = new Link(
+    'radio',
+    () =>
+      new Promise((resolve) => {
+        up = () => resolve({ close() {}, on() {} })
+      })
+  )
+  const ui = new Ui(new Messenger(), actions(), { radio, compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  t.teardown(() => radio.stop())
+
+  ui.open('radio')
+  t.ok(texts(ui.root).includes('connect radio'), 'any Meshtastic radio, not one model')
+  t.notOk(texts(ui.root).some((s) => /t1000/i.test(s)))
+  radio.start()
+  up()
+  await settle()
+  ui.render()
+  t.notOk(texts(ui.root).includes('battery'), 'nothing until it says')
+
+  ui.setBattery({ level: 87, plugged: false, at: Date.now() })
+  ui.render()
+  t.ok(texts(ui.root).includes('87%'))
+  ui.open('chats')
+  t.notOk(texts(ui.root).some((s) => s.includes('battery')))
+
+  ui.setBattery({ level: 14, plugged: false, at: Date.now() - 3_600_000 })
+  ui.render()
+  t.ok(
+    texts(ui.root).some((s) => s.includes('radio battery 14%')),
+    'low: said on chats'
+  )
+  ui.open('radio')
+  t.ok(
+    texts(ui.root).includes('14% · charge it soon · 1h ago'),
+    'and when it said so, if a while ago'
+  )
+
+  ui.setBattery({ level: null, plugged: true, at: Date.now() })
+  ui.render()
+  t.ok(texts(ui.root).includes('plugged in'))
 })

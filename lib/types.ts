@@ -1,3 +1,4 @@
+import type { Battery } from './battery.ts'
 import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type EventEmitter from 'bare-events'
@@ -27,6 +28,8 @@ export interface RadioState {
   >
   config: { region: string; preset: string } | null
   nodeNum: number
+  // Its battery, null until it says (lib/sync.ts).
+  battery: Battery | null
 }
 
 export interface RadioMessage {
