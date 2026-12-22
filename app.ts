@@ -10,7 +10,9 @@ import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
+import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
+import Searching from './lib/searching.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
@@ -42,6 +44,9 @@ import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
+import BatteryLog from './lib/battery-log.ts'
+import Where from './lib/where.ts'
+import type { Spot } from './lib/where.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
@@ -273,6 +278,7 @@ const messengerOpts = {
   ...(geo === null ? {} : { geo }),
   ...(towns === null ? {} : { towns }),
   mesh: setup.mesh,
+  hiddenRooms: setup.hiddenRooms,
   ircChannel: setup.meshChannel,
   ircServer: setup.server.host || null,
   ircChannels: linkedAtStart
@@ -305,6 +311,12 @@ let waking: Waking | null = null
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
 let translate: boolean = saved?.translate ?? false
+// Where radios last said they were, for the map.
+const where = part(
+  'map',
+  () => new Where(saved?.where ?? {}),
+  () => new Where()
+)
 // How ekho looks on this device, by theme name (lib/theme.ts): a device's
 // own choice, never sent to linked devices.
 let theme: string | null = saved?.theme ?? null
@@ -409,12 +421,19 @@ function makeNearby() {
   if (bt !== null) return
   if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
   const carrier = logs
+  const searching = starts.run(
+    'bluetooth',
+    () => new Searching(bluetooth, { limited: Bare.platform === 'android' }),
+    null
+  )
+  if (searching === null) return
   bt = starts.run(
     'bluetooth',
     () =>
       new BluetoothSwarm({
         keyPair: sessionKeyPair(),
         topic: crypto.hash(b4a.from('ekho nearby')),
+        backend: searching.backend,
         shouldConnect: () => nearby?.shouldConnect() ?? false
       }),
     null
@@ -426,6 +445,11 @@ function makeNearby() {
     () =>
       new Nearby(swarm, carrier, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
+        search: (on) => searching.search(on),
+        missing: (linked) =>
+          messenger.contacts
+            .all()
+            .some((c) => c.saved && c.ble.length > 0 && !c.ble.some((key) => linked.includes(key))),
         nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: cardName(),
@@ -441,10 +465,17 @@ function makeNearby() {
   )
   swarm.on('update', () => {
     shownUi?.schedule()
-    if (swarm.state !== btState) log.info('bluetooth: ' + (btState = swarm.state))
+    if (swarm.state === btState) return
+    log.info('bluetooth: ' + (btState = swarm.state))
+    if (btState === 'on') nearby?.glance()
   })
 }
 makeNearby()
+// So chats show which contacts are close by, and messages waiting for them
+// go: a short search every few minutes, as searching all the time drains the
+// battery.
+setInterval(() => nearby?.glance(), 5 * 60_000)
+
 // The name on your card for someone met in person: the one you gave your
 // profile, else your radio's or your nick; with none, ekho and a few letters
 // of this phone's key, so two people who never named themselves differ.
@@ -581,8 +612,9 @@ function saveNow() {
       developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
-      bulgarian: ui.bulgarian,
+      inBulgarian: ui.bulgarian,
       originals: ui.originals,
+      where,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
@@ -796,11 +828,21 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     radioChannels = [...state.channels.values()].map(radioChannel)
     messenger.setRadioChannels(radioChannels)
     presence.self.node = client.id
+    where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
     client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
 
+    const logBattery = (battery: Battery) => {
+      const line = batteryLog.line(battery)
+      if (line !== null) log.info('radio: ' + line)
+    }
     ui.setBattery(state.battery)
+    if (state.battery !== null) logBattery(state.battery)
+    // Where the radios in its list are, and each one heard after.
+    for (const [id, spot] of state.spots) where.set(id, spot)
+    client.on('spot', (id: string, spot: Spot) => where.set(id, spot))
     client.on('battery', (battery: Battery) => {
+      logBattery(battery)
       ui.setBattery(battery)
       tellLinked()
     })
@@ -837,6 +879,8 @@ function nodeOf(node: {
   }
 }
 
+// Kept from one connection to the next, so a drain is counted across them.
+const batteryLog = new BatteryLog()
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
@@ -870,10 +914,12 @@ setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
+  nearby?.away(true)
   ui.setVisible(false)
 })
 Bare.on('resume', () => {
   log.info('app: back')
+  nearby?.away(false)
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1119,6 +1165,12 @@ const ui = new Ui(
       save()
     },
 
+    showRoom(id, on) {
+      messenger.showRoom(id, on)
+      setup.hiddenRooms = [...messenger.hiddenRooms]
+      save()
+    },
+
     setBluetooth(on) {
       setup.bluetooth = on
       save()
@@ -1141,8 +1193,9 @@ const ui = new Ui(
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
-    bulgarian: saved?.bulgarian ?? {},
+    bulgarian: saved?.inBulgarian ?? {},
     originals: saved?.originals ?? false,
+    where,
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
@@ -1272,6 +1325,7 @@ function wireNearby() {
     // Who's close by changed: linked devices show the same.
     tellLinked()
   })
+  nearby.on('warning', (err) => log.warn('bluetooth: ' + (err as Error).message))
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) =>
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
@@ -1420,6 +1474,7 @@ function tellLinked() {
     heard[node] = at - (at % 60_000)
   }
   linker.hub.around({
+    answers: true,
     radioChannels,
     server: serverChannels,
     ...presence.toJSON(),
@@ -1433,6 +1488,9 @@ function tellLinked() {
 presence.on('change', tellLinked)
 messenger.on('contacts', tellLinked)
 setInterval(tellLinked, 60_000)
+// Where radios are takes a few KB, and the feed only grows: less often.
+const tellWhere = () => linker.hub?.where(where.shared())
+setInterval(tellWhere, 15 * 60_000)
 
 // As the Mac: the same, from the phone.
 linker.on('around', (around: Around) => {
@@ -1446,6 +1504,7 @@ linker.on('around', (around: Around) => {
     .map((c) => c.id)
   ui.setChannels(serverChannels, joined)
 })
+linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
 // One connection per nick, held by whichever device has it, for all of
@@ -1510,6 +1569,7 @@ linker.on('role', (role: string) => {
     // Phones close by are the phone's to link to now, and so is your
     // profile.
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+    nearby?.stop()
     ui.nearby = null
     if (profiling !== null) profiling.linked = true
   } else {

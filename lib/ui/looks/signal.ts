@@ -184,24 +184,31 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
-    // The offer above the box to send what's typed in Bulgarian: lit in
-    // IRC's amber, the colour translation has always had here.
-    offer() {
+    // The Bulgarian that will go out, above the box: marked in IRC's amber,
+    // the colour translation has always had here.
+    preview() {
+      return {
+        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
+        bar: { width: 2, backgroundColor: colors.irc },
+        words: { flex: 1, gap: 2 },
+        label: { color: colors.irc, fontSize: 11 },
+        line: { color: colors.text, fontSize: 15 }
+      }
+    },
+    // The switch to send in Bulgarian: outlined when off, lit when on.
+    bulgarian(on: boolean) {
       return {
         box: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
+          height: 40,
           paddingHorizontal: 10,
-          paddingVertical: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
           borderWidth: 1,
-          borderColor: colors.irc,
-          backgroundColor: colors.well,
+          borderColor: on ? colors.irc : colors.edge,
+          backgroundColor: on ? colors.well : colors.panel,
           cursor: 'pointer'
         },
-        label: { color: colors.irc, fontSize: 11 },
-        line: { color: colors.text, fontSize: 14 },
-        action: { color: colors.irc, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 }
+        label: { color: on ? colors.irc : colors.muted, fontSize: 12 }
       }
     },
     // The row along the bottom: how it goes, and send.

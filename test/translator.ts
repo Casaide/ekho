@@ -224,3 +224,36 @@ test('the newest asked go first, and only so many wait', async (t) => {
   await new Promise((r) => setTimeout(r, 600))
   t.equal(batches.flat().length, 60, 'the oldest ten dropped')
 })
+
+test('what was translated before comes back at once, before the model is asked', async (t) => {
+  const kept = new Map(
+    Array.from({ length: 20 }, (_, i) => ['Добро утро ' + i, 'Good morning ' + i])
+  )
+  let answer = () => {}
+  const tr = new Translator(
+    async () => files,
+    async () => ({
+      runBatch: (texts: string[]) =>
+        new Promise<string[]>((resolve) => (answer = () => resolve(texts.map(() => 'New')))),
+      unload: async () => {}
+    }),
+    {
+      detect: bulgarian,
+      kept: { get: async (text) => kept.get(text) ?? null, put: async () => {} }
+    }
+  )
+  await tr.start()
+  const done: string[][] = []
+  tr.on('translated', (texts: string[]) => done.push(texts))
+  tr.want(['Ново съобщение', ...kept.keys()])
+  t.ok(tr.pending('Добро утро 3'))
+  await settle()
+  t.equal(done.length, 1)
+  t.equal(done[0].length, 20, 'all together')
+  t.notOk(tr.pending('Добро утро 3'))
+  t.ok(tr.pending('Ново съобщение'), 'with the model')
+  answer()
+  await settle()
+  t.equal(tr.translation('Ново съобщение'), 'New')
+  t.notOk(tr.pending('Ново съобщение'))
+})

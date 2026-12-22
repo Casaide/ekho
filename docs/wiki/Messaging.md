@@ -77,7 +77,11 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
-Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
+Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same.
+
+Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
+
+IRC has no replies, so there one goes as text, written the way people on IRC asked for:
 
 ```
 ↩️ "mirco: and the…": 👍
@@ -97,7 +101,7 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 ## Long conversations
 
-A conversation opens on its latest 40 messages, so a busy channel opens quickly. Tap **show earlier messages** at the top for 40 more, as many times as you like. Previews load for the messages on show.
+A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
 ## Tidy up
 

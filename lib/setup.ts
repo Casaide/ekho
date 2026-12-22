@@ -20,10 +20,12 @@ export interface Setup {
   password: string
   // Every IRC channel joined.
   channels: string[]
-  // Whether messages on the radio's channels show. The radio says which
-  // channels it has but not which one a message came on, so it's all or
-  // none: hidden, only direct messages arrive.
+  // Whether messages on the radio's channels show: hidden, only direct
+  // messages arrive.
   mesh: boolean
+  // The channels hidden all the same, by their conversation's id
+  // (lib/radio-rooms.ts).
+  hiddenRooms: string[]
   // The IRC channel a bridge pairs with the radio's primary channel, if
   // any: its lines and the radio's are one conversation.
   meshChannel: string | null
@@ -52,6 +54,7 @@ export function fresh(): Setup {
     password: '',
     channels: [],
     mesh: false,
+    hiddenRooms: [],
     meshChannel: null,
     nostr: true,
     relays: [...SUGGESTED_RELAYS],

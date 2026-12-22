@@ -1,6 +1,6 @@
 import b4a from 'b4a'
 import type Messenger from './messenger.ts'
-import type { Contact, Message } from './types.ts'
+import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
 import { names } from './wake.ts'
 import type { Wake } from './wake.ts'
@@ -71,6 +71,9 @@ export default class Notifier {
     this._named = new Map()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
+    messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
+      this._onreaction(reaction, msg, contact)
+    )
     messenger.on('read', (contact: Contact) => this.clear(contact))
   }
 
@@ -173,6 +176,12 @@ export default class Notifier {
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
     this._show(contact, msg.from, msg.text, proven)
+  }
+
+  // An emoji on something you said to a contact is often their whole answer.
+  _onreaction(reaction: Reaction, msg: Message, contact: Contact): void {
+    if (this.foreground || contact.channel || !contact.saved || msg.state === 'received') return
+    this._show(contact, null, reaction.emoji + ' to: ' + msg.text, false)
   }
 
   _show(contact: Contact, from: string | null, text: string, proven: boolean): void {

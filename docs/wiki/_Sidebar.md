@@ -3,6 +3,7 @@
 - [[Getting started]]
 - [[Messaging]]
 - [[Channels]]
+- [[Map]]
 - [[Public chats]]
 - [[People]]
 - [[Settings]]

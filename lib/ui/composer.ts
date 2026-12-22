@@ -5,9 +5,9 @@ import style from './style.ts'
 // Where a message is written: anything to show before sending (`above`),
 // the input with the count and a small cross to clear it in its corner, then
 // a row along the bottom: how it goes (`route`, filled by the screen) and
-// send at the right; how much of the limit is used runs along the bottom
-// edge. It lays out and lights its parts; what they say, and what send and
-// the cross do, are the screen's.
+// the switch to send in Bulgarian and send at the right; how much of the limit is used runs along the bottom
+// edge. It lays out and lights its parts; what they say, and what send, the
+// switch and the cross do, are the screen's.
 export default class Composer {
   root: any
   input: any
@@ -19,13 +19,15 @@ export default class Composer {
   _rest: any
   _clear: any
   _send: any
+  _bulgarian: any
+  _bulgarianLabel: any
   _label: any
   _focused: boolean
   _ready: boolean
   _color: string
   _meterColor: string
 
-  constructor(input: any, onsend: () => void, onclear: () => void) {
+  constructor(input: any, onsend: () => void, onclear: () => void, onbulgarian: () => void) {
     const look = style.composer
     this.input = input
     this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
@@ -37,6 +39,8 @@ export default class Composer {
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._label = text('SEND', look.send(false, colors.accent).label)
     this._send = press(view({}, [this._label]), onsend)
+    this._bulgarianLabel = text('in Bulgarian', look.bulgarian(false).label)
+    this._bulgarian = press(view({ display: 'none' }, [this._bulgarianLabel]), onbulgarian)
     this._focused = false
     this._ready = false
     this._color = colors.accent
@@ -52,7 +56,7 @@ export default class Composer {
       press(view({}, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
         this.input.focus()
       ),
-      view(look.tools(), [this.route, view({ flex: 1 }), this._send]),
+      view(look.tools(), [this.route, view({ flex: 1 }), this._bulgarian, this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
@@ -81,6 +85,13 @@ export default class Composer {
     this._ready = ready
     this._color = color
     this._paint()
+  }
+
+  // Whether it goes out in Bulgarian, on or off; null leaves the switch out.
+  setBulgarian(on: boolean | null): void {
+    const look = style.composer.bulgarian(on === true)
+    this._bulgarian.style = { ...look.box, display: on === null ? 'none' : 'flex' }
+    this._bulgarianLabel.style = { ...this._bulgarianLabel.style, ...look.label }
   }
 
   _focus(on: boolean): void {

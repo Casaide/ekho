@@ -24,10 +24,11 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   originals: boolean,
+  where: object,
   theme: string,
   developer: boolean,
   cleared: object,
-  bulgarian: flags,
+  inBulgarian: flags,
   pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),

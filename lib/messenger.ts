@@ -5,7 +5,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
-import type { Carrier, Incoming, Peer, Sent } from 'anypath'
+import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
   LogKeys,
@@ -15,9 +15,11 @@ import type {
   Login,
   Message,
   Proof,
+  Quote,
   Radio,
   RadioChannel,
   RadioMessage,
+  Reaction,
   SenderProof,
   Via
 } from './types.ts'
@@ -25,6 +27,7 @@ import { vouched, proves, trust, type Trust } from './trust.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
+import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 export interface MessengerOptions {
@@ -34,9 +37,11 @@ export interface MessengerOptions {
   // Our own radio's node ID, once one is connected.
   node?: string | null
   channelName?: string
-  // Whether messages on the radio's channels show, in one conversation:
-  // the mesh channel. Off by default: only direct messages arrive.
+  // Whether messages on the radio's channels show, each in its own
+  // conversation. Off by default: only direct messages arrive.
   mesh?: boolean
+  // The ones kept hidden all the same, by their conversation's id.
+  hiddenRooms?: string[]
   // The IRC channel a bridge mirrors the radio's primary channel to, if
   // any: then it and the mesh channel are one conversation.
   ircChannel?: string | null
@@ -113,6 +118,12 @@ export interface Status {
 // The order paths are tried in.
 const PREFER = ['ble', 'lora', 'nostr', 'irc', 'ntfy', 'geo']
 
+// How much of a message a reply keeps, to show above it.
+const QUOTED = 120
+// Reactions shown on one message, and from any one person.
+const REACTIONS = 40
+const EACH = 3
+
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
 const TWIN_WINDOW = 2 * 60 * 1000
@@ -125,9 +136,6 @@ function same(text: string): string {
 // The long name of the motaba bridge's radio, which repeats IRC lines onto
 // the mesh.
 const BRIDGE = 'irc'
-
-// The mesh channel's id when no IRC channel is paired with it.
-const MESH = 'mesh'
 
 // The core of ekho: one thread per person, LoRa first, IRC when no LoRa node
 // has been heard. The radio is a bare-meshtastic Client and the IRC side an
@@ -160,6 +168,15 @@ export default class Messenger extends EventEmitter {
   _radioChannels: Map<string, number>
   // What the radio last said its channels are.
   _channels: RadioChannel[]
+  // Whether they show, but for those hidden on their own; and the
+  // conversation each has, by its index.
+  mesh: boolean
+  hiddenRooms: Set<string>
+  _rooms: Map<number, string>
+  // Our reactions waiting for their ack, by packet.
+  _reacting: Map<number, { msg: Message; reaction: Reaction }>
+  // Linked: whether the phone knows replies and reactions (lib/mirror.ts).
+  answers: boolean
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -228,6 +245,11 @@ export default class Messenger extends EventEmitter {
     this._read = new Map()
     this._radioChannels = new Map()
     this._channels = []
+    this.mesh = false
+    this.hiddenRooms = new Set(opts.hiddenRooms ?? [])
+    this._rooms = new Map()
+    this._reacting = new Map()
+    this.answers = false
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.ble = null
@@ -312,11 +334,17 @@ export default class Messenger extends EventEmitter {
     this._channelName = opts.channelName ?? 'mesh'
     const mesh = opts.mesh ?? false
     const meshId = mesh ? (this._meshIrc ?? MESH) : null
+    // Until the radio says its channels, those it had.
+    const rooms = this.contacts
+      .all()
+      .filter((c) => mesh && isRadioRoom(c) && !this.hiddenRooms.has(c.id))
+      .map((c) => c.id)
 
     // A channel saved under an older name, or since left, is dropped.
     const topics = opts.topics ?? []
     const places = opts.places ?? []
     const kept = new Set([
+      ...rooms,
       ...(meshId === null ? [] : [meshId]),
       ...(opts.ircChannels ?? []),
       ...topics,
@@ -338,13 +366,57 @@ export default class Messenger extends EventEmitter {
     if (mesh) this.setMesh(true)
   }
 
-  // Show the radio's channels in the mesh channel, or hide them: then only
-  // direct messages arrive by radio. Its IRC channel, if one is paired,
-  // stays joined, as an IRC channel like any other.
+  // Show the radio's channels, each in its own conversation, or hide them:
+  // then only direct messages arrive by radio. An IRC channel paired with
+  // one stays joined, as an IRC channel like any other.
   setMesh(on: boolean): void {
-    if (on === (this.channel !== null)) return
+    if (on === this.mesh) return
+    this.mesh = on
+    this._openMesh()
+    if (!on) {
+      for (const c of this.contacts.all()) if (isRadioRoom(c)) this.contacts.remove(c)
+    }
+    // Only an unnamed public primary pairs with an IRC mesh channel, so the
+    // pairing is worked out again from what the radio said.
+    this._pair()
+    this.emit('contacts')
+  }
 
+  // One of the radio's channels shown or hidden on its own, by its
+  // conversation's id. What it said so far is kept.
+  showRoom(id: string, on: boolean): void {
+    if (on) this.hiddenRooms.delete(id)
+    else this.hiddenRooms.add(id)
+    this._openMesh()
+    this._pair()
+    this.emit('contacts')
+  }
+
+  // The radio's channels as conversations, shown or not; and any it had,
+  // still here for what they said (`channel` null).
+  radioRooms(): { id: string; name: string; channel: RadioChannel | null; shown: boolean }[] {
+    const on = this._channels
+      .filter((c) => c.role !== 0)
+      .map((channel) => {
+        const id = this._rooms.get(channel.index)!
+        return { id, name: roomName(channel), channel, shown: this._shows(channel.index) }
+      })
+    const gone = this.contacts
+      .all()
+      .filter((c) => c.id !== MESH && isRadioRoom(c) && !on.some((room) => room.id === c.id))
+      .map((c) => ({ id: c.id, name: c.name, channel: null, shown: true }))
+    return [...on, ...gone]
+  }
+
+  _shows(index: number): boolean {
+    return this.mesh && !this.hiddenRooms.has(this._rooms.get(index) ?? '')
+  }
+
+  // The mesh channel: the radio's first, or an IRC channel with it.
+  _openMesh(): void {
     const id = this._meshIrc ?? MESH
+    const on = this.mesh && !this.hiddenRooms.has(id)
+    if (on === (this.channel !== null)) return
     if (on) {
       this.channel =
         this.contacts.get(id) ??
@@ -355,10 +427,6 @@ export default class Messenger extends EventEmitter {
       if (this._meshIrc === null) this.contacts.remove(this.channel!)
       this.channel = null
     }
-    // Only an unnamed public primary pairs with the mesh channel, so the
-    // pairing is worked out again from what the radio said.
-    this._pair()
-    this.emit('contacts')
   }
 
   // Attach a connected radio. A previous one, after a reconnect, is let go.
@@ -377,6 +445,12 @@ export default class Messenger extends EventEmitter {
         this.radio = null
         this._unradio!()
         this._unradio = null
+        // Whether these went out isn't known now: another try is one tap.
+        for (const { msg, reaction } of this._reacting.values()) {
+          reaction.state = 'failed'
+          this.emit('update', msg)
+        }
+        this._reacting.clear()
         this.emit('status')
       }
     })
@@ -741,31 +815,73 @@ export default class Messenger extends EventEmitter {
     this._ask({ type: 'rename', contact: contact.id, alias })
   }
 
-  // Replies and reactions travel as a short text message for now. Meshtastic
-  // has native ones, which need bare-meshtastic support; IRC never will. As
-  // mirco suggested, they read the way motaba's own app writes them:
-  // ↩️, then who said it and the first two words, then the answer:
-  // `↩️ "mirco: and the…": 👍`.
+  // Over LoRa, a reply names the message it answers, as Meshtastic's own
+  // apps do. IRC has no such thing, so elsewhere it's in the text, the way
+  // motaba's own app writes it, as mirco suggested: ↩️, then who said it
+  // and the first two words, then the answer: `↩️ "mirco: and the…": 👍`.
   reply(msg: Message, text: string, opts: { wrote?: string } = {}): Message {
+    const contact = this.contacts.get(msg.contact)!
+    const packet = this._answerable(contact, msg)
+    if (packet !== null) {
+      return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
+    }
     const prefix = this.replyTo(msg)
     const wrote = opts.wrote === undefined ? {} : { wrote: prefix + opts.wrote }
-    return this.send(this.contacts.get(msg.contact)!, prefix + text, wrote)
+    return this.send(contact, prefix + text, wrote)
   }
 
-  // What goes before a reply's text. The name is the one others see: the
-  // sender's nick in a channel, theirs in a direct conversation, ours for our
-  // own messages.
+  // What goes before a reply's text where the text has to say it. The name
+  // is the one others see: the sender's nick in a channel, theirs in a
+  // direct conversation, ours for our own messages.
   replyTo(msg: Message): string {
+    return written(this._quote(msg, 0))
+  }
+
+  _quote(msg: Message, packet: number): Quote {
     const contact = this.contacts.get(msg.contact)!
     const name =
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.alias ?? contact.name)
-    return '↩️ "' + name + ': ' + quote(msg.text) + '": '
+    return { packet, name, text: msg.text.slice(0, QUOTED) }
   }
 
-  react(msg: Message, emoji: string): Message {
-    return this.reply(msg, emoji)
+  // An emoji on a message: on the message itself over LoRa, else as a
+  // reply.
+  react(msg: Message, emoji: string): void {
+    const contact = this.contacts.get(msg.contact)!
+    const packet = this._answerable(contact, msg)
+    if (packet === null || !isEmoji(emoji)) {
+      this.reply(msg, emoji)
+      // Asked for by a linked device, which shows it on the message already:
+      // it has the line instead.
+      this.emit('update', msg)
+      return
+    }
+    const reaction: Reaction = { emoji, from: null, address: null, state: 'sending' }
+    // The same one again is another try.
+    const others = (msg.reactions ?? []).filter((r) => r.address !== null || r.emoji !== emoji)
+    msg.reactions = [...others, reaction]
+    if (this.relay !== null) {
+      this.relay({ type: 'react', ref: msg.ref!, emoji })
+    } else {
+      const answers = { id: packet, reaction: true }
+      const sent = this.lora.send(this.peerOf(contact), { text: emoji, answers })
+      reaction.state = sent.state
+      if (sent.state === 'sending') this._reacting.set(sent.id, { msg, reaction })
+    }
+    this.emit('update', msg)
+  }
+
+  // The packet to answer it by, if it came or went over LoRa and what's
+  // written now goes there too; else null.
+  _answerable(contact: Contact, msg: Message): number | null {
+    if (this.routeFor(contact) !== 'lora') return null
+    // Linked, the phone does it, if it's new enough to.
+    if (this.relay !== null ? !this.answers || msg.ref === undefined : this.radio === null) {
+      return null
+    }
+    return packetOf(msg)
   }
 
   toJSON(): SavedState {
@@ -958,7 +1074,8 @@ export default class Messenger extends EventEmitter {
 
   // The radio's channels, as its index for each IRC channel the bridge pairs
   // it with: a channel named "Sofia" is #sofia, and the unnamed primary one
-  // (LongFast) is the mesh channel. Channels without a radio one are IRC only.
+  // (LongFast) is the mesh channel. Channels without a radio one are IRC only,
+  // and a radio channel with no IRC one joined has a conversation of its own.
   //
   // A private channel, one with its own key, is never paired: a public IRC
   // channel that happens to share its name would put it in the open. One
@@ -974,15 +1091,89 @@ export default class Messenger extends EventEmitter {
 
   _pair(): void {
     this._radioChannels = new Map()
+    this._rooms = new Map()
     for (const c of this._channels) {
-      if (c.role === 0 || c.private !== false) continue
+      if (c.role === 0) continue
+      const id = this._roomOf(c)
+      this._rooms.set(c.index, id)
+      if (isRadioRoom({ id, channel: true } as Contact)) {
+        this._radioChannels.set(id, c.index)
+      }
+      if (c.private !== false) continue
       const irc = c.name
         ? '#' + c.name.toLowerCase()
-        : c.index === 0 && this.channel !== null
-          ? this.channel.id.toLowerCase()
+        : c.index === 0 && this.mesh && this._meshIrc !== null
+          ? this._meshIrc.toLowerCase()
           : null
       if (irc !== null) this._radioChannels.set(irc, c.index)
     }
+    this._openRooms()
+  }
+
+  // The conversation a radio channel's messages go in: with the IRC channel
+  // of its name, if it's public and that's joined; the mesh channel for the
+  // radio's first; else its own. A private one never goes in with IRC.
+  _roomOf(c: RadioChannel): string {
+    const open = c.private === false
+    if (open && c.name) {
+      const irc = this._joined('#' + c.name)
+      if (irc !== null) return irc.id
+    }
+    if (c.index === 0) {
+      if (this._meshIrc === null) return MESH
+      if (open && !c.name) return this._meshIrc
+    }
+    return roomId(c, this._channels)
+  }
+
+  _joined(name: string): Contact | null {
+    const contact = this.contacts.byNick(name)
+    return contact?.channel ? contact : null
+  }
+
+  // Each radio channel that shows has its conversation; one hidden, or gone
+  // from the radio with nothing said, has none. What a hidden one said is
+  // kept for when it's shown again. A linked device has the phone's.
+  _openRooms(): void {
+    if (this.mirrored || this.relay !== null) return
+    const ids = new Set(this._rooms.values())
+    for (const c of this._channels) {
+      const id = this._rooms.get(c.index)
+      if (id === undefined || !this._shows(c.index)) continue
+      if (this.contacts.get(id) === null) {
+        this.contacts.add({ id, name: roomName(c), channel: true })
+      }
+      // Its IRC channel joined since: what it said goes there.
+      if (c.private === false && c.name) this._pour(roomId(c, this._channels), id)
+    }
+    for (const c of this.contacts.all()) {
+      if (c.id === MESH || !isRadioRoom(c)) continue
+      const gone = this._channels.length > 0 && !ids.has(c.id) && this.thread(c).length === 0
+      if (this.hiddenRooms.has(c.id) || gone) this.contacts.remove(c)
+    }
+  }
+
+  // Everything said in one conversation, into another.
+  _pour(from: string, to: string): void {
+    if (from === to || !this._threads.has(from)) return
+    this._join(from, to)
+    const old = this.contacts.get(from)
+    if (old !== null) this.contacts.remove(old)
+    this.emit('linked')
+  }
+
+  // One thread's messages into another's, read as far as the later of the two
+  // was.
+  _join(from: string, to: string): void {
+    const moved = this._threads.get(from) ?? []
+    for (const msg of moved) msg.contact = to
+    const all = [...(this._threads.get(to) ?? []), ...moved].sort((a, b) => a.time - b.time)
+    const marks = [this._read.get(to), this._read.get(from)]
+    const read = all.filter((m) => marks.includes(m.id)).at(-1)
+    if (moved.length > 0) this._threads.set(to, all)
+    if (read !== undefined) this._read.set(to, read.id)
+    this._threads.delete(from)
+    this._read.delete(from)
   }
 
   // The radio channel paired with a channel contact, or null: IRC only.
@@ -1078,6 +1269,7 @@ export default class Messenger extends EventEmitter {
   // has no carriers of its own and goes by the route it was told.
   routeFor(contact: Contact): Via {
     if (this.relay !== null) return this._guess(contact)
+    if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
     const best = options[0]?.carrier
     return best === undefined ? this.route() : (networkOf(this.paths.get(best)!) as Via)
@@ -1087,6 +1279,7 @@ export default class Messenger extends EventEmitter {
   // send now: the first of those with a way to them. The phone decides;
   // its answer replaces this.
   _guess(contact: Contact): Via {
+    if (isRadioRoom(contact)) return 'lora'
     const fallback = contact.channel && this.radioChannel(contact) === null ? 'irc' : this.route()
     const live = this.remote?.live
     if (live === undefined) return fallback
@@ -1162,7 +1355,14 @@ export default class Messenger extends EventEmitter {
   send(
     contact: Contact,
     text: string,
-    opts: { via?: Via; wrote?: string; action?: boolean } = {}
+    opts: {
+      via?: Via
+      wrote?: string
+      action?: boolean
+      // What it answers, and that message's number in the feed (`reply`).
+      reply?: Quote
+      ref?: number
+    } = {}
   ): Message {
     const msg: Message = {
       id: randomId(),
@@ -1177,6 +1377,7 @@ export default class Messenger extends EventEmitter {
     }
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
+    if (opts.reply !== undefined) msg.reply = opts.reply
 
     this._push(contact, msg)
 
@@ -1188,6 +1389,7 @@ export default class Messenger extends EventEmitter {
         text,
         via: opts.via ?? null,
         ...(opts.action ? { action: true } : {}),
+        ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote })
       })
     } else {
@@ -1202,6 +1404,8 @@ export default class Messenger extends EventEmitter {
   addChannel(name: string): Contact {
     const contact =
       this.contacts.get(name) ?? this.contacts.add({ name, nick: name, channel: true })
+    // A radio channel of its name is one conversation with it.
+    this._pair()
     this.emit('contacts')
     return contact
   }
@@ -1276,25 +1480,8 @@ export default class Messenger extends EventEmitter {
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
       if (place.alias !== null) channel.placeNames[cell] = place.alias
-      const moved = this.thread(place)
-      for (const msg of moved) msg.contact = channel.id
-      if (moved.length > 0) {
-        const before = this.thread(channel)
-        // Read as far as the later of the two was.
-        const marks = [this._read.get(channel.id), this._read.get(place.id)]
-        const read = [...before, ...moved]
-          .filter((m) => marks.includes(m.id))
-          .sort((a, b) => a.time - b.time)
-          .at(-1)
-        this._threads.set(
-          channel.id,
-          [...before, ...moved].sort((a, b) => a.time - b.time)
-        )
-        if (read !== undefined) this._read.set(channel.id, read.id)
-      }
+      this._join(place.id, channel.id)
       this.contacts.remove(place)
-      this._threads.delete(place.id)
-      this._read.delete(place.id)
     }
     this._bridges.delete(cell)
     this.emit('contacts')
@@ -1348,6 +1535,7 @@ export default class Messenger extends EventEmitter {
     // Its places go back to being chats of their own.
     for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
     this.contacts.remove(contact)
+    this._pair()
     this.emit('contacts')
   }
 
@@ -1361,6 +1549,13 @@ export default class Messenger extends EventEmitter {
   // Send a failed LoRa message over IRC instead. Never done automatically.
   sendViaIrc(msg: Message): void {
     msg.via = 'irc'
+    // What it answers goes in the text now.
+    if (msg.reply !== undefined && this.relay === null) {
+      const prefix = written(msg.reply)
+      msg.text = prefix + msg.text
+      if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+      delete msg.reply
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'irc', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -1410,7 +1605,7 @@ export default class Messenger extends EventEmitter {
         ? undefined
         : thread.find((m) => m.id === msg.local && m.ref === undefined))
     if (ours === undefined) return this._push(known, msg)
-    Object.assign(ours, msg)
+    take(ours, msg)
     this.emit('update', ours)
   }
 
@@ -1419,7 +1614,7 @@ export default class Messenger extends EventEmitter {
     for (const thread of this._threads.values()) {
       const found = thread.find((m) => m.ref === msg.ref)
       if (found === undefined) continue
-      Object.assign(found, msg)
+      take(found, msg)
       this.emit('update', found)
       return
     }
@@ -1445,8 +1640,9 @@ export default class Messenger extends EventEmitter {
   }
 
   _dispatch(contact: Contact, msg: Message): void {
-    const out =
-      msg.action === undefined ? { text: msg.text } : { text: msg.text, action: msg.action }
+    const out: Outgoing = { text: msg.text }
+    if (msg.action !== undefined) out.action = msg.action
+    if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
     const sent = this._carrierFor(msg.via).send(this.peerOf(contact), out)
 
     // A carrier with acks gives the message its own id to match them by:
@@ -1475,6 +1671,13 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
+    if (sent.via === 'lora' && this._reacting.has(sent.id)) {
+      const { msg, reaction } = this._reacting.get(sent.id)!
+      this._reacting.delete(sent.id)
+      reaction.state = sent.state
+      this.emit('update', msg)
+      return
+    }
     const key = sent.via + ':' + sent.id
     const msg = this._pending.get(key)
     if (msg === undefined) return
@@ -1495,25 +1698,71 @@ export default class Messenger extends EventEmitter {
     // to see them, and kept.
     if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return
 
-    // The radio's channels, hidden: only direct messages come through.
-    if (!m.direct && this.channel === null) return
-
     const contact = m.direct
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
-      : this.channel!
+      : this._roomFor(m.channel ?? 0)
+    // A channel that's hidden.
+    if (contact === null) return
+
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    const emoji = m.reply && m.emoji === true && isEmoji(m.text)
+    if (emoji && answered !== null) return this._onreaction(contact, answered, m)
 
     this._public(contact, {
       id: randomId(),
       contact: contact.id,
       from: m.direct ? null : m.name,
-      text: m.text,
+      // On a message from before ekho was here: said, at least.
+      text: emoji ? '↩️ ' + m.text : m.text,
       via: 'lora',
       state: 'received',
       reason: null,
       hops: m.hops,
       address: m.from,
-      time: this.now()
+      time: this.now(),
+      ...(m.id ? { packet: m.id } : {}),
+      ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  _byPacket(contact: Contact, packet: number): Message | null {
+    return latest(this.thread(contact), -Infinity, (m) => packetOf(m) === packet)
+  }
+
+  // Someone's emoji on a message: shown on it, once each, a few from any
+  // one person. It's no line of its own, so it's never unread.
+  _onreaction(contact: Contact, msg: Message, m: RadioMessage): void {
+    if (
+      contact.channel &&
+      this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))
+    ) {
+      return
+    }
+    const all = msg.reactions ?? []
+    const theirs = all.filter((r) => r.address === m.from)
+    if (theirs.some((r) => r.emoji === m.text)) return
+    if (theirs.length >= EACH || all.length >= REACTIONS) return
+    const reaction = { emoji: m.text, from: m.name, address: m.from }
+    msg.reactions = [...all, reaction]
+    this.emit('update', msg)
+    this.emit('reaction', reaction, msg, contact)
+  }
+
+  // The conversation for a radio channel's message, or null while hidden.
+  _roomFor(index: number): Contact | null {
+    // The radio hasn't said its channels.
+    if (this._channels.length === 0) return this.channel
+    if (!this._shows(index)) return null
+    const id = this._rooms.get(index)
+    if (id !== undefined) return this.contacts.get(id)
+    // Added on the radio since it connected: its key isn't known, so it's
+    // taken as private.
+    const added = { index, name: null, role: 2, private: true }
+    const own = roomId(added, this._channels)
+    if (this.hiddenRooms.has(own)) return null
+    return (
+      this.contacts.get(own) ?? this.contacts.add({ id: own, name: roomName(added), channel: true })
+    )
   }
 
   // The carrier for a path: our own if it's up, else a linked device's that
@@ -1528,8 +1777,10 @@ export default class Messenger extends EventEmitter {
     // The bridge mirrors Meshtastic channel traffic onto IRC as `Name|mt`.
     // While LoRa is up our radio hears that itself, so the IRC copy is
     // skipped, but only that: plain IRC users, MeshCore and Bitchat users never
-    // reach our radio, and a channel the radio doesn't have has no other way in.
-    const mirror = /\|mt$/i.test(m.from) && this.radioChannelOf(m.to) !== null
+    // reach our radio, and a channel the radio doesn't have, or that's hidden,
+    // has no other way in.
+    const index = this.radioChannelOf(m.to)
+    const mirror = /\|mt$/i.test(m.from) && index !== null && this._shows(index)
     if (!m.direct && mirror && this.route() === 'lora') return
 
     // A channel not joined, as one the server put us in before we left it,
@@ -1840,6 +2091,7 @@ export default class Messenger extends EventEmitter {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
         }
+        for (const r of msg.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
       }
       this._threads.set(id, thread)
     }
@@ -2069,6 +2321,29 @@ function listen(emitter: EventEmitter, handlers: Record<string, (...args: any[])
   return () => {
     for (const [name, fn] of Object.entries(handlers)) emitter.off(name, fn)
   }
+}
+
+// The packet others name a message by: only one that went over LoRa has one.
+function packetOf(msg: Message): number | null {
+  if (msg.via !== 'lora') return null
+  return (msg.state === 'received' ? msg.packet : msg.id) || null
+}
+
+// As another device now has it: what it no longer has is gone here too.
+function take(ours: Message, msg: Message): void {
+  if (msg.reply === undefined) delete ours.reply
+  if (msg.reactions === undefined) delete ours.reactions
+  Object.assign(ours, msg)
+}
+
+// A reply as text, for where nothing else says what it answers.
+function written(quoted: Quote): string {
+  return '↩️ "' + quoted.name + ': ' + quote(quoted.text) + '": '
+}
+
+// Only symbols, and few: anything else is words.
+export function isEmoji(text: string): boolean {
+  return text !== '' && [...text].length <= 10 && !/[\p{L}\s]/u.test(text)
 }
 
 // What a reply quotes: two words, marked as cut if there were more.
