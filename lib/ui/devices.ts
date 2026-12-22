@@ -88,7 +88,7 @@ export default class Devices {
     switch (waking.status) {
       case 'app':
         say(
-          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, then come back.',
+          'get notified even when ekho is closed: install a push app, such as ntfy or sunup, open it once, then come back.',
           colors.muted
         )
         row([button('find a push app', () => actions.openUrl(PUSH_APPS), primary())])
