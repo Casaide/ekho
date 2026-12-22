@@ -35,7 +35,7 @@ import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
-import { invite, invited } from './connect.ts'
+import { CONNECT, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -234,6 +234,10 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
+  // Your yes to whoever asked to connect, by their key: waiting for a
+  // relay, and on its way.
+  _answers: Map<string, string>
+  _answering: Map<string, { key: string; code: string }>
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -291,6 +295,8 @@ export default class Messenger extends EventEmitter {
     this._muted = new Map()
     this._always = new Map()
     this._mates = []
+    this._answers = new Map()
+    this._answering = new Map()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -324,6 +330,7 @@ export default class Messenger extends EventEmitter {
     })
     // A path came up: anyone still to hear of your keys may be reachable.
     this.paths.on('update', () => {
+      this._sendAnswers()
       this._announce()
       // What can send changed: linked devices hear it with the status.
       this.emit('status')
@@ -609,8 +616,9 @@ export default class Messenger extends EventEmitter {
   }
 
   // Whether someone can be asked to connect on ekho: known by a radio or a
-  // nick alone, not met, and this device has a Nostr key. A linked device
-  // leaves it to the phone.
+  // nick alone, not met, and this device has a Nostr key. Not a bridge's
+  // radio, which speaks for everyone on IRC. A linked device leaves it to
+  // the phone.
   canConnect(contact: Contact): boolean {
     return (
       this.relay === null &&
@@ -618,46 +626,92 @@ export default class Messenger extends EventEmitter {
       !contact.channel &&
       contact.verified === null &&
       contact.nostr.length === 0 &&
-      (contact.nodes.length > 0 || contact.nicks.length > 0)
+      (contact.nicks.length > 0 ||
+        (contact.nodes.length > 0 && contact.name.toLowerCase() !== BRIDGE))
     )
   }
 
   // Whether you've asked them.
   asked(contact: Contact): boolean {
-    if (!this.canConnect(contact)) return false
-    return this.thread(contact).some((m) => {
-      return m.state !== 'received' && m.state !== 'failed' && invited(m.text) === this._mine.nostr
-    })
+    return this.canConnect(contact) && this._codes(contact).length > 0
   }
 
   // The last line of theirs that asks you, or null.
   asking(contact: Contact): Message | null {
     if (!this.canConnect(contact)) return null
-    return this.thread(contact).findLast((m) => this._invitation(contact, m) !== null) ?? null
+    return this.thread(contact).findLast((m) => this._invitation(m) !== null) ?? null
   }
 
-  // Ask someone to connect, or say yes to them: they get your key the way
-  // they wrote, and theirs is kept. It proves nothing about who they are.
-  connect(contact: Contact): void {
-    const ask = this.asking(contact)
-    this.send(contact, invite(this._mine.nostr!), ask === null ? {} : { via: ask.via })
-    if (ask !== null) this._connect(contact, invited(ask.text)!)
+  // Who has the key someone asks with already, if anyone.
+  askedAs(ask: Message): Contact | null {
+    return this.contacts.byNostr(invited(ask.text)!.key)
   }
 
-  // The key someone's line asks to connect with, or null. A key somebody
-  // else has isn't taken on their word, unless it's only a stranger's who
-  // wrote with it.
-  _invitation(contact: Contact, msg: Message): string | null {
+  // Ask someone to connect, or with their line asking you, say yes to it.
+  // Their key is kept with them, which proves nothing about who they are;
+  // yours goes to it, sealed, with the code they sent. Returns who they are
+  // now, another contact if that one had the key.
+  connect(contact: Contact, ask: Message | null = null): Contact {
+    if (ask === null) {
+      this.send(contact, invite({ key: this._mine.nostr!, code: newCode() }))
+      return contact
+    }
+    const { key, code } = invited(ask.text)!
+    this._answer(key, code)
+    return this._connect(contact, key)
+  }
+
+  _invitation(msg: Message): Invitation | null {
     if (msg.state !== 'received' || (msg.via !== 'lora' && msg.via !== 'irc')) return null
-    const key = invited(msg.text)
-    if (key === null || key === this._mine.nostr || !this.canConnect(contact)) return null
-    const holder = this.contacts.byNostr(key)
-    return holder === null || this.isRequest(holder) ? key : null
+    const ask = invited(msg.text)
+    return ask === null || ask.key === this._mine.nostr ? null : ask
   }
 
-  _connect(contact: Contact, key: string): void {
+  // The codes you've asked them with.
+  _codes(contact: Contact): string[] {
+    const asks = this.thread(contact)
+      .filter((m) => m.state !== 'received' && m.state !== 'failed')
+      .map((m) => invited(m.text))
+    return asks.filter((a) => a !== null && a.key === this._mine.nostr).map((a) => a!.code)
+  }
+
+  // Saved under one contact: whoever's saved with the key already, else
+  // them, with what a stranger's key wrote.
+  _connect(contact: Contact, key: string): Contact {
+    const holder = this.contacts.byNostr(key)
+    if (holder !== null && holder !== contact && holder.saved) return this.join(holder, contact)
     this.link(contact, { nostr: key })
     this.save(contact, true)
+    return contact
+  }
+
+  // Your yes, until a relay takes it.
+  _answer(key: string, code: string): void {
+    this._answers.set(key, code)
+    this._sendAnswers()
+  }
+
+  _sendAnswers(): void {
+    for (const [key, code] of this._answers) {
+      if (this.nostr === null || this.nostr.state !== 'on') return
+      const peer = { channel: false, addresses: { nostr: [key] } }
+      const out = { text: '', data: { type: CONNECT, body: code } }
+      const sent = this.paths.send(peer, out, { via: 'nostr' })
+      if (sent.state === 'failed') continue
+      this._answers.delete(key)
+      if (sent.state === 'sending') this._answering.set(sent.via + ':' + sent.id, { key, code })
+    }
+  }
+
+  // Someone said yes: whoever you asked with that code.
+  _onconnect(m: Incoming): void {
+    if (this.mirrored || this._muted.has('nostr:' + m.from)) return
+    const contact = this.contacts.all().find((c) => {
+      return this.canConnect(c) && this._codes(c).includes(m.data!.body)
+    })
+    if (contact === undefined) return
+    this._connect(contact, m.from)
+    this.emit('connected', m.from)
   }
 
   // Mark two contacts as one person: `other`'s addresses and messages move
@@ -1890,6 +1944,13 @@ export default class Messenger extends EventEmitter {
   // An announcement of your keys sent, or not: told, or to try again.
   _ontold(sent: Sent): void {
     const key = sent.via + ':' + sent.id
+    const answer = this._answering.get(key)
+    if (answer !== undefined && sent.state !== 'sending') {
+      this._answering.delete(key)
+      // Tried again when a relay next says anything.
+      if (sent.state === 'failed') this._answers.set(answer.key, answer.code)
+      return
+    }
     const telling = this._telling.get(key)
     if (telling === undefined || sent.state === 'sending') return
     this._telling.delete(key)
@@ -2099,6 +2160,10 @@ export default class Messenger extends EventEmitter {
     if (m.data!.type === KEYS) {
       if (m.via === 'nostr') this._onkeys(contact, m, 'nostr')
       else if (contact !== null) this._onkeys(contact, m, 'ble')
+      return
+    }
+    if (m.data!.type === CONNECT) {
+      if (m.via === 'nostr') this._onconnect(m)
       return
     }
     if (contact === null || !contact.saved) return
@@ -2385,6 +2450,8 @@ export default class Messenger extends EventEmitter {
     // Ours, a bridge's copy of ours included, and ntfy's topics (no sender).
     if (msg.state !== 'received' || msg.via === 'ntfy') return
     if (msg.via === 'lora' && (msg.from ?? '').toLowerCase() === BRIDGE) return
+    // Asking to connect, again perhaps: ekho wrote that.
+    if (invited(msg.text) !== null) return
     // As public chats trust them: proven, or a login you got in person.
     if (this._always.has(senderKey(msg))) return
     const sender = this._senderOf(contact, msg)
@@ -2425,9 +2492,11 @@ export default class Messenger extends EventEmitter {
     // On a linked device, the phone has said.
     if (msg.state === 'received' && this.relay === null) {
       this._noteKey(contact, msg)
-      // Their answer to being asked: both have said yes.
-      const key = this._invitation(contact, msg)
-      if (key !== null && this.asked(contact)) this._connect(contact, key)
+      // Asked again by someone you said yes to: your answer never came.
+      const ask = this._invitation(msg)
+      if (ask !== null && contact.saved && contact.nostr.includes(ask.key)) {
+        this._answer(ask.key, ask.code)
+      }
     }
     let thread = this._threads.get(contact.id)
     if (thread === undefined) {

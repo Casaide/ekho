@@ -2,6 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
+import { whatConnects } from './contact.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, SEALED } from '../messenger.ts'
@@ -142,8 +143,8 @@ export default class Thread {
   // Above the messages, in a message request: what can be done with it.
   _request: any
   _requestKey: string
-  // Asked to connect, and put off: by message.
-  _later: Set<number>
+  // Who asked to connect and was put off, until ekho starts again.
+  _later: Set<string>
   _list: any
   // By the message box: ekho's lock, and `private` or `not private`.
   _lock: any
@@ -453,7 +454,7 @@ export default class Thread {
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
-    const asking = ask !== null && !this._later.has(ask.id)
+    const asking = ask !== null && !this._later.has(contact.id)
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
       request || mate || asking
@@ -501,6 +502,7 @@ export default class Thread {
 
   // Someone you know from IRC or the radio asks to connect on ekho.
   _renderAsking(contact: Contact, ask: Message): void {
+    const { messenger } = this.ui
     this._request.appendChild(
       view(
         {
@@ -514,21 +516,25 @@ export default class Thread {
             color: colors.text,
             fontSize: 12
           }),
-          text(
-            "you'd chat privately and see each other's profile. anyone can use a nick or a radio name, so be sure it's them.",
-            { color: colors.muted, fontSize: 11, lineHeight: 16 }
-          ),
+          text(whatConnects(messenger, ask), {
+            color: colors.muted,
+            fontSize: 11,
+            lineHeight: 16
+          }),
           view({ flexDirection: 'row', gap: 8 }, [
-            button('connect', () => this.ui.messenger.connect(contact), chip(colors.accent)),
-            button('not now', () => this._putOff(ask), chip(colors.muted))
+            button('connect', () => messenger.connect(contact, ask), chip(colors.accent)),
+            button('not now', () => this._putOff(contact), chip(colors.muted)),
+            ...(messenger.isRequest(contact)
+              ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
+              : [])
           ])
         ]
       )
     )
   }
 
-  _putOff(ask: Message): void {
-    this._later.add(ask.id)
+  _putOff(contact: Contact): void {
+    this._later.add(contact.id)
     this.ui.schedule()
   }
 

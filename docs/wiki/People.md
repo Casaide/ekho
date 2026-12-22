@@ -47,7 +47,7 @@ Nobody else, no channel, and no unproven message gets through. ekho doesn't need
 
 You know someone from IRC or their radio, and you both use ekho? Open their info and tap **ask to connect on ekho**. They get a short message with your ekho contact, the way you already talk. If they tap **connect**, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message.
 
-Nothing changes until you both say yes, and a contact you already have is never replaced. Connecting doesn't prove who someone is, as anyone can use a nick or a radio name: they stay **not verified** until you meet. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
+Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Connecting doesn't prove who someone is, as anyone can use a nick or a radio name: they stay **not verified** until you meet. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
 
 ## Message requests
 

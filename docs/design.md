@@ -317,11 +317,13 @@ People with the same private radio channel already share a key, so they can find
 
 ## Connect: someone known only from IRC or the radio
 
-Nothing that proves a sender reaches someone known by a nick or a node alone, so their profile and private chats had no way in but meeting. **ask to connect on ekho** (`lib/connect.ts`) sends a line with your Nostr key the way you already talk: `I use ekho to chat privately. My contact: nostr:npub1…`. It reads sensibly without ekho and fits in one radio message, bridged or not. The other ekho offers to connect; saying yes sends the same line back and saves the key with the contact, and the first ekho takes that answer by itself, as asking was its yes.
+Nothing that proves a sender reaches someone known by a nick or a node alone, so their profile and private chats had no way in but meeting. **ask to connect on ekho** (`lib/connect.ts`) sends a line with your Nostr key and a one-time code the way you already talk: `I use ekho to chat privately. My contact: nostr:npub1… code k7f3x9q2mp`. It reads sensibly without ekho and fits in one radio message. The other ekho offers to connect; saying yes saves your key with the contact and sends the code back sealed over Nostr, and your ekho takes that answer by itself, as asking was its yes.
 
-- **It proves nothing.** Anyone who can write as that nick or node can ask, so the contact stays not verified and the offer says to be sure it's them.
-- **Never over what's there.** Not for someone met in person or who has a Nostr key already, and a key another contact holds isn't taken on a line's word. The one exception is a message request from that key: their private message can arrive before their answer, and it joins the same chat.
-- **Only a direct chat, only on the phone.** A line in a channel offers nothing, and a linked device leaves it to the phone.
+- **The code ties the answer to the asking.** Only someone the line reached knows it, so somebody who has the nick later, or a Nostr key merely mentioned in a line, is never taken. An answer sent as a line on IRC, as first built, could be either, and got lost when they had left.
+- **It proves nothing about who they are.** Anyone who can write as that nick or node can ask, so the contact stays not verified and the offer says to be sure it's them.
+- **Never over what's there.** Not for someone met in person or who has a Nostr key already. If a saved contact has the key they ask with, the offer says who, and yes joins the two chats.
+- **An answer gets there.** It waits for a relay, and asking again gets it again. Whoever asked then asks for their profile, since what came before the answer was dropped.
+- **Only a direct chat, only on the phone.** A line in a channel offers nothing, a linked device leaves it to the phone, and a bridge's own radio is nobody to ask, as it speaks for everyone on IRC.
 
 ## First P2P feature: big files between ekho users
 

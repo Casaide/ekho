@@ -77,6 +77,8 @@ shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
 shot docs/screenshots/phone-private.png 390x844 '150,764 type:see_you_tonight' "$anna"
 shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,_nice_node' 'irc:jules'
+# Asked by someone from IRC to connect.
+shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
