@@ -1,5 +1,6 @@
 import './test/always-on.ts'
 import './test/background.ts'
+import './test/slept.ts'
 import './test/ble.ts'
 import './test/code.ts'
 import './test/crop.ts'

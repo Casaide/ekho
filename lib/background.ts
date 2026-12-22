@@ -20,8 +20,17 @@ export interface Kept {
   // IRC servers ping and drop a client that doesn't answer, and a sleeping
   // phone doesn't. The radio needs no such thing: it queues for the phone.
   awake: boolean
+  // Minutes between short wakes to check connections, 0 for none: relays
+  // and topics are sockets the phone can't tell have dropped while it
+  // sleeps (CHECK_MINUTES).
+  check: number
   stopped: string
 }
+
+// About as often as Android allows while the phone is idle (once every nine
+// minutes or so): a message waits at most this long when a connection
+// dropped quietly, at the cost of the phone awake half a minute each time.
+export const CHECK_MINUTES = 10
 
 const said = (state: LinkState) => (state === 'on' ? 'connected' : state)
 
@@ -52,9 +61,51 @@ export function background(
         ? 'bluetooth on'
         : '',
     awake: wanted.irc && !woken,
+    // Awake anyway needs no wakes.
+    check: relays && !(wanted.irc && !woken) ? CHECK_MINUTES : 0,
     stopped:
       woken && wanted.radio
         ? 'Stopped listening to the radio. IRC still reaches you. Tap to start again.'
-        : 'Stopped listening for messages. Tap to start again.'
+        : STOPPED
+  }
+}
+
+// What the phone shows once ekho is gone while it was listening (swiped
+// away, ended by Android, the phone restarted or ekho updated): it can't
+// start again by itself, so this has to say it plainly.
+export const STOPPED = 'ekho isn’t running, so messages can’t reach you. Tap to open it.'
+
+// Why ekho went the last time it was listening, as the service says.
+export interface LastStop {
+  reason: 'killed' | 'swiped' | 'boot' | 'update'
+  at: number
+  kills: number
+}
+
+// What to say about it once ekho is open again, if anything, and what the
+// one button does: `battery` asks to run without battery limits, `how` opens
+// how to keep a phone maker's own app killer away. A restart or an update
+// needs no word: the phone's notification said it, and it's not a fault.
+export function stopNotice(
+  last: LastStop | null,
+  unrestricted: boolean
+): { text: string; action: 'battery' | 'how' | null } | null {
+  if (last === null) return null
+  if (last.reason === 'swiped') {
+    return {
+      text: 'ekho was closed from recent apps, so messages waited until now. Leave it in the background to get them at once.',
+      action: null
+    }
+  }
+  if (last.reason !== 'killed') return null
+  if (!unrestricted) {
+    return {
+      text: 'Android stopped ekho to save battery, so messages waited until now. Let it run without battery limits.',
+      action: 'battery'
+    }
+  }
+  return {
+    text: 'Your phone stopped ekho in the background, so messages waited until now. Some phones need one more setting.',
+    action: 'how'
   }
 }

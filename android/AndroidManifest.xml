@@ -27,6 +27,7 @@
     <activity android:name="bare.notifications.android.AskActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="bare.pick.image.android.PickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <service android:name="bare.foreground.service.android.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|remoteMessaging" />
+    <receiver android:name="bare.foreground.service.android.CheckReceiver" android:exported="false" />
     <receiver android:name="bare.foreground.service.android.RestartReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

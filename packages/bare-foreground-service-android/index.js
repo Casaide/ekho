@@ -34,3 +34,17 @@ exports.unrestricted = function unrestricted() {
 exports.askUnrestricted = function askUnrestricted() {
   binding.askUnrestricted()
 }
+
+// Wake the phone every `minutes` while running, for the app to check its
+// connections: a sleeping phone runs no timers. 0 for never.
+exports.check = function check(minutes) {
+  binding.check(minutes)
+}
+
+// Why the app went the last time it was wanted to run: { reason, at, kills }
+// (reason: killed, swiped, boot or update; kills: times the system ended it
+// since last read), or null. Read once.
+exports.lastStop = function lastStop() {
+  const json = binding.lastStop()
+  return json === '' ? null : JSON.parse(json)
+}

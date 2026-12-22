@@ -12,3 +12,10 @@ export function stop(): void
 export function background(): void
 export function unrestricted(): boolean
 export function askUnrestricted(): void
+export function check(minutes: number): void
+export interface LastStop {
+  reason: 'killed' | 'swiped' | 'boot' | 'update'
+  at: number
+  kills: number
+}
+export function lastStop(): LastStop | null

@@ -17,6 +17,13 @@ public class KeepAliveService extends Service {
   static final String CHANNEL = "service";
   static final int ID = 0x656b686f;
   static final int STOPPED_ID = 0x656b6870;
+  // Its own channel, heard: a stopped app is something to act on, unlike the
+  // quiet one that says it's running.
+  static final String STOPPED_CHANNEL = "stopped";
+
+  // Set while the service runs in this process: a process the system
+  // started again for a receiver has no app code running.
+  static volatile boolean running = false;
 
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE and, API 34,
   // FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING.
@@ -35,7 +42,7 @@ public class KeepAliveService extends Service {
     // Restarted by the system after the process died: there is no runtime
     // left to keep running, so say it stopped and how to start it again.
     if (intent == null) {
-      stopped(this);
+      stopped(this, "killed");
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -69,6 +76,9 @@ public class KeepAliveService extends Service {
     prefs(this).edit().putString("stopped", intent.getStringExtra("stopped")).apply();
     getSystemService(NotificationManager.class).cancel(STOPPED_ID);
 
+    running = true;
+    CheckReceiver.schedule(this);
+
     // Sticky: if the process dies (memory, swiped away, updated) the system
     // starts the service again, with no intent, which says so above.
     return START_STICKY;
@@ -88,6 +98,12 @@ public class KeepAliveService extends Service {
 
   @Override
   public void onDestroy() {
+    running = false;
+    try {
+      CheckReceiver.cancel(this);
+    } catch (Throwable e) {
+      // Nothing scheduled.
+    }
     awake(false);
     super.onDestroy();
   }
@@ -95,7 +111,7 @@ public class KeepAliveService extends Service {
   // Swiped away from recents: the app is closing, and its runtime with it.
   @Override
   public void onTaskRemoved(Intent intent) {
-    stopped(this);
+    stopped(this, "swiped");
     stopSelf();
   }
 
@@ -119,14 +135,28 @@ public class KeepAliveService extends Service {
   }
 
   // The service was wanted and the app is gone: a notification saying so,
-  // which opens the app again. Nothing if the app stopped the service itself.
-  static void stopped(Context context) {
-    String text = prefs(context).getString("stopped", null);
+  // which opens the app again, and why it went (`reason`: killed, swiped,
+  // boot or update), for the app to read when it's opened
+  // (ServiceBridge.lastStop). Nothing if the app stopped the service itself.
+  static void stopped(Context context, String reason) {
+    SharedPreferences prefs = prefs(context);
+    String text = prefs.getString("stopped", null);
     if (text == null) return;
+    prefs
+        .edit()
+        .putString("reason", reason)
+        .putLong("at", System.currentTimeMillis())
+        .putInt("kills", prefs.getInt("kills", 0) + (reason.equals("killed") ? 1 : 0))
+        .apply();
 
-    channel(context, null);
+    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    if (manager.getNotificationChannel(STOPPED_CHANNEL) == null) {
+      manager.createNotificationChannel(
+          new NotificationChannel(
+              STOPPED_CHANNEL, "When ekho stops", NotificationManager.IMPORTANCE_DEFAULT));
+    }
     Notification notification =
-        new Notification.Builder(context, CHANNEL)
+        new Notification.Builder(context, STOPPED_CHANNEL)
             .setSmallIcon(ServiceBridge.icon(context))
             .setContentTitle(context.getApplicationInfo().loadLabel(context.getPackageManager()))
             .setContentText(text)

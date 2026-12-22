@@ -71,6 +71,10 @@ Both are native addons in C++ with a little Java, built like bare-navigation-and
 
 ## When Android kills ekho anyway
 
+ekho's code lives in its activity (bare-ndk ends the process when the activity is destroyed), so whatever ends it, nothing of ekho can start again by itself: swiped from recents, ended by Android, a reboot, an update. The service then posts "ekho isn't running, so messages can't reach you" on a channel of its own that's heard (`stopped`), and records why (`killed`, `swiped`, `boot`, `update`); once ekho is open again it says why messages waited and what helps (`stopNotice` in `lib/background.ts`): battery limits, with a button to lift them, or a phone maker's own killer. A reboot or an update needs no word.
+
+**Connections that drop while the phone sleeps.** Nostr relays and ntfy topics are WebSockets with no wake lock: a phone asleep runs no timers, so one that dropped quietly (a network change, a router forgetting it) would wait for messages that never come until the phone wakes. So while they're on, the service wakes the phone about every ten minutes (`check`, `CheckReceiver`, an inexact alarm allowed while idle, which Doze limits to about one in nine minutes) and holds it awake 30 seconds. ekho notices it slept (`lib/slept.ts`) and pings every open socket; one that doesn't answer within 10 seconds is closed (`lib/probe.ts`), its link connects again, and the relay sends what was missed. Coming back on screen probes them too.
+
 The foreground service keeps ekho running, but Android can still end it (memory, a force stop, some vendors' killers). Then a linked always-on device wakes it: it pushes an encrypted wake-up through the user's UnifiedPush app, and the push addon shows the notification without ekho running (docs/design.md, Notifications when ekho is closed). While that works and the always-on device holds the IRC nick, the service no longer holds a wake lock for IRC (`background()` with `woken`); it holds one again as soon as the phone's own IRC connects.
 
 ## Testing

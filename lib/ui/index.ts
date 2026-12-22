@@ -901,7 +901,7 @@ export default class Ui extends EventEmitter {
 
   // A short plain line over the working app, never a stack: what went
   // wrong in a few words, dismissed with a tap. The details are in the log.
-  showError(message: string): void {
+  showError(message: string, action?: { label: string; fn: () => void }): void {
     clear(this._banner)
     this._banner.style = {
       flexDirection: 'row',
@@ -914,6 +914,18 @@ export default class Ui extends EventEmitter {
     this._banner.appendChild(
       text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
     )
+    if (action !== undefined) {
+      this._banner.appendChild(
+        link(
+          action.label,
+          () => {
+            this.hideError()
+            action.fn()
+          },
+          { color: colors.accent }
+        )
+      )
+    }
     this._banner.appendChild(link('ok', () => this.hideError(), { color: colors.accent }))
   }
 
