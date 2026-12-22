@@ -98,10 +98,12 @@ export function zoomedAt(look: Look, size: Size, x: number, y: number, by: numbe
 
 // Closer or further out as fingers do it: what was at `from` is at `to`.
 export function pinched(look: Look, size: Size, from: At, { x, y }: At, by: number): Look {
-  const at = toEarth(look, size, from.x, from.y)
+  const { lon: under } = toEarth(look, size, from.x, from.y)
+  // Past a pole too, where there's nothing: a finger there still drags.
+  const over = look.lat - (from.y - size.height / 2) / look.scale
   const { scale } = zoomed(look, by)
-  const lat = clamp(at.lat + (y - size.height / 2) / scale, -85, 85)
-  const lon = turn(at.lon - (x - size.width / 2) / (narrow({ lat, lon: 0, scale }) * scale))
+  const lat = clamp(over + (y - size.height / 2) / scale, -85, 85)
+  const lon = turn(under - (x - size.width / 2) / (narrow({ lat, lon: 0, scale }) * scale))
   return { lat, lon, scale }
 }
 

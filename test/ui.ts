@@ -3616,11 +3616,39 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
 })
 
+test('the map: a finger never seen to lift leaves it where it was', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  ui.open('map')
+  map.look = { lat: 46, lon: 14, scale: 2000 }
+  ui.render()
+  const touch = map._stage.children[1]
+  touch.emit('pointerdown', { x: 100, y: 100, pointerId: 0 })
+  touch.emit('pointermove', { x: 160, y: 100, pointerId: 0 })
+  const live = map._live!
+  touch.emit('pointerdown', { x: 200, y: 200, pointerId: 0 })
+  t.equal(map._live, null)
+  t.deepStrictEqual(map.look, live)
+  touch.emit('pointerup', { x: 200, y: 200, pointerId: 0 })
+
+  // + while another finger drags isn't lost.
+  touch.emit('pointerdown', { x: 100, y: 100, pointerId: 0 })
+  touch.emit('pointermove', { x: 160, y: 100, pointerId: 0 })
+  map.zoom(2)
+  touch.emit('pointerup', { x: 160, y: 100, pointerId: 0 })
+  t.equal(map.look!.scale, 4000)
+})
+
 test('a drag follows the first finger alone', (t) => {
   const node = view({})
   const moves: number[][] = []
   let ends = 0
-  drag(node, { move: (x, y) => moves.push([x, y]), end: () => ends++ })
+  let downs = 0
+  drag(node, { down: () => downs++, move: (x, y) => moves.push([x, y]), end: () => ends++ })
   node.emit('pointerdown', { x: 10, y: 10, pointerId: 0 })
   node.emit('pointerdown', { x: 200, y: 10, pointerId: 1 })
   node.emit('pointermove', { x: 15, y: 10, pointerId: 0 })
@@ -3629,6 +3657,7 @@ test('a drag follows the first finger alone', (t) => {
   t.equal(ends, 0)
   node.emit('pointerup', { x: 15, y: 10, pointerId: 0 })
   t.deepStrictEqual(moves, [[5, 0]])
+  t.equal(downs, 1)
   t.equal(ends, 1)
   node.destroy()
 })
@@ -3697,6 +3726,28 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   ui.goBack()
   t.equal(ui.page, 'chats')
 
+  // More comes in while reading further up: still where it was.
+  ui.select(room)
+  await new Promise((r) => setTimeout(r, 700))
+  list.contentOffset = { y: 120 }
+  await new Promise((r) => setTimeout(r, 400))
+  const reading = list.contentOffset.y
+  await tap('ivo')
+  t.equal(ui.reading, '#hills', 'the one to open again on starting')
+  stream.serve(':mira!u@h PRIVMSG #hills :and another\r\n')
+  ui.goBack()
+  await new Promise((r) => setTimeout(r, 400))
+  t.ok(Math.abs(list.contentOffset.y - reading) < 2, 'where it was, with more below')
+
+  // Gone while their info is open: the chat it was opened from.
+  await tap('mira')
+  const mira = ui.selected!
+  messenger.contacts.remove(mira)
+  ui.render()
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected, room)
+  ui.goBack()
+
   // The map's info goes back to the map.
   ui.open('map')
   ui.showInfo(ivo)
@@ -3710,6 +3761,13 @@ test("back from someone's info is the chat it was opened from", async (t) => {
   t.equal(ui._center.children[0], ui._contact.root)
   ui.goBack()
   t.equal(ui.selected, room)
+
+  // Another picked from the list beside it: nothing's below that one.
+  ui.select(room)
+  ui.showInfo(ivo)
+  ui.pick(room)
+  ui.goBack()
+  t.equal(ui.page, 'chats')
 })
 
 test('an empty field reads dimmer than anything typed, in every theme', (t) => {

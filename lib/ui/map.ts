@@ -194,6 +194,8 @@ export default class MapScreen {
     let from: Look | null = null
     pinch(touch, {
       down: (x, y) => {
+        // One that was never seen to lift left it where it was.
+        this._settle()
         tapped = { x, y }
         tap = true
       },
@@ -265,12 +267,14 @@ export default class MapScreen {
   }
 
   centre(): void {
+    this._live = null
     this._held = false
     this.look = null
     this.render()
   }
 
   zoom(by: number): void {
+    this._settle()
     if (this.look === null) return
     this._held = true
     const { width, height } = this._size
@@ -800,13 +804,18 @@ export default class MapScreen {
     const picked = this.picked?.kind === 'place' && this.picked.cell === cell
     // One of the bigger ones, seen from inside it, would only tint the map.
     const around = cell.length < (gridAt(look) ?? 0)
+    // Its sides no further off than a drag can bring in: close up a big one
+    // is millions of pixels wide.
+    const { width, height } = this._size
+    const left = Math.max(rect.x, -2 * width)
+    const top = Math.max(rect.y, -2 * height)
     return view(
       {
         position: 'absolute',
-        left: rect.x,
-        top: rect.y,
-        width: rect.width,
-        height: rect.height,
+        left,
+        top,
+        width: Math.min(rect.x + rect.width, 3 * width) - left,
+        height: Math.min(rect.y + rect.height, 3 * height) - top,
         borderRadius: 4,
         borderWidth: picked ? 2 : 1,
         borderColor: colors.geo,

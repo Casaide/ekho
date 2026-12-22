@@ -589,6 +589,12 @@ export default class Ui extends EventEmitter {
   // A conversation or info comes back with who it was with; one with someone
   // who's gone since is passed over.
   back(): void {
+    this._down()
+    this.render()
+  }
+
+  // To what's below, past anyone gone meanwhile.
+  _down(): void {
     const { contacts } = this.messenger
     let below = this._history.pop()
     while (below !== undefined && below.contact !== null && contacts.get(below.contact) === null) {
@@ -596,7 +602,13 @@ export default class Ui extends EventEmitter {
     }
     this.page = below?.page ?? this.tab
     if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
-    this.render()
+  }
+
+  // The conversation being read, under someone's info too: the one to open
+  // again on starting.
+  get reading(): string | null {
+    const below = this.page === 'contact' ? this._history.at(-1) : undefined
+    return below?.page === 'thread' ? below.contact : (this.selected?.id ?? null)
   }
 
   // Back with someone: their conversation is as it was left, unless another
@@ -607,7 +619,8 @@ export default class Ui extends EventEmitter {
       this.emit('select', contact)
     }
     if (this.page !== 'thread') return
-    if (!this._thread.shows(contact)) this._thread.opened()
+    if (this._thread.shows(contact)) this._thread.keep()
+    else this._thread.opened()
     this.messenger.markRead(contact)
   }
 
@@ -625,6 +638,15 @@ export default class Ui extends EventEmitter {
     this.selected = contact
     this.page = 'contact'
     this.render()
+  }
+
+  // From a list beside what's open: nothing it was over is below it.
+  pick(contact: Contact): void {
+    if (!this.compact && this.page === 'contact') {
+      this._history = []
+      this.page = this.tab
+    }
+    this.select(contact)
   }
 
   select(contact: Contact | null): void {
@@ -1195,7 +1217,7 @@ export default class Ui extends EventEmitter {
     // A contact joined into another no longer exists.
     if (this.selected !== null && this.messenger.contacts.get(this.selected.id) === null) {
       this.selected = null
-      if (this.page === 'thread' || this.page === 'contact') this.page = this.tab
+      if (this.page === 'thread' || this.page === 'contact') this._down()
     }
     if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
       this.page = this.tab

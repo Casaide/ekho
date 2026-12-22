@@ -704,7 +704,7 @@ function gesture(
 // put down beside it changes nothing.
 export function drag(
   node: any,
-  on: { move: (dx: number, dy: number) => void; end?: () => void }
+  on: { down?: () => void; move: (dx: number, dy: number) => void; end?: () => void }
 ): any {
   let start: { x: number; y: number; id: number } | null = null
   const end = (e: { pointerId?: number }) => {
@@ -721,6 +721,7 @@ export function drag(
     if (start !== null && start.id !== id) return
     start = { x: e.x, y: e.y, id }
     touchStart()
+    on.down?.()
   })
   node.on('pointermove', (e: Pointer) => {
     if (start === null || (e.pointerId ?? 0) !== start.id || node.destroyed) return
