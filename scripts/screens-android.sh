@@ -40,6 +40,9 @@ start() {
   # What's shared in the private channel, and a profile.
   adb push scripts/demo-rooms.json "$files/rooms.json" > /dev/null
   adb push scripts/demo-profiles.json "$files/profiles.json" > /dev/null
+  python3 scripts/demo-state.py "$@" --records > "$shots/files.json"
+  adb shell mkdir -p "$files/files"
+  adb push "$shots/files.json" "$files/files/files.json" > /dev/null
   adb shell chown -R "$uid:$uid" "$files"
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
@@ -129,6 +132,12 @@ shot direct-details
 start 'irc:jules'
 press jules
 shot ask
+# A file to get, one waiting to be got, and sending one.
+start --files 'irc:jules'
+shot files
+press message 50
+press 'send a file'
+shot file-send
 
 start 'radio:private:trail crew'
 shot private

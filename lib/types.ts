@@ -213,6 +213,14 @@ export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
+// A file in a private chat, as it was offered: the sender's name for it,
+// what it's called and how big it is.
+export interface SentFile {
+  id: string
+  name: string
+  size: number
+}
+
 export interface Message {
   // Packet ID on LoRa, used to match the ack. Zero otherwise.
   id: number
@@ -281,6 +289,8 @@ export interface Message {
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.
   unnamed?: string
+  // A file (lib/files.ts), which its text names.
+  file?: SentFile
   // Something that happened in the conversation, not words of theirs: a key
   // they added later. Never unread, never notified.
   notice?: true

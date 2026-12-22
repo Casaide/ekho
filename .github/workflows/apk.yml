@@ -62,6 +62,7 @@ jobs:
           --defer bare-notifications-darwin
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
+          --defer bare-pick-file-darwin
           --out build
       - name: What's inside
         # Native libraries and Java code packed into the APK, to check that
@@ -88,6 +89,7 @@ jobs:
           --defer bare-notifications-darwin
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
+          --defer bare-pick-file-darwin
           --out bundle
       - name: What's inside the bundle
         run: unzip -l bundle/ekho.aab | grep -E 'AndroidManifest|\.so$|\.dex$|resources.pb'

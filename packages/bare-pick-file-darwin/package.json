@@ -1,0 +1,32 @@
+{
+  "name": "bare-pick-file-darwin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pick any file with the system dialog on macOS, for the Bare runtime",
+  "exports": {
+    "./package": "./package.json",
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "binding.m",
+    "binding.js",
+    "CMakeLists.txt",
+    "prebuilds",
+    "index.d.ts"
+  ],
+  "addon": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Casaide/ekho.git",
+    "directory": "packages/bare-pick-file-darwin"
+  },
+  "author": "Dominic Cassidy",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "cmake-bare": "^1.19.1"
+  }
+}

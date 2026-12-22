@@ -111,19 +111,18 @@ Then, once more than one device writes:
 - [ ] Merge by `createDiffStream`: messages as a union, the rest newest-wins, tombstones for removals
 - [ ] Later: a blind peer holding the encrypted cores, for devices that are never online together
 
-## Phase 2b: big files between ekho users (mailbox pattern, MVP)
+## Phase 2b: files of any size
 
-- [ ] Mailbox secret per install; address derived from it, and the inbox's topic and core keys derived from the secret under their own names, never from the address
-- [ ] Share the address in a private-port LoRa direct message (accepted only if encrypted per contact), or by QR code
-- [ ] Store contacts' addresses; attach button greyed out until a contact's address is known
-- [ ] Send: encrypted Hyperdrive or Hypercore, plus a note with its keys sealed to the recipient's address, in a fresh core announced on the address topic
-- [ ] Receive: inbox on our own address topic, open notes, replicate the drive
-- [ ] Inbox open only while ekho is in the foreground
-- [ ] Notes name their recipient and path under the seal; the inbox refuses any other
-- [ ] Strangers capped per sender key and in total, before any note is opened
-- [ ] A durable outbox: written before sending, retried until delivered or failed, safe to send twice
-- [ ] Delivery receipts signed by the recipient's mailbox key
-- [ ] Timeouts on every fetch, ending in a failed state with a reason
+In place of the mailbox first planned here: see docs/design.md (Files).
+
+- [x] Offered over a private way, got with a tap, moved over Bluetooth or a direct connection, resumed after a drop
+- [x] Saved to Downloads, and the copies ekho made deleted on both sides
+- [x] Ends by itself after a week with nothing moved
+- [ ] Tried between two real phones, over the internet and over Bluetooth, and with ekho off screen
+- [ ] Rooms: members who aren't contacts, once a room can connect its members
+- [ ] An always-on device holding a file for someone who's away
+- [ ] Pictures shown in the chat
+- [ ] Sending from a linked Mac, and a picker on Linux
 
 ## Experiment: over-the-air updates with Pear
 

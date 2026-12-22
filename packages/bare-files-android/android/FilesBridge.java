@@ -1,0 +1,129 @@
+package bare.files.android;
+
+import android.app.Application;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+import java.io.IOException;
+import java.util.Locale;
+
+// Between the addon and Android's files: one the user picks is handed over
+// open, and files are saved to Downloads, hidden until they're whole. A file
+// open here belongs to whoever it's handed to, who closes it.
+public class FilesBridge {
+  static native void nativeOnPicked(int fd, String name, long size);
+
+  private static Application app;
+  // Set once the addon is loaded and its native method registered: a
+  // process the system started again just to deliver a pick has neither.
+  private static volatile boolean registered = false;
+
+  public static void init(Application a) {
+    app = a;
+    registered = true;
+  }
+
+  public static void pick() {
+    Intent intent = new Intent(app, OpenActivity.class);
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    app.startActivity(intent);
+  }
+
+  // `fd` is -1 when nothing was picked, -2 when it couldn't be opened.
+  static void done(int fd, String name, long size) {
+    if (registered) nativeOnPicked(fd, name, size);
+  }
+
+  static void picked(Context context, Uri uri) {
+    String name = null;
+    long size = -1;
+    int fd = -2;
+    ContentResolver files = context.getContentResolver();
+    try (Cursor c =
+        files.query(
+            uri,
+            new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+            null,
+            null,
+            null)) {
+      if (c != null && c.moveToFirst()) {
+        name = c.getString(0);
+        if (!c.isNull(1)) size = c.getLong(1);
+      }
+    } catch (Exception e) {
+      name = null;
+    }
+    try {
+      ParcelFileDescriptor file = files.openFileDescriptor(uri, "r");
+      if (file != null) fd = file.detachFd();
+    } catch (Exception e) {
+      fd = -2;
+    }
+    done(fd, name == null ? "file" : name, size);
+  }
+
+  // A new file in Downloads that nobody else sees until `commit`: its address.
+  public static String create(String name) {
+    ContentValues values = new ContentValues();
+    values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+    values.put(MediaStore.MediaColumns.MIME_TYPE, typeOf(name));
+    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+    Uri uri =
+        app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+    if (uri == null) throw new IllegalStateException("Couldn't make a file in Downloads");
+    return uri.toString();
+  }
+
+  public static int write(String uri) throws IOException {
+    ParcelFileDescriptor file = app.getContentResolver().openFileDescriptor(mine(uri), "w");
+    if (file == null) throw new IOException("Couldn't open the file");
+    return file.detachFd();
+  }
+
+  public static void commit(String uri) {
+    ContentValues values = new ContentValues();
+    values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+    if (app.getContentResolver().update(mine(uri), values, null, null) != 1) {
+      throw new IllegalStateException("The file is gone");
+    }
+  }
+
+  public static void discard(String uri) {
+    app.getContentResolver().delete(mine(uri), null, null);
+  }
+
+  // In whichever app opens its kind; throws if none does.
+  public static void open(String uri) {
+    Uri file = mine(uri);
+    String type = app.getContentResolver().getType(file);
+    Intent view = new Intent(Intent.ACTION_VIEW);
+    view.setDataAndType(file, type == null ? "*/*" : type);
+    view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    app.startActivity(view);
+  }
+
+  // Only ever a file in Downloads, whatever address is asked for.
+  private static Uri mine(String uri) {
+    return ContentUris.withAppendedId(
+        MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentUris.parseId(Uri.parse(uri)));
+  }
+
+  // From how its name ends, never from what whoever sent it said it is. A
+  // kind Android doesn't know keeps its name as it is.
+  private static String typeOf(String name) {
+    int dot = name.lastIndexOf('.');
+    String ending = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
+    String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending);
+    return type == null ? "application/octet-stream" : type;
+  }
+}

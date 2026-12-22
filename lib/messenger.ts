@@ -12,6 +12,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
+import { size } from './sizes.ts'
 import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
@@ -28,6 +29,7 @@ import type {
   RadioChannel,
   RadioMessage,
   Reaction,
+  SentFile,
   SenderProof,
   Via
 } from './types.ts'
@@ -2592,6 +2594,28 @@ export default class Messenger extends EventEmitter {
     else msg.key = key
   }
 
+  // A file offered in a private chat (lib/files.ts): its line, once. `m` is
+  // what brought it, for one of theirs. What becomes of it isn't said here.
+  file(contact: Contact, file: SentFile, m: Incoming | null): void {
+    const mine = m === null
+    const has = (msg: Message) => msg.file?.id === file.id && (msg.state !== 'received') === mine
+    if (this.thread(contact).some(has)) return
+    const via = m?.via === 'ble' || (mine && contact.ble.length > 0) ? 'ble' : 'nostr'
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: '📎 ' + file.name + (file.size > 0 ? ' · ' + size(file.size) : ''),
+      via,
+      state: mine ? 'sent' : 'received',
+      reason: null,
+      address: null,
+      time: this.now(),
+      file,
+      ...(mine ? {} : proofOf(m, via))
+    })
+  }
+
   _push(contact: Contact, msg: Message): void {
     // On a linked device, the phone has said.
     if (msg.state === 'received' && this.relay === null) {
@@ -2620,6 +2644,7 @@ export default class Messenger extends EventEmitter {
     if (
       sender !== null &&
       msg.notice !== true &&
+      msg.file === undefined &&
       sender.nodes.length > 0 &&
       sender.nicks.length > 0 &&
       trust(sender, msg) !== 'suspect'

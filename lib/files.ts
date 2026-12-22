@@ -37,14 +37,7 @@ const SPARE = 200 * 1024 * 1024
 // `packing`: being copied from where it was picked. `offered`: said, and not
 // answered. `wanted`: they, or we, said yes. The rest are how it ended.
 export type FileState =
-  | 'packing'
-  | 'offered'
-  | 'wanted'
-  | 'done'
-  | 'refused'
-  | 'stopped'
-  | 'expired'
-  | 'failed'
+  'packing' | 'offered' | 'wanted' | 'done' | 'refused' | 'stopped' | 'expired' | 'failed'
 
 export type Problem = 'space' | 'save'
 
@@ -82,6 +75,8 @@ export interface Saving {
   write(chunk: Uint8Array): Promise<void>
   // Whole and on the disk: shown to the user from now.
   commit(): Promise<string>
+  // Given up on before `commit`.
+  close(): void
 }
 
 export interface Place {
@@ -95,6 +90,8 @@ export interface Picked {
   // As its owner says; null when it doesn't.
   size: number | null
   chunks: AsyncIterable<Uint8Array>
+  // Called once it's read, or won't be.
+  close(): void
 }
 
 export interface FilesOptions {
@@ -196,7 +193,14 @@ export default class Files extends EventEmitter {
 
     // Picked, but ekho closed before all of it was copied.
     for (const r of this.records) if (r.state === 'packing') r.state = 'failed'
-    for (const r of this.records) if (over(r)) r.folder = null
+    for (const r of this.records) {
+      if (over(r)) r.folder = null
+      // Said again this run: the other side may have been waiting for us.
+      else if (goes(r)) {
+        r.told = false
+        r.said = 0
+      }
+    }
     const complete = opts.complete !== false && this.records.length === (opts.records ?? []).length
     const keep = new Set(this.records.map((r) => r.folder).filter((f) => f !== null))
     this._swept = complete ? sweep(root, keep).catch((err) => this._warn(err)) : Promise.resolve()
@@ -228,6 +232,14 @@ export default class Files extends EventEmitter {
   // Offer a file the user picked: copied first, then said. Rejects with
   // EMPTY or NO_SPACE before anything shows.
   async offer(contact: string, picked: Picked): Promise<void> {
+    try {
+      await this._offer(contact, picked)
+    } finally {
+      picked.close()
+    }
+  }
+
+  async _offer(contact: string, picked: Picked): Promise<void> {
     if (picked.size === 0) throw new Error('EMPTY')
     if ((picked.size ?? 0) + SPARE > (await this._free())) throw new Error('NO_SPACE')
     await this._swept
@@ -322,6 +334,19 @@ export default class Files extends EventEmitter {
     for (const r of this.records) {
       if (r.contact === contact && (id === null || r.id === id)) this.stop(r)
     }
+  }
+
+  // Two contacts became one: what was the one's is the other's.
+  moved(from: string, to: string): void {
+    for (const r of this.records) if (r.contact === from) r.contact = to
+    for (const link of this._links) if (link.contact === from) link.contact = to
+    this._keep()
+    this._pump()
+  }
+
+  // What was last said to a contact didn't get there after all.
+  missed(contact: string): void {
+    for (const r of this.records) if (r.contact === contact && saying(r) !== null) r.told = false
   }
 
   // A link to a contact, proved theirs: what isn't over is said again, and
@@ -476,8 +501,8 @@ export default class Files extends EventEmitter {
     }
     const { id, at, name, size, key, encryption } = record
     const offer = is === 'offer' ? { at, name, size, key, encryption } : {}
-    record.said = this._now()
     record.told = this._say(record.contact, JSON.stringify({ v: 1, id, is, ...offer }))
+    if (record.told) record.said = this._now()
   }
 
   _end(record: FileRecord, state: FileState): void {
@@ -634,12 +659,17 @@ export default class Files extends EventEmitter {
       if (record.saving !== null) await this.place.discard(record.saving).catch(noop)
       const saving = await this.place.create(record.name)
       record.saving = saving.ref
-      this._save(this.records)
-      await unpack(core, record.size, async (chunk) => {
-        if (run.stopped) throw new Error('STOPPED')
-        await saving.write(chunk)
-        run.moved = this._now()
-      })
+      try {
+        this._save(this.records)
+        await unpack(core, record.size, async (chunk) => {
+          if (run.stopped) throw new Error('STOPPED')
+          await saving.write(chunk)
+          run.moved = this._now()
+        })
+      } catch (err) {
+        saving.close()
+        throw err
+      }
       record.saved = await saving.commit()
       record.saving = null
     } catch (err) {

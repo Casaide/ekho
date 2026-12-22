@@ -7,6 +7,7 @@ import crypto from 'hypercore-crypto'
 import createTestnet from 'hyperdht/testnet'
 import Files, { KEPT, TYPE, clean } from '../lib/files.ts'
 import type { FileRecord } from '../lib/files.ts'
+import { Folder, free, pickedAt } from '../lib/downloads.ts'
 import { BLOCK } from '../lib/file-core.ts'
 
 const { test } = tap
@@ -60,7 +61,8 @@ class Downloads {
         this.half.delete(ref)
         this.saved.set(name, b4a.concat(parts))
         return ref
-      }
+      },
+      close: () => {}
     }
   }
 
@@ -183,6 +185,7 @@ function picked(bytes: Uint8Array, name = 'trip.jpg') {
   return {
     name,
     size: bytes.byteLength,
+    close: () => {},
     chunks: (async function* () {
       for (let i = 0; i < bytes.byteLength; i += 100_000) yield bytes.subarray(i, i + 100_000)
     })()
@@ -298,7 +301,12 @@ test('only the one it is for has a say in it', async (t: any) => {
   const copy = { v: 1, id: '0'.repeat(32), is: 'offer', at, name, size, key, encryption }
   bob.files.hear('eve', JSON.stringify(copy))
   t.equal(bob.files.records.length, 1, 'a file of someone else is not theirs to offer')
-  for (const bad of ['', '[]', 'null', JSON.stringify({ ...copy, key: '1'.repeat(64), size: -1 })]) {
+  for (const bad of [
+    '',
+    '[]',
+    'null',
+    JSON.stringify({ ...copy, key: '1'.repeat(64), size: -1 })
+  ]) {
     bob.files.hear('eve', bad)
   }
   t.equal(bob.files.records.length, 1)
@@ -401,6 +409,9 @@ test('coming back on screen wakes the other side, not over and over', async (t: 
   ann.files.again()
   await settle()
   t.equal(bob.woken, 2)
+  await ann.restart()
+  await until(() => bob.woken === 3)
+  t.pass('and on starting')
   t.notOk(ann.files.moving, 'nothing keeps a phone awake for someone away')
 })
 
@@ -414,7 +425,7 @@ test('ekho closed while copying says so, and leaves nothing behind', async (t: a
     await settle(300)
     yield crypto.randomBytes(1000)
   })()
-  const offering = ann.files.offer('bob', { name: 'a', size: null, chunks })
+  const offering = ann.files.offer('bob', { name: 'a', size: null, chunks, close: () => {} })
   await reading
   t.ok(ann.files.moving)
   ann.files.stop(ann.only)
@@ -444,4 +455,24 @@ test('names are safe to show and to save', (t: any) => {
   t.equal(long.length, 80)
   t.ok(long.endsWith('.jpeg'))
   t.equal(TYPE, 'ekho/file')
+})
+
+test('from a file on one disk to a folder on the other', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  const dir = folder(t)
+  const bytes = crypto.randomBytes(700_001)
+  fs.writeFileSync(path.join(dir, 'notes.pdf'), bytes)
+  fs.mkdirSync(path.join(dir, 'to'))
+  fs.writeFileSync(path.join(dir, 'to', 'notes.pdf'), 'mine')
+  bob.files.place = new Folder(path.join(dir, 'to'))
+  await ann.files.offer('bob', pickedAt(path.join(dir, 'notes.pdf')))
+  await until(() => bob.files.records.length === 1)
+  bob.files.want(bob.only)
+  await link(ann, bob)
+  await until(() => ann.only.state === 'done')
+  t.equal(path.basename(bob.only.saved!), 'notes (1).pdf', 'never over one that is there')
+  t.ok(b4a.equals(fs.readFileSync(bob.only.saved!), bytes))
+  t.deepStrictEqual(fs.readdirSync(path.join(dir, 'to')).sort(), ['notes (1).pdf', 'notes.pdf'])
+  t.ok((await free(dir)) > 0)
 })

@@ -163,6 +163,12 @@ export default {
         borderColor: colors.edge
       }
     },
+    note() {
+      return { paddingHorizontal: 14, paddingVertical: 6 }
+    },
+    words() {
+      return { color: colors.soft, fontSize: 12, lineHeight: 18 }
+    },
     row(chosen: boolean) {
       return {
         box: {

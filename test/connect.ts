@@ -6,7 +6,7 @@ import { invite, invited, newCode } from '../lib/connect.ts'
 import Agreements, { TYPE, say, standing } from '../lib/agreements.ts'
 import { EACH, directly, whatConnects } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
-import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
 
 const { test } = tap
 
@@ -273,32 +273,6 @@ test("someone met in person, a channel, a bridge's radio and yourself are never 
   ana.stream.serve(':bo!u@h PRIVMSG ana :' + invite({ key: ANA, code: newCode() }) + '\r\n')
   t.equal(ana.messenger.asking(toBo), null)
 })
-
-// Every text shown.
-function texts(node: any): string[] {
-  const found: string[] = typeof node.text === 'string' ? [node.text] : []
-  for (const child of node.children ?? []) found.push(...texts(child))
-  return found
-}
-
-// A tap on what says `words`, and the screen drawn again.
-async function press(ui: any, words: string): Promise<void> {
-  const find = (node: any, tapped: any = null): any => {
-    if (node.text === words) return tapped
-    const over = node.listenerCount?.('pointerdown') > 0 ? node : tapped
-    for (const child of node.children ?? []) {
-      const found = find(child, over)
-      if (found !== null) return found
-    }
-    return null
-  }
-  const node = find(ui.root)
-  if (node === null) throw new Error('Not on the screen: ' + words)
-  node.emit('pointerdown', { x: 2, y: 2 })
-  node.emit('pointerup', { x: 2, y: 2 })
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  ui.render()
-}
 
 test('asked to connect: put off, or taken with a tap', async (t) => {
   const { ana, bo, toBo } = pair()

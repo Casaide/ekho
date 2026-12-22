@@ -351,7 +351,8 @@ function agreed(direct: DirectState): boolean {
   return direct.on && direct.theirs?.on === true
 }
 
-function proven(contact: Contact, m: any, time: number): boolean {
+// Whether data for the app came over a path that proves it's them.
+export function proven(contact: Contact, m: any, time: number): boolean {
   if (m.proof === undefined) return false
   return proves(contact, { proof: { ...m.proof, via: m.via }, time } as Message)
 }

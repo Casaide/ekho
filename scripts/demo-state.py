@@ -130,6 +130,30 @@ if '--direct' in sys.argv:
         'theirs': {'on': True, 'at': 5, 'wish': 5, 'by': jules['nostr'][0], 'key': None},
     }
 
+# Files in a chat with a contact, on their way and waiting. What's written about
+# them is a file of its own: `--records` prints that instead.
+records = []
+if '--files' in sys.argv:
+    jules['saved'] = True
+    jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
+    for n, (way, name, size, have, is_) in enumerate([
+        ('in', 'ridge map.pdf', 4_200_000, 4_200_000, 'done'),
+        ('out', 'hut roof.mp4', 1_340_000_000, 0, 'offered'),
+        ('in', 'walk on saturday.gpx', 86_000, 0, 'offered'),
+    ]):
+        id = ('%d' % n) * 32
+        m = msg(jules['id'], '📎 ' + name, 'nostr', 'received' if way == 'in' else 'sent', 9 - n)
+        m['file'] = {'id': id, 'name': name, 'size': size}
+        threads[jules['id']].append(m)
+        records.append({
+            'id': id, 'contact': jules['id'], 'way': way, 'name': name, 'size': size, 'have': have,
+            'key': id * 2, 'encryption': id * 2, 'folder': None, 'state': is_, 'at': now, 'moved': now,
+            'told': True, 'said': now, 'saving': None, 'saved': 'x' if is_ == 'done' else None, 'problem': None
+        })
+if '--records' in sys.argv:
+    print(json.dumps(records))
+    sys.exit()
+
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if args and args[0] == anna['id']:
     contacts.append(anna)
