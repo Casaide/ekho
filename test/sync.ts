@@ -6,7 +6,8 @@ import sync from '../lib/sync.ts'
 import { low, said } from '../lib/battery.ts'
 import { field, fixed, number } from '../lib/raw.ts'
 import type { Battery } from '../lib/battery.ts'
-import { fakeTimers, fromRadio, position, settle, wanted } from './helpers.ts'
+import { contactLink, giving, parseLink } from '../lib/radio-link.ts'
+import { fakeTimers, fromRadio, heard, position, proto, settle, wanted } from './helpers.ts'
 
 const { test } = tap
 const { Mailbox } = meshtastic
@@ -262,3 +263,68 @@ test('sync: a message that makes no sense is an error, never a crash', async (t)
   await settle()
   t.ok(errors.length >= 1)
 })
+
+test('sync: what the radio keeps of each radio, its key too, and giving it one from a link', async (t) => {
+  const { radio, client } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  await settle()
+  t.equal(client.users.size, 0)
+
+  const ana = parseLink(ANA)!
+  const other = { ...ana, key: '7'.repeat(64) }
+  // A line of its list is as an announcement is, with the same user inside.
+  const list = (user: typeof ana) => {
+    const contact = field(field(giving(user, OWN), 1)!, 4)!
+    return field(field(field(contact, 2)!, 66)!, 2)!
+  }
+  radio.push(
+    proto([
+      [
+        4,
+        proto([
+          [1, 0x0badcafe],
+          [2, list(ana)]
+        ])
+      ]
+    ])
+  )
+  await settle()
+  t.deepStrictEqual(client.users.get('!0badcafe'), ana)
+  t.equal(client.nodes.get(0x0badcafe).user.longName, 'Ana Pocket')
+
+  // Another key announced under its name: the radio keeps the first.
+  radio.push(heard(0x0badcafe, 4, list(other)))
+  await settle()
+  t.equal(client.users.get('!0badcafe').key, ana.key)
+
+  const bo = { ...ana, id: '!0b0b0b0b', longName: 'Bo' }
+  const sent: Uint8Array[] = []
+  radio.write = (_: unknown, message: Uint8Array) => {
+    sent.push(message)
+  }
+  client.give(bo)
+  await settle()
+  const packet = field(sent[0], 1)!
+  t.equal(fixed(packet, 2), OWN, 'only to our own radio')
+  const data = field(packet, 4)!
+  t.equal(number(data, 1), 6, 'as an admin message')
+  const contact = field(field(data, 2)!, 66)!
+  t.equal(contactLink(parseLink(link(contact))!), contactLink(bo))
+  t.equal(number(contact, 3), null, 'never blocked by a link')
+  t.equal(number(contact, 4), null, 'nor counted as checked')
+  t.equal(client.given.get('!0b0b0b0b'), ana.key)
+  t.equal(client.users.has('!0b0b0b0b'), false, 'kept only once the radio says so')
+  t.equal(client.nodes.get(0x0b0b0b0b).user.longName, 'Bo', 'and can be written to')
+})
+
+// Made with Meshtastic's own Python library.
+const ANA =
+  'https://meshtastic.org/v/#CP6Vt10SSgoJITBiYWRjYWZlEgpBbmEgUG9ja2V0GgNBTkEiBjEyMzQ1NigJOAFCIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g'
+
+function link(contact: Uint8Array): string {
+  return (
+    'https://meshtastic.org/v/#' +
+    b4a.toString(contact, 'base64').replace(/\+/g, '-').replace(/\//g, '_')
+  )
+}

@@ -128,6 +128,14 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Pictures shown in the chat
 - [ ] Sending from a linked Mac, and a picker on Linux
 
+## Radios from links and IRC
+
+- [x] A Meshtastic contact link opens in ekho: whose radio, added to someone on a tap, its key given to your radio
+- [x] The radio behind a bridged nick, offered from its whois
+- [x] Your own radio as a link and a QR code
+- [ ] Tried on a real radio: a key it didn't have, and one it had another of
+- [ ] A key scanned in person as a proof, once direct messages say which key encrypted them
+
 ## Phase 2c: backup and restore
 
 - [x] Everything in one file locked with a passphrase, restored on the first run or from settings

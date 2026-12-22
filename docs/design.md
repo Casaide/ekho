@@ -340,6 +340,20 @@ Nothing that proves a sender reaches someone known by a nick or a node alone, so
 - **An answer gets there.** It waits for a relay while ekho runs, and asking again gets it again. Whoever asked then asks for their profile, since what came before the answer was dropped.
 - **Only a direct chat, only on the phone.** A line in a channel offers nothing, a linked device leaves it to the phone, and a bridge's own radio is nobody to ask, as it speaks for everyone on IRC.
 
+## Radios from links and IRC
+
+A person's radio turns up in two places besides the air: a Meshtastic contact link, and the whois of a nick a bridge made for them. ekho offers it, and the user says whose it is; nothing links by itself and nothing here is ever a proof, as a link, a name and a nick can all be copied.
+
+**Contact links** (`lib/radio-link.ts`) are `https://meshtastic.org/v/#` and a `SharedContact` in base64url: the node number, and its `User` (names, hardware, role, public key, whether it takes messages). One that's cut short, has half a key or a number no radio has is no radio, and opens in the browser like any link. The link's own `should_ignore` and `manually_verified` are never read or passed on: with them, a stranger's link could have your radio block someone, or count a key as checked. Opening one fetches nothing, so it isn't held back as other links from strangers are.
+
+**Radios that take no messages** are shown but not offered. A second address for someone isn't harmless: the radio path writes to whichever of a person's radios was heard last, so a gateway added to someone would take their messages, and nobody would read them. A radio says so itself (`is_unmessagable`); when it doesn't, its role does, as in Meshtastic's own apps.
+
+**Giving the radio a key** is an `add_contact` admin message to our own radio, only on a tap. The radio otherwise trusts the first key it hears for a node. ekho reads the keys the radio holds from its node list (`client.users`), which bare-meshtastic drops, and says when the link's is a different one. The radio may keep its own anyway and doesn't answer, so ekho says "sent", and what it holds is known the next time it sends its list. Once given, the radio path counts it as reachable, as it does any radio in the list. Not tried on a real radio yet.
+
+**From IRC:** a bridge can give each mesh user the host `<node id>.meshtastic.mesh`. ekho asks whois of a contact's `|mt` nicks once, on opening their info, and offers that radio. The real name usually names the node too, but anyone picks their own, so it only counts against: one that names another radio cancels the offer.
+
+**Not done:** counting a key scanned in person as a proof. That needs the radio to say which direct messages were encrypted with it (`pki_encrypted`), which bare-meshtastic drops too.
+
 ## Direct connections: contacts over the internet
 
 Two contacts' phones can connect straight to each other over the internet, by hole punching, with nothing in between: their conversation's log, profiles and shared rooms go over it as they do over Bluetooth (`lib/direct.ts`), and files will. Connecting shows each the other's internet address, so it's off until both say yes (`lib/agreements.ts`), with a switch in a contact's info and an offer in the chat of whoever is asked.

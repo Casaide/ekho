@@ -380,7 +380,7 @@ export function position(lat: number, lon: number, time = 0, bits = 0): Uint8Arr
 }
 
 // Something heard from another radio, on a port.
-function heard(from: number, port: number, payload: Uint8Array): Uint8Array {
+export function heard(from: number, port: number, payload: Uint8Array): Uint8Array {
   const data = proto([
     [1, port],
     [2, payload]
@@ -402,7 +402,7 @@ export function wanted(request: Uint8Array): number {
   return value
 }
 
-function proto(fields: [number, number | Uint8Array][]): Uint8Array {
+export function proto(fields: [number, number | Uint8Array][]): Uint8Array {
   const parts: Uint8Array[] = []
   for (const [field, value] of fields) {
     if (typeof value === 'number') parts.push(varint(field * 8), varint(value))

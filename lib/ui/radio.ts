@@ -1,6 +1,9 @@
+import native from 'bare-native'
 import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
 import { roomName } from '../radio-rooms.ts'
+import { contactLink } from '../radio-link.ts'
+import qr from './qr.ts'
 import {
   colors,
   view,
@@ -10,10 +13,13 @@ import {
   clear,
   detach,
   label,
+  link,
   back,
   topBar,
   titled
 } from './kit.ts'
+
+const { Clipboard } = native
 
 type Room = ReturnType<Ui['messenger']['radioRooms']>[number]
 
@@ -26,10 +32,13 @@ export default class RadioScreen {
 
   _back: any
   _body: any
+  // Whether your radio's code shows.
+  _sharing: boolean
 
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
+    this._sharing = false
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), this._body])
   }
@@ -44,6 +53,7 @@ export default class RadioScreen {
     clear(content)
 
     content.appendChild(this.ui.device.root)
+    this._share()
 
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
@@ -114,6 +124,36 @@ export default class RadioScreen {
       if (info.region !== null) content.appendChild(detail('region', info.region))
       if (info.preset !== null) content.appendChild(detail('preset', info.preset))
     }
+  }
+
+  // Your radio's own link, for someone to add it: a code to scan, or the
+  // link to send. Only once the radio has said who it is.
+  _share(): void {
+    const { radio } = this.ui.messenger
+    const user = radio?.users?.get(radio.id)
+    if (user === undefined) return
+    const { content } = this._body
+    if (!this._sharing) {
+      content.appendChild(link('share your radio', () => this._toggle(true)))
+      return
+    }
+    const url = contactLink(user)
+    content.appendChild(label('your radio'))
+    content.appendChild(qr(url))
+    content.appendChild(
+      note('anyone with meshtastic can scan this to add your radio. in ekho, they open the link.')
+    )
+    content.appendChild(
+      view({ flexDirection: 'row', gap: 16 }, [
+        link('copy link', () => Clipboard.setString(url)),
+        link('close', () => this._toggle(false))
+      ])
+    )
+  }
+
+  _toggle(on: boolean): void {
+    this._sharing = on
+    this.render()
   }
 
   // As the messenger has them; before it does, as the radio said.

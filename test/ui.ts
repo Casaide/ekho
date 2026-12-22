@@ -42,6 +42,7 @@ import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
 import { invite } from 'anypath/ways'
 import { shortNpub } from '../lib/npub.ts'
+import { contactLink } from '../lib/radio-link.ts'
 
 const { test } = tap
 const { Window } = native
@@ -4914,4 +4915,196 @@ test('someone saved from a place opens who they are, from the search on chats', 
   t.equal(ui.page, 'contact', 'not an empty chat that sends nowhere')
   t.ok(ui.goBack())
   t.equal(ui.page, 'chats')
+})
+
+// Radios as Meshtastic's contact links carry them.
+const POCKET = {
+  id: '!0badcafe',
+  longName: 'Ana Pocket',
+  shortName: 'ANA',
+  key: '1'.repeat(64),
+  hardware: 9,
+  role: 0,
+  licensed: false,
+  takes: true
+}
+const GATEWAY = { ...POCKET, id: '!a1b2c3d4', longName: 'Hill Gateway', takes: false }
+
+// A radio that keeps what it's given, as lib/sync.ts has it.
+class KeepingRadio extends FakeRadio {
+  users = new Map<string, typeof POCKET>()
+  given = new Map<string, string | null>()
+  give(user: typeof POCKET) {
+    this.given.set(user.id, user.key)
+  }
+}
+
+function withLinks(t: any) {
+  const opened: string[] = []
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const has = (part: string) => {
+    ui.render()
+    return texts(ui.root).some((s) => s.includes(part))
+  }
+  const tap = async (label: string) => {
+    ui.render()
+    const node = pressable(ui.root, label)
+    if (node === null) return t.fail('nothing to tap says ' + label)
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return { messenger, ui, stream, opened, has, tap }
+}
+
+test("a radio's link opens here: whose it is, added to who sent it only on a tap", async (t) => {
+  const { messenger, ui, stream, opened, has, tap } = withLinks(t)
+  stream.serve(':ana!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
+  const ana = messenger.contacts.byNick('ana')!
+  ui.select(ana)
+  t.notOk(has('show link'), 'it opens no page, so nothing is held back')
+  await tap('Ana Pocket')
+  t.equal(ui.page, 'node')
+  t.deepStrictEqual(opened, [], 'not in the browser')
+  t.ok(has('!0badcafe'))
+  t.ok(has('1111…1111'), 'its key, to compare')
+  t.deepStrictEqual(ana.nodes, [], 'nothing by itself')
+
+  await tap('add to ana')
+  t.deepStrictEqual(ana.nodes, ['!0badcafe'])
+  t.equal(ana.verified, null)
+  t.ok(has('this is how ekho reaches ana.'))
+  t.notOk(has('add to ana'))
+  ui.back()
+  t.equal(ui.page, 'thread', 'back to the chat')
+})
+
+test("a radio's link as someone new, or joining two, said first", async (t) => {
+  const { messenger, ui, has, tap } = withLinks(t)
+  ui.openLink(contactLink(POCKET))
+  await tap('add as someone new')
+  const pocket = messenger.contacts.byNode('!0badcafe')!
+  t.ok(pocket.saved)
+  t.equal(displayName(pocket), 'Ana Pocket')
+
+  const ana = messenger.addContact({ nicks: ['ana'] })
+  ui.openLink(contactLink(POCKET), ana)
+  t.ok(has('this joins ana and Ana Pocket into one person'))
+  t.notOk(has('add as someone new'))
+  await tap('add to ana')
+  t.equal(messenger.contacts.get(pocket.id), null)
+  t.deepStrictEqual(ana.nodes, ['!0badcafe'])
+})
+
+test('a gateway, or your own radio, is never offered as someone to write to', (t) => {
+  const { messenger, ui, has } = withLinks(t)
+  const radio = new KeepingRadio()
+  messenger.setRadio(radio as never)
+  const ana = messenger.addContact({ nicks: ['ana'] })
+  ui.openLink(contactLink(GATEWAY), ana)
+  t.ok(has("doesn't take messages"))
+  t.notOk(has('add to'))
+  t.notOk(has('add as'))
+  t.notOk(has('give my radio'))
+
+  // The link doesn't say, but your radio knows.
+  radio.users.set(POCKET.id, { ...POCKET, takes: false })
+  ui.openLink(contactLink(POCKET), ana)
+  t.ok(has("doesn't take messages"))
+
+  ui.presence.self.node = radio.id
+  ui.openLink(contactLink({ ...POCKET, id: radio.id }), ana)
+  t.ok(has('this is your own radio.'))
+  t.notOk(has('add to'))
+})
+
+test("your radio gets the link's key on a tap, and another key is never replaced quietly", async (t) => {
+  const { messenger, ui, has, tap } = withLinks(t)
+  ui.openLink(contactLink(POCKET))
+  t.ok(has('connect your radio to give it this key.'))
+
+  const radio = new KeepingRadio()
+  messenger.setRadio(radio as never)
+  t.equal(radio.given.size, 0)
+  await tap('give my radio its key')
+  t.equal(radio.given.get(POCKET.id), POCKET.key)
+  t.ok(has('sent to your radio.'))
+  t.notOk(has('give my radio'))
+
+  radio.given.clear()
+  radio.users.set(POCKET.id, { ...POCKET, key: '2'.repeat(64) })
+  t.ok(has('a different key for this radio: 2222…2222'))
+  t.notOk(has('give my radio its key'))
+  await tap("replace my radio's key")
+  t.equal(radio.given.get(POCKET.id), POCKET.key)
+
+  radio.users.set(POCKET.id, POCKET)
+  t.ok(has('your radio has this key.'))
+})
+
+test("the radio behind someone's nick is one tap away, once irc says which it is", async (t) => {
+  const { messenger, ui, stream, has, tap } = withLinks(t)
+  const ana = messenger.addContact({ nicks: ['ana', 'Ana_Pocket|mt', 'Hill|mt'] })
+  ui.showInfo(ana)
+  ui.render()
+  t.deepStrictEqual(
+    stream.lines.filter((l) => l.startsWith('WHOIS')),
+    ['WHOIS Ana_Pocket|mt', 'WHOIS Hill|mt'],
+    'asked once each, and only of a nick a bridge made'
+  )
+  t.notOk(has('add radio'))
+  const answer = (nick: string, id: string, realname: string) => {
+    stream.serve(':s 311 dom ' + nick + ' X ' + id + '.meshtastic.mesh * :' + realname + '\r\n')
+    stream.serve(':s 318 dom ' + nick + ' :End of /WHOIS list.\r\n')
+  }
+  answer('Ana_Pocket|mt', '0badcafe', 'Ana Pocket (!0badcafe, client mute)')
+  answer('Hill|mt', 'a1b2c3d4', 'Hill (!a1b2c3d4, router)')
+  t.ok(has("Hill|mt is the radio !a1b2c3d4, which doesn't take messages."))
+  t.deepStrictEqual(ana.nodes, [])
+  await tap('add radio !0badcafe')
+  t.deepStrictEqual(ana.nodes, ['!0badcafe'])
+  t.equal(ana.verified, null)
+  t.notOk(has('add radio'))
+})
+
+test("a radio's link pasted in someone's info or in search opens it", async (t) => {
+  const { messenger, ui, has, tap } = withLinks(t)
+  const ana = messenger.addContact({ nicks: ['ana'] })
+  ui.showInfo(ana)
+  ui._contact._link.value = contactLink(POCKET)
+  ui._contact._link.emit('submit')
+  t.equal(ui.page, 'node')
+  t.ok(has('add to ana'))
+  t.deepStrictEqual(ana.nicks, ['ana'], 'never taken for a nick')
+
+  ui.open('chats')
+  ui._chats.search(true)
+  ui._chats._search.value = contactLink(POCKET)
+  await tap('Ana Pocket ›')
+  t.equal(ui.page, 'node')
+  t.notOk(has('add to ana'))
+})
+
+test('your own radio is shared as a code and a link, once it says who it is', async (t) => {
+  const { messenger, ui, has, tap } = withLinks(t)
+  ui.open('radio')
+  t.notOk(has('share your radio'))
+  const radio = new KeepingRadio()
+  messenger.setRadio(radio as never)
+  radio.users.set(radio.id, { ...POCKET, id: radio.id })
+  await tap('share your radio')
+  t.ok(has('anyone with meshtastic can scan this'))
+  await tap('copy link')
+  await tap('close')
+  t.ok(has('share your radio'))
 })

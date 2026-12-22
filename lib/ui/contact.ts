@@ -12,6 +12,7 @@ import { switchRow } from './radio.ts'
 import { standing } from '../agreements.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
+import { parseLink } from '../radio-link.ts'
 import {
   colors,
   view,
@@ -100,7 +101,7 @@ export default class ContactScreen {
     this._matches = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
     this._for = null
 
-    this._link = input('+ link a node (!a7c3e91f), nick or nostr key (npub1…)')
+    this._link = input('+ radio id or link, nick or npub1…')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._linkAddress())
 
@@ -306,6 +307,39 @@ export default class ContactScreen {
       asking ? 'asking IRC who ' + nick + ' is…' : "whois needs IRC, which isn't connected"
     )
     this.render()
+  }
+
+  // The radio behind one of their nicks, as a bridge shows it on IRC: one
+  // tap from being theirs. The user's say-so, as anyone can take a nick.
+  _radioOf(contact: Contact, nick: string): void {
+    const { messenger } = this.ui
+    const radio = this.ui.radioOf(nick)
+    if (radio === null || contact.nodes.includes(radio.id)) return
+    if (radio.id === this.ui.presence.self.node) return
+    const { content } = this._body
+    if (!this.ui.takesMessages(radio)) {
+      content.appendChild(
+        says(nick + ' is the radio ' + radio.id + ", which doesn't take messages.")
+      )
+      return
+    }
+    const holder = messenger.contacts.byNode(radio.id)
+    content.appendChild(says('irc says ' + nick + ' is a radio too.'))
+    content.appendChild(
+      button(
+        'add radio ' + radio.id,
+        () => {
+          this.ui.selected = messenger.link(contact, { node: radio.id })
+          this.render()
+        },
+        chip(colors.lora)
+      )
+    )
+    if (holder !== null) {
+      content.appendChild(
+        says('this joins them with ' + displayName(holder) + ' into one person, with one chat.')
+      )
+    }
   }
 
   // What proves a message is theirs, in words: the keys from meeting them,
@@ -601,6 +635,7 @@ export default class ContactScreen {
           )
         }
       }
+      for (const nick of contact.nicks) this._radioOf(contact, nick)
       if (contact.machine !== null) {
         this._proofs(contact, name)
       } else {
@@ -869,6 +904,10 @@ export default class ContactScreen {
   _linkAddress(): void {
     const value = this._link.value.trim()
     if (value === '' || this.ui.selected === null) return
+    if (parseLink(value) !== null) {
+      this._link.value = ''
+      return this.ui.openLink(value, this.ui.selected)
+    }
     const key = toKey(value)
     const address =
       key !== null

@@ -7,6 +7,8 @@ import { displayName } from '../contacts.ts'
 import { personRow, contactOf } from './people.ts'
 import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
+import { parseLink } from '../radio-link.ts'
+import { named } from './node.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
 import { mark } from './echo.ts'
 import style from './style.ts'
@@ -118,6 +120,18 @@ export default class Find {
         ])
       )
       content.appendChild(note('type a name to find anyone, or any room.'))
+      return
+    }
+
+    // A radio's link, pasted.
+    const radio = parseLink(query)
+    if (radio !== null) {
+      content.appendChild(label('a radio'))
+      content.appendChild(
+        view({ flexDirection: 'row' }, [
+          button(named(radio) + ' ›', () => this.ui.openLink(query), chip(colors.lora))
+        ])
+      )
       return
     }
 
