@@ -13,6 +13,7 @@ import { FakeNostr, FakeRadio, clock } from './helpers.ts'
 
 const { test } = tap
 
+const OURS = 'wss://ours.test'
 const IVAN = '!a7c3e91f'
 
 function dir(name: string): string {
@@ -68,6 +69,28 @@ function keeping(url: string, key: string) {
     others: {}
   }
   return { on: true, url, key, said, theirs, ...rest } as never
+}
+
+// Two who met and keep to one relay, which is away.
+async function away(t: any) {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  const theirNostr = new FakeNostr()
+  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
+  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
+  mine.messenger.relaysTo = () => [OURS]
+  mine.messenger.relaysToo = () => []
+  friend.onlyRelay = keeping(OURS, 'b'.repeat(64))
+  nostr.turn('wss://public.test')
+  return { mine, theirs, friend, me, nostr, theirNostr }
+}
+
+async function until(done: () => boolean) {
+  for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
 }
 
 // Met in person: each saves the other, with the other phone's key and log.
@@ -260,20 +283,7 @@ test('sent over Nostr while apart, it goes again over the log once you meet, and
 })
 
 test('waiting for the one relay, it goes over the log once you meet, before anything new', async (t) => {
-  const ours = 'wss://ours.test'
-  const mine = phone(t, 'a')
-  const theirs = phone(t, 'b')
-  const { friend, me } = await meet(mine, theirs)
-  const nostr = new FakeNostr()
-  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
-  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
-  const theirNostr = new FakeNostr()
-  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
-  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
-  mine.messenger.relaysTo = () => [ours]
-  mine.messenger.relaysToo = () => []
-  friend.onlyRelay = keeping(ours, 'b'.repeat(64))
-  nostr.turn('wss://public.test')
+  const { mine, theirs, friend, me, nostr, theirNostr } = await away(t)
 
   const first = mine.messenger.send(friend, 'first')
   const next = mine.messenger.send(friend, 'next')
@@ -281,41 +291,24 @@ test('waiting for the one relay, it goes over the log once you meet, before anyt
 
   const both = once(mine.messenger, 'update', (m) => m.id === next.id && m.state === 'delivered')
   const unlink = await link(mine, theirs)
-  for (let i = 0; i < 100 && mine.messenger.routeFor(friend) !== 'log'; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
+  await until(() => mine.messenger.routeFor(friend) === 'log')
   const last = mine.messenger.send(friend, 'last')
   t.equal(last.via, 'log')
   await both
   t.equal(first.state, 'delivered')
   const lines = () => theirs.messenger.thread(me).map((m) => m.text)
-  for (let i = 0; i < 100 && lines().length < 3; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
+  await until(() => lines().length === 3)
   t.deepStrictEqual(lines(), ['first', 'next', 'last'])
 
   // The relay is back: they have them, so nothing goes.
   nostr.sends.length = 0
-  nostr.turn(ours)
+  nostr.turn(OURS)
   t.equal(nostr.sends.length, 0)
   unlink()
 })
 
 test('the relay back before they said they have it: the same message by both, shown once', async (t) => {
-  const ours = 'wss://ours.test'
-  const mine = phone(t, 'a')
-  const theirs = phone(t, 'b')
-  const { friend, me } = await meet(mine, theirs)
-  const nostr = new FakeNostr()
-  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
-  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
-  const theirNostr = new FakeNostr()
-  theirs.messenger.addPaths({ nostr: theirNostr as never, ntfy: null, geo: null })
-  theirs.messenger.link(me, { nostr: 'a'.repeat(64) })
-  mine.messenger.relaysTo = () => [ours]
-  mine.messenger.relaysToo = () => []
-  friend.onlyRelay = keeping(ours, 'b'.repeat(64))
-  nostr.turn('wss://public.test')
+  const { mine, theirs, friend, me, nostr, theirNostr } = await away(t)
   const msg = mine.messenger.send(friend, 'first')
   theirs.messenger._gotAgain = () => {}
 
@@ -324,10 +317,72 @@ test('the relay back before they said they have it: the same message by both, sh
   t.equal((await arrived).text, 'first')
   t.ok(isWaiting(msg), 'nobody said they have it')
 
-  nostr.turn(ours)
+  nostr.turn(OURS)
   t.equal(msg.state, 'sent')
   const { out } = nostr.sends.at(-1)! as any
   theirNostr.hear('a'.repeat(64), 'first', out.written, msg.rumor)
+  t.equal(theirs.messenger.thread(me).length, 1)
+  unlink()
+})
+
+test('it starts to wait with the phones linked already: it goes over the log by itself', async (t) => {
+  const { mine, theirs, friend, me, nostr } = await away(t)
+  nostr.turn(OURS)
+  // The relay looked up, and never answered.
+  const { send } = nostr
+  nostr.send = (peer, out) => ({ ...send.call(nostr, peer, out), state: 'sending' })
+  const msg = mine.messenger.send(friend, 'first')
+  const unlink = await link(mine, theirs)
+  await until(() => mine.messenger.routeFor(friend) === 'log')
+  t.equal(theirs.messenger.thread(me).length, 0)
+
+  nostr.turn('wss://public.test')
+  nostr.emit('sent', { via: 'nostr', id: 1, state: 'failed', reason: 'RELAY_OFFLINE' })
+  await until(() => msg.state === 'delivered')
+  t.equal(msg.state, 'delivered')
+  t.equal(theirs.messenger.thread(me).length, 1)
+  unlink()
+})
+
+test('their Nostr key gone while a message waits: it still goes over the log, and so does the next', async (t) => {
+  const { mine, theirs, friend, me } = await away(t)
+  const first = mine.messenger.send(friend, 'first')
+  friend.nostr = []
+  const unlink = await link(mine, theirs)
+  await until(() => first.state === 'delivered')
+  t.equal(first.state, 'delivered')
+  mine.messenger.send(friend, 'next')
+  await until(() => theirs.messenger.thread(me).length === 2)
+  t.deepStrictEqual(
+    theirs.messenger.thread(me).map((m) => m.text),
+    ['first', 'next']
+  )
+  unlink()
+})
+
+test('refused by the relay once it is in their log: retried, they see it once', async (t) => {
+  const { mine, theirs, friend, me, nostr } = await away(t)
+  const msg = mine.messenger.send(friend, 'first')
+  const answer = theirs.messenger._gotAgain
+  let held: (() => void) | null = null
+  theirs.messenger._gotAgain = (...args) => {
+    held = () => answer.apply(theirs.messenger, args)
+  }
+  const unlink = await link(mine, theirs)
+  await until(() => held !== null)
+
+  const { send } = nostr
+  nostr.send = (peer, out) => ({
+    ...send.call(nostr, peer, out),
+    state: 'failed',
+    reason: 'blocked: no'
+  })
+  nostr.turn(OURS)
+  t.equal(msg.state, 'failed')
+  mine.messenger.retry(msg)
+  held!()
+  await until(() => msg.state === 'delivered')
+  t.equal(msg.state, 'delivered', 'their word counts, whatever the relay said')
   t.equal(theirs.messenger.thread(me).length, 1)
   unlink()
 })

@@ -124,7 +124,7 @@ function meaning(msg: Message): string {
   }
   if (msg.via === 'nostr' && msg.state === 'sending') return 'waiting for a relay to take it'
   if (msg.via === 'nostr' && msg.state === 'delivered') {
-    return 'a relay took it, and their phone said it has it, over your link'
+    return 'their phone said it has it, over your link'
   }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
