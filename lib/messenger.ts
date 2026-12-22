@@ -292,6 +292,8 @@ export default class Messenger extends EventEmitter {
   _waiting: Map<Message, number>
   // When a relay first said it was too busy for one.
   _refused: WeakMap<Message, number>
+  // The relays that got a copy of one still waiting.
+  _copiedTo: WeakMap<Message, string[]>
   // The relays what you send someone over Nostr may go to, or null for every
   // one (lib/only-relay.ts).
   relaysTo: (contact: Contact | null) => string[] | null
@@ -416,6 +418,7 @@ export default class Messenger extends EventEmitter {
     this._pending = new Map()
     this._waiting = new Map()
     this._refused = new WeakMap()
+    this._copiedTo = new WeakMap()
     this.relaysToo = () => []
     // Your keys, told them where they may never look: told again.
     this.on('left', (contact: any) => {
@@ -2239,8 +2242,9 @@ export default class Messenger extends EventEmitter {
 
   _dispatch(contact: Contact, msg: Message): void {
     this._waiting.delete(msg)
-    // Behind what already waits for the same relay, so they go in order.
-    const only = msg.via === 'nostr' && this.relaysTo(contact) !== null
+    // Behind what already waits for the one relay, so they go in order.
+    // Otherwise each is tried, as a copy may reach them meanwhile.
+    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
     if (only && this._waitingFor(contact).length > 0) {
       this._wait(msg)
       this.emit('update', msg)
@@ -2266,6 +2270,7 @@ export default class Messenger extends EventEmitter {
     if (msg.via === 'nostr') {
       // One that waited, or goes again, is the same message to them.
       out.written = msg.dated ??= this._datedAt(contact, msg)
+      this._copiedTo.set(msg, this._copiesTo(contact))
     }
     const sent = carrier.send(this.peerOf(contact), out)
     // Its own id, to know a copy sent again another way as this one.
@@ -2345,11 +2350,25 @@ export default class Messenger extends EventEmitter {
         // Sent meanwhile, by what another's sending set off.
         if (!this._waiting.has(msg)) continue
         const due = this._waiting.get(msg)! <= this.now()
-        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') break
+        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') {
+          if (onlyRelay(contact!) !== null) break
+          if (!due || !this._uncopied(contact!, msg)) continue
+        }
         this._waiting.delete(msg)
         this._carry(contact!, msg)
       }
     }
+  }
+
+  // The relays up now that get a copy.
+  _copiesTo(contact: Contact): string[] {
+    return this.relaysToo(contact).filter((url) => this.nostr!.up(url))
+  }
+
+  // One of those hasn't had this message yet.
+  _uncopied(contact: Contact, msg: Message): boolean {
+    const had = this._copiedTo.get(msg) ?? []
+    return this._copiesTo(contact).some((url) => !had.includes(url))
   }
 
   // In the order they were written.

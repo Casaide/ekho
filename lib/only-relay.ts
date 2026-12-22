@@ -27,7 +27,9 @@ const CHECK = 5 * 60_000
 // What was written this soon after may have crossed what it's compared with,
 // and two clocks are never the same.
 const CROSSED = 2 * 60_000
-const SKEW = 60_000
+// How far apart two phones' clocks may be before a message counts as had:
+// what's doubted only goes again, and is known by its id.
+const SKEW = 60 * 60_000
 
 // What one side says. `here`: this was sent through that relay and no other,
 // so having it proves the way there works for both. `up`: the relay last
@@ -532,7 +534,10 @@ export function joined(mine: OnlyRelay | null, theirs: OnlyRelay | null): OnlyRe
   mine.was ??= theirs.was
   mine.others = { ...theirs.others, ...mine.others }
   if (theirs.key !== null && theirs.key !== mine.key) {
-    leave(mine, theirs.key, theirs.said.at + 1, theirs.theirs?.at ?? 0)
+    // Not known what they were last told, as after a restore: 0, which they
+    // take however late their last one was.
+    const { at } = theirs.said
+    leave(mine, theirs.key, at > 0 ? at + 1 : 0, theirs.theirs?.at ?? 0)
   }
   return mine
 }

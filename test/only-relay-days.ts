@@ -408,9 +408,8 @@ function play(seed: number, days: Days) {
     }
     if (days.joining && me === ana && random() < 0.05) {
       const other = messenger.contacts.byNostr(cy!.key)!
-      if (other !== contact)
-        random() < 0.5 ? messenger.join(other, contact) : messenger.join(contact, other) {
-        }
+      const [into, from] = random() < 0.5 ? [other, contact] : [contact, other]
+      if (into !== from) messenger.join(into, from)
     }
     if (random() < 0.75) world.settle()
     const wait = random()
@@ -452,10 +451,11 @@ function play(seed: number, days: Days) {
     // A phone restored has lost what it wrote since, and may be told again.
     if (days.restoring) continue
     // Two may write the same to ana, and one of hers go to both of theirs.
-    const all = cy === null ? ours.map((m) => m.text) : null
-    if (all !== null)
-      for (const text of new Set(got)) if (count(got, text) > count(all, text)) twice.push(text) {
-      }
+    if (cy !== null) continue
+    const all = ours.map((m) => m.text)
+    for (const text of new Set(got)) {
+      if (count(got, text) > count(all, text)) twice.push(text)
+    }
   }
   return { lost, twice, chatter: world.sends - sends }
 }

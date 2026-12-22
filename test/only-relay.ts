@@ -662,3 +662,37 @@ test('a relay kept to with one never counts as reaching the others, who get a co
   t.equal(msg.state, 'sent')
   t.deepStrictEqual(ana.nostr.sends.at(-1)!.relays, [PUBLIC])
 })
+
+test('while only a relay kept to with another is up, every message goes there as a copy', (t) => {
+  const { ana } = agree()
+  const ivan = ana.messenger.contacts.add({ nostr: 'd'.repeat(64), saved: true })
+  const copies = () => ana.nostr.sends.filter((s) => s.copies?.length > 0).map((s) => s.out.text)
+  ana.nostr.turn()
+  ana.messenger.send(ivan, 'one')
+  ana.nostr.sends.length = 0
+  ana.nostr.turn(OURS)
+  t.deepStrictEqual(copies(), ['one'], 'what was written while neither was up')
+  ana.messenger.send(ivan, 'two')
+  ana.messenger.send(ivan, 'three')
+  t.deepStrictEqual(copies(), ['one', 'two', 'three'])
+  ana.messenger.sendWaiting()
+  t.equal(copies().length, 3, 'once each')
+})
+
+test('someone joined into another after a restore still hears it is over', (t) => {
+  const { ana, bo, anas } = agree()
+  const cy = 'c'.repeat(64)
+  const other = ana.messenger.contacts.add({ nostr: cy, saved: true })
+  ana.messenger.setOnlyRelay(other, OURS)
+  ana.nostr.sends.length = 0
+  const bos = ana.messenger.contacts.byNostr(BO)!
+  // Restored from when it was off, and not said yet.
+  bos.onlyRelay!.on = false
+  bos.onlyRelay!.theirs = null
+  bos.onlyRelay!.said = { on: false, url: null, here: false, at: 0 }
+  ana.messenger.join(other, bos)
+  ana.nostr.turn(PUBLIC, OURS)
+  ana.only.settle()
+  talk(ana, bo)
+  t.equal(standing(anas()), 'asked')
+})
