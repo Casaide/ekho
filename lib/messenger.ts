@@ -1,4 +1,5 @@
 import EventEmitter from 'bare-events'
+import { joined } from './only-relay.ts'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
@@ -6,6 +7,8 @@ import Contacts, {
   migrate,
   onlyRelay,
   waysTo,
+  onlyInPlaces,
+  isPassing,
   type Address,
   type ContactEntry
 } from './contacts.ts'
@@ -16,6 +19,7 @@ import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
+import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
 import type {
   LogKeys,
@@ -23,7 +27,10 @@ import type {
   Contact,
   IrcMessage,
   Login,
+  MachineAddress,
   Message,
+  Notify,
+  PlaceKey,
   Proof,
   Quote,
   Radio,
@@ -137,13 +144,28 @@ export interface Status {
 }
 
 // The order paths are tried in.
-const PREFER = ['ble', 'lora', 'nostr', 'irc', 'ntfy', 'geo']
+const PREFER = ['ble', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
 // Reactions shown on one message, and from any one person.
 const REACTIONS = 40
 const EACH = 3
+
+// How long after its sender wrote it a message comes in to be late: put
+// where it was written and marked so. Wide enough that a phone whose clock
+// runs a little slow isn't late every time.
+const LATE = 5 * 60 * 1000
+// How far up a late message goes, at most: among the lines a chat shows
+// and keeps, never buried where nobody scrolls.
+const LATE_BACK = 20
+
+// A message of ours over Nostr, sent again over our log once it reaches
+// them: the data's type, and how far back one still goes (a relay keeps
+// wraps about this long), in the last so many lines.
+export const AGAIN = 'ekho/again'
+const AGAIN_BACK = 2 * 24 * 60 * 60 * 1000
+const AGAIN_LINES = 50
 
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
@@ -166,7 +188,8 @@ const BRIDGE = 'irc'
 // channel messages and IRC messages go to sent, as neither has receipts.
 //
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
-// for data from a saved contact, came (incoming, contact) for anything over
+// for data from a saved contact, left (contact) when you no longer keep to one
+// relay with them, and what's there may go unread, came (incoming, contact) for anything over
 // Nostr from someone known, before it's taken.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
@@ -214,6 +237,8 @@ export default class Messenger extends EventEmitter {
   ircCarrier: IrcCarrier
   ble: Logs | null
   nostr: Nostr | null
+  // Private messages with machines, once lib/machines.ts has started.
+  machines: Carrier | null
   ntfy: Ntfy | null
   geo: Geo | null
   // Town names for places, when the app has its list.
@@ -225,7 +250,7 @@ export default class Messenger extends EventEmitter {
   // paths has linked over Bluetooth now, by contact id.
   near: Set<string>
   // Saved contacts connected directly over the internet and not close by
-  // too, by id: their log reaches them, but only after what always did.
+  // too, by id: their log reaches them, first, as close by.
   across: Set<string>
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
@@ -259,9 +284,17 @@ export default class Messenger extends EventEmitter {
   // Messages waiting for the one relay you and someone keep to, each with
   // when to try it next.
   _waiting: Map<Message, number>
+  // When a relay first said it was too busy for one.
+  _refused: WeakMap<Message, number>
   // The relays what you send someone over Nostr may go to, or null for every
   // one (lib/only-relay.ts).
   relaysTo: (contact: Contact) => string[] | null
+  // Copies over the log of messages sent over Nostr, by the log's id, and
+  // the messages they copy: this run's, so after a restart each goes again
+  // once and the other side keeps one.
+  _again: Map<string, Message>
+  _sentAgain: Set<Message>
+  _againSoon: boolean
   // The conversations followed, and what with.
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
@@ -299,6 +332,7 @@ export default class Messenger extends EventEmitter {
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.ble = null
     this.nostr = opts.nostr ?? null
+    this.machines = null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
@@ -340,7 +374,9 @@ export default class Messenger extends EventEmitter {
                 ? this.contacts.byNostr(address)
                 : carrier === 'ble'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
-                  : this.contacts.byNick(address)
+                  : carrier === 'ntfy-private'
+                    ? this.contacts.byMachine(address)
+                    : this.contacts.byNick(address)
           return contact?.id ?? null
         }
       }
@@ -371,10 +407,19 @@ export default class Messenger extends EventEmitter {
 
     this._pending = new Map()
     this._waiting = new Map()
+    this._refused = new WeakMap()
+    // Your keys, told them where they may never look: told again.
+    this.on('left', (contact: any) => {
+      contact.told = 0
+      this._announce()
+    })
     this.relaysTo = (contact) => {
       const url = onlyRelay(contact)
       return url === null ? null : [url]
     }
+    this._again = new Map()
+    this._sentAgain = new Set()
+    this._againSoon = false
     this._followed = new Map()
     this.mirrored = false
     this.phone = null
@@ -553,10 +598,72 @@ export default class Messenger extends EventEmitter {
         id: contact.id,
         name: contact.name,
         nodes: contact.nodes,
-        nicks: contact.nicks
+        nicks: contact.nicks,
+        ...(contact.geo.length === 0 ? {} : { geo: contact.geo })
       })
     }
     return contact
+  }
+
+  // Whoever wrote a line in a Bitchat place, as a contact: someone new if the
+  // user hasn't said who they are.
+  placePerson(msg: Message): Contact {
+    const who = this._placeKey(msg)!
+    const known = this.contacts.byGeo(who.key)
+    if (known === null) return this.addContact({ geo: [who] })
+    // Called what they call themselves now, until you say.
+    if (this.relay === null && isPassing(known) && known.name !== who.name) {
+      known.geo = [who]
+      this.named(known, who.name)
+    }
+    return known
+  }
+
+  // Whether a line's sender opens as a contact. Not when its place isn't
+  // known, saved before ekho kept it; on a linked device that's any line
+  // without one, as the phone may be too old to take people from places.
+  canOpen(msg: Message): boolean {
+    if (msg.via !== 'geo') return true
+    return this._placeKey(msg) !== null && (this.relay === null || msg.cell !== undefined)
+  }
+
+  // Who wrote a line in a place, its bridged copy on IRC included.
+  _placeKey(msg: Message): PlaceKey | null {
+    if (msg.place !== undefined) return msg.place
+    if (msg.via !== 'geo' || msg.state !== 'received') return null
+    const contact = this._of(msg)
+    const only = contact.places.length === 1 ? contact.places[0] : null
+    const cell = msg.cell ?? (isPlace(contact) ? contact.id.slice(PLACE.length) : only)
+    if (cell === null) return null
+    // Any length, from anyone: cut, keeping the end of their key.
+    const name = msg.from!.slice(0, -5).slice(0, NAME) + msg.from!.slice(-5)
+    return { cell, key: msg.address!, name }
+  }
+
+  // Everyone who wrote in Bitchat places, newest first, by their last line:
+  // in one chat, or in all.
+  wrote(contact: Contact | null = null): Writer[] {
+    const last = new Map<string, Writer>()
+    for (const c of contact === null ? this.contacts.all() : [contact]) {
+      if (!c.channel) continue
+      for (const msg of this.thread(c)) {
+        const who = this._placeKey(msg)
+        if (who === null) continue
+        const before = last.get(who.key)
+        if (before === undefined || before.msg.time <= msg.time) last.set(who.key, { who, msg })
+      }
+    }
+    return [...last.values()].sort((a, b) => b.msg.time - a.msg.time)
+  }
+
+  // Someone in a place isn't who the user said after all: their lines there
+  // are a stranger's again.
+  notThem(contact: Contact, key: string): void {
+    const gone = contact.geo.find((g) => g.key === key)!
+    this.contacts.forgetPlace(contact, key)
+    // Not called what the one taken off is.
+    if (contact.name === gone.name && contact.geo.length > 0) contact.name = contact.geo[0].name
+    this.emit('contacts')
   }
 
   // Someone in a private channel with you, by their Nostr key: their
@@ -798,7 +905,10 @@ export default class Messenger extends EventEmitter {
     this._threads.delete(other.id)
     this._read.delete(other.id)
 
+    // Known only from a place, with a name only that place gave: the other's.
+    if (onlyInPlaces(contact) && !onlyInPlaces(other)) contact.name = other.name
     this.contacts.remove(other)
+    for (const geo of other.geo) this.contacts.link(contact, { geo })
     for (const node of other.nodes) this.contacts.link(contact, { node })
     for (const nick of other.nicks) this.contacts.link(contact, { nick })
     for (const nostr of other.nostr) this.contacts.link(contact, { nostr })
@@ -808,10 +918,11 @@ export default class Messenger extends EventEmitter {
       for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
       if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
+    contact.machine ??= other.machine
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
-    contact.onlyRelay ??= other.onlyRelay
+    contact.onlyRelay = joined(contact.onlyRelay, other.onlyRelay)
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
@@ -893,6 +1004,39 @@ export default class Messenger extends EventEmitter {
     this.paths.add(ble)
     this.on('contacts', () => this._follow())
     this._follow()
+    // Someone's log reached: what went to them over Nostr goes again.
+    ble.on('update', () => this._sendAgainSoon())
+  }
+
+  // Private messages with machines, once their feature has started.
+  setMachines(carrier: Carrier): void {
+    this.machines = carrier
+    carrier.on('message', (m: any) => this._onmachine(m))
+    this.paths.add(carrier)
+    this.emit('status')
+  }
+
+  // A machine, from the address it shows: saved, as you chose it, with the key
+  // that proves its messages. Added again, it's reached where it now says.
+  addMachine({ key, inbox, name }: MachineAddress & { name: string }): Contact {
+    let contact = this.contacts.byMachine(key)
+    if (contact === null) {
+      const since = this.now()
+      contact = this.contacts.add({
+        name: name || null,
+        machine: { key, inbox },
+        saved: true,
+        verified: since,
+        proofs: [{ path: 'machine', key, how: 'met', since }]
+      })
+    } else {
+      contact.machine = { key, inbox }
+      contact.saved = true
+    }
+    this.emit('machine', contact)
+    this.emit('contacts')
+    this._ask({ type: 'machine', key, inbox, name })
+    return contact
   }
 
   // A conversation with them as replicated logs, from meeting them in
@@ -1127,6 +1271,19 @@ export default class Messenger extends EventEmitter {
     contact.alias = alias
     this.emit('contacts')
     this._ask({ type: 'rename', contact: contact.id, alias })
+  }
+
+  // What in a channel notifies you: as the user chose, else every message
+  // on an ntfy topic, which is notifications by nature, and elsewhere only
+  // those naming you.
+  notifies(channel: Contact): Notify {
+    return channel.notify ?? (isTopic(channel) ? 'all' : 'names')
+  }
+
+  setNotify(channel: Contact, notify: Notify): void {
+    channel.notify = notify
+    this.emit('contacts')
+    this._ask({ type: 'notify', contact: channel.id, notify })
   }
 
   // Over LoRa, a reply names the message it answers, as Meshtastic's own
@@ -1492,9 +1649,11 @@ export default class Messenger extends EventEmitter {
 
   // Everything said in one conversation, into another.
   _pour(from: string, to: string): void {
-    if (from === to || !this._threads.has(from)) return
-    this._join(from, to)
+    if (from === to) return
     const old = this.contacts.get(from)
+    if (old !== null) this.contacts.get(to)!.notify ??= old.notify
+    if (!this._threads.has(from)) return
+    this._join(from, to)
     if (old !== null) this.contacts.remove(old)
     this.emit('linked')
   }
@@ -1574,9 +1733,12 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     const last = this._read.get(contact.id)
     let count = 0
-    for (let i = thread.length - 1; i >= 0 && thread[i].id !== last; i--) {
+    let i = thread.length - 1
+    for (; i >= 0 && thread[i].id !== last; i--) {
       if (thread[i].state === 'received' && thread[i].notice !== true) count++
     }
+    // Late ones put above where it was read.
+    for (; i >= 0; i--) if (thread[i].unseen === true) count++
     return count
   }
 
@@ -1586,6 +1748,7 @@ export default class Messenger extends EventEmitter {
     // the read would otherwise count as read.
     const thread = this.thread(contact)
     this._read.set(contact.id, thread.at(-1)!.id)
+    for (const m of thread) delete m.unseen
     this.emit('read', contact)
     // Linked: as far as the phone knows the messages, which is up to the
     // last it numbered.
@@ -1599,8 +1762,16 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     const at = thread.findIndex((m) => m.id === id)
     if (at === -1) return
+    let cleared = false
+    for (const m of thread.slice(0, at + 1)) {
+      if (m.unseen === true) cleared = true
+      delete m.unseen
+    }
     const last = this._read.get(contact.id)
-    if (last !== undefined && thread.findIndex((m) => m.id === last) >= at) return
+    if (last !== undefined && thread.findIndex((m) => m.id === last) >= at) {
+      if (cleared) this.emit('read', contact)
+      return
+    }
     this._read.set(contact.id, id)
     this.emit('read', contact)
   }
@@ -1625,34 +1796,26 @@ export default class Messenger extends EventEmitter {
     // Someone you keep to one relay with: it waits for that, rather than go
     // where others can read it.
     if (onlyRelay(contact) !== null) {
-      return (this._pastDirect(
-        contact,
-        now.filter((way) => way !== 'irc')
-      ) ?? 'nostr') as Via
+      return (now.find((way) => way !== 'irc') ?? 'nostr') as Via
     }
-    const best = this._pastDirect(contact, now) ?? options[0]?.carrier
+    const best = now[0] ?? options[0]?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
       : (networkOf(this.paths.get(best)!) as Via)
   }
 
-  // The first of the ways that reach someone now, or null. A log goes first
-  // for someone close by; over the internet it comes after LoRa and Nostr,
-  // which holds a message for when they're gone.
-  _pastDirect(contact: Contact, ways: string[]): string | null {
-    const first = ways[0] ?? null
-    if (first !== 'ble' || !this.across.has(contact.id)) return first
-    return ways.find((way) => way === 'lora' || way === 'nostr') ?? first
-  }
-
   // The way the phone is asked to take, when this linked device said the
   // message is private: one that is, whatever the phone has learned since.
-  // Nostr where it's up, as someone near when the phone last said may have
-  // left. Null leaves it to the phone.
+  // Their log while the phone said they're linked, as it says when it
+  // arrived, and waits for them if they've just left; else Nostr where it's
+  // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (!SEALED.includes(via)) return null
+    if (via === 'ntfy-private') return via
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
+    const linked = this.near.has(contact.id) || this.across.has(contact.id)
+    if (linked && live.includes('ble') && contact.conversations.length > 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
     return live.includes('ble') ? 'ble' : 'nostr'
   }
@@ -1679,15 +1842,17 @@ export default class Messenger extends EventEmitter {
       if (via === 'ble' && !linked) continue
       ways.push(via)
     }
-    return (this._pastDirect(contact, ways) as Via | null) ?? fallback
+    return ways[0] ?? fallback
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
-  // Bluetooth reaches only the phones in the room, so it never sets the
-  // route for everyone else.
+  // Bluetooth reaches only the phones in the room, and a machine's way only
+  // machines, so neither sets the route for everyone else.
   route(): Via {
     if (this.remote !== null) return this.remote.route
-    const on = this.paths.carriers.filter((c) => c !== this.ble && this.paths.enabled(c.name))
+    const on = this.paths.carriers.filter(
+      (c) => c !== this.ble && c !== this.machines && this.paths.enabled(c.name)
+    )
     const carrier = on.find((c) => c.live()) ?? on.at(-1)
     return (carrier === undefined ? null : networkOf(carrier)) as Via
   }
@@ -1703,6 +1868,7 @@ export default class Messenger extends EventEmitter {
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
         ble: contact.conversations.map((c) => c.id).reverse(),
+        'ntfy-private': contact.machine === null ? [] : [contact.machine.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -1877,6 +2043,7 @@ export default class Messenger extends EventEmitter {
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
       if (place.alias !== null) channel.placeNames[cell] = place.alias
+      channel.notify ??= place.notify
       this._join(place.id, channel.id)
       this.contacts.remove(place)
     }
@@ -1899,7 +2066,13 @@ export default class Messenger extends EventEmitter {
     channel.places = channel.places.filter((c) => c !== cell)
     const alias = channel.placeNames[cell] ?? null
     delete channel.placeNames[cell]
-    this.contacts.add({ id: PLACE + cell, name: this._town(cell), alias, channel: true })
+    this.contacts.add({
+      id: PLACE + cell,
+      name: this._town(cell),
+      alias,
+      channel: true,
+      notify: channel.notify
+    })
     this.emit('contacts')
     this.emit('linked')
   }
@@ -1909,6 +2082,12 @@ export default class Messenger extends EventEmitter {
   placeName(cell: string): string {
     const own = this.contacts.get(PLACE + cell)?.alias
     return own ?? this._linkedTo(cell)?.placeNames[cell] ?? this._town(cell)
+  }
+
+  // The conversation a place's lines go to: its own, or the channel it's
+  // linked into; null for one not followed.
+  placeChat(cell: string): Contact | null {
+    return this.contacts.get(PLACE + cell) ?? this._linkedTo(cell)
   }
 
   _town(cell: string): string {
@@ -2058,7 +2237,7 @@ export default class Messenger extends EventEmitter {
   _dispatch(contact: Contact, msg: Message): void {
     this._waiting.delete(msg)
     // Behind what already waits for the same relay, so they go in order.
-    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
+    const only = msg.via === 'nostr' && this.relaysTo(contact) !== null
     if (only && this._waitingFor(contact).length > 0) {
       this._wait(msg)
       this.emit('update', msg)
@@ -2081,7 +2260,16 @@ export default class Messenger extends EventEmitter {
       this.emit('update', msg)
       return
     }
+    if (msg.via === 'nostr') {
+      // One that waited, or goes again, is the same message to them.
+      out.written = this._writtenAt(contact, msg)
+      // How it went before says nothing of this time.
+      for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
+    }
     const sent = carrier.send(this.peerOf(contact), out)
+    // Its own id, to know a copy sent again another way as this one.
+    if (sent.ref !== undefined) msg.rumor = sent.ref
+    else delete msg.rumor
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -2102,16 +2290,30 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
-  // The one relay you keep to with someone couldn't take it, for now: it
-  // waits, and goes by itself (`sendWaiting`). Nowhere else is tried.
+  // Told to the second: the same words again in one are a second later each,
+  // or they'd be taken for one message.
+  _writtenAt(contact: Contact, msg: Message): number {
+    const second = (m: Message) => Math.floor(m.time / 1000)
+    const same = this.thread(contact).filter(
+      (m) => m.state !== 'received' && m.text === msg.text && second(m) === second(msg)
+    )
+    return msg.time + Math.max(0, same.indexOf(msg)) * 1000
+  }
+
+  // The relays it may go by couldn't take it, for now: it waits, and goes by
+  // itself (`sendWaiting`). Nowhere else is tried.
   _await(contact: Contact, msg: Message): void {
-    if (msg.via !== 'nostr' || msg.state !== 'failed' || onlyRelay(contact) === null) return
+    if (msg.via !== 'nostr' || msg.state !== 'failed' || this.relaysTo(contact) === null) return
     const reason = msg.reason ?? ''
     // Up, but asking for less: not again at once.
     const busy = /^(rate-limited|error|auth-required):/.test(reason)
     if (!busy && !AWAY.includes(reason)) return
     // One that keeps saying no isn't busy: said, for you to choose.
-    if (busy && this.now() - msg.time > REFUSED) return
+    if (busy) {
+      const since = this._refused.get(msg) ?? this.now()
+      this._refused.set(msg, since)
+      if (this.now() - since > REFUSED) return
+    }
     this._wait(msg, busy ? this.now() + BUSY : 0)
   }
 
@@ -2157,11 +2359,12 @@ export default class Messenger extends EventEmitter {
     }
   }
 
-  // They may never go back to that relay for the rest: sent again, by every
-  // one. Twice, for one they did get, rather than not at all.
-  sendAgain(contact: Contact): void {
+  // They may never go back to that relay for the rest, up to then: sent
+  // again, by every other. One they did get they know by its id.
+  resend(contact: Contact, until = Infinity): void {
     for (const msg of this.thread(contact)) {
-      if (msg.kept === undefined || isWaiting(msg) || msg.state === 'failed') continue
+      if (msg.kept === undefined || msg.kept > until || isWaiting(msg)) continue
+      if (msg.state !== 'sending' && msg.state !== 'sent') continue
       delete msg.kept
       this._wait(msg)
       this.emit('update', msg)
@@ -2206,6 +2409,21 @@ export default class Messenger extends EventEmitter {
   }
 
   _onsent(sent: Sent): void {
+    const again = this._again.get(sent.via + ':' + sent.id)
+    if (again !== undefined) {
+      // Only their own device having it says they do.
+      if (sent.state !== 'delivered' && sent.state !== 'failed') return
+      this._again.delete(sent.via + ':' + sent.id)
+      // Tried again at the next chance.
+      if (sent.state === 'failed') {
+        this._sentAgain.delete(again)
+        return
+      }
+      if (again.state !== 'sent') return
+      again.state = 'delivered'
+      this.emit('update', again)
+      return
+    }
     if (sent.via === 'lora' && this._reacting.has(sent.id)) {
       const { msg, reaction } = this._reacting.get(sent.id)!
       this._reacting.delete(sent.id)
@@ -2418,7 +2636,82 @@ export default class Messenger extends EventEmitter {
       return
     }
     if (contact === null || !contact.saved) return
+    if (m.data!.type === AGAIN) {
+      if (m.via === 'ble') this._onagain(contact, m)
+      return
+    }
     this.emit('data', m, contact)
+  }
+
+  // Once for everything the logs did this turn: they say so often.
+  _sendAgainSoon(): void {
+    if (this._againSoon) return
+    this._againSoon = true
+    queueMicrotask(() => {
+      this._againSoon = false
+      this._sendAgain()
+    })
+  }
+
+  // What went to someone over Nostr and no further than a relay, sent again
+  // over your log with them now it reaches them: once a run each, only
+  // lately's, and only to a log, never another relay or IRC.
+  _sendAgain(): void {
+    if (this.ble === null || this.mirrored) return
+    const since = this.now() - AGAIN_BACK
+    for (const contact of this.contacts.all()) {
+      if (contact.channel || contact.conversations.length === 0) continue
+      const peer = this.peerOf(contact)
+      if (this.ble.reaches(peer) !== 'now') continue
+      for (const msg of (this._threads.get(contact.id) ?? []).slice(-AGAIN_LINES)) {
+        if (msg.via !== 'nostr' || msg.state !== 'sent' || msg.rumor === undefined) continue
+        if (msg.time < since || msg.file !== undefined || this._sentAgain.has(msg)) continue
+        const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
+        const sent = this.ble.send(peer, { text: '', data: { type: AGAIN, body } })
+        if (sent.state === 'failed') continue
+        this._sentAgain.add(msg)
+        this._again.set(sent.via + ':' + sent.id, msg)
+      }
+    }
+  }
+
+  // A copy over their log of what they sent over Nostr: folded into the
+  // original if that came, else theirs now, where they wrote it.
+  _onagain(contact: Contact, m: Incoming): void {
+    let copy: { id: unknown; text: unknown; at: unknown }
+    try {
+      copy = JSON.parse(m.data!.body)
+    } catch {
+      return
+    }
+    if (typeof copy?.id !== 'string' || typeof copy.text !== 'string' || copy.text === '') return
+    const { id, text } = copy
+    // Only among theirs: an id is all a copy says.
+    const original = this.thread(contact).find(
+      (o) => o.state === 'received' && o.rumor === id && (o.via === 'nostr' || o.via === 'ble')
+    )
+    if (original !== undefined) {
+      if (original.via === 'nostr' && original.also === undefined) {
+        original.also = 'ble'
+        this.emit('update', original)
+      }
+      return
+    }
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text,
+      via: 'ble',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      rumor: id,
+      // When they wrote it, by their word, as over Nostr: their own line.
+      ...when(Number.isFinite(copy.at) ? (copy.at as number) : m.at, this.now()),
+      ...(this.across.has(contact.id) ? { direct: true } : {}),
+      ...proofOf(m, 'ble')
+    })
   }
 
   // A Nostr direct message: from whoever holds that key, or someone new,
@@ -2435,6 +2728,21 @@ export default class Messenger extends EventEmitter {
     }
     contact ??= this.contacts.add({ nostr: m.from })
 
+    // Come already: over their log, sent again when this didn't get here, or
+    // over another relay.
+    if (m.id !== undefined) {
+      const copy = this.thread(contact).find(
+        (o) => o.state === 'received' && (o.via === 'ble' || o.via === 'nostr') && o.rumor === m.id
+      )
+      if (copy !== undefined) {
+        if (copy.via === 'ble' && copy.also === undefined) {
+          copy.also = 'nostr'
+          this.emit('update', copy)
+        }
+        return
+      }
+    }
+
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
@@ -2444,8 +2752,31 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      time: this.now(),
+      ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
+    })
+  }
+
+  // From a machine you added, by the key that signed it; anyone else who
+  // learned where to write is dropped.
+  _onmachine(m: Incoming): void {
+    const contact = this.contacts.byMachine(m.from)
+    if (contact === null || !contact.saved || m.data !== undefined) return
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'ntfy-private',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      // When it was sent, if that was while ekho was closed. Never later than
+      // now, should the machine's clock be ahead.
+      time: Math.min(m.at ?? Infinity, this.now()),
+      ...proofOf(m, 'ntfy-private')
     })
   }
 
@@ -2487,6 +2818,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
+      cell: m.to,
       time: this.now()
     }
     if (this._copied(contact, msg)) return
@@ -2522,6 +2854,11 @@ export default class Messenger extends EventEmitter {
       // A copy of a line hidden here is hidden with it: dropped.
       if (twin === undefined) return recent(this.hidden(contact), msg.time, copy) !== undefined
       twin.also = msg.via
+      // The bridge's mark says it copied someone in the place; without it,
+      // the key there is the bridge's own, for someone on IRC.
+      if (msg.via === 'geo' && twin.state === 'received' && /\|ns$/i.test(twin.from!)) {
+        twin.place = this._placeKey(msg)!
+      }
       this.emit('update', twin)
       return true
     }
@@ -2614,11 +2951,15 @@ export default class Messenger extends EventEmitter {
   }
 
   // Who sent a received message, as a contact, if they're one: in a channel
-  // by their node on LoRa or nick on IRC, otherwise the conversation's.
+  // by their node on LoRa, nick on IRC or key in a place, otherwise the
+  // conversation's.
   _senderOf(contact: Contact, msg: Message): Contact | null {
     if (!contact.channel) return contact
     if (msg.via === 'lora') return this.contacts.byNode(msg.address!)
-    return msg.from === null ? null : this.contacts.byNick(msg.from)
+    if (msg.via === 'geo') return this.contacts.byGeo(msg.address!)
+    if (msg.from === null) return null
+    const placed = msg.place === undefined ? null : this.contacts.byGeo(msg.place.key)
+    return this.contacts.byNick(msg.from) ?? placed
   }
 
   _restore(state: SavedState): void {
@@ -2827,12 +3168,24 @@ export default class Messenger extends EventEmitter {
 
     // In the order they arrive, even a line from a linked device's history
     // that's older than the last: unread counts from the end, so a missed
-    // line put back in time order would count as read.
-    thread.push(msg)
+    // line put back in time order would count as read. Only one its sender
+    // dated, and late, goes where it was written: above where the chat was
+    // read, it stays unread until it's read again.
+    // Unseen is this device's: from another, it's worked out again here.
+    delete msg.unseen
+    const at = msg.late === true ? placeOf(thread, msg.time) : thread.length
+    const read = this._read.get(contact.id)
+    if (at < thread.length && read !== undefined) {
+      const mark = thread.findIndex((m) => m.id === read)
+      if (mark >= at) msg.unseen = true
+    }
+    thread.splice(at, 0, msg)
     this.emit('message', msg, contact)
   }
 }
 
+// The most of a name from a place that's kept.
+const NAME = 60
 // How long after a line the same words from another stranger fold into it.
 const REPEAT_WINDOW = 10 * 60_000
 // How far back our own last line times an answer (lib/automated.ts).
@@ -2853,17 +3206,6 @@ function latest(thread: Message[], since: number, match: (m: Message) => boolean
     if (match(thread[i])) return thread[i]
   }
   return null
-}
-
-// A nick as IRC compares them (rfc1459): any case, and `[]\~` the same as
-// `{}|^`.
-function ircLower(nick: string): string {
-  return nick
-    .toLowerCase()
-    .replace(/\[/g, '{')
-    .replace(/\]/g, '}')
-    .replace(/\\/g, '|')
-    .replace(/~/g, '^')
 }
 
 function senders(map: Map<string, string>): Sender[] {
@@ -2913,6 +3255,12 @@ export type Geo = Carrier & {
   nick?: string | null
 }
 
+// Someone who wrote in a place, and a line of theirs.
+export interface Writer {
+  who: PlaceKey
+  msg: Message
+}
+
 // A place's conversation: a channel known by `geo:` and its cell.
 const PLACE = 'geo:'
 
@@ -2949,14 +3297,22 @@ function packetOf(msg: Message): number | null {
 function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
   if (msg.reactions === undefined) delete ours.reactions
-  Object.assign(ours, msg)
+  // Read or not here is this device's own to say.
+  const { unseen: _unseen, ...rest } = msg
+  Object.assign(ours, rest)
 }
 
 // Whether two contacts have an address in common.
 function shares(a: Contact, b: Contact): boolean {
   const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
+  if (a.machine !== null && a.machine.key === b.machine?.key) return true
+  const keys = (c: Contact) => c.geo.map((g) => g.key)
   return (
-    both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
+    both(keys(a), keys(b)) ||
+    both(a.nostr, b.nostr) ||
+    both(a.ble, b.ble) ||
+    both(a.nodes, b.nodes) ||
+    both(a.nicks, b.nicks)
   )
 }
 
@@ -2975,7 +3331,7 @@ export function isWaiting(msg: Message): boolean {
 }
 
 // The ways only the two people talking can read, whatever radio they have.
-export const SEALED: Via[] = ['nostr', 'ble']
+export const SEALED: Via[] = ['nostr', 'ble', 'ntfy-private']
 
 // A reply as text, for where nothing else says what it answers.
 // Only our own quote marks in it, so `unquoted` can tell where it ends.
@@ -3067,6 +3423,22 @@ function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
 }
 
 function noop() {}
+
+// When a message was said: when its sender wrote it, if they said and it
+// came in late, else now.
+function when(written: number | undefined, now: number): { time: number; late?: true } {
+  if (written === undefined || now - written <= LATE) return { time: now }
+  return { time: Math.max(0, written), late: true }
+}
+
+// Where a message said at `time` goes: after everything said by then, but
+// no further up than the last LATE_BACK lines.
+function placeOf(thread: Message[], time: number): number {
+  const top = Math.max(0, thread.length - LATE_BACK)
+  let at = thread.length
+  while (at > top && thread[at - 1].time > time) at--
+  return at
+}
 
 // The last message both linked devices know, by its id: the last one the
 // phone numbered. Null if none is.

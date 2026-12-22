@@ -18,11 +18,15 @@ public class PushReceiver extends BroadcastReceiver {
     }
   }
 
-  private static void receive(Context context, Intent intent) {
+  private void receive(Context context, Intent intent) {
     String action = intent.getAction();
     String token = intent.getStringExtra("token");
     if (action == null || token == null) return;
     Context app = context.getApplicationContext();
+    if (Senders.has(app, token)) {
+      Senders.receive(app, action, token, intent, goAsync());
+      return;
+    }
     switch (action) {
       case PushBridge.CONNECTOR + "NEW_ENDPOINT":
         String endpoint = intent.getStringExtra("endpoint");

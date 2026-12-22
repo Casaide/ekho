@@ -44,14 +44,15 @@ export default class Store {
     fs.copyFileSync(this.file, this.file + '.' + reason + '-' + Date.now())
   }
 
-  save(data: unknown): void {
+  save(data: unknown, opts: { sync?: boolean } = {}): void {
+    const lasting = opts.sync ?? this._sync
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
 
     const tmp = this.file + '.tmp'
     fs.writeFileSync(tmp, JSON.stringify(data))
-    if (this._sync) sync(tmp)
+    if (lasting) sync(tmp)
     fs.renameSync(tmp, this.file)
-    if (this._sync) sync(path.dirname(this.file))
+    if (lasting) sync(path.dirname(this.file))
   }
 }
 

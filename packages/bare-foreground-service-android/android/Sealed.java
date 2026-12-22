@@ -56,14 +56,23 @@ final class Sealed {
       String text = Nip44.decrypt(wrap.getString("content"), outer);
       if (text == null) return null;
 
-      JSONObject seal = new JSONObject(text);
+      return unseal(new JSONObject(text), secret);
+    } catch (Throwable e) {
+      return null;
+    }
+  }
+
+  // The seal alone, as it comes when nothing had to hide who it's from. Null
+  // unless it's to `secret`.
+  static Sealed unseal(JSONObject seal, byte[] secret) {
+    try {
       if (seal.optInt("kind") != 13) return null;
       String from = seal.getString("pubkey");
       if (!HEX64.matcher(from).matches()) return null;
       byte[] inner = Nip44.conversationKey(secret, Nip44.hex(from));
       if (inner == null) return null;
       if (!Nip44.plausible(seal.getString("content"))) return null;
-      text = Nip44.decrypt(seal.getString("content"), inner);
+      String text = Nip44.decrypt(seal.getString("content"), inner);
       if (text == null) return null;
 
       JSONObject rumor = new JSONObject(text);

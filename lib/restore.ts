@@ -22,7 +22,8 @@ const READY = 'ready'
 
 // What `state` is in a backup: all of it but what's this phone's alone.
 // Linked devices are linked to the phone, not to a copy of it; the push
-// app's address and keys are this install's; and Android asks again on a new
+// app's addresses and keys are this install's, so each machine is told a new
+// one; and Android asks again on a new
 // one. Of the logs, how far others' were read stays, so what they wrote
 // since comes in, and nothing about your own: a restored phone writes new
 // ones, and tells the others (lib/logbook.ts).
@@ -37,6 +38,7 @@ export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
   state.wakeups = null
+  state.machines = null
   state.askedNotifications = false
   state.askedUnrestricted = false
   state.direct = (state.direct ?? 0) + 1

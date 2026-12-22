@@ -136,4 +136,34 @@ cases.push({
   })
 }
 
-process.stdout.write(JSON.stringify({ secret: hex(me), cases }))
+// Seals alone, as a machine's come to the push addon.
+const said = (rumor, to) => {
+  const seal = nip59.createSeal(nip59.createRumor(rumor, friend), friend, to)
+  return JSON.stringify(seal)
+}
+const seals = [
+  {
+    name: 'a message',
+    seal: said({ kind: 14, content: 'диск 91% 💾', tags: [] }, pub),
+    want: want(friend, 14, 'диск 91% 💾')
+  },
+  {
+    name: 'app data',
+    seal: said({ kind: 30078, content: '{}', tags: [['d', 'x']] }, pub),
+    want: want(friend, 30078, '{}')
+  },
+  {
+    name: 'to someone else',
+    seal: said({ kind: 14, content: 'no', tags: [] }, getPublicKey(other)),
+    want: null
+  },
+  { name: 'in another name', seal: inAnotherName(), want: null },
+  { name: 'a wrap', seal: JSON.stringify(cases[0].wrap), want: null },
+  { name: 'not json', seal: 'disk full', want: null }
+]
+function inAnotherName() {
+  const seal = JSON.parse(said({ kind: 14, content: 'no', tags: [] }, pub))
+  return JSON.stringify({ ...seal, pubkey: getPublicKey(other) })
+}
+
+process.stdout.write(JSON.stringify({ secret: hex(me), cases, seals }))

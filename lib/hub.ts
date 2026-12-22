@@ -7,7 +7,9 @@ import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
+import { cleanName } from 'anypath/ways'
 import { lastKnown } from './messenger.ts'
+import { isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
 import type { Profile, SavedProfile } from './profiles.ts'
@@ -54,6 +56,12 @@ export interface Around extends Seen {
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
+  // It takes `machine` (missing from an older phone). Not a newer format,
+  // which would stop an older linked device: that one shows a machine as any
+  // contact.
+  machines?: boolean
+  // It takes `notify` (missing from an older phone).
+  notifies?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -351,12 +359,17 @@ export default class Hub extends EventEmitter {
       if (contacts.get(command.id) !== null) return
       // Only addresses nobody here has: a second holder of a nick or node
       // would make who's who ambiguous. "Same person as" joins the rest.
-      messenger.addContact({
-        id: command.id,
-        name: command.name,
-        nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
-        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null)
-      })
+      const nodes = command.nodes.filter((node) => contacts.byNode(node) === null)
+      const nicks = command.nicks.filter((nick) => contacts.byNick(nick) === null)
+      const geo = (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
+      // Joined into someone here meanwhile: nobody new.
+      if (nodes.length + nicks.length + geo.length === 0) return
+      messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
+      return
+    }
+    if (command.type === 'machine') {
+      const { key, inbox, name } = command
+      messenger.addMachine({ key, inbox, name: cleanName(name) })
       return
     }
     if (command.type === 'join') {
@@ -371,6 +384,7 @@ export default class Hub extends EventEmitter {
       command.type === 'save' ||
       command.type === 'rename' ||
       command.type === 'direct' ||
+      command.type === 'notify' ||
       command.type === 'forget' ||
       command.type === 'read' ||
       command.type === 'address'
@@ -380,6 +394,7 @@ export default class Hub extends EventEmitter {
       if (command.type === 'save') messenger.save(contact, command.saved)
       else if (command.type === 'rename') messenger.rename(contact, command.alias)
       else if (command.type === 'direct') messenger.setDirect(contact, command.on)
+      else if (command.type === 'notify') messenger.setNotify(contact, command.notify)
       else if (command.type === 'read') messenger.readTo(contact, command.id)
       else if (command.type === 'address') {
         if (contact.channel) return
@@ -528,7 +543,7 @@ function valid(command: any): boolean {
       typeof command.text === 'string' &&
       command.text.length <= 1000 &&
       (command.via === null ||
-        ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
+        ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.wrote === undefined ||
@@ -543,6 +558,9 @@ function valid(command: any): boolean {
   }
   if (command?.type === 'direct') {
     return typeof command.contact === 'string' && typeof command.on === 'boolean'
+  }
+  if (command?.type === 'notify') {
+    return typeof command.contact === 'string' && isNotify(command.notify)
   }
   if (command?.type === 'rename') {
     return (
@@ -563,7 +581,17 @@ function valid(command: any): boolean {
       (command.name === null || short(command.name)) &&
       addresses(command.nodes) &&
       addresses(command.nicks) &&
-      command.nodes.length + command.nicks.length > 0
+      (command.geo === undefined || placeKeys(command.geo)) &&
+      command.nodes.length + command.nicks.length + (command.geo?.length ?? 0) > 0
+    )
+  }
+  if (command?.type === 'machine') {
+    return (
+      /^[0-9a-f]{64}$/.test(command.key) &&
+      typeof command.inbox === 'string' &&
+      /^https?:\/\/[^\s/]\S{0,490}$/.test(command.inbox) &&
+      typeof command.name === 'string' &&
+      command.name.length <= 200
     )
   }
   if (command?.type === 'address') {
@@ -635,4 +663,19 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function placeKeys(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length <= 8 &&
+    value.every(
+      (g) =>
+        typeof g?.cell === 'string' &&
+        /^[0-9b-hjkmnp-z]{1,12}$/.test(g.cell) &&
+        typeof g.key === 'string' &&
+        /^[0-9a-f]{64}$/.test(g.key) &&
+        short(g.name)
+    )
+  )
 }

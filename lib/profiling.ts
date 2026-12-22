@@ -88,6 +88,10 @@ export default class Profiling {
       this._keep()
       this.sync()
     })
+    messenger.on('left', (contact: any) => {
+      for (const key of contact.nostr) this.profiles.missed(key)
+      this.sync()
+    })
     this.profiles.on('mine', () => {
       this.sync()
       save()

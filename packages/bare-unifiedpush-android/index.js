@@ -13,6 +13,11 @@ const parse = require('./state')
 // Events: endpoint (url), when the push app gives one; failed (reason);
 // unregistered; wake (object), a decrypted wake-up while the app runs;
 // broken (reason), when a call failed.
+//
+// Beside that one registration, each sender can have an address of its own
+// (`addSender`), known by the key it signs with. Theirs are sealed messages,
+// kept until they're `taken`. Events: senders, when one of their addresses
+// changed; messages, when one came.
 class UnifiedPush extends EventEmitter {
   constructor() {
     super()
@@ -68,12 +73,56 @@ class UnifiedPush extends EventEmitter {
     this._call(() => binding.setConversations(JSON.stringify(map)), undefined)
   }
 
+  // An address for a sender, from a push app. `id`: the key it signs with, hex.
+  addSender(id, distributor, vapid, about = '') {
+    if (!this.ready()) return
+    this._call(() => binding.addSender(id, distributor, vapid, about), undefined)
+  }
+
+  removeSender(id) {
+    if (!this.ready()) return
+    this._call(() => binding.removeSender(id), undefined)
+  }
+
+  // { p256dh, auth, senders: { id: { distributor, endpoint, status, reason } } }
+  senders() {
+    const none = { p256dh: null, auth: null, senders: {} }
+    if (!this.ready()) return none
+    return this._call(() => parse.senders(binding.senders()), none)
+  }
+
+  // { secret, names: { id: { id, name } } }: what opens their messages while
+  // the app is closed, and the notification and name for each; null for none.
+  setOpener(opener) {
+    if (!this.ready()) return
+    this._call(() => binding.setOpener(opener === null ? '' : JSON.stringify(opener)), undefined)
+  }
+
+  // Their messages, oldest first: [{ name, body }].
+  waiting() {
+    if (!this.ready()) return []
+    return this._call(() => JSON.parse(binding.waiting()), [])
+  }
+
+  taken(names) {
+    if (!this.ready()) return
+    this._call(() => binding.taken(JSON.stringify(names)), undefined)
+  }
+
+  // While the app is in front, it shows what comes; else this does.
+  onScreen(on) {
+    if (!this.ready()) return
+    this._call(() => binding.setOnScreen(on ? 'on' : ''), undefined)
+  }
+
   _event(type, json) {
     try {
       if (type === 'wake') this.emit('wake', JSON.parse(json))
       else if (type === 'endpoint') this.emit('endpoint', json)
       else if (type === 'failed') this.emit('failed', json || null)
       else if (type === 'unregistered') this.emit('unregistered')
+      else if (type === 'senders') this.emit('senders')
+      else if (type === 'sender-message') this.emit('messages')
     } catch (err) {
       this._broke(err)
     }

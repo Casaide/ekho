@@ -16,7 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
-import OnlyRelays from './lib/only-relay.ts'
+import OnlyRelays, { alone } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
@@ -50,7 +50,8 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
-import Notifier from './lib/notifier.ts'
+import Notifier, { notificationId } from './lib/notifier.ts'
+import { rulesFor } from './lib/wake.ts'
 import { signalFile } from './lib/signal-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
@@ -58,6 +59,9 @@ import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
+import Machines from './lib/machines.ts'
+import type { MachinesState, SenderPush } from './lib/machines.ts'
+import { parseInvite } from 'anypath/ways'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
@@ -70,7 +74,7 @@ import Translator, { bulgarian, forModel } from './lib/translator.ts'
 import { modelFiles, modelRecords, targets } from './lib/bergamot.ts'
 import Languages from './lib/languages.ts'
 import fetch from 'bare-fetch'
-import type { Command, RadioChannel, RadioState } from './lib/types.ts'
+import type { Command, Contact, RadioChannel, RadioState } from './lib/types.ts'
 import { isPrivate, radioChannel } from './lib/psk.ts'
 import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
@@ -299,33 +303,38 @@ slept.start()
 // to over HTTPS. A linked device has none of its own either.
 // `state` is how far the last run read each server, so what was sent while
 // ekho was closed comes in.
+function inTime<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no answer')), ms)
+    promise.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+async function post(url: string, text: string) {
+  const res = await fetch(url, { method: 'POST', body: text })
+  let id: string | null = null
+  let time: number | null = null
+  try {
+    const sent = await res.json()
+    id = sent.id ?? null
+    time = sent.time ?? null
+  } catch {}
+  return { status: res.status, id, time }
+}
+
+const ntfyNet = {
+  open(url: string) {
+    const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
+    socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+    return socket
+  },
+  async publish(url: string, text: string) {
+    // One that never answers would leave a message on its way for good.
+    return inTime(post(url, text), 30_000)
+  }
+}
 const makeNtfy = (state?: NtfyState) =>
-  starts.run(
-    'ntfy',
-    () =>
-      new NtfyCarrier(
-        {
-          open(url: string) {
-            const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
-            socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
-            return socket
-          },
-          async publish(url: string, text: string) {
-            const res = await fetch(url, { method: 'POST', body: text })
-            let id: string | null = null
-            let time: number | null = null
-            try {
-              const sent = await res.json()
-              id = sent.id ?? null
-              time = sent.time ?? null
-            } catch {}
-            return { status: res.status, id, time }
-          }
-        },
-        { state }
-      ),
-    null
-  )
+  starts.run('ntfy', () => new NtfyCarrier(ntfyNet, { state }), null)
 let ntfy = linkedAtStart ? null : makeNtfy(saved?.ntfySeen ?? undefined)
 // Bitchat location channels: a key per place from this install's own seed,
 // made once, shown under the IRC nick. A linked device has none of its own.
@@ -390,6 +399,40 @@ let askedNotifications: boolean = saved?.askedNotifications ?? false
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
+// Someone's picture for a notification, or their signal as it shows in chats.
+function facePicture(contact: Contact): string | null {
+  return (
+    shownUi?.picture(contact) ??
+    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
+  )
+}
+async function loadSenders(): Promise<SenderPush> {
+  const addon: any = await import('bare-unifiedpush-android')
+  return addon.default
+}
+// Machines that message you, each at an address of its own from the phone's
+// push app: the addon is loaded only once there's one (lib/machines.ts).
+const makeMachines = (state: MachinesState | null) =>
+  new Machines(messenger, {
+    secret: nostrSecret,
+    secretHex: b4a.toString(nostrSecret, 'hex'),
+    ntfy: ntfyNet,
+    post: fetch,
+    load: Bare.platform === 'android' ? loadSenders : null,
+    name: () => profiling?.profiles.mine?.name || setup.nick || 'ekho',
+    notificationId: (contact) => notificationId(contact.id),
+    // What came is deleted from the addon once saved, so for good.
+    save: () => saveNow({ sync: true }),
+    picture: (contact) => facePicture(contact),
+    linked: () => linker.linked,
+    leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
+    state
+  })
+const machines = part(
+  'machines',
+  () => makeMachines(saved?.machines ?? null),
+  () => starts.run('machines', () => makeMachines(null), null)
+)
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -529,7 +572,9 @@ if (onlyRelays !== null) {
 }
 // The relays this device connects to: yours, and those kept to with someone.
 function relaysWanted(): string[] {
-  return setup.nostr ? [...setup.relays, ...(onlyRelays?.extra().keys() ?? [])] : []
+  return setup.nostr
+    ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
+    : []
 }
 const direct =
   agreements === null
@@ -786,25 +831,30 @@ function state() {
     ble: b4a.toString(bleSeed, 'hex'),
     logs: logs?.toJSON(),
     direct: agreements?.generation ?? saved?.direct ?? 0,
-    wakeups: waking?.state ?? saved?.wakeups ?? null
+    wakeups: waking?.state ?? saved?.wakeups ?? null,
+    machines: machines?.toJSON() ?? saved?.machines ?? null
   }
 }
 
 // At once, when ekho is paused or closing too.
-function saveNow() {
+// False if it couldn't be.
+// `sync`: on the disk for good once this returns, even if the battery goes.
+function saveNow(opts: { sync?: boolean } = {}): boolean {
   if (timer !== null) clearTimeout(timer)
   timer = null
   setupChanged()
   try {
-    store.save(state())
+    store.save(state(), opts)
+    return true
   } catch (err) {
     console.error('save:', (err as Error).message)
+    return false
   }
 }
 
 messenger.on('message', save)
-Bare.on('suspend', saveNow)
-Bare.on('exit', saveNow)
+Bare.on('suspend', () => saveNow())
+Bare.on('exit', () => saveNow())
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -1746,16 +1796,28 @@ if (downloads) {
   const { place, pick } = downloads
   ui.backups = starts.run(
     'backups',
-    () => new Backups({ dir: DATA, saved: toBackUp, here: stopWaking, place, pick }),
+    () => new Backups({ dir: DATA, saved: toBackUp, here: leaving, place, pick }),
     null
   )
-  ui.backups?.on('update', () => ui.schedule())
+  ui.backups?.on('update', () => {
+    ui.schedule()
+    // A restore called off: what waited for it comes in.
+    void machines?.sync()
+  })
 }
 // This install's push address is still with whatever wakes it: undone by the
 // restored ekho, which wouldn't know of it.
 function stopWaking() {
   const { on = false, undo = false, vapid = null } = waking?.state ?? saved?.wakeups ?? {}
   return on || undo || vapid !== null ? { wakeups: { on: false, undo: true, vapid: null } } : {}
+}
+function leaving() {
+  return { ...stopWaking(), ...keepMachines() }
+}
+// The machines' addresses are this install's, and still good: kept, as a
+// machine that only sends would never hear of new ones.
+function keepMachines() {
+  return machines === null || machines.state.vapid === null ? {} : { machines: machines.toJSON() }
 }
 function toBackUp() {
   return {
@@ -1946,6 +2008,8 @@ function tellLinked() {
   }
   linker.hub.around({
     answers: true,
+    machines: true,
+    notifies: true,
     me: messenger.mine.nostr,
     radioChannels,
     server: serverChannels,
@@ -2186,6 +2250,53 @@ openUrl = await starts.wait(
   null
 )
 
+// Machines that message you: their addresses asked for once linking says
+// whose they are, and what came while ekho was closed taken in.
+if (machines !== null) {
+  const current = machines
+  ui.setMachines(current)
+  let said: string | null = null
+  current.on('change', () => {
+    if (current.error !== null && current.error !== said) log.warn('machines: ' + current.error)
+    said = current.error
+    guard('machines: save', save)
+  })
+  const sync = () => void current.sync()
+  linked.then(sync, sync)
+  // Unlinked, the machines of the phone this was linked to are not its own:
+  // they know that phone's key, not ours.
+  let was = linkedAtStart
+  linker.on('role', (role: string) => {
+    if (was && role !== 'linked') {
+      guard('machines: unlinked', () => {
+        for (const contact of current.all()) messenger.save(contact, false)
+      })
+    }
+    was = role === 'linked'
+    sync()
+  })
+  Bare.on('suspend', () => current.onScreen(false))
+  Bare.on('resume', () => current.onScreen(true))
+}
+
+// A machine's code scanned with the camera, or its link tapped, opens ekho:
+// asked about, never added by itself.
+if (Bare.platform === 'android' && openUrl !== null) {
+  const { opened } = openUrl as unknown as { opened: () => string | null }
+  const look = () =>
+    guard('opening a link', () => {
+      const url = opened()
+      if (url === null) return
+      const invite = parseInvite(url)
+      if (invite !== null) return ui.addMachine(invite)
+      // A machine's notification, tapped.
+      const contact = messenger.contacts.byMachine(url.slice('anypath://chat/'.length))
+      if (contact !== null && onboarded) ui.select(contact)
+    })
+  linked.then(look, look)
+  Bare.on('resume', look)
+}
+
 // A notification when a message is for you and ekho isn't in front, on
 // Android and macOS. Each platform's is our own addon (packages/), built for
 // it alone; the other platforms' builds defer it.
@@ -2211,10 +2322,9 @@ const notifier =
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
             ],
-            // Their picture, or their signal as it shows in chats.
-            picture: (contact) =>
-              shownUi?.picture(contact) ??
-              signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
+            picture: facePicture,
+            elsewhere: (msg) =>
+              msg.via === 'ntfy-private' && machines?.here === true && !linker.linked
           }),
         null
       )
@@ -2269,17 +2379,12 @@ if (Bare.platform === 'android' && notifier !== null) {
         (s) => linker.push(s),
         {
           state: saved?.wakeups ?? null,
-          rules: () => ({
-            names: [
+          rules: () =>
+            rulesFor(messenger, [
               setup.nick,
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
-            ],
-            saved: messenger.contacts
-              .all()
-              .filter((c) => c.saved && !c.channel)
-              .flatMap((c) => c.nicks)
-          }),
+            ]),
           keeper: () => !linker.linked && linker.runsIrc(),
           remote: () => linker.pushState()
         }

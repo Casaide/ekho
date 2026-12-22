@@ -1,4 +1,15 @@
-import type { Contact, ContactLog, DirectState, Login, OnlyRelay, Proof, Via } from './types.ts'
+import type {
+  Contact,
+  ContactLog,
+  DirectState,
+  Login,
+  MachineAddress,
+  Notify,
+  OnlyRelay,
+  PlaceKey,
+  Proof,
+  Via
+} from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -12,6 +23,8 @@ export default class Contacts {
   _byNostr: Map<string, Contact>
   _byBle: Map<string, Contact>
   _byLog: Map<string, Contact>
+  _byMachine: Map<string, Contact>
+  _byGeo: Map<string, Contact>
 
   constructor(entries: ContactEntry[] = []) {
     this._byId = new Map()
@@ -20,6 +33,8 @@ export default class Contacts {
     this._byNostr = new Map()
     this._byBle = new Map()
     this._byLog = new Map()
+    this._byMachine = new Map()
+    this._byGeo = new Map()
 
     for (const entry of entries) this.add(entry)
   }
@@ -29,16 +44,30 @@ export default class Contacts {
     const nicks = entry.nicks ?? (entry.nick ? [entry.nick] : [])
     const nostr = Array.isArray(entry.nostr) ? entry.nostr : entry.nostr ? [entry.nostr] : []
     const ble = entry.ble ?? []
+    const geo = entry.geo ?? []
     const channel = entry.channel ?? false
     const conversations = entry.conversations ?? []
+    const machine = isMachine(entry.machine) ? entry.machine : null
 
     const contact: Contact = {
-      id: entry.id ?? this._free(nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel)),
-      name: entry.name ?? nodes[0] ?? nicks[0] ?? npubish(nostr[0] ?? ble[0]),
+      id:
+        entry.id ??
+        this._free(
+          machine === null
+            ? (nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], geo[0], channel))
+            : 'machine:' + machine.key
+        ),
+      name:
+        entry.name ??
+        nodes[0] ??
+        nicks[0] ??
+        geo[0]?.name ??
+        npubish(nostr[0] ?? ble[0] ?? machine?.key),
       alias: entry.alias ?? null,
       nodes,
       nicks,
       nostr,
+      geo,
       ble,
       conversations,
       channel,
@@ -52,7 +81,9 @@ export default class Contacts {
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
       direct: isDirect(entry.direct) ? entry.direct : null,
-      onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null
+      onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
+      machine,
+      notify: isNotify(entry.notify) ? entry.notify : null
     }
 
     this._byId.set(contact.id, contact)
@@ -63,11 +94,13 @@ export default class Contacts {
 
   // Add a node, a nick or a Nostr key to a contact. Joining two contacts that turn out to
   // be one person is the Messenger's job, as it owns their threads.
-  link(contact: Contact, { node = null, nick = null, nostr = null, ble = null }: Address): Contact {
+  link(contact: Contact, address: Address): Contact {
+    const { node = null, nick = null, nostr = null, ble = null, geo = null } = address
     if (node && !contact.nodes.includes(node)) contact.nodes.push(node)
     if (nick && !contact.nicks.some((n) => same(n, nick))) contact.nicks.push(nick)
     if (nostr && !contact.nostr.includes(nostr)) contact.nostr.push(nostr)
     if (ble && !contact.ble.includes(ble)) contact.ble.push(ble)
+    if (geo && !contact.geo.some((g) => g.key === geo.key)) contact.geo.push(geo)
     this._index(contact)
     return contact
   }
@@ -76,6 +109,12 @@ export default class Contacts {
   forget(contact: Contact, { nostr }: { nostr: string }): void {
     contact.nostr = contact.nostr.filter((k) => k !== nostr)
     if (this._byNostr.get(nostr) === contact) this._byNostr.delete(nostr)
+  }
+
+  // Take someone's key in a place off a contact: it's nobody's again.
+  forgetPlace(contact: Contact, key: string): void {
+    contact.geo = contact.geo.filter((g) => g.key !== key)
+    if (this._byGeo.get(key) === contact) this._byGeo.delete(key)
   }
 
   remove(contact: Contact): void {
@@ -92,9 +131,14 @@ export default class Contacts {
     for (const key of contact.ble) {
       if (this._byBle.get(key) === contact) this._byBle.delete(key)
     }
+    for (const { key } of contact.geo) {
+      if (this._byGeo.get(key) === contact) this._byGeo.delete(key)
+    }
     for (const { id } of contact.conversations) {
       if (this._byLog.get(id) === contact) this._byLog.delete(id)
     }
+    const key = contact.machine?.key
+    if (key !== undefined && this._byMachine.get(key) === contact) this._byMachine.delete(key)
   }
 
   get(id: string): Contact | null {
@@ -117,9 +161,19 @@ export default class Contacts {
     return this._byBle.get(key) ?? null
   }
 
+  // Who the user said has that key in a Bitchat place.
+  byGeo(key: string): Contact | null {
+    return this._byGeo.get(key) ?? null
+  }
+
   // Whoever your conversation with that id is.
   byLog(id: string): Contact | null {
     return this._byLog.get(id) ?? null
+  }
+
+  // The machine whose messages that key signs.
+  byMachine(key: string): Contact | null {
+    return this._byMachine.get(key) ?? null
   }
 
   // The contact someone seen is, by any of their nodes or nicks.
@@ -156,7 +210,9 @@ export default class Contacts {
     for (const nick of contact.nicks) this._byNick.set(nick.toLowerCase(), contact)
     for (const key of contact.nostr) this._byNostr.set(key, contact)
     for (const key of contact.ble) this._byBle.set(key, contact)
+    for (const { key } of contact.geo) this._byGeo.set(key, contact)
     for (const { id } of contact.conversations) this._byLog.set(id, contact)
+    if (contact.machine !== null) this._byMachine.set(contact.machine.key, contact)
   }
 }
 
@@ -167,10 +223,11 @@ export interface Address {
   nostr?: string | null
   // A phone's Bluetooth key, as hex.
   ble?: string | null
+  geo?: PlaceKey | null
 }
 
 // What `add` takes: a saved contact, or a new one with one node and nick.
-export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
+export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo'> {
   id?: string
   name?: string | null
   alias?: string | null
@@ -180,6 +237,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   nostr?: string | string[] | null
   // Saved before Bluetooth, none.
   ble?: string[]
+  // Saved before people in places could be opened, none.
+  geo?: PlaceKey[]
   conversations?: ContactLog[]
   channel?: boolean
   // Saved before places were linked, none.
@@ -195,6 +254,8 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   told?: number
   direct?: DirectState | null
   onlyRelay?: OnlyRelay | null
+  machine?: MachineAddress | null
+  notify?: Notify | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -222,8 +283,10 @@ function idOf(
   nick: string | undefined,
   key: string | undefined,
   ble: string | undefined,
+  geo: PlaceKey | undefined,
   channel: boolean
 ): string {
+  if (nick === undefined && geo !== undefined) return 'bitchat:' + geo.key
   if (nick === undefined) return key === undefined ? 'ble:' + ble : 'nostr:' + key
   return channel ? nick : 'irc:' + nick.toLowerCase()
 }
@@ -241,6 +304,10 @@ export function migrate(entry: ContactEntry): ContactEntry {
     for (const { key } of logs) proofs.push({ path: 'log', key, how: 'met', since: 0 })
   }
   return { ...entry, verified: 0, proofs }
+}
+
+export function isNotify(value: unknown): value is Notify {
+  return value === 'all' || value === 'names' || value === 'none'
 }
 
 // As saved, or from a phone's feed: one that isn't what it should be is as
@@ -271,6 +338,8 @@ function isOnlyRelay(o: any): o is OnlyRelay {
   if (![o.no, o.sent, o.seen, o.said.at].every(time)) return false
   if (![o.key, o.was].every((v) => v === null || typeof v === 'string')) return false
   if (![o.doubt, o.owed, o.said.here].every((v) => typeof v === 'boolean')) return false
+  const left = (l: any) => typeof l?.key === 'string' && time(l.at) && time(l.seen)
+  if (!Array.isArray(o.left) || !o.left.every(left)) return false
   const t = o.theirs
   return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.written))
 }
@@ -287,6 +356,18 @@ export function onlyRelay(contact: Contact): string | null {
   return heard && said.here && said.url === url && seen === said.at ? url : null
 }
 
+// As saved, or from a phone's feed: one that isn't an address is dropped.
+function isMachine(m: any): m is MachineAddress {
+  if (typeof m !== 'object' || m === null) return false
+  if (!/^[0-9a-f]{64}$/.test(m.key) || !/^https?:\/\/[^/]/.test(m.inbox)) return false
+  try {
+    new URL(m.inbox)
+    return true
+  } catch {
+    return false
+  }
+}
+
 // A key, short enough to read as a name until they're given one.
 function npubish(key: string): string {
   return key.slice(0, 8) + '…'
@@ -296,12 +377,27 @@ function same(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
 }
 
+// Someone known from Bitchat places and nowhere else: there's no writing to
+// them alone, only in the place.
+export function onlyInPlaces(contact: Contact): boolean {
+  return !contact.channel && contact.geo.length > 0 && waysTo(contact).length === 0
+}
+
+// Someone known from one place and nowhere else, whom you neither saved nor
+// named: they go by the name they use there now, which can change.
+export function isPassing(contact: Contact): boolean {
+  return (
+    onlyInPlaces(contact) && contact.geo.length === 1 && !contact.saved && contact.alias === null
+  )
+}
+
 // Every way there is to a person, whether or not it can be used now.
 export function waysTo(contact: Contact): Via[] {
   return [
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
     ...(contact.nicks.length > 0 ? ['irc' as const] : []),
     ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.conversations.length > 0 ? ['ble' as const] : [])
+    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
+    ...(contact.machine !== null ? ['ntfy-private' as const] : [])
   ]
 }

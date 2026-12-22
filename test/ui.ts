@@ -40,6 +40,8 @@ import { Folder, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
+import { invite } from 'anypath/ways'
+import { shortNpub } from '../lib/npub.ts'
 
 const { test } = tap
 const { Window } = native
@@ -4630,4 +4632,286 @@ test('a backup is offered on the first page of the first run', async (t) => {
   t.equal(await shows('close ekho and open it again'), true)
   t.equal(ui.goBack(), true)
   t.equal(ui.backups!.restoring, 'none', 'left, it never takes over unsaid')
+})
+
+const NAS = { key: '7'.repeat(64), inbox: 'https://ntfy.example.org/upnas', name: 'nas' }
+
+// Where a machine stands, set by hand.
+class FakeMachines extends EventEmitter {
+  here = true
+  now = 'on'
+  installed = [
+    { id: 'ntfy', name: 'ntfy' },
+    { id: 'sunup', name: 'Sunup' }
+  ]
+  used: string[] = []
+  carrier = { publicKey: '8'.repeat(64) }
+
+  status() {
+    return this.now
+  }
+
+  apps() {
+    return this.installed
+  }
+
+  app() {
+    return this.installed[0]?.id ?? null
+  }
+
+  reason() {
+    return 'NETWORK'
+  }
+
+  async use(id: string) {
+    this.used.push(id)
+  }
+}
+
+function withMachines(t: any, own = {}) {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(own), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const machines = new FakeMachines()
+  ui.setMachines(machines as never)
+  return { messenger, ui, machines }
+}
+
+test('a machine is added from its link, only once you say yes', async (t) => {
+  const { messenger, ui } = withMachines(t)
+  ui.open('settings')
+  const row = pressable(ui.root, 'machines')!
+  row.emit('pointerdown', { x: 10, y: 10 })
+  row.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.page, 'machines', 'the tap opened it')
+
+  const screen = ui._machines
+  screen._link.value = 'https://example.org'
+  screen._link.emit('submit')
+  t.ok(texts(ui.root).some((s) => s.includes("isn't a machine's link")))
+
+  screen._link.value = invite(NAS)
+  screen._link.emit('submit')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('nas'))
+  t.ok(shown.includes('ntfy.example.org'), 'the server it is reached through')
+  t.ok(shown.includes(shortNpub(NAS.key)), 'its key, to compare')
+  t.ok(shown.includes(shortNpub('8'.repeat(64))), 'and yours')
+  t.equal(messenger.contacts.byMachine(NAS.key), null, 'nothing yet')
+
+  ui.back()
+  ui.adding = null
+  ui.addMachine(NAS)
+  screen._add()
+  const contact = messenger.contacts.byMachine(NAS.key)!
+  t.ok(contact.saved)
+  t.equal(ui.page, 'contact')
+  t.equal(ui.selected, contact)
+  ui.back()
+  t.equal(ui.page, 'chats', 'never back to the question')
+})
+
+test("a machine's info says how it stands, and what to do", (t) => {
+  const opened: string[] = []
+  const { messenger, ui, machines } = withMachines(t, {
+    openUrl: (url: string) => opened.push(url)
+  })
+  const contact = messenger.addMachine(NAS)
+  ui.showInfo(contact)
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  const now = (state: string) => {
+    machines.now = state
+    ui.render()
+  }
+
+  t.ok(says('even when ekho is closed'))
+  t.ok(says('checked by its key'))
+  t.notOk(says("doesn't need this app"), 'none of what is for people')
+  t.notOk(says('same person as'))
+  t.notOk(says('connect directly'))
+  t.ok(says(shortNpub('8'.repeat(64))), 'it may still ask about your key')
+  now('told')
+  t.ok(says('say yes there'))
+  now('telling')
+  t.ok(says(shortNpub('8'.repeat(64))), 'your key, which it asks about')
+  now('choose')
+  t.ok(says('Sunup'))
+  now('refused')
+  t.ok(says('get online'))
+  now('broken')
+  t.ok(says('something went wrong'))
+  now('starting')
+  now('elsewhere')
+  ui.linking.role = 'linked'
+  ui.render()
+  t.ok(says('through your phone'), "linked, it's the phone's")
+  t.notOk(says('link this device'))
+  ui.linking.role = 'alone'
+  machines.installed = []
+  now('app')
+  t.ok(says('install a push app'))
+  t.ok(says('find a push app'))
+  now('refused')
+  now('broken')
+})
+
+test("a machine's conversation is private, and says how it goes", (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  ui.select(contact)
+  t.ok(texts(ui.root).includes('private'))
+  t.notOk(texts(ui.root).includes('not private'))
+  t.ok(texts(ui.root).includes('machine'), 'not online or offline, which nothing says')
+  messenger.send(contact, 'hello')
+  ui.render()
+  const [msg] = messenger.thread(contact)
+  t.equal(msg.state, 'failed', 'with nothing to send it')
+  t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
+})
+
+test('a link for a machine you have says where your answers would go', (t) => {
+  const { messenger, ui } = withMachines(t)
+  messenger.addMachine(NAS)
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  ui.addMachine(NAS)
+  t.notOk(says('changes where'))
+  ui.goBack()
+  t.equal(ui.adding, null, 'not asked again later')
+  ui.addMachine({ ...NAS, inbox: 'https://elsewhere.example.org/x' })
+  t.ok(says('changes where'))
+  t.ok(says('elsewhere.example.org/x'))
+})
+
+test('a link opened during the first run waits for its end', (t) => {
+  const { ui } = withMachines(t)
+  ui.onboarded = false
+  ui.page = 'onboarding'
+  ui.addMachine(NAS)
+  t.equal(ui.page, 'onboarding')
+  t.notOk(ui.onboarded)
+  ui.finishOnboarding()
+  t.equal(ui.page, 'machines')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+})
+
+test('a channel’s details choose what notifies you; an ntfy topic’s, all or nothing', async (t) => {
+  const alerts = 'https://ntfy.example.org/alerts'
+  const messenger = new Messenger({
+    ircChannels: ['#sofia'],
+    ntfy: new FakeNtfy() as never,
+    topics: [alerts]
+  })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const sofia = messenger.contacts.get('#sofia')!
+
+  ui.select(sofia)
+  ui.open('contact')
+  ui.render()
+  t.ok(texts(ui.root).includes('only messages with your name in them notify you.'), 'as it starts')
+  const all = pressable(ui.root, 'all messages')!
+  all.emit('pointerdown', { x: 5, y: 5 })
+  all.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(messenger.notifies(sofia), 'all')
+  t.ok(texts(ui.root).includes('every message here notifies you.'), 'and says so')
+
+  ui.select(messenger.contacts.get(alerts)!)
+  ui.open('contact')
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('all messages') && shown.includes('nothing'))
+  t.notOk(shown.includes('only my name'), 'nothing on a topic names you')
+
+  ui.select(messenger.addContact({ nicks: ['lena'], saved: true }))
+  ui.open('contact')
+  ui.render()
+  t.notOk(texts(ui.root).includes('// notify me about'), 'not for one person')
+})
+
+test('a name in a place opens who they are, to join with someone you know', async (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx2ty'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const tap = (label: string) => {
+    const screen = ui.page === 'contact' ? ui._contact.root : ui._thread.root
+    const node = pressable(screen, label)!
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+  }
+  const line = (name: string) => texts(ui._thread.root).includes(name)
+
+  const place = messenger.contacts.get('geo:sx2ty')!
+  geo.say('sx2ty', 'b'.repeat(60) + 'cc3e', 'hello', 'kuku')
+  ui.presence.names('#town', ['georgi'])
+  ui.select(place)
+  tap('kuku#cc3e')
+  await until(() => ui.page === 'contact')
+  t.equal(ui.page, 'contact')
+  let shown = texts(ui.root)
+  t.ok(shown.includes('on bitchat · not in your contacts · not verified'))
+  t.notOk(shown.includes('message'), 'nothing to write to them alone')
+  t.ok(shown.includes('open #sx2ty'))
+
+  // Never opened, so no contact of theirs yet: found all the same.
+  ui._contact._same.value = 'geor'
+  ui._contact._match()
+  tap('georgi')
+  await until(() => texts(ui._contact.root).includes('not them'))
+  shown = texts(ui.root)
+  t.ok(shown.includes('message'), 'their nick is a way to them')
+  t.ok(shown.includes('not them'))
+
+  ui.goBack()
+  await until(() => line('georgi'))
+  t.equal(ui.page, 'thread')
+  t.ok(texts(ui._thread.root).includes('georgi'), 'their line shows the new name')
+  t.notOk(texts(ui._thread.root).includes('kuku#cc3e'))
+
+  ui.showInfo(place)
+  t.ok(texts(ui.root).some((v) => v.includes('wrote here · 1')))
+  tap('georgi')
+  await until(() => ui.selected !== place)
+  ui.goBack()
+  t.equal(ui.selected, place, 'back to the list they were picked from')
+  tap('georgi')
+  await until(() => ui.selected !== place)
+  t.equal(ui.selected?.name, 'georgi')
+  tap('not them')
+  await until(() => messenger.contacts.byGeo('b'.repeat(60) + 'cc3e') === null)
+  t.equal(messenger.contacts.byGeo('b'.repeat(60) + 'cc3e'), null)
+  ui.select(place)
+  await until(() => line('kuku#cc3e'))
+  t.ok(texts(ui._thread.root).includes('kuku#cc3e'), 'a stranger again')
+})
+
+test('someone saved from a place opens who they are, from the search on chats', (t) => {
+  const geo = new FakeGeo()
+  const messenger = new Messenger({ geo: geo as never, places: ['sx2ty'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  geo.say('sx2ty', 'b'.repeat(60) + 'cc3e', 'hello', 'kuku')
+  const kuku = messenger.placePerson(messenger.wrote()[0].msg)
+  ui.open('chats')
+  t.notOk(texts(ui.root).includes('kuku#cc3e'), 'no empty row in chats for a look at someone')
+  messenger.save(kuku, true)
+  ui.pick(kuku)
+  t.equal(ui.page, 'contact', 'not an empty chat that sends nowhere')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'chats')
 })

@@ -38,7 +38,8 @@
             "written": 5
           },
           "key": "c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
-          "was": "wss://relay.invalid"
+          "was": "wss://relay.invalid",
+          "left": []
         }
       }
     ],

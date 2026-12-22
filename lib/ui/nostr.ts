@@ -1,6 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
+import { alone } from '../only-relay.ts'
 import { npub } from '../npub.ts'
 import { relay, SUGGESTED_RELAYS } from '../setup.ts'
 import {
@@ -105,12 +106,14 @@ export default class NostrScreen {
       )
     }
     // Those a contact asked for, used with them and nobody else.
-    for (const [url, names] of this._alone()) {
+    const { messenger } = this.ui
+    const contacts = messenger.relay === null ? messenger.contacts.all() : []
+    for (const [url, people] of alone(contacts, relays)) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           view({ flex: 1 }, [
             text(url, { color: colors.text, fontSize: 12 }, 1),
-            text('only for messages with ' + names.join(', '), {
+            text('only for messages with ' + people.map(displayName).join(', '), {
               color: colors.muted,
               fontSize: 11
             })
@@ -138,18 +141,6 @@ export default class NostrScreen {
         ])
       )
     }
-  }
-
-  _alone(): Map<string, string[]> {
-    const alone = new Map<string, string[]>()
-    const { messenger, setup } = this.ui
-    if (messenger.relay !== null) return alone
-    for (const contact of messenger.contacts.all()) {
-      const url = contact.onlyRelay?.url ?? null
-      if (url === null || setup.relays.includes(url)) continue
-      alone.set(url, [...(alone.get(url) ?? []), displayName(contact)])
-    }
-    return alone
   }
 
   // The suggested relays not added yet.

@@ -59,6 +59,8 @@ Someone in a private radio channel with you isn't a stranger, so their message c
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.
 
+People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
+
 ## One person, two paths
 
 The same person often shows up twice: as their radio node, and as their IRC nick (`BLAGOY` and `BLAGOY|mt` are the same person). ekho can't know that by itself, as anyone can type any nick. You can:
@@ -67,6 +69,12 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
 4. From then on, the same message from them over both paths within two minutes shows once, labelled `[lora + irc]`.
+
+It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
+
+You can type anyone ekho has seen, even if you never opened them: on IRC, on your radio, or writing in a place.
+
+Joining is only your word for it, so it never makes a message proven to be theirs.
 
 ## Who is this nick?
 

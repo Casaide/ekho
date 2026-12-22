@@ -181,7 +181,9 @@ export class FakeNostr extends EventEmitter {
       reason: live ? null : 'NOSTR_OFFLINE',
       address: peer.addresses.nostr?.[0] ?? null,
       as: 'native',
-      next: []
+      next: [],
+      // A rumor id of its own: the one the recipient's carrier names it by.
+      ...(live ? { ref: 'rumor-' + this.sends.length } : {})
     }
   }
 
@@ -189,8 +191,14 @@ export class FakeNostr extends EventEmitter {
     return []
   }
 
-  hear(from: string, text: string): void {
-    this.emit('message', { via: 'nostr', from, text })
+  hear(from: string, text: string, written?: number, id?: string): void {
+    this.emit('message', {
+      via: 'nostr',
+      from,
+      text,
+      ...(written === undefined ? {} : { written }),
+      ...(id === undefined ? {} : { id })
+    })
   }
 
   hearData(from: string, data: { type: string; body: string }): void {

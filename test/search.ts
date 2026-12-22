@@ -18,6 +18,7 @@ function contact(name: string, own: Partial<Contact> = {}): Contact {
     nostr: [],
     channel: false,
     saved: true,
+    geo: [],
     ...own
   }
 }

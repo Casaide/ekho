@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
-import { vapidKeys } from './push.ts'
-import type { Vapid } from './push.ts'
+import { vapidKeys } from 'anypath/push'
+import type { Vapid } from 'anypath/push'
 import type { PushSetup, PushState } from './wakes.ts'
 import type { Rules } from './wake.ts'
 

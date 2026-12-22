@@ -253,6 +253,12 @@ export default class Profiles extends EventEmitter {
     this.emit('change')
   }
 
+  // What was sent to a key may never be read: due again, if they haven't
+  // said they hold it.
+  missed(key: string): void {
+    this._sent.delete(key)
+  }
+
   // Forget every key but these, and the rooms': a contact removed takes
   // their profile and what we knew of them with them.
   keep(keys: Set<string>): void {

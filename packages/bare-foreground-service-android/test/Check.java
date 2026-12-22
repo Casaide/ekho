@@ -73,6 +73,21 @@ public class Check {
       expect("wrap: " + c.getString("name"), ok);
     }
 
+    JSONArray seals = wraps.getJSONArray("seals");
+    for (int i = 0; i < seals.length(); i++) {
+      JSONObject c = seals.getJSONObject(i);
+      String[] got = Opened.seal(wraps.getString("secret"), c.getString("seal"));
+      JSONObject want = c.optJSONObject("want");
+      boolean ok =
+          want == null
+              ? got == null
+              : got != null
+                  && got[0].equals(want.getString("from"))
+                  && got[1].equals(String.valueOf(want.getInt("kind")))
+                  && got[2].equals(want.getString("content"));
+      expect("seal: " + c.getString("name"), ok);
+    }
+
     told();
     keys();
 

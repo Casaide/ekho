@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="casa.cassidy.ekho.testpush">
+  <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
+  <queries>
+    <package android:name="casa.cassidy.ekho" />
+  </queries>
+  <application android:label="Test push app">
+    <receiver android:name=".PushApp" android:exported="true">
+      <intent-filter>
+        <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        <action android:name="org.unifiedpush.android.distributor.UNREGISTER" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>
