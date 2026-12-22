@@ -1295,14 +1295,15 @@ export default class Messenger extends EventEmitter {
   }
 
   // The way the phone is asked to take, when this linked device said the
-  // message is private: Nostr where it can, as someone near when the phone
-  // last said may have left. Null leaves it to the phone, which with
-  // neither up has nothing private to break: see `wayOr`.
+  // message is private: one that is, whatever the phone has learned since.
+  // Nostr where it's up, as someone near when the phone last said may have
+  // left. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (via !== 'nostr' && via !== 'ble') return null
     const live = this.remote?.live ?? []
-    if (contact.nostr.length > 0 && live.includes('nostr')) return 'nostr'
-    return live.includes('ble') ? 'ble' : null
+    if (contact.nostr.length === 0) return 'ble'
+    if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
+    return live.includes('ble') ? 'ble' : 'nostr'
   }
 
   // On a linked device, the way the phone will take, from what it said can
