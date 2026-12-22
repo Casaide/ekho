@@ -315,6 +315,14 @@ People with the same private radio channel already share a key, so they can find
 - **Startup.** `rooms.json`, apart from the main state and started on its own: if it fails, rooms are off for that run and channels keep the picture they last had. A file of the wrong shape is set aside. A linked device leaves its rooms and takes the phone's pictures.
 - **Next.** Which radio is whose, checked by a code sent to it over LoRa before it's believed; then direct links over the internet (off until switched on, as each sees the other's internet address) and files once both agree.
 
+## Connect: someone known only from IRC or the radio
+
+Nothing that proves a sender reaches someone known by a nick or a node alone, so their profile and private chats had no way in but meeting. **ask to connect on ekho** (`lib/connect.ts`) sends a line with your Nostr key the way you already talk: `I use ekho to chat privately. My contact: nostr:npub1…`. It reads sensibly without ekho and fits in one radio message, bridged or not. The other ekho offers to connect; saying yes sends the same line back and saves the key with the contact, and the first ekho takes that answer by itself, as asking was its yes.
+
+- **It proves nothing.** Anyone who can write as that nick or node can ask, so the contact stays not verified and the offer says to be sure it's them.
+- **Never over what's there.** Not for someone met in person or who has a Nostr key already, and a key another contact holds isn't taken on a line's word. The one exception is a message request from that key: their private message can arrive before their answer, and it joins the same chat.
+- **Only a direct chat, only on the phone.** A line in a channel offers nothing, and a linked device leaves it to the phone.
+
 ## First P2P feature: big files between ekho users
 
 LoRa and IRC can't carry files. Between two ekho users with internet, the Holepunch stack can. Keep it to the minimum: the mailbox pattern from [cero-base](https://github.com/lekinox/cero-base/blob/main/docs/core.md), followed rather than depended on.

@@ -140,7 +140,7 @@ export default class ContactScreen {
     if (set !== null) {
       const by = messenger.contacts.byNostr(set.by)
       const who =
-        set.by === messenger.mine.nostr || set.by === sharing?.rooms.publicKey
+        set.by === (messenger.phone ?? messenger.mine.nostr) || set.by === sharing?.rooms.publicKey
           ? 'you'
           : by?.saved
             ? displayName(by)
@@ -559,6 +559,7 @@ export default class ContactScreen {
         }
       }
       content.appendChild(this._link)
+      this._connecting(contact, name)
       this._proofs(contact, name)
 
       // Found by name, nick or node as you type: a list of everyone
@@ -605,6 +606,33 @@ export default class ContactScreen {
         )
       }
     }
+  }
+
+  // Someone known only from IRC or the radio: asking them to connect on
+  // ekho, or saying yes.
+  _connecting(contact: Contact, name: string): void {
+    const { messenger } = this.ui
+    if (!this.ui.setup.nostr || !messenger.canConnect(contact)) return
+    const asking = messenger.asking(contact) !== null
+    const asked = !asking && messenger.asked(contact)
+    const title = asking ? 'connect on ekho' : 'ask to connect on ekho'
+    const connect = () => {
+      messenger.connect(contact)
+      this.render()
+    }
+    this._body.content.appendChild(
+      button(asked ? 'ask again to connect' : title, connect, chip(colors.accent))
+    )
+    let says = 'sends them a short message. if they use ekho and say yes, you chat privately and '
+    if (asking) says = name + ' asked. you chat privately and '
+    this._body.content.appendChild(
+      text(
+        asked
+          ? 'asked. waiting for ' + name + ' to say yes in ekho.'
+          : says + "see each other's profile.",
+        { color: colors.muted, fontSize: 11, lineHeight: 16 }
+      )
+    )
   }
 
   // People matching what's typed in "same person as", nearest name first.

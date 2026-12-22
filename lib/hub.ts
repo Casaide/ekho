@@ -48,6 +48,8 @@ export interface Around extends Seen {
   // Here rather than an entry of its own, which an older ekho takes for
   // something else.
   where?: Record<string, Spot>
+  // The phone's Nostr key, which its own pictures in a channel are signed by.
+  me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
 }

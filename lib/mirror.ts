@@ -99,6 +99,7 @@ export default class Mirror extends EventEmitter {
     this.messenger.relay = null
     this.messenger.mirrored = false
     this.messenger.near = new Set()
+    this.messenger.phone = null
     this.messenger.setRemote(null)
   }
 
@@ -122,6 +123,7 @@ export default class Mirror extends EventEmitter {
       messenger.setRadioChannels(entry.around.radioChannels)
       messenger.near = new Set(entry.around.near ?? [])
       messenger.answers = entry.around.answers === true
+      messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
       if (entry.around.where !== undefined) this.emit('where', entry.around.where)

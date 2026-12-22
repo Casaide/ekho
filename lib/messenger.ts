@@ -35,6 +35,7 @@ import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
+import { invite, invited } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
@@ -240,6 +241,8 @@ export default class Messenger extends EventEmitter {
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
   mirrored: boolean
+  // On a linked device, the phone's Nostr key, once it said.
+  phone: string | null
   _unradio: (() => void) | null
   _unirc: (() => void) | null
 
@@ -340,6 +343,7 @@ export default class Messenger extends EventEmitter {
     this._pending = new Map()
     this._followed = new Map()
     this.mirrored = false
+    this.phone = null
     this._unradio = null
     this._unirc = null
 
@@ -602,6 +606,58 @@ export default class Messenger extends EventEmitter {
     }
 
     return contact
+  }
+
+  // Whether someone can be asked to connect on ekho: known by a radio or a
+  // nick alone, not met, and this device has a Nostr key. A linked device
+  // leaves it to the phone.
+  canConnect(contact: Contact): boolean {
+    return (
+      this.relay === null &&
+      this._mine.nostr !== null &&
+      !contact.channel &&
+      contact.verified === null &&
+      contact.nostr.length === 0 &&
+      (contact.nodes.length > 0 || contact.nicks.length > 0)
+    )
+  }
+
+  // Whether you've asked them.
+  asked(contact: Contact): boolean {
+    if (!this.canConnect(contact)) return false
+    return this.thread(contact).some((m) => {
+      return m.state !== 'received' && m.state !== 'failed' && invited(m.text) === this._mine.nostr
+    })
+  }
+
+  // The last line of theirs that asks you, or null.
+  asking(contact: Contact): Message | null {
+    if (!this.canConnect(contact)) return null
+    return this.thread(contact).findLast((m) => this._invitation(contact, m) !== null) ?? null
+  }
+
+  // Ask someone to connect, or say yes to them: they get your key the way
+  // they wrote, and theirs is kept. It proves nothing about who they are.
+  connect(contact: Contact): void {
+    const ask = this.asking(contact)
+    this.send(contact, invite(this._mine.nostr!), ask === null ? {} : { via: ask.via })
+    if (ask !== null) this._connect(contact, invited(ask.text)!)
+  }
+
+  // The key someone's line asks to connect with, or null. A key somebody
+  // else has isn't taken on their word, unless it's only a stranger's who
+  // wrote with it.
+  _invitation(contact: Contact, msg: Message): string | null {
+    if (msg.state !== 'received' || (msg.via !== 'lora' && msg.via !== 'irc')) return null
+    const key = invited(msg.text)
+    if (key === null || key === this._mine.nostr || !this.canConnect(contact)) return null
+    const holder = this.contacts.byNostr(key)
+    return holder === null || this.isRequest(holder) ? key : null
+  }
+
+  _connect(contact: Contact, key: string): void {
+    this.link(contact, { nostr: key })
+    this.save(contact, true)
   }
 
   // Mark two contacts as one person: `other`'s addresses and messages move
@@ -2367,7 +2423,12 @@ export default class Messenger extends EventEmitter {
 
   _push(contact: Contact, msg: Message): void {
     // On a linked device, the phone has said.
-    if (msg.state === 'received' && this.relay === null) this._noteKey(contact, msg)
+    if (msg.state === 'received' && this.relay === null) {
+      this._noteKey(contact, msg)
+      // Their answer to being asked: both have said yes.
+      const key = this._invitation(contact, msg)
+      if (key !== null && this.asked(contact)) this._connect(contact, key)
+    }
     let thread = this._threads.get(contact.id)
     if (thread === undefined) {
       thread = []

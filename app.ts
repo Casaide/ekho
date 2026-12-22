@@ -1624,6 +1624,7 @@ function tellLinked() {
   }
   linker.hub.around({
     answers: true,
+    me: messenger.mine.nostr,
     radioChannels,
     server: serverChannels,
     ...presence.toJSON(),
