@@ -35,12 +35,16 @@ import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
-import { CONNECT, invite, invited, newCode, type Invitation } from './connect.ts'
+import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
 
 const HOUR = 60 * 60_000
 // New people from private channels who can write as people you know, an hour.
 const MATES = 8
+// A yes to connecting a relay didn't take waits this long, doubling; the same
+// one goes again only after this long.
+const ANSWER_RETRY = 60_000
+const ANSWER_AGAIN = 5 * 60_000
 
 export interface MessengerOptions {
   contacts?: Contacts
@@ -234,10 +238,12 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
-  // Your yes to whoever asked to connect, by their key: waiting for a
-  // relay, and on its way.
-  _answers: Map<string, string>
-  _answering: Map<string, { key: string; code: string }>
+  // Your last yes to each key that asked to connect: when to try it again,
+  // how long the wait is after, and what it's sent as once it's on its way.
+  _answers: Map<
+    string,
+    { code: string; body: string; since: number; at: number; wait: number; sent: string | null }
+  >
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
@@ -296,7 +302,6 @@ export default class Messenger extends EventEmitter {
     this._always = new Map()
     this._mates = []
     this._answers = new Map()
-    this._answering = new Map()
     // Bluetooth first for whoever is close by: no airtime, no internet, and
     // delivered. Nostr before IRC: private, where both reach someone.
     this.paths = new AnyPath(
@@ -633,7 +638,7 @@ export default class Messenger extends EventEmitter {
 
   // Whether you've asked them.
   asked(contact: Contact): boolean {
-    return this.canConnect(contact) && this._codes(contact).length > 0
+    return this.canConnect(contact) && this._asks(contact).some((m) => m.state !== 'failed')
   }
 
   // The last line of theirs that asks you, or null.
@@ -657,8 +662,12 @@ export default class Messenger extends EventEmitter {
       return contact
     }
     const { key, code } = invited(ask.text)!
-    this._answer(key, code)
-    return this._connect(contact, key)
+    this._answer(key, code, ask.via)
+    // Saved under whoever has the key already, if you do.
+    const holder = this.askedAs(ask)
+    if (holder !== null && holder.saved) return this.join(holder, contact)
+    this._connect(contact, key)
+    return contact
   }
 
   _invitation(msg: Message): Invitation | null {
@@ -667,51 +676,79 @@ export default class Messenger extends EventEmitter {
     return ask === null || ask.key === this._mine.nostr ? null : ask
   }
 
-  // The codes you've asked them with.
-  _codes(contact: Contact): string[] {
-    const asks = this.thread(contact)
-      .filter((m) => m.state !== 'received' && m.state !== 'failed')
-      .map((m) => invited(m.text))
-    return asks.filter((a) => a !== null && a.key === this._mine.nostr).map((a) => a!.code)
+  // Your lines asking them. One shown as failed may still have arrived, with
+  // only the radio's answer lost.
+  _asks(contact: Contact): Message[] {
+    return this.thread(contact).filter((m) => {
+      return m.state !== 'received' && invited(m.text)?.key === this._mine.nostr
+    })
   }
 
-  // Saved under one contact: whoever's saved with the key already, else
-  // them, with what a stranger's key wrote.
-  _connect(contact: Contact, key: string): Contact {
-    const holder = this.contacts.byNostr(key)
-    if (holder !== null && holder !== contact && holder.saved) return this.join(holder, contact)
+  _connect(contact: Contact, key: string): void {
     this.link(contact, { nostr: key })
     this.save(contact, true)
-    return contact
   }
 
-  // Your yes, until a relay takes it.
-  _answer(key: string, code: string): void {
-    this._answers.set(key, code)
+  // Your yes, until a relay takes it. The same one asked for again right
+  // away, as by a line that came twice, goes once.
+  _answer(key: string, code: string, via: Via): void {
+    const last = this._answers.get(key)
+    if (last?.code === code && this.now() - last.since < ANSWER_AGAIN) return
+    const as = via === 'lora' ? this.node : (this.irc?.nick ?? this._mine.irc?.nick)
+    const body = answer(code, as ?? '')
+    this._answers.set(key, { code, body, since: this.now(), at: 0, wait: ANSWER_RETRY, sent: null })
     this._sendAnswers()
   }
 
   _sendAnswers(): void {
-    for (const [key, code] of this._answers) {
-      if (this.nostr === null || this.nostr.state !== 'on') return
+    for (const [key, a] of this._answers) {
+      if (a.sent !== null || a.at > this.now()) continue
       const peer = { channel: false, addresses: { nostr: [key] } }
-      const out = { text: '', data: { type: CONNECT, body: code } }
+      if (this.nostr === null || this.nostr.reaches(peer) !== 'now') return
+      // Waits longer each time a relay won't take it.
+      a.at = this.now() + a.wait
+      a.wait = Math.min(a.wait * 2, HOUR)
+      const out = { text: '', data: { type: CONNECT, body: a.body } }
       const sent = this.paths.send(peer, out, { via: 'nostr' })
-      if (sent.state === 'failed') continue
-      this._answers.delete(key)
-      if (sent.state === 'sending') this._answering.set(sent.via + ':' + sent.id, { key, code })
+      if (sent.state !== 'failed') a.sent = sent.via + ':' + sent.id
     }
   }
 
-  // Someone said yes: whoever you asked with that code.
+  // Someone said yes: whoever you asked with that code, by the nick or node
+  // you asked them at. A key someone you saved has is only said, never
+  // joined without you.
   _onconnect(m: Incoming): void {
     if (this.mirrored || this._muted.has('nostr:' + m.from)) return
+    const { code, as } = answered(m.data!.body)
     const contact = this.contacts.all().find((c) => {
-      return this.canConnect(c) && this._codes(c).includes(m.data!.body)
+      return this.canConnect(c) && this._asks(c).some((a) => invited(a.text)!.code === code)
     })
-    if (contact === undefined) return
+    if (contact === undefined || !goesBy(contact, as)) return
+    const holder = this.contacts.byNostr(m.from)
+    if (holder !== null && holder.saved) return this._sameAs(contact, holder)
     this._connect(contact, m.from)
     this.emit('connected', m.from)
+  }
+
+  // They answered with the key of someone you saved: a line saying so, once.
+  _sameAs(contact: Contact, holder: Contact): void {
+    const text =
+      '🔑 answered as ' +
+      displayName(holder) +
+      ', in your contacts. if they are one person, join them with "same person as" in their info'
+    if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text,
+      via: 'nostr',
+      state: 'received',
+      reason: null,
+      address: null,
+      time: this.now(),
+      notice: true
+    })
   }
 
   // Mark two contacts as one person: `other`'s addresses and messages move
@@ -1944,11 +1981,10 @@ export default class Messenger extends EventEmitter {
   // An announcement of your keys sent, or not: told, or to try again.
   _ontold(sent: Sent): void {
     const key = sent.via + ':' + sent.id
-    const answer = this._answering.get(key)
-    if (answer !== undefined && sent.state !== 'sending') {
-      this._answering.delete(key)
-      // Tried again when a relay next says anything.
-      if (sent.state === 'failed') this._answers.set(answer.key, answer.code)
+    const yes = [...this._answers.values()].find((a) => a.sent === key)
+    if (yes !== undefined) {
+      // Tried again later, once a path says anything.
+      if (sent.state === 'failed') yes.sent = null
       return
     }
     const telling = this._telling.get(key)
@@ -2495,7 +2531,7 @@ export default class Messenger extends EventEmitter {
       // Asked again by someone you said yes to: your answer never came.
       const ask = this._invitation(msg)
       if (ask !== null && contact.saved && contact.nostr.includes(ask.key)) {
-        this._answer(ask.key, ask.code)
+        this._answer(ask.key, ask.code, msg.via)
       }
     }
     let thread = this._threads.get(contact.id)
@@ -2703,6 +2739,12 @@ function quote(text: string): string {
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a
 // secret.
+// Whether they're known by that nick or node.
+function goesBy(contact: Contact, as: string): boolean {
+  const name = as.toLowerCase()
+  return contact.nodes.includes(name) || contact.nicks.some((n) => n.toLowerCase() === name)
+}
+
 function randomId(): number {
   return (Math.random() * 0x100000000) >>> 0 || 1
 }

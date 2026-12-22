@@ -4,7 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
 import { npub } from '../lib/npub.ts'
-import { FakeNostr, FakeStream } from './helpers.ts'
+import { FakeNostr, FakeRadio, FakeStream } from './helpers.ts'
 
 const { test } = tap
 
@@ -67,7 +67,8 @@ test('the line asking to connect', (t) => {
   t.deepStrictEqual(invited(text), { key: ANA, code })
   t.equal(invited('hi there'), null)
   t.equal(invited('no thanks, but follow nostr:' + npub(BO)), null, "someone's key, mentioned")
-  t.equal(invited('nostr:npub1' + 'q'.repeat(58) + ' code ' + code), null, 'a damaged key')
+  t.equal(invited('fwd: ' + text), null)
+  t.equal(invited(text.replace(npub(ANA), 'npub1' + 'q'.repeat(58))), null, 'a damaged key')
 })
 
 test('two people who only know each other from IRC connect once both say yes', (t) => {
@@ -97,6 +98,25 @@ test('two people who only know each other from IRC connect once both say yes', (
   t.equal(connected, BO)
 })
 
+test('over the radio, they answer as the node you asked', (t) => {
+  const { ana, bo } = pair()
+  const radio = new FakeRadio()
+  bo.messenger.setRadio(radio as never)
+  bo.messenger.node = '!b0b0b0b0'
+  const node = ana.messenger.contacts.add({ name: 'Bo', node: '!b0b0b0b0' })
+  ana.messenger.connect(node)
+  radio.emit('message', {
+    from: '!a0a0a0a0',
+    name: 'Ana',
+    text: ana.messenger.thread(node)[0].text,
+    direct: true
+  })
+  const toAna = bo.messenger.contacts.byNode('!a0a0a0a0')!
+  bo.messenger.connect(toAna, bo.messenger.asking(toAna))
+  relay(bo, ana)
+  t.deepStrictEqual(node.nostr, [BO])
+})
+
 test('only the code you sent is an answer', (t) => {
   const { ana, toBo } = pair()
   ana.messenger.connect(toBo)
@@ -112,6 +132,37 @@ test('only the code you sent is an answer', (t) => {
   ana.nostr.hearData(EVE, { type: 'ekho/connect', body: newCode() })
   t.deepStrictEqual(toBo.nostr, [])
   t.notOk(toBo.saved)
+})
+
+test('a line passed on to somebody else connects nobody', (t) => {
+  const { ana, bo } = pair()
+  const { contacts } = ana.messenger
+  // Bo is saved already, or a stranger: the same.
+  const saved = contacts.byNick('bo')!
+  ana.messenger.link(saved, { nostr: BO })
+  ana.messenger.save(saved, true)
+  bo.messenger.link(bo.messenger.contacts.add({ nick: 'ana', saved: true }), { nostr: ANA })
+
+  const eve = contacts.add({ nick: 'eve' })
+  ana.messenger.connect(eve)
+  const line = ana.stream.lines.find((l) => l.startsWith('PRIVMSG eve'))!
+  bo.stream.serve(':ana!u@h ' + line.replace('PRIVMSG eve', 'PRIVMSG bo') + '\r\n')
+  t.deepStrictEqual(relay(bo, ana), ['ekho/connect'], 'his ekho answers what looks like hers')
+  t.equal(contacts.byNick('eve'), eve)
+  t.deepStrictEqual(eve.nostr, [])
+  t.deepStrictEqual(saved.nicks, ['bo'])
+})
+
+test('an answer with the key of someone saved is said, and joins nobody', (t) => {
+  const { ana, bo, toBo } = pair()
+  const mira = ana.messenger.contacts.add({ name: 'Mira', nostr: BO, saved: true })
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  yes(bo)
+  relay(bo, ana)
+  t.equal(ana.messenger.contacts.byNick('bo'), toBo)
+  t.equal(ana.messenger.contacts.byNostr(BO), mira)
+  t.ok(ana.messenger.thread(toBo).some((m) => m.notice && m.text.includes('Mira')))
 })
 
 test('a key they already have is never replaced', (t) => {
@@ -135,6 +186,8 @@ test('an answer waits for a relay, and asking again gets it again', (t) => {
   bo.nostr.relay(true)
   t.equal(bo.nostr.sends.length, 1)
   bo.nostr.sends.length = 0 // Lost.
+  // Ours shows as failed, though it arrived.
+  for (const m of ana.messenger.thread(toBo)) m.state = 'failed'
 
   ana.messenger.connect(toBo)
   deliver(ana, bo)
