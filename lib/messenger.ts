@@ -223,7 +223,7 @@ export default class Messenger extends EventEmitter {
   // paths has linked over Bluetooth now, by contact id.
   near: Set<string>
   // Saved contacts connected directly over the internet and not close by
-  // too, by id: their log reaches them, but only after what always did.
+  // too, by id: their log reaches them, first, as close by.
   across: Set<string>
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
@@ -1592,29 +1592,23 @@ export default class Messenger extends EventEmitter {
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
     const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier)
-    const best = this._pastDirect(contact, now) ?? options[0]?.carrier
+    const best = now[0] ?? options[0]?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
       : (networkOf(this.paths.get(best)!) as Via)
   }
 
-  // The first of the ways that reach someone now, or null. A log goes first
-  // for someone close by; over the internet it comes after LoRa and Nostr,
-  // which holds a message for when they're gone.
-  _pastDirect(contact: Contact, ways: string[]): string | null {
-    const first = ways[0] ?? null
-    if (first !== 'ble' || !this.across.has(contact.id)) return first
-    return ways.find((way) => way === 'lora' || way === 'nostr') ?? first
-  }
-
   // The way the phone is asked to take, when this linked device said the
   // message is private: one that is, whatever the phone has learned since.
-  // Nostr where it's up, as someone near when the phone last said may have
-  // left. Null leaves it to the phone.
+  // Their log while the phone said they're linked, as it says when it
+  // arrived, and waits for them if they've just left; else Nostr where it's
+  // up. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (!SEALED.includes(via)) return null
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
+    const linked = this.near.has(contact.id) || this.across.has(contact.id)
+    if (linked && live.includes('ble') && contact.conversations.length > 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
     return live.includes('ble') ? 'ble' : 'nostr'
   }
@@ -1641,7 +1635,7 @@ export default class Messenger extends EventEmitter {
       if (via === 'ble' && !linked) continue
       ways.push(via)
     }
-    return (this._pastDirect(contact, ways) as Via | null) ?? fallback
+    return ways[0] ?? fallback
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
