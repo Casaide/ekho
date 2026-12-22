@@ -48,8 +48,9 @@ export function allPrivate(messenger: Messenger, contact: Contact): boolean {
         ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
         ...(contact.conversations.length > 0 ? ['ble' as const] : [])
       ]
-  // Before the radio says its channels, a private one's chat has none.
-  if (ways.length === 0) return isPrivateRoom(contact)
+  // Before the radio says its channels, a private one's chat has none. Once
+  // it has, one without isn't on it, or not under that key any more.
+  if (ways.length === 0) return isPrivateRoom(contact) && !messenger.channelsKnown
   return ways.every((via) => path(messenger, contact, via).locked)
 }
 

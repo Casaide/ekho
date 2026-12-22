@@ -57,9 +57,6 @@ const SPREAD = 14
 // From how close the area in the middle says where you're looking: about a
 // province across.
 const AREA = 150
-// From how close a city's place is big enough to pick; further out a tap
-// zooms in.
-const CLOSE = (SMALL * 2 ** 12) / 180
 
 interface Mark {
   id: string
@@ -235,7 +232,7 @@ export default class MapScreen {
           ? { kind: 'place', cell: area.cell }
           : null
     // From far out there's nothing to pick yet, so it's the way in.
-    if (this.picked === null && this.look !== null && this.look.scale < CLOSE) {
+    if (this.picked === null && this.look !== null && !this._pickable(this.look)) {
       this._held = true
       this.look = zoomedAt(this.look, this._size, x, y, 4)
     }
@@ -638,6 +635,12 @@ export default class MapScreen {
     return this.ui.messenger.towns?.name(this._middle(look)) ?? null
   }
 
+  // Close enough for a city's place to be drawn, and tapped; further out a tap
+  // zooms in.
+  _pickable(look: Look): boolean {
+    return cellRect(look, this._size, this._middle(look)).width >= SMALL
+  }
+
   // The place in the middle of what's seen, clear of the panel.
   _middle(look: Look): string {
     const { width, height } = this._size
@@ -659,7 +662,7 @@ export default class MapScreen {
         1
       ),
       ...(name === null ? [] : [text(where, { color: colors.soft, fontSize: 12 })]),
-      text(look.scale >= CLOSE ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
+      text(this._pickable(look) ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
         color: colors.text,
         fontSize: 13
       }),

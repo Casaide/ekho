@@ -3244,6 +3244,11 @@ test('a chat has a lock when every way it has is private', (t) => {
   t.notOk(allPrivate(messenger, on(1)), 'not one anyone can read')
   t.notOk(allPrivate(messenger, messenger.contacts.get('#hills')!), 'nor irc')
 
+  const old = messenger.contacts.add({ id: 'radio:private:gone', name: 'Gone', channel: true })
+  t.notOk(allPrivate(messenger, old), 'nor one the radio no longer has')
+  messenger.setRadioChannels([])
+  t.ok(allPrivate(messenger, old), 'though until it says, its chat knows')
+
   const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], saved: true })
   t.ok(allPrivate(messenger, lena), 'a person by radio')
   lena.nicks = ['lena']
@@ -3269,8 +3274,10 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   // Android cuts a child of a view that hides its overflow to its own box.
   await new Promise((r) => setTimeout(r, 300))
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
-  for (let i = 0; i < 8 && map.look!.scale < 600; i++) map.tap(190, 200)
-  t.ok(map.look!.scale >= 590, 'tapped, it zooms in there')
+  const square = () => texts(map._panel).some((s) => s.startsWith('Tap a square'))
+  for (let i = 0; i < 8 && !square(); i++) map.tap(190, 200)
+  t.ok(map.look!.scale > 300, 'tapped, it zooms in there')
+  t.ok(map._areas.length > 0, 'until there is a square to tap')
   map.centre()
 
   ui.where.own = '!0a11ce01'
