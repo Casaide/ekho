@@ -128,7 +128,7 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 
 - [x] Everything in one file locked with a passphrase, restored on the first run or from settings
 - [x] Conversations met in person go on both ways after a restore
-- [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after
+- [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after; then the steps go in the wiki
 
 ## Experiment: over-the-air updates with Pear
 
