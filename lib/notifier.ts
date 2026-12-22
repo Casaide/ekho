@@ -27,8 +27,9 @@ export interface Sink {
 }
 
 // What to tell the user while ekho is off screen: a notification per
-// conversation for messages to you, and for channel lines that name you.
-// Busy channels otherwise stay quiet. Message requests, from people not saved
+// conversation for messages to you, and for channel lines as the user chose
+// for each channel: those that name you, unless they said all or none
+// (`Messenger.notifies`). Message requests, from people not saved
 // who wrote first, share one quiet notification. A conversation's
 // notification goes once it's read.
 export default class Notifier {
@@ -137,6 +138,10 @@ export default class Notifier {
       })
       return
     }
+    // One line of many on a channel set to all: the message itself brings its
+    // notification, once the Messenger has it, muted, hidden as spam or heard
+    // by radio too.
+    if (wake.channel && !this._naming(contact, wake.text)) return
     this._woken.push({ contact: contact.id, text: wake.text, at: Date.now() })
     if (this._woken.length > 50) this._woken.shift()
     if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
@@ -154,11 +159,11 @@ export default class Notifier {
 
   _onmessage(msg: Message, contact: Contact): void {
     if (this.foreground || msg.state !== 'received' || msg.notice === true) return
-    // ntfy topics are notifications by nature; other channels only when they name you.
-    if (contact.channel && msg.via !== 'ntfy' && !this._mentions(msg.text)) return
+    const all = contact.channel && this.messenger.notifies(contact) === 'all'
+    if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
     // can type a name.
-    if (contact.channel && this.messenger.standing(contact, msg) !== 'trusted') {
+    if (contact.channel && !all && this.messenger.standing(contact, msg) !== 'trusted') {
       const now = this.messenger.now()
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
@@ -211,8 +216,9 @@ export default class Notifier {
     this.sink.cancel(REQUESTS)
   }
 
-  _mentions(text: string): boolean {
-    return names(text, this.names())
+  // Whether a channel's line names us, where that notifies.
+  _naming(contact: Contact, text: string): boolean {
+    return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
 }
 

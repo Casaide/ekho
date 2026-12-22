@@ -4527,3 +4527,41 @@ test('a contact given anew is the one shown, and only deleting them drops what w
   ui.select(messenger.contacts.get(lena.id)!)
   t.equal(thread._input.value, '')
 })
+
+test('a channel’s details choose what notifies you; an ntfy topic’s, all or nothing', async (t) => {
+  const alerts = 'https://ntfy.example.org/alerts'
+  const messenger = new Messenger({
+    ircChannels: ['#sofia'],
+    ntfy: new FakeNtfy() as never,
+    topics: [alerts]
+  })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const sofia = messenger.contacts.get('#sofia')!
+
+  ui.select(sofia)
+  ui.open('contact')
+  ui.render()
+  t.ok(texts(ui.root).includes('only messages with your name in them notify you.'), 'as it starts')
+  const all = pressable(ui.root, 'all messages')!
+  all.emit('pointerdown', { x: 5, y: 5 })
+  all.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(messenger.notifies(sofia), 'all')
+  t.ok(texts(ui.root).includes('every message here notifies you.'), 'and says so')
+
+  ui.select(messenger.contacts.get(alerts)!)
+  ui.open('contact')
+  ui.render()
+  const shown = texts(ui.root)
+  t.ok(shown.includes('all messages') && shown.includes('nothing'))
+  t.notOk(shown.includes('only my name'), 'nothing on a topic names you')
+
+  ui.select(messenger.addContact({ nicks: ['lena'], saved: true }))
+  ui.open('contact')
+  ui.render()
+  t.notOk(texts(ui.root).includes('// notify me about'), 'not for one person')
+})

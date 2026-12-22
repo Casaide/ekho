@@ -126,7 +126,14 @@ export interface Contact {
   // Connecting directly over the internet (lib/agreements.ts), or null when
   // neither of you ever wanted to.
   direct: DirectState | null
+  // For a channel: what in it notifies you, or null until the user chooses
+  // (`Messenger.notifies` says what that means).
+  notify: Notify | null
 }
+
+// What notifies you in a channel: every message, only those with your name
+// in them, or nothing.
+export type Notify = 'all' | 'names' | 'none'
 
 // What you and a contact said about connecting directly.
 export interface DirectState {
@@ -342,6 +349,8 @@ export type Command =
   | { type: 'rename'; contact: string; alias: string | null }
   // Connect to someone directly over the internet, or not.
   | { type: 'direct'; contact: string; on: boolean }
+  // What in a channel notifies you.
+  | { type: 'notify'; contact: string; notify: Notify }
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }

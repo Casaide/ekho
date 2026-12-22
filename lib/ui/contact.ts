@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import { displayName, knownFrom } from '../contacts.ts'
-import type { Contact, Message } from '../types.ts'
+import type { Contact, Message, Notify } from '../types.ts'
+import { isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
 import { personRow, contactOf } from './people.ts'
 import { roomOf } from './room.ts'
@@ -260,6 +261,32 @@ export default class ContactScreen {
     )
   }
 
+  // What in a channel notifies you. Nothing is written on an ntfy topic to
+  // name you, so there it's every message or none.
+  _notify(contact: Contact): void {
+    const { messenger } = this.ui
+    const content = this._body.content
+    const now = messenger.notifies(contact)
+    const choices: Notify[] = isTopic(contact) ? ['all', 'none'] : ['all', 'names', 'none']
+    content.appendChild(label('notify me about'))
+    content.appendChild(
+      view(
+        { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+        choices.map((choice) =>
+          button(
+            NOTIFY[choice].name,
+            () => {
+              messenger.setNotify(contact, choice)
+              this.render()
+            },
+            choice === now ? primary() : chip(colors.muted)
+          )
+        )
+      )
+    )
+    content.appendChild(says(NOTIFY[now].what))
+  }
+
   _mute(contact: Contact): void {
     this.ui.messenger.muteRoommate(contact)
     this.ui.show('chats')
@@ -405,6 +432,7 @@ export default class ContactScreen {
     if (contact.channel) {
       this._picture(contact, name)
       this._members(contact)
+      this._notify(contact)
     }
 
     // What they say about themselves, to saved contacts, and where it came
@@ -734,6 +762,13 @@ export function whatConnects(messenger: Messenger, ask: Message): string {
 
 function says(words: string): any {
   return text(words, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+}
+
+// The choices of what notifies you, and what each does.
+const NOTIFY: Record<Notify, { name: string; what: string }> = {
+  all: { name: 'all messages', what: 'every message here notifies you.' },
+  names: { name: 'only my name', what: 'only messages with your name in them notify you.' },
+  none: { name: 'nothing', what: 'nothing here notifies you, even with your name in it.' }
 }
 
 const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }

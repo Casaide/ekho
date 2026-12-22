@@ -13,7 +13,7 @@ The status line at the top of **chats** says how messages go out right now, and 
 
 ### ntfy
 
-If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background, and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy isn't private: the server reads every message.
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background (or none, if you choose **nothing** in its info), and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy isn't private: the server reads every message.
 
 ### Places (Bitchat location channels)
 
@@ -99,7 +99,7 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 
 ## Mentions
 
-`@[name]` (from MeshCore) and `@!0e8666a6` (from Meshtastic's Android app) show as a bold **@name**, amber when it's you. A channel line mentioning you notifies you.
+`@[name]` (from MeshCore) and `@!0e8666a6` (from Meshtastic's Android app) show as a bold **@name**, amber when it's you. A channel line mentioning you notifies you, unless you set that channel to **nothing**; you can also have every message notify you: see [[Channels]].
 
 ## Links, pictures, sound and video
 

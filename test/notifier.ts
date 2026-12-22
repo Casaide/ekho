@@ -205,3 +205,72 @@ test('a tap finds its conversation after a restart, and a stranger’s wake-up i
   })
   t.equal(shown.at(-1)?.title, 'message request')
 })
+
+test('a channel notifies as chosen: every message, only your name, or nothing', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  const mesh = messenger.channel!
+  const say = (text: string) => {
+    shown.length = 0
+    stream.serve(':maria!u@h PRIVMSG #bulgaria :' + text + '\r\n')
+    return shown.map((s) => s.title + ': ' + s.body)
+  }
+
+  t.equal(messenger.notifies(mesh), 'names', 'until chosen')
+  messenger.setNotify(mesh, 'all')
+  t.deepStrictEqual(say('anyone near Vitosha?'), ['maria in mesh: anyone near Vitosha?'])
+  t.deepStrictEqual(say('or Rila?'), ['maria in mesh · 2: or Rila?'], 'every one, not one a minute')
+
+  messenger.setNotify(mesh, 'none')
+  t.deepStrictEqual(say('dom, are you on the ridge?'), [])
+
+  messenger.setNotify(mesh, 'names')
+  t.deepStrictEqual(say('anyone?'), [])
+  t.equal(say('dom?').length, 1)
+})
+
+test('a channel set to all stays quiet about someone muted', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  messenger.setNotify(messenger.channel!, 'all')
+  messenger.muteSender('irc:maria', 'maria')
+  stream.serve(':maria!u@h PRIVMSG #bulgaria :dom, buy my radio\r\n')
+  t.equal(shown.length, 0)
+})
+
+test('a wake-up for a channel waits for the message, unless it names you', (t) => {
+  const { messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  const wake = (text: string) =>
+    notifier.wake({
+      v: 1,
+      id: 'abcd:' + text,
+      conversation: 'irc:#bulgaria',
+      from: 'maria',
+      text,
+      channel: true,
+      quiet: false,
+      count: 1,
+      at: Date.now()
+    })
+  messenger.setNotify(messenger.channel!, 'all')
+  wake('anyone?')
+  t.equal(shown.length, 0, 'it may be muted, or heard by radio already')
+  wake('dom?')
+  t.equal(shown.length, 1)
+  messenger.setNotify(messenger.channel!, 'none')
+  wake('dom, hello?')
+  t.equal(shown.length, 1, 'from a device not told yet')
+})
+
+test('what a channel notifies is kept after a restart, and an odd one is as if not chosen', (t) => {
+  const { messenger } = setup()
+  messenger.setNotify(messenger.channel!, 'all')
+  const state = JSON.parse(JSON.stringify(messenger.toJSON()))
+  const again = new Messenger({ mesh: true, ircChannel: '#bulgaria', state })
+  t.equal(again.notifies(again.channel!), 'all')
+
+  for (const contact of state.contacts) if (contact.channel) contact.notify = 'loud'
+  const odd = new Messenger({ mesh: true, ircChannel: '#bulgaria', state })
+  t.equal(odd.notifies(odd.channel!), 'names')
+})

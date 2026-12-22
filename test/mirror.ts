@@ -830,3 +830,19 @@ test('a linked device asks the phone to connect to someone directly', async (t) 
   await settle()
   t.deepStrictEqual(asked, [[messenger.contacts.byNick('georgi')!.id, true]])
 })
+
+test('what notifies in a channel, chosen on a linked device, is so on the phone, and back', async (t) => {
+  const { messenger, mac, outbox } = await linked()
+  const there = messenger.contacts.get('#bulgaria')!
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(messenger.notifies(there), 'all')
+
+  messenger.setNotify(there, 'none')
+  await settle()
+  t.equal(mac.notifies(mac.contacts.get('#bulgaria')!), 'none')
+
+  await outbox.append({ type: 'notify', contact: '#bulgaria', notify: 'loud' } as never)
+  await settle()
+  t.equal(messenger.notifies(there), 'none', 'anything else is skipped')
+})

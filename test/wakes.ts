@@ -5,9 +5,10 @@ import IrcCarrier from 'anypath/irc'
 import { Recorder } from 'anypath/history'
 import type { Record } from 'anypath/history'
 import Irc from '../lib/irc.ts'
-import Wakes from '../lib/wakes.ts'
+import Wakes, { validPush } from '../lib/wakes.ts'
 import type { PushSetup } from '../lib/wakes.ts'
-import { wakes } from '../lib/wake.ts'
+import { rulesFor, wakes } from '../lib/wake.ts'
+import Messenger from '../lib/messenger.ts'
 import { decrypt, deviceKeys, vapidKeys } from '../lib/push.ts'
 import type { Post } from '../lib/push.ts'
 import { FakeLog, FakeStream, settle } from './helpers.ts'
@@ -20,11 +21,12 @@ test('rule: direct messages wake, quietly from someone not saved', (t) => {
   t.deepStrictEqual(wakes({ via: 'irc', from: 'Bo', text: 'hi', to: 'kai', direct: true }, rules), {
     conversation: 'irc:bo',
     channel: false,
-    quiet: false
+    quiet: false,
+    named: false
   })
   t.deepStrictEqual(
     wakes({ via: 'irc', from: 'stranger', text: 'hi', to: 'kai', direct: true }, rules),
-    { conversation: 'irc:stranger', channel: false, quiet: true }
+    { conversation: 'irc:stranger', channel: false, quiet: true, named: false }
   )
 })
 
@@ -35,14 +37,51 @@ test('rule: channel lines only when they name us', (t) => {
     {
       conversation: 'irc:#mesh',
       channel: true,
-      quiet: false
+      quiet: false,
+      named: true
     }
   )
 })
 
+test('rule: a channel set to all wakes for every line, one set to nothing for none', (t) => {
+  const chosen = { ...rules, channels: { '#hut': 'all', '#noise': 'none' } as const }
+  const line = (from: string, text: string, to: string, more = {}) =>
+    wakes({ via: 'irc', from, text, to }, { ...chosen, ...more })
+
+  t.deepStrictEqual(line('ana', 'soup is on', '#Hut'), {
+    conversation: 'irc:#hut',
+    channel: true,
+    quiet: false,
+    named: false
+  })
+  t.equal(line('ana', 'kai, soup is on', '#hut')?.named, true)
+  t.equal(line('ana', 'kai, you there?', '#noise'), null)
+  t.equal(line('ana', 'busy day', '#mesh'), null, 'the rest as before')
+  t.equal(line('kai|mt', 'on my way up', '#hut'), null, 'our own radio, copied by a bridge')
+  t.equal(line('Ana[1]', 'kai!', '#hut', { muted: ['ana{1}'] }), null, 'muted')
+})
+
+test('what wakes a phone follows what is chosen for each channel, and who is muted', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#Hut', '#noise', '#mesh'] })
+  messenger.addContact({ nicks: ['bo'], saved: true })
+  messenger.setNotify(messenger.contacts.byNick('#hut')!, 'all')
+  messenger.setNotify(messenger.contacts.byNick('#noise')!, 'none')
+  messenger.muteSender('irc:spammer', 'spammer')
+  messenger.muteSender('geo:abcd', 'elsewhere')
+
+  t.deepStrictEqual(rulesFor(messenger, ['kai']), {
+    names: ['kai'],
+    saved: ['bo'],
+    channels: { '#hut': 'all', '#noise': 'none' },
+    muted: ['spammer']
+  })
+})
+
 // An always-on device's IRC, recorded into its history core, with wake-ups
 // going out to one phone through a fake push server.
-function keeper(opts: { status?: number[]; retry?: number[]; now?: () => number } = {}) {
+function keeper(
+  opts: { status?: number[]; retry?: number[]; now?: () => number; every?: number } = {}
+) {
   const stream = new FakeStream()
   const irc = new Irc(stream as never, { nick: 'kai' })
   const carrier = new IrcCarrier()
@@ -60,7 +99,8 @@ function keeper(opts: { status?: number[]; retry?: number[]; now?: () => number 
   const wakesFor = new Wakes(history, post, {
     core: 'abcd',
     retry: opts.retry ?? [5, 5, 5],
-    now: opts.now
+    now: opts.now,
+    every: opts.every
   })
   paths.add(wakesFor as never)
   const recorder = new Recorder(paths, history, { every: 0 })
@@ -357,4 +397,65 @@ test('owed wake-ups wait for the phone’s setup after a restart, rather than go
   t.equal(posts.length, 1)
   again.close()
   k.recorder.close()
+})
+
+test('a channel set to all wakes at once, then takes turns; a line naming us does not wait', async (t) => {
+  let now = Date.UTC(2026, 5, 1)
+  const k = keeper({ now: () => now, every: 60_000 })
+  k.wakes.set('phone', 'pixel', { ...k.setup, channels: { '#hut': 'all' } })
+  const say = async (text: string) => {
+    k.stream.serve(':ana!u@h PRIVMSG #hut :' + text + '\r\n')
+    await settle()
+    await k.wakes.update()
+  }
+
+  await say('soup is on')
+  await until(() => k.posts.length === 1 && k.wakes.pending.length === 0)
+  t.equal(k.posts.length, 1, 'the first at once')
+
+  await say('bread too')
+  await say('and tea')
+  await new Promise((r) => setTimeout(r, 30))
+  t.equal(k.posts.length, 1, 'the next wait')
+  t.equal(k.wakes.pending[0].due, now + 60_000)
+
+  await say('kai, are you coming?')
+  await until(() => k.posts.length === 2 && k.wakes.pending.length === 0)
+  t.deepStrictEqual(
+    k.opened().map((w) => [w.text, w.count]),
+    [
+      ['soup is on', 1],
+      ['kai, are you coming?', 3]
+    ]
+  )
+
+  now += 60_000
+  await say('all gone')
+  await until(() => k.posts.length === 3)
+  t.equal(k.posts.length, 3, 'its turn again a minute on')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a channel set to nothing is owed nothing that was still waiting', async (t) => {
+  const k = keeper({ status: [503], retry: [60_000] })
+  k.wakes.set('phone', 'pixel', k.setup)
+  k.stream.serve(':ana!u@h PRIVMSG #hut :kai?\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'failing')
+  t.equal(k.wakes.pending.length, 1)
+  k.wakes.set('phone', 'pixel', { ...k.setup, channels: { '#hut': 'none' } })
+  t.equal(k.wakes.pending.length, 0)
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a push setup is taken with or without the choices for channels, never with odd ones', (t) => {
+  const { setup, wakes: w, recorder } = keeper()
+  t.ok(validPush(setup), 'from an older ekho')
+  t.ok(validPush({ ...setup, channels: { '#hut': 'all' }, muted: ['spammer'] }))
+  t.notOk(validPush({ ...setup, channels: { '#hut': 'loud' } }))
+  t.notOk(validPush({ ...setup, muted: 'spammer' }))
+  w.close()
+  recorder.close()
 })

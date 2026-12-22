@@ -1,4 +1,4 @@
-import type { Contact, ContactLog, DirectState, Login, Proof, Via } from './types.ts'
+import type { Contact, ContactLog, DirectState, Login, Notify, Proof, Via } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -51,7 +51,8 @@ export default class Contacts {
       logins: entry.logins ?? [],
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
-      direct: isDirect(entry.direct) ? entry.direct : null
+      direct: isDirect(entry.direct) ? entry.direct : null,
+      notify: isNotify(entry.notify) ? entry.notify : null
     }
 
     this._byId.set(contact.id, contact)
@@ -193,6 +194,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   seqs?: Record<string, number>
   told?: number
   direct?: DirectState | null
+  notify?: Notify | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -243,6 +245,10 @@ export function migrate(entry: ContactEntry): ContactEntry {
 
 // As saved, or from a phone's feed: one that isn't what it should be is as
 // if neither ever wanted to.
+export function isNotify(value: unknown): value is Notify {
+  return value === 'all' || value === 'names' || value === 'none'
+}
+
 function isDirect(d: any): d is DirectState {
   const time = (v: unknown) => Number.isSafeInteger(v)
   const key = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)

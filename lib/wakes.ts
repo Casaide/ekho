@@ -24,6 +24,9 @@ export interface Pending {
   tries: number
   due: number
   first: number
+  // The last message in it that names them, by its wake-up's id: then it
+  // doesn't wait for the channel's turn (`every`).
+  named?: string
 }
 
 // What's kept between runs: how far this device's history has been read for
@@ -68,12 +71,18 @@ export default class Wakes extends EventEmitter {
   retry: number[]
   ttl: number
   timeout: number
+  // A channel set to every message wakes a phone at most this often, saying
+  // how many came: a push server allows only so many a day, and direct
+  // messages need them too.
+  every: number
   read: number
   pending: Pending[]
   setups: Map<string, { name: string; setup: PushSetup }>
   states: Map<string, PushState>
   gone: Set<string>
 
+  // When each channel last woke each phone.
+  _last: Map<string, number>
   _reading: boolean
   _sending: boolean
   _timer: ReturnType<typeof setTimeout> | null
@@ -92,6 +101,7 @@ export default class Wakes extends EventEmitter {
       retry?: number[]
       ttl?: number
       timeout?: number
+      every?: number
     }
   ) {
     super()
@@ -121,12 +131,14 @@ export default class Wakes extends EventEmitter {
     this.retry = opts.retry ?? [10_000, 60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
     this.ttl = opts.ttl ?? 12 * 60 * 60_000
     this.timeout = opts.timeout ?? 15_000
+    this.every = opts.every ?? 60_000
     this.read = opts.state?.read ?? log.length
     this.pending = opts.state?.pending ?? []
     this.setups = new Map()
     this.states = new Map()
     this.gone = new Set(opts.state?.gone ?? [])
 
+    this._last = new Map()
     this._reading = false
     this._sending = false
     this._timer = null
@@ -157,6 +169,10 @@ export default class Wakes extends EventEmitter {
       else if (moved || !this.states.has(device) || this.states.get(device) === 'gone') {
         this.states.set(device, 'waiting')
       }
+      // A channel set to nothing since is owed nothing.
+      this.pending = this.pending.filter(
+        (p) => p.device !== device || !p.wake.channel || !silenced(p.wake.conversation, setup)
+      )
       // How the old way went says nothing of the new one: what's owed goes now.
       if (moved) {
         for (const pending of this.pending) {
@@ -263,12 +279,28 @@ export default class Wakes extends EventEmitter {
         next.count = waiting.wake.count + 1
         waiting.wake = next
         if (urgency === 'high') waiting.urgency = 'high'
+        if (wake.named) {
+          waiting.named = next.id
+          // Only waiting its turn, not for a push server that failed.
+          if (waiting.tries === 0) waiting.due = Math.min(waiting.due, this.now())
+        }
         continue
       }
       // Before the clock is set, it's dated by the first try.
       const now = this.synced() ? this.now() : 0
-      this.pending.push({ device, wake: next, urgency, tries: 0, due: now, first: now })
+      const pending: Pending = { device, wake: next, urgency, tries: 0, due: now, first: now }
+      if (wake.named) pending.named = next.id
+      pending.due = this._turn(pending, now)
+      this.pending.push(pending)
     }
+  }
+
+  // When a wake-up may go: now, or for a channel's line that doesn't name
+  // them, once the channel's last is `every` old.
+  _turn({ device, wake, named }: Pending, now: number): number {
+    if (!wake.channel || named !== undefined) return now
+    const last = this._last.get(device + ' ' + wake.conversation) ?? -Infinity
+    return Math.max(now, last + this.every)
   }
 
   _schedule(): void {
@@ -306,6 +338,7 @@ export default class Wakes extends EventEmitter {
     if (known === undefined) return this._later(pending, null)
     const { setup } = known
     const sent = pending.wake
+    const { named } = pending
     const plaintext = b4a.from(JSON.stringify(sent))
     let after: number | null = null
     try {
@@ -313,12 +346,14 @@ export default class Wakes extends EventEmitter {
       if (this._moved(pending, setup)) return
       if (outcome.result === 'sent') {
         this._state(pending.device, 'on')
+        if (sent.channel) this._last.set(pending.device + ' ' + sent.conversation, this.now())
         // A newer message came into it while this one was out: that one is
         // still owed, at once.
         if (pending.wake !== sent) {
           pending.wake = { ...pending.wake, count: pending.wake.count - sent.count }
           pending.tries = 0
-          pending.due = this.now()
+          if (pending.named === named) delete pending.named
+          pending.due = this._turn(pending, this.now())
           return
         }
         return this._drop(pending)
@@ -424,8 +459,19 @@ export function validPush(setup: unknown): setup is PushSetup {
     Array.isArray(s.names) &&
     s.names.every((n) => typeof n === 'string') &&
     Array.isArray(s.saved) &&
-    s.saved.every((n) => typeof n === 'string')
+    s.saved.every((n) => typeof n === 'string') &&
+    (s.muted === undefined ||
+      (Array.isArray(s.muted) && s.muted.every((n) => typeof n === 'string'))) &&
+    (s.channels === undefined ||
+      (typeof s.channels === 'object' &&
+        s.channels !== null &&
+        Object.values(s.channels).every((c) => c === 'all' || c === 'none')))
   )
+}
+
+// Whether the user wants nothing from a channel.
+function silenced(conversation: string, setup: PushSetup): boolean {
+  return setup.channels?.[conversation.slice(conversation.indexOf(':') + 1)] === 'none'
 }
 
 // Whether both reach the phone the same way, whatever else changed.

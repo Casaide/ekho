@@ -47,6 +47,7 @@ import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
+import { rulesFor } from './lib/wake.ts'
 import { signalFile } from './lib/signal-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
@@ -2161,17 +2162,12 @@ if (Bare.platform === 'android' && notifier !== null) {
         (s) => linker.push(s),
         {
           state: saved?.wakeups ?? null,
-          rules: () => ({
-            names: [
+          rules: () =>
+            rulesFor(messenger, [
               setup.nick,
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
-            ],
-            saved: messenger.contacts
-              .all()
-              .filter((c) => c.saved && !c.channel)
-              .flatMap((c) => c.nicks)
-          }),
+            ]),
           keeper: () => !linker.linked && linker.runsIrc(),
           remote: () => linker.pushState()
         }
