@@ -2,11 +2,13 @@ import { view, text, press } from './kit.ts'
 import style from './style.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
-// phone: `settings` three sliders, `info` an i in a ring, `attach` a plus,
+// phone: `settings` a gear, `options` three sliders
+// (a message's, never the app's), `info` an i in a ring, `attach` a plus,
 // `clear` a cross, `map` a place's marker, `centre` a sight, `people`
 // someone's head and shoulders. Each sits in the same square target, so a bar keeps its
 // shape from screen to screen.
-export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre' | 'people'
+export type Kind =
+  'settings' | 'options' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre' | 'people'
 
 // Someone, as wide as `size`: a head over shoulders.
 export function person(color: string, size: number): any {
@@ -38,7 +40,27 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
     )
   }
+  // A ring with eight teeth, each on a square turned about the middle.
   if (kind === 'settings') {
+    const tooth = (turn: number) =>
+      view(
+        {
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: 20,
+          height: 20,
+          alignItems: 'center',
+          transform: [{ rotate: turn + 'deg' }]
+        },
+        [view({ width: 3.5, height: 4, borderRadius: 1, backgroundColor: color })]
+      )
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      ...[0, 45, 90, 135, 180, 225, 270, 315].map(tooth),
+      view({ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color })
+    ])
+  }
+  if (kind === 'options') {
     const slider = (at: number) =>
       view({ width: 20, height: 6, justifyContent: 'center' }, [
         view({ height: 1.5, borderRadius: 1, backgroundColor: color }),
