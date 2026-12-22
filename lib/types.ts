@@ -268,6 +268,9 @@ export interface Message {
   direct?: boolean
   // Received in a Bitchat place: its cell, as a channel can have several.
   cell?: string
+  // Received over IRC, from a bridge that said it first: who it was in the
+  // place, from the copy folded into this one.
+  place?: PlaceKey
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
@@ -361,7 +364,7 @@ export type Command =
   | { type: 'forget'; contact: string; last: number | null }
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
-  // `geo`: who they are in Bitchat places, for a phone that takes it.
+  // `geo`: who they are in Bitchat places.
   | {
       type: 'contact'
       id: string

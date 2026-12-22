@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
-import type { Contact, Message } from '../types.ts'
+import type { Contact } from '../types.ts'
+import type { Writer } from '../messenger.ts'
 import type { Person } from '../presence.ts'
 import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
@@ -51,23 +52,20 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
 
 // Someone who wrote in a Bitchat place, by their last line there: tapping
 // opens who they are.
-export function writerRow(ui: Ui, msg: Message): any {
+export function writerRow(ui: Ui, { who, msg }: Writer): any {
   const { messenger } = ui
   const contact = messenger.sender(msg)
-  return press(
-    view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
-      contact !== null ? ui.face(contact) : avatar(nameSeed(msg.from!)),
-      view({ flex: 1, gap: 3 }, [
-        text(
-          contact !== null && !isPassing(contact) ? displayName(contact) : msg.from!,
-          { color: colors.text, fontSize: 14, fontWeight: 'bold' },
-          1
-        ),
-        text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
-      ])
-    ]),
-    () => ui.showInfo(messenger.placePerson(msg)!)
-  )
+  const name = contact !== null && !isPassing(contact) ? displayName(contact) : who.name
+  const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
+    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name)),
+    view({ flex: 1, gap: 3 }, [
+      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+      text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
+    ])
+  ])
+  if (!messenger.canOpen(msg)) return row
+  row.style = { ...row.style, cursor: 'pointer' }
+  return press(row, () => ui.showInfo(messenger.placePerson(msg)))
 }
 
 export function contactOf(ui: Ui, person: Person): Contact | null {

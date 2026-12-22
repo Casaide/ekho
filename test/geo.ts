@@ -410,8 +410,8 @@ test('linking keeps what was read as read', (t) => {
 
 // Someone in a place, by their first line there.
 function met(messenger: Messenger, cell: string, key: string) {
-  const line = messenger.wrote(messenger.placeChat(cell)).find((m) => m.address === key)!
-  return messenger.placePerson(line)!
+  const line = messenger.wrote(messenger.placeChat(cell)).find((w) => w.who.key === key)!.msg
+  return messenger.placePerson(line)
 }
 
 test('someone in a place is known by their key there, not their name', (t) => {
@@ -473,6 +473,10 @@ test('two people from different places can be joined, each key in its own place'
   t.equal(messenger.contacts.byGeo(IVAN), joined)
   t.equal(joined.name, 'kuku#cc3e', 'the one the other was joined to')
   t.notOk(isPassing(joined), 'one name for both')
+
+  messenger.notThem(joined, KUKU)
+  t.equal(joined.name, 'kuku#beef', 'named for the one left')
+  t.equal(messenger.contacts.byGeo(KUKU), null)
 })
 
 test('a line saved before ekho kept its place, in a room with two, opens nobody', (t) => {
@@ -483,4 +487,35 @@ test('a line saved before ekho kept its place, in a room with two, opens nobody'
   t.ok(messenger.canOpen(line), 'one place: it can only be there')
   messenger.linkPlace(channel, SOFIA)
   t.notOk(messenger.canOpen(line))
+})
+
+test('someone joined shows as themselves when the bridge says it on IRC first', (t) => {
+  const { geo, stream, messenger, channel } = bridged({ linked: true })
+  geo.say(TOWN, KUKU, 'hello', 'kuku')
+  const georgi = messenger.addContact({ nicks: ['georgi'], saved: true })
+  messenger.join(georgi, met(messenger, TOWN, KUKU))
+
+  stream.serve(':kuku|ns!u@h PRIVMSG #town :check one\r\n')
+  geo.say(TOWN, KUKU, 'check one', 'kuku')
+  const line = messenger.thread(channel).at(-1)!
+  t.equal(line.also, 'geo')
+  t.equal(messenger.sender(line), georgi)
+
+  // Someone on IRC, whom the bridge says in the place with a key of its own.
+  stream.serve(':teo!u@h PRIVMSG #town :check two\r\n')
+  geo.say(TOWN, 'c'.repeat(64), 'check two', 'teo')
+  t.equal(messenger.thread(channel).at(-1)!.place, undefined)
+})
+
+test('someone opened again after renaming goes by the new name, cut to a sane length', (t) => {
+  const { geo, messenger, place } = bridged()
+  geo.say(TOWN, KUKU, 'hello', 'kuku')
+  const kuku = met(messenger, TOWN, KUKU)
+  geo.say(TOWN, KUKU, 'hello', 'x'.repeat(5000))
+  t.equal(messenger.placePerson(messenger.thread(place()!).at(-1)!), kuku)
+  t.equal(kuku.name, 'x'.repeat(60) + '#cc3e')
+  messenger.save(kuku, true)
+  geo.say(TOWN, KUKU, 'hello', 'other')
+  met(messenger, TOWN, KUKU)
+  t.equal(kuku.name, 'x'.repeat(60) + '#cc3e', 'one you saved keeps the name you know')
 })

@@ -648,7 +648,7 @@ export default class ContactScreen {
     content.appendChild(
       label('wrote here · ' + (wrote.length === 0 ? 'nobody yet' : wrote.length + ' · tap to open'))
     )
-    for (const msg of wrote.slice(0, HERE)) content.appendChild(writerRow(this.ui, msg))
+    for (const writer of wrote.slice(0, HERE)) content.appendChild(writerRow(this.ui, writer))
     if (wrote.length > HERE) {
       content.appendChild(
         text('and ' + (wrote.length - HERE) + ' more', { color: colors.muted, fontSize: 11 })
@@ -663,6 +663,7 @@ export default class ContactScreen {
     if (contact.geo.length === 0) return
     const { content } = this._body
     const { messenger } = this.ui
+    const joined = !placed || contact.geo.length > 1
     content.appendChild(label(name + ' in bitchat places'))
     for (const { cell, key, name: called } of contact.geo) {
       const town = messenger.placeName(cell)
@@ -676,18 +677,29 @@ export default class ContactScreen {
           )
         ])
       ]
-      if (!placed && messenger.relay === null) {
+      if (joined && messenger.relay === null) {
         line.push(link('not them', () => this._notThem(contact, key)))
       }
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }, line)
       )
     }
+    if (joined) {
+      content.appendChild(
+        says(
+          'their messages there show under this name. bitchat makes everyone new in each place, so join them once per place.' +
+            (messenger.relay === null ? '' : ' to take someone off again, use your phone.')
+        )
+      )
+    }
+    if (!placed) return
+    const here = contact.geo.some((g) => messenger.placeChat(g.cell) !== null)
     content.appendChild(
       says(
-        placed
-          ? "you can only write to them in the place's chat, where everyone reads it. if you know them from somewhere else, join the two below."
-          : 'their messages there show under this name. bitchat makes everyone new in each place, so join them once per place.'
+        (here
+          ? "you can only write to them in the place's chat, where everyone reads it."
+          : "you've left this place, so you can't write to them.") +
+          ' if you know them from somewhere else, join the two below.'
       )
     )
   }
@@ -780,11 +792,13 @@ export default class ContactScreen {
       .people()
       .filter((p) => contactOf(this.ui, p) === null)
       .filter((p) => has([p.name, ...p.nicks.map((n) => n.nick), ...p.nodes.map((n) => n.id)]))
-    const wrote = messenger.wrote().filter((m) => messenger.sender(m) === null && has([m.from!]))
+    const wrote = messenger.wrote().filter(({ who, msg }) => {
+      return messenger.sender(msg) === null && messenger.canOpen(msg) && has([who.name])
+    })
     return [
       ...known.map((c) => ({ name: displayName(c), open: () => c })),
       ...seen.map((p) => ({ name: strangerName(p), open: () => addPerson(this.ui, p) })),
-      ...wrote.map((m) => ({ name: m.from!, open: () => messenger.placePerson(m)! }))
+      ...wrote.map(({ who, msg }) => ({ name: who.name, open: () => messenger.placePerson(msg) }))
     ].slice(0, MATCHES)
   }
 

@@ -125,7 +125,6 @@ export default class Mirror extends EventEmitter {
       messenger.near = new Set(entry.around.near ?? [])
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
-      messenger.takesPlaces = entry.around.takesPlaces === true
       messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)

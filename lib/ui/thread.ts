@@ -1462,7 +1462,9 @@ export default class Thread {
   // on IRC, by node on LoRa. Their info opens over the channel.
   _sender(msg: Message): void {
     const { messenger } = this.ui
-    if (msg.via === 'geo') return this.ui.showInfo(messenger.placePerson(msg)!)
+    if (msg.via === 'geo' || (msg.place && messenger.contacts.byNick(msg.from!) === null)) {
+      return this.ui.showInfo(messenger.placePerson(msg))
+    }
     const contact =
       msg.via === 'irc'
         ? (messenger.contacts.byNick(msg.from!) ?? messenger.addContact({ nicks: [msg.from!] }))

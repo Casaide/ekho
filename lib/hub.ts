@@ -54,8 +54,6 @@ export interface Around extends Seen {
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
-  // It takes `geo` in `contact` (missing from an older phone).
-  takesPlaces?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -353,13 +351,12 @@ export default class Hub extends EventEmitter {
       if (contacts.get(command.id) !== null) return
       // Only addresses nobody here has: a second holder of a nick or node
       // would make who's who ambiguous. "Same person as" joins the rest.
-      messenger.addContact({
-        id: command.id,
-        name: command.name,
-        nodes: command.nodes.filter((node) => contacts.byNode(node) === null),
-        nicks: command.nicks.filter((nick) => contacts.byNick(nick) === null),
-        geo: (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
-      })
+      const nodes = command.nodes.filter((node) => contacts.byNode(node) === null)
+      const nicks = command.nicks.filter((nick) => contacts.byNick(nick) === null)
+      const geo = (command.geo ?? []).filter(({ key }) => contacts.byGeo(key) === null)
+      // Joined into someone here meanwhile: nobody new.
+      if (nodes.length + nicks.length + geo.length === 0) return
+      messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
       return
     }
     if (command.type === 'join') {

@@ -837,17 +837,24 @@ test('someone from a Bitchat place is opened and joined on the linked device', a
   const geo = new FakeGeo()
   messenger.addPaths({ geo: geo as never })
   messenger.followPlace('sx2ty')
-  geo.say('sx2ty', key, 'hello', 'kuku')
+  geo.say('sx2ty', key, 'hello', 'k'.repeat(1000))
   await settle()
-  const line = mac.thread(mac.contacts.get('geo:sx2ty')!)[0]
-  t.notOk(mac.canOpen(line), 'not with a phone too old to take them')
-
-  hub.around({ ...around({}), takesPlaces: true })
-  await settle()
+  const place = mac.contacts.get('geo:sx2ty')!
+  const line = mac.thread(place)[0]
   t.ok(mac.canOpen(line))
   const georgi = mac.contacts.byNick('georgi')!
-  mac.join(georgi, mac.placePerson(line)!)
+  mac.join(georgi, mac.placePerson(line))
   await settle()
   t.equal(messenger.contacts.byGeo(key)?.id, georgi.id, 'the phone has them as one')
-  t.equal(mac.contacts.byGeo(key)?.id, georgi.id, 'and so does the mac, after its feed')
+
+  // As from a phone that doesn't keep the place, so can't take them.
+  delete line.cell
+  t.notOk(mac.canOpen(line))
+  t.equal(mac.wrote(place).length, 1, 'said to have written all the same')
+
+  // Asked for by a device that hadn't heard they were joined.
+  const before = messenger.contacts.all().length
+  const who = { cell: 'sx2ty', key, name: 'kuku' }
+  hub.run({ type: 'contact', id: 'late', name: 'kuku', nodes: [], nicks: [], geo: [who] })
+  t.equal(messenger.contacts.all().length, before, 'nobody new, with no way to them')
 })

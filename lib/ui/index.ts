@@ -670,7 +670,7 @@ export default class Ui extends EventEmitter {
   // back is where you were.
   showInfo(contact: Contact): void {
     const here = this._here()
-    if (here.page !== 'contact') this._history.push(here)
+    if (here.page !== 'contact' || here.contact !== contact.id) this._history.push(here)
     this.selected = contact
     this.page = 'contact'
     this.render()
@@ -699,7 +699,8 @@ export default class Ui extends EventEmitter {
     // From someone's info: over the conversation it was opened from, unless
     // that's this one.
     if (this.page === 'contact') {
-      const below = this._history.pop()
+      let below = this._history.pop()
+      while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
