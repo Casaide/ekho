@@ -267,7 +267,7 @@ export default class Hub extends EventEmitter {
       while (done < outbox.length) {
         const command = await outbox.get(done)
         done++
-        this.run(command)
+        this.run(command, key)
         this.emit('done', key, done)
       }
       reading = false
@@ -295,9 +295,14 @@ export default class Hub extends EventEmitter {
 
   // A linked device's request. From another device's core, so checked:
   // anything that isn't one is skipped.
-  run(command: Command): void {
+  // `from`: the swarm key of the device whose outbox it came from.
+  run(command: Command, from: string | null = null): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
+    if (command.type === 'history') {
+      if (from !== null) this.emit('history', from, command.history, command.asks)
+      return
+    }
     if (command.type === 'channel') {
       this.emit('channel', command.name, command.join)
       return
@@ -478,6 +483,7 @@ export default class Hub extends EventEmitter {
 }
 
 function valid(command: any): boolean {
+  if (command?.type === 'history') return remote(command.history) && remote(command.asks)
   if (command?.type === 'send') {
     return (
       Number.isInteger(command.local) &&
@@ -585,4 +591,12 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function remote(value: any): boolean {
+  return hex(value?.key) && hex(value?.encryption)
+}
+
+function hex(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

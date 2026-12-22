@@ -47,8 +47,8 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 // through the push app the phone registered with, if the phone asked.
 //
 // Events: log (text), for a terminal; irc (state), as the IRC link changes;
-// forked, when its own history forked or lost its end, and it unlinked to
-// start afresh.
+// renewed, when its own history forked or lost its end and it made new
+// cores, told the phone, to be opened by starting again.
 export default class AlwaysOn extends EventEmitter {
   dir: string
   name: string
@@ -70,6 +70,8 @@ export default class AlwaysOn extends EventEmitter {
   _dial: Dial
   _post: Post
   _state: State
+  // Under way once its history forked or lost its end.
+  _renewing: Promise<void> | null
 
   constructor(
     dir: string,
@@ -93,6 +95,7 @@ export default class AlwaysOn extends EventEmitter {
 
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, 'keeper.json')
+    this._renewing = null
     this._state = fs.existsSync(file)
       ? JSON.parse(b4a.toString(fs.readFileSync(file)))
       : { link: null, applied: 0, setup: null }
@@ -153,10 +156,10 @@ export default class AlwaysOn extends EventEmitter {
     }
 
     if (this.devices.history.length < (this._state.written ?? 0)) {
-      this._renew(
+      this._renewing = this._renew(
         'this device lost the end of its saved messages, a power cut perhaps, so it starts new ones rather than write over what the phone has'
       )
-      return
+      return this._renewing
     }
 
     const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
@@ -202,23 +205,26 @@ export default class AlwaysOn extends EventEmitter {
   // lose every line, so IRC stops, nothing more is taken from the phone, and
   // it's unlinked to start afresh with new cores.
   _forked(): void {
-    if (!this.linked) return
-    this._renew(
+    if (this._renewing !== null) return
+    this._renewing = this._renew(
       "this device's saved messages forked from the phone's copy, so it can't record any more"
     )
   }
 
-  _renew(why: string): void {
+  // New cores, opened next run, and the phone told their keys in this
+  // device's outbox, which it already follows: nobody needs to do anything.
+  async _renew(why: string): Promise<void> {
     this._stop()
     // What was being written as it forked fails: nothing to do about it.
     this.recorder?.flushed().catch(noop)
     this.irc.stop()
+    this.emit('log', 'history: ' + why + '; starting new history, then again')
     // What was owed, read and written is of the old cores.
     this._state.wakes = null
     this._state.written = 0
-    this.devices.renew()
-    this.emit('log', 'history: ' + why + "; it's unlinked: link it again with a new code")
-    this.emit('forked')
+    const renewed = await this.devices.renew()
+    await this.devices.outbox.append({ type: 'history', ...renewed })
+    this.emit('renewed')
   }
 
   async _history(self: string): Promise<void> {

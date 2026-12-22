@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import Devices from './devices.ts'
-import type { Device, Saved } from './devices.ts'
+import type { Device, Remote, Saved } from './devices.ts'
 import Hub from './hub.ts'
 import type { Around } from './hub.ts'
 import Mirror from './mirror.ts'
@@ -98,7 +98,8 @@ export default class Linker extends EventEmitter {
       // Linked again: whatever was read of it before is of its old cores.
       this.messenger.paths.remove(remoteName(device))
       this.pushes.delete(device.name)
-      const unreadable = (err: Error) => this._unreadable(device, err)
+      const key = device.history?.key
+      const unreadable = (err: Error) => this._unreadable(device, err, key)
       this._follow(device).catch(unreadable)
       this._remote(device).catch(unreadable)
       if (device.keeps?.includes('irc')) this.emit('runner', device)
@@ -261,6 +262,9 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
+    hub.on('history', (from: string, history: Remote, asks: Remote) => {
+      this._renewed(from, history, asks)
+    })
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
@@ -274,12 +278,13 @@ export default class Linker extends EventEmitter {
     await hub.ready()
     // One device whose cores won't open costs only that device.
     for (const device of this.devices.saved.devices) {
+      const key = device.history?.key
       try {
         await this._follow(device)
-        if (device.forked === true) this._unreadable(device, new Error(FORKED))
+        if (device.forked === true) this._unreadable(device, new Error(FORKED), key)
         else await this._remote(device)
       } catch (err) {
-        this._unreadable(device, err as Error)
+        this._unreadable(device, err as Error, key)
       }
     }
   }
@@ -290,8 +295,10 @@ export default class Linker extends EventEmitter {
   // it as holding IRC on the strength of what it last said.
   // The first reason is the one said: closing a forked core fails what was
   // reading it too. Remembered, since a forked core opens again as if fine.
-  _unreadable(device: Device, err: Error): void {
-    if (this._unreadables.has(device)) return
+  // `key`: the history core it's about, as the device may have moved on to
+  // new ones since (_renewed).
+  _unreadable(device: Device, err: Error, key: string | undefined): void {
+    if (key !== device.history?.key || this._unreadables.has(device)) return
     this._unreadables.add(device)
     if (err.message === FORKED) device.forked = true
     this.messenger.paths.remove(remoteName(device))
@@ -305,16 +312,35 @@ export default class Linker extends EventEmitter {
     this.emit('change')
   }
 
+  // A linked device whose history forked or was cut short started new cores
+  // and said so in its outbox: read those from the start, with nobody
+  // having to link it again.
+  _renewed(from: string, history: Remote, asks: Remote): void {
+    const device = this.devices.saved.devices.find((d) => d.swarm === from)
+    if (device === undefined || device.history?.key === history.key) return
+    this.messenger.paths.remove(remoteName(device))
+    this.pushes.delete(device.name)
+    if (this._unreadables.delete(device)) this.error = null
+    delete device.forked
+    device.history = { ...history, read: 0 }
+    device.asks = { ...asks, done: 0 }
+    this.emit('renewed', device.name)
+    this.emit('change')
+    this._remote(device).catch((err: Error) => this._unreadable(device, err, history.key))
+  }
+
   // A linked device's own paths, as paths of this one: its history read from
   // where it was left, and its asks done here.
   async _remote(device: Device): Promise<void> {
     if (device.history === undefined || device.asks === undefined) return
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
     // Hypercore closes a forked core's sessions: nothing more comes from it.
-    const forked = () => this._unreadable(device, new Error(FORKED))
+    const key = device.history.key
+    const forked = () => this._unreadable(device, new Error(FORKED), key)
     const history = await this.devices.remoteLog<Record>(device.history, { onconflict: forked })
     const asks = await this.devices.remoteLog<Ask>(device.asks, { onconflict: forked })
-    if (this._unreadables.has(device)) return
+    // Forked as it opened, or moved on to new cores meanwhile.
+    if (this._unreadables.has(device) || device.history.key !== key) return
     // Linked devices know the phone by its feed's key: that's who their
     // answers to its asks are for.
     const self = b4a.toString(this.devices.feed.key, 'hex')

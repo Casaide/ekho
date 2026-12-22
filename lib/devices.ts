@@ -324,14 +324,34 @@ export default class Devices extends EventEmitter {
     this.emit('change')
   }
 
-  // As a linked device whose own history forked (it lost the end of its
-  // cores and wrote on): Hypercore won't take either version again, so the
-  // next run starts new ones, and the phone needs their keys, so unlinked.
-  renew(): void {
+  // As a linked device whose own history forked or lost its end (a power
+  // cut): Hypercore won't take either version again, so the next run opens
+  // new ones. Their keys, to tell the hub (renewed, in the outbox). The old
+  // cores are kept, never deleted.
+  async renew(): Promise<{ history: Remote; asks: Remote }> {
     this.saved.fresh = (this.saved.fresh ?? 0) + 1
     this.saved.history = random()
     this.saved.asks = random()
-    this.unlink()
+    const keys = { history: this.saved.history, asks: this.saved.asks }
+    const suffix = '-' + VERSION + '-' + this.saved.fresh
+    const history = this.store.get({
+      name: 'history' + suffix,
+      encryption: { key: b4a.from(keys.history, 'hex') }
+    })
+    const asks = this.store.get({
+      name: 'asks' + suffix,
+      encryption: { key: b4a.from(keys.asks, 'hex') }
+    })
+    await history.ready()
+    await asks.ready()
+    const renewed = {
+      history: { key: b4a.toString(history.key, 'hex'), encryption: keys.history },
+      asks: { key: b4a.toString(asks.key, 'hex'), encryption: keys.asks }
+    }
+    await history.close()
+    await asks.close()
+    this.emit('change')
+    return renewed
   }
 
   unlink(): void {

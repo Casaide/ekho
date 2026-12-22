@@ -58,13 +58,11 @@ const keeper = new AlwaysOn(
   }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
-// Its history forked or lost its end: it can't record, so it stops until
-// linked again. Hypercore says so mid-replication: let that finish, and
-// close the store before going, as stopping unclosed is how data goes missing.
-keeper.on('forked', () => {
-  console.error(
-    'On the phone, forget this device, tap link a device, then run: bare keeper.ts <code>'
-  )
+// Its history forked or lost its end: new cores made and the phone told.
+// They open on starting again, which the service does (Restart= in its
+// unit). Close the store first, as stopping unclosed is how data goes missing.
+keeper.on('renewed', () => {
+  console.error('history: new cores ready; starting again to open them')
   setTimeout(async () => {
     await keeper.destroy().catch(() => {})
     Bare.exit(1)

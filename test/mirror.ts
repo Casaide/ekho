@@ -676,3 +676,18 @@ test('a contact made on a linked device takes only addresses nobody on the phone
   t.deepStrictEqual(made.nodes, ['!0000beef'], 'a free node is taken')
   t.equal(messenger.contacts.byNick('georgi')!.id !== 'mac-1', true)
 })
+
+// An always-on device that started new history says so in its outbox; only
+// what names two cores is taken, and only as from the device it came from.
+test('a linked device’s new history cores come from its own outbox', async (t) => {
+  const { hub, outbox } = await linked()
+  const told: unknown[][] = []
+  hub.on('history', (...args: unknown[]) => told.push(args))
+
+  const history = { key: 'a'.repeat(64), encryption: 'b'.repeat(64) }
+  const asks = { key: 'c'.repeat(64), encryption: 'd'.repeat(64) }
+  await outbox.append({ type: 'history', history, asks: { key: 'nope', encryption: '' } } as never)
+  await outbox.append({ type: 'history', history, asks })
+  await settle()
+  t.deepStrictEqual(told, [['mac', history, asks]])
+})
