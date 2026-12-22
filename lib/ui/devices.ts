@@ -52,7 +52,7 @@ export default class Devices {
           ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
           : 'always-on ' +
               linking.keeper +
-              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, never your private chats.',
+              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, direct messages there too. no other chat goes to it.',
         {
           color: linking.keeper === null ? colors.muted : colors.soft,
           fontSize: 12,

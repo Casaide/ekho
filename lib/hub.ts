@@ -270,22 +270,33 @@ export default class Hub extends EventEmitter {
   }
 
   // Read a linked device's outbox from `done`, now and as it grows. Returns
-  // what stops it. `keeper`: one that keeps IRC, so nothing it wants is done,
-  // as it may be someone else's and could write to anyone as you: it may only
-  // say where its history is.
-  follow(outbox: Log<Command>, key: string, done = 0, opts: { keeper?: boolean } = {}): () => void {
+  // what stops it. `onerror`: it can't be read any further.
+  follow(
+    outbox: Log<Command>,
+    key: string,
+    done = 0,
+    onerror: (err: Error) => void = () => {}
+  ): () => void {
     let reading = false
     let stopped = false
     const read = async () => {
       if (reading) return
       reading = true
       while (!stopped && done < outbox.length) {
-        const command = await outbox.get(done)
-        if (stopped) break
+        let command: Command | null = null
+        try {
+          command = await outbox.get(done)
+        } catch (err) {
+          if (stopped) return
+          // One that came and isn't JSON is passed over like any other that
+          // isn't a request.
+          if ((err as { code?: string }).code !== 'DECODING_ERROR') return onerror(err as Error)
+        }
+        if (stopped) return
         done++
         // One that fails is passed over, or nothing after it is ever read.
         try {
-          if (opts.keeper !== true || command?.type === 'history') this.run(command, key)
+          if (command !== null) this.run(command)
         } catch (err) {
           console.error('linked device: a request failed', err)
         }
@@ -297,19 +308,15 @@ export default class Hub extends EventEmitter {
     read()
     return () => {
       stopped = true
+      outbox.off('append', read)
     }
   }
 
   // A linked device's request. From another device's core, so checked:
   // anything that isn't one is skipped.
-  // `from`: the swarm key of the device whose outbox it came from.
-  run(command: Command, from: string | null = null): void {
+  run(command: Command): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
-    if (command.type === 'history') {
-      if (from !== null) this.emit('history', from, command.fresh, command.history)
-      return
-    }
     if (command.type === 'channel') {
       this.emit('channel', command.name, command.join)
       return
@@ -506,9 +513,6 @@ export default class Hub extends EventEmitter {
 }
 
 function valid(command: any): boolean {
-  if (command?.type === 'history') {
-    return Number.isInteger(command.fresh) && command.fresh > 0 && remote(command.history)
-  }
   if (command?.type === 'send') {
     return (
       Number.isInteger(command.local) &&
@@ -620,12 +624,4 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
-}
-
-function remote(value: any): boolean {
-  return hex(value?.key) && hex(value?.encryption)
-}
-
-function hex(value: unknown): boolean {
-  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

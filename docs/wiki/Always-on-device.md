@@ -60,7 +60,7 @@ bare keeper.ts --name alex --data ~/.ekho-keeper-alex <code>
 bare keeper.ts --name sam --data ~/.ekho-keeper-sam <code>
 ```
 
-They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, never your chats over Nostr, Bluetooth or the radio: those aren't sent to it.
+They never share history or logins. Whoever runs the device can read what it keeps for both, so share one only with someone you trust. That's your IRC, direct messages there included. Your chats over Nostr, Bluetooth or the radio aren't sent to it. With notifications on, it's also told your radio's name and your contacts' IRC nicks, to know what should wake you.
 
 ## What changes
 

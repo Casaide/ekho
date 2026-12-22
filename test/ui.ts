@@ -1658,7 +1658,7 @@ test('an always-on device is linked with a code of its own, and says what it can
 
   ui.setLinking({ ...ui.linking, role: 'hub', code: null, devices: ['pi'], keeper: 'pi' })
   ui.render()
-  t.ok(texts(ui.root).some((value) => value.includes('never your private chats')))
+  t.ok(texts(ui.root).some((value) => value.includes('no other chat goes to it')))
   t.notOk(texts(ui.root).includes('link an always-on device ›'), 'there is one')
 })
 
@@ -2758,6 +2758,18 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
 })
 
+const ANA = {
+  nick: 'ana',
+  user: '~ana',
+  host: 'x.irc',
+  realname: null,
+  server: null,
+  account: null,
+  channels: ['#mesh'],
+  idle: null,
+  away: null
+}
+
 test('whois goes through the always-on device while it holds the nick', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -2772,14 +2784,14 @@ test('whois goes through the always-on device while it holds the nick', async (t
   pi.network = 'irc'
   pi.query = async (name: string, arg: string) => {
     asked.push(name + ' ' + arg)
-    return { ok: true, value: { nick: 'ana', host: 'x.irc' } }
+    return { ok: true, value: ANA }
   }
   pi.relay(true)
   messenger.paths.add(pi as never)
 
   const info = await new Promise((resolve) => t.ok(ui.whois('ana', resolve)))
   t.deepStrictEqual(asked, ['whois ana'])
-  t.deepStrictEqual(info, { nick: 'ana', host: 'x.irc' })
+  t.deepStrictEqual(info, ANA)
 
   pi.query = async () => ({ ok: false, reason: 'TIMEOUT' })
   t.equal(await new Promise((resolve) => ui.whois('ana', resolve)), null, 'no answer is none')

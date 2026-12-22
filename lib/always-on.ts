@@ -127,18 +127,7 @@ export default class AlwaysOn extends EventEmitter {
     })
 
     this.devices.on('change', () => this._save())
-    // Our own history no longer matches the copy the phone has (this device
-    // lost the end of it, a power cut say, and wrote on): Hypercore closes
-    // it, so nothing more can be recorded. Listened for from the start, as
-    // it's found the moment the phone replicates.
-    this.devices.history.on('conflict', () => this._forked())
-    // How far it wrote, saved within seconds: a power cut that takes more
-    // than that from the store is seen on opening, and the rest as a fork.
-    this.devices.history.on('append', () => {
-      if (this.renewed) return
-      this._state.written = this.devices.history.length
-      this._save()
-    })
+    this._watch()
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
       this.emit('irc', this.irc.state)
@@ -152,13 +141,11 @@ export default class AlwaysOn extends EventEmitter {
   // Start: link with `code` (as parse() gives it) if not linked yet, then
   // keep IRC as the phone says. Rejects if not linked and no code is given,
   // or the phone doesn't answer.
-  // A code while linked links again, as after the phone forgot it.
+  // A code while linked links again, as after the phone forgot it; the link
+  // it has stays until that's done.
   async ready(code: string | null = null): Promise<void> {
     await this.devices.ready()
-    if (code !== null && this.linked) {
-      this.devices.unlink()
-    }
-    if (!this.linked) {
+    if (code !== null || !this.linked) {
       if (code === null) throw new Error('not linked yet: give a code from the phone')
       this.emit('log', 'linking…')
       await this.devices.join(code, this.name, { keeps: ['irc'] })
@@ -166,27 +153,19 @@ export default class AlwaysOn extends EventEmitter {
       this._state = {
         link: this.devices.saved,
         applied: 0,
-        setup: null,
-        // Of its own history, which goes on, unless a new version began that
-        // too.
-        ...(this.devices.dropped
-          ? {}
-          : { wakes: this._state.wakes ?? null, written: this._state.written })
+        setup: null
       }
       this._saveNow()
+      this._watch()
       this.emit('log', 'linked to the phone as ' + this.name)
     }
 
     if (this.devices.history.length < (this._state.written ?? 0)) {
       return this._renew(
+        this.devices.history.length,
         'this device lost the end of its saved messages, a power cut perhaps, so it starts new ones rather than write over what the phone has'
       )
     }
-    // New cores from a run before: the phone hears of them, again if that
-    // run stopped before it could say.
-    await this.devices.tell()
-    if (this.renewed) return
-
     await this._history()
     // Forked as it started: whatever comes next is for the next run.
     if (this.renewed) return
@@ -232,6 +211,25 @@ export default class AlwaysOn extends EventEmitter {
     await this.devices.destroy()
   }
 
+  // The history this device writes, new with each link.
+  _watch(): void {
+    const { history } = this.devices
+    // It no longer matches the copy the phone has (this device lost the end
+    // of it, a power cut say, and wrote on): Hypercore closes it, so nothing
+    // more can be recorded. Listened for from the start, as it's found the
+    // moment the phone replicates.
+    history.on('conflict', () => {
+      if (history === this.devices.history) this._forked()
+    })
+    // How far it wrote, saved within seconds: a power cut that takes more
+    // than that from the store is seen on opening, and the rest as a fork.
+    history.on('append', () => {
+      if (this.renewed || history !== this.devices.history) return
+      this._state.written = history.length
+      this._save()
+    })
+  }
+
   _stop(): void {
     this.keeping?.removeAllListeners()
     this.keeping = null
@@ -245,24 +243,26 @@ export default class AlwaysOn extends EventEmitter {
   // it starts afresh with new cores.
   _forked(): void {
     this._renew(
+      0,
       "this device's saved messages forked from the phone's copy, so it can't record any more"
     )
   }
 
-  // New cores, opened next run, which tells the phone their keys in this
-  // device's outbox, which it already follows: nobody needs to do anything.
-  // Saved before anything else, so a crash now still starts on them.
-  _renew(why: string): void {
+  // A new core, opened next run, which tells the phone as they connect:
+  // nobody needs to do anything. Saved before anything else, so a crash now
+  // still starts on it. `readable`: how much of the old one the phone can
+  // still read.
+  _renew(readable: number, why: string): void {
     if (this.renewed) return
     this.renewed = true
     this._stop()
     // What was being written as it forked fails: nothing to do about it.
     this.recorder?.flushed().catch(noop)
     this.irc.stop()
-    // What was owed, read and written is of the old cores.
+    // What was owed, read and written is of the old one.
     this._state.wakes = null
     this._state.written = 0
-    this.devices.renew()
+    this.devices.renew(readable)
     this._saveNow()
     this.emit('log', 'history: ' + why + '; new history next run')
     this.emit('renewed')

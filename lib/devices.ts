@@ -3,6 +3,8 @@ import b4a from 'b4a'
 import Corestore from 'corestore'
 import Hyperswarm from 'hyperswarm'
 import BlindPairing from 'blind-pairing'
+import Protomux from 'protomux'
+import c from 'compact-encoding'
 import crypto from 'hypercore-crypto'
 import sodium from 'sodium-universal'
 import { format, parse } from './code.ts'
@@ -19,6 +21,9 @@ export interface Remote {
   key: string
   encryption: string
 }
+
+// A history a device started afresh from: read from `read` up to `length`.
+export type Past = Remote & { read: number; length: number }
 
 // A core that can fork: Hypercore says so, then closes it.
 interface Forks {
@@ -41,6 +46,8 @@ export interface Device {
   // lib/linker.ts) and how far it's been read, and the core this device
   // asks it for sends in, made for it alone.
   history?: Remote & { read: number }
+  // Ones before it with lines still to read, oldest first.
+  past?: Past[]
   asks?: { name: string; encryption: string }
   // How far its outbox has been done.
   done: number
@@ -67,13 +74,10 @@ export interface Saved {
   // And for its keep core (lib/keep.ts).
   keep?: string
   // How many times this device's history was started afresh, as after it
-  // forked (renew): each time, a new core under a new name.
+  // forked (renew), and the ones before it since it was linked, with how much
+  // of each can be read.
   fresh?: number
-  // What the core of the latest is named with, besides `fresh`.
-  cores?: string
-  // As a linked device: the `fresh` the hub was last told of, in the
-  // outbox. Behind `fresh`, it's told again (lib/always-on.ts).
-  told?: number
+  past?: (Remote & { length: number })[]
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
@@ -104,6 +108,10 @@ export const VERSION = 3
 // it's parsed, as anyone holding the code can send one.
 const REQUEST_MAX = 2048
 
+// How many histories started afresh from are told of: one that starts afresh
+// that often has a worse problem.
+const PAST_MAX = 8
+
 // How long a linking code works for, and how long a device waits for an
 // answer to one.
 const OPEN = 10 * 60 * 1000
@@ -121,8 +129,8 @@ const OPEN = 10 * 60 * 1000
 //
 // A device that keeps IRC (an always-on one, maybe shared or someone else's)
 // is given a core made for that (lib/keep.ts), never the feed or the history:
-// what's said in conversations isn't its to read. A code is for one kind or
-// the other, as the person linking it chose.
+// what's said in conversations isn't its to read. A code made for one lets
+// nothing else in.
 //
 // Each transport has its own key pair, all from the one seed: Bluetooth
 // advertises its key to anyone in the room, so it must never be the swarm's,
@@ -132,7 +140,8 @@ const OPEN = 10 * 60 * 1000
 // peer, mirror or blind peer without the key sees only ciphertext. The keys
 // sit in the app's own storage, with the cores.
 //
-// Events: linked (device), as the hub; closed, when a code stops working;
+// Events: linked (device), as the hub; renewed (device), as the hub, when one
+// that keeps IRC started its history afresh; closed, when a code stops working;
 // change, when what's saved changed.
 export default class Devices extends EventEmitter {
   saved: Saved
@@ -181,18 +190,8 @@ export default class Devices extends EventEmitter {
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.feed, 'hex') }
     })
-    this.outbox = this.store.get({
-      name: 'outbox-' + VERSION,
-      valueEncoding: 'json',
-      encryption: { key: b4a.from(this.saved.outbox, 'hex') }
-    })
-    // A device that started its history afresh has a new core, named for it.
-    const renewed = this.saved.fresh ? '-' + this.saved.fresh + '-' + this.saved.cores : ''
-    this.history = this.store.get({
-      name: 'history-' + VERSION + renewed,
-      valueEncoding: 'json',
-      encryption: { key: b4a.from(this.saved.history, 'hex') }
-    })
+    this.outbox = this._own('outbox', this.saved.outbox)
+    this.history = this._own('history', this.saved.history)
     this.keep = this.store.get({
       name: 'keep-' + VERSION,
       valueEncoding: 'json',
@@ -240,9 +239,9 @@ export default class Devices extends EventEmitter {
         candidate.open(publicKey)
         const asked = request(candidate.userData)
         if (asked === null || (opts.keeper === true && !keepsIrc(asked))) return candidate.deny()
-        // The code stays open a moment, for its answer: another device is
-        // refused, and the same one asking again (its request comes by more
-        // than one way) is answered the same, and linked once.
+        // Once a device has it, any other is refused, and the same one asking
+        // again (its request comes by more than one way) is answered the same,
+        // and linked once.
         if (taken !== null && taken.swarm !== asked.swarm) return candidate.deny()
         const again = taken !== null
         const device: Device = taken ?? this._device(asked)
@@ -258,11 +257,9 @@ export default class Devices extends EventEmitter {
         this.saved.devices = [...this.saved.devices.filter((d) => d.swarm !== device.swarm), device]
         this.swarm.join(this.feed.discoveryKey)
         this._replicateAll()
-        // Once the answer is on its way: it goes out after this returns. By
-        // then another code may be open: that one stays.
-        setTimeout(() => {
-          if (this._member === member) this.close()
-        }, 2000)
+        // Used up, so shown no more. Still listened on until it runs out, to
+        // answer again, and to tell any other device no rather than nothing.
+        if (this._member === member) this.emit('closed')
         this.emit('change')
         this.emit('linked', device)
       }
@@ -298,24 +295,23 @@ export default class Devices extends EventEmitter {
     const timeout = opts.timeout ?? OPEN
     const { seed, key } = keys(code)
     const { invite } = BlindPairing.createInvite(key, { seed })
+    // New cores for each link, so nothing said over one before is read or
+    // done again, or handed to another phone. Taken up once it's linked.
+    const outboxKey = random()
+    const historyKey = random()
+    const outbox = this._own('outbox', outboxKey)
+    const history = this._own('history', historyKey)
+    await outbox.ready()
+    await history.ready()
     const userData = b4a.from(
       JSON.stringify({
         name: name.slice(0, 40),
-        // Where each starts for this link: what's in it is from one before.
-        outbox: {
-          key: b4a.toString(this.outbox.key, 'hex'),
-          encryption: this.saved.outbox,
-          length: this.outbox.length
-        },
+        outbox: remote(outbox, outboxKey),
         swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
         ...(opts.keeps === undefined
           ? {}
-          : {
-              keeps: opts.keeps,
-              history: { ...this._mine(), length: this.history.length },
-              fresh: this.saved.fresh ?? 0
-            })
+          : { keeps: opts.keeps, history: remote(history, historyKey) })
       })
     )
 
@@ -338,6 +334,14 @@ export default class Devices extends EventEmitter {
     const feed = unseal<any>(this.swarm.keyPair, b4a.toString(result.data, 'base64'))
     if (feed === null) throw new Error('the other device runs another version of ekho')
 
+    // Linked to another before: that one is let go only now.
+    if (this.saved.hub !== null) this.unlink()
+    this.saved.outbox = outboxKey
+    this.saved.history = historyKey
+    delete this.saved.fresh
+    delete this.saved.past
+    this.outbox = outbox
+    this.history = history
     this.saved.hub = {
       key: feed.key,
       encryption: feed.encryption,
@@ -377,9 +381,16 @@ export default class Devices extends EventEmitter {
     return device
   }
 
-  // This device's history core, as the hub opens it.
-  _mine(): Remote {
-    return { key: b4a.toString(this.history.key, 'hex'), encryption: this.saved.history! }
+  // One of this device's own cores, by its encryption key: a new key is a new
+  // core.
+  _own(kind: string, encryption: string): any {
+    const key = b4a.from(encryption, 'hex')
+    const name = b4a.toString(crypto.hash([b4a.from('ekho core name'), key]), 'hex').slice(0, 32)
+    return this.store.get({
+      name: kind + '-' + name,
+      valueEncoding: 'json',
+      encryption: { key }
+    })
   }
 
   // What a device being linked is given.
@@ -431,32 +442,57 @@ export default class Devices extends EventEmitter {
 
   // As a linked device whose own history forked or lost its end (a power
   // cut): Hypercore won't take either version again, so the next run opens a
-  // new core under a new name, and tells the hub. The old one is kept.
-  renew(): void {
+  // new core, and tells the hub on each connection. The old one is kept, for
+  // the hub to read what it hasn't yet; `readable`: how much of it can be, none
+  // if it forked.
+  renew(readable: number): void {
     // Counted up, and from the clock once it's set, so it rises even past a
     // saved state put back after the hub heard of a later one.
     this.saved.fresh = Math.max((this.saved.fresh ?? 0) + 1, Math.floor(Date.now() / 1000))
-    // Named apart too: a saved state put back could count the same again.
-    this.saved.cores = random().slice(0, 16)
+    const old = { ...remote(this.history, this.saved.history!), length: readable }
+    this.saved.past = [...(this.saved.past ?? []), old].slice(-PAST_MAX)
     this.saved.history = random()
     this.emit('change')
   }
 
-  // As a linked device: tell the hub of a new core, if it wasn't yet. Again
-  // after any crash before it was.
-  // Told only once the hub reads the new history: one too old to know the
-  // command passes over it, so it's said again each start until one does.
-  async tell(): Promise<void> {
-    const fresh = this.saved.fresh ?? 0
-    if (fresh === 0 || this.saved.told === fresh) return
-    await this.outbox.append({ type: 'history', fresh, history: this._mine() })
-    const read = () => {
-      if (this.history.peers.length === 0 || this.saved.told === fresh) return
-      this.saved.told = fresh
-      this.emit('change')
-    }
-    this.history.on('peer-add', read)
-    read()
+  // As a linked device that started its history afresh, tell the hub where it
+  // is now; as the hub, hear it. Said over the connection, which proves who
+  // says it, and again on each one: a log could fork just as the history did.
+  _tell(conn: any): void {
+    const mux = Protomux.from(conn)
+    const channel = mux.createChannel({ protocol: 'ekho/history/1' })
+    if (channel === null) return
+    const message = channel.addMessage({
+      encoding: c.raw,
+      onmessage: (data: Uint8Array) => {
+        const said = renewal(data)
+        if (said !== null) this._renewed(b4a.toString(conn.remotePublicKey, 'hex'), said)
+      }
+    })
+    channel.open()
+    const { hub, fresh, past } = this.saved
+    if (hub === null || fresh === undefined) return
+    const said = { fresh, history: remote(this.history, this.saved.history!), past }
+    message.send(b4a.from(JSON.stringify(said)))
+  }
+
+  // Lines of the histories before that weren't read yet are kept to read.
+  _renewed(swarm: string, said: Renewal): void {
+    const device = this.saved.devices.find((d) => d.swarm === swarm)
+    // One already heard of, or older, is passed over.
+    if (device?.history === undefined || said.fresh <= (device.fresh ?? 0)) return
+    const { history } = device
+    const at = said.past.findIndex((p) => p.key === history.key)
+    const since = at === -1 ? [] : said.past.slice(at)
+    const left = since.map((p, i) => ({ ...p, read: i === 0 ? history.read : 0 }))
+    device.past = [...(device.past ?? []), ...left]
+      .filter((p) => p.read < p.length)
+      .slice(-PAST_MAX)
+    device.history = { ...said.history, read: 0 }
+    device.fresh = said.fresh
+    delete device.forked
+    this.emit('change')
+    this.emit('renewed', device)
   }
 
   unlink(): void {
@@ -510,6 +546,7 @@ export default class Devices extends EventEmitter {
     if (this._replicating.has(conn) || !this.knows(conn.remotePublicKey)) return
     this._replicating.add(conn)
     this.store.replicate(conn)
+    this._tell(conn)
   }
 
   // Connections opened before a link was made, such as the pairing's own.
@@ -586,7 +623,7 @@ function request(data: Uint8Array): Device | null {
     name: asked.name,
     swarm: asked.swarm,
     outbox: pick(asked.outbox),
-    done: length(asked.outbox)
+    done: 0
   }
   // Older versions send none; one that isn't a key is left out.
   if (isHex(asked.ble) && asked.ble !== asked.swarm) device.ble = asked.ble
@@ -594,17 +631,42 @@ function request(data: Uint8Array): Device | null {
   if (Array.isArray(asked.keeps) && asked.keeps.includes('irc')) {
     if (!isRemote(asked.history)) return null
     device.keeps = ['irc']
-    device.history = { ...pick(asked.history), read: length(asked.history) }
-    if (Number.isInteger(asked.fresh) && asked.fresh > 0) device.fresh = asked.fresh
+    device.history = { ...pick(asked.history), read: 0 }
   }
   return device
 }
 
-// How long a core was when its device asked to link: read from there on.
-function length(asked: { length?: unknown }): number {
-  return Number.isSafeInteger(asked.length) && (asked.length as number) > 0
-    ? (asked.length as number)
-    : 0
+// Where a device's history is, since it started it afresh.
+interface Renewal {
+  fresh: number
+  history: Remote
+  past: (Remote & { length: number })[]
+}
+
+// The same as it came from the device, or null if it isn't one.
+function renewal(data: Uint8Array): Renewal | null {
+  if (data.byteLength > 2 * REQUEST_MAX) return null
+  let said: any
+  try {
+    said = JSON.parse(b4a.toString(data))
+  } catch {
+    return null
+  }
+  if (!Number.isSafeInteger(said?.fresh) || !isRemote(said.history)) return null
+  if (!Array.isArray(said.past) || said.past.length > PAST_MAX) return null
+  if (!said.past.every((p: any) => isRemote(p) && Number.isSafeInteger((p as any).length))) {
+    return null
+  }
+  return {
+    fresh: said.fresh,
+    history: pick(said.history),
+    past: said.past.map((p: any) => ({ ...pick(p), length: p.length }))
+  }
+}
+
+// One of this device's own cores, as another device opens it.
+function remote(core: { key: Uint8Array }, encryption: string): Remote {
+  return { key: b4a.toString(core.key, 'hex'), encryption }
 }
 
 // A core's key and its encryption key, as another device sends them.

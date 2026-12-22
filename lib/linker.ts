@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import Devices, { keepsIrc } from './devices.ts'
-import type { Device, Remote, Saved } from './devices.ts'
+import type { Device, Past, Remote, Saved } from './devices.ts'
 import Hub from './hub.ts'
 import Keep from './keep.ts'
 import type { Around } from './hub.ts'
@@ -15,6 +15,13 @@ import type { Command } from './types.ts'
 import type { PushSetup, PushState } from './wakes.ts'
 import type Profiles from './profiles.ts'
 import type { Profile } from './profiles.ts'
+
+// What undoes following one device: while it's in `_stops`, still followed.
+type Stops = (() => void)[]
+
+// How long a history a device started afresh from may take to bring the next
+// line, with the device there, before it's given up on.
+const STUCK = 30_000
 
 // What Hypercore's closing a forked core is told as.
 const FORKED = 'forked'
@@ -63,10 +70,7 @@ export default class Linker extends EventEmitter {
   _sleep: Promise<void>
   _pushed: Map<string, string>
   // Undoes what following each linked device set up, by its swarm key.
-  _stops: Map<string, (() => void)[]>
-  // Likewise for the history of one that keeps IRC, which it may start anew.
-  _cuts: Map<string, () => void>
-  _unreadables: WeakSet<Device>
+  _stops: Map<string, Stops>
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
@@ -96,8 +100,6 @@ export default class Linker extends EventEmitter {
     this._sleep = Promise.resolve()
     this._pushed = new Map()
     this._stops = new Map()
-    this._cuts = new Map()
-    this._unreadables = new WeakSet()
     this._waiting = []
     this._onirc = () => this._tellIrc()
     if (this.linked) this._hold()
@@ -115,6 +117,14 @@ export default class Linker extends EventEmitter {
       if (keepsIrc(device)) this.emit('runner', device)
       // It starts from the whole state, whatever the feed held before.
       else this.hub?.snapshot()
+    })
+    this.devices.on('renewed', (device: Device) => {
+      if (this.hub === null) return
+      this.error = null
+      this._detach(device.swarm)
+      this._attach(device)
+      this.emit('renewed', device.name)
+      this.emit('change')
     })
   }
 
@@ -222,7 +232,7 @@ export default class Linker extends EventEmitter {
     for (const remote of this.pushes.values()) {
       const seen = remote.peers().find((p) => p.address === 'phone')
       const state = seen?.detail.push as PushState | undefined
-      if (state === undefined) continue
+      if (state === undefined || !order.includes(state)) continue
       if (best === null || order.indexOf(state) < order.indexOf(best)) best = state
     }
     return best
@@ -278,9 +288,6 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
-    hub.on('history', (from: string, fresh: number, history: Remote) => {
-      this._renewed(from, fresh, history)
-    })
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
@@ -291,149 +298,161 @@ export default class Linker extends EventEmitter {
     await Promise.all(this.devices.saved.devices.map((device) => this._attach(device)))
   }
 
-  // Follow a linked device: what it wants done here, and the IRC of one that
-  // keeps it. Each on its own: one whose cores won't open, or that's off,
-  // costs only that device.
+  // Follow a linked device: the IRC of one that keeps it, or what any other
+  // wants done here. Never what one that keeps IRC wants: it may be someone
+  // else's, and could write to anyone as you. Each on its own: one whose
+  // cores won't open, or that's off, costs only that device.
   async _attach(device: Device): Promise<void> {
     // Linked while the ones saved were being followed.
     if (this._stops.has(device.swarm)) return
-    this._stops.set(device.swarm, [])
-    const key = device.history?.key
+    const stops: Stops = []
+    this._stops.set(device.swarm, stops)
+    const unreadable = (err: Error) => this._unreadable(device, stops, err)
+    if (device.forked === true) return unreadable(new Error(FORKED))
     try {
-      await this._follow(device)
-      if (!keepsIrc(device)) return
-      if (device.forked === true) this._unreadable(device, new Error(FORKED), key)
-      else await this._remote(device)
+      if (keepsIrc(device)) await this._remote(device, stops, unreadable)
+      else await this._follow(device, stops, unreadable)
     } catch (err) {
-      this._unreadable(device, err as Error, key)
+      unreadable(err as Error)
     }
   }
 
-  // Forgotten, or linked again: nothing more is read, done or sent.
+  // Forgotten, linked again or started afresh: nothing more is read, done or
+  // sent.
   _detach(swarm: string): void {
-    this._cut(swarm)
     for (const stop of this._stops.get(swarm) ?? []) stop()
     this._stops.delete(swarm)
     this._pushed.delete(swarm)
   }
 
-  // Forgotten, linked again or not the hub any more, while its cores opened.
-  _gone(device: Device): boolean {
-    return this.hub === null || !this.devices.saved.devices.includes(device)
-  }
-
-  // Its history is read no more, and its IRC is no path of this one's.
-  _cut(swarm: string): void {
-    this._cuts.get(swarm)?.()
-    this._cuts.delete(swarm)
-  }
-
   // A linked device's cores can't be read: its history forked (it no longer
   // matches what this one already has, as when it lost the end of its data
-  // and wrote again), or one failed to open. Its paths go, so nothing here
-  // takes it as holding IRC on the strength of what it last said.
-  // The first reason is the one said: closing a forked core fails what was
-  // reading it too. Remembered, since a forked core opens again as if fine.
-  // `key`: the history core it's about, as the device may have moved on to a
-  // new one since (_renewed).
-  _unreadable(device: Device, err: Error, key: string | undefined): void {
-    if (this._gone(device)) return
-    if (key !== device.history?.key || this._unreadables.has(device)) return
-    this._unreadables.add(device)
+  // and wrote again), or one failed to open. It's followed no more, so nothing
+  // here takes it as holding IRC on the strength of what it last said. A fork
+  // is remembered, since a forked core opens again as if fine.
+  _unreadable(device: Device, stops: Stops, err: Error): void {
+    // Only the first reason, and none for what it was followed by before.
+    if (this._stops.get(device.swarm) !== stops) return
     if (err.message === FORKED) device.forked = true
-    this._cut(device.swarm)
+    this._detach(device.swarm)
     this.error =
-      err.message === FORKED
-        ? device.name +
+      err.message !== FORKED
+        ? "couldn't read " + device.name + ': ' + err.message
+        : device.name +
           "'s history broke, a power cut perhaps: it starts new history by itself. If this stays, forget it and link it again"
-        : "couldn't read " + device.name + ': ' + err.message
     this.emit('unreadable', device.name, err)
     this.emit('change')
   }
 
-  // A linked device whose history forked or was cut short started a new core
-  // and said so in its outbox: read that from the start, with nobody having
-  // to link it again.
-  async _renewed(from: string, fresh: number, history: Remote): Promise<void> {
-    const device = this.devices.saved.devices.find((d) => d.swarm === from)
-    // An older one, read again, is passed over.
-    if (device === undefined || fresh <= (device.fresh ?? 0)) return
-    // All at once, so what's saved never has the new count with an old core.
-    const forked = this._unreadables.delete(device) || device.forked === true
-    if (forked) this.error = null
-    delete device.forked
-    device.fresh = fresh
-    const ref = { ...history, read: 0 }
-    device.history = ref
-    this.emit('renewed', device.name)
-    this.emit('change')
-    // What's still to read in the old core, unless it forked, before it's
-    // let go: cut short, it holds all it had.
-    const old = this.messenger.paths.get(remoteName(device)) as RemoteCarrier | null
-    if (old !== null && !forked) {
-      await Promise.race([
-        old.update().catch(noop),
-        new Promise((resolve) => setTimeout(resolve, 10_000))
-      ])
-    }
-    // A newer core since, or forgotten: that's for whoever did it.
-    if (device.history !== ref || this._gone(device)) return
-    this._cut(from)
-    this._remote(device).catch((err: Error) => this._unreadable(device, err, history.key))
-  }
-
   // The IRC a linked device keeps, as a path of this one: its history read
-  // from where it was left.
-  async _remote(device: Device): Promise<void> {
+  // from where it was left, after what's left of any it started afresh from.
+  async _remote(device: Device, stops: Stops, onerror: (err: Error) => void): Promise<void> {
+    const gone = () => this._stops.get(device.swarm) !== stops
+    while (device.past !== undefined && device.past.length > 0) {
+      const [past] = device.past
+      await this._finish(device, past, stops)
+      if (gone()) return
+      device.past = device.past.filter((p) => p !== past)
+      this.emit('change')
+    }
+
     const ref = device.history!
-    // Hypercore closes a forked core's sessions: nothing more comes from it.
-    const history = await this.devices.remoteLog<Record>(ref, {
-      onconflict: () => this._unreadable(device, new Error(FORKED), ref.key)
-    })
+    const history = await this._history(ref, stops, () => onerror(new Error(FORKED)))
+    if (gone()) return
     const asks = await this.devices.asksOf(device)
-    // Forked as it opened, moved on to a new core, or opened already.
-    if (this._gone(device) || this._unreadables.has(device)) return
-    if (device.history !== ref || this._cuts.has(device.swarm)) return
-    // It knows the phone by the key of the core it was given: that's who its
-    // answers to the asks are for.
-    const self = b4a.toString(this.devices.keep.key, 'hex')
-    const remote = new RemoteCarrier(remoteName(device), 'irc', history, asks, {
-      self,
+    if (gone()) return
+    const options = {
+      // It knows the phone by the key of the core it was given: that's who
+      // its answers to the asks are for.
+      self: b4a.toString(this.devices.keep.key, 'hex'),
       caps: this.messenger.ircCarrier.caps,
-      start: ref.read,
+      start: ref.read
+    }
+    const remote = new RemoteCarrier(remoteName(device), 'irc', history as never, asks, {
+      ...options,
       // Replicating with it now: what it last said of its IRC is current.
       reachable: () => history.peers.length > 0
     })
     const reach = () => remote.emit('update')
-    ;(history as any).on('peer-add', reach)
-    ;(history as any).on('peer-remove', reach)
-    // Into the record of this core, never a newer one it moved on to.
+    history.on('peer-add', reach)
+    history.on('peer-remove', reach)
     remote.on('read', (read: number) => {
       ref.read = read
       this.emit('change')
     })
     this.messenger.paths.add(remote)
     // Its push carrier, read for how waking this phone goes; not a path.
-    const push = new RemoteCarrier('push via ' + device.name, 'push', history, asks, {
-      self,
-      caps: remote.caps,
-      start: ref.read
-    })
+    const push = new RemoteCarrier(
+      'push via ' + device.name,
+      'push',
+      history as never,
+      asks,
+      options
+    )
     push.on('update', () => this.emit('change'))
     this.pushes.set(device.name, push)
-    this._cuts.set(device.swarm, () => {
+    stops.unshift(() => {
       remote.close()
       push.close()
-      ;(history as any).off('peer-add', reach)
-      ;(history as any).off('peer-remove', reach)
       this.messenger.paths.remove(remote.name)
       this.pushes.delete(device.name)
     })
     // Not waited for: what's missing comes once the device can be reached,
     // which may be never.
-    const unreadable = (err: Error) => this._unreadable(device, err, ref.key)
-    remote.update().catch(unreadable)
-    push.update().catch(unreadable)
+    remote.update().catch(onerror)
+    push.update().catch(onerror)
+  }
+
+  // Read what's left of a history the device started afresh from. It's a path
+  // meanwhile, for its lines, but no way out. Resolves once read, or given up
+  // on: nothing comes though the device is there, or it forked too.
+  async _finish(device: Device, past: Past, stops: Stops): Promise<void> {
+    let done = () => {}
+    const over = new Promise<void>((resolve) => (done = resolve))
+    const history = await this._history(past, stops, done)
+    const asks = await this.devices.asksOf(device)
+    if (this._stops.get(device.swarm) !== stops) return
+    const remote = new RemoteCarrier(remoteName(device), 'irc', history as never, asks, {
+      self: b4a.toString(this.devices.keep.key, 'hex'),
+      caps: this.messenger.ircCarrier.caps,
+      start: past.read,
+      reachable: () => false
+    })
+    let stuck: ReturnType<typeof setTimeout> | null = null
+    const wait = () => {
+      if (stuck !== null) clearTimeout(stuck)
+      stuck = history.peers.length > 0 ? setTimeout(done, STUCK) : null
+    }
+    history.on('peer-add', wait)
+    history.on('peer-remove', wait)
+    remote.on('read', (read: number) => {
+      past.read = read
+      this.emit('change')
+      if (read >= past.length) return done()
+      wait()
+    })
+    const stop = () => {
+      if (stuck !== null) clearTimeout(stuck)
+      history.off('peer-add', wait)
+      history.off('peer-remove', wait)
+      remote.close()
+      this.messenger.paths.remove(remote.name)
+      done()
+    }
+    this.messenger.paths.add(remote)
+    stops.unshift(stop)
+    wait()
+    remote.update().catch(done)
+    await over
+    stop()
+  }
+
+  // A device's history core, let go of with the device. Hypercore closes a
+  // forked core's sessions: nothing more comes from it.
+  async _history(ref: Remote, stops: Stops, onconflict: () => void): Promise<any> {
+    const history: any = await this.devices.remoteLog<Record>(ref, { onconflict })
+    stops.push(() => history.close().catch(noop))
+    return history
   }
 
   // Whether this phone's own IRC is up, for the devices that keep it: they
@@ -442,15 +461,12 @@ export default class Linker extends EventEmitter {
     if (this.hub !== null && this.runsIrc()) this.kept.irc(this.messenger.ircCarrier.live())
   }
 
-  // What a linked device wants done here: of one that keeps IRC, only to
-  // say where its history is.
-  async _follow(device: Device): Promise<void> {
-    const outbox = await this.devices.outboxOf(device)
-    if (this._gone(device)) return
-    const keeper = keepsIrc(device)
-    this._stops
-      .get(device.swarm)!
-      .push(this.hub!.follow(outbox, device.swarm, device.done, { keeper }))
+  // What a linked device wants done here.
+  async _follow(device: Device, stops: Stops, onerror: (err: Error) => void): Promise<void> {
+    const outbox: any = await this.devices.outboxOf(device)
+    stops.push(() => outbox.close().catch(noop))
+    if (this._stops.get(device.swarm) !== stops) return
+    stops.unshift(this.hub!.follow(outbox, device.swarm, device.done, onerror))
   }
 
   // Linked, with the outbox not open yet: what's done here waits for it.

@@ -14,6 +14,7 @@ import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
+import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import { apply } from '../theme.ts'
@@ -967,7 +968,7 @@ export default class Ui extends EventEmitter {
       remote
         .query('whois', nick)
         .then((answer: { ok: boolean; value?: unknown }) =>
-          done(answer.ok ? (answer.value as Whois | null) : null)
+          done(answer.ok && isWhois(answer.value) ? answer.value : null)
         )
       return true
     }
