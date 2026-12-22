@@ -662,7 +662,7 @@ export default class Messenger extends EventEmitter {
       return contact
     }
     const { key, code } = invited(ask.text)!
-    this._answer(key, code, ask.via)
+    this._answer(key, code, ask.asked ?? '')
     // Saved under whoever has the key already, if you do.
     const holder = this.askedAs(ask)
     if (holder !== null && holder.saved) return this.join(holder, contact)
@@ -691,11 +691,10 @@ export default class Messenger extends EventEmitter {
 
   // Your yes, until a relay takes it. The same one asked for again right
   // away, as by a line that came twice, goes once.
-  _answer(key: string, code: string, via: Via): void {
+  _answer(key: string, code: string, as: string): void {
     const last = this._answers.get(key)
     if (last?.code === code && this.now() - last.since < ANSWER_AGAIN) return
-    const as = via === 'lora' ? this.node : (this.irc?.nick ?? this._mine.irc?.nick)
-    const body = answer(code, as ?? '')
+    const body = answer(code, as)
     this._answers.set(key, { code, body, since: this.now(), at: 0, wait: ANSWER_RETRY, sent: null })
     this._sendAnswers()
   }
@@ -2530,8 +2529,12 @@ export default class Messenger extends EventEmitter {
       this._noteKey(contact, msg)
       // Asked again by someone you said yes to: your answer never came.
       const ask = this._invitation(msg)
+      if (ask !== null) {
+        const me = msg.via === 'lora' ? this.node : (this.irc?.nick ?? this._mine.irc?.nick)
+        msg.asked = me ?? ''
+      }
       if (ask !== null && contact.saved && contact.nostr.includes(ask.key)) {
-        this._answer(ask.key, ask.code, msg.via)
+        this._answer(ask.key, ask.code, msg.asked!)
       }
     }
     let thread = this._threads.get(contact.id)
@@ -2739,14 +2742,14 @@ function quote(text: string): string {
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a
 // secret.
+function randomId(): number {
+  return (Math.random() * 0x100000000) >>> 0 || 1
+}
+
 // Whether they're known by that nick or node.
 function goesBy(contact: Contact, as: string): boolean {
   const name = as.toLowerCase()
   return contact.nodes.includes(name) || contact.nicks.some((n) => n.toLowerCase() === name)
-}
-
-function randomId(): number {
-  return (Math.random() * 0x100000000) >>> 0 || 1
 }
 
 // A conversation with them, added to or new, with that log if given.

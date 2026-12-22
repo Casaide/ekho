@@ -112,6 +112,8 @@ test('over the radio, they answer as the node you asked', (t) => {
     direct: true
   })
   const toAna = bo.messenger.contacts.byNode('!a0a0a0a0')!
+  // Saying yes later, with the radio away.
+  bo.messenger.node = null
   bo.messenger.connect(toAna, bo.messenger.asking(toAna))
   relay(bo, ana)
   t.deepStrictEqual(node.nostr, [BO])
