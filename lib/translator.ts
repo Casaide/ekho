@@ -135,7 +135,8 @@ export default class Translator extends EventEmitter {
   // Translate this text whatever it looks like: its translation comes from
   // `translation` once `translated` says so.
   translate(text: string): void {
-    if (this._known.has(text) || this._queue.includes(text)) return
+    if (this._known.has(text) || this._busy.includes(text)) return
+    if (this._queue.includes(text)) return
     this._queue.push(text)
     this._run()
   }

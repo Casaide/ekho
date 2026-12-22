@@ -723,14 +723,21 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Whether what you type in a chat is offered in Bulgarian: as you said,
-  // else where they write it.
-  offersBulgarian(contact: Contact): boolean {
-    return this.bulgarian[contact.id] ?? writesBulgarian(this.messenger.thread(contact))
+  // Whether what you type in a chat goes out in Bulgarian: its own switch.
+  sendsBulgarian(contact: Contact): boolean {
+    return this.bulgarian[contact.id] ?? false
+  }
+
+  // Whether the switch shows by the message box: everywhere for someone who
+  // has translation on, else where they write Bulgarian or it's on.
+  canSendBulgarian(contact: Contact): boolean {
+    if (this.toBulgarian === null) return false
+    if (this.translator !== null && this.translator.state !== 'off') return true
+    return this.sendsBulgarian(contact) || writesBulgarian(this.messenger.thread(contact))
   }
 
   // Saved (`bulgarian`).
-  offerBulgarian(contact: Contact, on: boolean): void {
+  sendBulgarian(contact: Contact, on: boolean): void {
     this.bulgarian[contact.id] = on
     this.emit('bulgarian', contact)
     this.render()

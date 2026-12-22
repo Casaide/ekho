@@ -2268,14 +2268,14 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   )
 })
 
-test('radio channels say lora and irc, lora only, or not on the radio yet', (t) => {
+test('radio channels say lora and irc, lora only, or waiting for the radio', (t) => {
   const paired = new Messenger({ mesh: true, ircChannel: '#sofia' })
   const alone = new Messenger({ mesh: true })
   const ui = new Ui(alone, actions(), { compact: true, setup: fresh() })
   const sofia = paired.contacts.get('#sofia')!
   const mesh = alone.channel!
 
-  t.equal(roomOf(alone, mesh).reach, 'not on the radio yet', 'before the radio says its channels')
+  t.equal(roomOf(alone, mesh).reach, 'waiting for your radio', 'before the radio says its channels')
   t.equal(roomOf(alone, mesh).tag, null, 'and not marked irc')
   t.deepStrictEqual(roomOf(alone, mesh).paths, [])
 
@@ -2944,12 +2944,23 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
 })
 
-test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {
+test('a switch in the message box sends in Bulgarian, shown before it goes', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
-  const sent: string[] = []
-  messenger.on('send', (_contact: unknown, text: string) => sent.push(text))
   const tr = new FakeToBulgarian()
-  const ui = new Ui(messenger, actions(), { compact: true, toBulgarian: tr as never })
+  const translator = Object.assign(new EventEmitter(), {
+    state: 'off',
+    progress: 0,
+    error: null,
+    want() {},
+    pending: () => false,
+    translation: () => null
+  })
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    toBulgarian: tr as never,
+    translator: translator as never
+  })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -2960,81 +2971,73 @@ test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to 
   stream.serve(':ivo!u@h PRIVMSG #bansko :Някой ще ходи ли до хижата?\r\n')
   stream.serve(':kal!u@h PRIVMSG #bansko :Аз, утре\r\n')
   stream.serve(':sam!u@h PRIVMSG #travel :anyone at the hut?\r\n')
+  const travel = messenger.contacts.get('#travel')!
+  const bansko = messenger.contacts.get('#bansko')!
   const thread = ui._thread
   const type = (value: string) => {
     thread._input.value = value
     thread._input.emit('change', value)
   }
-  const offer = () => (hidden(ui.root, 'send yours in Bulgarian?') ? null : 'shown')
-
-  ui.select(messenger.contacts.get('#travel')!)
-  type('on my way')
-  t.equal(
-    texts(ui.root).includes('send yours in Bulgarian?'),
-    false,
-    'not where they write English'
-  )
-
-  ui.select(messenger.contacts.get('#bansko')!)
-  type('')
-  t.equal(
-    texts(ui.root).includes('send yours in Bulgarian?'),
-    false,
-    'nothing typed, nothing offered'
-  )
-  type('on my way')
-  t.equal(offer(), 'shown', 'offered where they write Bulgarian')
-  t.notOk(texts(ui.root).includes('translate'), 'and no translate button in the row')
-
-  const tap = (label: string) => {
+  const tap = async (label: string) => {
     const node = pressable(ui.root, label)!
     node.emit('pointerdown', { x: 5, y: 5 })
     node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
   }
-  tap('TRANSLATE')
   // Translated once typing pauses (400 ms): waited for, not timed, since a
   // busy runner's timers run late.
-  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:on my way'); i++) {
-    await new Promise((r) => setTimeout(r, 100))
+  const shows = async (words: string) => {
+    for (let i = 0; i < 50 && !texts(ui.root).includes(words); i++) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    return texts(ui.root).includes(words)
   }
-  t.equal(tr.state, 'on', 'the first tap gets the translator')
-  t.ok(texts(ui.root).includes('bg:on my way'), 'then the Bulgarian shows as you type')
+  const offered = () => thread._composer._bulgarian.style.display === 'flex'
+  const last = (contact: typeof travel) => messenger.thread(contact).at(-1)!
 
-  tap('SEND THIS')
-  await new Promise((r) => setTimeout(r, 50))
-  const last = messenger.thread(messenger.contacts.get('#bansko')!).at(-1)!
-  t.equal(last.text, 'bg:on my way', 'it goes out in Bulgarian')
-  t.equal(last.wrote, 'on my way', 'keeping what you typed')
-  t.equal(thread._input.value, '', 'and the box empties')
-  ui.render()
-  const shown = texts(ui.root)
-  const at = shown.lastIndexOf('in Bulgarian')
-  t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
-  t.notOk(shown.includes('sent in bg'))
+  ui.select(travel)
+  t.notOk(offered(), 'no switch for someone who reads no Bulgarian')
+  ui.select(bansko)
+  t.ok(offered(), 'there where they write it')
+  translator.state = 'on'
+  ui.select(travel)
+  t.ok(offered(), 'and in every chat with translation on')
 
-  // Asked for in a chat that writes English, and kept there; turned off here.
-  const travel = messenger.contacts.get('#travel')!
+  type('on my way')
+  await new Promise((r) => setTimeout(r, 500))
+  t.notOk(texts(ui.root).includes('goes out as'), 'nothing in the way while it is off')
+  await tap('SEND')
+  t.equal(last(travel).text, 'on my way', 'off, it goes as typed')
+
   let saves = 0
   ui.on('bulgarian', () => saves++)
-  ui.select(travel)
-  t.notOk(texts(ui.root).includes('write in Bulgarian'), 'nothing in the way')
-  tap('via irc')
-  await new Promise((r) => setTimeout(r, 50))
-  tap('write in Bulgarian')
-  await new Promise((r) => setTimeout(r, 50))
-  type('see you there')
-  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:see you there'); i++) {
-    await new Promise((r) => setTimeout(r, 100))
-  }
-  t.ok(texts(ui.root).includes('bg:see you there'), 'offered where they write English')
-  t.deepStrictEqual(ui.bulgarian, { '#travel': true })
+  await tap('in Bulgarian')
+  t.equal(tr.state, 'on', 'turned on, the translator is fetched')
   t.equal(saves, 1)
-  const bansko = messenger.contacts.get('#bansko')!
+  t.deepStrictEqual(ui.bulgarian, { '#travel': true }, 'kept by the chat')
+
+  type('see you there')
+  await tap('SEND')
+  t.equal(last(travel).text, 'on my way', 'nothing goes before its Bulgarian was seen')
+  t.ok(await shows('bg:see you there'), 'it shows above the box')
+  await tap('SEND')
+  t.equal(last(travel).text, 'bg:see you there', 'then goes out')
+  t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
+  t.equal(thread._input.value, '', 'and the box empties')
+  t.notOk(texts(ui.root).includes('goes out as'))
+
+  type('and you?')
+  t.ok(await shows('bg:and you?'), 'as you type, with no tap')
+  for (const as of ['☕', 'https://example.test/hut', 'Добре']) {
+    type(as)
+    await tap('SEND')
+    t.equal(last(travel).text, as, 'nothing to translate goes as it is')
+  }
+
   ui.select(bansko)
-  ui.open('contact')
-  tap('write in Bulgarian')
-  await new Promise((r) => setTimeout(r, 50))
-  t.equal(ui.offersBulgarian(bansko), false, 'off in a chat that writes Bulgarian')
+  type('hello')
+  await tap('SEND')
+  t.equal(last(bansko).text, 'hello', 'each chat has its own')
 })
 
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {

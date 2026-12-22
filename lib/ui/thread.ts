@@ -15,7 +15,6 @@ import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
-import { bulgarianSwitch } from './bulgarian.ts'
 import { icon, glyph } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -137,8 +136,6 @@ export default class Thread {
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
-  // Under it, whether what you type here is offered in Bulgarian.
-  _bulgarian: any
   _explained: string | null
   _input: any
   _composer: any
@@ -196,12 +193,11 @@ export default class Thread {
   // "hidden" rows opened, by the message they follow ('' for the top).
   _unlocked: Set<number>
   _unhidden: Set<string>
-  // Sending what's typed in Bulgarian: the switch, the translation shown
-  // above the box, the send button, and the wait before translating.
-  // The offer to send what's typed in Bulgarian, above the box, and what
-  // it says now.
-  _offer: any
-  _offerKey: string
+  // Sending in Bulgarian: what will go out, above the box, what that says
+  // now, the text last asked for, and the wait before translating.
+  _preview: any
+  _previewKey: string
+  _asked: string
   _typing: ReturnType<typeof setTimeout> | null
   // While a command is typed: what could complete it, above the box.
   _complete: any
@@ -232,7 +228,6 @@ export default class Thread {
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
     this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
-    this._bulgarian = view({ display: 'none' })
     this._explained = null
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
@@ -285,8 +280,9 @@ export default class Thread {
     this._original = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
-    this._offer = view({ display: 'none' })
-    this._offerKey = ''
+    this._preview = view({ display: 'none' })
+    this._previewKey = ''
+    this._asked = ''
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
     this._note = press(
@@ -336,7 +332,7 @@ export default class Thread {
       this._renderCount()
       this._grow()
       this._renderCompletions()
-      this._renderOffer()
+      this._renderPreview()
       this._translateSoon()
     })
     this._input.on('layout', (frame: { width: number }) => {
@@ -349,7 +345,8 @@ export default class Thread {
     this._composer = new Composer(
       this._input,
       () => this._send(),
-      () => this._clearDraft()
+      () => this._clearDraft(),
+      () => this._toggleBulgarian()
     )
     // How it goes, in two words beside its lock; the info says the rest.
     const route = style.composer.route()
@@ -358,14 +355,7 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [
-      this._privacy,
-      this._bulgarian,
-      this._replying,
-      this._complete,
-      this._note,
-      this._offer
-    ]) {
+    for (const node of [this._privacy, this._replying, this._complete, this._note, this._preview]) {
       this._composer.above.appendChild(node)
     }
     this._grow()
@@ -1578,10 +1568,6 @@ export default class Thread {
       ...this._privacy.style,
       display: this._explained === contact.id ? 'flex' : 'none'
     }
-    clear(this._bulgarian)
-    const offers = this._explained === contact.id && this.ui.toBulgarian !== null
-    this._bulgarian.style = { display: offers ? 'flex' : 'none' }
-    if (offers) this._bulgarian.appendChild(bulgarianSwitch(this.ui, contact))
   }
 
   // The lock on the route line, said in words, or put away again.
@@ -1603,79 +1589,82 @@ export default class Thread {
     return LIMIT.irc
   }
 
-  // The box's parts that follow what's typed: completions, the offer to
-  // send it in Bulgarian, the count and the cross.
+  // The box's parts that follow what's typed: completions, its
+  // Bulgarian where that's what goes out, the count and the cross.
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
     this._grow()
     this._renderCompletions()
-    this._renderOffer()
+    this._renderPreview()
     this._renderCount()
   }
 
-  // In a chat that writes Bulgarian, or where you asked for it, what you type
-  // in English is offered in Bulgarian above the box, as you type: tap it to
-  // send that instead.
-  // The model is fetched on the first tap, never by itself.
-  _renderOffer(): void {
-    const tr = this.ui.toBulgarian
+  // Whether this chat's switch to send in Bulgarian is on.
+  _switched(): boolean {
     const contact = this.ui.selected
-    const value = this._input.value.trim()
-    const wanted =
-      tr !== null &&
-      contact !== null &&
-      value !== '' &&
-      !CYRILLIC.test(value) &&
-      command(value) === null &&
-      this.ui.offersBulgarian(contact)
-    let label = ''
-    let line = ''
-    let action = ''
-    if (wanted && (tr.state === 'off' || tr.state === 'failed')) {
-      label =
-        tr.state === 'failed'
-          ? "couldn't get the translator: " + tr.error
-          : writesBulgarian(this.ui.messenger.thread(contact))
-            ? 'this chat writes Bulgarian'
-            : 'gets the translator first'
-      line = 'send yours in Bulgarian?'
-      action = 'TRANSLATE'
-    } else if (wanted && tr.state !== 'on') {
-      label = 'getting the translator, ' + Math.round(tr.progress * 100) + '%'
-      line = '…'
-    } else if (wanted) {
-      label = 'in Bulgarian'
-      line = tr.translation(value) ?? '…'
-      action = line === '…' ? '' : 'SEND THIS'
-    }
-    const key = [wanted, label, line, action].join('\u0000')
-    if (key === this._offerKey) return
-    this._offerKey = key
-    clear(this._offer)
-    this._offer.style = { display: wanted ? 'flex' : 'none' }
-    if (!wanted) return
-    const look = style.composer.offer()
-    this._offer.appendChild(
-      press(
-        view(look.box, [
-          view({ flex: 1, gap: 2 }, [text(label, look.label), text(line, look.line)]),
-          action === '' ? view({}) : text(action, look.action)
-        ]),
-        () => this._takeOffer()
-      )
-    )
+    return this.ui.toBulgarian !== null && contact !== null && this.ui.sendsBulgarian(contact)
   }
 
-  // The offer tapped: the translator fetched the first time, else the
-  // Bulgarian sent.
-  _takeOffer(): void {
+  // Whether what's typed goes out in Bulgarian: the switch is on, and it's
+  // words in English, not a command, an emoji or only a link.
+  _translates(): boolean {
+    const value = this._input.value
+    if (!this._switched() || CYRILLIC.test(value) || command(value) !== null) return false
+    return /[a-z]/i.test(value.replace(/https?:\/\/\S+/gi, ''))
+  }
+
+  // The switch by send. Turned on the first time, the model is fetched.
+  _toggleBulgarian(): void {
+    const contact = this.ui.selected!
+    this.ui.sendBulgarian(contact, !this.ui.sendsBulgarian(contact))
+    if (this._switched()) this._fetchTranslator()
+    this.renderCompose()
+  }
+
+  _fetchTranslator(): void {
     const tr = this.ui.toBulgarian!
-    if (tr.state === 'off' || tr.state === 'failed') {
-      tr.start()
-      this._translateSoon()
-      return this.renderCompose()
+    if (tr.state === 'off' || tr.state === 'failed') tr.start()
+  }
+
+  // With the switch on, the Bulgarian that will go out shows above the box as
+  // you type; send waits for it.
+  _renderPreview(): void {
+    const tr = this.ui.toBulgarian
+    const contact = this.ui.selected
+    this._composer.setBulgarian(
+      contact !== null && this.ui.canSendBulgarian(contact) ? this._switched() : null
+    )
+    const wanted = this._translates()
+    let label = ''
+    let line = ''
+    if (wanted) {
+      const typed = literal(this._input.value)
+      if (tr!.state === 'off') this._fetchTranslator()
+      if (typed !== this._asked && this._typing === null) this._translateSoon()
+      const failed = tr!.state === 'failed'
+      if (failed) label = "couldn't get the translator · tap to try again"
+      else if (tr!.state === 'on') label = 'goes out as'
+      else label = 'getting the translator, ' + Math.round(tr!.progress * 100) + '%'
+      line = failed ? (tr!.error ?? '') : (tr!.translation(typed) ?? '…')
     }
-    this._send(true)
+    const key = [wanted, label, line].join('\u0000')
+    if (key === this._previewKey) return
+    this._previewKey = key
+    clear(this._preview)
+    this._preview.style = { display: wanted ? 'flex' : 'none' }
+    if (!wanted) return
+    const look = style.composer.preview()
+    this._preview.appendChild(
+      press(
+        view(look.box, [
+          view(look.bar),
+          view(look.words, [text(label, look.label), text(line, look.line)])
+        ]),
+        () => {
+          if (tr!.state === 'failed') this._fetchTranslator()
+        }
+      )
+    )
   }
 
   // What's typed, gone; what it answers has its own cancel.
@@ -1684,32 +1673,29 @@ export default class Thread {
     this.renderCompose()
   }
 
-  // Once typing pauses, what's typed is translated for the offer, where
-  // the chat writes Bulgarian.
+  // Once typing pauses, what's typed is translated, where it goes out so.
   _translateSoon(): void {
-    const tr = this.ui.toBulgarian
-    if (tr === null || tr.state === 'off' || tr.state === 'failed') return
     if (this._typing !== null) clearTimeout(this._typing)
+    this._typing = null
+    if (!this._translates()) return
     this._typing = setTimeout(() => {
       this._typing = null
-      const value = this._input.value.trim()
-      const contact = this.ui.selected
-      const offered =
-        value !== '' &&
-        !CYRILLIC.test(value) &&
-        contact !== null &&
-        this.ui.offersBulgarian(contact)
-      if (offered) tr.translate(value)
-      this.renderCompose()
+      this._translateNow()
     }, 400)
   }
 
-  // What goes out: what's typed, or its Bulgarian (`bulgarian`); null while
-  // that's on its way.
-  _outgoing(bulgarian = false): string | null {
+  _translateNow(): void {
+    if (!this._translates()) return
+    this._asked = literal(this._input.value)
+    this.ui.toBulgarian!.translate(this._asked)
+    this.renderCompose()
+  }
+
+  // What goes out: what's typed, or its Bulgarian; null while that's on its
+  // way.
+  _outgoing(): string | null {
     const value = literal(this._input.value)
-    if (!bulgarian || this.ui.toBulgarian === null) return value
-    return this.ui.toBulgarian.translation(value)
+    return this._translates() ? this.ui.toBulgarian!.translation(value) : value
   }
 
   _renderCount(): void {
@@ -1731,17 +1717,15 @@ export default class Thread {
     this._composer.setClear(this._input.value !== '')
   }
 
-  // As tall as the message needs, from one line up to MAX_LINES, by how
-  // many characters of the monospace font fit across.
-  // Send, inside the box: quiet while there's nothing to send, then lit in
-  // the accent (amber when it goes out in Bulgarian), glowing where the
-  // theme glows.
   // Send: lit once there's something to send, amber when it goes out in
   // Bulgarian.
   _styleSend(): void {
-    this._composer.setSend(this._input.value.trim() !== '', colors.accent)
+    const ready = this._input.value.trim() !== '' && this._outgoing() !== null
+    this._composer.setSend(ready, this._translates() ? colors.irc : colors.accent)
   }
 
+  // As tall as the message needs, from one line up to MAX_LINES, by how
+  // many characters of the monospace font fit across.
   _grow(): void {
     const value = this._input.value
     const lines =
@@ -1866,14 +1850,15 @@ export default class Thread {
     done()
   }
 
-  _send(bulgarian = false): void {
+  _send(): void {
     const contact = this.ui.selected
     // `/whois` and the like do what they say rather than going out.
     const asked = command(this._input.value)
     if (asked !== null && contact !== null) return this._command(asked, contact)
-    const value = this._outgoing(bulgarian)
-    // In Bulgarian, nothing goes until its translation is shown.
-    if (value === null || value === '' || contact === null) return
+    const value = this._outgoing()
+    // In Bulgarian, nothing goes until you've seen its translation.
+    if (value === null) return this._translateNow()
+    if (value === '' || contact === null) return
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
     // Too long to go out in one piece: the counter is already red.
     if (bytes(prefix + value) > this._limit()) return
