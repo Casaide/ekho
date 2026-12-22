@@ -196,6 +196,7 @@ export class FakeNostr extends EventEmitter {
 
   // The same for the same words to the same key, written the same second.
   ref(peer: { addresses: Record<string, string[]> }, out: { text: string }): string {
+    if (!peer.addresses.nostr?.length) throw new Error('no key')
     const { written } = out as { written?: number }
     if (written === undefined) return 'rumor-' + (this.refs.push('') as number)
     const key = [peer.addresses.nostr[0], Math.floor(written / 1000), out.text].join()

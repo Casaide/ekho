@@ -2125,6 +2125,13 @@ export default class Messenger extends EventEmitter {
   // way.
   retry(msg: Message): void {
     const now = this.routeFor(this._of(msg))
+    // In their log already: they'd see another there as a second message.
+    if (msg.via === 'nostr' && now === 'ble' && this._sentAgain.has(msg)) {
+      this._wait(msg)
+      this.emit('update', msg)
+      this.sendWaiting()
+      return
+    }
     if (!SEALED.includes(msg.via)) msg.via = 'lora'
     else if (SEALED.includes(now)) msg.via = now
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! })
@@ -2335,6 +2342,8 @@ export default class Messenger extends EventEmitter {
     msg.state = 'sending'
     msg.reason = WAITING
     this._waiting.set(msg, at)
+    // Their log may be reached already.
+    this._sendAgainSoon()
   }
 
   // Send what waited for the one relay you keep to with someone, in order,
@@ -2695,8 +2704,9 @@ export default class Messenger extends EventEmitter {
     if (this.ble.reaches(peer) !== 'now') return
     const since = this.now() - AGAIN_BACK
     const thread = this.thread(contact)
-    const last = new Set(thread.slice(-AGAIN_LINES))
-    for (const msg of thread) {
+    const last = thread.slice(-AGAIN_LINES)
+    const waiting = this._waitingFor(contact).filter((msg) => !last.includes(msg))
+    for (const msg of [...waiting, ...last]) {
       if (this._sentAgain.has(msg)) continue
       // One that waits went nowhere yet, however long ago. It keeps waiting
       // until they say they have it, as the link may go before the log does.
@@ -2704,7 +2714,7 @@ export default class Messenger extends EventEmitter {
         // Not without Nostr, which names it.
         if (this.nostr === null) continue
         msg.rumor ??= this._refOf(contact, msg)
-      } else if (!last.has(msg) || msg.time < since || msg.state !== 'sent') continue
+      } else if (msg.time < since || msg.state !== 'sent') continue
       if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
       const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
       const sent = this.ble.send(peer, { text: '', data: { type: AGAIN, body } })
@@ -2715,7 +2725,9 @@ export default class Messenger extends EventEmitter {
   }
 
   // The id it will come in with over Nostr, to know a copy by before then.
+  // With no key of theirs it can't, as when their Nostr is off: any id does.
   _refOf(contact: Contact, msg: Message): string {
+    if (contact.nostr.length === 0) return String(msg.id)
     const written = (msg.dated ??= this._datedAt(contact, msg))
     const action = msg.action === undefined ? {} : { action: msg.action }
     return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action })
@@ -2790,11 +2802,12 @@ export default class Messenger extends EventEmitter {
     }
     if (typeof got?.id !== 'string') return
     const msg = this.thread(contact).find(
-      (o) => o.via === 'nostr' && (o.state === 'sent' || isWaiting(o)) && o.rumor === got.id
+      (o) => o.via === 'nostr' && o.from === null && o.rumor === got.id
     )
-    if (msg === undefined) return
-    // About to go again: no need.
+    if (msg === undefined || msg.state === 'received' || msg.state === 'delivered') return
+    // About to go again: no need. Nor does it matter what a relay says yet.
     this._waiting.delete(msg)
+    for (const [key, m] of this._pending) if (m === msg) this._pending.delete(key)
     msg.reason = null
     msg.state = 'delivered'
     this.emit('update', msg)
