@@ -159,8 +159,13 @@ export class FakeNostr extends EventEmitter {
     return []
   }
 
-  hear(from: string, text: string): void {
-    this.emit('message', { via: 'nostr', from, text })
+  hear(from: string, text: string, written?: number): void {
+    this.emit('message', {
+      via: 'nostr',
+      from,
+      text,
+      ...(written === undefined ? {} : { written })
+    })
   }
 
   hearData(from: string, data: { type: string; body: string }): void {

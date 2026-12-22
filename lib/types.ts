@@ -251,6 +251,12 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
+  // Received long after its sender wrote it (a relay held it): placed where
+  // it was written, by `time`, not at the end.
+  late?: boolean
+  // Late, and put above where the chat was last read: still unread until
+  // the chat is read again.
+  unseen?: boolean
   // In a log (`ble`), and it went or came while the two of you were connected
   // directly over the internet, not close by.
   direct?: boolean

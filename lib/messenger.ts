@@ -144,6 +144,10 @@ const QUOTED = 120
 const REACTIONS = 40
 const EACH = 3
 
+// How long after its sender wrote it a message comes in to be late: put
+// where it was written and marked so.
+const LATE = 2 * 60 * 1000
+
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
 const TWIN_WINDOW = 2 * 60 * 1000
@@ -1544,9 +1548,12 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     const last = this._read.get(contact.id)
     let count = 0
-    for (let i = thread.length - 1; i >= 0 && thread[i].id !== last; i--) {
+    let i = thread.length - 1
+    for (; i >= 0 && thread[i].id !== last; i--) {
       if (thread[i].state === 'received' && thread[i].notice !== true) count++
     }
+    // Late ones put above where it was read.
+    for (; i >= 0; i--) if (thread[i].unseen === true) count++
     return count
   }
 
@@ -1556,6 +1563,7 @@ export default class Messenger extends EventEmitter {
     // the read would otherwise count as read.
     const thread = this.thread(contact)
     this._read.set(contact.id, thread.at(-1)!.id)
+    for (const m of thread) delete m.unseen
     this.emit('read', contact)
     // Linked: as far as the phone knows the messages, which is up to the
     // last it numbered.
@@ -1569,6 +1577,7 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     const at = thread.findIndex((m) => m.id === id)
     if (at === -1) return
+    for (const m of thread.slice(0, at + 1)) delete m.unseen
     const last = this._read.get(contact.id)
     if (last !== undefined && thread.findIndex((m) => m.id === last) >= at) return
     this._read.set(contact.id, id)
@@ -2303,7 +2312,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
-      time: this.now(),
+      ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
   }
@@ -2677,8 +2686,16 @@ export default class Messenger extends EventEmitter {
 
     // In the order they arrive, even a line from a linked device's history
     // that's older than the last: unread counts from the end, so a missed
-    // line put back in time order would count as read.
-    thread.push(msg)
+    // line put back in time order would count as read. Only one its sender
+    // dated, and late, goes where it was written: above where the chat was
+    // read, it stays unread until it's read again.
+    const at = msg.late === true ? placeOf(thread, msg.time) : thread.length
+    const read = this._read.get(contact.id)
+    if (at < thread.length && read !== undefined) {
+      const mark = thread.findIndex((m) => m.id === read)
+      if (mark >= at) msg.unseen = true
+    }
+    thread.splice(at, 0, msg)
     this.emit('message', msg, contact)
   }
 }
@@ -2901,6 +2918,20 @@ function noop() {}
 
 // The last message both linked devices know, by its id: the last one the
 // phone numbered. Null if none is.
+// When a message was said: when its sender wrote it, if they said and it
+// came in late, else now.
+function when(written: number | undefined, now: number): { time: number; late?: true } {
+  if (written === undefined || now - written <= LATE) return { time: now }
+  return { time: written, late: true }
+}
+
+// Where a message said at `time` goes: after everything said by then.
+function placeOf(thread: Message[], time: number): number {
+  let at = thread.length
+  while (at > 0 && thread[at - 1].time > time) at--
+  return at
+}
+
 export function lastKnown(thread: Message[]): number | null {
   for (let i = thread.length - 1; i >= 0; i--) if (thread[i].ref !== undefined) return thread[i].id
   return null
