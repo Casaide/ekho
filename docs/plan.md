@@ -13,6 +13,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Run on desktop with a T1000-E over USB; fix what breaks (ekho connects over USB when the radio is plugged in, else Bluetooth: `lib/serial.ts`, bare-serialport)
 - [x] Android Bluetooth permissions in the manifest; APK built in CI, a release with the APK on every merge to `main`
 - [ ] Run on a phone over Bluetooth; fix what breaks
+- [x] A long node list no longer runs out of time, and a silent radio is asked again (`lib/sync.ts`); to confirm with the tester whose radio never finished
+- [x] The radio's battery, on its card and at the top of chats when low, here and on linked devices (`lib/battery.ts`)
+- [x] The sender's picture or signal in a conversation notification (untested on a phone)
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
 - [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
 - [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both

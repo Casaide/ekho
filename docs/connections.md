@@ -47,10 +47,12 @@ What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connectin
 
 ## Radio
 
-- The radio link stays up through a pause: Bluetooth outlives it, and the T1000-E queues packets for the phone until ekho reads them.
+- The radio link stays up through a pause: Bluetooth outlives it, and the radio queues packets for the phone until ekho reads them.
 - A disconnect after syncing destroys the bare-meshtastic client, whose `close` tells the link, which retries while the radio is wanted.
 - Walking out of range isn't reported as a disconnect. On Android, bare-bluetooth reports a drop with a non-zero GATT status as an `error`, with no `disconnect` event, and out of range is status 8, the link supervision timeout. That comes some seconds after the radio was last reachable. So once synced, any Bluetooth or client error also ends the connection, the same way. Before this, those errors were ignored after syncing, and ekho showed the radio as connected long after it had gone.
 - Bluetooth off, unsupported or not permitted is fatal, with a message saying what to do.
+- **The node list has no time limit, only silence does** (`lib/sync.ts`, over Bluetooth and USB). bare-meshtastic gives the whole sync 15 seconds, however long the list; each node is a read of its own over Bluetooth, so a radio that knows many ran out, and the retry started over: a tester's never connected. The wait is now from the last thing received: 5 seconds quiet and the radio is asked again (a read that went unanswered, or an empty one with no word after it, used to end it for good), 30 and the attempt ends saying what to do. Before the first answer it gets 90 seconds, as the first connection asks for the radio's PIN.
+- **Battery** (`lib/battery.ts`): the radio's own entry in its node list has it, then its telemetry about once a minute. bare-meshtastic's `Client` drops both, so they're read from the messages themselves. Over 100 means plugged in; none, or 0, says nothing.
 - See AGENTS.md for what the bare-meshtastic BLE example leaves out (service by UUID, MTU 512, hang up on failure).
 
 ## Staying alive in the background

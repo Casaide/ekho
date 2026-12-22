@@ -3,8 +3,8 @@
 Places, IRC channels and radio channels are open to anyone, so ekho keeps spam out of your way without hiding the people you know.
 
 - **People you know are never hidden.** Someone proven to be a saved contact, or a sender in a place you chose to **always show**, always gets through.
-- **Too fast:** someone you haven't saved gets five lines a minute in a chat. More than that are hidden.
-- **Floods:** when lots of new people suddenly post in a chat, ekho hides people new to it until things calm down (ten quiet minutes). People who were talking before still show, at two lines a minute. Someone using a saved contact's nick isn't hidden by a flood, but is still held to five a minute: anyone can type a nick.
+- **Too fast:** someone you haven't saved gets fifteen lines a minute in a chat, more than anyone chatting types. More than that are hidden.
+- **Floods:** being new to a chat never hides you, and neither does a busy one. When a chat is busy and the same line keeps coming from different people, the copies are hidden. When more than 60 lines a minute pour in, people who turned up with them are hidden until it calms down, about a minute, and the rest get four a minute. Someone using a saved contact's nick isn't hidden by a flood, but is still held to fifteen a minute: anyone can type a nick.
 - **Repeats:** the same long message (or one with a link) from several people within ten minutes shows once, with **+2 more said this** under it. Short ones like "hi" are never folded.
 - **Links from anyone not proven** (strangers, or someone just using a contact's nick) show as plain words: tapping the message doesn't open them, and no preview is fetched, since that would tell their server where you are. Tap **show link** to make it work for that message.
 - **Look-alike names:** someone you haven't saved whose name looks like a contact's (with letters from another alphabet, say) shows **not your Ivan** (or whoever they look like) beside the name.

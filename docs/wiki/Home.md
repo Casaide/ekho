@@ -2,7 +2,7 @@
 
 A messenger for Meshtastic radios. You message people, not networks: one conversation per person or channel, whichever way each message travelled.
 
-- **LoRa first:** ekho talks to your Meshtastic radio (a Seeed T1000-E) over Bluetooth, and sends over the mesh when other radios are around.
+- **LoRa first:** ekho talks to any Meshtastic radio over Bluetooth, and sends over the mesh when other radios are around.
 - **IRC when they aren't:** it falls back to an IRC server you choose. One with a mesh bridge carries messages into the mesh and back.
 - **Nobody else needs it:** people keep their Meshtastic apps or IRC clients.
 

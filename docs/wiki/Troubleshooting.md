@@ -3,6 +3,9 @@
 **The radio won't connect.**
 Make sure the Meshtastic app isn't connected to it: the radio pairs with one phone at a time, and stops advertising while paired. Close the Meshtastic app, or turn Bluetooth off and on, and ekho tries again.
 
+**It's slow getting the radio's list of radios.**
+A radio that has heard many others sends them one by one, and ekho shows the count as they come. It can take a few minutes the first time; keep the radio close. If it stops, ekho asks again, then starts over by itself. Still stuck: turn the radio off and on.
+
 **It says connected, but I walked away from the radio.**
 Android reports the loss some seconds later, up to about 20. Then the radio shows as gone, and messages go over IRC.
 
