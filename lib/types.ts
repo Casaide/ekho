@@ -3,7 +3,6 @@ import type { Spot } from './where.ts'
 import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type EventEmitter from 'bare-events'
-import type { Remote } from './devices.ts'
 
 // The slice of a bare-meshtastic Client that ekho uses.
 export interface Radio extends EventEmitter {
@@ -285,9 +284,6 @@ export type Command =
   | { type: 'irc'; ref: number }
   // The whole state again, for a device that may have missed some of it.
   | { type: 'state' }
-  // A linked device's new history and asks cores, its old ones forked or
-  // cut short (lib/always-on.ts): read these from the start instead.
-  | { type: 'history'; history: Remote; asks: Remote }
   // Join or leave an IRC channel.
   | { type: 'channel'; name: string; join: boolean }
   // Who a nick is, asked of the phone's IRC; answered in its feed.

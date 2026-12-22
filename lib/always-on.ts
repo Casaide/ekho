@@ -25,10 +25,6 @@ interface State {
   // How to wake the phone, and the wake-ups still owed it.
   push?: PushSetup | null
   wakes?: WakesState | null
-  // How long its history was last written to: shorter on opening, it lost
-  // the end (a power cut before the SD card had it), and writing on would
-  // fork it from the copy the phone already has.
-  written?: number
 }
 
 // Open the socket an IRC client runs over: TLS or TCP in keeper.ts, a fake in
@@ -47,8 +43,7 @@ export type Dial = (setup: KeepSetup) => { stream: unknown; destroy: () => void 
 // through the push app the phone registered with, if the phone asked.
 //
 // Events: log (text), for a terminal; irc (state), as the IRC link changes;
-// renewed, when its own history forked or lost its end and it made new
-// cores, told the phone, to be opened by starting again.
+// forked, when its own history forked and it unlinked to start afresh.
 export default class AlwaysOn extends EventEmitter {
   dir: string
   name: string
@@ -70,8 +65,6 @@ export default class AlwaysOn extends EventEmitter {
   _dial: Dial
   _post: Post
   _state: State
-  // Under way once its history forked or lost its end.
-  _renewing: Promise<void> | null
 
   constructor(
     dir: string,
@@ -95,7 +88,6 @@ export default class AlwaysOn extends EventEmitter {
 
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, 'keeper.json')
-    this._renewing = null
     this._state = fs.existsSync(file)
       ? JSON.parse(b4a.toString(fs.readFileSync(file)))
       : { link: null, applied: 0, setup: null }
@@ -123,16 +115,6 @@ export default class AlwaysOn extends EventEmitter {
     })
 
     this.devices.on('change', () => this._save())
-    // Our own history no longer matches the copy the phone has (this device
-    // lost the end of it, a power cut say, and wrote on): Hypercore closes
-    // it, so nothing more can be recorded. Listened for from the start, as
-    // it's found the moment the phone replicates.
-    this.devices.history.on('conflict', () => this._forked())
-    this.devices.asks.on('conflict', () => this._forked())
-    this.devices.history.on('append', () => {
-      this._state.written = this.devices.history.length
-      this._save()
-    })
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
       this.emit('irc', this.irc.state)
@@ -153,13 +135,6 @@ export default class AlwaysOn extends EventEmitter {
       this.emit('log', 'linking…')
       await this.devices.join(code, this.name, { keeps: ['irc'] })
       this.emit('log', 'linked to the phone as ' + this.name)
-    }
-
-    if (this.devices.history.length < (this._state.written ?? 0)) {
-      this._renewing = this._renew(
-        'this device lost the end of its saved messages, a power cut perhaps, so it starts new ones rather than write over what the phone has'
-      )
-      return this._renewing
     }
 
     const self = b4a.toString(this.devices.swarm.keyPair.publicKey, 'hex')
@@ -183,48 +158,30 @@ export default class AlwaysOn extends EventEmitter {
 
   // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
-    this._stop()
-    // A forked core fails what was still being written to it.
-    await this.recorder?.flushed().catch(noop)
-    await this.devices.destroy()
-  }
-
-  _stop(): void {
     this.keeping?.removeAllListeners()
     this.keeping = null
     this.phone?.removeAllListeners('update')
     this.wakes?.close()
     this.turn.want(false)
     this.recorder?.close()
+    await this.recorder?.flushed()
+    await this.devices.destroy()
   }
 
   // What this device's IRC does, into its history core; the phone's, from
   // its; and the sends the phone asks, done here.
-
   // Holding IRC with nowhere to record it would keep the phone off IRC and
-  // lose every line, so IRC stops, nothing more is taken from the phone, and
-  // it's unlinked to start afresh with new cores.
+  // lose every line, so IRC stops, and it's unlinked to start afresh.
   _forked(): void {
-    if (this._renewing !== null) return
-    this._renewing = this._renew(
-      "this device's saved messages forked from the phone's copy, so it can't record any more"
-    )
-  }
-
-  // New cores, opened next run, and the phone told their keys in this
-  // device's outbox, which it already follows: nobody needs to do anything.
-  async _renew(why: string): Promise<void> {
-    this._stop()
-    // What was being written as it forked fails: nothing to do about it.
-    this.recorder?.flushed().catch(noop)
+    if (!this.linked) return
     this.irc.stop()
-    this.emit('log', 'history: ' + why + '; starting new history, then again')
-    // What was owed, read and written is of the old cores.
-    this._state.wakes = null
-    this._state.written = 0
-    const renewed = await this.devices.renew()
-    await this.devices.outbox.append({ type: 'history', ...renewed })
-    this.emit('renewed')
+    this.turn.want(false)
+    this.devices.renew()
+    this.emit(
+      'log',
+      "history: this device's saved messages forked from the phone's copy, so it can't record any more; it's unlinked: link it again with a new code"
+    )
+    this.emit('forked')
   }
 
   async _history(self: string): Promise<void> {
@@ -242,6 +199,12 @@ export default class AlwaysOn extends EventEmitter {
     // how its push is going.
     this.paths.add(wakes as never)
     this.recorder = new Recorder(this.paths, this.devices.history)
+    // Our own history no longer matches the copy the phone has (this
+    // device lost the end of it, a power cut say, and wrote on): Hypercore
+    // closes it, so nothing more can be recorded. New cores next run.
+    const forked = () => this._forked()
+    ;(this.devices.history as any).on('conflict', forked)
+    ;(this.devices.asks as any).on('conflict', forked)
     // How to wake the phone, as last saved, before anything is read: what's
     // owed from the last run goes out as soon as it can.
     wakes.set('phone', 'phone', this._state.push ?? null)
@@ -333,5 +296,3 @@ export default class AlwaysOn extends EventEmitter {
     fs.writeFileSync(path.join(this.dir, 'keeper.json'), JSON.stringify(this._state))
   }
 }
-
-function noop(): void {}
