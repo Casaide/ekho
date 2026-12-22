@@ -120,10 +120,9 @@ public class PushBridge {
             .putExtra("message", about)
             .putExtra("vapid", vapid)
             // For push apps on the spec before this one (AND_2), as ntfy was
-            // until 1.21 and phones ship it built in: without these they
+            // up to 1.21.0 and as phones ship it built in: without this they
             // never answer.
             .putExtra("application", context.getPackageName())
-            .putExtra("features", new String[] {"org.unifiedpush.android.distributor.feature.BYTES_MESSAGE"})
             .putExtra("pi", identity(context));
     broadcast(context, intent);
   }
