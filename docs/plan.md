@@ -124,6 +124,11 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Pictures shown in the chat
 - [ ] Sending from a linked Mac, and a picker on Linux
 
+## Keeping to one relay
+
+- [x] Agreed by both, started once each was heard through it, messages waiting while it's away
+- [ ] Tried between two real phones with a relay on a private network, one of them leaving it and coming back
+
 ## Experiment: over-the-air updates with Pear
 
 Ship JavaScript changes without a new APK: the signed APK is the native shell, and Pear delivers the app code inside it, so a published release reaches the phone automatically.

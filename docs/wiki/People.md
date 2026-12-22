@@ -82,6 +82,24 @@ Your phone and a saved contact's can connect straight to each other over the int
 - Turn it off any time: the connection ends at once.
 - Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
 
+## Use only one relay
+
+If you run a Nostr relay of your own, you and a saved contact can keep your private messages to it, so no public relay sees when you write to each other. Public relays never see what you say either way.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-relay.png" width="230" align="right" alt="A contact asks for your messages to use only one relay">
+
+1. Add your relay in **settings** › **nostr**, and keep the public ones there for everyone else.
+2. Open the contact's info and turn on **use only** your relay.
+3. They see the ask in their chat with you and tap **allow**. ekho adds the relay to theirs.
+
+- **Nothing changes until it works for both.** Your messages use every relay until each phone has heard the other through yours.
+- **Messages wait, and are never lost.** While your phone can't reach the relay, a message says **waiting for your relay** and goes by itself once it can. While theirs can't, the relay holds it for them.
+- It's about relays only: messages still go by radio or Bluetooth when those reach them. They never go over IRC by themselves.
+- Turn it off any time, either of you, or take the relay off your list. It ends for both, and what was waiting goes over all your relays.
+- Whoever runs the relay sees both your internet addresses and when you write.
+
+<br clear="right">
+
 ## Online or offline
 
 Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.

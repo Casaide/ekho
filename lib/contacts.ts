@@ -1,4 +1,4 @@
-import type { Contact, ContactLog, DirectState, Login, Proof, Via } from './types.ts'
+import type { Contact, ContactLog, DirectState, Login, OnlyRelay, Proof, Via } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -51,7 +51,8 @@ export default class Contacts {
       logins: entry.logins ?? [],
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
-      direct: isDirect(entry.direct) ? entry.direct : null
+      direct: isDirect(entry.direct) ? entry.direct : null,
+      onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null
     }
 
     this._byId.set(contact.id, contact)
@@ -193,6 +194,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   seqs?: Record<string, number>
   told?: number
   direct?: DirectState | null
+  onlyRelay?: OnlyRelay | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -255,6 +257,30 @@ function isDirect(d: any): d is DirectState {
   if (t === null) return true
   if (typeof t !== 'object' || typeof t.on !== 'boolean') return false
   return time(t.at) && time(t.wish) && key(t.by) && (t.key === null || key(t.key))
+}
+
+// The same, for keeping to one relay.
+function isOnlyRelay(o: any): o is OnlyRelay {
+  const time = (v: unknown) => Number.isSafeInteger(v)
+  const side = (s: any) =>
+    typeof s === 'object' &&
+    s !== null &&
+    typeof s.on === 'boolean' &&
+    (s.on ? typeof s.url === 'string' : s.url === null)
+  if (!side(o) || !side(o.said)) return false
+  if (![o.no, o.sent, o.seen, o.said.at].every(time)) return false
+  if (![o.doubt, o.owed, o.said.here].every((v) => typeof v === 'boolean')) return false
+  const t = o.theirs
+  return t === null || (side(t) && typeof t.here === 'boolean' && time(t.at) && time(t.signed))
+}
+
+// The one relay your messages to each other go through, once you both said
+// yes and they were heard through it; null for every one.
+export function onlyRelay(contact: Contact): string | null {
+  const { onlyRelay: state } = contact
+  if (state === null || !state.on || contact.nostr.length === 0) return null
+  const { theirs } = state
+  return theirs !== null && theirs.on && theirs.here && theirs.url === state.url ? state.url : null
 }
 
 // A key, short enough to read as a name until they're given one.

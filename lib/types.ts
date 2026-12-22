@@ -126,6 +126,32 @@ export interface Contact {
   // Connecting directly over the internet (lib/agreements.ts), or null when
   // neither of you ever wanted to.
   direct: DirectState | null
+  // Keeping your Nostr messages to one relay (lib/only-relay.ts), or null
+  // when neither of you ever wanted to.
+  onlyRelay: OnlyRelay | null
+}
+
+// What you and a contact said about keeping to one relay.
+export interface OnlyRelay {
+  // Whether you want to, and which.
+  on: boolean
+  url: string | null
+  // Their last ask that you said no to: a later one asks again.
+  no: number
+  // Something of theirs came another way since: until they answer again,
+  // every relay is used.
+  doubt: boolean
+  // What they should have heard from you, and when it last changed. `here`:
+  // you both agreed, so it goes through that relay alone.
+  said: { on: boolean; url: string | null; here: boolean; at: number }
+  // When it was last sent, the last of yours they answered, and whether
+  // they're owed an answer.
+  sent: number
+  seen: number
+  owed: boolean
+  // What they last said, whether it came through that relay, and when they
+  // wrote it.
+  theirs: { on: boolean; url: string | null; here: boolean; at: number; signed: number } | null
 }
 
 // What you and a contact said about connecting directly.

@@ -4,6 +4,7 @@ import Contacts, {
   displayName,
   knownFrom,
   migrate,
+  onlyRelay,
   waysTo,
   type Address,
   type ContactEntry
@@ -73,7 +74,7 @@ export interface MessengerOptions {
   // Bluetooth between phones close by, and on by any device that has them.
   ble?: Logs
   // Nostr direct messages, through anypath's NostrCarrier with its relays.
-  nostr?: Carrier & { known: (pub: string) => boolean }
+  nostr?: Nostr
   // ntfy topics, through anypath's NtfyCarrier, and the topics followed.
   ntfy?: Carrier & { follow(url: string): void; unfollow(url: string): void }
   // Bitchat location channels, through anypath's GeoCarrier, and the
@@ -165,7 +166,8 @@ const BRIDGE = 'irc'
 // channel messages and IRC messages go to sent, as neither has receipts.
 //
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
-// for data from a saved contact.
+// for data from a saved contact, came (incoming, contact) for anything over
+// Nostr from someone known, before it's taken.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
   heard: Heard
@@ -254,6 +256,9 @@ export default class Messenger extends EventEmitter {
 
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
+  // Messages waiting for the one relay you and someone keep to, each with
+  // when to try it next.
+  _waiting: Map<Message, number>
   // The conversations followed, and what with.
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
@@ -343,6 +348,7 @@ export default class Messenger extends EventEmitter {
     })
     // A path came up: anyone still to hear of your keys may be reachable.
     this.paths.on('update', () => {
+      this.sendWaiting()
       this._sendAnswers()
       this._announce()
       // What can send changed: linked devices hear it with the status.
@@ -361,6 +367,7 @@ export default class Messenger extends EventEmitter {
     if (this.geo !== null) this.geo.on('message', (m: any) => this._ongeo(m))
 
     this._pending = new Map()
+    this._waiting = new Map()
     this._followed = new Map()
     this.mirrored = false
     this.phone = null
@@ -797,6 +804,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
+    contact.onlyRelay ??= other.onlyRelay
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
@@ -858,7 +866,17 @@ export default class Messenger extends EventEmitter {
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
+    nostr.only = (pub) => {
+      const contact = this.contacts.byNostr(pub)
+      const url = contact === null ? null : onlyRelay(contact)
+      return url === null ? null : [url]
+    }
+    nostr.on('message', (m: any) => {
+      const contact = this.contacts.byNostr(m.from)
+      if (contact !== null) this.emit('came', m, contact)
+      if (m.data === undefined) this._onnostr(m)
+      else this._ondata(m)
+    })
   }
 
   // Conversations as replicated logs, once the app has a store for them:
@@ -1073,6 +1091,12 @@ export default class Messenger extends EventEmitter {
   setDirect(contact: Contact, on: boolean): void {
     if (this.relay !== null) this._ask({ type: 'direct', contact: contact.id, on })
     else this.emit('direct', contact, on)
+  }
+
+  // Keep your Nostr messages to each other to one relay, or null for every
+  // one: theirs to say too (lib/only-relay.ts).
+  setOnlyRelay(contact: Contact, url: string | null): void {
+    this.emit('only-relay', contact, url)
   }
 
   // The name they go by changed, as their profile says: shown unless the
@@ -1582,6 +1606,14 @@ export default class Messenger extends EventEmitter {
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
     const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier)
+    // Someone you keep to one relay with: it waits for that, rather than go
+    // where others can read it.
+    if (onlyRelay(contact) !== null) {
+      return (this._pastDirect(
+        contact,
+        now.filter((way) => way !== 'irc')
+      ) ?? 'nostr') as Via
+    }
     const best = this._pastDirect(contact, now) ?? options[0]?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
@@ -2034,8 +2066,54 @@ export default class Messenger extends EventEmitter {
     msg.reason = sent.reason
     msg.address = sent.address
     this._crossed(msg)
+    this._await(contact, msg)
 
     this.emit('update', msg)
+  }
+
+  // The one relay you keep to with someone couldn't take it, for now: it
+  // waits, and goes by itself (`sendWaiting`). Nowhere else is tried.
+  _await(contact: Contact, msg: Message): void {
+    if (msg.via !== 'nostr' || msg.state !== 'failed' || onlyRelay(contact) === null) return
+    const reason = msg.reason ?? ''
+    // Up, but asking for less: not again at once.
+    const busy = /^(rate-limited|error):/.test(reason)
+    if (!busy && !AWAY.includes(reason)) return
+    this._wait(msg, busy ? this.now() + BUSY : 0)
+  }
+
+  _wait(msg: Message, at = 0): void {
+    msg.state = 'sending'
+    msg.reason = WAITING
+    this._waiting.set(msg, at)
+  }
+
+  // Send what waited for the one relay you keep to with someone, in order,
+  // once it's up; or by every one, if you no longer do.
+  sendWaiting(): void {
+    if (this._waiting.size === 0 || this.relay !== null || this.nostr === null) return
+    for (const [msg, at] of [...this._waiting]) {
+      const contact = this.contacts.get(msg.contact)
+      if (contact === null || !this.thread(contact).includes(msg)) {
+        this._waiting.delete(msg)
+        continue
+      }
+      if (at > this.now() || this.nostr.reaches(this.peerOf(contact)) !== 'now') continue
+      this._waiting.delete(msg)
+      this._dispatch(contact, msg)
+    }
+  }
+
+  // A device of its own again: what the phone was waiting to send, it sends.
+  dropWaiting(): void {
+    this._waiting.clear()
+    for (const thread of this._threads.values()) {
+      for (const msg of thread) {
+        if (!isWaiting(msg)) continue
+        msg.state = 'failed'
+        msg.reason = 'INTERRUPTED'
+      }
+    }
   }
 
   // In a log, and the two of you are connected directly: that's how it goes,
@@ -2078,6 +2156,8 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     this._crossed(msg)
+    const contact = this.contacts.get(msg.contact)
+    if (contact !== null) this._await(contact, msg)
 
     this.emit('update', msg)
   }
@@ -2496,6 +2576,10 @@ export default class Messenger extends EventEmitter {
         // waits for its answer again.
         if (msg.via === 'ble' && (msg.state === 'sending' || msg.state === 'relayed')) {
           this._pending.set('ble:' + msg.id, msg)
+        } else if (isWaiting(msg) || (msg.state === 'sending' && this._keptTo(id, msg))) {
+          // It goes once that relay is up. One sent just before ekho stopped
+          // may arrive twice, rather than not at all.
+          this._wait(msg)
         } else if (msg.state === 'sending') {
           msg.state = 'failed'
           msg.reason = 'INTERRUPTED'
@@ -2504,6 +2588,11 @@ export default class Messenger extends EventEmitter {
       }
       this._threads.set(id, thread)
     }
+  }
+
+  _keptTo(id: string, msg: Message): boolean {
+    const contact = this.contacts.get(id)
+    return msg.via === 'nostr' && contact !== null && onlyRelay(contact) !== null
   }
 
   // Muted and always shown, as saved.
@@ -2744,7 +2833,12 @@ function recent(
 }
 
 // Bitchat's location channels, through anypath's GeoCarrier.
-export type Nostr = Carrier & { known: (pub: string) => boolean }
+export type Nostr = Carrier & {
+  known: (pub: string) => boolean
+  only: (pub: string) => string[] | null
+  up(url: string): boolean
+  send(peer: Peer, out: Outgoing, opts?: { relays?: string[] }): Sent
+}
 export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string): void }
 
 export type Geo = Carrier & {
@@ -2799,6 +2893,18 @@ function shares(a: Contact, b: Contact): boolean {
   return (
     both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
   )
+}
+
+// Why a message to someone you keep to one relay with is still `sending`:
+// that relay can't be reached, and it goes once it can.
+const WAITING = 'RELAY_WAIT'
+// Failures that say only that it couldn't be reached.
+const AWAY = ['NOSTR_OFFLINE', 'RELAY_OFFLINE', 'RELAY_CLOSED']
+// How long to leave a relay that asked for less.
+const BUSY = 60_000
+
+export function isWaiting(msg: Message): boolean {
+  return msg.state === 'sending' && msg.reason === WAITING
 }
 
 // The ways only the two people talking can read, whatever radio they have.

@@ -2,6 +2,7 @@
 // CI runs them apart, side by side.
 import './always-on.ts'
 import './agreements.ts'
+import './only-relay.ts'
 import './answers.ts'
 import './background.ts'
 import './battery-log.ts'

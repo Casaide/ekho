@@ -237,8 +237,9 @@ function sealed(
   key: string,
   data: { type: string; body: string }
 ): Promise<boolean | null> {
-  if (!carrier.live()) return Promise.resolve(null)
-  const sent = carrier.send({ addresses: { nostr: [key] } }, { text: '', data })
+  const peer = { addresses: { nostr: [key] } }
+  if (carrier.reaches(peer) !== 'now') return Promise.resolve(null)
+  const sent = carrier.send(peer, { text: '', data })
   if (sent.state !== 'sending') return Promise.resolve(sent.state === 'sent')
   return new Promise((resolve) => {
     const done = (ok: boolean) => {

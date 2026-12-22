@@ -1,0 +1,70 @@
+{
+  "onboarded": true,
+  "setup": {
+    "relays": ["wss://relay.invalid"]
+  },
+  "messenger": {
+    "contacts": [
+      {
+        "id": "nostr:c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
+        "name": "Bo",
+        "alias": null,
+        "nodes": [],
+        "nicks": ["bo"],
+        "nostr": ["c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6"],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true,
+        "onlyRelay": {
+          "on": true,
+          "url": "wss://relay.invalid",
+          "no": 0,
+          "doubt": false,
+          "said": {
+            "on": true,
+            "url": "wss://relay.invalid",
+            "here": true,
+            "at": 5
+          },
+          "sent": 5,
+          "seen": 5,
+          "owed": false,
+          "theirs": {
+            "on": true,
+            "url": "wss://relay.invalid",
+            "here": true,
+            "at": 5,
+            "signed": 5
+          }
+        }
+      }
+    ],
+    "threads": {
+      "nostr:c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6": [
+        {
+          "id": 1,
+          "contact": "nostr:c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
+          "from": null,
+          "text": "later",
+          "via": "nostr",
+          "state": "sending",
+          "reason": "RELAY_WAIT",
+          "address": null,
+          "time": 1700000000000
+        },
+        {
+          "id": 2,
+          "contact": "nostr:c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6",
+          "from": null,
+          "text": "later",
+          "via": "nostr",
+          "state": "sending",
+          "reason": null,
+          "address": null,
+          "time": 1700000000000
+        }
+      ]
+    }
+  }
+}

@@ -342,6 +342,21 @@ Two contacts' phones can connect straight to each other over the internet, by ho
 - **Never the whole store.** Linked devices replicate everything between them; a contact's connection carries only the conversation they're in.
 - **Limits.** Private chats with no relay need a conversation log, so someone met in person. Two networks that both change their ports for every connection can't reach each other without a relay in between, which ekho doesn't use: it says it couldn't connect. Battery use isn't measured on a phone yet. A linked device leaves it all to its phone.
 
+## Keeping to one relay
+
+A Nostr message goes to every relay the user has, so every one of them sees that the recipient's key got something, and when. Two people with a relay of their own can keep to it (`lib/only-relay.ts`, `Contact.onlyRelay`): everything ekho sends over Nostr to that contact, messages and its own data alike, goes to that relay and no other (`NostrCarrier.only`). Everyone else gets every relay as before. It's off until both say yes, with a switch in a contact's info, shown only when there's a relay that isn't one of the suggested public ones.
+
+- **Both have to.** One side keeping to it alone hides half, and the other might not even listen there. The yes adds the relay to the other's list.
+- **It starts when it's known to work.** Once both agreed, each says so through that relay alone, and only keeps to it after hearing the other that way. So a relay one of them can't reach, on a private network say, never swallows a message: until then every relay is used.
+- **What can't go waits.** The relay unreachable, gone before it answered or asking for less leaves a message `sending`, reason `RELAY_WAIT`, sent in order once it's up and kept through a restart. This is no fallback, so decision 3 stands: it's the same way, later. Never IRC by itself, even with a nick. A refusal (`blocked:`) fails as usual. One cut off by ekho stopping before the relay's answer is sent again: twice at worst, rather than not at all.
+- **A dropped connection is looked for.** A private network going away leaves the socket open with no word, so a message with no answer after 20 seconds has every socket pinged; a dead one closes and its messages wait.
+- **Ending it is for both,** and goes by every relay. Taking the relay off the list or the contact off contacts ends it too. What was waiting then goes by every relay: arriving matters more than which relay sees it.
+- **One side forgetting,** as with an old backup restored, would leave the other writing to a relay nobody reads. So anything of theirs that comes by another relay, written after they last confirmed, puts every relay back in use and asks again. A false alarm settles in one exchange.
+- **What it doesn't hide:** the relay's owner sees both addresses and when they write. A private channel's shared cards still go to every relay, under the channel's own key.
+- **Linked devices** leave it to the phone, and say it's set there.
+
+Not chosen: a list of relays per person, or reading theirs from their public relay list (NIP-65, kind 10050), which would publish the private one.
+
 ## Files
 
 A private chat can carry a file of any size, over Bluetooth to someone close by or over a direct connection to anyone else. No relay, server or radio ever carries one, so both phones have ekho running at some moment together, or it waits.

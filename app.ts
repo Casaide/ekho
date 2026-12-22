@@ -16,6 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
+import OnlyRelays from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
@@ -494,6 +495,21 @@ const agreements = starts.run(
     }),
   null
 )
+// Contacts you keep to one relay with, so no other sees when you write. A
+// linked device leaves it to its phone.
+const onlyRelays = starts.run(
+  'keeping to one relay',
+  () =>
+    new OnlyRelays(messenger, {
+      relays: () => setup.relays,
+      add: useRelay,
+      off: linkedAtStart
+    }),
+  null
+)
+if (onlyRelays !== null) {
+  onlyRelays.onunanswered = () => probeSockets('a message went unanswered')
+}
 const direct =
   agreements === null
     ? null
@@ -1253,17 +1269,12 @@ const ui = new Ui(
       ui.render()
     },
 
-    addRelay(url: string) {
-      if (setup.relays.includes(url)) return
-      setup.relays = [...setup.relays, url]
-      syncRelays()
-      syncGeo()
-      save()
-      ui.render()
-    },
+    addRelay: useRelay,
 
     removeRelay(url: string) {
       setup.relays = setup.relays.filter((r) => r !== url)
+      // Nobody can be kept to one that's gone.
+      onlyRelays?.settle()
       syncRelays()
       syncGeo()
       save()
@@ -1680,6 +1691,7 @@ function wireFiles({ place, pick, open }: Saved) {
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
+setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1699,6 +1711,15 @@ function openRelay(url: string): Promise<Connection> {
     },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
   })
+}
+
+function useRelay(url: string) {
+  if (setup.relays.includes(url)) return
+  setup.relays = [...setup.relays, url]
+  syncRelays()
+  syncGeo()
+  save()
+  ui.render()
 }
 
 // The relay links match the setup: new ones started, removed ones stopped.
@@ -1945,6 +1966,7 @@ linker.on('role', (role: string) => {
     nearby?.stop()
     ui.nearby = null
     if (agreements !== null) agreements.off = true
+    if (onlyRelays !== null) onlyRelays.off = true
     direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
@@ -1980,6 +2002,8 @@ function unlinked() {
   }
   ui.nearby = nearby
   agreements?.own()
+  onlyRelays?.own()
+  messenger.dropWaiting()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
   messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))
