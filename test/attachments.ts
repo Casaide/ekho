@@ -438,3 +438,18 @@ test('a hostile name is cleaned at once', (t: any) => {
   t.ok(Date.now() - start < 1000)
   t.ok(given.files[0].name.endsWith('.jpg'))
 })
+
+test('a machine link and a share during the first run are both asked about', (t: any) => {
+  const ui = new Ui(new Messenger(), { finishOnboarding() {} } as never, {
+    compact: true,
+    onboarded: false
+  })
+  const { given, closed } = share('', [{ name: 'trip.jpg', size: 10 }])
+  ui.receive(given)
+  ui.addMachine({ key: ANA, inbox: 'https://ntfy.example/nas', name: 'nas' } as never)
+  ui.finishOnboarding()
+  t.equal(ui.page, 'machines')
+  ui.goBack()
+  t.equal(ui.page, 'share')
+  t.deepStrictEqual(closed, [])
+})

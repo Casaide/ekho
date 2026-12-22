@@ -77,6 +77,12 @@ public class FilesBridge {
     }
   }
 
+  // A name of any length, short enough to hand over, with both its ends.
+  private static String near(String name) {
+    int length = name.length();
+    return length <= 1000 ? name : name.substring(0, 500) + name.substring(length - 500);
+  }
+
   // Null when it can't be opened.
   static Opened open(Context context, Uri uri) {
     String name = null;
@@ -99,7 +105,7 @@ public class FilesBridge {
     try {
       ParcelFileDescriptor file = files.openFileDescriptor(uri, "r");
       if (file == null) return null;
-      return new Opened(file.detachFd(), name == null ? "file" : name, size);
+      return new Opened(file.detachFd(), name == null ? "file" : near(name), size);
     } catch (Exception e) {
       return null;
     }

@@ -612,8 +612,9 @@ export default class Ui extends EventEmitter {
 
   // The first run is over: a machine's link, or a share, that came meanwhile.
   _waited(): void {
-    if (this.adding !== null) this.open('machines')
+    // The link over the share, which is let go once nothing leads back to it.
     if (this.incoming !== null) this.open('share')
+    if (this.adding !== null) this.open('machines')
     this.render()
   }
 
