@@ -4,7 +4,7 @@ import meshtastic from 'bare-meshtastic'
 import sync from '../lib/sync.ts'
 import { low, said } from '../lib/battery.ts'
 import type { Battery } from '../lib/battery.ts'
-import { fromRadio, settle, wanted } from './helpers.ts'
+import { fakeTimers, fromRadio, settle, wanted } from './helpers.ts'
 
 const { test } = tap
 const { Mailbox } = meshtastic
@@ -43,32 +43,6 @@ class FakePeripheral extends EventEmitter {
   push(message: Uint8Array) {
     this.queue.push(message)
     this.emit('notify', { uuid: meshtastic.FROM_NUM_UUID })
-  }
-}
-
-// Timers run by hand: `tick` moves time on, in order.
-function fakeTimers() {
-  let now = 0
-  let ids = 0
-  const waiting = new Map<number, { at: number; fn: () => void }>()
-  return {
-    setTimeout(fn: () => void, ms: number) {
-      waiting.set(++ids, { at: now + ms, fn })
-      return ids
-    },
-    clearTimeout: (id: unknown) => void waiting.delete(id as number),
-    tick(ms: number) {
-      const end = now + ms
-      while (true) {
-        const next = [...waiting].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)
-        if (next.length === 0) break
-        const [id, timer] = next[0]
-        waiting.delete(id)
-        now = timer.at
-        timer.fn()
-      }
-      now = end
-    }
   }
 }
 
