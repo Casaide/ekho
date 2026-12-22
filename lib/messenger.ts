@@ -161,6 +161,9 @@ export default class Messenger extends EventEmitter {
   // it through relay, and remote is its status, as its feed last said.
   relay: ((command: Command) => void) | null
   remote: Status | null
+  // Someone's name and the private channel you share, by their Nostr key; null
+  // for anyone in none with you. The app sets it once rooms start.
+  roommate: (key: string) => { name: string; room: string } | null
   // Saved lines found at start to be our own bridged echoes.
   rechecked: number
 
@@ -240,6 +243,7 @@ export default class Messenger extends EventEmitter {
     this.keep = opts.keep ?? 500
     this.relay = null
     this.remote = null
+    this.roommate = () => null
     this.rechecked = 0
 
     this._threads = new Map()
@@ -496,6 +500,24 @@ export default class Messenger extends EventEmitter {
     return contact
   }
 
+  // Someone in a private channel with you, by their Nostr key: their
+  // conversation, started if there's none. Null for anyone else. Called what a
+  // saved contact is, they show with the channel's name, since a card can say
+  // any name.
+  addRoommate(key: string): Contact | null {
+    const known = this.contacts.byNostr(key)
+    if (known !== null && (known.saved || known.room !== null)) return known
+    const mate = this.roommate(key)
+    if (mate === null) return known
+    if (known !== null) {
+      known.room = mate.room
+      this.emit('contacts')
+      return known
+    }
+    const name = this._alike(mate.name) === null ? mate.name : mate.name + ' (' + mate.room + ')'
+    return this.addContact({ name: name || null, nostr: key, room: mate.room })
+  }
+
   // Record that `contact` is also reachable at a node or a nick, whether or
   // not they run ekho. If another contact already holds that address, they
   // were the same person all along, and the two are joined.
@@ -551,6 +573,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.saved = contact.saved || other.saved
+    contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
       contact.verified =
@@ -597,8 +620,8 @@ export default class Messenger extends EventEmitter {
   }
 
   _hookNostr(nostr: Nostr): void {
-    // Saved contacts write freely; anyone else is a stranger, and limited.
-    nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true
+    // Saved contacts, and people in a private channel with you, write freely; anyone else is a stranger, and limited.
+    nostr.known = (pub) => this.contacts.byNostr(pub)?.saved === true || this.roommate(pub) !== null
     nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
   }
 
@@ -934,7 +957,11 @@ export default class Messenger extends EventEmitter {
   // A stranger whose name looks like a saved contact's: that contact.
   lookalike(contact: Contact, msg: Message): Contact | null {
     if (msg.from === null || this.standing(contact, msg) !== 'stranger') return null
-    const looks = skeleton(who(msg.from))
+    return this._alike(who(msg.from))
+  }
+
+  _alike(name: string): Contact | null {
+    const looks = skeleton(name)
     if (looks === '') return null
     for (const c of this.contacts.all()) {
       if (!c.saved || c.channel) continue
@@ -1217,11 +1244,12 @@ export default class Messenger extends EventEmitter {
     return this._radioChannels.get(name.toLowerCase()) ?? null
   }
 
-  // A message request: someone not saved who wrote first, not answered yet.
+  // A message request: someone not saved, nor known from a private channel you
+  // share, who wrote first, not answered yet.
   // It waits apart from chats until the user replies, saves them or deletes
   // it.
   isRequest(contact: Contact): boolean {
-    if (contact.channel || contact.saved) return false
+    if (contact.channel || contact.saved || contact.room !== null) return false
     const thread = this.thread(contact)
     return thread.length > 0 && thread.every((m) => m.state === 'received')
   }
@@ -1928,7 +1956,10 @@ export default class Messenger extends EventEmitter {
   // A Nostr direct message: from whoever holds that key, or someone new,
   // unsaved, whose conversation waits with the other requests.
   _onnostr(m: Incoming): void {
-    const contact = this.contacts.byNostr(m.from) ?? this.contacts.add({ nostr: m.from })
+    const contact =
+      this.addRoommate(m.from) ??
+      this.contacts.byNostr(m.from) ??
+      this.contacts.add({ nostr: m.from })
 
     this._push(contact, {
       id: randomId(),

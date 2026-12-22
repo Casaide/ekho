@@ -37,8 +37,9 @@ start() {
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
   adb push "$shots/state.json" "$files/state.json" > /dev/null
-  # What's shared in the private channel: its picture.
+  # What's shared in the private channel, and a profile.
   adb push scripts/demo-rooms.json "$files/rooms.json" > /dev/null
+  adb push scripts/demo-profiles.json "$files/profiles.json" > /dev/null
   adb shell chown -R "$uid:$uid" "$files"
   adb shell restorecon -R "$files" 2> /dev/null || true
   adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \

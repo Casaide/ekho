@@ -175,7 +175,8 @@ export class ProfileForm {
 }
 
 // `~/settings/profile`: your picture, name and a line about you, which your
-// saved contacts see, and the names everyone else sees on each path.
+// saved contacts see, and people in your private channels but for the line,
+// and the names everyone else sees on each path.
 export default class ProfileScreen {
   ui: Ui
   root: any
@@ -240,9 +241,12 @@ export default class ProfileScreen {
 
     content.appendChild(
       view({ gap: 2, paddingTop: 6 }, [
-        text('who sees this · your saved contacts', { color: colors.text, fontSize: 12 }),
+        text('who sees this · your saved contacts, and people in your private channels', {
+          color: colors.text,
+          fontSize: 12
+        }),
         text(
-          'sent privately, from your phone or over nostr. only a small copy of the picture goes; where and when it was taken stays here.',
+          'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. only a small copy of the picture goes; where and when it was taken stays here.',
           { color: colors.muted, fontSize: 11, lineHeight: 16 }
         )
       ])

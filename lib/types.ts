@@ -104,6 +104,9 @@ export interface Contact {
   // In the user's contacts: they chose to save this person. Anyone else
   // here is someone with a conversation, not a contact.
   saved: boolean
+  // The private channel you share, by name, if that's how you know them:
+  // from their card there, or null.
+  room: string | null
   // When you met them in person and both said the words matched, or 0 if
   // that was before ekho kept the date; null if never.
   verified: number | null

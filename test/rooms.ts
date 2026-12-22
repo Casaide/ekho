@@ -1,11 +1,13 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
+import EventEmitter from 'bare-events'
+import Rooms from 'anypath/rooms'
 import os from 'bare-os'
 import path from 'bare-path'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Profiling from '../lib/profiling.ts'
-import Profiles, { NewerError, PICTURE, roomKey } from '../lib/profiles.ts'
+import Profiles, { NewerError, PICTURE, encode, roomKey } from '../lib/profiles.ts'
 import Sharing, { roomSecret } from '../lib/rooms.ts'
 import Ui from '../lib/ui/index.ts'
 import { clock, noisePair } from './helpers.ts'
@@ -18,6 +20,9 @@ const KEY = b4a.alloc(32, 5)
 const HOME: [string, Uint8Array] = ['radio:private:home', roomSecret('Home', KEY)]
 const ANA = b4a.alloc(32, 1)
 const BOYAN = b4a.alloc(32, 2)
+const OTHER_KEY = roomSecret('Home', b4a.alloc(32, 6))
+const DAY = 24 * 60 * 60 * 1000
+const WHO = { name: 'Ana', about: 'hills', picture: null as Uint8Array | null }
 
 // A JPEG's headers, then filler.
 function picture(fill = 7, size = 2000): Uint8Array {
@@ -251,10 +256,11 @@ function screen(t: any) {
 
 // The link or button with these words, tapped, and what it starts let run.
 async function press(ui: any, words: string): Promise<void> {
-  const find = (node: any): any => {
+  const find = (node: any, tapped: any = null): any => {
+    if (node.text === words) return tapped
+    const over = node.listenerCount?.('pointerdown') > 0 ? node : tapped
     for (const child of node.children ?? []) {
-      if (child.text === words) return node
-      const found = find(child)
+      const found = find(child, over)
       if (found !== null) return found
     }
     return null
@@ -376,4 +382,165 @@ test('with paths off, it says who a picture still reaches', (t) => {
   t.ok(says('people you saved, close by over bluetooth'))
   ui.setup.bluetooth = false
   t.ok(says('goes out once you turn one on'))
+})
+
+test('everyone in a room sees your name and picture, and not your line', async (t) => {
+  const ana = phone(ANA)
+  const boyan = phone(BOYAN)
+  const other = phone(b4a.alloc(32, 3), [[HOME[0], roomSecret('Home', b4a.alloc(32, 6))]])
+  link(t, ana, boyan)
+  link(t, ana, other)
+  await quiet()
+  t.deepStrictEqual(boyan.sharing.members(HOME[0]), [], 'nothing to show without a profile')
+
+  ana.profiles.set({ ...WHO, picture: picture() })
+  t.ok(await until(() => boyan.sharing.members(HOME[0]).length === 1))
+  const [seen] = boyan.sharing.members(HOME[0])
+  t.equal(seen.name, 'Ana')
+  t.equal(seen.key, ana.sharing.rooms.publicKey)
+  t.deepStrictEqual(seen.picture, picture())
+  const sent = boyan.sharing.rooms.get(HOME[0], 'card', { author: seen.key })!.data
+  t.notOk(b4a.toString(sent).includes('hills'))
+  t.deepStrictEqual(ana.sharing.members(HOME[0]), [], 'you are not among the others')
+  t.deepStrictEqual(boyan.sharing.member(seen.key), { member: seen, id: HOME[0] })
+  t.equal(boyan.sharing.member('e'.repeat(64)), null)
+
+  ana.profiles.set({ ...WHO, name: 'Ani' })
+  t.ok(await until(() => boyan.sharing.members(HOME[0])[0].name === 'Ani'))
+  t.deepStrictEqual(other.sharing.members(HOME[0]), [])
+})
+
+test('turned off for a room, your card is taken away there, and stays off', async (t) => {
+  const ana = phone(ANA)
+  const boyan = phone(BOYAN)
+  link(t, ana, boyan)
+  ana.profiles.set(WHO)
+  t.ok(await until(() => boyan.sharing.members(HOME[0]).length === 1))
+  ana.sharing.show(HOME[0], false)
+  t.ok(await until(() => boyan.sharing.members(HOME[0]).length === 0))
+  ana.profiles.set({ ...WHO, name: 'Ani' })
+
+  // After a restart, with a new key, and as another conversation.
+  const profiles = new Profiles()
+  const again = new Sharing(profiles, ANA, { saved: JSON.parse(JSON.stringify(ana.sharing)) })
+  const card = (id: string) => again.rooms.get(id, 'card')?.data.byteLength ?? 0
+  profiles.set(WHO)
+  t.equal(card(HOME[0]), 0)
+  again.set([[HOME[0], OTHER_KEY]])
+  t.equal(card(HOME[0]), 0)
+  again.set([['mesh', OTHER_KEY]])
+  t.equal(card('mesh'), 0)
+  again.show('mesh', true)
+  t.ok(card('mesh') > 0)
+})
+
+test('a card is put again now and then, and one that stops being is gone', async (t) => {
+  const ana = phone(ANA)
+  const boyan = phone(BOYAN)
+  ana.profiles.set(WHO)
+  const at = () => ana.sharing.rooms.get(HOME[0], 'card')!.at
+  const first = at()
+  const give = () => {
+    for (const e of ana.sharing.rooms.events(HOME[0])) boyan.sharing.rooms.take(e)
+  }
+  give()
+  ana.c.tick(6 * DAY)
+  ana.sharing.refresh()
+  t.equal(at(), first)
+  ana.c.tick(2 * DAY)
+  ana.sharing.refresh()
+  t.ok(at() > first)
+
+  boyan.c.tick(59 * DAY)
+  t.equal(boyan.sharing.members(HOME[0]).length, 1)
+  boyan.c.tick(2 * DAY)
+  t.deepStrictEqual(boyan.sharing.members(HOME[0]), [])
+  ana.c.tick(53 * DAY)
+  ana.sharing.refresh()
+  give()
+  t.equal(boyan.sharing.members(HOME[0]).length, 1, 'back once they put it again')
+})
+
+test('a card that breaks a limit, or in another slot, is not shown', (t) => {
+  const ana = phone(ANA)
+  const eve = new Rooms(b4a.alloc(32, 9))
+  eve.follow('home', HOME[1])
+  const give = () => eve.events('home').map((e) => ana.sharing.rooms.take(e))
+  eve.put('home', 'card', b4a.from('not a card'))
+  eve.put('home', 'junk', b4a.alloc(100))
+  t.deepStrictEqual(give(), [true, false])
+  t.deepStrictEqual(ana.sharing.members(HOME[0]), [])
+  eve.put('home', 'card', encode({ v: 1, name: 'A\u202eb', about: '', picture: null }))
+  give()
+  t.deepStrictEqual(ana.sharing.members(HOME[0]), [])
+  eve.put('home', 'card', encode({ v: 1, name: 'Eve', about: '', picture: null }))
+  give()
+  t.equal(ana.sharing.members(HOME[0])[0].name, 'Eve')
+})
+
+test('people in a private room are listed in its details, a tap from a chat', async (t) => {
+  const { messenger, ui, profiling } = screen(t)
+  const sharing = new Sharing(profiling.profiles, ANA)
+  ui.sharing = sharing
+  const id = messenger.roomId(1)!
+  sharing.set([[id, HOME[1]]])
+  messenger.roommate = (key) => {
+    const found = sharing.member(key)
+    return found === null ? null : { name: found.member.name, room: 'Home' }
+  }
+  const boyan = new Rooms(BOYAN)
+  boyan.follow('home', HOME[1])
+  boyan.put('home', 'card', encode({ v: 1, name: 'Boyan', about: '', picture: GREY }))
+
+  const home = messenger.contacts.get(id)!
+  ui.select(home)
+  ui.open('contact')
+  ui.render()
+  t.ok(texts(ui.root).some((s) => s.includes('on ekho in this channel · nobody yet')))
+  t.ok(texts(ui.root).includes('add your name and picture'))
+  profiling.profiles.set(WHO)
+  for (const e of boyan.events('home')) sharing.rooms.take(e)
+  ui.render()
+  t.ok(texts(ui.root).includes('show my name and picture here'))
+  t.equal(pictures((ui as any)._contact.root).length, 1)
+  await press(ui, 'show my name and picture here')
+  t.notOk(sharing.shows(id))
+  t.equal(sharing.rooms.get(id, 'card')!.data.byteLength, 0)
+
+  await press(ui, 'Boyan')
+  t.equal(ui.page, 'thread')
+  const them = ui.selected!
+  t.deepStrictEqual(them.nostr, [boyan.publicKey])
+  t.notOk(them.saved)
+  t.ok(ui.picture(them) !== null, 'with their picture')
+  ui.open('contact')
+  ui.render()
+  t.ok(texts(ui.root).some((s) => s.includes('in Home with you')))
+})
+
+test('someone in a private room with you writes as anyone you know does', (t) => {
+  const messenger = new Messenger()
+  const nostr = Object.assign(new EventEmitter(), { name: 'nostr', known: (_: string) => false })
+  messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  const [boyan, eve] = ['b'.repeat(64), 'e'.repeat(64)]
+  const rooms = new Map([[boyan, { name: 'Boyan', room: 'Home' }]])
+  messenger.roommate = (key) => rooms.get(key) ?? null
+  const write = (from: string) =>
+    nostr.emit('message', { via: 'nostr', from, text: 'hi', proof: { key: from, by: 'key' } })
+
+  t.deepStrictEqual([nostr.known(boyan), nostr.known(eve)], [true, false])
+  write(boyan)
+  write(eve)
+  t.equal(messenger.contacts.byNostr(boyan)!.name, 'Boyan')
+  t.deepStrictEqual(messenger.requests(), [messenger.contacts.byNostr(eve)])
+  // Turned their card off since: still who they were.
+  rooms.clear()
+  write(boyan)
+  t.equal(messenger.requests().length, 1)
+
+  // Any name can be on a card, a saved contact's too.
+  messenger.addContact({ name: 'Lena', saved: true })
+  rooms.set('d'.repeat(64), { name: 'Lena', room: 'Home' })
+  t.equal(messenger.addRoommate('d'.repeat(64))!.name, 'Lena (Home)')
+  t.equal(messenger.addRoommate('c'.repeat(64)), null)
 })

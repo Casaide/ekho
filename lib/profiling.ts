@@ -7,6 +7,7 @@ import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
 import type { Profile } from './profiles.ts'
+import type { Member } from './rooms.ts'
 import type { Contact } from './types.ts'
 
 // How long a relay has to take a profile before it counts as not sent.
@@ -158,6 +159,11 @@ export default class Profiling {
     if (newest === null) return null
     const key = keys.find((k) => this.profiles.get(k) === newest)!
     return this._file(key, newest.v, newest.picture)
+  }
+
+  // The file of the picture on someone's card in a private channel.
+  member({ key, at, picture }: Member): string | null {
+    return this._file('member-' + key, at, picture)
   }
 
   // The file of the picture set for a room, or null for none.
