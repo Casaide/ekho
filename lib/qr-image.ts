@@ -22,7 +22,7 @@ const HEADER = 54
 
 // The code for `value`, black on white for a camera in every theme, as a BMP.
 export function qrImage(value: string): Uint8Array {
-  const rows = encodeQR(value, 'raw', { border: MARGIN })
+  const rows = encodeQR(value, 'raw', { border: MARGIN, textEncoder: encode })
   const size = rows.length * PIXELS
   const pixels = size * size * 3
   const image = b4a.alloc(HEADER + pixels)
@@ -68,4 +68,9 @@ export function qrFile(dir: string, value: string): Code | null {
     console.warn('no code for the link', err)
     return null
   }
+}
+
+// Bare has no TextEncoder, which qr looks for without this.
+function encode(value: string): Uint8Array {
+  return b4a.from(value)
 }

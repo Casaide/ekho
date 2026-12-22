@@ -166,6 +166,8 @@ export default class RadioScreen {
 
   _toggle(on: boolean): void {
     this._sharing = on
+    // One that couldn't be drawn is tried again.
+    if (this._code?.code === null) this._code = null
     this.render()
   }
 

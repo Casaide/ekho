@@ -5152,7 +5152,6 @@ test('your own radio is shared as a code and a link, once it says who it is', as
   await tap('share your radio')
   t.ok(has('send this link to anyone'), 'the link alone where no code can be drawn')
   await tap('close')
-  ui._radio._code = null
   ui.code = (value: string) => {
     drawn.push(value)
     return { source: '/nowhere/code.bmp', squares: 57 }
