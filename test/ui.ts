@@ -2182,15 +2182,17 @@ test('a place says who is there and when someone last wrote', (t) => {
   t.equal(under(), 'last message 45m ago')
 })
 
-test('leaving the map stops watching its places', (t) => {
-  let watched = ['u2']
-  const watching = new Watching((cells) => (watched = cells))
-  watching.cells = watched
+test('leaving the map stops watching its places', async (t) => {
+  let watched: string[] = []
+  const watching = new Watching((cells) => (watched = cells), { wait: 1 })
   const setup = fresh()
   setup.mapPeople = true
   const ui = new Ui(new Messenger(), actions(), { compact: true, setup, watching })
   ui.open('map')
-  t.deepStrictEqual(watched, ['u2'])
+  ui._map.look = { ...center('u24q4'), scale: 2000 }
+  ui.render()
+  await new Promise((r) => setTimeout(r, 50))
+  t.ok(watched.includes('u24q4'))
   ui.goBack()
   t.deepStrictEqual(watched, [])
 })
