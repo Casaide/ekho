@@ -1,5 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
+import { displayName } from '../contacts.ts'
+import { alone } from '../only-relay.ts'
 import { npub } from '../npub.ts'
 import { relay, SUGGESTED_RELAYS } from '../setup.ts'
 import {
@@ -99,6 +101,23 @@ export default class NostrScreen {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           text(url, { color: colors.text, fontSize: 12, flex: 1 }, 1),
+          link('remove', () => this.ui.actions.removeRelay(url))
+        ])
+      )
+    }
+    // Those a contact asked for, used with them and nobody else.
+    const { messenger } = this.ui
+    const contacts = messenger.relay === null ? messenger.contacts.all() : []
+    for (const [url, people] of alone(contacts, relays)) {
+      content.appendChild(
+        view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+          view({ flex: 1 }, [
+            text(url, { color: colors.text, fontSize: 12 }, 1),
+            text('only for messages with ' + people.map(displayName).join(', '), {
+              color: colors.muted,
+              fontSize: 11
+            })
+          ]),
           link('remove', () => this.ui.actions.removeRelay(url))
         ])
       )

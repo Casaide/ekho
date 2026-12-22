@@ -130,6 +130,11 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Pictures shown in the chat
 - [ ] Sending from a linked Mac, and a picker on Linux
 
+## Keeping to one relay
+
+- [x] Agreed by both, started once each was heard through it, messages waiting while it's away
+- [ ] Tried between two real phones with a relay on a private network, one of them leaving it and coming back
+
 ## Phase 2c: backup and restore
 
 - [x] Everything in one file locked with a passphrase, restored on the first run or from settings

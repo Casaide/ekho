@@ -103,9 +103,17 @@ export class FakeNostr extends EventEmitter {
   state: string
   caps: Record<string, unknown>
   known: (pub: string) => boolean
+  only: (pub: string) => string[] | null
+  too: (pub: string) => string[]
+  aside: (url: string) => boolean
+  // The relays that are on, where a test cares which; and the ones each
+  // message went to.
+  relays: Set<string>
   sends: {
     peer: { addresses: Record<string, string[]> }
     out: { text: string; data?: { type: string; body: string } }
+    relays: string[]
+    copies: string[]
   }[]
 
   constructor() {
@@ -121,7 +129,21 @@ export class FakeNostr extends EventEmitter {
       data: true
     }
     this.known = () => false
+    this.only = () => null
+    this.too = () => []
+    this.aside = () => false
+    this.relays = new Set()
     this.sends = []
+  }
+
+  up(url: string): boolean {
+    return this.relays.has(url)
+  }
+
+  // Which relays are on, from now.
+  turn(...urls: string[]): void {
+    this.relays = new Set(urls)
+    this.relay(urls.length > 0)
   }
 
   relay(on: boolean): void {
@@ -134,16 +156,29 @@ export class FakeNostr extends EventEmitter {
   }
 
   reaches(peer: { addresses: Record<string, string[]> }): string {
-    if ((peer.addresses.nostr ?? []).length === 0) return 'no'
-    return this.live() ? 'now' : 'maybe'
+    const [key = null] = peer.addresses.nostr ?? []
+    if (key === null) return 'no'
+    return this.live() && this._for(this.only(key)) !== null ? 'now' : 'maybe'
+  }
+
+  // The relays a message can go to, or null for none.
+  _for(only: string[] | null): string[] | null {
+    if (only === null) return [...this.relays].filter((url) => !this.aside(url))
+    const on = only.filter((url) => this.relays.has(url))
+    return on.length === 0 ? null : on
   }
 
   send(
     peer: { addresses: Record<string, string[]> },
-    out: { text: string; data?: { type: string; body: string } }
+    out: { text: string; data?: { type: string; body: string } },
+    opts: { relays?: string[]; too?: string[] } = {}
   ) {
-    this.sends.push({ peer, out })
-    const live = this.live()
+    const key = peer.addresses.nostr?.[0]
+    const relays = this._for(opts.relays ?? (key === undefined ? null : this.only(key)))
+    const live = this.live() && relays !== null
+    const too = opts.relays === undefined ? this.too(key ?? '') : (opts.too ?? [])
+    const copies = too.filter((url) => this.relays.has(url) && !relays?.includes(url))
+    this.sends.push({ peer, out, relays: relays ?? [], copies })
     return {
       id: this.sends.length,
       via: 'nostr',

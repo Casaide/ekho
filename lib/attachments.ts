@@ -64,6 +64,7 @@ export default class Attachments extends EventEmitter {
       if (sent.state === 'failed') files.missed(id)
     })
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
+    messenger.on('left', (contact: any) => files.missed(contact.id))
     messenger.on('forgotten', (id: any) => files.drop(id))
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
