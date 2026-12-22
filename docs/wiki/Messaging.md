@@ -21,7 +21,7 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 
 ### Places (Bitchat location channels)
 
-A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a town: ekho lists the towns with that name, with their region and country, and **follow** joins the town's place, about 5 km across. Latin or Cyrillic both work (`ruse` or `Русе`). Or type the place's code, the way Bitchat names it (`sx2ty`, also called a [geohash](https://geohash.org)): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km. Share the code so others can join. Add a name after it to call the place that (`sx2ty bansko`), or rename it later from its details. Each place becomes a chat named for its town (**Bansko**), or **near** one when no town is inside it (**near Bansko**), or the biggest town's **area** for a bigger place (**Razlog area**); your own name wins. A place doesn't follow town limits: people just across its edge are in the next one. Its details show its region and country, its size and its code. A place far from any town is called by its code (`#sx2ty`). Town names come from a list built into ekho (adapted from [GeoNames](https://www.geonames.org), CC BY 4.0), so they work offline. Places are marked `bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. Tap a name to see who it is, or to join them with someone you know (see [[People]]). You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
+A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a town: ekho lists the towns with that name, with their region and country, and **follow** joins the town's place, about 5 km across. Bulgarian towns work in Cyrillic too (`Русе`). Or type the place's code, the way Bitchat names it (`gcx4z`, also called a [geohash](https://geohash.org)): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km. Share the code so others can join. Add a name after it to call the place that (`gcx4z york`), or rename it later from its details. Each place becomes a chat named for its town (**York**), or **near** one when no town is inside it (**near York**), or the biggest town's **area** for a bigger place (**York area**); your own name wins. A place doesn't follow town limits: people just across its edge are in the next one. Its details show its region and country, its size and its code. A place far from any town is called by its code (`#gcx4z`). Town names come from a list built into ekho (adapted from [GeoNames](https://www.geonames.org), CC BY 4.0), so they work offline. Places are marked `bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. Tap a name to see who it is, or to join them with someone you know (see [[People]]). You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
 
 #### Places a bridge copies onto a channel
 
@@ -55,10 +55,10 @@ A message goes by whichever way is up. When that stops being private, because No
 
 <br clear="right">
 
-| Lock        | Path                                                              | Who can read it                                                       |
-| ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a private radio channel, a machine              | Only the people in the conversation.                                  |
-| not private | IRC, a radio direct message, a public radio channel, places, ntfy | The server, the bridge, or anyone listening: write as if it's public. |
+| Lock        | Path                                                                      | Who can read it                                                       |
+| ----------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a direct connection, a private radio channel, a machine | Only the people in the conversation.                                  |
+| not private | IRC, a radio direct message, a public radio channel, places, ntfy         | The server, the bridge, or anyone listening: write as if it's public. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 
@@ -72,18 +72,18 @@ A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. 
 
 ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
 
-| Label                                   | Meaning                                                                             |
-| --------------------------------------- | ----------------------------------------------------------------------------------- |
-| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.    |
-| `now over irc · not private`, in orange | From here on, others can read the messages.                                         |
-| `now over nostr · private again`        | From here on, only the two of you can.                                              |
-| `delivered`                             | Their radio acknowledged it.                                                        |
-| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it.     |
-| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                            |
-| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).     |
-| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself. |
-| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                          |
-| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                   |
+| Label                                   | Meaning                                                                                                                                                                    |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.                                                                                           |
+| `now over irc · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
+| `now over nostr · private again`        | From here on, only the two of you can.                                                                                                                                     |
+| `delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
+| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
+| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
+| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).                                                                                            |
+| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                                                                        |
+| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
+| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
 Tap a message for the rest: the path it took, how many hops, and why it failed.
 
@@ -98,7 +98,7 @@ Over LoRa they're real ones: a reply shows what it answers above it, a reaction 
 IRC has no replies, so there one goes as text, written the way people on IRC asked for:
 
 ```
-↩️ "mirco: and the…": 👍
+↩️ "lena: and the…": 👍
 ```
 
 ## Mentions

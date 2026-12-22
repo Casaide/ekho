@@ -28,10 +28,15 @@ npx bare-build app.ts \
 
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
+world= pid= xvfb=
+trap 'kill $world $pid $xvfb 2> /dev/null || true; rm -rf "$home"' EXIT
+trap 'exit 1' INT TERM HUP
 cc -shared -fPIC -o "$home/world.so" docs/screenshots/world.c -ldl
 python3 docs/screenshots/world.py &
 world=$!
-trap 'kill $world; rm -rf "$home"' EXIT
+sleep 1
+# Gone already, it said why: no pictures of ekho offline instead.
+kill -0 $world
 mkdir -p "$home/.config/gtk-4.0" store/play
 # GTK rings a focused field in its own blue, which no phone draws: off, so
 # the shots look like the app. Its box of several lines is white too.
@@ -79,6 +84,7 @@ shot() {
   DISPLAY=:99 import -window root -crop $((w * scale))x$((h * scale))+0+0 +repage "$file"
   kill $pid $xvfb
   wait $pid $xvfb 2> /dev/null || true
+  pid= xvfb=
   echo "$file"
 }
 

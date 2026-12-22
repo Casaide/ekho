@@ -3,7 +3,7 @@
 ## Install
 
 - **Android:** the APK from the newest [release](https://github.com/Casaide/ekho/releases). Android 13 or later.
-- **Mac:** the zip from the same page; if the newest release has none, take the one before. Apple Silicon Macs only. It's signed ad hoc, so macOS asks once before opening it.
+- **Mac:** the zip from the same page; if the newest release has none, take the one before. Apple Silicon Macs only. It isn't from the App Store, so macOS stops it the first time: open it once, then choose **Open Anyway** in System Settings › Privacy & Security. On macOS 14 or older, right-click it and choose **Open**.
 
 Had ekho before? **restore it** on the first page brings everything back from a [[Backup]].
 

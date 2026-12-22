@@ -110,6 +110,9 @@ def config(asked):
 
 
 def radio(loop):
+    # Left from a run that was killed: it points to nothing.
+    if os.path.islink(PORT) and not os.path.exists(PORT):
+        os.unlink(PORT)
     if os.path.lexists(PORT):
         sys.exit(PORT + ' is there already: unplug it first')
     ours, theirs = os.openpty()

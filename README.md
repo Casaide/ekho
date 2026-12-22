@@ -62,7 +62,7 @@ ekho is new, and still being tested. Get the latest from the [releases page](htt
 
 **Android** (13 or newer): open the `.apk` on your phone, and allow installing apps from your browser if it asks. New versions install over the old one and keep your conversations.
 
-**Mac** (Apple Silicon): unzip the `-macos.zip` and drag **ekho** into Applications. The first time, right-click it and choose **Open**. If the newest release has no Mac file, take it from the one before.
+**Mac** (Apple Silicon): unzip the `-macos.zip` and drag **ekho** into Applications. Open it once, then allow it in System Settings › Privacy & Security with **Open Anyway** (on macOS 14 or older, right-click it and choose **Open**): it isn't from the App Store. If the newest release has no Mac file, take it from the one before.
 
 <img src="docs/screenshots/phone-onboarding.png" width="220" align="right" alt="The welcome screen">
 
@@ -82,18 +82,20 @@ A radio pairs with one phone at a time, so disconnect it from the Meshtastic app
 No. Without one, ekho uses the internet and Bluetooth. With one, it works with no internet at all. Any Meshtastic radio with Bluetooth does, such as the Seeed T1000-E.
 
 **Who can read my messages?**
-A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is usually encrypted too, but the radio doesn't tell ekho, so it gets no lock. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
+A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is usually encrypted too, but the radio doesn't tell ekho whether it was, so ekho calls it not private. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
 
 **Do messages arrive while ekho is closed?**
-Left in the background, ekho keeps listening. Swiped away or stopped, on Android:
+Left in the background, ekho keeps listening. Swiped away, or closed by Android to save memory:
 
 | Way           | While ekho is closed                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Nostr         | You're still notified, and it's there when you open ekho.                                                          |
-| Your machines | You're still notified.                                                                                             |
+| Your machines | You're still notified, through a push app.                                                                         |
 | Radio         | It waits on your radio until you open ekho.                                                                        |
 | Bluetooth     | It waits on their phone until you're close again.                                                                  |
 | IRC           | It's missed, unless an [always-on device](https://github.com/Casaide/ekho/wiki/Always-on-device) keeps it for you. |
+
+Only **Force stop** in Android's settings silences everything until you open ekho again.
 
 **Why didn't my radio connect?**
 Most often the Meshtastic app still has it. Close that, then try again. More in [Troubleshooting](https://github.com/Casaide/ekho/wiki/Troubleshooting).
@@ -156,11 +158,11 @@ Send a message by the current route, or by `via`. `msg.state` moves through `sen
 
 #### `messenger.retry(msg)`, `messenger.sendViaIrc(msg)`
 
-For a failed message: try LoRa again, or send it over IRC instead.
+For a failed message: try again, privately only if it went privately, or send it over IRC instead.
 
 #### `messenger.thread(contact)`, `messenger.status()`
 
-A contact's messages, and `{ radio, irc, heard, route }`.
+A contact's messages, and `{ radio, irc, heard, route, live }`.
 
 Events: `message (msg, contact)`, `update (msg)`, `status`.
 
