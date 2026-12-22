@@ -240,3 +240,33 @@ test('a connect that throws at once is a failed attempt, retried, not a crash', 
   t.ok(link.detail.startsWith('Port must be a number'))
   t.equal(clock.due.length, 1, 'a retry is due')
 })
+
+test('stopping while it opens tells the attempt to let go at once', (t) => {
+  let stops = 0
+  const link = new Link('radio', (_, stopping) => {
+    stopping.onstop = () => stops++
+    return new Promise<FakeConnection>(() => {})
+  })
+  link.start()
+  link.stop()
+  t.equal(stops, 1)
+  link.stop()
+  t.equal(stops, 1, 'once')
+})
+
+test('once open, stopping closes the connection and nothing else', async (t) => {
+  let stops = 0
+  const connection = new FakeConnection()
+  const link = new Link('radio', (_, stopping) => {
+    stopping.onstop = () => stops++
+    return Promise.resolve(connection)
+  })
+  link.start()
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  t.equal(link.state, 'on')
+  link.stop()
+  t.equal(stops, 0)
+  t.ok(connection.closed)
+})

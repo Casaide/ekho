@@ -13,6 +13,9 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] Run on desktop with a T1000-E over USB; fix what breaks (ekho connects over USB when the radio is plugged in, else Bluetooth: `lib/serial.ts`, bare-serialport)
 - [x] Android Bluetooth permissions in the manifest; APK built in CI, a release with the APK on every merge to `main`
 - [ ] Run on a phone over Bluetooth; fix what breaks
+- [x] A long node list no longer runs out of time, and a silent radio is asked again (`lib/sync.ts`); to confirm with the tester whose radio never finished
+- [x] The radio's battery, on its card and at the top of chats when low, here and on linked devices (`lib/battery.ts`)
+- [x] The sender's picture or signal in a conversation notification (untested on a phone)
 - [x] Persistence: contacts, threads, IRC credentials (password stays on the device)
 - [x] First-run setup: choose paths, radio channels shown or hidden, any IRC server, nick, and channels; nothing public joined by default, and channels a server forces on us are left (`lib/setup.ts`, `lib/ui/onboarding.ts`)
 - [x] First run refreshed: a profile step, Nostr on by default with the well-known relays and what's lost without it, and the summary showing both
@@ -45,6 +48,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [ ] QR as another fallback, once there's a camera addon
 - [x] Places a bridge copies onto an IRC channel: noticed from the copies, offered as one chat, sent once through the channel, copies folded; your own echo shown as yours
 - [x] Spam in public chats: per-sender limits, floods, mute, folded repeats, plain links from strangers, look-alike names
+- [x] Lines that look automated: canned phrases, word-for-word repeats, answers faster than typing, marked and never hidden
 - [ ] Proof of work in places, as a pass during floods, and on our own place messages
 - [x] Places named for their towns: an offline town list (GeoNames, towns of 1000 people or more, `lib/towns.txt` built by `scripts/towns.cjs`), the biggest town in a place, or the nearest one around it
 - [x] Typing a town to find its place (places screen; the search on chats doesn't list places yet)

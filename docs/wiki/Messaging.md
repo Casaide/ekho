@@ -35,7 +35,7 @@ Nostr carries private messages over the internet, encrypted so only the person y
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
-The message box runs along the bottom. On top, a line like `private · via nostr` says how the next message in this conversation goes, with how much of the limit you've used beside it; the same shows as a line filling along the box's bottom edge, red once it's too long. Under what you write, **✕** clears it (and what it answers), and **SEND** at the bottom right lights once there's something to send. Tap the line to see who can read it and, when it isn't plain, why it goes that way (for example, their radio hasn't been heard, so it goes over IRC).
+The message box runs along the bottom. On top, a line like `private · via nostr` says how the next message in this conversation goes, with how much of the limit you've used beside it; the same shows as a line filling along the box's bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send. Tap the line to see who can read it and, when it isn't plain, why it goes that way (for example, their radio hasn't been heard, so it goes over IRC).
 
 A message never goes both ways at once: the bridge copies one path onto the other, so people would get it twice.
 
@@ -77,7 +77,7 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 ## Replies and reactions
 
-Hold a message for its details and actions: reply, react, copy, translate. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
+Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. IRC has no replies, so a reply goes as text, written the way people on IRC asked for:
 
 ```
 ↩️ "mirco: and the…": 👍

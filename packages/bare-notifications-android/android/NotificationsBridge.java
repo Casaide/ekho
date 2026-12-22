@@ -15,6 +15,9 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -158,9 +161,16 @@ public class NotificationsBridge {
   // With a person (`key` not empty), a conversation notification: Android
   // lists it under Conversations, and the user can make it a priority one,
   // which Do Not Disturb can let through. That needs a long-lived shortcut
-  // for the conversation, with the person on it.
+  // for the conversation, with the person on it. `picture`: an image file of
+  // them, or empty.
   public static void show(
-      int id, String title, String body, boolean quiet, String key, String name) {
+      int id,
+      String title,
+      String body,
+      boolean quiet,
+      String key,
+      String name,
+      String picture) {
     Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     PendingIntent open =
@@ -186,8 +196,9 @@ public class NotificationsBridge {
     if (key.isEmpty()) {
       builder.setStyle(new Notification.BigTextStyle().bigText(body));
     } else {
-      Person person = new Person.Builder().setKey(key).setName(name).build();
-      conversation(key, name, person, launch);
+      Icon face = face(picture);
+      Person person = new Person.Builder().setKey(key).setName(name).setIcon(face).build();
+      conversation(key, name, person, face, launch);
       Person me = new Person.Builder().setName("you").build();
       builder
           .setStyle(
@@ -205,19 +216,30 @@ public class NotificationsBridge {
     manager.notify(id, notification);
   }
 
+  // Their picture, or null: one that won't load never stops the message.
+  private static Icon face(String picture) {
+    if (picture.isEmpty()) return null;
+    try {
+      Bitmap bitmap = BitmapFactory.decodeFile(picture);
+      return bitmap == null ? null : Icon.createWithBitmap(bitmap);
+    } catch (RuntimeException | OutOfMemoryError e) {
+      return null;
+    }
+  }
+
   // The conversation's shortcut, pushed again with each message so Android
   // ranks it by how recent it is.
-  private static void conversation(String key, String name, Person person, Intent launch) {
+  private static void conversation(String key, String name, Person person, Icon face, Intent launch) {
     ShortcutManager shortcuts = app.getSystemService(ShortcutManager.class);
     Intent intent = new Intent(launch).setAction(Intent.ACTION_VIEW);
-    ShortcutInfo info =
+    ShortcutInfo.Builder builder =
         new ShortcutInfo.Builder(app, key)
             .setShortLabel(name)
             .setLongLived(true)
             .setPerson(person)
-            .setIntent(intent)
-            .build();
-    shortcuts.pushDynamicShortcut(info);
+            .setIntent(intent);
+    if (face != null) builder.setIcon(face);
+    shortcuts.pushDynamicShortcut(builder.build());
   }
 
   public static void cancel(int id) {

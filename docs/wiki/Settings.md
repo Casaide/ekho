@@ -6,10 +6,10 @@
 
 ## Paths
 
-Every way ekho can send a message, in the order it tries them. The one sending now says **in use**; the others say **ready** or **off**. Tap one for its own screen.
+Every way ekho can send a message, in the order it tries them. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
 
 - **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on, from this row. Desktops without Bluetooth don't show it. See [[Bluetooth]].
-- **radio**: your Meshtastic radio. Connect or disconnect it, switch **show radio channel messages** on or off, and see the radio's channels. A public channel says which IRC channel it shares (`also on irc · #name`, or `not on irc yet`). A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
+- **radio**: your Meshtastic radio. Connect or disconnect it, switch **show radio channel messages** on or off, and see its battery and channels. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`also on irc · #name`, or `not on irc yet`). A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
 - **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with.
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
@@ -43,3 +43,7 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 ## Messages
 
 - **translate**: messages translated on this device. See [[Translation]].
+
+## Version
+
+The last line says which version of ekho this is, for example **ekho 0.62.0**. Say it when you report a problem.

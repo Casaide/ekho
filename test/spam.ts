@@ -16,6 +16,12 @@ function key(n: number): string {
   return n.toString(16).padStart(64, '0')
 }
 
+// Words that differ from line to line, as people's do.
+function words100(n: number): string {
+  const word = (i: number) => 'aeiou'[i % 5] + 'bdklmnrst'[i % 9] + 'oeiau'[(i >> 2) % 5]
+  return [word(n), word(n * 7 + 3), word(n >> 3), word(n * 3 + 1), word(n >> 5)].join(' ')
+}
+
 function setup() {
   const c = clock(1_000_000)
   const geo = new FakeGeo()
@@ -46,62 +52,119 @@ function irc(stream: FakeStream, nick: string, text: string, account?: string) {
   stream.serve(tag + ':' + nick + '!u@h PRIVMSG #hills :' + text + '\r\n')
 }
 
-test('spam: a stranger gets five lines a minute; the rest are hidden as too fast', (t) => {
+test('spam: a stranger gets fifteen lines a minute; the rest are hidden as too fast', (t) => {
   const { c, geo, shown, hidden } = setup()
-  for (let i = 0; i < 7; i++) geo.say(SOFIA, key(1), 'line ' + i, 'kuku')
+  for (let i = 0; i < 17; i++) geo.say(SOFIA, key(1), 'line ' + i, 'kuku')
   geo.say(SOFIA, key(2), 'hello', 'maria')
 
-  t.deepStrictEqual(shown(), ['line 0', 'line 1', 'line 2', 'line 3', 'line 4', 'hello'])
-  t.deepStrictEqual(hidden(), ['line 5 · fast', 'line 6 · fast'])
+  t.equal(shown().length, 16)
+  t.equal(shown().at(-1), 'hello', 'nobody else is held up')
+  t.deepStrictEqual(hidden(), ['line 15 · fast', 'line 16 · fast'])
 
   c.tick(MINUTE)
   geo.say(SOFIA, key(1), 'later', 'kuku')
   t.equal(shown().at(-1), 'later', 'a minute on, they talk again')
 })
 
-test('spam: a flood hides strangers new to the chat; those here before slow down', (t) => {
-  const { c, geo, shown, hidden, messenger, place } = setup()
-  geo.say(SOFIA, key(1), 'morning all', 'maria')
-  c.tick(11 * MINUTE)
-
-  // 25 new keys in a minute: a flood.
-  for (let i = 0; i < 25; i++) geo.say(SOFIA, key(100 + i), 'buy now ' + i)
-  t.ok(messenger.shield.flooded(place.id))
-  t.ok(hidden().length >= 5, 'the newest hidden')
-  t.ok(
-    hidden().every((line) => line.endsWith('flood')),
-    'as a flood'
-  )
-
-  geo.say(SOFIA, key(1), 'what is this', 'maria')
-  geo.say(SOFIA, key(1), 'ugh', 'maria')
-  geo.say(SOFIA, key(1), 'third', 'maria')
-  t.deepStrictEqual(shown().slice(-2), ['what is this', 'ugh'], 'someone from before still talks')
-  t.equal(hidden().at(-1), 'third · fast', 'two lines a minute during a flood')
-
-  // Ten quiet minutes after, it's over, and the new keys are new no more.
-  c.tick(11 * MINUTE)
-  t.notOk(messenger.shield.flooded(place.id))
-  geo.say(SOFIA, key(100), 'still here')
-  t.equal(shown().at(-1), 'still here')
+test('spam: a normal busy evening hides nobody, newcomers least of all', (t) => {
+  const { c, geo, hidden, shown } = setup()
+  const says = ['hello all', 'добър вечер', 'anyone on the hill?', 'yes, 3 hops', '73', '👍']
+  let said = 0
+  // Half an hour at 40 lines a minute: two chatty people at ten each, and a
+  // dozen others, someone new among them every minute.
+  for (let minute = 0; minute < 30; minute++) {
+    for (let i = 0; i < 40; i++) {
+      const who = i % 4 === 0 ? 1 : i % 4 === 1 ? 2 : i === 2 ? 1000 + minute : 3 + (i % 12)
+      const words = i % 5 === 0 ? says[(i / 5) % says.length] : 'line ' + words100(minute * 40 + i)
+      geo.say(SOFIA, key(who), words, 'p' + who)
+      said++
+      c.tick(MINUTE / 40)
+    }
+  }
+  t.deepStrictEqual(hidden(), [])
+  t.equal(shown().length, said)
 })
 
-test('spam: keys warmed up before a flood are still held to two a minute in it', (t) => {
-  const { c, geo, hidden } = setup()
-  for (let i = 0; i < 10; i++) geo.say(SOFIA, key(200 + i), 'hi ' + i)
-  c.tick(11 * MINUTE)
-  for (let round = 0; round < 3; round++) {
-    for (let i = 0; i < 10; i++) geo.say(SOFIA, key(200 + i), 'spam ' + round + ' ' + i)
+test('spam: a busy chat hides copies, whichever keys they come from', (t) => {
+  const { geo, shown, hidden } = setup()
+  geo.say(SOFIA, key(1), 'morning all', 'maria')
+  for (let i = 0; i < 40; i++) geo.say(SOFIA, key(100 + i), 'BUY now: ' + i)
+  t.ok(shown().length <= 21, 'the first few, before it was plain')
+  t.ok(
+    hidden().every((line) => line.endsWith('flood')),
+    'the rest as part of a flood'
+  )
+  geo.say(SOFIA, key(2), 'what is this?', 'someone new')
+  geo.say(SOFIA, key(1), 'spam, ignore it', 'maria')
+  t.deepStrictEqual(shown().slice(-2), ['what is this?', 'spam, ignore it'], 'new or not')
+})
+
+test('spam: in a flood nobody could read, those who came with it are hidden, and it ends as it calms', (t) => {
+  const { c, geo, shown, hidden, messenger, place } = setup()
+  geo.say(SOFIA, key(1), 'morning all', 'maria')
+  c.tick(2 * MINUTE)
+  // All different, from a new key each.
+  for (let i = 0; i < 100; i++) geo.say(SOFIA, key(100 + i), words100(i))
+  t.ok(messenger.shield.flooded(place.id))
+  t.equal(hidden().length, 40)
+  for (let i = 0; i < 5; i++) geo.say(SOFIA, key(1), words100(200 + i), 'maria')
+  t.equal(hidden().at(-1), words100(204) + ' · fast', 'four a minute for someone here before')
+  t.equal(shown().at(-1), words100(203))
+
+  c.tick(MINUTE)
+  t.notOk(messenger.shield.flooded(place.id), 'over within a minute')
+  geo.say(SOFIA, key(500), 'did I miss something?', 'someone new')
+  t.equal(shown().at(-1), 'did I miss something?')
+})
+
+test('spam: what waited while the phone slept or the radio was off is nobody writing fast', (t) => {
+  const { geo, shown, hidden, messenger } = setup()
+  messenger.shield.catchUp()
+  for (let i = 0; i < 80; i++) geo.say(SOFIA, key(i % 3), 'while you slept ' + i, 'p')
+  t.equal(shown().length, 80)
+  t.deepStrictEqual(hidden(), [])
+
+  const radio = new FakeRadio()
+  const mesh = new Messenger({ mesh: true })
+  mesh.setRadio(radio as never)
+  for (let i = 0; i < 30; i++) {
+    radio.emit('message', {
+      from: '!0000aaaa',
+      name: 'Ivan',
+      text: 'kept ' + i,
+      snr: 1,
+      rssi: -90,
+      hops: 0,
+      direct: false
+    })
   }
-  t.equal(hidden().filter((l) => l.endsWith('fast')).length, 10, 'the third round of each')
+  t.equal(mesh.thread(mesh.channel!).length, 30)
+})
+
+test("spam: one person writing without pause can't make a flood that hides everyone else", (t) => {
+  const c = clock(0)
+  const shield = new Shield({ now: c.now })
+  for (let i = 0; i < 100; i++) shield.judge('x', 'loud', 'stranger', { text: 'line ' + i })
+  t.equal(shield.flooded('x'), false)
+  t.equal(shield.judge('x', 'new', 'stranger', { text: 'good evening' }), null)
+})
+
+test('spam: the first line after a sleep already counts as catching up', (t) => {
+  const c = clock(0)
+  const shield = new Shield({ now: c.now })
+  shield.tick()
+  c.tick(5_000)
+  shield.tick()
+  c.tick(60_000)
+  for (let i = 0; i < 30; i++) t.equal(shield.judge('x', 'a', 'stranger'), null)
 })
 
 test("spam: what a place replays from before we followed isn't a flood", (t) => {
   const { geo, shown, messenger, place } = setup()
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     geo.emit('message', { via: 'geo', from: key(300 + i), to: SOFIA, text: 'then ' + i, old: true })
   }
-  t.equal(shown().length, 40)
+  t.equal(shown().length, 80)
   t.notOk(messenger.shield.flooded(place.id))
 })
 
@@ -110,21 +173,21 @@ test('spam: a saved contact proven by the server is never hidden', (t) => {
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
 
-  for (let i = 0; i < 25; i++) irc(stream, 'bot' + i, 'buy now ' + i)
-  for (let i = 0; i < 8; i++) irc(stream, 'maya', 'still here ' + i, 'maya')
+  for (let i = 0; i < 70; i++) irc(stream, 'bot' + i, 'buy now ' + i)
+  for (let i = 0; i < 18; i++) irc(stream, 'maya', 'still here ' + i, 'maya')
 
   const shown = messenger.thread(hills).filter((m) => m.from === 'maya')
-  t.equal(shown.length, 8, 'every line, in a flood, however fast')
+  t.equal(shown.length, 18, 'every line, in a flood, however fast')
 })
 
 test("spam: a stranger using a saved contact's nick skips the flood rule but not the limit", (t) => {
   const { stream, messenger, hills } = setup()
   messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
 
-  for (let i = 0; i < 25; i++) irc(stream, 'bot' + i, 'buy now ' + i)
-  for (let i = 0; i < 8; i++) irc(stream, 'maya', 'line ' + i)
+  for (let i = 0; i < 70; i++) irc(stream, 'bot' + i, 'buy now ' + i)
+  for (let i = 0; i < 18; i++) irc(stream, 'maya', 'line ' + i)
 
-  t.equal(messenger.thread(hills).filter((m) => m.from === 'maya').length, 5)
+  t.equal(messenger.thread(hills).filter((m) => m.from === 'maya').length, 15)
   t.equal(messenger.hidden(hills).filter((m) => m.from === 'maya').length, 3)
 })
 
@@ -171,8 +234,8 @@ test('spam: a place sender shown always is never hidden', (t) => {
   const { geo, messenger, place, shown } = setup()
   geo.say(SOFIA, key(1), 'it is me, maya', 'maya')
   messenger.always(messenger.thread(place)[0], true)
-  for (let i = 0; i < 8; i++) geo.say(SOFIA, key(1), 'line ' + i, 'maya')
-  t.equal(shown().length, 9)
+  for (let i = 0; i < 18; i++) geo.say(SOFIA, key(1), 'line ' + i, 'maya')
+  t.equal(shown().length, 19)
   t.equal(messenger.standing(place, messenger.thread(place)[0]), 'trusted')
 })
 
@@ -217,9 +280,9 @@ test('spam: hidden lines never notify, count as unread or reach linked devices',
   )
   notifier.foreground = false
 
-  for (let i = 0; i < 7; i++) geo.say(SOFIA, key(1), 'dom look ' + i, 'kuku')
-  t.equal(shown.length, 5)
-  t.equal(messenger.unread(place), 5)
+  for (let i = 0; i < 17; i++) geo.say(SOFIA, key(1), 'dom look ' + i, 'kuku')
+  t.equal(shown.length, 15)
+  t.equal(messenger.unread(place), 15)
   t.ok(notified.length <= 1, 'a stranger naming you notifies once a minute at most')
 })
 
@@ -244,7 +307,7 @@ test("spam: a stranger whose name looks like a contact's is marked", (t) => {
 test('spam: shield on its own', (t) => {
   const c = clock(0)
   const shield = new Shield({ now: c.now })
-  for (let i = 0; i < 5; i++) t.equal(shield.judge('x', 'a', 'stranger'), null)
+  for (let i = 0; i < 15; i++) t.equal(shield.judge('x', 'a', 'stranger'), null)
   t.equal(shield.judge('x', 'a', 'stranger'), 'fast')
   t.equal(shield.judge('y', 'a', 'stranger'), null, 'per chat')
   t.equal(shield.judge('x', 'a', 'trusted'), null)
@@ -325,7 +388,8 @@ test("spam: the bridge's radio speaks for everyone on IRC, and is never limited"
   const radio = new FakeRadio()
   const messenger = new Messenger({ mesh: true })
   messenger.setRadio(radio as never)
-  for (let i = 0; i < 8; i++) {
+  messenger.shield._catching = 0
+  for (let i = 0; i < 18; i++) {
     radio.emit('message', {
       from: '!0000beef',
       name: 'irc',
@@ -336,7 +400,7 @@ test("spam: the bridge's radio speaks for everyone on IRC, and is never limited"
       direct: false
     })
   }
-  t.equal(messenger.thread(messenger.channel!).length, 8)
+  t.equal(messenger.thread(messenger.channel!).length, 18)
   t.notOk(messenger.judged(messenger.channel!, messenger.thread(messenger.channel!)[0]))
 })
 

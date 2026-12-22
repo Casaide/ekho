@@ -15,7 +15,15 @@ import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
 import EventEmitter from 'bare-events'
-import { FakeGeo, FakeNostr, FakeNtfy, FakeRadio, FakeStream, noisePair } from './helpers.ts'
+import {
+  FakeGeo,
+  FakeNostr,
+  FakeNtfy,
+  FakeRadio,
+  FakeStream,
+  noisePair,
+  settle
+} from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 import Towns from '../lib/towns.ts'
 import townList from '../lib/towns.txt' with { type: 'binary' }
@@ -231,7 +239,7 @@ test('the log is for developers: seven taps on the name show it, seven more hide
   t.deepStrictEqual(saved, [true], 'kept')
   const shown = texts(ui.root)
   t.ok(shown.includes('connection log'))
-  t.ok(shown.includes('ekho · developer options on'))
+  t.ok(shown.includes('ekho test build · developer options on'))
   ui.open('setup')
   t.ok(texts(ui.root).includes('// log'))
   ui.goBack()
@@ -1194,9 +1202,17 @@ test('the status line follows the route, and paths say which is in use', (t) => 
   t.equal(ui.role('irc'), 'in use')
   ui.open('settings')
 
-  // A node heard: LoRa takes over, IRC stands ready.
+  // Connected, with nobody in range: not off.
   const fake = new FakeRadio()
   messenger.setRadio(fake as never)
+  t.equal(ui.role('lora'), 'no radios nearby')
+  ui.render()
+  t.ok(texts(ui.root).includes('no radios nearby'), 'on settings')
+  ui.open('radio')
+  t.ok(texts(ui.root).includes('no radios nearby'), 'and on its own screen')
+  ui.open('settings')
+
+  // A node heard: LoRa takes over, IRC stands ready.
   fake.emit('message', {
     from: '!a1b2c3d4',
     name: 'ivan',
@@ -2385,6 +2401,59 @@ test('a person whose radio is not heard goes over irc, and the line says why onl
   t.equal(ui.reachLine(ivo), 'online', 'online when the bridge shows their node on irc')
 })
 
+test("someone only Nostr reaches isn't called offline, as nothing can tell", (t) => {
+  const messenger = new Messenger({ nostr: new FakeNostr() as never })
+  const setup = fresh()
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const maya = messenger.addContact({ name: 'Maya', nostr: 'ab'.repeat(32), saved: true })
+  ui.select(maya)
+  t.ok(texts(ui.root).includes('gets messages anytime'), 'in the conversation')
+  ui.open('contact')
+  t.ok(
+    texts(ui.root).some((s) => s.startsWith('gets messages anytime · ')),
+    'and in their info'
+  )
+  t.notOk(texts(ui.root).some((s) => s.includes('offline')))
+  setup.nostr = false
+  t.equal(ui.reachLine(maya), "nostr is off, so messages can't reach them")
+  maya.conversations = [{}] as never
+  t.equal(ui.reachLine(maya), 'gets messages when close by', 'bluetooth still can')
+})
+
+test("in a channel a saved contact's name takes the main colour, a stranger's and a lookalike's don't", (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net CAP * LS :account-tag\r\n')
+  stream.serve(':irc.example.net CAP * ACK :account-tag\r\n')
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  messenger.addContact({ name: 'maya', nicks: ['maya'], saved: true })
+  const lena = messenger.addContact({ name: 'lena', nicks: ['lena'], saved: true })
+  messenger.met(lena, { irc: { server: 'irc.example.net', account: 'lena' } })
+  const say = (nick: string, account: string) =>
+    stream.serve('@account=' + account + ' :' + nick + '!u@h PRIVMSG #hills :hi there\r\n')
+  say('maya', 'maya')
+  say('georgi', 'georgi')
+  say('lena', 'other')
+  ui.select(messenger.contacts.get('#hills')!)
+  const color = (name: string) => styleOf(ui.root, name)?.color
+  t.equal(color('maya'), colors.accent)
+  t.equal(color('georgi'), colors.text)
+  t.equal(color('lena'), colors.text, "someone else's account under her nick")
+})
+
 test('search puts adding someone in person first, and says a place or topic you follow as itself', (t) => {
   const messenger = new Messenger({
     geo: new FakeGeo() as never,
@@ -2532,6 +2601,40 @@ test('someone met in person: a check on proven messages, "not proven" on the res
   )
 })
 
+test('a canned-looking line: "looks automated", still shown, and why on a tap', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  for (const line of [
+    'Чудесно! Как върви денят ти?',
+    'Добре. Как върви денят ти?',
+    'Ок! Как върви денят ти?'
+  ]) {
+    stream.serve(':replier!u@h PRIVMSG dom :' + line + '\r\n')
+  }
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const them = messenger.contacts.byNick('replier')!
+  ui.select(them)
+  ui.render()
+  const shown = texts(ui.root)
+  t.equal(shown.filter((s) => s === 'looks automated').length, 1, 'only the line that gave it away')
+  t.ok(shown.includes('Ок! Как върви денят ти?'), 'still shown')
+
+  ui._thread._toggle(messenger.thread(them).at(-1)!)
+  t.ok(
+    texts(ui.root).includes(
+      'looks automated: said "как върви денят ти" 3 times in their last 20 lines'
+    ),
+    'its details say why, in words'
+  )
+})
+
 // Whether the node showing exactly `value` is hidden.
 function hiddenText(node: any, value: string): boolean {
   if (node.text === value) return node.style?.display === 'none'
@@ -2571,7 +2674,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
 
   const spammer = '1'.repeat(64)
   geo.say('sx8dc', spammer, 'win big at https://spam.example now', 'kuku')
-  for (let i = 0; i < 6; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
+  for (let i = 0; i < 16; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
   const place = messenger.contacts.get('geo:sx8dc')!
   ui.select(place)
   ui.render()
@@ -2588,7 +2691,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui.render()
   shown = texts(ui.root)
   t.ok(
-    shown.some((s) => s.includes('again 5') && s.includes('too fast')),
+    shown.some((s) => s.includes('again 15') && s.includes('too fast')),
     'opened: why'
   )
 
@@ -2599,7 +2702,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   ui._thread._act(() => messenger.mute(first))
   t.equal(messenger.thread(place).length, 0)
   ui.render()
-  t.ok(texts(ui.root).includes('7 hidden'))
+  t.ok(texts(ui.root).includes('17 hidden'))
 
   ui.open('settings')
   ui.render()
@@ -2664,7 +2767,7 @@ test('the message box: send lights once there is something to send, the cross cl
   const composer = thread._composer
   const lit = () => composer._send.style.backgroundColor
 
-  t.equal(composer._tools.children.length, 0, 'nothing to clear yet')
+  t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
   const row = composer._send.parent
@@ -2682,15 +2785,14 @@ test('the message box: send lights once there is something to send, the cross cl
     'and the count shows'
   )
 
-  // The cross is a drawn glyph, so its tool is the one without words.
-  const tools = composer._tools.children
-  const cross = tools[tools.length - 1]
+  const cross = composer._clear
+  t.equal(cross.style.display, 'flex', 'a cross to clear it, in the corner of the text')
   cross.emit('pointerdown', { x: 5, y: 5 })
   cross.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(thread._input.value, '', 'the cross clears what was typed')
   t.equal(lit(), empty, 'and send goes quiet')
-  t.equal(composer._tools.children.length, 0, 'nothing left to clear')
+  t.equal(composer._clear.style.display, 'none', 'nothing left to clear')
 })
 
 test('adding someone in person during onboarding comes back to it, and leaving it for a chat finishes it', (t) => {
@@ -2778,6 +2880,68 @@ class FakeToBulgarian extends EventEmitter {
   }
 }
 
+test('both languages show together when asked: the Bulgarian, and the English under it', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'dom' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':nikola!u@h PRIVMSG #hills :Добро утро\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  const translator = {
+    state: 'on',
+    progress: 1,
+    error: null,
+    on() {},
+    want() {},
+    translation: (text: string) => (text === 'Добро утро' ? 'Good morning' : null)
+  }
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    translator: translator as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  messenger.send(hills, 'Здравей', { wrote: 'Hello' })
+
+  ui.select(hills)
+  let shown = texts(ui.root)
+  t.ok(shown.includes('Good morning') && !shown.includes('Добро утро'), 'the English alone')
+  t.ok(shown.includes('Hello') && !shown.includes('Здравей'))
+
+  ui.back()
+  ui.open('settings')
+  let saved = 0
+  ui.on('originals', () => saved++)
+  const row = pressable(ui.root, 'show it above the English')!
+  row.emit('pointerdown', { x: 2, y: 2 })
+  row.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(saved, 1, 'kept')
+  t.ok(ui.originals)
+
+  ui.select(hills)
+  shown = texts(ui.root)
+  t.ok(shown.indexOf('Добро утро') !== -1)
+  t.equal(shown.indexOf('Good morning'), shown.indexOf('Добро утро') + 1, 'the English under it')
+  t.equal(shown.indexOf('Hello'), shown.indexOf('Здравей') + 1, 'ours too')
+
+  // Seen as it changes, with the conversation open; one showing only its
+  // original joins in.
+  ui.showOriginals(false)
+  ui.render()
+  t.notOk(texts(ui.root).includes('Здравей'))
+  ;(ui as any)._thread._original.add(messenger.thread(hills)[0].id)
+  ui.showOriginals(true)
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
+})
+
 test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#bansko', '#travel'] })
   const sent: string[] = []
@@ -2845,6 +3009,74 @@ test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to 
   const at = shown.lastIndexOf('in Bulgarian')
   t.equal(shown[at - 1], 'sent', 'marked once: sent in Bulgarian')
   t.notOk(shown.includes('sent in bg'))
+
+  // Asked for in a chat that writes English, and kept there; turned off here.
+  const travel = messenger.contacts.get('#travel')!
+  let saves = 0
+  ui.on('bulgarian', () => saves++)
+  ui.select(travel)
+  t.notOk(texts(ui.root).includes('write in Bulgarian'), 'nothing in the way')
+  tap('via irc')
+  await new Promise((r) => setTimeout(r, 50))
+  tap('write in Bulgarian')
+  await new Promise((r) => setTimeout(r, 50))
+  type('see you there')
+  for (let i = 0; i < 50 && !texts(ui.root).includes('bg:see you there'); i++) {
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  t.ok(texts(ui.root).includes('bg:see you there'), 'offered where they write English')
+  t.deepStrictEqual(ui.bulgarian, { '#travel': true })
+  t.equal(saves, 1)
+  const bansko = messenger.contacts.get('#bansko')!
+  ui.select(bansko)
+  ui.open('contact')
+  tap('write in Bulgarian')
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.offersBulgarian(bansko), false, 'off in a chat that writes Bulgarian')
+})
+
+test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const opened: string[] = []
+  const previews = {
+    get: () => ({ site: 'example.test', title: 'A hut', description: null, image: null }),
+    tried: () => true,
+    on() {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  messenger.send(hills, 'https://example.test/hut')
+  messenger.send(hills, 'no link here')
+  ui.select(hills)
+
+  const press = async (node: any, ms: number) => {
+    node.emit('pointerdown', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, ms))
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const details = () => texts(ui._thread._detail).some((s) => s.includes('reply'))
+  t.equal(texts(ui.root).filter((s) => s === '•••').length, 1, 'only where a tap opens the link')
+  await press(pressable(ui.root, '•••'), 20)
+  t.ok(details(), 'reply, react and details')
+  ui._thread._act(() => {})
+  t.notOk(details())
+
+  await press(pressable(ui.root, 'A hut'), 20)
+  t.deepStrictEqual(opened, ['https://example.test/hut'], 'a tap on the card opens the link')
+  await press(pressable(ui.root, 'A hut'), 700)
+  t.ok(details(), 'holding it opens the same')
+  t.equal(opened.length, 1)
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {
@@ -2877,4 +3109,84 @@ test('same person as: a search, not a list of everyone', async (t) => {
   ui._contact._same.value = 'zz'
   ui._contact._match()
   t.ok(texts(ui.root).includes('nobody by that name'))
+})
+
+test("the radio's battery shows on its card, and is said on chats once low", async (t) => {
+  let up = () => {}
+  const radio = new Link(
+    'radio',
+    () =>
+      new Promise((resolve) => {
+        up = () => resolve({ close() {}, on() {} })
+      })
+  )
+  const ui = new Ui(new Messenger(), actions(), { radio, compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  t.teardown(() => radio.stop())
+
+  ui.open('radio')
+  t.ok(texts(ui.root).includes('connect radio'), 'any Meshtastic radio, not one model')
+  t.notOk(texts(ui.root).some((s) => /t1000/i.test(s)))
+  radio.start()
+  up()
+  await settle()
+  ui.render()
+  t.notOk(texts(ui.root).includes('battery'), 'nothing until it says')
+
+  ui.setBattery({ level: 87, plugged: false, at: Date.now() })
+  ui.render()
+  t.ok(texts(ui.root).includes('87%'))
+  ui.open('chats')
+  t.notOk(texts(ui.root).some((s) => s.includes('battery')))
+
+  ui.setBattery({ level: 14, plugged: false, at: Date.now() - 3_600_000 })
+  ui.render()
+  t.ok(
+    texts(ui.root).some((s) => s.includes('radio battery 14%')),
+    'low: said on chats'
+  )
+  ui.open('radio')
+  t.ok(
+    texts(ui.root).includes('14% · charge it soon · 1h ago'),
+    'and when it said so, if a while ago'
+  )
+
+  ui.setBattery({ level: null, plugged: true, at: Date.now() })
+  ui.render()
+  t.ok(texts(ui.root).includes('plugged in'))
+})
+
+// The style of the first text that says `value`.
+function styleOf(node: any, value: string): any {
+  if (node.text === value) return node.style
+  for (const child of node.children ?? []) {
+    const found = styleOf(child, value)
+    if (found) return found
+  }
+  return null
+}
+
+test('settings says which version this is, and seven taps on it still open developer options', async (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, version: '0.62.0' })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('ekho 0.62.0'))
+  for (let i = 0; i < 7; i++) {
+    const node = pressable(ui.root, 'ekho 0.62.0')
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 20))
+  }
+  t.ok(ui.developer)
+  t.ok(texts(ui.root).includes('ekho 0.62.0 · developer options on'))
+
+  const test = new Ui(new Messenger(), actions(), { compact: true, version: '0.1.0' })
+  test.open('settings')
+  t.ok(texts(test.root).includes('ekho test build'), 'not a release')
 })

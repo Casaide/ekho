@@ -7,6 +7,7 @@ import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
+import type { Battery } from './battery.ts'
 import { seal } from './seal.ts'
 import { lastKnown } from './messenger.ts'
 import { toJSON } from './profiles.ts'
@@ -43,6 +44,8 @@ export interface Around extends Seen {
   bridges?: Record<string, string>
   // Saved contacts whose phone is linked over Bluetooth now, by id.
   near?: string[]
+  // The phone's radio's battery, once it said.
+  battery?: Battery | null
 }
 
 // What goes in the feed, in order: the whole state first, then each change.

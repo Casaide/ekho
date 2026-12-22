@@ -28,7 +28,7 @@ Full guide with pictures: **[the wiki](https://github.com/Casaide/ekho/wiki)**.
 
 ## What it does
 
-ekho is a messenger for people with a Meshtastic radio, such as the Seeed T1000-E. You talk to **people**, not networks: each person has one conversation, however the messages got there.
+ekho is a messenger for people with a Meshtastic radio, any with Bluetooth, such as the Seeed T1000-E. You talk to **people**, not networks: each person has one conversation, however the messages got there.
 
 - **Over the air first.** When your radio has heard other radios recently, messages go out over LoRa, with no internet and no phone signal needed. Private messages show when they've been **delivered**.
 - **Over the internet when you're out of range.** If no radio has been heard for a while, ekho sends over IRC, on a server you choose. A server with a mesh bridge carries it onto the mesh for you and brings replies back.
@@ -71,7 +71,7 @@ New versions install over the old one; your conversations are kept.
 The first time, ekho walks you through each choice. Nothing public is joined unless you pick it.
 
 1. **Paths:** turn on the radio, IRC, or both.
-2. **Radio:** close the Meshtastic app first (a radio pairs with **one device at a time**), then tap **connect t1000-e**. Choose whether to show the radio's channels, where everyone in range talks; direct messages always arrive.
+2. **Radio:** close the Meshtastic app first (a radio pairs with **one device at a time**), then tap **connect radio**. Choose whether to show the radio's channels, where everyone in range talks; direct messages always arrive.
 3. **IRC:** enter a server, a **nick** and a **password**, then **register** the first time or **log in**. No server is filled in for you.
 4. **Channels:** join any of the server's channels you want, or none.
 

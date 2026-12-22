@@ -64,4 +64,6 @@ In a person's info, tap **whois** beside their nick. The server's answer shows u
 
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so it doesn't count; it keeps your message until they're back.
+Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so for someone only it reaches ekho says **gets messages anytime** instead: it keeps your message until they're back.
+
+In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them: only the **✓** is.

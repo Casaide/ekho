@@ -6,6 +6,9 @@ import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
+import { NOBODY } from './role.ts'
+import type { Role } from './role.ts'
+import type { Battery } from '../battery.ts'
 import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
@@ -31,7 +34,7 @@ import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
-import Thread from './thread.ts'
+import Thread, { writesBulgarian } from './thread.ts'
 import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
@@ -161,6 +164,9 @@ export interface RadioInfo {
   channels: RadioChannel[]
 }
 
+// The version in package.json, which only a release's build changes.
+const UNRELEASED = '0.1.0'
+
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
@@ -192,9 +198,18 @@ export default class Ui extends EventEmitter {
   pinned: string[]
   // What you write, in Bulgarian, when sending it so.
   toBulgarian: Translator | null
+  // Chats where the user said whether to offer it, by contact id; the rest
+  // go by whether the chat writes Bulgarian. Saved (`bulgarian`).
+  bulgarian: Record<string, boolean>
+  // A translated message shows both: the Bulgarian, and the English under
+  // it, to learn from. Saved (`originals`).
+  originals: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   radioInfo: RadioInfo
+  // The radio's battery, or the phone's radio's when linked; null while
+  // there's none to say.
+  battery: Battery | null
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
   compact: boolean
@@ -218,6 +233,8 @@ export default class Ui extends EventEmitter {
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
+  // This build's version; a build that isn't a release has none to give.
+  version: string | null
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -278,10 +295,13 @@ export default class Ui extends EventEmitter {
       cleared?: Record<string, number>
       pinned?: string[]
       toBulgarian?: Translator
+      bulgarian?: Record<string, boolean>
+      originals?: boolean
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
       developer?: boolean
+      version?: string
     } = {}
   ) {
     super()
@@ -298,8 +318,11 @@ export default class Ui extends EventEmitter {
     this.cleared = opts.cleared ?? {}
     this.pinned = opts.pinned ?? []
     this.toBulgarian = opts.toBulgarian ?? null
+    this.bulgarian = opts.bulgarian ?? {}
+    this.originals = opts.originals ?? false
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
+    this.battery = null
     this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
     this.visible = true
@@ -330,6 +353,7 @@ export default class Ui extends EventEmitter {
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
     this.developer = opts.developer ?? false
+    this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
     this.root = view({
       flex: 1,
@@ -684,6 +708,27 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // Whether what you type in a chat is offered in Bulgarian: as you said,
+  // else where they write it.
+  offersBulgarian(contact: Contact): boolean {
+    return this.bulgarian[contact.id] ?? writesBulgarian(this.messenger.thread(contact))
+  }
+
+  // Saved (`bulgarian`).
+  offerBulgarian(contact: Contact, on: boolean): void {
+    this.bulgarian[contact.id] = on
+    this.emit('bulgarian', contact)
+    this.render()
+  }
+
+  // Show the original with each translation, or only the translation.
+  showOriginals(on: boolean): void {
+    this.originals = on
+    this._thread.showOriginals()
+    this.emit('originals')
+    this.schedule()
+  }
+
   isPinned(contact: Contact): boolean {
     return this.pinned.includes(contact.id)
   }
@@ -770,7 +815,11 @@ export default class Ui extends EventEmitter {
   // How messages go out now, in one line: the phone's route when linked.
   overview(): Overview {
     if (this.linking.role === 'linked') {
-      return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
+      return linkedOverview({
+        online: this.linking.online,
+        remote: this.messenger.remote,
+        battery: this.battery
+      })
     }
     const paths = this.messenger.paths
     const own = paths.get('irc')!.live()
@@ -788,8 +837,20 @@ export default class Ui extends EventEmitter {
       via,
       others,
       heard: this.messenger.heard.count(),
-      near: this.closeBy().length
+      near: this.closeBy().length,
+      battery: this.battery
     })
+  }
+
+  // The name to start your profile with, until you type one: your radio's,
+  // else your nick, and which it was. A radio nobody has named yet
+  // (`Meshtastic a910`) has no name to offer.
+  suggestedName(): { name: string; from: 'radio' | 'irc' } | null {
+    const radio = this.radioInfo.longName
+    if (radio !== null && !/^meshtastic [0-9a-f]{4}$/i.test(radio)) {
+      return { name: radio, from: 'radio' }
+    }
+    return this.setup.nick === '' ? null : { name: this.setup.nick, from: 'irc' }
   }
 
   // How many paths can send now, for the mark beside the title. A linked
@@ -813,11 +874,11 @@ export default class Ui extends EventEmitter {
     return carrier.name !== 'irc' && (carrier as { network?: string }).network === 'irc'
   }
 
-  // What a path is doing: `in use` for the route, `ready` if it could send,
-  // `off` otherwise.
-  role(name: string): 'in use' | 'ready' | 'off' {
+  // What a path is doing, in a word or two (lib/ui/role.ts).
+  role(name: string): Role {
     if (name === 'ble') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
+    if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
   }
@@ -846,6 +907,11 @@ export default class Ui extends EventEmitter {
   setRadioInfo(info: RadioInfo): void {
     this.radioInfo = info
     this.render()
+  }
+
+  setBattery(battery: Battery | null): void {
+    this.battery = battery
+    this.schedule()
   }
 
   // Who a nick is, asked of IRC: this device's, the phone's when linked, or
@@ -930,10 +996,20 @@ export default class Ui extends EventEmitter {
 
   // Under a name: a channel's paths, or a person `online` or `offline`,
   // one word for every path. How they're reached, and on which, is a tap
-  // away in their info.
+  // away in their info. Only the radio and IRC can tell someone is away, so
+  // for someone on neither it says how messages get to them instead.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    return this.isOnline(contact) ? 'online' : 'offline'
+    if (this.isOnline(contact)) return 'online'
+    if (contact.nodes.length > 0 || contact.nicks.length > 0) return 'offline'
+    // A linked device sends through the phone, whose paths may be on.
+    const linked = this.linking.role === 'linked'
+    if (contact.nostr.length > 0 && (linked || this.setup.nostr)) return 'gets messages anytime'
+    if (contact.conversations.length > 0 && (linked || this.setup.bluetooth)) {
+      return 'gets messages when close by'
+    }
+    if (contact.nostr.length > 0) return "nostr is off, so messages can't reach them"
+    return 'offline'
   }
 
   // Profiles loaded: pictures show from now on, and as they change.

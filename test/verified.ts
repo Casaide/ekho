@@ -189,6 +189,7 @@ test('verified: only a proven message from them breaks through Do Not Disturb', 
     show: (_id, opts) => people.push(opts.person ?? null),
     cancel: () => {}
   })
+  notifier.picture = (contact) => '/pictures/' + contact.id + '.jpg'
   notifier.foreground = false
 
   fromNostr(nostr, MAYA, 'proven')
@@ -196,7 +197,11 @@ test('verified: only a proven message from them breaks through Do Not Disturb', 
   const ivan = messenger.addContact({ nicks: ['ivan'], saved: true })
   stream.serve(':ivan!u@h PRIVMSG dom :saved, never met\r\n')
 
-  t.deepStrictEqual(people, [{ key: maya.id, name: 'Maya' }, null, null])
+  t.deepStrictEqual(people, [
+    { key: maya.id, name: 'Maya', picture: '/pictures/' + maya.id + '.jpg' },
+    null,
+    null
+  ])
   t.ok(ivan)
 })
 

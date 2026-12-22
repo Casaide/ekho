@@ -1,5 +1,10 @@
 import tap from 'bare-tap'
 import sigil, { COLUMNS, ROWS, seedOf, nameSeed, roomSeed, keysSeed } from '../lib/sigil.ts'
+import { signalFile, signalImage } from '../lib/signal-image.ts'
+import os from 'bare-os'
+import fs from 'bare-fs'
+import path from 'bare-path'
+import b4a from 'b4a'
 import Contacts from '../lib/contacts.ts'
 
 const { test } = tap
@@ -94,4 +99,31 @@ test('a card is drawn as its contact will be once saved', (t) => {
   })
   t.equal(keysSeed(card), seedOf(saved))
   t.equal(keysSeed({ name: 'Ana', nick: null }), nameSeed('ana'))
+})
+
+test('a signal as an image file, for a notification: the same cells, inside a circle', (t) => {
+  const seed = 'name:ana'
+  const image = signalImage(seed, '#7dff9a', '#0b0f0c')
+  t.equal(b4a.toString(image.subarray(0, 2)), 'BM')
+  t.equal(image.byteLength, 54 + 160 * 160 * 3)
+  const at = (x: number, y: number) => [...image.subarray(54 + (y * 160 + x) * 3).subarray(0, 3)]
+  // Each cell's middle, by how lit it is.
+  const lights = sigil(seed).map((_, i) => {
+    const x = Math.floor(36 + ((i % COLUMNS) + 0.4) * (88 / COLUMNS))
+    const y = Math.floor(36 + (Math.floor(i / COLUMNS) + 0.4) * (88 / ROWS))
+    return at(x, y)[1]
+  })
+  const green = [0.07, 1, 0.6, 0.3].map((light) => Math.round(0x0f + (0xff - 0x0f) * light))
+  t.deepStrictEqual(
+    lights,
+    sigil(seed).map((light) => green[light])
+  )
+  t.deepStrictEqual(at(2, 2), [0x0c, 0x0f, 0x0b], 'the ground around them, blue first')
+
+  const dir = path.join(os.tmpdir(), 'ekho-signal-' + Math.random().toString(16).slice(2))
+  const file = signalFile(dir, seed, '#7dff9a', '#0b0f0c')!
+  t.ok(b4a.equals(fs.readFileSync(file) as Uint8Array, image))
+  t.equal(signalFile(dir, seed, '#7dff9a', '#0b0f0c'), file, 'made once')
+  t.notEqual(signalFile(dir, seed, '#00aaff', '#0b0f0c'), file, 'one per colour')
+  t.equal(signalFile('/proc/nowhere', seed, '#7dff9a', '#0b0f0c'), null, 'none, never a crash')
 })

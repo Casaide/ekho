@@ -11,7 +11,7 @@ interface Notifications extends EventEmitter {
       title: string
       body?: string
       quiet?: boolean
-      person?: { key: string; name: string } | null
+      person?: { key: string; name: string; picture?: string | null } | null
     }
   ): void
   cancel(id?: number): void

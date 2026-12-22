@@ -349,20 +349,20 @@ test('muting or always showing someone on a linked device does it on the phone',
 
 test('lines the phone hides in a public chat show as hidden on a linked device', async (t) => {
   const { stream, mac, hub } = await linked()
-  for (let i = 0; i < 7; i++) stream.serve(':bot!u@h PRIVMSG #bulgaria :line ' + i + '\r\n')
+  for (let i = 0; i < 17; i++) stream.serve(':bot!u@h PRIVMSG #bulgaria :line ' + i + '\r\n')
   await settle()
   const channel = mac.contacts.get('#bulgaria')!
-  t.equal(mac.thread(channel).length, 5)
+  t.equal(mac.thread(channel).length, 15)
   t.deepStrictEqual(
     mac.hidden(channel).map((m) => m.text),
-    ['line 5'],
+    ['line 15'],
     'the first at once, the rest a while later'
   )
   hub.snapshot()
   await settle()
   t.deepStrictEqual(
     mac.hidden(channel).map((m) => m.text),
-    ['line 5', 'line 6']
+    ['line 15', 'line 16']
   )
 
   // A device linking later gets them with the whole state.

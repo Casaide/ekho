@@ -23,9 +23,11 @@ const parts: Record<string, Check> = {
   askedNotifications: boolean,
   askedUnrestricted: boolean,
   translate: boolean,
+  originals: boolean,
   theme: string,
   developer: boolean,
   cleared: object,
+  bulgarian: flags,
   pinned: (v) => array(v) && (v as unknown[]).every(string),
   messenger: (v) =>
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),

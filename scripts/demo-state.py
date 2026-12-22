@@ -110,6 +110,9 @@ state = {
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:
     state['theme'] = theme
+# `--originals`: translated messages show the original too.
+if '--originals' in sys.argv:
+    state['originals'] = True
 # A first run starts with nothing chosen.
 if '--first-run' not in sys.argv:
     state['setup'] = {

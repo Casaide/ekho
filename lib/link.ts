@@ -20,6 +20,13 @@ export class FatalError extends Error {
   }
 }
 
+// Word to a connection still opening that it's no longer wanted, so it lets
+// go of what it holds at once (a radio, a port) rather than when it gives up.
+export interface Stopping {
+  stopped: boolean
+  onstop: (() => void) | null
+}
+
 export interface Timers {
   setTimeout(fn: () => void, ms: number): unknown
   clearTimeout(timer: unknown): void
@@ -50,7 +57,8 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
   steady: number
   timers: Timers
 
-  _connect: (detail: (text: string) => void) => Promise<C>
+  _connect: (detail: (text: string) => void, stopping: Stopping) => Promise<C>
+  _stopping: Stopping | null
   _attempt: number
   _failures: number
   _timer: unknown
@@ -59,7 +67,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
 
   constructor(
     name: string,
-    connect: (detail: (text: string) => void) => Promise<C>,
+    connect: (detail: (text: string) => void, stopping: Stopping) => Promise<C>,
     opts: { retry?: number[]; steady?: number; timers?: Timers } = {}
   ) {
     super()
@@ -77,6 +85,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     }
 
     this._connect = connect
+    this._stopping = null
     this._attempt = 0
     this._failures = 0
     this._timer = null
@@ -121,6 +130,8 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
   _open(): void {
     this._cancelRetry()
     const attempt = ++this._attempt
+    const stopping: Stopping = { stopped: false, onstop: null }
+    this._stopping = stopping
     this._set('connecting', '')
 
     // One that throws before it's under way fails like one that rejects: a
@@ -129,13 +140,14 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
       resolve(
         this._connect((text) => {
           if (attempt === this._attempt) this._set('connecting', text)
-        })
+        }, stopping)
       )
     ).then(
       (connection) => {
         // Stopped, paused or restarted while this was opening.
         if (attempt !== this._attempt) return connection.close()
 
+        this._stopping = null
         this.connection = connection
         this._steadyTimer = this.timers.setTimeout(() => {
           this._steadyTimer = null
@@ -152,6 +164,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
       },
       (err: Error & { fatal?: boolean }) => {
         if (attempt !== this._attempt) return
+        this._stopping = null
         if (err.fatal) return this._set('failed', err.message)
         this._dropped(err.message)
       }
@@ -173,6 +186,12 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._cancelRetry()
     this._cancelSteady()
     this._attempt++
+    const stopping = this._stopping
+    this._stopping = null
+    if (stopping !== null) {
+      stopping.stopped = true
+      stopping.onstop?.()
+    }
     const connection = this.connection
     this.connection = null
     if (connection !== null) connection.close()

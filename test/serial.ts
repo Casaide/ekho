@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import connectSerial, { radioPorts } from '../lib/serial.ts'
+import type { Stopping } from '../lib/link.ts'
 
 const { test } = tap
 
@@ -91,4 +92,17 @@ test('serial: a radio unplugged while connecting is said plainly', async (t) => 
   } catch (err) {
     t.equal((err as Error).message, 'the radio was unplugged')
   }
+})
+
+test('serial: stopped while it waits for the radio, the port is free at once', async (t) => {
+  const port = new QuietPort()
+  const stopping: Stopping = { stopped: false, onstop: null }
+  const connecting = connectSerial('/dev/ttyACM0', () => port, { stopping })
+  stopping.stopped = true
+  stopping.onstop!()
+  t.ok(port.destroyed)
+  await connecting.then(
+    () => t.fail('connected to nothing'),
+    (err: Error) => t.equal(err.message, 'stopped')
+  )
 })

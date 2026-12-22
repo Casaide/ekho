@@ -31,12 +31,17 @@ import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
 import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
-import type { Connection } from './lib/link.ts'
+import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
 import Notifier from './lib/notifier.ts'
+import { signalFile } from './lib/signal-image.ts'
+import { seedOf } from './lib/sigil.ts'
+import { colors } from './lib/ui/kit.ts'
+import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
+import type { Battery } from './lib/battery.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
 import Kept from './lib/kept.ts'
@@ -576,6 +581,8 @@ function saveNow() {
       developer,
       cleared: ui.cleared,
       pinned: ui.pinned,
+      bulgarian: ui.bulgarian,
+      originals: ui.originals,
       link: linker.devices.saved,
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
@@ -744,10 +751,15 @@ function radioPortsHere(): string[] {
 // Over USB when the radio is plugged in, else over Bluetooth: whichever
 // way it's connected, it just works. A USB port that turns out not to be a
 // radio falls back to Bluetooth; one another app holds says so.
-function connectAny(onstatus: (status: string) => void): Promise<RadioConnection> {
+function connectAny(
+  onstatus: (status: string) => void,
+  stopping: Stopping
+): Promise<RadioConnection> {
   const bluetooth = () =>
     // Asked first; refused, connecting fails and says how to allow it.
-    allowNearby().then(() => connectRadio({ onstatus, onlog: (line) => log.info('radio:', line) }))
+    allowNearby().then(() =>
+      connectRadio({ onstatus, stopping, onlog: (line) => log.info('radio:', line) })
+    )
   const ports = radioPortsHere()
   if (ports.length === 0) return bluetooth()
   onstatus('found a radio on usb')
@@ -756,10 +768,10 @@ function connectAny(onstatus: (status: string) => void): Promise<RadioConnection
     if (i === ports.length) return bluetooth()
     return import('bare-serialport')
       .then(({ default: SerialPort }) =>
-        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus })
+        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus, stopping })
       )
       .catch((err: Error & { fatal?: boolean }) => {
-        if (err.fatal) throw err
+        if (err.fatal || stopping.stopped) throw err
         log.info('radio: usb ' + ports[i] + ': ' + err.message)
         return next(i + 1)
       })
@@ -767,12 +779,12 @@ function connectAny(onstatus: (status: string) => void): Promise<RadioConnection
   return next(0)
 }
 
-function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
+function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<RadioConnection> {
   detail('looking for your radio: keep it close and on, or plug it in')
   return connectAny((status) => {
     log.info('radio:', status)
     detail(status)
-  }).then((connection) => {
+  }, stopping).then((connection) => {
     const client = connection.client
     const state = client as unknown as RadioState
     messenger.node = client.id
@@ -786,6 +798,12 @@ function openRadio(detail: (text: string) => void): Promise<RadioConnection> {
     presence.self.node = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
     client.on('node', (node: { num: number; user: any }) => presence.node(nodeOf(node)))
+
+    ui.setBattery(state.battery)
+    client.on('battery', (battery: Battery) => {
+      ui.setBattery(battery)
+      tellLinked()
+    })
 
     const self = state.nodes.get(state.nodeNum)?.user ?? null
     radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
@@ -822,6 +840,10 @@ function nodeOf(node: {
 const radioLink = new Link('radio', openRadio)
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
+  // Linked, it's the phone's radio's that shows.
+  if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
+    ui.setBattery(null)
+  }
   ui.render()
 })
 // Positions and telemetry mark nodes heard without a message to save on, and
@@ -842,6 +864,10 @@ function want(link: 'radio' | 'irc', on: boolean) {
 // it back from. On return a PING checks the server is still there; if it gave
 // up on us meanwhile, IRC reconnects at once, reclaiming the nick. The radio's
 // Bluetooth link outlives a pause too, and the radio queues what arrives.
+// Lines that waited while the phone slept arrive together once it wakes:
+// never judged as someone writing fast (lib/spam.ts).
+setInterval(() => messenger.shield.tick(), 5_000)
+
 Bare.on('suspend', () => {
   log.info('app: paused')
   ui.setVisible(false)
@@ -1115,11 +1141,14 @@ const ui = new Ui(
     // the linking cores, with their pictures when small.
     cleared: saved?.cleared ?? {},
     pinned: saved?.pinned ?? [],
+    bulgarian: saved?.bulgarian ?? {},
+    originals: saved?.originals ?? false,
     translator: translates ? translator : undefined,
     toBulgarian: translates ? toBulgarian : undefined,
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
     developer,
+    version: pkg.version,
     previews: new Previews(fetch, {
       kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
       async save(name: string, bytes: Uint8Array) {
@@ -1152,6 +1181,8 @@ window.on('resize', () => ui.setWidth(window.size.width))
 ui.on('select', save)
 ui.on('clear', save)
 ui.on('pin', save)
+ui.on('bulgarian', save)
+ui.on('originals', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -1379,8 +1410,9 @@ linker.on('change', () => {
 })
 
 // As the phone: what it sees around it, for a linked Mac to show the same
-// channels, people and nodes. Heard times to the minute, so a radio busy
-// with telemetry doesn't change it every few seconds.
+// channels, people and nodes. Heard times to the minute, and the battery's
+// to the quarter hour, so a radio busy with telemetry doesn't change it
+// every few seconds.
 function tellLinked() {
   if (linker.hub === null) return
   const heard: Record<string, number> = {}
@@ -1393,7 +1425,9 @@ function tellLinked() {
     ...presence.toJSON(),
     heard,
     bridges: messenger.bridges(),
-    near: ui.closeBy().map((c) => c.id)
+    near: ui.closeBy().map((c) => c.id),
+    battery:
+      ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
 }
 presence.on('change', tellLinked)
@@ -1405,6 +1439,7 @@ linker.on('around', (around: Around) => {
   presence.load(around)
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server
+  ui.setBattery(around.battery ?? null)
   const joined = messenger.contacts
     .all()
     .filter((c) => c.channel)
@@ -1607,7 +1642,11 @@ const notifier =
               setup.nick,
               ...radioNames,
               ...(messenger.node === null ? [] : [messenger.node])
-            ]
+            ],
+            // Their picture, or their signal as it shows in chats.
+            picture: (contact) =>
+              profiling?.picture(contact) ??
+              signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
           }),
         null
       )

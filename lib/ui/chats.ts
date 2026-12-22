@@ -186,7 +186,9 @@ export default class Chats {
     const color = toneColor(line)
     // Repainted in place, so the title doesn't move.
     paintStatus(this._mark, line, up)
-    this._line.text = line.head + (line.tone === 'lora' ? ' · ' + line.why : '')
+    // A low battery is said instead of why, which a tap still shows.
+    const more = line.warning ?? (line.tone === 'lora' ? line.why : null)
+    this._line.text = line.head + (more === null ? '' : ' · ' + more)
     this._line.style = { ...this._line.style, color }
     clear(this._radio)
     if (!this._why) {
@@ -198,7 +200,10 @@ export default class Chats {
       statusEcho(line, up, 44),
       view({ flex: 1, gap: 4 }, [
         text(line.head, { color, fontSize: 16, fontWeight: 'bold' }),
-        text(line.why, { color: colors.soft, fontSize: 12 }, 3)
+        text(line.why, { color: colors.soft, fontSize: 12 }, 3),
+        ...(line.warning === undefined
+          ? []
+          : [text(line.warning, { color: colors.failed, fontSize: 12 })])
       ])
     ]
     if (line.action !== null) {

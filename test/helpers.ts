@@ -274,3 +274,76 @@ export class FakeGeo extends FakeNtfy {
     this.emit('message', { via: 'geo', from, to: cell, text, ...(name ? { name } : {}) })
   }
 }
+
+// Messages as a Meshtastic radio sends them (FromRadio), for the parts of
+// ekho that read them: its own number, a node in its list, its telemetry,
+// and the end of the list.
+export const fromRadio = {
+  myInfo: (num: number) => proto([[3, proto([[1, num]])]]),
+  node: (num: number, longName: string, battery: number | null = null) =>
+    proto([
+      [
+        4,
+        proto([
+          [1, num],
+          [
+            2,
+            proto([
+              [1, b4a.from('!' + num.toString(16).padStart(8, '0'))],
+              [2, b4a.from(longName)],
+              [3, b4a.from(longName.slice(0, 4))]
+            ])
+          ],
+          ...(battery === null ? [] : ([[6, proto([[1, battery]])]] as [number, Uint8Array][]))
+        ])
+      ]
+    ]),
+  telemetry: (from: number, battery: number) =>
+    proto([
+      [
+        2,
+        b4a.concat([
+          // `from` is a fixed32.
+          b4a.from([(1 << 3) | 5, from & 255, (from >> 8) & 255, (from >> 16) & 255, from >>> 24]),
+          proto([
+            [
+              4,
+              proto([
+                [1, 67],
+                [2, proto([[2, proto([[1, battery]])]])]
+              ])
+            ]
+          ])
+        ])
+      ]
+    ]),
+  complete: (id: number) => proto([[7, id]])
+}
+
+// The id in a request for the node list, as `complete` answers with.
+export function wanted(request: Uint8Array): number {
+  let value = 0
+  for (let i = 1, scale = 1; i < request.length; i++, scale *= 128) {
+    value += (request[i] & 0x7f) * scale
+  }
+  return value
+}
+
+function proto(fields: [number, number | Uint8Array][]): Uint8Array {
+  const parts: Uint8Array[] = []
+  for (const [field, value] of fields) {
+    if (typeof value === 'number') parts.push(varint(field * 8), varint(value))
+    else parts.push(varint(field * 8 + 2), varint(value.byteLength), value)
+  }
+  return b4a.concat(parts)
+}
+
+function varint(value: number): Uint8Array {
+  const bytes = []
+  while (value > 0x7f) {
+    bytes.push((value % 128) | 0x80)
+    value = Math.floor(value / 128)
+  }
+  bytes.push(value)
+  return b4a.from(bytes)
+}

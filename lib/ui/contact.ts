@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import { bulgarianSwitch } from './bulgarian.ts'
 import { displayName } from '../contacts.ts'
 import type { Contact } from '../types.ts'
 import { personRow, contactOf } from './people.ts'
@@ -218,7 +219,7 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : (this.ui.isOnline(contact) ? 'online' : 'offline') +
+              : this.ui.reachLine(contact) +
                   ' · ' +
                   (contact.saved ? 'in your contacts' : 'not in your contacts') +
                   ' · ' +
@@ -402,6 +403,7 @@ export default class ContactScreen {
       )
     }
 
+    if (this.ui.toBulgarian !== null) content.appendChild(bulgarianSwitch(this.ui, contact))
     content.appendChild(button('message', () => this.ui.select(contact), primary()))
     const pinned = this.ui.isPinned(contact)
     content.appendChild(
