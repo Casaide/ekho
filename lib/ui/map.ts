@@ -387,11 +387,7 @@ export default class MapScreen {
 
   _draw(look: Look): void {
     const { ui, _size: size } = this
-    // Nothing is written over the scale or the zoom buttons.
-    const taken: Rect[] = [
-      { x: 0, y: 0, width: 24 + rule(look).width, height: 40 },
-      { x: size.width - 62, y: 0, width: 62, height: 120 }
-    ]
+    const taken: Rect[] = []
     // A name in the middle of `x`, if nothing's written there yet, or all the
     // same with `must`; whether it was. `apart` is the room it wants around.
     const name = (
@@ -510,6 +506,11 @@ export default class MapScreen {
       if (spots.some(([x, y]) => name(x, y, value, colors.geo, true))) continue
       if (followed) name(spots[0][0], spots[0][1], value, colors.geo, true, true)
     }
+    // Nor is a town or country named under the scale or the zoom buttons.
+    taken.push(
+      { x: 0, y: 0, width: 24 + rule(look).width, height: 40 },
+      { x: size.width - 62, y: 0, width: 62, height: 120 }
+    )
     if (look.scale >= NAMED) {
       for (const country of countriesIn(look, SPACED)) {
         const at = toScreen(look, size, country)
