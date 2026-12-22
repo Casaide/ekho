@@ -381,7 +381,9 @@ export default class Ui extends EventEmitter {
     })
     this._build()
 
-    // Lift everything above the on-screen keyboard while it's open.
+    // Lift everything above the on-screen keyboard while it's open. On
+    // Android the window itself stays put (`adjustNothing` in the manifest):
+    // moved by both, the row with the lock and send ends up under the keys.
     Keyboard.on('change', ({ height }: { height: number }) => {
       this.root.style = {
         ...this.root.style,
@@ -400,6 +402,8 @@ export default class Ui extends EventEmitter {
       this.schedule()
     })
     messenger.on('update', () => this.schedule())
+    // Two people joined into one: what was being written to one is the other's.
+    messenger.on('merged', (from: string, to: string) => this._thread.joined(from, to))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -486,11 +490,6 @@ export default class Ui extends EventEmitter {
     }
     this.emit('developer', this.developer)
     this.render()
-  }
-
-  // Two people joined into one: what was being written to one is the other's.
-  joined(from: Contact, to: Contact): void {
-    this._thread.joined(from.id, to.id)
   }
 
   // Switch to a theme by name, and build every screen again in it: each

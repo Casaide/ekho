@@ -18,7 +18,7 @@
     </intent>
   </queries>
   <application android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:label="${name}" android:icon="@mipmap/ic_launcher" android:theme="@style/Ekho">
-    <activity android:name="${activity}" android:exported="true" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
+    <activity android:name="${activity}" android:exported="true" android:windowSoftInputMode="adjustNothing" android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />

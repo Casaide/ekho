@@ -143,8 +143,7 @@ export default class Thread {
   _request: any
   _requestKey: string
   _list: any
-  // Above the message box: ekho's lock, `private` or `not private`, and
-  // the path's name, where it differs.
+  // By the message box: ekho's lock, and `private` or `not private`.
   _lock: any
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
@@ -347,8 +346,9 @@ export default class Thread {
     this._emoji.on('submit', () => {
       const emoji = this._emoji.value.trim()
       const msg = this._open
+      if (emoji === '' || msg === null) return
       // Words are for the message box, which says who can read them.
-      if (!isEmoji(emoji) || msg === null) return
+      if (!isEmoji(emoji)) return this._say('only an emoji goes here: write the rest as a reply')
       this._act(() => this.ui.messenger.react(msg, emoji))
     })
 
@@ -372,8 +372,7 @@ export default class Thread {
         return this._send()
       }
       this._follow()
-      const contact = this.ui.selected
-      if (contact !== null) this._renderRoute(contact)
+      this._redrawRoute()
       this._renderCount()
       this._grow()
       this._renderCompletions()
@@ -1619,8 +1618,9 @@ export default class Thread {
     const via = this._next(contact)
     const { messenger } = this.ui
     let why = ''
+    if (via !== this._via(contact)) why = '/msg always goes over irc.'
     // A channel's reason is its own; the rest are about a person's radio.
-    if (contact.channel) {
+    else if (contact.channel) {
       const room = roomOf(messenger, contact)
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
@@ -1710,7 +1710,7 @@ export default class Thread {
     this._follow()
     const { messenger } = this.ui
     // The second of two quick taps answers nothing.
-    if (this._meant === 'asked') return messenger.now() - this._askedAt < QUICK
+    if (this._meant === 'asked') return Math.abs(messenger.now() - this._askedAt) < QUICK
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
     this._askedAt = messenger.now()
@@ -1725,6 +1725,10 @@ export default class Thread {
     if (contact === null) return
     this._explained = this._explained === contact.id ? null : contact.id
     this._renderRoute(contact)
+  }
+
+  _redrawRoute(): void {
+    if (this.ui.selected !== null) this._renderRoute(this.ui.selected)
   }
 
   // The way what's typed goes: `/msg` is always over IRC, whoever's open.
@@ -1748,6 +1752,7 @@ export default class Thread {
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
     this._follow()
+    this._redrawRoute()
     this._grow()
     this._renderCompletions()
     this._renderPreview()

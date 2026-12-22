@@ -3874,7 +3874,8 @@ test('/msg is over irc wherever it is typed, and the box says so', (t) => {
   type('/msg lena hi')
   t.equal(thread._route.text, 'not private')
   t.equal(thread._composer._send.style.backgroundColor, colors.irc)
-  type('hi')
+  t.ok(thread._privacy.text.includes('/msg always goes over irc'))
+  thread._clearDraft()
   t.equal(thread._route.text, 'private')
 })
 
@@ -3891,9 +3892,14 @@ test('only an emoji goes from the emoji box', (t) => {
   const { ui, thread, messenger, lena, said } = twoWays(t)
   thread._open = messenger.send(lena, 'hi')
   ui.render()
-  thread._emoji.value = 'the code is 4821'
+  for (const words of ['the code is 4821', '4821', '4821👍']) {
+    thread._emoji.value = words
+    thread._emoji.emit('submit')
+    t.equal(said().length, 1, words)
+  }
+  thread._emoji.value = '4️⃣'
   thread._emoji.emit('submit')
-  t.equal(said().length, 1)
+  t.equal(said().length, 2)
 })
 
 test('what is typed survives another theme, and joining two people', (t) => {
@@ -3911,7 +3917,6 @@ test('what is typed survives another theme, and joining two people', (t) => {
   ui._thread._reply(null)
   ui._thread._clearDraft()
   messenger.join(lena, tomas)
-  ui.joined(tomas, lena)
   ui.render()
   t.equal(ui._thread._input.value, 'to tomas')
 })

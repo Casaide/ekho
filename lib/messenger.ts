@@ -558,6 +558,7 @@ export default class Messenger extends EventEmitter {
     }
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
+    this.emit('merged', other.id, contact.id)
     contact.saved = contact.saved || other.saved
     // Met in person as either: met, the first time, with every key either had.
     if (other.verified !== null) {
@@ -2434,9 +2435,11 @@ function unlinked(text: string): string {
     .join('')
 }
 
-// Only symbols, and few: anything else is words.
+// Only emoji, and few: anything else is words. A number is one only as a
+// keycap, so a code is never taken for a reaction.
 export function isEmoji(text: string): boolean {
-  return text !== '' && [...text].length <= 10 && !/[\p{L}\s]/u.test(text)
+  if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
 }
 
 // What a reply quotes: two words, marked as cut if there were more.
