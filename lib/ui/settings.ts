@@ -107,18 +107,16 @@ export default class Settings {
     const translate = this._translate()
     if (translate !== null) {
       content.appendChild(translate)
-      if (this.ui.translator!.state !== 'off') {
-        const both = this.ui.originals
-        content.appendChild(
-          pathRow(
-            'original',
-            'show it above the English',
-            both ? 'shown' : 'hidden',
-            both ? colors.accent : colors.muted,
-            () => this.ui.showOriginals(!both)
-          )
+      const both = this.ui.originals
+      content.appendChild(
+        pathRow(
+          'original',
+          'show it above the English',
+          both ? 'shown' : 'hidden',
+          both ? colors.accent : colors.muted,
+          () => this.ui.showOriginals(!both)
         )
-      }
+      )
     }
     content.appendChild(
       pathRow(

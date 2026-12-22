@@ -724,6 +724,7 @@ export default class Ui extends EventEmitter {
   // Show the original with each translation, or only the translation.
   showOriginals(on: boolean): void {
     this.originals = on
+    this._thread.showOriginals()
     this.emit('originals')
     this.schedule()
   }

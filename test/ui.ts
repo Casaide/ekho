@@ -2929,6 +2929,17 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.ok(shown.indexOf('Добро утро') !== -1)
   t.equal(shown.indexOf('Good morning'), shown.indexOf('Добро утро') + 1, 'the English under it')
   t.equal(shown.indexOf('Hello'), shown.indexOf('Здравей') + 1, 'ours too')
+
+  // Seen as it changes, with the conversation open; one showing only its
+  // original joins in.
+  ui.showOriginals(false)
+  ui.render()
+  t.notOk(texts(ui.root).includes('Здравей'))
+  ;(ui as any)._thread._original.add(messenger.thread(hills)[0].id)
+  ui.showOriginals(true)
+  ui.render()
+  shown = texts(ui.root)
+  t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
 })
 
 test('in a chat that writes Bulgarian, what you type is offered in Bulgarian to send instead', async (t) => {

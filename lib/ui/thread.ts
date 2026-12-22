@@ -1014,20 +1014,17 @@ export default class Thread {
       },
       head
     )
-    const words = both
-      ? view({ flex: 1, gap: 4 }, [
-          view({ flexDirection: 'row' }, [body]),
-          view({ flexDirection: 'row' }, [
-            text(english, {
-              color: colors.soft,
-              fontSize: 13,
-              lineHeight: 19,
-              flex: 1,
-              textAlign: mine ? 'right' : 'left'
-            })
-          ])
-        ])
-      : body
+    let words = body
+    if (both) {
+      const under = plain
+        ? text(english, { color: colors.soft, fontSize: 14, lineHeight: 20 })
+        : this._body(english, colors.soft)
+      under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
+      words = view({ flex: 1, gap: 4 }, [
+        view({ flexDirection: 'row' }, [body]),
+        view({ flexDirection: 'row' }, [under])
+      ])
+    }
     const children = [
       view(
         { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
@@ -1103,8 +1100,8 @@ export default class Thread {
 
   // A message's text, its links and mentions marked. A link goes on lines
   // of its own, broken by us to fit (see `lines`).
-  _body(value: string): any {
-    const style = { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 }
+  _body(value: string, color = colors.text): any {
+    const style = { color, fontSize: 14, lineHeight: 20, flexShrink: 1 }
     const split = parts(value)
     const named = split.flatMap((part) => (part.url === null ? mentions(part.text) : []))
     const plain = (m: Mention) => m.name === null && m.node === null
@@ -1285,6 +1282,13 @@ export default class Thread {
     this._playing.delete(url)
     this._shown = ''
     this.ui.schedule()
+  }
+
+  // Both languages from now on, or not: drawn again, and none left showing
+  // only its original.
+  showOriginals(): void {
+    this._original.clear()
+    this.invalidate(null)
   }
 
   // A preview came in: show it. Its card is taller than the link it
