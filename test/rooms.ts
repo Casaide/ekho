@@ -488,7 +488,20 @@ test('someone left behind by a new key is no longer in the room', (t) => {
   for (const e of eve.sharing.rooms.events(HOME[0])) ana.sharing.rooms.take(e)
   const key = eve.sharing.rooms.publicKey
   t.equal(ana.sharing.member(key)?.member.name, 'Eve')
+  const messenger = new Messenger()
+  messenger.roommate = (from) => {
+    const found = ana.sharing.member(from)
+    return found === null ? null : { name: found.member.name, room: 'Home' }
+  }
+  ana.sharing.on('left', (keys: string[]) => messenger.leftRooms(keys))
+  const chat = messenger.addRoommate(key)!
+  t.equal(chat.room, 'Home')
+  // The same people under another name are all still there.
+  ana.sharing.set([['radio:private:base', HOME[1], HOME[2]]])
+  t.equal(chat.room, 'Home')
+  ana.sharing.set([HOME])
   ana.sharing.set([CHANGED])
+  t.equal(chat.room, null)
   t.deepStrictEqual(ana.sharing.members(HOME[0]), [])
   t.equal(ana.sharing.member(key), null)
 })
@@ -606,4 +619,24 @@ test('someone from a private room can be muted, and floods of them are strangers
   t.equal(messenger.requests().length, 12)
   c.tick(61 * 60_000)
   t.ok(nostr.known(key(30)))
+})
+
+test('showing yourself again holds for every channel with the same people', (t) => {
+  const { sharing } = phone(ANA)
+  const base: Room = ['radio:private:base', roomSecret('Base', KEY), roomGroup(KEY)]
+  sharing.set([HOME, base])
+  sharing.show(HOME[0], false)
+  t.notOk(sharing.shows(base[0]))
+  sharing.show(HOME[0], true)
+  sharing.set([HOME, base])
+  t.ok(sharing.shows(HOME[0]) && sharing.shows(base[0]))
+
+  // Hidden under one name, shown under the next, and back.
+  sharing.set([HOME])
+  sharing.show(HOME[0], false)
+  sharing.set([base])
+  t.notOk(sharing.shows(base[0]))
+  sharing.show(base[0], true)
+  sharing.set([HOME])
+  t.ok(sharing.shows(HOME[0]))
 })

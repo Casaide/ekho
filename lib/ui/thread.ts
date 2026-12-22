@@ -426,7 +426,11 @@ export default class Thread {
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate ? contact.id : bridged !== null ? contact.id + '\u0000' + bridged : ''
+      request || mate
+        ? contact.id + (mate ? '\u0000mate' : '')
+        : bridged !== null
+          ? contact.id + '\u0000' + bridged
+          : ''
     if (key === this._requestKey) return
     this._requestKey = key
     clear(this._request)

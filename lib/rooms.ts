@@ -148,14 +148,20 @@ export default class Sharing extends EventEmitter {
       // people under a new name.
       if (this._hidden.has(id) || this._hidden.has(group)) this._hidden.add(id).add(group)
     }
+    // Renamed: the group holds it from here, not the name it had.
+    for (const [id, group] of this._groups) {
+      if (!groups.has(id) && [...groups.values()].includes(group)) this._hidden.delete(id)
+    }
     this._groups = groups
 
     // The same room under another conversation keeps what was in it.
     const moved = new Map<string, unknown[]>()
+    const authors = new Set<string>()
     for (const [id, secret] of [...this._secrets]) {
       const now = wanted.get(id)
       if (now !== undefined && b4a.equals(now, secret)) continue
       moved.set(b4a.toString(secret, 'hex'), this.rooms.events(id))
+      for (const r of this.rooms.records(id)) if (r.slot === CARD) authors.add(r.author)
       this._members.delete(id)
       this.rooms.unfollow(id)
       this._secrets.delete(id)
@@ -169,6 +175,8 @@ export default class Sharing extends EventEmitter {
       for (const event of moved.get(hex) ?? []) this.rooms.take(event)
     }
     this.refresh()
+    const left = [...authors].filter((key) => this.member(key) === null)
+    if (left.length > 0) this.emit('left', left)
     this.emit('change')
   }
 
@@ -202,11 +210,13 @@ export default class Sharing extends EventEmitter {
 
   show(id: string, on: boolean): void {
     const group = this._groups.get(id)
-    for (const key of group === undefined ? [id] : [id, group]) {
+    // Every conversation with the same people goes together.
+    const same = [...this._groups].filter(([, g]) => g === group).map(([other]) => other)
+    for (const key of group === undefined ? [id] : [id, group, ...same]) {
       if (on) this._hidden.delete(key)
       else this._hidden.add(key)
     }
-    this._card(id)
+    this.refresh()
     this.emit('change')
   }
 
@@ -250,7 +260,9 @@ export default class Sharing extends EventEmitter {
     return {
       format: 1,
       secrets: [...this._secrets].map(([id, secret]) => {
-        return [id, b4a.toString(secret, 'hex'), this._groups.get(id)]
+        const group = this._groups.get(id)
+        const hex = b4a.toString(secret, 'hex')
+        return group === undefined ? [id, hex] : [id, hex, group]
       }),
       rooms: this.rooms.toJSON() as never,
       hidden: [...this._hidden]

@@ -1337,6 +1337,7 @@ if (profiling !== null) {
   sharing = starts.run('rooms', () => makeSharing(profiles), null)
   sharing?.on('change', saveRooms)
   sharing?.on('members', () => ui.schedule())
+  sharing?.on('left', (keys: string[]) => messenger.leftRooms(keys))
   messenger.roommate = (key) => {
     const found = sharing?.member(key) ?? null
     if (found === null) return null

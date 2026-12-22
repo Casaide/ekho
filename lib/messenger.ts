@@ -541,8 +541,22 @@ export default class Messenger extends EventEmitter {
   // Someone in a private channel with you, not saved: their conversation
   // deleted, and nothing more from them until they're unmuted or saved.
   muteRoommate(contact: Contact): void {
-    for (const key of contact.nostr) this.muteSender('nostr:' + key, displayName(contact))
+    const name = displayName(contact)
     this.forget(contact)
+    for (const key of contact.nostr) this.muteSender('nostr:' + key, name)
+  }
+
+  // People no longer in any private channel with you, as when its key changed
+  // to leave them out: strangers again, unless saved.
+  leftRooms(keys: string[]): void {
+    let changed = false
+    for (const key of keys) {
+      const contact = this.contacts.byNostr(key)
+      if (contact === null || contact.saved || contact.room === null) continue
+      contact.room = null
+      changed = true
+    }
+    if (changed) this.emit('contacts')
   }
 
   // Whether a conversation can be deleted: a request, or someone from a
@@ -659,6 +673,8 @@ export default class Messenger extends EventEmitter {
     nostr.known = (pub) => {
       const contact = this.contacts.byNostr(pub)
       if (contact !== null && (contact.saved || contact.room !== null)) return true
+      // Dropped anyway, so it takes no stranger's place.
+      if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
     nostr.on('message', (m: any) => (m.data === undefined ? this._onnostr(m) : this._ondata(m)))
