@@ -2421,7 +2421,7 @@ test("someone only Nostr reaches isn't called offline, as nothing can tell", (t)
   t.notOk(texts(ui.root).some((s) => s.includes('offline')))
   setup.nostr = false
   t.equal(ui.reachLine(maya), "nostr is off, so messages can't reach them")
-  maya.conversations = ['walks']
+  maya.conversations = [{}] as never
   t.equal(ui.reachLine(maya), 'gets messages when close by', 'bluetooth still can')
 })
 

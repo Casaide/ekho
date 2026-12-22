@@ -690,6 +690,10 @@ test('a name you saved is yours: a radio connecting later never replaces it', (t
   t.equal(form._name.value, 'ana_')
   form.save()
   t.equal(profiling.profiles.mine!.name, 'ana_')
+  form._name.value = ''
+  form.save()
+  ui.render()
+  t.equal(form._name.value, '', 'cleared and saved: left empty')
 })
 
 test('onboarding skips the profile step on a linked device', (t) => {

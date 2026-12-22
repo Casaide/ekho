@@ -117,8 +117,8 @@ export class ProfileForm {
       this._name.value = mine?.name ?? ''
       this._about.value = mine?.about ?? ''
     }
-    // Only until there's a name of your own.
-    const suggestion = (mine?.name ?? '') === '' ? this.ui.suggestedName() : null
+    // Only until you've saved: what you chose stands, no name included.
+    const suggestion = mine === null ? this.ui.suggestedName() : null
     if (suggestion !== null && this._name.value === this._suggested) {
       this._suggested = suggestion.name
       this._name.value = this._suggested
