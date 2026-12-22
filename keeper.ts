@@ -58,12 +58,17 @@ const keeper = new AlwaysOn(
   }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
-// Its history forked: it can't record, so it stops until linked again.
+// Its history forked or lost its end: it can't record, so it stops until
+// linked again. Hypercore says so mid-replication: let that finish, and
+// close the store before going, as stopping unclosed is how data goes missing.
 keeper.on('forked', () => {
   console.error(
     'On the phone, forget this device, tap link a device, then run: bare keeper.ts <code>'
   )
-  Bare.exit(1)
+  setTimeout(async () => {
+    await keeper.destroy().catch(() => {})
+    Bare.exit(1)
+  }, 0)
 })
 
 try {

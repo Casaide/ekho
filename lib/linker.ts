@@ -56,6 +56,7 @@ export default class Linker extends EventEmitter {
   profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  _unreadables: WeakSet<Device>
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
@@ -81,6 +82,7 @@ export default class Linker extends EventEmitter {
     this.profiles = null
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this._unreadables = new WeakSet()
     this._waiting = []
     if (this.linked) this._hold()
 
@@ -93,6 +95,9 @@ export default class Linker extends EventEmitter {
     // held before.
     this.devices.on('linked', (device: Device) => {
       this.hub?.snapshot()
+      // Linked again: whatever was read of it before is of its old cores.
+      this.messenger.paths.remove(remoteName(device))
+      this.pushes.delete(device.name)
       const unreadable = (err: Error) => this._unreadable(device, err)
       this._follow(device).catch(unreadable)
       this._remote(device).catch(unreadable)
@@ -171,6 +176,7 @@ export default class Linker extends EventEmitter {
     const device = this.devices.saved.devices.find((d) => d.name === name)
     if (device === undefined) return
     this.devices.forget(device)
+    this.error = null
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
     this._pushed.delete(device.swarm)
@@ -270,7 +276,8 @@ export default class Linker extends EventEmitter {
     for (const device of this.devices.saved.devices) {
       try {
         await this._follow(device)
-        await this._remote(device)
+        if (device.forked === true) this._unreadable(device, new Error(FORKED))
+        else await this._remote(device)
       } catch (err) {
         this._unreadable(device, err as Error)
       }
@@ -281,7 +288,12 @@ export default class Linker extends EventEmitter {
   // matches what this one already has, as when it lost the end of its data
   // and wrote again), or failed to open. Its paths go, so nothing here takes
   // it as holding IRC on the strength of what it last said.
+  // The first reason is the one said: closing a forked core fails what was
+  // reading it too. Remembered, since a forked core opens again as if fine.
   _unreadable(device: Device, err: Error): void {
+    if (this._unreadables.has(device)) return
+    this._unreadables.add(device)
+    if (err.message === FORKED) device.forked = true
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
     this.error =
@@ -298,12 +310,11 @@ export default class Linker extends EventEmitter {
   async _remote(device: Device): Promise<void> {
     if (device.history === undefined || device.asks === undefined) return
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
-    const history = await this.devices.remoteLog<Record>(device.history)
-    const asks = await this.devices.remoteLog<Ask>(device.asks)
     // Hypercore closes a forked core's sessions: nothing more comes from it.
     const forked = () => this._unreadable(device, new Error(FORKED))
-    ;(history as any).on('conflict', forked)
-    ;(asks as any).on('conflict', forked)
+    const history = await this.devices.remoteLog<Record>(device.history, { onconflict: forked })
+    const asks = await this.devices.remoteLog<Ask>(device.asks, { onconflict: forked })
+    if (this._unreadables.has(device)) return
     // Linked devices know the phone by its feed's key: that's who their
     // answers to its asks are for.
     const self = b4a.toString(this.devices.feed.key, 'hex')

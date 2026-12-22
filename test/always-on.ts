@@ -192,42 +192,78 @@ test(
   }
 )
 
-// The always-on device lost the end of its data (a power cut on an SD card,
-// a backup put back) and wrote on: its history forks from the phone's copy.
-// The phone stops taking it as holding IRC and says what to do.
+// A copy of the always-on device's data from before its last lines, as a
+// power cut on an SD card can leave it. The store's own guard against a
+// copied folder is taken away, as a real cut leaves it in place.
+// `knows`: its own record of how far it wrote survived the cut.
+async function rolledBack(t: any, s: any, knows: boolean) {
+  const { messenger, pi, piDir, irc, bootstrap } = s
+  irc.last().serve(':ana!u@h PRIVMSG kai :one\r\n')
+  t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'the phone has it')
+
+  await pi.destroy()
+  const before = piDir + '-before'
+  fs.cpSync(piDir, before, { recursive: true })
+  fs.rmSync(path.join(before, 'p2p', 'CORESTORE'))
+
+  const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+  t.teardown(() => again.destroy())
+  await again.ready()
+  t.ok(await until(() => irc.streams.length === 2))
+  welcome(irc.last())
+  irc.last().serve(':bo!u@h PRIVMSG kai :two\r\n')
+  t.ok(await until(() => messenger.contacts.byNick('bo') !== null), 'and the next')
+  await again.destroy()
+  if (knows) {
+    fs.copyFileSync(path.join(piDir, 'keeper.json'), path.join(before, 'keeper.json'))
+  }
+
+  const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+  t.teardown(async () => {
+    await older.destroy()
+    fs.rmSync(before, { recursive: true, force: true })
+  })
+  return older
+}
+
+// Writing on from there forks its history from the phone's copy. The phone
+// stops taking it as holding IRC and says what to do; it lets go of IRC.
 test(
   'an always-on device whose history forked is said, not trusted',
   { timeout: 120_000 },
   async (t) => {
-    const { messenger, linker, pi, piDir, irc, bootstrap } = await holding(t)
-    irc.last().serve(':ana!u@h PRIVMSG kai :one\r\n')
-    t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'the phone has it')
-
-    await pi.destroy()
-    const before = piDir + '-before'
-    fs.cpSync(piDir, before, { recursive: true })
-
-    const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
-    await again.ready()
-    t.ok(await until(() => irc.streams.length === 2))
-    welcome(irc.last())
-    irc.last().serve(':bo!u@h PRIVMSG kai :two\r\n')
-    t.ok(await until(() => messenger.contacts.byNick('bo') !== null), 'and the next')
-    await again.destroy()
-
-    const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
-    t.teardown(() => older.destroy())
+    const s = await holding(t)
+    const { messenger, linker } = s
+    const older = await rolledBack(t, s, false)
     await older.ready()
-    t.ok(await until(() => irc.streams.length === 3))
-    welcome(irc.last())
-    irc.last().serve(':cy!u@h PRIVMSG kai :not two\r\n')
 
     t.ok(await until(() => linker.error !== null), 'the phone says so')
     t.ok(linker.error!.startsWith("pi's saved messages no longer match"), linker.error!)
     t.equal(messenger.paths.get('irc via pi'), null, 'and no longer goes through it')
+    t.equal(linker.devices.saved.devices[0].forked, true, 'remembered, as it opens as if fine')
     t.ok(await until(() => !older.linked), 'it unlinks itself, to start afresh')
     t.equal(older.irc.state, 'off', 'and lets go of IRC, as it can record none of it')
     t.equal(older.devices.saved.fresh, 1, 'with new cores next run')
+  }
+)
+
+// Knowing how far it wrote, it sees the end is missing before writing.
+test(
+  'an always-on device that lost the end of its history starts new cores, not a fork',
+  { timeout: 120_000 },
+  async (t) => {
+    const s = await holding(t)
+    const older = await rolledBack(t, s, true)
+    let forked = false
+    older.on('forked', () => (forked = true))
+    await older.ready()
+
+    t.ok(forked, 'it says so')
+    t.equal(older.linked, false, 'unlinked, to link again')
+    t.equal(older.devices.saved.fresh, 1, 'with new cores next run')
+    t.equal(older.irc.state, 'off', 'and never takes the nick')
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    t.equal(s.linker.error, null, 'the phone’s copy is untouched')
   }
 )
 

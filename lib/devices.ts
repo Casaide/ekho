@@ -17,6 +17,11 @@ export interface Remote {
   encryption: string
 }
 
+// A core that can fork: Hypercore says so, then closes it.
+interface Forks {
+  on(event: 'conflict', listener: () => void): unknown
+}
+
 // A device linked to this one, as the hub keeps it.
 export interface Device {
   name: string
@@ -35,6 +40,9 @@ export interface Device {
   asks?: Remote & { done: number }
   // How far its outbox has been done.
   done: number
+  // Its history forked from the copy here: never read again, as Hypercore
+  // won't, until it links again with new cores.
+  forked?: boolean
 }
 
 // What's kept between runs. Keys are hex.
@@ -111,8 +119,8 @@ export default class Devices extends EventEmitter {
   outbox: Log<Command> & { key: Uint8Array }
   // What this device's own paths did, and the sends it asks other devices
   // to do (anypath's history).
-  history: Log<Record> & { key: Uint8Array }
-  asks: Log<Ask> & { key: Uint8Array }
+  history: Log<Record> & Forks & { key: Uint8Array }
+  asks: Log<Ask> & Forks & { key: Uint8Array }
   // The hub's feed, once linked to one and ready.
   hubFeed: Log<Entry> | null
 
@@ -282,8 +290,14 @@ export default class Devices extends EventEmitter {
   }
 
   // Another device's core, as this one reads it: its history or its asks.
-  async remoteLog<T>(remote: Remote): Promise<Log<T> & { peers: unknown[] }> {
+  // `onconflict`: called if it forks, listened for before it opens, as it
+  // may be found forked the moment it replicates.
+  async remoteLog<T>(
+    remote: Remote,
+    opts: { onconflict?: () => void } = {}
+  ): Promise<Log<T> & { peers: unknown[] }> {
     const core = this.store.get(open(remote))
+    if (opts.onconflict) core.on('conflict', opts.onconflict)
     await core.ready()
     core.download({ start: 0, end: -1 })
     return core
