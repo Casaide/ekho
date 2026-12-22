@@ -246,14 +246,16 @@ final class WebSocket {
     }
   }
 
+  // The plain socket first: closing TLS first writes its goodbye, which
+  // blocks on a peer that doesn't read, and this runs on a shared thread.
   void close() {
     try {
-      socket.close();
+      plain.close();
     } catch (IOException e) {
       // Already gone.
     }
     try {
-      plain.close();
+      socket.close();
     } catch (IOException e) {
       // Already gone.
     }

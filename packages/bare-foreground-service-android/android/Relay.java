@@ -1,5 +1,6 @@
 package bare.foreground.service.android;
 
+import android.os.SystemClock;
 import android.util.Log;
 import java.io.IOException;
 import org.json.JSONArray;
@@ -13,6 +14,9 @@ final class Relay implements Runnable {
     // `quiet`: from the relay's stored backlog the first time ever, which
     // ekho has already shown.
     void onWrap(Relay relay, String id, boolean quiet);
+
+    // Taken already, from this relay or another.
+    boolean known(String id);
   }
 
   static final String TAG = "ekho-listen";
@@ -36,7 +40,10 @@ final class Relay implements Runnable {
   private volatile WebSocket pinged = null;
   private volatile boolean ponged = false;
   private volatile int attempt = 0;
+  // Stored ones in on this connection (`caughtUp`), or on any (`everCaughtUp`).
   private boolean caughtUp = false;
+  private boolean everCaughtUp = false;
+  private boolean ignoring = false;
   // Whether this connection got to its stored events' end: one that drops
   // before it isn't a good one, and the waits between tries grow.
   private volatile boolean through = false;
@@ -45,7 +52,10 @@ final class Relay implements Runnable {
   private long opened = 0;
   private static final java.util.regex.Pattern HEX64 =
       java.util.regex.Pattern.compile("[0-9a-f]{64}");
+  // New wraps a minute, at most: once this connection's stored ones are in,
+  // and while they come. More is ignored until the minute ends.
   static final int FLOOD = 60;
+  static final int BACKLOG = 500;
   private long minute = 0;
   private int count = 0;
   private final Object waiting = new Object();
@@ -79,7 +89,8 @@ final class Relay implements Runnable {
         }
         socket = fresh;
         through = false;
-        opened = System.currentTimeMillis();
+        caughtUp = false;
+        opened = SystemClock.elapsedRealtime();
         subscribe();
         socket.read(
             new WebSocket.Listener() {
@@ -96,7 +107,7 @@ final class Relay implements Runnable {
       } catch (Throwable e) {
         if (!stopped) Log.i(TAG, url + ": " + e.getMessage());
       }
-      if (through || (opened != 0 && System.currentTimeMillis() - opened > LASTED)) attempt = 0;
+      if (through || (opened != 0 && SystemClock.elapsedRealtime() - opened > LASTED)) attempt = 0;
       opened = 0;
       WebSocket gone = socket;
       socket = null;
@@ -136,16 +147,11 @@ final class Relay implements Runnable {
         if (event.optInt("kind") != 1059 || !tagged(event) || data(event)) return;
         String id = event.getString("id");
         if (!HEX64.matcher(id).matches()) return;
-        if (flooding()) {
-          Log.i(TAG, url + " sent too many in a minute, left alone");
-          refused = true;
-          WebSocket open = socket;
-          if (open != null) open.close();
-          return;
-        }
-        listener.onWrap(this, id, firstRun && !caughtUp);
+        if (listener.known(id) || flooding()) return;
+        listener.onWrap(this, id, firstRun && !everCaughtUp);
       } else if ("EOSE".equals(type)) {
         caughtUp = true;
+        everCaughtUp = true;
         through = true;
       } else if ("CLOSED".equals(type)) {
         String why = message.optString(2, "");
@@ -177,17 +183,21 @@ final class Relay implements Runnable {
     return false;
   }
 
-  // More wraps a minute than anyone writes, once its stored ones are in: a
-  // relay flooding us is dropped, as any other relay of the person's still
-  // carries what's real.
+  // More new wraps a minute than anyone writes: the rest are ignored until
+  // the minute ends, so a relay flooding us can't keep the phone awake. It
+  // isn't dropped: any other relay of the person's still carries what's real,
+  // and this one is listened to again next minute.
   private boolean flooding() {
-    if (!caughtUp) return false;
-    long now = System.currentTimeMillis();
-    if (now - minute > 60_000) {
+    long now = SystemClock.elapsedRealtime();
+    if (minute == 0 || now - minute > 60_000) {
       minute = now;
       count = 0;
+      ignoring = false;
     }
-    return ++count > FLOOD;
+    if (++count <= (caughtUp ? FLOOD : BACKLOG)) return false;
+    if (!ignoring) Log.i(TAG, url + " sent too many in a minute, the rest ignored");
+    ignoring = true;
+    return true;
   }
 
   private boolean tagged(JSONObject event) {

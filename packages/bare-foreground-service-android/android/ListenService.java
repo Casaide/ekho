@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -232,6 +233,13 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   @Override
+  public boolean known(String id) {
+    synchronized (seen) {
+      return seen.contains(id);
+    }
+  }
+
+  @Override
   public void onWrap(Relay relay, String id, boolean quiet) {
     // Seen already (the same wrap from another relay): nothing to wake for.
     synchronized (seen) {
@@ -266,14 +274,14 @@ public class ListenService extends Service implements Relay.Listener {
 
   private void tellSoon() {
     if (telling) return;
-    long wait = Math.max(0, toldAt + 1_000 - System.currentTimeMillis());
+    long wait = Math.max(0, toldAt + 1_000 - SystemClock.elapsedRealtime());
     telling = true;
     handler.postDelayed(
         guarded(
             () -> {
               telling = false;
               if (destroyed || bound > 0 || told == 0) return;
-              toldAt = System.currentTimeMillis();
+              toldAt = SystemClock.elapsedRealtime();
               tell();
             }),
         wait);

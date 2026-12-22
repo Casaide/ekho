@@ -8,6 +8,7 @@
 #   data        ekho's own data while closed (a profile): no word
 #   swiped      swiped from recents: ekho's process ends, the listener's not
 #   reopened    opening ekho clears it
+#   reconnected a relay sends its 70 stored again: only a new one is told
 #   asleep      the phone idle (Doze, forced): still told
 #   rebooted    after a restart of the phone
 #   updated     after the APK is installed again
@@ -155,6 +156,23 @@ check swiped 1
 launch
 sleep 15
 check reopened 0
+
+# 70 taken while ekho is open, in two halves a minute apart (more than 60 a
+# minute is a flood). Then the relay drops the connection: on the next it
+# sends all 70 again before its EOSE, which mustn't count as new or silence
+# it, and a new one after that is told.
+curl -s -X POST "$relay/wrap?n=35" > /dev/null
+sleep 61
+curl -s -X POST "$relay/wrap?n=35" > /dev/null
+sleep 5
+swipe reconnected
+curl -s -X POST $relay/drop > /dev/null
+sleep 15
+wrap
+check reconnected 1
+
+launch
+sleep 15
 
 swipe asleep
 adb shell dumpsys battery unplug
