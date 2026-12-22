@@ -41,15 +41,18 @@ export default class LanguageMenu {
     const contact = this.ui.selected
     if (!this.open || contact === null) return
     const chosen = this.ui.languageOf(contact)
-    const all = this.ui.languages!.all
-    const key = [chosen, ...all.map((l) => l.code)].join()
+    // Those used in any chat first: the list is long.
+    const used = new Set(Object.values(this.ui.writesIn))
+    const { all } = this.ui.languages!
+    const list = [...all.filter((l) => used.has(l.code)), ...all.filter((l) => !used.has(l.code))]
+    const key = [contact.id, chosen, ...list.map((l) => l.code)].join()
     if (key === this._key) return
     this._key = key
-    this._panel.style = style.menu.panel(all.length + 1)
+    this._panel.style = style.menu.panel(list.length + 1)
     const content = this._list.content
     clear(content)
     content.appendChild(this._row(contact, 'as typed', null, chosen))
-    for (const { code, name } of all) content.appendChild(this._row(contact, name, code, chosen))
+    for (const { code, name } of list) content.appendChild(this._row(contact, name, code, chosen))
   }
 
   _row(contact: Contact, name: string, code: string | null, chosen: string | null): any {

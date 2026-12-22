@@ -79,11 +79,12 @@ start --no-places
 shot chats
 tap 313 56
 shot map-world
-tap 212 400
+tap 215 270
 shot map-closer
-tap 212 400
-tap 212 400
-tap 212 400
+tap 200 230
+tap 200 230
+tap 200 230
+tap 200 230
 shot map-close
 
 start --map
@@ -94,11 +95,16 @@ start '#hiking'
 shot thread
 press 'as typed'
 shot menu
+# Down the list to it.
+adb shell input swipe 800 1300 800 1050 600
+sleep 2
+shot menu-scrolled
 press Bulgarian
 press message
 adb shell input text see%syou%sat%sthe%shut%stomorrow
 sleep 5
-shot menu-chosen
+# The keyboard away, for the whole box to show.
+adb shell input keyevent 4
 sleep 60
 shot menu-translated
 

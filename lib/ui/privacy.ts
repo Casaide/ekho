@@ -1,6 +1,7 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Via } from '../types.ts'
 import { isPrivateRoom } from '../radio-rooms.ts'
+import { roomOf } from './room.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
 // read it: a lock on each message and on the line above the message box,
@@ -32,6 +33,24 @@ export function privacy(messenger: Messenger, contact: Contact, via: Via, also?:
   const second = path(messenger, contact, also)
   if (second.locked) return first
   return open('the same words also came over ' + also + ': ' + second.says)
+}
+
+// Whether every way a chat has is private, so whatever is said in it is: a
+// lock beside its name in chats.
+export function allPrivate(messenger: Messenger, contact: Contact): boolean {
+  const ways: Via[] = contact.channel
+    ? roomOf(messenger, contact).paths.map(
+        (p) => (p.network === 'bitchat' ? 'geo' : p.network) as Via
+      )
+    : [
+        ...(contact.nodes.length > 0 ? ['lora' as const] : []),
+        ...(contact.nicks.length > 0 ? ['irc' as const] : []),
+        ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
+        ...(contact.conversations.length > 0 ? ['ble' as const] : [])
+      ]
+  // Before the radio says its channels, a private one's chat has none.
+  if (ways.length === 0) return isPrivateRoom(contact)
+  return ways.every((via) => path(messenger, contact, via).locked)
 }
 
 function path(messenger: Messenger, contact: Contact, via: Via): Privacy {

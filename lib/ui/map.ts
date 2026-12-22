@@ -57,6 +57,9 @@ const SPREAD = 14
 // From how close the area in the middle says where you're looking: about a
 // province across.
 const AREA = 150
+// From how close a city's place is big enough to pick; further out a tap
+// zooms in.
+const CLOSE = (SMALL * 2 ** 12) / 180
 
 interface Mark {
   id: string
@@ -88,6 +91,10 @@ export default class MapScreen {
 
   _back: any
   _stage: any
+  // The land, from far out: hundreds of strips, drawn again only when what's
+  // looked at changes.
+  _land: any
+  _landKey: string
   _ground: any
   _panel: any
   _size: Size
@@ -111,6 +118,8 @@ export default class MapScreen {
     // box, so what's drawn past the ground's edges would be gone, and all of
     // it from a ground with no size.
     this._ground = view({ position: 'absolute', left: 0, top: 0, ...this._size })
+    this._land = view({ position: 'absolute', left: 0, top: 0, ...this._size })
+    this._landKey = ''
     this._panel = view({ position: 'absolute', left: 12, right: 12, bottom: 12 })
     // Over the map and under the panel: a drag moves it, a tap picks what's
     // nearest.
@@ -149,7 +158,10 @@ export default class MapScreen {
         () => this.zoom(by)
       )
     this._stage = view({ flex: 1, overflow: 'hidden' }, [
-      view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, [this._ground]),
+      view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, [
+        this._land,
+        this._ground
+      ]),
       touch,
       view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [zoom('+', 2), zoom('−', 0.5)]),
       this._panel
@@ -223,7 +235,7 @@ export default class MapScreen {
           ? { kind: 'place', cell: area.cell }
           : null
     // From far out there's nothing to pick yet, so it's the way in.
-    if (this.picked === null && this.look !== null && this.look.scale < AREA) {
+    if (this.picked === null && this.look !== null && this.look.scale < CLOSE) {
       this._held = true
       this.look = zoomedAt(this.look, this._size, x, y, 4)
     }
@@ -239,12 +251,15 @@ export default class MapScreen {
     this._areas = []
     this._slide(0, 0)
     this._grid()
+    this._drawLand(look)
     this._draw(look)
     this._panel.appendChild(this._about(look))
   }
 
   _slide(x: number, y: number): void {
-    this._ground.style = { ...this._ground.style, ...this._size, left: x, top: y }
+    for (const layer of [this._land, this._ground]) {
+      layer.style = { ...layer.style, ...this._size, left: x, top: y }
+    }
   }
 
   // What to look at before anyone moves it: you and the radios and places
@@ -284,10 +299,14 @@ export default class MapScreen {
     }
   }
 
-  _draw(look: Look): void {
-    const { ui, _size: size } = this
+  _drawLand(look: Look): void {
+    const { _size: size } = this
+    const key = [look.lat, look.lon, look.scale, size.width, size.height, colors.edge].join()
+    if (key === this._landKey) return
+    this._landKey = key
+    clear(this._land)
     for (const { x, y, width, height } of landIn(look, size)) {
-      this._ground.appendChild(
+      this._land.appendChild(
         view({
           position: 'absolute',
           left: x,
@@ -299,6 +318,10 @@ export default class MapScreen {
         })
       )
     }
+  }
+
+  _draw(look: Look): void {
+    const { ui, _size: size } = this
     const taken: Rect[] = []
     // A name in the middle of `x`, if nothing's written there yet, or all the
     // same with `must`; whether it was. `apart` is the room it wants around.
@@ -408,6 +431,8 @@ export default class MapScreen {
     const { me } = this
     const near = [
       ...(me === null ? [] : [encode(me.lat, me.lon, CITY)]),
+      // Where you're looking, so there's always one, however far from a town.
+      this._middle(look),
       ...towns.map((t) => t.cell.slice(0, CITY))
     ]
     const within = (cell: string) => setup.places.some((p) => p.startsWith(cell) || cell === p)
@@ -624,7 +649,6 @@ export default class MapScreen {
   // public chat there.
   _aboutArea(look: Look): any {
     const { ui } = this
-    const near = look.scale >= AREA
     const name = this._area(look)
     const where = ui.messenger.towns?.where(this._middle(look)) ?? ''
     const connected = ui.messenger.radio !== null || ui.proxied()?.on === true
@@ -635,7 +659,7 @@ export default class MapScreen {
         1
       ),
       ...(name === null ? [] : [text(where, { color: colors.soft, fontSize: 12 })]),
-      text(near ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
+      text(look.scale >= CLOSE ? 'Tap a square to join its chat.' : 'Tap the map to zoom in.', {
         color: colors.text,
         fontSize: 13
       }),

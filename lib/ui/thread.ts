@@ -730,6 +730,7 @@ export default class Thread {
 
   // A conversation opened anew: its latest page.
   opened(): void {
+    this.menu.show(false)
     this._page = PAGE
     this._shown = ''
   }

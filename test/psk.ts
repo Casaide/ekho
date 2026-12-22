@@ -10,6 +10,8 @@ test('only a key of the owner’s own makes a channel private', (t) => {
   t.equal(isPrivate(b4a.alloc(0)), false, 'no encryption')
   t.equal(isPrivate(b4a.from([1])), false, 'the default key, AQ==')
   t.equal(isPrivate(b4a.from([5])), false, 'a simple key')
+  const known = 'd4f1bb3a20290759f0bcffabcf4e6901'
+  t.equal(isPrivate(b4a.from(known, 'hex')), false, 'the default key written out')
   t.equal(isPrivate(b4a.alloc(16, 7)), true, 'AES-128')
   t.equal(isPrivate(b4a.alloc(32, 7)), true, 'AES-256')
 })

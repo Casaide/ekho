@@ -6,7 +6,7 @@ import Ui from '../lib/ui/index.ts'
 import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
-import { privacy, lineLock } from '../lib/ui/privacy.ts'
+import { allPrivate, privacy, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
@@ -3014,6 +3014,10 @@ test('a menu by send picks the language a chat goes out in, shown before it goes
     ['as typed', 'Bulgarian', 'German'],
     'those there are, by name'
   )
+  ui.select(hills)
+  t.notOk(menu.open, 'another chat puts it away')
+  ui.select(travel)
+  await tap('as typed ▴')
   t.ok(ui.goBack() && ui.page === 'thread', 'back puts the menu away first')
   t.notOk(menu.open)
 
@@ -3034,6 +3038,11 @@ test('a menu by send picks the language a chat goes out in, shown before it goes
   t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
   t.equal(thread._input.value, '', 'and the box empties')
   t.notOk(texts(ui.root).includes('goes out as'))
+
+  ui.select(hills)
+  await tap('as typed ▴')
+  t.equal(texts(menu.root).filter((s) => s !== '' && s !== '✓')[1], 'German', 'used ones first')
+  ui.select(travel)
 
   type('and you?')
   t.ok(await shows('de:and you?'), 'as you type, with no tap')
@@ -3217,6 +3226,26 @@ test('settings says which version this is, and seven taps on it still open devel
   t.ok(texts(test.root).includes('ekho test build'), 'not a release')
 })
 
+test('a chat has a lock when every way it has is private', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'], ircServer: 'irc.example.net' })
+  messenger.setRadioChannels([
+    { index: 0, name: 'Home', role: 1, private: true },
+    { index: 1, name: 'Open', role: 2, private: false },
+    { index: 2, name: 'Hut', role: 2, private: true }
+  ])
+  const on = (index: number) =>
+    messenger.contacts.all().find((c) => messenger.radioChannel(c) === index)!
+  t.ok(allPrivate(messenger, on(2)), 'a radio channel with its own key')
+  t.ok(allPrivate(messenger, on(0)), 'the first one too')
+  t.notOk(allPrivate(messenger, on(1)), 'not one anyone can read')
+  t.notOk(allPrivate(messenger, messenger.contacts.get('#hills')!), 'nor irc')
+
+  const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], saved: true })
+  t.ok(allPrivate(messenger, lena), 'a person by radio')
+  lena.nicks = ['lena']
+  t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
+})
+
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
   const messenger = new Messenger()
   let followed = ''
@@ -3232,12 +3261,12 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   ui.open('map')
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
-  t.ok(map._ground.children.length > 100, 'and its land')
+  t.ok(map._land.children.length > 100, 'and its land')
   // Android cuts a child of a view that hides its overflow to its own box.
   await new Promise((r) => setTimeout(r, 300))
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
-  for (let i = 0; i < 8 && map.look!.scale < 150; i++) map.tap(190, 200)
-  t.ok(map.look!.scale >= 150, 'tapped, it zooms in there')
+  for (let i = 0; i < 8 && map.look!.scale < 600; i++) map.tap(190, 200)
+  t.ok(map.look!.scale >= 590, 'tapped, it zooms in there')
   map.centre()
 
   ui.where.own = '!0a11ce01'

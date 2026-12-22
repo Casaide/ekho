@@ -110,14 +110,14 @@ export function world(size: Size, opts: { below?: number } = {}): Look {
 export function landIn(look: Look, size: Size): Rect[] {
   if (look.scale >= BLOCKS) return []
   // From furthest out two squares a side are one, so there's less to draw.
-  const step = look.scale < 2 ? 2 : 1
+  const step = look.scale < 3 ? 2 : 1
   const side = SQUARE * step
   const across = side * narrow(look) * look.scale
   const strips: Rect[] = []
   for (let row = 0; row < LAND.length; row += step) {
     const { y } = toScreen(look, size, { lat: 90 - row * SQUARE, lon: look.lon })
     const height = side * look.scale
-    if (y + height < -size.height || y > size.height * 2) continue
+    if (y + height < -size.height / 2 || y > size.height * 1.5) continue
     const on = (column: number) => {
       for (let r = row; r < row + step; r++) {
         for (let c = column; c < column + step; c++) if (isLand(r, c)) return true
@@ -136,7 +136,7 @@ export function landIn(look: Look, size: Size): Rect[] {
       const x = size.width / 2 + (lon - look.lon) * narrow(look) * look.scale
       const width = ((i - start) / step) * across
       start = -1
-      if (x + width < -size.width || x > size.width * 2) continue
+      if (x + width < -size.width / 2 || x > size.width * 1.5) continue
       strips.push({ x, y, width, height: Math.max(1, height - (height > 3 ? 1 : 0)) })
     }
   }

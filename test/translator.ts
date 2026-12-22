@@ -258,3 +258,66 @@ test('what was translated before comes back at once, before the model is asked',
   t.equal(tr.translation('Ново съобщение'), 'New')
   t.notOk(tr.pending('Ново съобщение'))
 })
+
+// A model whose files and batches come when told to.
+function slow() {
+  const wait: { files: (() => void)[]; batch: ((err?: Error) => void)[] } = { files: [], batch: [] }
+  let loaded = 0
+  const tr = new Translator(
+    () => new Promise((resolve) => wait.files.push(() => resolve(files))),
+    async () => {
+      loaded++
+      return {
+        runBatch: (texts: string[]) =>
+          new Promise((resolve, reject) =>
+            wait.batch.push((err) => (err ? reject(err) : resolve(texts.map((t) => 'de:' + t))))
+          ),
+        unload: async () => loaded--
+      }
+    }
+  )
+  return { tr, wait, loaded: () => loaded }
+}
+
+test('stopped and started again while it downloads: one download, one model', async (t) => {
+  const { tr, wait, loaded } = slow()
+  tr.start()
+  await tr.stop()
+  t.equal(tr.state, 'off')
+  tr.start()
+  await settle()
+  t.equal(wait.files.length, 1)
+  wait.files[0]()
+  await settle()
+  t.equal(tr.state, 'on')
+  t.equal(loaded(), 1)
+  await tr.stop()
+  t.equal(loaded(), 0)
+})
+
+test('stopped in the middle of a batch: its words come back, then the model goes', async (t) => {
+  const { tr, wait, loaded } = slow()
+  tr.start()
+  await settle()
+  wait.files[0]()
+  await settle()
+  tr.translate('see you')
+  await settle()
+  const stopped = tr.stop()
+  await settle()
+  t.equal(loaded(), 1, 'not taken from under it')
+  wait.batch[0]()
+  await stopped
+  t.equal(loaded(), 0)
+  t.equal(tr.translation('see you'), 'de:see you')
+
+  tr.start()
+  await settle()
+  wait.files[1]()
+  await new Promise((r) => setTimeout(r, 100))
+  tr.translate('and you?')
+  await settle()
+  wait.batch[1]()
+  await settle()
+  t.equal(tr.translation('and you?'), 'de:and you?', 'and it works again')
+})
