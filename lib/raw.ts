@@ -58,6 +58,9 @@ function find(data: Uint8Array, wanted: number, kind: number): Uint8Array | numb
   return null
 }
 
+// The most bytes a number takes, in any protobuf.
+const LONGEST = 10
+
 // Whether a message is all there: every field whole, to its last byte. The
 // readers above take what they find; this is for one that came through a
 // person's hands, a link cut short on the way say.
@@ -65,7 +68,8 @@ export function whole(data: Uint8Array): boolean {
   let at = 0
   const varint = () => {
     let value = 0
-    for (let scale = 1; at < data.length; scale *= 128) {
+    let scale = 1
+    for (const end = at + LONGEST; at < Math.min(end, data.length); scale *= 128) {
       const byte = data[at++]
       value += (byte & 0x7f) * scale
       if (byte < 0x80) return value

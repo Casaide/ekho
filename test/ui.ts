@@ -24,6 +24,7 @@ import {
   FakeNtfy,
   FakeRadio,
   FakeStream,
+  clock,
   noisePair,
   settle
 } from './helpers.ts'
@@ -4939,9 +4940,9 @@ class KeepingRadio extends FakeRadio {
   }
 }
 
-function withLinks(t: any) {
+function withLinks(t: any, now = Date.now) {
   const opened: string[] = []
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now })
   const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
     compact: true
   })
@@ -5041,6 +5042,11 @@ test("your radio gets the link's key on a tap, and another key is never replaced
   t.ok(has('sent to your radio.'))
   t.notOk(has('give my radio'))
 
+  ui.openLink(contactLink({ ...POCKET, key: '3'.repeat(64) }))
+  t.ok(has('a different key for this radio: 1111…1111'), 'the one just given counts')
+  t.notOk(has('give my radio its key'))
+  ui.openLink(contactLink(POCKET))
+
   radio.given.clear()
   radio.users.set(POCKET.id, { ...POCKET, key: '2'.repeat(64) })
   t.ok(has('a different key for this radio: 2222…2222'))
@@ -5048,6 +5054,11 @@ test("your radio gets the link's key on a tap, and another key is never replaced
   await tap("replace my radio's key")
   t.equal(radio.given.get(POCKET.id), POCKET.key)
 
+  ui.openLink(contactLink({ ...POCKET, key: '2'.repeat(64) }))
+  t.ok(has('a different key for this radio: 1111…1111'), 'the replaced one is gone')
+  ui.openLink(contactLink(POCKET))
+
+  radio.given.clear()
   radio.users.set(POCKET.id, POCKET)
   t.ok(has('your radio has this key.'))
 })
@@ -5075,6 +5086,33 @@ test("the radio behind someone's nick is one tap away, once irc says which it is
   t.deepStrictEqual(ana.nodes, ['!0badcafe'])
   t.equal(ana.verified, null)
   t.notOk(has('add radio'))
+})
+
+test("a radio's link left open is the one you come back to", (t) => {
+  const { messenger, ui, has } = withLinks(t)
+  const ana = messenger.addContact({ nicks: ['ana'] })
+  ui.openLink(contactLink(POCKET), ana)
+  ui.showInfo(ana)
+  ui.openLink(contactLink(GATEWAY), ana)
+  t.ok(has('Hill Gateway'))
+  ui.back()
+  ui.back()
+  t.equal(ui.page, 'node')
+  t.ok(has('Ana Pocket'))
+})
+
+test('irc that knew nothing of a nick is asked again a while later', (t) => {
+  const time = clock()
+  const { messenger, ui, stream } = withLinks(t, time.now)
+  const asks = () => stream.lines.filter((l) => l.startsWith('WHOIS')).length
+  ui.showInfo(messenger.addContact({ nicks: ['Ana_Pocket|mt'] }))
+  stream.serve(':s 401 dom Ana_Pocket|mt :No such nick\r\n')
+  stream.serve(':s 318 dom Ana_Pocket|mt :End of /WHOIS list.\r\n')
+  ui.render()
+  t.equal(asks(), 1, 'not at once')
+  time.tick(61_000)
+  ui.render()
+  t.equal(asks(), 2)
 })
 
 test("a radio's link pasted in someone's info or in search opens it", async (t) => {

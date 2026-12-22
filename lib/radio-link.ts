@@ -45,6 +45,7 @@ const SHORTEST = 4
 // The first few numbers are reserved, and the last is everyone.
 const RESERVED = 4
 const EVERYONE = 0xffffffff
+const MOST = 0xffff
 
 // Roles that are equipment rather than someone's radio, by number and as
 // words: what Meshtastic's own apps go by when a radio doesn't say itself.
@@ -70,7 +71,7 @@ export function parseLink(link: string): NodeUser | null {
   const user = data !== null && whole(data) ? field(data, USER) : null
   if (user === null || !whole(user)) return null
   const num = number(data!, NODE_NUM) ?? 0
-  if (num < RESERVED || num >= EVERYONE) return null
+  if (!someones(num)) return null
   const key = field(user, PUBLIC_KEY)
   if (key !== null && key.length !== 0 && key.length !== KEY) return null
   return read(num, user)
@@ -108,7 +109,7 @@ export function giving(user: NodeUser, own: number): Uint8Array {
 // radio is somebody's trick, so neither counts.
 export function whoisRadio(info: Whois | null): { id: string; takes: boolean } | null {
   const host = /^([0-9a-f]{8})\.meshtastic\.mesh$/i.exec(info?.host ?? '')
-  if (host === null) return null
+  if (host === null || !someones(parseInt(host[1], 16))) return null
   const id = '!' + host[1].toLowerCase()
   const said = /\(!([0-9a-f]{8})([^()]*)\)\s*$/i.exec(info!.realname ?? '')
   if (said === null) return { id, takes: true }
@@ -123,18 +124,29 @@ export function nodeNum(id: string): number {
 
 function read(num: number, user: Uint8Array): NodeUser {
   const key = field(user, PUBLIC_KEY)
-  const role = number(user, ROLE) ?? 0
+  const role = small(number(user, ROLE))
   const none = number(user, NO_MESSAGES)
   return {
     id: nodeId(num),
     longName: name(field(user, LONG_NAME)),
     shortName: name(field(user, SHORT_NAME)),
     key: key?.length === KEY ? b4a.toString(key, 'hex') : null,
-    hardware: number(user, HARDWARE) ?? 0,
+    hardware: small(number(user, HARDWARE)),
     role,
     licensed: number(user, LICENSED) === 1,
     takes: none === null ? EQUIPMENT[role] === undefined : none === 0
   }
+}
+
+// Whether a node number can be somebody's radio.
+function someones(num: number): boolean {
+  return num >= RESERVED && num < EVERYONE
+}
+
+// One of a short list, as kinds of hardware and roles are; 0, not known, for
+// a number no list has. It's sent on to our radio, so never as it came.
+function small(value: number | null): number {
+  return value === null || value > MOST ? 0 : value
 }
 
 function shared(user: NodeUser): Uint8Array {

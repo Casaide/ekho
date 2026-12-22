@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
-import { contactLink, parseLink, whoisRadio } from '../lib/radio-link.ts'
+import { contactLink, giving, parseLink, whoisRadio } from '../lib/radio-link.ts'
 import type { NodeUser } from '../lib/radio-link.ts'
 import { bytes, varint } from '../lib/raw.ts'
 
@@ -62,6 +62,17 @@ test('other links, and ones cut short or changed on the way, are no radio', (t) 
   t.equal(parseLink(made(3, BO)), null, 'a number no radio has')
   t.equal(parseLink(made(0xffffffff, BO)), null, 'everyone')
   t.equal(parseLink(made(9, { ...BO, key: 'aabb' })), null, 'half a key')
+  const endless = [...Array(160).fill(255), 1]
+  t.equal(parseLink(made(9, BO, b4a.from([5 * 8, ...endless]))), null, 'a number without end')
+})
+
+test('a kind of radio no list has is never sent on to ours', (t) => {
+  for (const value of [0x10000, 2 ** 40, 2 ** 64]) {
+    const user = parseLink(made(9, BO, b4a.concat([varint(5, value), varint(7, value)])))!
+    t.equal(user.hardware, 0)
+    t.equal(user.role, 0)
+    t.ok(giving(user, 9).length < 100)
+  }
 })
 
 test('a link written here reads back the same, and fits what a radio keeps', (t) => {
@@ -109,12 +120,14 @@ test('a whois tells the radio behind a nick, by the address its bridge gives it'
   t.equal(whoisRadio({ ...info, realname: 'Ana (!0b0b0b0b, client)' }), null, 'two that differ')
   t.equal(whoisRadio({ ...info, host: 'ana.example.org' }), null, 'a real name alone is a claim')
   t.equal(whoisRadio({ ...info, host: 'x.0badcafe.meshtastic.mesh.example.org' }), null)
+  t.equal(whoisRadio({ ...info, realname: null, host: 'ffffffff.meshtastic.mesh' }), null)
   t.equal(whoisRadio(null), null)
 })
 
 // A link as someone else's app might write it, whatever is in it.
-function made(num: number, user: NodeUser): string {
+function made(num: number, user: NodeUser, more = b4a.alloc(0)): string {
   const about = b4a.concat([
+    more,
     bytes(2, b4a.from(user.longName ?? '')),
     varint(7, user.role),
     ...(user.key === null ? [] : [bytes(8, b4a.from(user.key, 'hex'))])

@@ -54,7 +54,7 @@ export default class NodeScreen {
     content.appendChild(fact('radio', user.id))
     content.appendChild(fact('its key', user.key === null ? 'not in the link' : short(user.key)))
 
-    if (user.id === this.ui.presence.self.node) {
+    if (this.ui.isOwn(user.id)) {
       content.appendChild(says('this is your own radio.'))
       return
     }
@@ -134,13 +134,13 @@ export default class NodeScreen {
       content.appendChild(says('connect your radio to give it this key.'))
       return
     }
-    const held = radio.users?.get(user.id)?.key ?? null
+    // The last it was given comes before what it said it had.
+    const given = radio.given?.get(user.id) ?? null
+    const held = given ?? radio.users?.get(user.id)?.key ?? null
     if (held === user.key) {
-      content.appendChild(says('your radio has this key.', colors.accent))
-      return
-    }
-    if (radio.given?.get(user.id) === user.key) {
-      content.appendChild(says('sent to your radio.', colors.accent))
+      content.appendChild(
+        says(given === null ? 'your radio has this key.' : 'sent to your radio.', colors.accent)
+      )
       return
     }
     const give = () => {

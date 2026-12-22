@@ -34,11 +34,14 @@ export default class RadioScreen {
   _body: any
   // Whether your radio's code shows.
   _sharing: boolean
+  // That code, drawn once for its link: it's over a thousand views.
+  _code: { url: string; root: any } | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
     this._sharing = false
+    this._code = null
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), this._body])
   }
@@ -50,6 +53,7 @@ export default class RadioScreen {
 
     // Built once and kept: out before the rest is cleared away.
     detach(this.ui.device.root)
+    if (this._code !== null) detach(this._code.root)
     clear(content)
 
     content.appendChild(this.ui.device.root)
@@ -139,7 +143,11 @@ export default class RadioScreen {
     }
     const url = contactLink(user)
     content.appendChild(label('your radio'))
-    content.appendChild(qr(url))
+    if (this._code?.url !== url) {
+      this._code?.root.destroy()
+      this._code = { url, root: qr(url) }
+    }
+    content.appendChild(this._code!.root)
     content.appendChild(
       note('anyone with meshtastic can scan this to add your radio. in ekho, they open the link.')
     )

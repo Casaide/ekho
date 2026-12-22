@@ -189,6 +189,8 @@ export interface Waking {
 interface Below {
   page: Page
   contact: string | null
+  // The radio's link that was open.
+  link?: Ui['link']
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -202,6 +204,9 @@ export interface RadioInfo {
 
 // The version in package.json, which only a release's build changes.
 const UNRELEASED = '0.1.0'
+
+// How long a nick's radio is waited for before IRC is asked again.
+const ASK_AGAIN = 60_000
 
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
@@ -307,8 +312,10 @@ export default class Ui extends EventEmitter {
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
   // The radio behind each IRC nick a whois was asked about, by nick
-  // lowercase; null while there's no answer, or none in it.
+  // lowercase, null when it isn't one; and when each not answered yet was
+  // asked about.
   _radios: Map<string, { id: string; takes: boolean } | null>
+  _asked: Map<string, number>
   // Taps on the app's name in settings, towards developer options.
   _taps: number
   _banner: any
@@ -413,6 +420,7 @@ export default class Ui extends EventEmitter {
     this.adding = null
     this.link = null
     this._radios = new Map()
+    this._asked = new Map()
 
     this.linking = {
       role: 'alone',
@@ -479,7 +487,17 @@ export default class Ui extends EventEmitter {
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
     this.radio.on('change', () => this.schedule())
-    this.irc.on('change', () => this.schedule())
+    // Connected anew, perhaps to another server: nicks may be others there.
+    let online = this.irc.state === 'on'
+    this.irc.on('change', () => {
+      const on = this.irc.state === 'on'
+      if (on && !online) {
+        this._radios.clear()
+        this._asked.clear()
+      }
+      online = on
+      this.schedule()
+    })
     this.presence.on('change', () => this.schedule())
     // Only while it's looked at: a busy mesh says where it is all day.
     this.where.on('change', () => {
@@ -682,6 +700,7 @@ export default class Ui extends EventEmitter {
       below = this._history.pop()
     }
     this.page = below?.page ?? this.tab
+    if (below?.link !== undefined) this.link = below.link
     if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
   }
 
@@ -700,7 +719,8 @@ export default class Ui extends EventEmitter {
   // This screen, to come back to.
   _here(): Below {
     const about = this.page === 'thread' || this.page === 'contact'
-    return { page: this.page, contact: about ? (this.selected?.id ?? null) : null }
+    const contact = about ? (this.selected?.id ?? null) : null
+    return { page: this.page, contact, ...(this.page === 'node' ? { link: this.link } : {}) }
   }
 
   // Someone's info over whatever is open, without opening their conversation:
@@ -1257,12 +1277,19 @@ export default class Ui extends EventEmitter {
     return node.takes && this.messenger.radio?.users?.get(node.id)?.takes !== false
   }
 
-  // The radio a bridge shows on IRC as `nick`, asked of IRC once; null until
-  // it answers, or when it isn't one.
+  // Whether it's our own radio, connected now or last time.
+  isOwn(node: string): boolean {
+    return node === (this.presence.self.node ?? this.where.own)
+  }
+
+  // The radio a bridge shows on IRC as `nick`, asked of IRC once, and again
+  // while there's no answer; null until then, or when it isn't one.
   radioOf(nick: string): { id: string; takes: boolean } | null {
     const key = nick.toLowerCase()
-    if (!this._radios.has(key) && networkOf(nick) === 'meshtastic') {
-      if (this.whois(nick, () => this.schedule())) this._radios.set(key, null)
+    const now = this.messenger.now()
+    const waiting = now - (this._asked.get(key) ?? -Infinity) < ASK_AGAIN
+    if (!this._radios.has(key) && !waiting && networkOf(nick) === 'meshtastic') {
+      if (this.whois(nick, () => this.schedule())) this._asked.set(key, now)
     }
     return this._radios.get(key) ?? null
   }

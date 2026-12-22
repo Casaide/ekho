@@ -315,7 +315,7 @@ export default class ContactScreen {
     const { messenger } = this.ui
     const radio = this.ui.radioOf(nick)
     if (radio === null || contact.nodes.includes(radio.id)) return
-    if (radio.id === this.ui.presence.self.node) return
+    if (this.ui.isOwn(radio.id)) return
     const { content } = this._body
     if (!this.ui.takesMessages(radio)) {
       content.appendChild(
