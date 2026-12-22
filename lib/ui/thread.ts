@@ -824,7 +824,7 @@ export default class Thread {
       // but its privacy. Only the log's own link counts, not a copy's.
       const link = msg.via === 'log' ? msg.link : undefined
       const way: string | null = msg.via === 'log' && link === undefined ? via : (link ?? msg.via)
-      if (via !== null && (way !== via || turned) && contact.places.length === 0) {
+      if (((via !== null && way !== via) || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
         const now = 'now over ' + over(msg, by)

@@ -4442,6 +4442,15 @@ test('a copy of a Nostr message over their log is no change of path', (t) => {
   t.notOk(texts(ui.root).some((s) => s.startsWith('now over')))
 })
 
+test('after one still waiting in their log, going public is said', (t) => {
+  const { ui, messenger, lena, relays } = twoWays(t)
+  relays(false)
+  messenger.send(lena, 'one', { via: 'log' })
+  messenger.send(lena, 'two')
+  ui.render()
+  t.ok(texts(ui.root).includes('now over irc · not private'))
+})
+
 test('a private message is not quoted where others can read it, nor retried there', (t) => {
   const { messenger, lena, relays, said } = twoWays(t)
   lena.alias = 'Boss'
