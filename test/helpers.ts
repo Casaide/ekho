@@ -307,6 +307,35 @@ export const fromRadio = {
   telemetry: (from: number, battery: number) =>
     heard(from, 67, proto([[2, proto([[1, battery]])]])),
   position: (from: number, position: Uint8Array) => heard(from, 3, position),
+  // A text message: on a channel, answering another.
+  text: (
+    from: number,
+    text: string,
+    opts: { id?: number; channel?: number; reply?: number; emoji?: boolean } = {}
+  ) => {
+    const data = b4a.concat([
+      proto([
+        [1, 1],
+        [2, b4a.from(text)]
+      ]),
+      ...(opts.reply === undefined ? [] : [fixed32(7, opts.reply)]),
+      ...(opts.emoji === true ? [fixed32(8, 1)] : [])
+    ])
+    return proto([
+      [
+        2,
+        b4a.concat([
+          fixed32(1, from),
+          fixed32(2, 0xffffffff),
+          proto([
+            [3, opts.channel ?? 0],
+            [4, data]
+          ]),
+          fixed32(6, opts.id ?? 1)
+        ])
+      ]
+    ])
+  },
   complete: (id: number) => proto([[7, id]])
 }
 

@@ -79,6 +79,8 @@ export interface UiActions {
   // The paths turned on in onboarding, and the radio's channels shown or not.
   setPaths(paths: { lora: boolean; irc: boolean }): void
   setMesh(on: boolean): void
+  // One of the radio's channels, by its conversation's id.
+  showRoom(id: string, on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
   // Private messages over the internet, on or off; off keeps the relays.
@@ -761,7 +763,7 @@ export default class Ui extends EventEmitter {
     return this._onboarding
   }
 
-  // The radio's channels: shown in the mesh channel, or hidden.
+  // The radio's channels: shown, each in its own conversation, or hidden.
   toggleMesh(): void {
     this.actions.setMesh(!this.setup.mesh)
     this.render()

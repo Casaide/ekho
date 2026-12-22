@@ -2,6 +2,8 @@ import meshtastic from 'bare-meshtastic'
 import { batteryOf } from './battery.ts'
 import type { Battery } from './battery.ts'
 import { spotOf } from './where.ts'
+import { answer, extraOf } from './answers.ts'
+import type { Extra } from './answers.ts'
 import type { Timers } from './link.ts'
 
 const { Client } = meshtastic
@@ -35,6 +37,8 @@ export interface Sync {
 // The client also has `battery` (Battery, null until the radio says), and
 // emits it as `battery` each time; and `spots`, where each radio in the list
 // says it is, emitting `spot` (id, spot) for those and each heard after.
+// Its messages carry what bare-meshtastic leaves out (lib/answers.ts), and
+// `send` takes a `reply`.
 export default function sync(
   stream: any,
   opts: {
@@ -49,7 +53,20 @@ export default function sync(
     setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
     clearTimeout: (timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>)
   }
+  // Read before the client's own listener, for its `message` to carry.
+  let extra: Extra | null = null
+  stream.on('data', (data: Uint8Array) => {
+    try {
+      extra = extraOf(data)
+    } catch {
+      extra = null
+    }
+  })
   const client = new Client(stream, { syncTimeout: NEVER })
+  client.on('message', (message: object) => Object.assign(message, extra))
+  const plain = client.send.bind(client)
+  client.send = (text: string, opts: any = {}) =>
+    opts.reply === undefined ? plain(text, opts) : stream.write(answer(text, opts))
   client.battery = null
   client.spots = new Map()
   let watching = true

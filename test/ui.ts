@@ -54,6 +54,7 @@ function actions(own = {}) {
     logOutIrc() {},
     setPaths() {},
     setMesh() {},
+    showRoom() {},
     finishOnboarding() {},
     toggleChannel() {},
     setNostr() {},

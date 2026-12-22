@@ -1,5 +1,6 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Via } from '../types.ts'
+import { isPrivateRoom } from '../radio-rooms.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
 // read it: a lock on each message and on the line above the message box,
@@ -43,10 +44,10 @@ function path(messenger: Messenger, contact: Contact, via: Via): Privacy {
         'only they can read it, if their radio is up to date (meshtastic 2.5 or later).'
       )
     }
-    // The radio doesn't say which channel a message came on, so the mesh
-    // channel's lines are taken as the primary channel's.
-    const index = messenger.radioChannel(contact) ?? (contact === messenger.channel ? 0 : null)
-    const key = index === null ? null : messenger.radioChannelKey(index)
+    const index = messenger.radioChannel(contact)
+    // Before the radio says its channels, its own conversation knows.
+    const kept = isPrivateRoom(contact) ? 'private' : null
+    const key = index === null ? kept : messenger.radioChannelKey(index)
     if (key === 'private') return locked("only people with this channel's key can read it.")
     if (key === 'public') return open('anyone with a radio nearby can read it.')
     return open('anyone with a radio nearby may be able to read it.')

@@ -5,6 +5,7 @@ import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
+import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, lineLock } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
@@ -1700,6 +1701,9 @@ export default class Thread {
           ? asked.channel
           : (asked.channel ?? (contact.channel ? contact.id : null))
       if (channel === null) return this._say('use it as /part #channel, or in the channel')
+      if (asked.name === 'part' && isRadioRoom(contact) && channel === contact.id) {
+        return this._say('a radio channel: hide it in settings, radio')
+      }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
         return this._say(channel + ' is the mesh channel: hide it in settings')

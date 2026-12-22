@@ -11,7 +11,14 @@ export interface Radio extends EventEmitter {
   readonly nodes?: Map<number, { user: unknown }>
   send(
     text: string,
-    opts?: { to?: number; id?: number; wantAck?: boolean; channel?: number }
+    opts?: {
+      to?: number
+      id?: number
+      wantAck?: boolean
+      channel?: number
+      // The message it answers, by its packet's id.
+      reply?: { id: number; emoji?: boolean }
+    }
   ): boolean
 }
 
@@ -40,6 +47,13 @@ export interface RadioMessage {
   rssi: number
   hops: number
   direct: boolean
+  // The radio's channel it came on, by index (lib/sync.ts).
+  channel?: number
+  // Its own id, and the message it answers: as a reply, or as a reaction,
+  // its text the emoji.
+  id?: number
+  reply?: number | null
+  emoji?: boolean
 }
 
 export interface RadioAck {

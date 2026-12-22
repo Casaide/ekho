@@ -1,8 +1,10 @@
 import tap from 'bare-tap'
+import b4a from 'b4a'
 import EventEmitter from 'bare-events'
 import meshtastic from 'bare-meshtastic'
 import sync from '../lib/sync.ts'
 import { low, said } from '../lib/battery.ts'
+import { field, fixed, number } from '../lib/raw.ts'
 import type { Battery } from '../lib/battery.ts'
 import { fromRadio, position, settle, wanted } from './helpers.ts'
 
@@ -229,6 +231,52 @@ test('sync: where each radio says it is, from its list and as it says so', async
   })
   t.equal(client.spots.get('!00000009').lat, -33.86, 'south of the equator')
   t.equal(client.spots.get('!00000009').about, 2918, 'rounded by its owner, and by how much')
+})
+
+test('sync: a message says its channel, its id and what it answers', async (t) => {
+  const { radio, client } = setup()
+  const heard: any[] = []
+  client.on('message', (m: any) => heard.push(m))
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.text(7, 'hello', { id: 0xf0000001, channel: 2 }))
+  radio.push(fromRadio.text(8, '👍', { id: 3, reply: 0xf0000001, emoji: true }))
+  await settle()
+  const [hello, thumb] = heard
+  t.equal(hello.text, 'hello')
+  t.equal(hello.id, 0xf0000001)
+  t.equal(hello.channel, 2)
+  t.equal(hello.reply, null)
+  t.equal(hello.emoji, false)
+  t.equal(thumb.channel, 0)
+  t.equal(thumb.reply, 0xf0000001)
+  t.equal(thumb.emoji, true)
+})
+
+test('sync: an answer goes out as Meshtastic has it', async (t) => {
+  const { radio, client } = setup()
+  await settle()
+  const sent: Uint8Array[] = []
+  const write = radio.write.bind(radio)
+  radio.write = (c, message) => {
+    sent.push(message)
+    write(c, message)
+  }
+  client.send('👍', { to: 7, id: 0xf0000002, channel: 3, reply: { id: 0xf0000001, emoji: true } })
+  client.send('plain', { id: 5 })
+  await settle()
+  const packet = field(sent[0], 1)!
+  const data = field(packet, 4)!
+  t.equal(fixed(packet, 2), 7)
+  t.equal(number(packet, 3), 3)
+  t.equal(fixed(packet, 6), 0xf0000002)
+  t.equal(number(packet, 9), 3, 'three hops, as any message')
+  t.equal(number(packet, 10), 1, 'its ack is wanted')
+  t.equal(number(data, 1), 1)
+  t.equal(b4a.toString(field(data, 2)!), '👍')
+  t.equal(fixed(data, 7), 0xf0000001)
+  t.equal(fixed(data, 8), 1)
+  t.equal(fixed(field(field(sent[1], 1)!, 4)!, 7), null, 'any other message is as it was')
 })
 
 test('sync: a message that makes no sense is an error, never a crash', async (t) => {

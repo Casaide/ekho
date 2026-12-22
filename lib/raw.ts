@@ -1,3 +1,5 @@
+import b4a from 'b4a'
+
 // What bare-meshtastic leaves out of a message from the radio, read from the
 // message itself: a protobuf field by its number, as Meshtastic's own
 // definitions give it. Null when it isn't there.
@@ -54,4 +56,28 @@ function find(data: Uint8Array, wanted: number, kind: number): Uint8Array | numb
     if (Math.floor(tag / 8) === wanted && wire === kind) return value
   }
   return null
+}
+
+// The same, written.
+export function varint(num: number, value: number): Uint8Array {
+  return b4a.from([...digits(num * 8), ...digits(value)])
+}
+
+export function fixed32(num: number, value: number): Uint8Array {
+  const n = value >>> 0
+  return b4a.from([...digits(num * 8 + 5), n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24])
+}
+
+export function bytes(num: number, value: Uint8Array): Uint8Array {
+  return b4a.concat([b4a.from([...digits(num * 8 + 2), ...digits(value.byteLength)]), value])
+}
+
+function digits(value: number): number[] {
+  const out = []
+  while (value > 127) {
+    out.push((value % 128) | 128)
+    value = Math.floor(value / 128)
+  }
+  out.push(value)
+  return out
 }

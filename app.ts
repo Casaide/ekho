@@ -275,6 +275,7 @@ const messengerOpts = {
   ...(geo === null ? {} : { geo }),
   ...(towns === null ? {} : { towns }),
   mesh: setup.mesh,
+  hiddenRooms: setup.hiddenRooms,
   ircChannel: setup.meshChannel,
   ircServer: setup.server.host || null,
   ircChannels: linkedAtStart
@@ -1129,6 +1130,12 @@ const ui = new Ui(
     setMesh(on) {
       setup.mesh = on
       messenger.setMesh(on)
+      save()
+    },
+
+    showRoom(id, on) {
+      messenger.showRoom(id, on)
+      setup.hiddenRooms = [...messenger.hiddenRooms]
       save()
     },
 
