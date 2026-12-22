@@ -155,7 +155,7 @@ test('Bluetooth comes before the radio, even with their node heard', async (t) =
   unlink()
 })
 
-test('connected over the internet, not close by: after the radio and Nostr, before IRC', async (t) => {
+test('connected over the internet, not close by: the log first, as it says when it arrived', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
   const { friend, me } = await meet(mine, theirs, { node: IVAN })
@@ -168,16 +168,28 @@ test('connected over the internet, not close by: after the radio and Nostr, befo
 
   t.equal(mine.messenger.routeFor(friend), 'ble', 'no radio heard, no relay up')
   nostr.relay(true)
-  t.equal(mine.messenger.routeFor(friend), 'nostr')
+  t.equal(
+    mine.messenger.routeFor(friend),
+    'ble',
+    'before Nostr, which says only that a relay took it'
+  )
   hearNode(mine.radio)
-  t.equal(mine.messenger.routeFor(friend), 'lora')
-  nostr.relay(false)
+  t.equal(mine.messenger.routeFor(friend), 'ble', 'and before the radio')
 
   const arrived = once(theirs.messenger, 'message')
-  const msg = mine.messenger.send(friend, 'over there?', { via: 'ble' })
+  const delivered = once(mine.messenger, 'update', (m) => m.state === 'delivered')
+  const msg = mine.messenger.send(friend, 'over there?')
+  t.equal(msg.via, 'ble')
   t.ok(msg.direct)
   t.ok((await arrived).direct)
+  await delivered
+  t.equal(msg.state, 'delivered')
+
   unlink()
+  mine.messenger.across = new Set()
+  while (mine.messenger.routeFor(friend) === 'ble') await new Promise((r) => setTimeout(r, 10))
+  t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
+  nostr.relay(false)
 })
 
 test('apart, the usual way: the radio for a heard node', async (t) => {
