@@ -476,6 +476,8 @@ test('a line naming us stays the one shown, whatever is said after it', async (t
       ['kai, help!', 2]
     ]
   )
+  const [first, second] = k.opened()
+  t.ok(first.id !== second.id, 'not skipped by a phone that had the first')
   k.wakes.close()
   k.recorder.close()
 })
@@ -525,6 +527,36 @@ test('what waits is dropped once the user no longer wants it', async (t) => {
   await until(() => k.wakes.pending.length === 1)
   k.wakes.set('phone', 'pixel', k.setup)
   t.equal(k.wakes.pending.length, 0, 'only our name again')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test('a line naming us that comes while another is on its way is still told', async (t) => {
+  const k = keeper({ retry: [5] })
+  let answer = () => {}
+  const { post } = k.wakes
+  k.wakes.post = async (url, init) => {
+    const result = await post(url, init)
+    if (k.posts.length === 1) await new Promise<void>((resolve) => (answer = resolve))
+    return result
+  }
+  k.wakes.set('phone', 'pixel', { ...k.setup, channels: { '#hut': 'all' } })
+  k.stream.serve(':ana!u@h PRIVMSG #hut :soup is on\r\n')
+  await settle()
+  await until(() => k.posts.length === 1)
+  k.stream.serve(':ana!u@h PRIVMSG #hut :kai, help!\r\n')
+  k.stream.serve(':bo!u@h PRIVMSG #hut :nice weather\r\n')
+  await settle()
+  await k.wakes.update()
+  answer()
+  await until(() => k.posts.length === 2 && k.wakes.pending.length === 0)
+  t.deepStrictEqual(
+    k.opened().map((w) => [w.text, w.count]),
+    [
+      ['soup is on', 1],
+      ['kai, help!', 2]
+    ]
+  )
   k.wakes.close()
   k.recorder.close()
 })

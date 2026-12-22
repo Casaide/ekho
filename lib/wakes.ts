@@ -82,7 +82,7 @@ export default class Wakes extends EventEmitter {
   // When each channel last woke each phone.
   _last: Map<string, number>
   // The wake-up on its way to a push server.
-  _out: Pending | null
+  _out: Wake | null
   _reading: boolean
   _sending: boolean
   _timer: ReturnType<typeof setTimeout> | null
@@ -277,9 +277,10 @@ export default class Wakes extends EventEmitter {
       )
       if (waiting !== undefined) {
         next.count = waiting.wake.count + 1
-        // A line naming them stays the one shown, whatever's said after it.
-        const keep = waiting.wake.named === true && !wake.named && waiting !== this._out
-        waiting.wake = keep ? { ...waiting.wake, count: next.count } : next
+        // A line naming them stays the one shown, whatever's said after it,
+        // under the newest's id: a phone skips one it has had.
+        const keep = waiting.wake.named === true && !wake.named && waiting.wake !== this._out
+        waiting.wake = keep ? { ...waiting.wake, id: next.id, count: next.count } : next
         if (urgency === 'high') waiting.urgency = 'high'
         if (wake.named) {
           // Only waiting its turn, not for a push server that failed.
@@ -324,7 +325,6 @@ export default class Wakes extends EventEmitter {
       if (this._closed) break
       // Gone while an earlier one was out: its phone turned push off, say.
       if (!this.pending.includes(pending)) continue
-      this._out = pending
       await this._try(pending)
       this._out = null
     }
@@ -341,6 +341,7 @@ export default class Wakes extends EventEmitter {
     if (known === undefined) return this._later(pending, null)
     const { setup } = known
     const sent = pending.wake
+    this._out = sent
     const plaintext = b4a.from(JSON.stringify(sent))
     let after: number | null = null
     try {
@@ -485,7 +486,7 @@ function wanted(wake: Wake, setup: PushSetup): boolean {
 // it named them and those don't, it's still the one to show.
 function unsent(pending: Pending, sent: Wake): void {
   if (sent.named !== true || pending.wake === sent || pending.wake.named === true) return
-  pending.wake = { ...sent, count: pending.wake.count }
+  pending.wake = { ...sent, id: pending.wake.id, count: pending.wake.count }
 }
 
 // Whether both reach the phone the same way, whatever else changed.

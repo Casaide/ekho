@@ -317,3 +317,26 @@ test('lines from a while ago, catching up, make one notification on a channel se
   await new Promise((r) => setTimeout(r, 40))
   t.equal(shown.length, 1, 'read meanwhile')
 })
+
+test('a wake-up stands for its own message only, not another starting the same', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  notifier.foreground = false
+  messenger.setNotify(messenger.channel!, 'all')
+  const wake = {
+    v: 1 as const,
+    id: 'abcd:1',
+    conversation: 'irc:#bulgaria',
+    from: 'maria',
+    text: 'ok',
+    channel: true,
+    quiet: false,
+    count: 1,
+    at: Date.now()
+  }
+  notifier.wake(wake)
+  t.equal(shown.length, 1)
+  stream.serve(':ivan!u@h PRIVMSG #bulgaria :okay, need a lift\r\n')
+  t.equal(shown.length, 2, 'someone else')
+  stream.serve(':maria!u@h PRIVMSG #bulgaria :ok\r\n')
+  t.equal(shown.length, 2, 'hers')
+})

@@ -56,7 +56,7 @@ export default class Notifier {
   _requests: number
   // Shown from a wake-up before the message itself arrived from the device
   // that stays on: it's not shown again then.
-  _woken: { contact: string; text: string; at: number }[]
+  _woken: { contact: string; from: string; text: string; at: number }[]
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
   // Old lines waiting to be one notification, by conversation: the last.
@@ -157,7 +157,7 @@ export default class Notifier {
       return
     }
     if (wake.channel && !this._news(contact, wake)) return
-    this._woken.push({ contact: contact.id, text: wake.text, at: Date.now() })
+    this._woken.push({ contact: contact.id, from: wake.from, text: wake.text, at: Date.now() })
     if (this._woken.length > 50) this._woken.shift()
     if (wake.quiet || this.messenger.isRequest(contact)) return this._wakeRequest(wake)
     this._show(contact, wake.from, wake.text, false)
@@ -171,9 +171,8 @@ export default class Notifier {
     if (messenger.notifies(contact) !== 'all' && !this._naming(contact, wake.text)) return false
     const sender = 'irc:' + ircLower(wake.from)
     if (messenger.muted().some((s) => s.key === sender)) return false
-    const start = wake.text.replace(/…$/, '')
     return ![...messenger.thread(contact), ...messenger.hidden(contact)].some(
-      (m) => m.state === 'received' && Math.abs(m.time - wake.at) < SAME && m.text.startsWith(start)
+      (m) => m.state === 'received' && Math.abs(m.time - wake.at) < SAME && sameLine(wake, m)
     )
   }
 
@@ -187,7 +186,10 @@ export default class Notifier {
   }
 
   _onmessage(msg: Message, contact: Contact): void {
-    if (this.foreground || msg.state !== 'received' || msg.notice === true) return
+    if (msg.state !== 'received' || msg.notice === true) return
+    // Even on screen: its wake-up stands for it and nothing said later.
+    const woken = this._wasWoken(contact, msg)
+    if (this.foreground || woken) return
     const all = contact.channel && this.messenger.notifies(contact) === 'all'
     if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
@@ -197,20 +199,20 @@ export default class Notifier {
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
     }
-    // A long message's wake-up carries its start, cut with '…'.
-    const woken = this._woken.findIndex(
-      (w) => w.contact === contact.id && msg.text.startsWith(w.text.replace(/…$/, ''))
-    )
-    if (woken !== -1 && Date.now() - this._woken[woken].at < 10 * 60_000) {
-      this._woken.splice(woken, 1)
-      return
-    }
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
     if (all && this.messenger.now() - msg.time > OLD) return this._gather(contact, msg)
     // Through Do Not Disturb only when it's proven to be from someone you
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
     this._show(contact, msg.from, msg.text, proven)
+  }
+
+  // Whether a message's wake-up was shown already, once each.
+  _wasWoken(contact: Contact, msg: Message): boolean {
+    const i = this._woken.findIndex((w) => w.contact === contact.id && sameLine(w, msg))
+    if (i === -1) return false
+    const [{ at }] = this._woken.splice(i, 1)
+    return Date.now() - at < 10 * 60_000
   }
 
   // An emoji on something you said to a contact is often their whole answer.
@@ -268,6 +270,21 @@ export default class Notifier {
   _naming(contact: Contact, text: string): boolean {
     return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
+}
+
+// Whether a wake-up tells of a message: a long one's carries its start, cut
+// with '…', and in a channel it's the same person's, heard by radio or as a
+// bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
+function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
+  const cut = wake.text.endsWith('…') && msg.text.startsWith(wake.text.slice(0, -1))
+  if (msg.text !== wake.text && !cut) return false
+  if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
+  const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
+  return (
+    msg.via === 'lora' &&
+    /\|mt$/i.test(wake.from) &&
+    plain(msg.from).startsWith(plain(wake.from.slice(0, -3)))
+  )
 }
 
 // FNV-1a, 32 bits, kept above the fixed ids (the requests one): the push
