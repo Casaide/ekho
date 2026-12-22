@@ -3341,13 +3341,15 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.notOk(asked.has('ред номер 62'))
 
   thread._list.contentOffset = { y: 100 }
-  await wait(60)
-  const reading = thread._reading(thread._list.contentOffset.y)
-  await wait(500)
+  // What's at the top before the page comes in, so nothing is waited for.
+  const reading = thread._reading(100)
+  // On a slow machine the page and its layout take longer: waited for.
+  const back = () => thread._reading(thread._list.contentOffset.y)
+  const there = () => thread._views.size === 80 && back().id === reading.id
+  for (let i = 0; i < 100 && !there(); i++) await wait(50)
   t.equal(thread._views.size, 80, 'near the top, a page more')
-  const now = thread._reading(thread._list.contentOffset.y)
-  t.equal(now.id, reading.id, 'at the same message')
-  t.ok(Math.abs(now.from - reading.from) < 2)
+  t.equal(back().id, reading.id, 'at the same message')
+  t.ok(Math.abs(back().from - reading.from) < 2)
   t.ok(asked.has('ред номер 62'), 'what is on screen is translated')
   await wait(400)
   t.equal(thread._views.size, 80, 'and no more until scrolled again')
