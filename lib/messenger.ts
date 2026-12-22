@@ -145,8 +145,12 @@ const REACTIONS = 40
 const EACH = 3
 
 // How long after its sender wrote it a message comes in to be late: put
-// where it was written and marked so.
-const LATE = 2 * 60 * 1000
+// where it was written and marked so. Wide enough that a phone whose clock
+// runs a little slow isn't late every time.
+const LATE = 5 * 60 * 1000
+// How far up a late message goes, at most: among the lines a chat shows
+// and keeps, never buried where nobody scrolls.
+const LATE_BACK = 20
 
 // How far apart the same message over both paths can arrive and still be
 // taken as one.
@@ -1577,9 +1581,16 @@ export default class Messenger extends EventEmitter {
     const thread = this.thread(contact)
     const at = thread.findIndex((m) => m.id === id)
     if (at === -1) return
-    for (const m of thread.slice(0, at + 1)) delete m.unseen
+    let cleared = false
+    for (const m of thread.slice(0, at + 1)) {
+      if (m.unseen === true) cleared = true
+      delete m.unseen
+    }
     const last = this._read.get(contact.id)
-    if (last !== undefined && thread.findIndex((m) => m.id === last) >= at) return
+    if (last !== undefined && thread.findIndex((m) => m.id === last) >= at) {
+      if (cleared) this.emit('read', contact)
+      return
+    }
     this._read.set(contact.id, id)
     this.emit('read', contact)
   }
@@ -2689,6 +2700,8 @@ export default class Messenger extends EventEmitter {
     // line put back in time order would count as read. Only one its sender
     // dated, and late, goes where it was written: above where the chat was
     // read, it stays unread until it's read again.
+    // Unseen is this device's: from another, it's worked out again here.
+    delete msg.unseen
     const at = msg.late === true ? placeOf(thread, msg.time) : thread.length
     const read = this._read.get(contact.id)
     if (at < thread.length && read !== undefined) {
@@ -2811,7 +2824,9 @@ function packetOf(msg: Message): number | null {
 function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
   if (msg.reactions === undefined) delete ours.reactions
-  Object.assign(ours, msg)
+  // Read or not here is this device's own to say.
+  const { unseen: _unseen, ...rest } = msg
+  Object.assign(ours, rest)
 }
 
 // Whether two contacts have an address in common.
@@ -2916,8 +2931,6 @@ function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
 
 function noop() {}
 
-// The last message both linked devices know, by its id: the last one the
-// phone numbered. Null if none is.
 // When a message was said: when its sender wrote it, if they said and it
 // came in late, else now.
 function when(written: number | undefined, now: number): { time: number; late?: true } {
@@ -2925,13 +2938,17 @@ function when(written: number | undefined, now: number): { time: number; late?: 
   return { time: written, late: true }
 }
 
-// Where a message said at `time` goes: after everything said by then.
+// Where a message said at `time` goes: after everything said by then, but
+// no further up than the last LATE_BACK lines.
 function placeOf(thread: Message[], time: number): number {
+  const top = Math.max(0, thread.length - LATE_BACK)
   let at = thread.length
-  while (at > 0 && thread[at - 1].time > time) at--
+  while (at > top && thread[at - 1].time > time) at--
   return at
 }
 
+// The last message both linked devices know, by its id: the last one the
+// phone numbered. Null if none is.
 export function lastKnown(thread: Message[]): number | null {
   for (let i = thread.length - 1; i >= 0; i--) if (thread[i].ref !== undefined) return thread[i].id
   return null

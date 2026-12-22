@@ -146,6 +146,57 @@ test('a Nostr message a relay held goes where it was written, marked late', (t) 
   t.equal(thread[0].unseen, undefined)
 })
 
+test('a phone a minute slow is not late', (t) => {
+  const { c, nostr, messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  c.tick(60 * 60_000)
+  messenger.send(ana, 'home?')
+  c.tick(1000)
+  nostr.hear(ANA, 'yes', c.now() - 60_000)
+
+  const thread = messenger.thread(ana)
+  t.deepStrictEqual(
+    thread.map((m) => m.text),
+    ['home?', 'yes']
+  )
+  t.equal(thread[1].late, undefined)
+})
+
+test('a late message goes no further up than the last 20 lines, and still counts', (t) => {
+  const { c, nostr, messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  c.tick(60 * 60_000)
+  for (let i = 0; i < 30; i++) {
+    nostr.hear(ANA, 'line ' + i)
+    c.tick(1000)
+  }
+  messenger.markRead(ana)
+  nostr.hear(ANA, 'from 1970', 0)
+
+  const thread = messenger.thread(ana)
+  t.equal(
+    thread.findIndex((m) => m.text === 'from 1970'),
+    10
+  )
+  t.equal(messenger.unread(ana), 1)
+})
+
+test('read on another device: a late one above where it was read is read too', (t) => {
+  const { c, nostr, messenger } = setup()
+  const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  c.tick(60 * 60_000)
+  nostr.hear(ANA, 'newest')
+  messenger.markRead(ana)
+  nostr.hear(ANA, 'held', c.now() - 30 * 60_000)
+  t.equal(messenger.unread(ana), 1)
+
+  let told = 0
+  messenger.on('read', () => told++)
+  messenger.readTo(ana, messenger.thread(ana).at(-1)!.id)
+  t.equal(messenger.unread(ana), 0)
+  t.equal(told, 1, 'said, so its notification goes')
+})
+
 test('a late Nostr message after the last read one counts once', (t) => {
   const { c, nostr, messenger } = setup()
   const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
