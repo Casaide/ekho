@@ -3,7 +3,7 @@ import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
-import { roomOf, bridgedPlaces } from './room.ts'
+import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isPlace } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, allPrivate } from './privacy.ts'
@@ -128,6 +128,7 @@ export default class Thread {
   _back: any
   _title: any
   // The lock by it, as in chats: every way it has is private.
+  _code: any
   _private: any
   _sub: any
   _face: any
@@ -225,6 +226,7 @@ export default class Thread {
 
     this._back = back(() => this.ui.back())
     this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
+    this._code = text('', { color: colors.geo, fontSize: 13 }, 1)
     this._private = view({}, [padlock(true, 13)])
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
     this._face = view({})
@@ -394,6 +396,7 @@ export default class Thread {
             titled(
               view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                 view({ flexShrink: 1 }, [this._title]),
+                this._code,
                 this._private
               ]),
               this._sub
@@ -496,6 +499,8 @@ export default class Thread {
 
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
+    this._code.text = codeOf(contact)
+    this._code.style = { ...this._code.style, display: codeOf(contact) === '' ? 'none' : 'flex' }
     this._private.style = {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }

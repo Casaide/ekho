@@ -302,7 +302,7 @@ export default class ContactScreen {
           content.appendChild(
             view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
               text(named, { color: colors.geo, fontSize: 12 }),
-              text(named === '#' + cell ? '' : cell, {
+              text(named === '#' + cell ? '' : '#' + cell, {
                 color: colors.muted,
                 fontSize: 11,
                 flex: 1

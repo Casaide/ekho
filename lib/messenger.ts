@@ -5,6 +5,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
+import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import type Irc from './irc.ts'
 import type {
@@ -1484,6 +1485,12 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // How busy a place followed is; null on a linked device, which follows none
+  // itself.
+  busy(cell: string): Busy | null {
+    return this.geo?.activity(cell) ?? null
+  }
+
   // The channel a bridge was seen copying a place onto, by its id, while
   // the user hasn't linked them: ekho offers to, and never does it itself.
   bridgedTo(cell: string): string | null {
@@ -2346,6 +2353,7 @@ export type Ntfy = Carrier & { follow(url: string): void; unfollow(url: string):
 export type Geo = Carrier & {
   follow(cell: string): void
   unfollow(cell: string): void
+  activity(cell: string): Busy
   nick?: string | null
 }
 

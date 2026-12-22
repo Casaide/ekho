@@ -2,6 +2,8 @@ import type Messenger from '../messenger.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type { Contact } from '../types.ts'
 import { saysPrivate, isRadioRoom } from '../radio-rooms.ts'
+import { busyLine } from '../busy.ts'
+import { displayName } from '../contacts.ts'
 import { colors } from './kit.ts'
 
 // A channel's paths, said one way everywhere: the mark in chats, the line
@@ -23,10 +25,11 @@ export interface Room {
 
 export function roomOf(messenger: Messenger, contact: Contact): Room {
   if (isPlace(contact)) {
-    const cell = contact.id.slice(contact.id.indexOf(':') + 1)
+    const cell = cellOf(contact)
+    const busy = messenger.busy(cell)
     return {
       tag: { name: 'bitchat', color: colors.geo },
-      reach: 'bitchat place',
+      reach: (busy && busyLine(busy, messenger.now())) || 'bitchat place',
       info: [
         messenger.towns?.where(cell),
         across(cell),
@@ -98,6 +101,18 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
         ? 'this channel is only on your radio.'
         : ''
   }
+}
+
+// A place's code as Bitchat shows it, to go beside its name; empty for
+// anything else, or when the code is its name.
+export function codeOf(contact: Contact): string {
+  if (!isPlace(contact)) return ''
+  const code = '#' + cellOf(contact)
+  return displayName(contact) === code ? '' : code
+}
+
+function cellOf(contact: Contact): string {
+  return contact.id.slice(contact.id.indexOf(':') + 1)
 }
 
 // Where a bridge passes a linked room's messages on, said plainly:

@@ -1469,7 +1469,10 @@ function syncGeo() {
 
 // Presence in the places followed, about once a minute, as Bitchat does.
 setInterval(() => {
-  if (geo !== null && !linker.linked) geo.announce()
+  if (geo === null || linker.linked) return
+  geo.announce()
+  // Who's there and how long ago the last message was, kept true on screen.
+  if (setup.places.length > 0) ui.schedule()
 }, 60_000)
 
 // Bring back what was up last time, unless another device holds the radio

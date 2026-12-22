@@ -2109,7 +2109,7 @@ test('a place and an ntfy topic are marked with their own path in chats, not irc
   t.ok(texts(ui.root).some((v) => v.startsWith('not private: ')))
 })
 
-test('a place shows by its town everywhere, with its code in its details', (t) => {
+test('a place shows by its town and its code', (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({
     geo: geo as never,
@@ -2126,8 +2126,12 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
 
   ui.open('chats')
   const shown = texts(ui.root)
-  t.equal(shown[shown.indexOf('near Bansko') + 2], 'bitchat', 'in chats, by its town')
-  t.notOk(shown.includes('#sx2ty'), 'not by its code')
+  const named = shown.indexOf('near Bansko')
+  t.deepStrictEqual(
+    shown.slice(named, named + 4),
+    ['near Bansko', '#sx2ty', '·', 'bitchat'],
+    'in chats, by its town and its code'
+  )
 
   const place = messenger.contacts.get('geo:sx2ty')!
   t.equal(
@@ -2140,6 +2144,38 @@ test('a place shows by its town everywhere, with its code in its details', (t) =
   t.ok(listed.includes('near Bansko'))
   t.ok(listed.includes('about 5 km across · #sx2ty in bitchat'))
   t.ok(listed.includes('town names adapted from geonames.org (cc by 4.0)'))
+})
+
+test('a place says who is there and when someone last wrote', (t) => {
+  const geo = new FakeGeo()
+  const now = 10 * 3_600_000
+  const messenger = new Messenger({
+    geo: geo as never,
+    places: ['sx2ty'],
+    towns: new Towns(townList),
+    now: () => now
+  })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(messenger.contacts.get('geo:sx2ty')!)
+
+  const under = () => {
+    ui.render()
+    return ui._thread._sub.text
+  }
+  t.equal(ui._thread._title.text, 'near Bansko')
+  t.equal(ui._thread._code.text, '#sx2ty', 'its code beside its town')
+  t.equal(under(), 'bitchat place', 'nobody counted is not said to be nobody')
+
+  geo.busy.sx2ty = { here: 5, messages: 9, last: now - 3 * 60_000 }
+  t.equal(under(), '5 people here · last message 3m ago')
+  geo.busy.sx2ty = { here: 1, messages: 0, last: null }
+  t.equal(under(), '1 person here')
+  geo.busy.sx2ty = { here: 0, messages: 1, last: now - 45 * 60_000 }
+  t.equal(under(), 'last message 45m ago')
 })
 
 test('a place is found by typing its town', (t) => {
