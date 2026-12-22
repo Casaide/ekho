@@ -74,7 +74,7 @@ told() {
 # so exactly one whatever runs. Not counting what's told, or "ekho stopped".
 lasting() {
   adb shell dumpsys notification --noredact | grep "NotificationRecord" | grep "pkg=$app " |
-    grep -v -e "id=$told_id " -e "id=$stranger_id " -e "id=1701537904 " | grep -c . || true
+    grep -v -e "id=$told_id " -e "id=$stranger_id " -e "id=1701537904 " -e "tag=ranker_group" | grep -c . || true
 }
 
 one() {

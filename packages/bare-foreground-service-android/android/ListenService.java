@@ -74,6 +74,9 @@ public class ListenService extends Service implements Relay.Listener {
   private int pending = 0;
   private long configured = 0;
   private int bound = 0;
+  // ekho let go of the listener: only then is the shared notification the
+  // listener's to say. Not before ekho first binds, when its own is up.
+  private boolean unbound = false;
   private boolean destroyed = false;
   private boolean saving = false;
   // Told at most once a second, however fast they come.
@@ -185,9 +188,10 @@ public class ListenService extends Service implements Relay.Listener {
   // left its words. Allowed off screen: it's only a post.
   private void shown() {
     try {
-      if (!destroyed && bound == 0) {
-        getSystemService(NotificationManager.class).notify(ID, own());
-      }
+      if (destroyed || bound > 0 || !unbound) return;
+      Notification showing = showing();
+      if (showing != null && CHANNEL.equals(showing.getChannelId())) return;
+      getSystemService(NotificationManager.class).notify(ID, own());
     } catch (Throwable e) {
       Log.w(Relay.TAG, "shown: " + e);
     }
@@ -538,6 +542,7 @@ public class ListenService extends Service implements Relay.Listener {
     post(
         () -> {
           bound++;
+          unbound = false;
           told.clear();
           NotificationManager manager = getSystemService(NotificationManager.class);
           manager.cancel(NEW_ID);
@@ -550,6 +555,7 @@ public class ListenService extends Service implements Relay.Listener {
     post(
         () -> {
           bound = 0;
+          unbound = true;
           // A moment for ekho's process to go, and its service restarted
           // without it to say so and stop.
           handler.postDelayed(guarded(this::shown), 5_000);
