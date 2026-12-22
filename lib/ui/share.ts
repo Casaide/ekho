@@ -32,7 +32,7 @@ export default class ShareScreen {
   _find: any
   _list: any
   _shown: Shared | null
-  _key: string
+  _key: string | null
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -41,7 +41,7 @@ export default class ShareScreen {
     this._find.on('change', () => this.render())
     this._list = scroll({ paddingHorizontal: 18, paddingVertical: 10, gap: 4 })
     this._shown = null
-    this._key = ''
+    this._key = null
     this.root = view({ flex: 1 }, [
       topBar([back(() => this.ui.goBack()), heading('~/', 'send to')]),
       view({ paddingHorizontal: 18, paddingTop: 14, gap: 10 }, [this._what, this._find]),
@@ -54,7 +54,7 @@ export default class ShareScreen {
     if (incoming === null) return
     if (incoming !== this._shown) {
       this._shown = incoming
-      this._key = ''
+      this._key = null
       this._find.value = ''
       clear(this._what)
       this._what.appendChild(what(incoming))
@@ -70,11 +70,12 @@ export default class ShareScreen {
       .sort((a, b) => last(b) - last(a))
       .map((contact) => ({ contact, why: this._why(contact) }))
 
-    const key = rows
+    const listed = rows
       .map(({ contact: c, why }) =>
         [c.id, displayName(c), why, this.ui.reachLine(c), this.ui.picture(c)].join('\u0000')
       )
       .join('|')
+    const key = typed + '|' + listed
     if (key === this._key) return
     this._key = key
     clear(this._list.content)
@@ -133,7 +134,7 @@ function what({ text: words, cut, files, left }: Shared): any {
 }
 
 function missing(left: number): string {
-  return left === 1 ? "one file couldn't be opened" : left + " files couldn't be opened"
+  return (left === 1 ? '1 file' : left + ' files') + " left out: can't be opened, or too many"
 }
 
 // `trip.jpg · 3.4 MB`, or `4 files · 12 MB`; no size when an app didn't say.

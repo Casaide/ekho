@@ -844,7 +844,9 @@ function read(body: string): Said | null {
 // characters that don't show or turn the text around, not hidden, and not
 // so long its ending can't be seen.
 export function clean(name: string): string {
-  const plain = name
+  // Another app's can be of any length: both ends are all that's looked at.
+  const near = name.length > 1000 ? name.slice(0, 500) + name.slice(-500) : name
+  const plain = near
     .replace(/^.*[/\\]/s, '')
     .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')
     .replace(/[<>:"|?*]/g, '_')

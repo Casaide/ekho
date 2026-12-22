@@ -20,6 +20,8 @@ declare const files: {
   pick(): Promise<files.Picked | null>
   // What was shared since last asked, once.
   shared(): files.Shared | null
+  // Called when something is shared while the app runs.
+  onshared(fn: () => void): void
   // A new file in Downloads, hidden until `commit`, by its address.
   create(name: string): string
   // It open for writing, from its start: the caller's to close.

@@ -36,7 +36,8 @@ const out = files.write(uri)
 files.commit(uri)
 files.open(uri)
 
-// What another app shared, once, or null: ask on starting and on resuming.
+// What another app shared, once, or null: ask on starting, and when told
+// something was (`files.onshared(fn)`).
 // Its files are open for reading; close each `fd` when done. `left` is how
 // many couldn't be opened.
 const shared = files.shared() // { text, files: [{ fd, name, size }], left }

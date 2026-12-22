@@ -24,6 +24,8 @@ import org.json.JSONException;
 public class FilesBridge {
   static native void nativeOnPicked(int id, int fd, String name, long size);
 
+  static native void nativeOnShared();
+
   private static Application app;
   // Set once the addon is loaded and its native method registered: a
   // process the system started again just to deliver a pick has neither.
@@ -110,6 +112,9 @@ public class FilesBridge {
   static synchronized void setShared(Shared next) {
     if (shared != null) shared.close();
     shared = next;
+    // Running already, and maybe on screen beside the other app, where
+    // nothing else would say so.
+    if (registered) nativeOnShared();
   }
 
   // What was shared, once, as JSON; null when nothing was since it was last

@@ -71,7 +71,8 @@ public class ShareApp extends Activity {
         break;
       case "huge":
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, "huge " + "words ".repeat(30000));
+        // About as much as Android passes between apps when one has to start.
+        send.putExtra(Intent.EXTRA_TEXT, "huge " + "words ".repeat(15000));
         break;
       case "odd":
         send.setType("text/plain");

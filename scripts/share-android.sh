@@ -66,8 +66,8 @@ ok() {
 }
 fail() {
   echo "FAIL $1"
-  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40 || true
-  adb logcat -d | grep -E 'AndroidRuntime|FATAL|Abort' | tail -20 || true
+  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -40 || true
+  adb logcat -d | grep -E 'FATAL|BINDER TRANSACTION|TransactionTooLarge|START u0|testshare' | tail -20 || true
   failed=1
 }
 check() {
@@ -143,7 +143,7 @@ check 'photo: its name' "$(on_screen 'trip.jpg')"
 check 'photo: why not there' "$(on_screen 'only in private chats for now')"
 shot share-photo
 press jules
-check 'photo: by the message box' "$(on_screen '📎 trip.jpg')"
+check 'photo: by the message box' "$(on_screen 'straight from your phone to jules')"
 shot share-photo-chat
 press SEND
 sleep 6
@@ -152,7 +152,7 @@ adb shell cat "$files/files/files.json" | grep -o '"name":"trip.jpg".\{0,60\}\|"
 
 share photos 8
 check 'photos: two came' "$(on_screen '2 files')"
-check 'photos: one did not' "$(on_screen "one file couldn")"
+check 'photos: one did not' "$(on_screen "1 file left out")"
 share slow 1
 shot share-slow
 sleep 10

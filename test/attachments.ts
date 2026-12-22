@@ -278,9 +278,9 @@ test('a long link fits where it goes privately, and too much is cut', (t: any) =
   ana.ui.shareWith(ana.contact)
   ana.ui._thread._send()
   t.equal(ana.messenger.thread(ana.contact)[0].text, url)
-  const { given } = share('🙂'.repeat(100_000))
+  const { given } = share('ж'.repeat(100_000))
   t.ok(given.cut)
-  t.equal([...given.text].length, 2000)
+  t.equal(given.text.length, 1000, 'by bytes, so it can be sent')
   ana.ui.receive(given)
   t.ok(shows(ana).includes('only the start of it: the rest is too long for a message'))
 })
@@ -345,7 +345,7 @@ test('a share gone back from, replaced, or with nothing in it', (t: any) => {
   ana.ui.select(ana.contact)
   ana.ui.receive(two.given)
   t.deepStrictEqual(one.closed, ['one.jpg'])
-  t.ok(shows(ana).includes("3 files couldn't be opened"))
+  t.ok(shows(ana).includes("3 files left out: can't be opened, or too many"))
   ana.ui.goBack()
   t.deepStrictEqual(two.closed, ['two.jpg'])
   t.equal(ana.ui.page, 'thread')
@@ -378,4 +378,63 @@ test('files waiting for someone deleted are closed', (t: any) => {
   ana.ui.shareWith(ana.contact)
   ana.messenger.forget(ana.contact)
   t.deepStrictEqual(closed, ['trip.jpg'])
+})
+
+test('shared during the first run, and that ends in a chat with someone met', (t: any) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, { finishOnboarding() {} } as never, {
+    compact: true,
+    onboarded: false
+  })
+  const ana = messenger.contacts.add({ nostr: ANA, name: 'ana' })
+  messenger.save(ana, true)
+  ui.receive(share('hello').given)
+  ui.select(ana)
+  t.equal(ui.page, 'share')
+  ui.goBack()
+  t.equal(ui.page, 'thread', 'their chat is below')
+})
+
+test('the page says when there are no chats, or none of that name', (t: any) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  for (const c of messenger.contacts.all()) messenger.contacts.remove(c)
+  ui.receive(share('hello').given)
+  t.ok(texts(ui.root).includes('no chats yet'))
+  ui._share._find.value = 'zed'
+  ui.render()
+  t.ok(texts(ui.root).includes('nothing found'))
+  ui._share._find.value = ''
+  ui.render()
+  t.ok(texts(ui.root).includes('no chats yet'))
+})
+
+test('a share left some other way lets its files go', (t: any) => {
+  const { ana } = couple(t)
+  const { given, closed } = share('', [{ name: 'trip.jpg', size: 10 }])
+  ana.ui.receive(given)
+  ana.ui.showRequests(true)
+  t.deepStrictEqual(closed, ['trip.jpg'])
+})
+
+test('files waiting for someone go with them when they are joined', (t: any) => {
+  const { ana } = couple(t)
+  const other = ana.messenger.contacts.add({ nick: 'bo' })
+  ana.ui._thread._input.value = 'a word'
+  ana.ui.select(other)
+  const { given, closed } = share('', [{ name: 'trip.jpg', size: 10 }])
+  ana.ui._thread.add(other, '', given.files)
+  ana.messenger.link(ana.contact, { nick: 'bo' })
+  const kept = ana.messenger.contacts.byNick('bo')!
+  ana.ui.select(kept)
+  t.ok(shows(ana).includes('📎 trip.jpg · 10 bytes'))
+  t.equal(ana.ui._thread._input.value, 'a word')
+  t.deepStrictEqual(closed, [])
+})
+
+test('a hostile name is cleaned at once', (t: any) => {
+  const start = Date.now()
+  const { given } = share('', [{ name: 'a' + '.'.repeat(1_000_000) + 'b.jpg', size: 1 }])
+  t.ok(Date.now() - start < 1000)
+  t.ok(given.files[0].name.endsWith('.jpg'))
 })

@@ -14,11 +14,13 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 
 On Android, ekho is in the share menu of other apps: photos, files, links and words.
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-share.png" width="230" alt="A link shared from another app, and the chats it can go to">
+
 1. In the other app, tap **share**, then **ekho**.
 2. Pick a chat. Chats that can't take a file are at the bottom, with why.
 3. It waits by the message box. Add words if you like, then **SEND**. Nothing goes before that.
 
-Links and words can go to any chat. Files go to contacts, as above, up to 20 at once.
+Links and words can go to any chat, though radio and IRC only take short ones. Files go to contacts, as above, up to 20 at once.
 
 ## Get one
 

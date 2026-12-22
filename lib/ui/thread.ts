@@ -59,6 +59,8 @@ const LIMIT = { lora: 200, irc: 150 }
 // Over Nostr or a log, private and with no radio in the way: a link of any
 // usual length fits.
 const LONG = 2000
+// The most a failed one can be to go over IRC instead: a few lines there.
+const LONGEST_IRC = 400
 
 // Why a line is hidden, in words.
 const WHY: Record<string, string> = {
@@ -1129,7 +1131,7 @@ export default class Thread {
       )
     }
     if (msg.state === 'failed') {
-      if (contact.nicks.length > 0) {
+      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC) {
         actions.push(
           button(
             SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
@@ -1981,15 +1983,16 @@ export default class Thread {
   }
 
   // Two people joined into one: what was typed to the one that's gone is
-  // the other's, unless they have their own.
+  // the other's, unless they have their own. Files waiting are all theirs.
   joined(from: string, to: string): void {
     const drafts = this.drafts()
     const draft = drafts.get(from)
     drafts.delete(from)
     if (this._writing === from || this._writing === to) this._writing = null
     if (draft === undefined) return
-    if (drafts.has(to)) drop(draft.files)
-    else drafts.set(to, draft)
+    const kept = drafts.get(to)
+    if (kept === undefined) drafts.set(to, draft)
+    else drafts.set(to, { ...kept, files: [...kept.files, ...draft.files] })
   }
 
   // Whether what's typed was typed as private: SEND asks once more if it no
@@ -2052,9 +2055,9 @@ export default class Thread {
   // linked device goes by theirs, as its phone may send over either.
   _limit(): number {
     const contact = this.ui.selected
-    if (contact === null || this._via(contact) === 'lora') return LIMIT.lora
+    if (contact === null || this._next(contact) === 'lora') return LIMIT.lora
     const own = this.ui.messenger.relay === null
-    if (own && ['nostr', 'ble'].includes(this._via(contact))) return LONG
+    if (own && ['nostr', 'ble'].includes(this._next(contact))) return LONG
     return LIMIT.irc
   }
 
@@ -2280,6 +2283,9 @@ export default class Thread {
     }
     if (asked.name === 'usage') return this.say('use it as ' + asked.usage)
     if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
+
+    // Too long: the counter is already red.
+    if ('text' in asked && bytes(this._input.value) > this._limit()) return
 
     if (asked.name === 'me') {
       if (this._asks(contact)) return

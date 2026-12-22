@@ -603,8 +603,17 @@ export default class Ui extends EventEmitter {
     } else if (!this.onboarded && page !== 'onboarding' && page !== 'log' && page !== 'meet') {
       this.onboarded = true
       this.actions.finishOnboarding()
+      this.page = page
+      return this._waited()
     }
     this.page = page
+    this.render()
+  }
+
+  // The first run is over: a machine's link, or a share, that came meanwhile.
+  _waited(): void {
+    if (this.adding !== null) this.open('machines')
+    if (this.incoming !== null) this.open('share')
     this.render()
   }
 
@@ -762,13 +771,27 @@ export default class Ui extends EventEmitter {
   // Files the user chose in another app, one after another: each is copied
   // first, and needs the room.
   async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
+    const { messenger } = this
+    let id = contact.id
+    // Joined with someone while one is copied: the rest are theirs.
+    const merged = (from: string, to: string) => {
+      if (from === id) id = to
+    }
+    messenger.on('merged', merged)
     for (const file of files) {
+      const now = messenger.contacts.get(id)
+      // Deleted meanwhile.
+      if (now === null) {
+        file.close()
+        continue
+      }
       try {
-        await this.attachments!.offer(contact, file)
+        await this.attachments!.offer(now, file)
       } catch (err) {
         this._unsent(err as Error)
       }
     }
+    messenger.off('merged', merged)
   }
 
   _unsent({ message }: Error): void {
@@ -894,11 +917,7 @@ export default class Ui extends EventEmitter {
       const contact = this.saveMet(card, meeting.log, { nostrProven: meeting.nostrProven })
       this.nearby?.stop()
       // Their chat, with chats behind it, whatever led here; met on the
-      // first run, that's done too.
-      if (!this.onboarded) {
-        this.onboarded = true
-        this.actions.finishOnboarding()
-      }
+      // first run, opening it ends that.
       this.tab = 'chats'
       this.page = 'chats'
       this._history = []
@@ -1020,10 +1039,7 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.page = 'chats'
     this.tab = 'chats'
-    // A machine's link opened meanwhile.
-    if (this.adding !== null) return this.open('machines')
-    if (this.incoming !== null) return this.open('share')
-    this.render()
+    this._waited()
   }
 
   // Layout.
@@ -1436,6 +1452,9 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'map') this.watching?.stop()
+    // Left some other way than back, with no way back to it.
+    const asking = this.page === 'share' || this._history.some(({ page }) => page === 'share')
+    if (this.onboarded && !asking) this._unshare()
     if (!this._restoring()) this.backups?.cancel()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
