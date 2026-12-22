@@ -3,6 +3,9 @@
 **The radio won't connect.**
 Make sure the Meshtastic app isn't connected to it: the radio pairs with one phone at a time, and stops advertising while paired. Close the Meshtastic app, or turn Bluetooth off and on, and ekho tries again.
 
+**It's slow getting the radio's list of radios.**
+A radio that has heard many others sends them one by one, and ekho shows the count as they come. It can take a few minutes the first time; keep the radio close. If it stops, ekho asks again, then starts over by itself. Still stuck: turn the radio off and on.
+
 **It says connected, but I walked away from the radio.**
 Android reports the loss some seconds later, up to about 20. Then the radio shows as gone, and messages go over IRC.
 
@@ -14,6 +17,9 @@ Their node isn't known to your radio, and they have no IRC nick to fall back on.
 
 **Translation says failed.**
 The model download needs the internet once. Tap **translate** in **settings** again to retry; it shows the error.
+
+**The devices screen says my always-on device's history broke.**
+It lost the end of what it saved (a power cut on a Pi's SD card, say) and wrote on, so the two copies differ. It normally mends this itself within a minute: it starts new history, tells your phone, and starts again, while your phone keeps IRC. If the message stays, forget it in **settings** › **devices**, tap **link a device ›**, and run `bare keeper.ts <code>` on it again. What it heard after it lost its data stays on it.
 
 **Something else went wrong?**
 [Open an issue](https://github.com/Casaide/ekho/issues) saying what you did and what happened.

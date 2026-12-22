@@ -218,7 +218,7 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : (this.ui.isOnline(contact) ? 'online' : 'offline') +
+              : this.ui.reachLine(contact) +
                   ' · ' +
                   (contact.saved ? 'in your contacts' : 'not in your contacts') +
                   ' · ' +

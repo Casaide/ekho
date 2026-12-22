@@ -1,7 +1,20 @@
 import type Ui from './index.ts'
 import { across } from './room.ts'
 import { place } from '../setup.ts'
-import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  input,
+  clear,
+  detach,
+  label,
+  back,
+  link,
+  button,
+  chip
+} from './kit.ts'
 import { titleBar } from './radio.ts'
 import type { Found } from '../towns.ts'
 
@@ -82,6 +95,11 @@ export default class PlacesScreen {
     }
     content.appendChild(this._cell)
     content.appendChild(this._results)
+    content.appendChild(
+      view({ flexDirection: 'row' }, [
+        button('look on the map', () => this.ui.open('map'), chip(colors.text))
+      ])
+    )
     this._renderFound()
     content.appendChild(
       text('town names adapted from geonames.org (cc by 4.0)', {

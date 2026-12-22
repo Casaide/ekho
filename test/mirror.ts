@@ -202,6 +202,27 @@ test('a linked device sees the phone’s channels, people and nodes', async (t) 
   hub.close()
 })
 
+test('where radios are is written only when one moved, and again with the whole state', async (t) => {
+  const { hub, feed, mirror } = await linked()
+  hub.around(around({ '#bulgaria': ['dom'] }))
+  await settle()
+  const seen: unknown[] = []
+  mirror.on('where', (spots: unknown) => seen.push(spots))
+  const spots = { '!a7c3e91f': { lat: 51.5, lon: -0.1, about: 0, at: 1_700_000_000_000 } }
+  hub.where(spots)
+  await settle()
+  const at = feed.length
+  hub.where({ ...spots })
+  await settle()
+  t.equal(feed.length, at)
+  t.deepStrictEqual(seen, [spots])
+  t.equal((await feed.get(at - 1)).type, 'around', 'a kind every version reads')
+  hub.snapshot()
+  await settle()
+  t.deepStrictEqual(seen, [spots, spots])
+  hub.close()
+})
+
 test('what the phone sees is written once while unchanged, and at most once a while', async (t) => {
   const { hub, feed } = await linked()
   const at = feed.length
@@ -349,20 +370,20 @@ test('muting or always showing someone on a linked device does it on the phone',
 
 test('lines the phone hides in a public chat show as hidden on a linked device', async (t) => {
   const { stream, mac, hub } = await linked()
-  for (let i = 0; i < 7; i++) stream.serve(':bot!u@h PRIVMSG #bulgaria :line ' + i + '\r\n')
+  for (let i = 0; i < 17; i++) stream.serve(':bot!u@h PRIVMSG #bulgaria :line ' + i + '\r\n')
   await settle()
   const channel = mac.contacts.get('#bulgaria')!
-  t.equal(mac.thread(channel).length, 5)
+  t.equal(mac.thread(channel).length, 15)
   t.deepStrictEqual(
     mac.hidden(channel).map((m) => m.text),
-    ['line 5'],
+    ['line 15'],
     'the first at once, the rest a while later'
   )
   hub.snapshot()
   await settle()
   t.deepStrictEqual(
     mac.hidden(channel).map((m) => m.text),
-    ['line 5', 'line 6']
+    ['line 15', 'line 16']
   )
 
   // A device linking later gets them with the whole state.
@@ -419,6 +440,54 @@ test('a linked device names the path the phone will take, from what it can send 
 
   mac.setRemote({ ...mac.status(), route: 'irc', live: ['irc'] })
   t.equal(mac.send(maria, 'hi').via, 'irc')
+})
+
+test('what a linked device says goes privately never goes another way', async (t) => {
+  const { messenger, mac } = await linked()
+  // The phone has no Nostr, only a nick for them on IRC, which is up.
+  const lena = messenger.addContact({ name: 'lena', nick: 'lena', saved: true })
+  lena.nostr = ['ab'.repeat(32)]
+  await settle()
+  const there = mac.contacts.get(lena.id) ?? mac.addContact({ name: 'lena', nick: 'lena' })
+  there.nostr = ['ab'.repeat(32)]
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['nostr', 'irc'] })
+
+  t.equal(mac.send(there, 'only for you').via, 'nostr')
+  await settle()
+  const sent = messenger.thread(lena).at(-1)!
+  t.equal(sent.text, 'only for you')
+  t.equal(sent.via, 'nostr')
+  t.equal(sent.state, 'failed', 'rather than in the open')
+
+  // No relay up, and the phone has another way by now: still not that one.
+  there.nicks = []
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['irc'] })
+  t.equal(mac.send(there, 'still only for you').via, 'nostr')
+  await settle()
+  t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')
+
+  // Close by when the phone last said, but Nostr reaches them anywhere.
+  there.conversations = [{ topic: 'ab', logs: {} } as never]
+  mac.near = new Set([there.id])
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['ble', 'nostr', 'irc'] })
+  mac.send(there, 'wherever you are')
+  await settle()
+  t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')
+})
+
+test('one request that fails does not stop the rest of a linked device’s', async (t) => {
+  const { messenger, mac } = await linked()
+  const georgi = mac.contacts.byNick('georgi')!
+  const { send } = messenger
+  messenger.send = () => {
+    throw new Error('broken')
+  }
+  mac.send(georgi, 'lost')
+  await settle()
+  messenger.send = send
+  mac.send(georgi, 'arrives')
+  await settle()
+  t.equal(messenger.thread(messenger.contacts.byNick('georgi')!).at(-1)!.text, 'arrives')
 })
 
 test('the phone tells a linked device which paths can send', async (t) => {
@@ -675,4 +744,48 @@ test('a contact made on a linked device takes only addresses nobody on the phone
   t.deepStrictEqual(made.nicks, [], 'the nick stays with who has it')
   t.deepStrictEqual(made.nodes, ['!0000beef'], 'a free node is taken')
   t.equal(messenger.contacts.byNick('georgi')!.id !== 'mac-1', true)
+})
+
+test('a hub closed while it writes is done once flushed', async (t) => {
+  let done: () => void = () => {}
+  let written = 0
+  const feed = {
+    append: () =>
+      new Promise<void>((resolve) => {
+        done = () => {
+          written++
+          resolve()
+        }
+      })
+  }
+  const hub = new Hub(new Messenger(), feed as never)
+  hub.around({ people: [], online: [] } as never)
+  await Promise.resolve()
+  await Promise.resolve()
+  hub.close()
+  const flushed = hub.flushed()
+  let over = false
+  flushed.then(() => (over = true))
+  await Promise.resolve()
+  t.notOk(over, 'still writing')
+  const timer = setInterval(() => done(), 5)
+  await flushed
+  clearInterval(timer)
+  t.ok(written > 0)
+})
+
+// An always-on device that started new history says so in its outbox; only
+// what names two cores is taken, and only as from the device it came from.
+test('a linked device’s new history cores come from its own outbox', async (t) => {
+  const { hub, outbox } = await linked()
+  const told: unknown[][] = []
+  hub.on('history', (...args: unknown[]) => told.push(args))
+
+  const history = { key: 'a'.repeat(64), encryption: 'b'.repeat(64) }
+  const asks = { key: 'c'.repeat(64), encryption: 'd'.repeat(64) }
+  await outbox.append({ type: 'history', fresh: 1, history, asks: { key: 'nope' } } as never)
+  await outbox.append({ type: 'history', history, asks } as never)
+  await outbox.append({ type: 'history', fresh: 1, history, asks })
+  await settle()
+  t.deepStrictEqual(told, [['mac', 1, history, asks]])
 })

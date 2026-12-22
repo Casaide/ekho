@@ -145,6 +145,39 @@ export default {
     }
   },
 
+  // A menu that opens upwards from the row along the bottom, over the
+  // conversation, `above` clear of what's under it.
+  menu: {
+    over(above: number) {
+      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
+    },
+    panel(rows: number) {
+      return {
+        position: 'absolute',
+        left: 8,
+        bottom: 6,
+        width: 250,
+        height: Math.min(rows * 44, 330) + 2,
+        backgroundColor: colors.well,
+        borderWidth: 1,
+        borderColor: colors.edge
+      }
+    },
+    row(chosen: boolean) {
+      return {
+        box: {
+          height: 44,
+          paddingHorizontal: 14,
+          flexDirection: 'row',
+          alignItems: 'center',
+          cursor: 'pointer'
+        },
+        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 },
+        now: { color: chosen ? colors.accent : colors.soft, fontSize: 14 }
+      }
+    }
+  },
+
   // The message area: edge to edge along the bottom, the route on top, the
   // text, a row of tools with send at its right, and how much of the limit
   // is used along the bottom edge.
@@ -156,9 +189,27 @@ export default {
     rule(focused: boolean) {
       return { height: 1, backgroundColor: focused ? colors.edge : colors.line }
     },
-    // The count, in the input's top right corner.
+    // The count and the cross, in the input's top right corner.
     corner() {
-      return { position: 'absolute', top: 0, right: 14 }
+      return {
+        position: 'absolute',
+        top: 0,
+        right: 6,
+        flexDirection: 'row',
+        alignItems: 'center'
+      }
+    },
+    // The cross: small to look at, with room around it for a thumb.
+    clear(on: boolean) {
+      return {
+        display: on ? 'flex' : 'none',
+        width: 34,
+        height: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ scale: 0.7 }],
+        cursor: 'pointer'
+      }
     },
     count(over: boolean) {
       return { color: over ? colors.failed : colors.muted, fontSize: 11 }
@@ -166,27 +217,36 @@ export default {
     text(color: string) {
       return { color, fontSize: 15, paddingHorizontal: 18 }
     },
-    // The offer above the box to send what's typed in Bulgarian: lit in
-    // IRC's amber, the colour translation has always had here.
-    offer() {
+    // The translation that will go out, above the box: marked in IRC's amber,
+    // the colour translation has always had here.
+    preview() {
       return {
-        box: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          borderWidth: 1,
-          borderColor: colors.irc,
-          backgroundColor: colors.well,
-          cursor: 'pointer'
-        },
+        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
+        bar: { width: 2, backgroundColor: colors.irc },
+        words: { flex: 1, gap: 2 },
         label: { color: colors.irc, fontSize: 11 },
-        line: { color: colors.text, fontSize: 14 },
-        action: { color: colors.irc, fontSize: 12, fontWeight: 'bold', letterSpacing: 1 }
+        line: { color: colors.text, fontSize: 15 }
       }
     },
-    // The row along the bottom: how it goes, the tools, send.
+    // The text's line; without options the text keeps to the edge's margin.
+    line(options: boolean) {
+      return { flexDirection: 'row', paddingLeft: options ? 0 : 10 }
+    },
+    // The options, at the start of the text's line: lit while one is on.
+    options(on: boolean) {
+      return {
+        box: {
+          width: 40,
+          height: 40,
+          marginLeft: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer'
+        },
+        color: on ? colors.irc : colors.soft
+      }
+    },
+    // The row along the bottom: how it goes, and send.
     tools() {
       return {
         flexDirection: 'row',
@@ -203,23 +263,6 @@ export default {
       return {
         box: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, cursor: 'pointer' },
         word: { fontSize: 12 }
-      }
-    },
-    // A button: boxed like send, so it reads as one; lit while on.
-    tool(on: boolean, color: string) {
-      return {
-        box: {
-          minWidth: 40,
-          height: 40,
-          paddingHorizontal: 10,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderWidth: 1,
-          borderColor: on ? color : colors.edge,
-          backgroundColor: on ? colors.well : colors.panel,
-          cursor: 'pointer'
-        },
-        color: on ? color : colors.soft
       }
     },
     send(ready: boolean, color: string) {

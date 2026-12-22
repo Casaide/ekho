@@ -46,7 +46,16 @@ export default class Translator extends EventEmitter {
   _model: Model | null
   _known: Map<string, string>
   _queue: string[]
+  // Looked for among those kept already; and those with the model now.
+  _looked: Set<string>
+  _busy: string[]
   _running: boolean
+  // Which start this is: one stopped, or started again, meanwhile gives up.
+  _turn: number
+  // Under way, and shared by a start that comes before it's done; and what
+  // the model has now, waited for before it's unloaded.
+  _fetching: Promise<ModelFiles> | null
+  _batch: Promise<string[]> | null
 
   constructor(
     files: (onprogress: (done: number) => void) => Promise<ModelFiles>,
@@ -69,37 +78,58 @@ export default class Translator extends EventEmitter {
     this._model = null
     this._known = new Map()
     this._queue = []
+    this._looked = new Set()
+    this._busy = []
     this._running = false
+    this._turn = 0
+    this._fetching = null
+    this._batch = null
   }
 
   async start(): Promise<void> {
     if (this.state !== 'off' && this.state !== 'failed') return
+    const turn = ++this._turn
     this._set('downloading')
     try {
-      const files = await this.files((done) => {
-        this.progress = done
-        this.emit('change')
-      })
+      const files = await this._fetch()
       // Turned off meanwhile: left off.
-      if (this.state === 'off') return
+      if (this._turn !== turn) return
       this._set('loading')
       const model = await this.open(files)
-      if (this.state === 'off') return void (await model.unload())
+      if (this._turn !== turn) return void (await model.unload())
       this._model = model
       this._set('on')
       this._run()
     } catch (err) {
+      if (this._turn !== turn) return
       this.error = (err as Error).message
       this._set('failed')
     }
   }
 
+  // One download, however many starts wait for it.
+  async _fetch(): Promise<ModelFiles> {
+    this._fetching ??= this.files((done) => {
+      this.progress = done
+      if (this.state === 'downloading') this.emit('change')
+    })
+    try {
+      return await this._fetching
+    } finally {
+      this._fetching = null
+    }
+  }
+
   async stop(): Promise<void> {
     const model = this._model
+    this._turn++
     this._model = null
     this._queue = []
     this._set('off')
-    if (model !== null) await model.unload()
+    if (model === null) return
+    // Unloaded under it, a batch might never come back.
+    await this._batch?.catch(() => {})
+    await model.unload()
   }
 
   // The translation of a text: ready, or null while it's on its way
@@ -109,11 +139,18 @@ export default class Translator extends EventEmitter {
     return this._known.get(text) ?? null
   }
 
+  // Whether it's on its way: asked for, and not back yet.
+  pending(text: string): boolean {
+    return this._model !== null && (this._busy.includes(text) || this._queue.includes(text))
+  }
+
   // Translate these, oldest first, if `detect` takes them: as they arrive,
   // and the latest of a conversation as it opens.
   want(texts: string[]): void {
     for (const text of texts) {
-      if (!this.detect(text) || this._known.has(text) || this._queue.includes(text)) continue
+      if (!this.detect(text) || this._known.has(text) || this._busy.includes(text)) continue
+      // Asked again, it's what's on screen now: next.
+      this._queue = this._queue.filter((waiting) => waiting !== text)
       this._queue.push(text)
     }
     if (this._queue.length > QUEUE) this._queue.splice(0, this._queue.length - QUEUE)
@@ -123,27 +160,26 @@ export default class Translator extends EventEmitter {
   // Translate this text whatever it looks like: its translation comes from
   // `translation` once `translated` says so.
   translate(text: string): void {
-    if (this._known.has(text) || this._queue.includes(text)) return
+    if (this._known.has(text) || this._busy.includes(text)) return
+    if (this._queue.includes(text)) return
     this._queue.push(text)
     this._run()
   }
 
-  // One at a time, in the order asked: what's waiting goes as one batch.
-  // Newest first, a few at a time: kept ones from the bee, the rest from the
-  // model, then a pause so the app keeps up.
+  // Kept ones first and all at once, as they take no time; then newest
+  // first, a few at a time, from the model, with a pause after each so the
+  // app keeps up.
   async _run(): Promise<void> {
     if (this._running || this._model === null || this._queue.length === 0) return
     this._running = true
-    const texts = this._queue.splice(-BATCH).reverse()
-    const fresh: string[] = []
-    for (const text of texts) {
-      const kept = this.kept === null ? null : await this._kept(text)
-      if (kept === null) fresh.push(text)
-      else this._known.set(text, kept)
-    }
-    if (fresh.length > 0) {
+    await this._recall()
+    const fresh = this._queue.splice(-BATCH).reverse()
+    const model = this._model
+    if (fresh.length > 0 && model !== null) {
+      this._busy = fresh
       try {
-        const out = await this._model.runBatch(fresh.map(this.prepare))
+        this._batch = model.runBatch(fresh.map(this.prepare))
+        const out = await this._batch
         fresh.forEach((text, i) => {
           const english = out[i].trim()
           this._known.set(text, english)
@@ -154,11 +190,28 @@ export default class Translator extends EventEmitter {
         // A text the model can't take stays as written.
         for (const text of fresh) this._known.set(text, text)
       }
+      this._batch = null
+      this._busy = []
+      this.emit('translated', fresh)
     }
-    this.emit('translated', texts)
     await new Promise((resolve) => setTimeout(resolve, PAUSE))
     this._running = false
     this._run()
+  }
+
+  // Those waiting that were translated before.
+  async _recall(): Promise<void> {
+    if (this.kept === null) return
+    const asked = this._queue.filter((text) => !this._looked.has(text))
+    for (const text of asked) this._looked.add(text)
+    const kept = await Promise.all(asked.map((text) => this._kept(text)))
+    const found = asked.filter((_text, i) => kept[i] !== null)
+    if (found.length === 0) return
+    asked.forEach((text, i) => {
+      if (kept[i] !== null) this._known.set(text, kept[i]!)
+    })
+    this._queue = this._queue.filter((text) => !found.includes(text))
+    this.emit('translated', found)
   }
 
   // What was kept from before; null if nothing was, or the store can't say.

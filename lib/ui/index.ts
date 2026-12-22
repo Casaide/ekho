@@ -6,6 +6,10 @@ import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
+import { NOBODY } from './role.ts'
+import type { Role } from './role.ts'
+import type { Battery } from '../battery.ts'
+import Where from '../where.ts'
 import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
@@ -39,12 +43,15 @@ import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import PlacesScreen from './places.ts'
+import MapScreen from './map.ts'
 import MeetScreen from './meet.ts'
 import BluetoothScreen from './bluetooth.ts'
 import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
+import type Languages from '../languages.ts'
+import type GroundFile from '../ground-file.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -74,6 +81,8 @@ export interface UiActions {
   // The paths turned on in onboarding, and the radio's channels shown or not.
   setPaths(paths: { lora: boolean; irc: boolean }): void
   setMesh(on: boolean): void
+  // One of the radio's channels, by its conversation's id.
+  showRoom(id: string, on: boolean): void
   finishOnboarding(): void
   toggleChannel(name: string): void
   // Private messages over the internet, on or off; off keeps the relays.
@@ -128,6 +137,7 @@ const PAGES = [
   'nostr',
   'ntfy',
   'places',
+  'map',
   'bluetooth',
   'meet',
   'thread',
@@ -161,6 +171,9 @@ export interface RadioInfo {
   channels: RadioChannel[]
 }
 
+// The version in package.json, which only a release's build changes.
+const UNRELEASED = '0.1.0'
+
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
@@ -190,11 +203,24 @@ export default class Ui extends EventEmitter {
   cleared: Record<string, number>
   // The chats pinned to the top of the list, by contact id. Saved (`pin`).
   pinned: string[]
-  // What you write, in Bulgarian, when sending it so.
-  toBulgarian: Translator | null
+  // What you write can go out in these, where translators run.
+  languages: Languages | null
+  // Draws the map's background; null where it can't be.
+  ground: GroundFile | null
+  // The language each chat's goes out in, by contact id; none, as typed.
+  // Saved (`writesIn`).
+  writesIn: Record<string, string>
+  // A translated message shows both: the Bulgarian, and the English under
+  // it, to learn from. Saved (`originals`).
+  originals: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   radioInfo: RadioInfo
+  // The radio's battery, or the phone's radio's when linked; null while
+  // there's none to say.
+  battery: Battery | null
+  // Where radios last said they were, for the map.
+  where: Where
   // How the user set ekho up; changed through actions, read here.
   setup: Choices
   compact: boolean
@@ -218,6 +244,8 @@ export default class Ui extends EventEmitter {
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
+  // This build's version; a build that isn't a release has none to give.
+  version: string | null
   root: any
 
   // Built by _build, from the constructor and again on a theme change.
@@ -254,6 +282,7 @@ export default class Ui extends EventEmitter {
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _places!: PlacesScreen
+  _map!: MapScreen
   _meet!: MeetScreen
   _bluetooth!: BluetoothScreen
   _profile!: ProfileScreen
@@ -277,11 +306,16 @@ export default class Ui extends EventEmitter {
       translator?: Translator
       cleared?: Record<string, number>
       pinned?: string[]
-      toBulgarian?: Translator
+      languages?: Languages
+      ground?: GroundFile
+      writesIn?: Record<string, string>
+      originals?: boolean
+      where?: Where
       nearby?: Nearby
       // The theme by name; the first one when not given.
       theme?: string
       developer?: boolean
+      version?: string
     } = {}
   ) {
     super()
@@ -297,9 +331,14 @@ export default class Ui extends EventEmitter {
     this.translator = opts.translator ?? null
     this.cleared = opts.cleared ?? {}
     this.pinned = opts.pinned ?? []
-    this.toBulgarian = opts.toBulgarian ?? null
+    this.languages = opts.languages ?? null
+    this.ground = opts.ground ?? null
+    this.writesIn = opts.writesIn ?? {}
+    this.originals = opts.originals ?? false
+    this.where = opts.where ?? new Where()
     this.nearby = opts.nearby ?? null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
+    this.battery = null
     this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
     this.visible = true
@@ -330,6 +369,7 @@ export default class Ui extends EventEmitter {
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
     this.developer = opts.developer ?? false
+    this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
     this.root = view({
       flex: 1,
@@ -364,8 +404,12 @@ export default class Ui extends EventEmitter {
     this.radio.on('change', () => this.schedule())
     this.irc.on('change', () => this.schedule())
     this.presence.on('change', () => this.schedule())
-    this.toBulgarian?.on('change', () => this._thread.renderCompose())
-    this.toBulgarian?.on('translated', () => this._thread.renderCompose())
+    // Only while it's looked at: a busy mesh says where it is all day.
+    this.where.on('change', () => {
+      if (this.page === 'map') this.schedule()
+    })
+    this.languages?.on('change', () => this._thread.renderCompose())
+    this.languages?.on('translated', () => this._thread.renderCompose())
     this.translator?.on('change', () => this.schedule())
     this.translator?.on('translated', () => {
       this._thread.invalidate(null)
@@ -397,6 +441,7 @@ export default class Ui extends EventEmitter {
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._places = new PlacesScreen(this)
+    this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
     this._bluetooth = new BluetoothScreen(this)
     this._profile = new ProfileScreen(this)
@@ -506,9 +551,7 @@ export default class Ui extends EventEmitter {
   goBack(): boolean {
     if (this.page === 'onboarding') return this._onboarding.back()
     if (this.page === 'meet') {
-      this.meeting?.close()
-      this.meeting = null
-      this.nearby?.stop()
+      this._leaveMeet()
     }
     if (this.page === 'chats' && this._chats.searching) {
       this._chats.search(false)
@@ -521,6 +564,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'chats') return false
     if (this.page === 'profile' && this._profile.form.cropping) {
       this._profile.form.cancelCrop()
+      return true
+    }
+    if (this.page === 'thread' && this._thread.menu.open) {
+      this._thread.menu.back()
       return true
     }
     if (TABS.includes(this.page)) this.open('chats')
@@ -548,6 +595,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'contact') this.page = this._history.pop() ?? this.tab
     this._thread.opened()
     this.messenger.markRead(contact)
+    // Nothing else reaches them now: look whether they're close by.
+    if (this.messenger.routeFor(contact) === 'ble' && !this.closeBy().includes(contact)) {
+      this.nearby?.glance()
+    }
     this.open('thread')
   }
 
@@ -588,8 +639,17 @@ export default class Ui extends EventEmitter {
     this.actions.setBluetooth(true)
     this.meeting?.close()
     this.meeting = null
-    this.nearby?.look()
     this.open('meet')
+    this.nearby?.look()
+  }
+
+  // Off that screen, whichever way: the search and any meeting end.
+  _leaveMeet(): void {
+    this.meeting?.close()
+    this.meeting = null
+    this.nearby?.stop()
+    // Back never returns to a search that has ended.
+    this._history = this._history.filter((page) => page !== 'meet')
   }
 
   // Someone next to you, met over Bluetooth or a typed code: their name and
@@ -684,6 +744,30 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // The language what you type in a chat goes out in; null as typed.
+  languageOf(contact: Contact): string | null {
+    return this.languages === null ? null : (this.writesIn[contact.id] ?? null)
+  }
+
+  // Kept by the chat, and saved (`writesIn`). Picked the first time, its
+  // model is fetched.
+  writeIn(contact: Contact, code: string | null): void {
+    if (code === null) delete this.writesIn[contact.id]
+    else this.writesIn[contact.id] = code
+    if (code !== null) this.languages!.start(code)
+    this.emit('writesIn', contact)
+    this.render()
+    this._thread.renderCompose()
+  }
+
+  // Show the original with each translation, or only the translation.
+  showOriginals(on: boolean): void {
+    this.originals = on
+    this._thread.showOriginals()
+    this.emit('originals')
+    this.schedule()
+  }
+
   isPinned(contact: Contact): boolean {
     return this.pinned.includes(contact.id)
   }
@@ -703,7 +787,7 @@ export default class Ui extends EventEmitter {
     return this._onboarding
   }
 
-  // The radio's channels: shown in the mesh channel, or hidden.
+  // The radio's channels: shown, each in its own conversation, or hidden.
   toggleMesh(): void {
     this.actions.setMesh(!this.setup.mesh)
     this.render()
@@ -770,7 +854,11 @@ export default class Ui extends EventEmitter {
   // How messages go out now, in one line: the phone's route when linked.
   overview(): Overview {
     if (this.linking.role === 'linked') {
-      return linkedOverview({ online: this.linking.online, remote: this.messenger.remote })
+      return linkedOverview({
+        online: this.linking.online,
+        remote: this.messenger.remote,
+        battery: this.battery
+      })
     }
     const paths = this.messenger.paths
     const own = paths.get('irc')!.live()
@@ -788,8 +876,20 @@ export default class Ui extends EventEmitter {
       via,
       others,
       heard: this.messenger.heard.count(),
-      near: this.closeBy().length
+      near: this.closeBy().length,
+      battery: this.battery
     })
+  }
+
+  // The name to start your profile with, until you type one: your radio's,
+  // else your nick, and which it was. A radio nobody has named yet
+  // (`Meshtastic a910`) has no name to offer.
+  suggestedName(): { name: string; from: 'radio' | 'irc' } | null {
+    const radio = this.radioInfo.longName
+    if (radio !== null && !/^meshtastic [0-9a-f]{4}$/i.test(radio)) {
+      return { name: radio, from: 'radio' }
+    }
+    return this.setup.nick === '' ? null : { name: this.setup.nick, from: 'irc' }
   }
 
   // How many paths can send now, for the mark beside the title. A linked
@@ -813,17 +913,17 @@ export default class Ui extends EventEmitter {
     return carrier.name !== 'irc' && (carrier as { network?: string }).network === 'irc'
   }
 
-  // What a path is doing: `in use` for the route, `ready` if it could send,
-  // `off` otherwise.
-  role(name: string): 'in use' | 'ready' | 'off' {
+  // What a path is doing, in a word or two (lib/ui/role.ts).
+  role(name: string): Role {
     if (name === 'ble') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
+    if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
   }
 
   // Bluetooth never sets the route for everyone: it's in use while a
-  // saved contact is close by, ready while on and looking for them.
+  // saved contact is close by, ready while on.
   _bluetoothRole(): 'in use' | 'ready' | 'off' {
     if (this.closeBy().length > 0) return 'in use'
     if (!this.setup.bluetooth || this.nearby === null) return 'off'
@@ -846,6 +946,11 @@ export default class Ui extends EventEmitter {
   setRadioInfo(info: RadioInfo): void {
     this.radioInfo = info
     this.render()
+  }
+
+  setBattery(battery: Battery | null): void {
+    this.battery = battery
+    this.schedule()
   }
 
   // Who a nick is, asked of IRC: this device's, the phone's when linked, or
@@ -941,8 +1046,8 @@ export default class Ui extends EventEmitter {
   // Words shared by screens.
 
   // Under a name: a channel's paths, or a person `online` or `offline`,
-  // one word for every path. How they're reached, and on which, is a tap
-  // away in their info.
+  // one word for every path and nothing else. How they're reached, and on
+  // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
     return this.isOnline(contact) ? 'online' : 'offline'
@@ -1046,6 +1151,7 @@ export default class Ui extends EventEmitter {
   render(): void {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
+    if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
@@ -1133,6 +1239,7 @@ export default class Ui extends EventEmitter {
       this._nostr,
       this._ntfy,
       this._places,
+      this._map,
       this._bluetooth,
       this._profile,
       this._meet,
@@ -1153,6 +1260,7 @@ export default class Ui extends EventEmitter {
       nostr: this._nostr,
       ntfy: this._ntfy,
       places: this._places,
+      map: this._map,
       bluetooth: this._bluetooth,
       profile: this._profile,
       meet: this._meet,

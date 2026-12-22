@@ -1,6 +1,7 @@
 import type Messenger from '../messenger.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type { Contact } from '../types.ts'
+import { saysPrivate, isRadioRoom } from '../radio-rooms.ts'
 import { colors } from './kit.ts'
 
 // A channel's paths, said one way everywhere: the mark in chats, the line
@@ -50,6 +51,23 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   }
 
   const index = messenger.radioChannel(contact)
+  if (isRadioRoom(contact)) {
+    const priv =
+      index === null
+        ? saysPrivate(contact) && !messenger.channelsKnown
+        : messenger.radioChannelKey(index) === 'private'
+    const reach = index === null ? 'waiting for your radio' : 'lora only'
+    return {
+      tag: null,
+      reach,
+      info: (priv ? 'private radio channel · ' : 'radio channel · ') + reach,
+      paths:
+        index === null
+          ? []
+          : [{ network: 'lora', address: 'radio channel ' + index, color: colors.lora }],
+      why: 'this channel is only on your radio.'
+    }
+  }
   const irc = contact.nicks.length > 0
   const paths: Room['paths'] = []
   if (index !== null) {
@@ -60,12 +78,11 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
   for (const cell of contact.places) {
     paths.push({ network: 'bitchat', address: messenger.placeName(cell), color: colors.geo })
   }
-  // Neither yet: the mesh channel before the radio says its channels, or
-  // when none of them can be paired.
+  // Neither yet: none of the radio's can be paired.
   const names = paths.map((p) => p.network).filter((n, i, all) => all.indexOf(n) === i)
   const reach =
     names.length === 0
-      ? 'not on the radio yet'
+      ? 'waiting for your radio'
       : names.length === 1
         ? names[0] + ' only'
         : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)

@@ -3,9 +3,9 @@ import style from './style.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
 // phone: `settings` three sliders, `info` an i in a ring, `attach` a plus,
-// `clear` a cross. Each sits in the same square target, so a bar keeps its
+// `clear` a cross, `map` a place's marker, `centre` a sight. Each sits in the same square target, so a bar keeps its
 // shape from screen to screen.
-export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin'
+export type Kind = 'settings' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre'
 
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
@@ -43,6 +43,37 @@ export function glyph(kind: Kind, color = style.icon().color): any {
     return view({ width: 12, height: 12, alignItems: 'center', transform: [{ rotate: '35deg' }] }, [
       view({ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }),
       view({ width: 1.5, height: 5, backgroundColor: color })
+    ])
+  }
+  // A marker: a ring with a corner left sharp, turned to point down.
+  if (kind === 'map') {
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view(
+        {
+          width: 14,
+          height: 14,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderTopLeftRadius: 7,
+          borderTopRightRadius: 7,
+          borderBottomLeftRadius: 7,
+          borderBottomRightRadius: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: [{ rotate: '45deg' }]
+        },
+        [view({ width: 4, height: 4, borderRadius: 2, backgroundColor: color })]
+      )
+    ])
+  }
+  if (kind === 'centre') {
+    const tick = (style: object) => view({ position: 'absolute', backgroundColor: color, ...style })
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view({ width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: color }),
+      tick({ left: 9.25, top: 0, width: 1.5, height: 4 }),
+      tick({ left: 9.25, top: 16, width: 1.5, height: 4 }),
+      tick({ left: 0, top: 9.25, width: 4, height: 1.5 }),
+      tick({ left: 16, top: 9.25, width: 4, height: 1.5 })
     ])
   }
   // Two strokes crossing: upright for attach, turned a quarter for clear.

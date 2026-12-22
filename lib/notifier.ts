@@ -1,6 +1,6 @@
 import b4a from 'b4a'
 import type Messenger from './messenger.ts'
-import type { Contact, Message } from './types.ts'
+import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
 import { names } from './wake.ts'
 import type { Wake } from './wake.ts'
@@ -13,10 +13,15 @@ export interface Sink {
   // `quiet`: shown without sound or vibration. `person`: someone you met,
   // proven to be who it's from, so the system shows it as their
   // conversation, one the user can make a priority to get through Do Not
-  // Disturb.
+  // Disturb, with an image file of their picture if there is one.
   show(
     id: number,
-    opts: { title: string; body: string; quiet?: boolean; person?: { key: string; name: string } }
+    opts: {
+      title: string
+      body: string
+      quiet?: boolean
+      person?: { key: string; name: string; picture: string | null }
+    }
   ): void
   cancel(id: number): void
 }
@@ -33,6 +38,8 @@ export default class Notifier {
   foreground: boolean
   // Our names, matched in channel lines: the IRC nick and the radio's names.
   names: () => string[]
+  // The image file for someone, or null: shown with what they write.
+  picture: (contact: Contact) => string | null
 
   _ids: Map<string, number>
   _contacts: Map<number, string>
@@ -45,11 +52,16 @@ export default class Notifier {
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
 
-  constructor(messenger: Messenger, sink: Sink, opts: { names?: () => string[] } = {}) {
+  constructor(
+    messenger: Messenger,
+    sink: Sink,
+    opts: { names?: () => string[]; picture?: (contact: Contact) => string | null } = {}
+  ) {
     this.messenger = messenger
     this.sink = sink
     this.foreground = true
     this.names = opts.names ?? (() => [])
+    this.picture = opts.picture ?? (() => null)
 
     this._ids = new Map()
     this._contacts = new Map()
@@ -59,6 +71,9 @@ export default class Notifier {
     this._named = new Map()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
+    messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
+      this._onreaction(reaction, msg, contact)
+    )
     messenger.on('read', (contact: Contact) => this.clear(contact))
   }
 
@@ -163,6 +178,12 @@ export default class Notifier {
     this._show(contact, msg.from, msg.text, proven)
   }
 
+  // An emoji on something you said to a contact is often their whole answer.
+  _onreaction(reaction: Reaction, msg: Message, contact: Contact): void {
+    if (this.foreground || contact.channel || !contact.saved || msg.state === 'received') return
+    this._show(contact, null, reaction.emoji + ' to: ' + msg.text, false)
+  }
+
   _show(contact: Contact, from: string | null, text: string, proven: boolean): void {
     const id = this.id(contact)
     const count = (this._counts.get(contact.id) ?? 0) + 1
@@ -170,7 +191,9 @@ export default class Notifier {
 
     const name = displayName(contact)
     const title = (contact.channel ? from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
-    const person = proven ? { person: { key: contact.id, name } } : {}
+    const person = proven
+      ? { person: { key: contact.id, name, picture: this.picture(contact) } }
+      : {}
     this.sink.show(id, { title, body: text, ...person })
   }
 

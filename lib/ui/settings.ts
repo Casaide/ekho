@@ -1,4 +1,6 @@
 import { displayName } from '../contacts.ts'
+import { NOBODY } from './role.ts'
+import { said } from '../battery.ts'
 import type Ui from './index.ts'
 import {
   colors,
@@ -23,7 +25,8 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 // ready, none and faded when off.
 function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
   const echo = new Echo(24)
-  const lit = state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : 0
+  const lit =
+    state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : state === NOBODY ? 1 : 0
   echo.paint(lit === 0 ? colors.muted : color, lit, {
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'
@@ -102,7 +105,19 @@ export default class Settings {
 
     content.appendChild(label('messages'))
     const translate = this._translate()
-    if (translate !== null) content.appendChild(translate)
+    if (translate !== null) {
+      content.appendChild(translate)
+      const both = this.ui.originals
+      content.appendChild(
+        pathRow(
+          'original',
+          'show it above the English',
+          both ? 'shown' : 'hidden',
+          both ? colors.accent : colors.muted,
+          () => this.ui.showOriginals(!both)
+        )
+      )
+    }
     content.appendChild(
       pathRow(
         'mesh',
@@ -146,10 +161,15 @@ export default class Settings {
     content.appendChild(
       press(
         view({ alignItems: 'center', paddingVertical: 16 }, [
-          text('ekho' + (this.ui.developer ? ' · developer options on' : ''), {
-            color: colors.muted,
-            fontSize: 11
-          })
+          text(
+            'ekho ' +
+              (this.ui.version ?? 'test build') +
+              (this.ui.developer ? ' · developer options on' : ''),
+            {
+              color: colors.muted,
+              fontSize: 11
+            }
+          )
         ]),
         () => this.ui.tapName()
       )
@@ -254,7 +274,14 @@ export default class Settings {
     if (radio.state === 'off') return 'not connected'
     if (radio.state !== 'on') return radio.detail || radio.state
     const name = this.ui.radioInfo.longName ?? 'connected'
-    return name + ' · ' + messenger.heard.count() + ' heard'
+    const { battery } = this.ui
+    return (
+      name +
+      ' · ' +
+      messenger.heard.count() +
+      ' heard' +
+      (battery === null ? '' : ' · battery ' + said(battery))
+    )
   }
 
   // The server and nick, and the always-on device it goes through, if one
@@ -283,7 +310,7 @@ export default class Settings {
     if (state === 'unauthorized') return 'not allowed in android settings'
     if (state === 'unsupported') return "this device can't"
     if (state === 'starting' || state === 'off') return 'starting'
-    return 'looking for your contacts'
+    return 'none of your contacts close by'
   }
 
   // In use or ready through this device's IRC or a linked device's.

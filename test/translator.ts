@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import Translator, { bulgarian, cyrillic, forModel } from '../lib/translator.ts'
-import { pickFiles } from '../lib/bergamot.ts'
+import { pickFiles, targets } from '../lib/bergamot.ts'
 import { settle } from './helpers.ts'
 
 const { test } = tap
@@ -123,6 +123,7 @@ test('the newest released model of a pair is picked, with its vocabulary', (t) =
   t.equal(pick.srcVocab.name, 'vocab.bgen.spm')
   t.equal(pick.dstVocab.name, 'vocab.bgen.spm')
   t.equal(pickFiles(records, 'bg', 'de'), null)
+  t.deepStrictEqual(targets(records, 'bg'), ['en'], 'only what has a whole model')
 })
 
 test('any text can be translated when asked, Latin Bulgarian spelled in Cyrillic first', async (t) => {
@@ -223,4 +224,100 @@ test('the newest asked go first, and only so many wait', async (t) => {
   t.deepStrictEqual(batches[0], texts.slice(-8).reverse(), 'the newest first')
   await new Promise((r) => setTimeout(r, 600))
   t.equal(batches.flat().length, 60, 'the oldest ten dropped')
+})
+
+test('what was translated before comes back at once, before the model is asked', async (t) => {
+  const kept = new Map(
+    Array.from({ length: 20 }, (_, i) => ['Добро утро ' + i, 'Good morning ' + i])
+  )
+  let answer = () => {}
+  const tr = new Translator(
+    async () => files,
+    async () => ({
+      runBatch: (texts: string[]) =>
+        new Promise<string[]>((resolve) => (answer = () => resolve(texts.map(() => 'New')))),
+      unload: async () => {}
+    }),
+    {
+      detect: bulgarian,
+      kept: { get: async (text) => kept.get(text) ?? null, put: async () => {} }
+    }
+  )
+  await tr.start()
+  const done: string[][] = []
+  tr.on('translated', (texts: string[]) => done.push(texts))
+  tr.want(['Ново съобщение', ...kept.keys()])
+  t.ok(tr.pending('Добро утро 3'))
+  await settle()
+  t.equal(done.length, 1)
+  t.equal(done[0].length, 20, 'all together')
+  t.notOk(tr.pending('Добро утро 3'))
+  t.ok(tr.pending('Ново съобщение'), 'with the model')
+  answer()
+  await settle()
+  t.equal(tr.translation('Ново съобщение'), 'New')
+  t.notOk(tr.pending('Ново съобщение'))
+})
+
+// A model whose files and batches come when told to.
+function slow() {
+  const wait: { files: (() => void)[]; batch: ((err?: Error) => void)[] } = { files: [], batch: [] }
+  let loaded = 0
+  const tr = new Translator(
+    () => new Promise((resolve) => wait.files.push(() => resolve(files))),
+    async () => {
+      loaded++
+      return {
+        runBatch: (texts: string[]) =>
+          new Promise((resolve, reject) =>
+            wait.batch.push((err) => (err ? reject(err) : resolve(texts.map((t) => 'de:' + t))))
+          ),
+        unload: async () => loaded--
+      }
+    }
+  )
+  return { tr, wait, loaded: () => loaded }
+}
+
+test('stopped and started again while it downloads: one download, one model', async (t) => {
+  const { tr, wait, loaded } = slow()
+  tr.start()
+  await tr.stop()
+  t.equal(tr.state, 'off')
+  tr.start()
+  await settle()
+  t.equal(wait.files.length, 1)
+  wait.files[0]()
+  await settle()
+  t.equal(tr.state, 'on')
+  t.equal(loaded(), 1)
+  await tr.stop()
+  t.equal(loaded(), 0)
+})
+
+test('stopped in the middle of a batch: its words come back, then the model goes', async (t) => {
+  const { tr, wait, loaded } = slow()
+  tr.start()
+  await settle()
+  wait.files[0]()
+  await settle()
+  tr.translate('see you')
+  await settle()
+  const stopped = tr.stop()
+  await settle()
+  t.equal(loaded(), 1, 'not taken from under it')
+  wait.batch[0]()
+  await stopped
+  t.equal(loaded(), 0)
+  t.equal(tr.translation('see you'), 'de:see you')
+
+  tr.start()
+  await settle()
+  wait.files[1]()
+  await new Promise((r) => setTimeout(r, 100))
+  tr.translate('and you?')
+  await settle()
+  wait.batch[1]()
+  await settle()
+  t.equal(tr.translation('and you?'), 'de:and you?', 'and it works again')
 })

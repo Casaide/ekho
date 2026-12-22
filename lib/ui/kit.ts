@@ -354,14 +354,16 @@ export function primary(): { color: string } & object {
 export function button(
   label: string,
   onpress: () => void,
-  style: { color: string; fontSize?: number; fontWeight?: string; [key: string]: unknown }
+  style: { color: string; fontSize?: number; fontWeight?: string; [key: string]: unknown },
+  onhold?: () => void
 ): any {
   const { color, fontSize = 12, fontWeight = 'normal', ...box } = style
   return press(
     view({ alignSelf: 'flex-start', ...box, cursor: 'pointer' }, [
       text(label, { color, fontSize, fontWeight })
     ]),
-    onpress
+    onpress,
+    onhold
   )
 }
 

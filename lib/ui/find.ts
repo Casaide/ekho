@@ -112,6 +112,11 @@ export default class Find {
       for (const c of saved) content.appendChild(this._saved(c))
       if (found.rooms.length > 0) content.appendChild(label('your rooms'))
       for (const room of found.rooms) content.appendChild(this._room(room))
+      content.appendChild(
+        view({ flexDirection: 'row' }, [
+          button('public chats on the map', () => this.ui.open('map'), chip(colors.geo))
+        ])
+      )
       content.appendChild(note('type a name to find anyone, or any room.'))
       return
     }

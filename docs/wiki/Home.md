@@ -2,7 +2,7 @@
 
 A messenger for Meshtastic radios. You message people, not networks: one conversation per person or channel, whichever way each message travelled.
 
-- **LoRa first:** ekho talks to your Meshtastic radio (a Seeed T1000-E) over Bluetooth, and sends over the mesh when other radios are around.
+- **LoRa first:** ekho talks to any Meshtastic radio over Bluetooth, and sends over the mesh when other radios are around.
 - **IRC when they aren't:** it falls back to an IRC server you choose. One with a mesh bridge carries messages into the mesh and back.
 - **Nobody else needs it:** people keep their Meshtastic apps or IRC clients.
 
@@ -17,8 +17,9 @@ A messenger for Meshtastic radios. You message people, not networks: one convers
 - [[Getting started]]: install, then choose your paths, server and channels
 - [[Messaging]]: how a message goes, what its labels mean, replies, links, voice notes
 - [[Channels]]: joining, the radio's channels, who's here
+- [[Map]]: the radios around you and the public chats near them, offline
 - [[People]]: contacts, joining someone's radio and nick, whois
-- [[Translation]]: Bulgarian in English, and writing in Bulgarian
+- [[Translation]]: Bulgarian in English, and writing in other languages
 - [[IRC commands]]: `/whois`, `/me`, `/msg`, `/join`, `/part`
 - [[Linking a Mac]]: the desktop, mirroring your phone
 - [[Always-on device]]: a Pi that keeps IRC, so nothing said while your phone sleeps is lost

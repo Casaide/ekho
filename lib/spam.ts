@@ -1,7 +1,9 @@
 // What to hide in a public chat: places, IRC channels and radio channels,
 // where anyone can write. People you trust are never hidden; a name or
 // nick that only claims to be a contact is held to the sender's limit but
-// not the flood rule; strangers to both.
+// not the flood rules; strangers to both. Being new, or a chat being busy, is
+// never enough to be hidden: it takes flooding, copying, or turning up with a
+// flood nobody could read.
 //
 // Hidden lines are kept, not dropped: the app shows them as a count to tap.
 
@@ -13,14 +15,21 @@ export type Hidden = 'muted' | 'fast' | 'flood' | 'repeat'
 export type Standing = 'trusted' | 'claimed' | 'stranger'
 
 const MINUTE = 60_000
-// A sender is new to a chat for this long after their first line there,
-// and a flood lasts this long after it calms.
-const FRESH = 10 * MINUTE
-// Lines a minute one sender gets, and in a flood, one seen before it.
-const EACH = 5
-const FLOODED_EACH = 2
-// Lines a minute from strangers, all told, that make a flood.
-const FLOOD = 20
+// Lines a minute one sender gets: more than anyone chatting types.
+const EACH = 15
+// Over this many lines a minute from strangers a chat is busy, which is fine
+// by itself. Only then is the same line, said by this many already, a copy.
+const BUSY = 20
+const COPIES = 5
+// Over this many, nobody can read along: a flood. While it lasts, strangers
+// who turned up with it are hidden, and the rest get this many a minute.
+const FLOOD = 60
+const FLOODED_EACH = 4
+// Lines that queued up while we were away (the phone asleep, the radio not
+// connected) all arrive at once: this long isn't counted towards any rate.
+const CATCH_UP = 20_000
+// Not running for this long, by the clock, the phone slept.
+const SLEPT = 15_000
 // Senders remembered per chat; past that, the one quiet longest goes.
 const SENDERS = 1000
 
@@ -31,8 +40,10 @@ interface Sender {
 }
 
 interface Chat {
-  lines: number[]
-  until: number
+  // Strangers' lines in the last minute, as many as the limits need.
+  lines: { at: number; shape: string }[]
+  // When the flood on now began; null without one.
+  flood: number | null
   senders: Map<string, Sender>
 }
 
@@ -42,63 +53,107 @@ export default class Shield {
   muted: Set<string>
 
   _chats: Map<string, Chat>
+  _catching: number
+  _ticked: number | null
 
   constructor(opts: { now?: () => number; muted?: Iterable<string> } = {}) {
     this.now = opts.now ?? Date.now
     this.muted = new Set(opts.muted ?? [])
     this._chats = new Map()
+    this._catching = -Infinity
+    this._ticked = null
   }
 
   // Why a line from `sender` in `chat` is hidden, or null to show it.
-  // `old`: said before we were listening (a place's replay, another
-  // device's history), so not counted towards any rate.
+  // `text`: what it says, to tell copies. `old`: said before we were
+  // listening (a place's replay, another device's history), so not counted
+  // towards any rate.
   judge(
     chat: string,
     sender: string,
     standing: Standing,
-    opts: { old?: boolean } = {}
+    opts: { text?: string; old?: boolean } = {}
   ): Hidden | null {
     if (standing === 'trusted') return null
     if (this.muted.has(sender)) return 'muted'
 
+    this._slept()
     const now = this.now()
+    const old = opts.old === true
     const c = this._chat(chat)
-    // Heard from before we were listening: not new here.
-    const s = c.senders.get(sender) ?? { first: opts.old === true ? now - FRESH : now, times: [] }
+    // Heard from before we were listening: here before any flood now.
+    const s = c.senders.get(sender) ?? { first: old ? -Infinity : now, times: [] }
     c.senders.delete(sender)
     c.senders.set(sender, s)
     if (c.senders.size > SENDERS) c.senders.delete(c.senders.keys().next().value!)
-    // Heard from before: here before any flood now, but counted nowhere.
-    if (opts.old === true) return null
+    if (old || now < this._catching) return null
 
     // Only as many times as a limit needs: a flood costs no more per line.
     s.times = s.times.filter((at) => now - at < MINUTE).slice(-EACH)
     s.times.push(now)
-    if (standing === 'claimed') return s.times.length > EACH ? 'fast' : null
+    const fast = s.times.length > EACH ? 'fast' : null
+    // Past their own limit it's hidden already, and counts towards no flood:
+    // one person can't make one that hides everyone else.
+    if (standing === 'claimed' || fast !== null) return fast
 
-    c.lines = c.lines.filter((at) => now - at < MINUTE).slice(-FLOOD)
-    c.lines.push(now)
-    if (c.lines.length > FLOOD) c.until = now + FRESH
-    if (now < c.until) {
-      if (now - s.first < FRESH) return 'flood'
-      return s.times.length > FLOODED_EACH ? 'fast' : null
+    const shape = shapeOf(opts.text ?? '')
+    c.lines = recent(c.lines, now).slice(-FLOOD)
+    const copies = shape === '' ? 0 : c.lines.filter((l) => l.shape === shape).length
+    c.lines.push({ at: now, shape })
+    if (c.lines.length <= FLOOD) c.flood = null
+    else c.flood ??= now
+    if (c.flood !== null) {
+      if (s.first > c.flood - MINUTE) return 'flood'
+      if (s.times.length > FLOODED_EACH) return 'fast'
     }
-    return s.times.length > EACH ? 'fast' : null
+    if (c.lines.length > BUSY && copies >= COPIES) return 'flood'
+    return null
   }
 
-  // Whether a chat is flooded now.
+  // Whether a chat is flooded now: over within a minute of calming.
   flooded(chat: string): boolean {
-    return this.now() < (this._chats.get(chat)?.until ?? 0)
+    return recent(this._chats.get(chat)?.lines ?? [], this.now()).length > FLOOD
+  }
+
+  // Lines that waited while we were away are about to arrive together:
+  // for a moment, how fast they come says nothing about who sent them.
+  catchUp(): void {
+    this._catching = this.now() + CATCH_UP
+  }
+
+  // Called every few seconds while the app runs, so a gap says the phone
+  // slept, whether or not Android said so. A line can wake it before the
+  // next tick, so each line looks too.
+  tick(): void {
+    this._slept()
+    this._ticked = this.now()
+  }
+
+  _slept(): void {
+    if (this._ticked === null || this.now() - this._ticked <= SLEPT) return
+    this._ticked = this.now()
+    this.catchUp()
   }
 
   _chat(id: string): Chat {
     let chat = this._chats.get(id)
     if (chat === undefined) {
-      chat = { lines: [], until: 0, senders: new Map() }
+      chat = { lines: [], flood: null, senders: new Map() }
       this._chats.set(id, chat)
     }
     return chat
   }
+}
+
+function recent<T extends { at: number }>(lines: T[], now: number): T[] {
+  return lines.filter((l) => now - l.at < MINUTE)
+}
+
+// What a line says less what a spammer changes between copies: case,
+// numbers and signs. Empty for one too short to tell (`hi`, 👍, `73`).
+function shapeOf(text: string): string {
+  const letters = text.toLowerCase().replace(/[^\p{L}]/gu, '')
+  return letters.length < 4 ? '' : letters.slice(0, 100)
 }
 
 // Whether a line is long enough that the same words from someone else

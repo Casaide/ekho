@@ -2,9 +2,13 @@ import bluetooth from 'bare-bluetooth'
 import meshtastic from 'bare-meshtastic'
 import type { Radio } from './types.ts'
 import { FatalError } from './link.ts'
+import type { Stopping } from './link.ts'
+import scan from './scan.ts'
+import sync from './sync.ts'
+import type { Sync } from './sync.ts'
 
 const { Central } = bluetooth
-const { Client, Mailbox } = meshtastic
+const { Mailbox } = meshtastic
 
 // Meshtastic asks clients for an MTU of 512, so a whole packet fits in one
 // read. Android starts at 23 and reads come back cut short without it; Apple
@@ -14,6 +18,13 @@ const MTU = 512
 // Say so when no radio turns up for this long: one paired with another phone
 // doesn't advertise.
 const HINT_AFTER = 20_000
+
+// How long the radio has to answer at first: the first connection asks for
+// its PIN, which takes a person a while to type.
+const FIRST = {
+  ms: 90_000,
+  reason: "the radio didn't answer: if your phone asked for its PIN, type it next time"
+}
 
 // Scan for the first Meshtastic radio over Bluetooth, connect, and resolve
 // with a bare-meshtastic Client once its node database has synced. Follows
@@ -37,7 +48,11 @@ export interface RadioConnection {
 }
 
 export default function connectRadio(
-  opts: { onstatus?: (status: string) => void; onlog?: (line: string) => void } = {}
+  opts: {
+    onstatus?: (status: string) => void
+    onlog?: (line: string) => void
+    stopping?: Stopping
+  } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
   // Detail for the log that would only confuse on screen.
@@ -48,7 +63,9 @@ export default function connectRadio(
     let peripheral: any = null
     let found = false
     let client: any = null
+    let syncing: Sync | null = null
     let hint: ReturnType<typeof setTimeout> | null = null
+    let stopLooking: (() => void) | null = null
     let settled = false
 
     // Hangs up the radio and ends the Bluetooth central, once. The client's
@@ -72,6 +89,8 @@ export default function connectRadio(
     const disconnect = () => {
       if (hint !== null) clearTimeout(hint)
       hint = null
+      stopLooking?.()
+      if (syncing !== null) syncing.stop()
       if (client !== null) client.destroy()
       if (central !== null) hangUp()
     }
@@ -111,6 +130,9 @@ export default function connectRadio(
       }
     }
 
+    if (opts.stopping?.stopped) return fail(new Error('stopped'))
+    if (opts.stopping) opts.stopping.onstop = () => fail(new Error('stopped'))
+
     step(() => {
       central = new Central()
 
@@ -124,7 +146,11 @@ export default function connectRadio(
           return fail(new FatalError('this device has no Bluetooth Low Energy'))
         }
         if (state !== 'poweredOn' || settled) return
-        step(() => central.startScan([meshtastic.SERVICE_UUID]))
+        stopLooking?.()
+        step(() => {
+          stopLooking = scan(central, meshtastic.SERVICE_UUID, { onfail: fail })
+        })
+        if (settled) return
         status('scanning for a meshtastic radio')
         hint = setTimeout(
           () => status('still looking: is the radio on, and disconnected from the Meshtastic app?'),
@@ -139,6 +165,7 @@ export default function connectRadio(
         found = true
         clearTimeout(hint!)
         hint = null
+        stopLooking!()
         status('found ' + (discovered.name ?? discovered.id) + ', connecting')
         step(() => {
           central.stopScan()
@@ -191,16 +218,13 @@ export default function connectRadio(
               { close: hangUp }
             )
 
-            client = new Client(mailbox)
-
-            // The radio sends its whole node list before it's ready; count it
-            // so the wait shows progress.
-            let nodes = 0
-            client.on('node', () => {
-              if (settled) return
-              nodes++
-              status('syncing: ' + nodes + (nodes === 1 ? ' node' : ' nodes') + ' so far')
+            syncing = sync(mailbox, {
+              onstatus: status,
+              onstall: lost,
+              first: FIRST,
+              ask: () => step(() => peripheral.read(fromRadio))
             })
+            client = syncing.client
 
             client.once('ready', () => {
               if (settled) return
@@ -214,7 +238,7 @@ export default function connectRadio(
             })
             client.on('error', lost)
 
-            status('syncing with the radio')
+            status('waiting for the radio: type its PIN if your phone asks')
 
             // On iOS, subscribing is what triggers pairing.
             peripheral.subscribe(fromNum)

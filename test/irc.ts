@@ -207,6 +207,7 @@ test('pings a quiet server, and gives up on a silent one', async (t) => {
   const { stream, irc } = client({ quiet: 20 })
   let destroyed: Error | null = null
   ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  stream.silent = true
 
   irc.connect()
   await new Promise((resolve) => setTimeout(resolve, 40))
@@ -224,6 +225,7 @@ test('gives up on a silent server even when its socket never says it closed', as
   const { stream, irc } = client({ quiet: 20, giveUp: 20 })
   let destroyed: Error | null = null
   ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  stream.silent = true
   const said: string[] = []
   irc.on('error', (err: Error) => said.push('error: ' + err.message))
   irc.on('close', () => said.push('close'))
@@ -244,6 +246,7 @@ test('gives up on a silent server even when its socket never says it closed', as
 test('a probe with no answer closes at once too', async (t) => {
   const { stream, irc } = client()
   ;(stream as any).destroy = () => {}
+  stream.silent = true
   let closed = 0
   irc.on('error', () => {})
   irc.on('close', () => closed++)
@@ -280,6 +283,7 @@ test('a probe passes on any answer, and drops a connection that gives none', asy
   const { stream, irc } = client()
   let destroyed: Error | null = null
   ;(stream as any).destroy = (err: Error) => (destroyed = err)
+  stream.silent = true
   const errors: string[] = []
   irc.on('error', (err: Error) => errors.push(err.message))
 

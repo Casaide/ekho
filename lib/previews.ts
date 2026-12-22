@@ -6,13 +6,17 @@ import type { Preview } from './links.ts'
 // The slice of fetch that previews use.
 export type Fetch = (
   url: string,
-  opts: { headers?: Record<string, string> }
-) => Promise<{
+  opts: { headers?: Record<string, string>; redirect?: 'manual' }
+) => Promise<Response>
+
+export interface Response {
   ok: boolean
+  status: number
   headers: { get(name: string): string | null }
+  body: (AsyncIterable<Uint8Array> & { cancel(): Promise<void> }) | null
   text(): Promise<string>
   arrayBuffer(): Promise<ArrayBuffer>
-}>
+}
 
 // Keeps an image's bytes in a file, and gives the file's path: the native
 // image view reads images from files.
@@ -47,6 +51,9 @@ const PAGE = 512 * 1024
 const IMAGE = 5 * 1024 * 1024
 const TIMEOUT = 8000
 
+// The most times a link may send us on to another.
+const HOPS = 5
+
 // Image types the native image views decode on every platform.
 const TYPES: Record<string, string> = {
   'image/png': 'png',
@@ -60,6 +67,11 @@ const TYPES: Record<string, string> = {
 // with a small picture, when given `kept`. A page that has nothing to show is
 // remembered as null, and the link shows plain; one that can't be reached is
 // tried again next session.
+//
+// Only https, for every step: a link, or what it redirects to, may name
+// anything, a router on the home network too, and what's there has no
+// certificate for the name, so nothing is asked of it. No more is read than
+// a preview needs, whatever length the site says.
 // Fetching tells the site this device's address, as any messenger's previews
 // do.
 //
@@ -131,11 +143,17 @@ export default class Previews extends EventEmitter {
     const embed = oembed(url)
     if (embed !== null) return this._embed(url, embed)
 
-    const res = await timed(
-      this.fetch(url, {
-        headers: { accept: 'text/html, image/*', 'user-agent': 'ekho (link preview)' }
-      })
-    )
+    const headers = { accept: 'text/html, image/*', 'user-agent': 'ekho (link preview)' }
+    const found = await this._get(url, headers, (res) => this._page(url, res))
+    if (found === null || found.imageUrl === null || found.image !== null) return found
+    // The page's image is a bonus: the preview shows without it if it fails.
+    try {
+      found.image = await this._image(found.imageUrl)
+    } catch {}
+    return found
+  }
+
+  async _page(url: string, res: Response): Promise<Preview | null> {
     if (!res.ok) return null
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     const length = Number(res.headers.get('content-length') ?? 0)
@@ -148,20 +166,14 @@ export default class Previews extends EventEmitter {
     }
 
     if (!type.includes('html') || length > PAGE) return null
-    const found = preview(url, (await timed(res.text())).slice(0, PAGE))
-    if (found === null || found.imageUrl === null) return found
-    // The page's image is a bonus: the preview shows without it if it fails.
-    try {
-      found.image = await this._image(found.imageUrl)
-    } catch {}
-    return found
+    return preview(url, b4a.toString(await start(res, PAGE)))
   }
 
   // A video's title, channel and thumbnail, from its oEmbed JSON.
   async _embed(url: string, from: string): Promise<Preview | null> {
-    const res = await timed(this.fetch(from, { headers: { accept: 'application/json' } }))
-    if (!res.ok) return null
-    const about = JSON.parse((await timed(res.text())).slice(0, PAGE))
+    const about = await this._get(from, { accept: 'application/json' }, async (res) =>
+      res.ok ? JSON.parse(b4a.toString(await start(res, PAGE))) : {}
+    )
     if (typeof about.title !== 'string') return null
     const found: Preview = {
       url,
@@ -196,7 +208,7 @@ export default class Previews extends EventEmitter {
         found.image = await this._image(found.imageUrl)
       } catch {}
     }
-    return found
+    return found.title === null && found.image === null ? null : found
   }
 
   async _keepFor(url: string, found: Preview | null): Promise<void> {
@@ -211,26 +223,73 @@ export default class Previews extends EventEmitter {
     })
   }
 
-  async _image(url: string): Promise<string | null> {
-    const res = await timed(this.fetch(url, { headers: { accept: 'image/*' } }))
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-    const length = Number(res.headers.get('content-length') ?? 0)
-    if (!res.ok || !(type in TYPES) || length > IMAGE) return null
-    return this._keep(url, type, res)
+  // What `use` makes of a site's answer, which is closed after, read or not.
+  // Redirects are followed here rather than by fetch, so that each is checked.
+  async _get<T>(
+    url: string,
+    headers: Record<string, string>,
+    use: (res: Response) => Promise<T>
+  ): Promise<T> {
+    let at = url
+    for (let hop = 0; hop <= HOPS; hop++) {
+      if (!/^https:\/\//i.test(at)) throw new Error('not https')
+      const asked = this.fetch(at, { headers, redirect: 'manual' })
+      let to: string | null
+      try {
+        const res = await timed(asked)
+        to = res.status >= 300 && res.status <= 399 ? res.headers.get('location') : null
+        if (to === null) return await use(res)
+      } finally {
+        // One that answers after we've given up is closed too.
+        asked.then(close, noop)
+      }
+      at = new URL(to, at).href
+    }
+    throw new Error('too many redirects')
   }
 
-  async _keep(
-    url: string,
-    type: string,
-    res: { arrayBuffer(): Promise<ArrayBuffer> }
-  ): Promise<string | null> {
+  _image(url: string): Promise<string | null> {
+    return this._get(url, { accept: 'image/*' }, async (res) => {
+      const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+      const length = Number(res.headers.get('content-length') ?? 0)
+      if (!res.ok || !(type in TYPES) || length > IMAGE) return null
+      return this._keep(url, type, res)
+    })
+  }
+
+  async _keep(url: string, type: string, res: Response): Promise<string | null> {
     if (this.save === null) return null
-    const bytes = new Uint8Array(await timed(res.arrayBuffer()))
+    // One byte over says it's too big.
+    const bytes = await start(res, IMAGE + 1)
     if (bytes.byteLength > IMAGE) return null
     this._pictures.set(url, { bytes, ext: TYPES[type] })
     return this.save(name(url) + '.' + TYPES[type], bytes)
   }
 }
+
+// The start of what a site sends, up to `max` bytes: the rest is never read.
+// One that sends too slowly is given up on.
+function start(res: Response, max: number): Promise<Uint8Array> {
+  return timed(read(res, max, Date.now() + TIMEOUT))
+}
+
+async function read(res: Response, max: number, until: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  if (res.body === null) return b4a.alloc(0)
+  for await (const chunk of res.body) {
+    chunks.push(chunk)
+    size += chunk.byteLength
+    if (size >= max || Date.now() > until) break
+  }
+  return b4a.concat(chunks).subarray(0, max)
+}
+
+function close(res: Response): void {
+  res.body?.cancel().catch(noop)
+}
+
+function noop(): void {}
 
 // A promise, or an error once it's taken too long.
 function timed<T>(promise: Promise<T>): Promise<T> {

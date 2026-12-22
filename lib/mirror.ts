@@ -121,8 +121,10 @@ export default class Mirror extends EventEmitter {
     } else if (entry.type === 'around') {
       messenger.setRadioChannels(entry.around.radioChannels)
       messenger.near = new Set(entry.around.near ?? [])
+      messenger.answers = entry.around.answers === true
       messenger.setBridges(entry.around.bridges ?? {})
       this.emit('around', entry.around)
+      if (entry.around.where !== undefined) this.emit('where', entry.around.where)
     } else if (entry.type === 'read' || entry.type === 'hidden') {
       const contact = messenger.contacts.get(entry.contact)
       if (contact === null) return

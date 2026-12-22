@@ -7,6 +7,8 @@ import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { KeepSetup } from './keeping.ts'
 import type { PushSetup } from './wakes.ts'
+import type { Battery } from './battery.ts'
+import type { Spot } from './where.ts'
 import { seal } from './seal.ts'
 import { lastKnown } from './messenger.ts'
 import { toJSON } from './profiles.ts'
@@ -43,6 +45,14 @@ export interface Around extends Seen {
   bridges?: Record<string, string>
   // Saved contacts whose phone is linked over Bluetooth now, by id.
   near?: string[]
+  // The phone's radio's battery, once it said.
+  battery?: Battery | null
+  // Where radios last said they were (lib/where.ts), only when that changed.
+  // Here rather than an entry of its own, which an older ekho takes for
+  // something else.
+  where?: Record<string, Spot>
+  // It takes `react`, and `reply` in `send` (missing from an older phone).
+  answers?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -109,6 +119,8 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  _where: Record<string, Spot> | null
+  _whereJson: string
   // Chats whose hidden lines changed, written at most once per `every`.
   _hidden: Set<string>
   _hiddenAt: number
@@ -139,6 +151,8 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._where = null
+    this._whereJson = ''
     this._hidden = new Set()
     this._hiddenAt = 0
     this._hiddenTimer = null
@@ -206,6 +220,17 @@ export default class Hub extends EventEmitter {
     }, wait)
   }
 
+  // Where radios are, if any moved, along with what's around: asked for less
+  // often than `around`, which changes every minute on a busy mesh and is much
+  // smaller.
+  where(spots: Record<string, Spot>): void {
+    const json = JSON.stringify(spots)
+    if (json === this._whereJson) return
+    this._whereJson = json
+    this._where = spots
+    this._appendWhere()
+  }
+
   // Number what isn't yet, and start the feed with the whole state if it's
   // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
@@ -244,7 +269,8 @@ export default class Hub extends EventEmitter {
     }
     this._hidden.clear()
     this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
-    if (this._around !== null) this._append({ type: 'around', around: this._around })
+    if (this._where !== null) this._appendWhere()
+    else if (this._around !== null) this._append({ type: 'around', around: this._around })
     // Every profile again: a device that dropped one, as with profiles off
     // that run, has them back from the whole state.
     if (!profiles) return this._appendProfiles()
@@ -264,7 +290,14 @@ export default class Hub extends EventEmitter {
       while (done < outbox.length) {
         const command = await outbox.get(done)
         done++
-        this.run(command)
+        // One that fails is passed over, or nothing after it is ever read.
+        try {
+          this.run(command, key)
+        } catch (err) {
+          console.error('linked device: a request failed', err)
+        } finally {
+          this._local = null
+        }
         this.emit('done', key, done)
       }
       reading = false
@@ -292,9 +325,14 @@ export default class Hub extends EventEmitter {
 
   // A linked device's request. From another device's core, so checked:
   // anything that isn't one is skipped.
-  run(command: Command): void {
+  // `from`: the swarm key of the device whose outbox it came from.
+  run(command: Command, from: string | null = null): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
+    if (command.type === 'history') {
+      if (from !== null) this.emit('history', from, command.fresh, command.history, command.asks)
+      return
+    }
     if (command.type === 'channel') {
       this.emit('channel', command.name, command.join)
       return
@@ -372,6 +410,13 @@ export default class Hub extends EventEmitter {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
       this._local = command.local
+      const answered = command.reply === undefined ? null : this._find(command.reply)
+      if (answered !== null && answered.contact === contact.id) {
+        const wrote = command.wrote === undefined ? {} : { wrote: command.wrote }
+        messenger.reply(answered, command.text, wrote)
+        this._local = null
+        return
+      }
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
@@ -382,7 +427,8 @@ export default class Hub extends EventEmitter {
     }
     const msg = this._find(command.ref)
     if (msg === null) return
-    if (command.type === 'retry') messenger.retry(msg)
+    if (command.type === 'react') messenger.react(msg, command.emoji)
+    else if (command.type === 'retry') messenger.retry(msg)
     else messenger.sendViaIrc(msg)
   }
 
@@ -443,11 +489,19 @@ export default class Hub extends EventEmitter {
     this._hidden.clear()
   }
 
+  // With nothing around known yet, it goes with the first that is.
+  _appendWhere(): void {
+    if (this._around === null) return
+    this._append({ type: 'around', around: { ...this._around, where: this._where! } })
+  }
+
   _appendAround(): void {
     const json = JSON.stringify(this._around)
     if (json === this._aroundJson) return
+    const first = this._aroundJson === ''
     this._aroundJson = json
     this._aroundAt = Date.now()
+    if (first && this._where !== null) return this._appendWhere()
     this._append({ type: 'around', around: this._around! })
   }
 
@@ -475,6 +529,14 @@ export default class Hub extends EventEmitter {
 }
 
 function valid(command: any): boolean {
+  if (command?.type === 'history') {
+    return (
+      Number.isInteger(command.fresh) &&
+      command.fresh > 0 &&
+      remote(command.history) &&
+      remote(command.asks)
+    )
+  }
   if (command?.type === 'send') {
     return (
       Number.isInteger(command.local) &&
@@ -483,10 +545,14 @@ function valid(command: any): boolean {
       command.text.length <= 1000 &&
       (command.via === null ||
         ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
+      (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.wrote === undefined ||
         (typeof command.wrote === 'string' && command.wrote.length <= 1000))
     )
+  }
+  if (command?.type === 'react') {
+    return Number.isInteger(command.ref) && short(command.emoji)
   }
   if (command?.type === 'save') {
     return typeof command.contact === 'string' && typeof command.saved === 'boolean'
@@ -582,4 +648,12 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function remote(value: any): boolean {
+  return hex(value?.key) && hex(value?.encryption)
+}
+
+function hex(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

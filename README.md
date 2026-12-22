@@ -28,15 +28,17 @@ Full guide with pictures: **[the wiki](https://github.com/Casaide/ekho/wiki)**.
 
 ## What it does
 
-ekho is a messenger for people with a Meshtastic radio, such as the Seeed T1000-E. You talk to **people**, not networks: each person has one conversation, however the messages got there.
+ekho is a messenger for people with a Meshtastic radio, any with Bluetooth, such as the Seeed T1000-E. You talk to **people**, not networks: each person has one conversation, however the messages got there.
 
 - **Over the air first.** When your radio has heard other radios recently, messages go out over LoRa, with no internet and no phone signal needed. Private messages show when they've been **delivered**.
 - **Over the internet when you're out of range.** If no radio has been heard for a while, ekho sends over IRC, on a server you choose. A server with a mesh bridge carries it onto the mesh for you and brings replies back.
 - **Nobody else needs ekho.** The people you write to keep using the Meshtastic app, or any IRC app.
 - **Channels when you want them.** ekho joins no public channel by itself: you pick the server's channels to join, if any. Channels your radio also has are marked as reaching the mesh; the rest are internet only.
 - **See who's around.** The search on chats finds everyone heard on the radio and everyone online in your channels, one entry per person, the closest first.
+- **A map of who's around.** The radios yours has heard, where they last said they were, with the public chats near them. It works with no internet.
+- **Replies and reactions** over the radio are the ones people on the Meshtastic app see.
 - **Links come alive.** Pages show a preview with their picture, and a link to a sound or video plays right in the conversation: send a voice note as a link to the recording.
-- **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Switch on `→ bg` above the message box to write in English and send in Bulgarian, with the Bulgarian shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
+- **Bulgarian in English, if you like.** Turn on translation in settings and messages with Bulgarian in them show in English, translated on your phone; hold one to see the original, or to translate any other. Pick a language in the message box to write in English and send in Bulgarian, German, Spanish or many more, with the translation shown before it goes. The models (Mozilla's, from Firefox Translations) download once. On Android and the Mac.
 - **You decide on failures.** If a radio message isn't delivered, ekho never resends it behind your back. Tap it to try the radio again or send it over the internet instead.
 
 <p align="center">
@@ -71,7 +73,7 @@ New versions install over the old one; your conversations are kept.
 The first time, ekho walks you through each choice. Nothing public is joined unless you pick it.
 
 1. **Paths:** turn on the radio, IRC, or both.
-2. **Radio:** close the Meshtastic app first (a radio pairs with **one device at a time**), then tap **connect t1000-e**. Choose whether to show the radio's channels, where everyone in range talks; direct messages always arrive.
+2. **Radio:** close the Meshtastic app first (a radio pairs with **one device at a time**), then tap **connect radio**. Choose whether to show the radio's channels, where everyone in range talks; direct messages always arrive.
 3. **IRC:** enter a server, a **nick** and a **password**, then **register** the first time or **log in**. No server is filled in for you.
 4. **Channels:** join any of the server's channels you want, or none.
 
@@ -127,7 +129,7 @@ Most often the Meshtastic app is still connected to it. Close it, then try again
 That's how the bridge shows mesh users on IRC: `|mt` for Meshtastic, `|mc` for MeshCore, `|bc` for Bitchat, `|ns` for Nostr.
 
 **Are my messages private?**
-Private messages over the radio are encrypted between the two radios. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.
+A lock shows when only the people in a chat can read it: over Nostr, over Bluetooth, and on a radio channel with its own key. Direct messages over the radio are encrypted between the two radios if both run Meshtastic 2.5 or later, but the radio doesn't tell ekho, so they have no lock. Messages over IRC aren't end-to-end encrypted: the server and the bridge can read them, and channel messages are public.
 
 **Something's wrong.**
 Open **settings** › **connection log**, copy it, and [open an issue](https://github.com/Casaide/ekho/issues) with it.

@@ -1,5 +1,7 @@
 import type { LinkState } from './link.ts'
 import type { Status } from './messenger.ts'
+import { low, said } from './battery.ts'
+import type { Battery } from './battery.ts'
 
 // The one line that says how messages go out right now: which path, why,
 // and the one thing to do about it, if any. Every other screen takes it as
@@ -15,6 +17,8 @@ export interface Overview {
   why: string
   // What a tap on the line's action does: open the radio, or IRC setup.
   action: 'radio' | 'setup' | null
+  // Worth saying before anything else: the radio's battery is low.
+  warning?: string
 }
 
 export interface Local {
@@ -31,6 +35,7 @@ export interface Local {
   // Saved contacts close by over Bluetooth now: said after the route
   // (`irc · bluetooth`), since Bluetooth never sets it for everyone.
   near: number
+  battery?: Battery | null
 }
 
 export interface Linked {
@@ -38,6 +43,8 @@ export interface Linked {
   online: boolean
   // The phone's status, as its feed last said; null until it has.
   remote: Status | null
+  // Its radio's battery.
+  battery?: Battery | null
 }
 
 const busy = (state: LinkState) => state === 'connecting' || state === 'waiting'
@@ -47,10 +54,19 @@ function nodes(count: number): string {
 }
 
 export function overview(local: Local): Overview {
+  return warned(near(local), local.radio === 'on' ? local.battery : null)
+}
+
+function warned(line: Overview, battery: Battery | null = null): Overview {
+  if (battery === null || !low(battery)) return line
+  return { ...line, warning: 'radio battery ' + said(battery) }
+}
+
+function near(local: Local): Overview {
   const line = route(local)
   if (local.near === 0 || line.head.split(' · ').includes('bluetooth')) return line
-  const near = local.near === 1 ? '1 contact close by' : local.near + ' contacts close by'
-  return { ...line, head: line.head + ' · bluetooth', why: line.why + ' · ' + near }
+  const who = local.near === 1 ? '1 contact close by' : local.near + ' contacts close by'
+  return { ...line, head: line.head + ' · bluetooth', why: line.why + ' · ' + who }
 }
 
 function route(local: Local): Overview {
@@ -73,13 +89,18 @@ function route(local: Local): Overview {
   const head = local.others.length > 0 ? local.others.join(' · ') : null
   const tone = head === null ? 'off' : 'other'
   if (local.radio === 'on') {
-    return { tone, head: head ?? 'no path', why: 'no radios heard, irc off', action: 'setup' }
+    return { tone, head: head ?? 'offline', why: 'no radios heard, irc off', action: 'setup' }
   }
   return { tone, head: head ?? 'offline', why: 'no radio, irc off', action: 'radio' }
 }
 
 // A device linked to a phone: the phone's route, said once.
 export function linkedOverview(linked: Linked): Overview {
+  const radio = linked.online && linked.remote !== null && linked.remote.radio
+  return warned(phoneRoute(linked), radio ? linked.battery : null)
+}
+
+function phoneRoute(linked: Linked): Overview {
   if (!linked.online) {
     return { tone: 'off', head: 'offline', why: 'phone not reachable', action: null }
   }

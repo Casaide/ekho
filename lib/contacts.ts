@@ -1,4 +1,4 @@
-import type { Contact, ContactLog, Login, Proof } from './types.ts'
+import type { Contact, ContactLog, Login, Proof, Via } from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -236,4 +236,14 @@ function npubish(key: string): string {
 
 function same(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
+}
+
+// Every way there is to a person, whether or not it can be used now.
+export function waysTo(contact: Contact): Via[] {
+  return [
+    ...(contact.nodes.length > 0 ? ['lora' as const] : []),
+    ...(contact.nicks.length > 0 ? ['irc' as const] : []),
+    ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
+    ...(contact.conversations.length > 0 ? ['ble' as const] : [])
+  ]
 }

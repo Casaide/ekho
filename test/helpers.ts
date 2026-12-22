@@ -1,21 +1,31 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
+import type { Radio } from '../lib/types.ts'
 
 // A duplex stand-in for the IRC socket: records what was written, and lets a
-// test play the server's side with `serve()`.
+// test play the server's side with `serve()`. It answers a PING as any server
+// does, unless `silent`: a client left open by an earlier test would otherwise
+// give up on it two and a half minutes on, in the middle of another.
 export class FakeStream extends EventEmitter {
   lines: string[]
   ended: boolean
+  silent: boolean
 
   constructor() {
     super()
     this.lines = []
     this.ended = false
+    this.silent = false
   }
 
   write(data: Uint8Array): boolean {
-    for (const line of b4a.toString(data).split('\r\n')) if (line) this.lines.push(line)
+    for (const line of b4a.toString(data).split('\r\n')) {
+      if (line) this.lines.push(line)
+      if (line.startsWith('PING') && !this.silent) {
+        queueMicrotask(() => this.serve(':server PONG server ' + line.slice(5) + '\r\n'))
+      }
+    }
     return true
   }
 
@@ -28,11 +38,13 @@ export class FakeStream extends EventEmitter {
   }
 }
 
+type SendOpts = NonNullable<Parameters<Radio['send']>[1]>
+
 // A bare-meshtastic Client stand-in: records sends, and lets a test play the
 // radio's side by emitting its events.
 export class FakeRadio extends EventEmitter {
   id: string
-  sent: { text: string; opts: { to?: number; id?: number; wantAck?: boolean } }[]
+  sent: { text: string; opts: SendOpts }[]
 
   constructor() {
     super()
@@ -40,7 +52,7 @@ export class FakeRadio extends EventEmitter {
     this.sent = []
   }
 
-  send(text: string, opts: { to?: number; id?: number; wantAck?: boolean } = {}): boolean {
+  send(text: string, opts: SendOpts = {}): boolean {
     this.sent.push({ text, opts })
     return true
   }
@@ -272,5 +284,149 @@ export class FakeGeo extends FakeNtfy {
 
   say(cell: string, from: string, text: string, name?: string): void {
     this.emit('message', { via: 'geo', from, to: cell, text, ...(name ? { name } : {}) })
+  }
+}
+
+// Messages as a Meshtastic radio sends them (FromRadio), for the parts of
+// ekho that read them: its own number, a node in its list, its telemetry,
+// and the end of the list.
+export const fromRadio = {
+  myInfo: (num: number) => proto([[3, proto([[1, num]])]]),
+  node: (
+    num: number,
+    longName: string,
+    battery: number | null = null,
+    position: Uint8Array | null = null
+  ) =>
+    proto([
+      [
+        4,
+        proto([
+          [1, num],
+          [
+            2,
+            proto([
+              [1, b4a.from('!' + num.toString(16).padStart(8, '0'))],
+              [2, b4a.from(longName)],
+              [3, b4a.from(longName.slice(0, 4))]
+            ])
+          ],
+          ...(position === null ? [] : ([[3, position]] as [number, Uint8Array][])),
+          ...(battery === null ? [] : ([[6, proto([[1, battery]])]] as [number, Uint8Array][]))
+        ])
+      ]
+    ]),
+  telemetry: (from: number, battery: number) =>
+    heard(from, 67, proto([[2, proto([[1, battery]])]])),
+  position: (from: number, position: Uint8Array) => heard(from, 3, position),
+  // A text message: on a channel, answering another.
+  text: (
+    from: number,
+    text: string,
+    opts: { id?: number; channel?: number; reply?: number; emoji?: boolean } = {}
+  ) => {
+    const data = b4a.concat([
+      proto([
+        [1, 1],
+        [2, b4a.from(text)]
+      ]),
+      ...(opts.reply === undefined ? [] : [fixed32(7, opts.reply)]),
+      ...(opts.emoji === true ? [fixed32(8, 1)] : [])
+    ])
+    return proto([
+      [
+        2,
+        b4a.concat([
+          fixed32(1, from),
+          fixed32(2, 0xffffffff),
+          proto([
+            [3, opts.channel ?? 0],
+            [4, data]
+          ]),
+          fixed32(6, opts.id ?? 1)
+        ])
+      ]
+    ])
+  },
+  complete: (id: number) => proto([[7, id]])
+}
+
+// Where a radio is, as it says it: degrees, when (seconds), and how many bits
+// are kept when it's rounded.
+export function position(lat: number, lon: number, time = 0, bits = 0): Uint8Array {
+  return b4a.concat([
+    fixed32(1, Math.round(lat * 1e7)),
+    fixed32(2, Math.round(lon * 1e7)),
+    ...(time === 0 ? [] : [fixed32(4, time)]),
+    ...(bits === 0 ? [] : [varint(23 * 8), varint(bits)])
+  ])
+}
+
+// Something heard from another radio, on a port.
+function heard(from: number, port: number, payload: Uint8Array): Uint8Array {
+  const data = proto([
+    [1, port],
+    [2, payload]
+  ])
+  return proto([[2, b4a.concat([fixed32(1, from), proto([[4, data]])])]])
+}
+
+function fixed32(field: number, value: number): Uint8Array {
+  const n = value >>> 0
+  return b4a.from([(field << 3) | 5, n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24])
+}
+
+// The id in a request for the node list, as `complete` answers with.
+export function wanted(request: Uint8Array): number {
+  let value = 0
+  for (let i = 1, scale = 1; i < request.length; i++, scale *= 128) {
+    value += (request[i] & 0x7f) * scale
+  }
+  return value
+}
+
+function proto(fields: [number, number | Uint8Array][]): Uint8Array {
+  const parts: Uint8Array[] = []
+  for (const [field, value] of fields) {
+    if (typeof value === 'number') parts.push(varint(field * 8), varint(value))
+    else parts.push(varint(field * 8 + 2), varint(value.byteLength), value)
+  }
+  return b4a.concat(parts)
+}
+
+function varint(value: number): Uint8Array {
+  const bytes = []
+  while (value > 0x7f) {
+    bytes.push((value % 128) | 0x80)
+    value = Math.floor(value / 128)
+  }
+  bytes.push(value)
+  return b4a.from(bytes)
+}
+
+// Timers run by hand: `tick` moves time on, in order.
+export function fakeTimers() {
+  let now = 0
+  let ids = 0
+  const waiting = new Map<number, { at: number; fn: () => void }>()
+  return {
+    now: () => now,
+    setTimeout(fn: () => void, ms: number) {
+      waiting.set(++ids, { at: now + ms, fn })
+      return ids
+    },
+    clearTimeout: (id: unknown) => void waiting.delete(id as number),
+    tick(ms: number) {
+      const end = now + ms
+      while (true) {
+        const next = [...waiting].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)
+        if (next.length === 0) break
+        const [id, timer] = next[0]
+        waiting.delete(id)
+        now = timer.at
+        timer.fn()
+      }
+      now = end
+    }
   }
 }

@@ -189,6 +189,7 @@ test('verified: only a proven message from them breaks through Do Not Disturb', 
     show: (_id, opts) => people.push(opts.person ?? null),
     cancel: () => {}
   })
+  notifier.picture = (contact) => '/pictures/' + contact.id + '.jpg'
   notifier.foreground = false
 
   fromNostr(nostr, MAYA, 'proven')
@@ -196,7 +197,11 @@ test('verified: only a proven message from them breaks through Do Not Disturb', 
   const ivan = messenger.addContact({ nicks: ['ivan'], saved: true })
   stream.serve(':ivan!u@h PRIVMSG dom :saved, never met\r\n')
 
-  t.deepStrictEqual(people, [{ key: maya.id, name: 'Maya' }, null, null])
+  t.deepStrictEqual(people, [
+    { key: maya.id, name: 'Maya', picture: '/pictures/' + maya.id + '.jpg' },
+    null,
+    null
+  ])
   t.ok(ivan)
 })
 
@@ -363,4 +368,32 @@ test('verified: their nick not logged in, in a channel, may not be them', (t) =>
   stream.serve(':maya!u@h PRIVMSG #hills :hi all\r\n')
   const line = messenger.thread(messenger.contacts.byNick('#hills')!).at(-1)!
   t.equal(messenger.trust(line), 'suspect')
+})
+
+test('links work as they stand only from someone proven, in a direct chat too', (t) => {
+  const { stream, nostr, messenger, maya } = setup()
+  const last = (contact: any) => messenger.thread(contact).at(-1)!
+
+  fromNostr(nostr, OTHER, 'look https://a.bg')
+  const stranger = messenger.contacts.all().find((c) => c.nostr.includes(OTHER))!
+  t.notOk(messenger.opensLinks(stranger, last(stranger)), 'a stranger writing first')
+
+  messenger.met(maya, { nostr: MAYA })
+  fromNostr(nostr, MAYA, 'look https://a.bg')
+  t.ok(messenger.opensLinks(maya, last(maya)), 'someone you met')
+
+  stream.serve(':maya!u@h PRIVMSG dom :look https://b.bg\r\n')
+  t.notOk(messenger.opensLinks(maya, last(maya)), 'anyone can take their nick')
+
+  t.ok(messenger.opensLinks(maya, messenger.send(maya, 'https://a.bg')), 'your own')
+})
+
+test("answering a stranger's link doesn't make it one of ours", (t) => {
+  const { stream, messenger } = setup()
+  stream.serve(':eve!u@h PRIVMSG dom :https://a.bg/xyz look at this\r\n')
+  const eve = messenger.contacts.byNick('eve')!
+  messenger.react(messenger.thread(eve)[0], '👍')
+
+  const ours = messenger.thread(eve).at(-1)!
+  t.equal(ours.text, '↩️ "eve: link look…": 👍')
 })

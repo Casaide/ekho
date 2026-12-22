@@ -2,8 +2,11 @@ import meshtastic from 'bare-meshtastic'
 import b4a from 'b4a'
 import type { RadioConnection } from './radio.ts'
 import { FatalError } from './link.ts'
+import type { Stopping } from './link.ts'
+import sync from './sync.ts'
+import type { Sync } from './sync.ts'
 
-const { Client, Framed } = meshtastic
+const { Framed } = meshtastic
 
 // Meshtastic radios talk at this rate over USB.
 const BAUD = 115200
@@ -44,7 +47,7 @@ export type Open = (path: string, opts: { baudRate: number }) => any
 export default function connectSerial(
   path: string,
   open: Open,
-  opts: { onstatus?: (status: string) => void; timeout?: number } = {}
+  opts: { onstatus?: (status: string) => void; timeout?: number; stopping?: Stopping } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
   const timeout = opts.timeout ?? TIMEOUT
@@ -54,15 +57,14 @@ export default function connectSerial(
     let client: any = null
     let settled = false
     let closed = false
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let syncing: Sync | null = null
 
     // Once, however it ends: asked, failed, or the radio gone. The port is
     // always freed, so the next attempt can open it.
     const close = () => {
       if (closed) return
       closed = true
-      if (timer !== null) clearTimeout(timer)
-      timer = null
+      if (syncing !== null) syncing.stop()
       if (client !== null) client.destroy()
       // At once, not once the stream above it gets round to it: the port
       // is free for the next attempt.
@@ -81,6 +83,9 @@ export default function connectSerial(
       reject(explain(cause, path))
     }
 
+    if (opts.stopping?.stopped) return fail(new Error('stopped'))
+    if (opts.stopping) opts.stopping.onstop = () => fail(new Error('stopped'))
+
     try {
       port = open(path, { baudRate: BAUD })
     } catch (err) {
@@ -89,22 +94,15 @@ export default function connectSerial(
     // Before it's ready these fail the attempt; after, they end the
     // connection, and the client's close tells the link.
     port.on('error', (err: Error) => (settled ? close() : fail(err)))
-    client = new Client(new Framed(port))
-
-    let nodes = 0
-    client.on('node', () => {
-      // It answered: a radio, however long the sync.
-      if (timer !== null) clearTimeout(timer)
-      timer = null
-      if (settled) return
-      nodes++
-      status('syncing: ' + nodes + (nodes === 1 ? ' node' : ' nodes') + ' so far')
+    syncing = sync(new Framed(port), {
+      onstatus: status,
+      onstall: fail,
+      first: { ms: timeout, reason: 'no meshtastic radio answered on ' + path }
     })
+    client = syncing.client
     client.once('ready', () => {
       if (settled) return
       settled = true
-      if (timer !== null) clearTimeout(timer)
-      timer = null
       status('synced')
       resolve({
         client,
@@ -115,7 +113,6 @@ export default function connectSerial(
     client.on('error', (err: Error) => (settled ? close() : fail(err)))
     client.on('close', () => (settled ? close() : fail(new Error('the radio was unplugged'))))
 
-    timer = setTimeout(() => fail(new Error('no meshtastic radio answered on ' + path)), timeout)
     status('connecting over usb')
     port.write(WAKE)
     client.sync()
