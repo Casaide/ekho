@@ -50,7 +50,8 @@ tap() {
   sleep 4
 }
 
-# press <words>: what says exactly that, or starts with it.
+# press <words> [<x>]: what says exactly that, or starts with it; or `x`
+# pixels to the left of it, for what says nothing itself.
 press() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
   at=$(adb shell cat /sdcard/ui.xml | python3 -c '
@@ -58,9 +59,10 @@ import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
     if text.startswith(sys.argv[1]):
         a, b, c, d = map(int, re.findall(r"\d+", box))
-        print((a + c) // 2, (b + d) // 2)
+        left = sys.argv[2:]
+        print(a - int(left[0]) if left else (a + c) // 2, (b + d) // 2)
         break
-' "$1")
+' "$@")
   if [ -z "$at" ]; then
     echo "nothing says $1" && return
   fi
@@ -81,22 +83,37 @@ tap 313 56
 shot map-world
 tap 215 270
 shot map-closer
-tap 200 230
-tap 200 230
-tap 200 230
+tap 187 278
+tap 187 278
+tap 187 278
 tap 200 230
 shot map-close
 
 start --map
 tap 313 56
 shot map-radios
+# Out, until they're one mark.
+tap 358 191
+tap 358 191
+shot map-grouped
+
+# Before anything is typed: a key press leaves touch mode, and Android then
+# greys whatever has the focus.
+start '!a7c3e91f'
+shot person
+
+start 'radio:private:trail crew'
+shot private
 
 start '#hiking'
 shot thread
-press 'as typed'
+# The options, left of the text.
+press message 50
+shot options
+press 'translate to'
 shot menu
 # Down the list to it.
-adb shell input swipe 800 1300 800 1050 600
+adb shell input swipe 400 1300 400 1050 600
 sleep 2
 shot menu-scrolled
 press Bulgarian
@@ -107,8 +124,5 @@ sleep 5
 adb shell input keyevent 4
 sleep 60
 shot menu-translated
-
-start '!a7c3e91f'
-shot person
 
 adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true

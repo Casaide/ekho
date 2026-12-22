@@ -269,8 +269,11 @@ export default class Hub extends EventEmitter {
     return this._tail
   }
 
-  // Read a linked device's outbox from `done`, now and as it grows.
-  follow(outbox: Log<Command>, key: string, done = 0): () => void {
+  // Read a linked device's outbox from `done`, now and as it grows. Returns
+  // what stops it. `keeper`: one that keeps IRC, so nothing it wants is done,
+  // as it may be someone else's and could write to anyone as you: it may only
+  // say where its history is.
+  follow(outbox: Log<Command>, key: string, done = 0, opts: { keeper?: boolean } = {}): () => void {
     let reading = false
     let stopped = false
     const read = async () => {
@@ -280,7 +283,12 @@ export default class Hub extends EventEmitter {
         const command = await outbox.get(done)
         if (stopped) break
         done++
-        this.run(command)
+        // One that fails is passed over, or nothing after it is ever read.
+        try {
+          if (opts.keeper !== true || command?.type === 'history') this.run(command, key)
+        } catch (err) {
+          console.error('linked device: a request failed', err)
+        }
         this.emit('done', key, done)
       }
       reading = false
@@ -294,9 +302,14 @@ export default class Hub extends EventEmitter {
 
   // A linked device's request. From another device's core, so checked:
   // anything that isn't one is skipped.
-  run(command: Command): void {
+  // `from`: the swarm key of the device whose outbox it came from.
+  run(command: Command, from: string | null = null): void {
     if (!valid(command)) return
     if (command.type === 'state') return this.snapshot()
+    if (command.type === 'history') {
+      if (from !== null) this.emit('history', from, command.fresh, command.history)
+      return
+    }
     if (command.type === 'channel') {
       this.emit('channel', command.name, command.join)
       return
@@ -493,6 +506,9 @@ export default class Hub extends EventEmitter {
 }
 
 function valid(command: any): boolean {
+  if (command?.type === 'history') {
+    return Number.isInteger(command.fresh) && command.fresh > 0 && remote(command.history)
+  }
   if (command?.type === 'send') {
     return (
       Number.isInteger(command.local) &&
@@ -604,4 +620,12 @@ function short(value: unknown): boolean {
 
 function addresses(value: unknown): boolean {
   return Array.isArray(value) && value.length <= 8 && value.every((a) => short(a))
+}
+
+function remote(value: any): boolean {
+  return hex(value?.key) && hex(value?.encryption)
+}
+
+function hex(value: unknown): boolean {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }

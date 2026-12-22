@@ -20,6 +20,12 @@ export interface Remote {
   encryption: string
 }
 
+// A core that can fork: Hypercore says so, then closes it.
+interface Forks {
+  on(event: 'conflict' | 'peer-add', listener: () => void): unknown
+  peers: unknown[]
+}
+
 // A device linked to this one, as the hub keeps it.
 export interface Device {
   name: string
@@ -38,6 +44,12 @@ export interface Device {
   asks?: { name: string; encryption: string }
   // How far its outbox has been done.
   done: number
+  // Its history forked from the copy here: not read again, as Hypercore
+  // won't, until it says it has new cores or links again.
+  forked?: boolean
+  // How many times it started its history afresh, as last heard: new cores
+  // it says it has count only if newer (a `history` command).
+  fresh?: number
 }
 
 // What's kept between runs. Keys are hex.
@@ -48,12 +60,20 @@ export interface Saved {
   // This device's swarm key pair comes from this.
   seed: string
   // Block encryption keys for this device's own feed and outbox, and its
-  // history and asks cores (missing from saves made before them).
+  // history core (missing from saves made before it).
   feed: string
   outbox: string
   history?: string
   // And for its keep core (lib/keep.ts).
   keep?: string
+  // How many times this device's history was started afresh, as after it
+  // forked (renew): each time, a new core under a new name.
+  fresh?: number
+  // What the core of the latest is named with, besides `fresh`.
+  cores?: string
+  // As a linked device: the `fresh` the hub was last told of, in the
+  // outbox. Behind `fresh`, it's told again (lib/always-on.ts).
+  told?: number
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
@@ -124,14 +144,14 @@ export default class Devices extends EventEmitter {
   feed: Log<Entry> & { key: Uint8Array; discoveryKey: Uint8Array }
   outbox: Log<Command> & { key: Uint8Array }
   // What this device's own paths did (anypath's history).
-  history: Log<Record> & { key: Uint8Array }
+  history: Log<Record> & Forks & { key: Uint8Array }
   // What devices that keep IRC for this one are told.
   keep: Log<KeepEntry> & { key: Uint8Array }
   // The hub's feed (its keep core, on a device that keeps IRC), once linked
   // to one and ready.
   hubFeed: any
-  // Devices were linked by a version that linked them another way: they have
-  // to be linked again.
+  // Saved by a version that linked devices another way: they have to be
+  // linked again, and every core is a new one.
   dropped: boolean
 
   _member: any
@@ -166,8 +186,10 @@ export default class Devices extends EventEmitter {
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.outbox, 'hex') }
     })
+    // A device that started its history afresh has a new core, named for it.
+    const renewed = this.saved.fresh ? '-' + this.saved.fresh + '-' + this.saved.cores : ''
     this.history = this.store.get({
-      name: 'history-' + VERSION,
+      name: 'history-' + VERSION + renewed,
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.history, 'hex') }
     })
@@ -291,11 +313,8 @@ export default class Devices extends EventEmitter {
           ? {}
           : {
               keeps: opts.keeps,
-              history: {
-                key: b4a.toString(this.history.key, 'hex'),
-                encryption: this.saved.history,
-                length: this.history.length
-              }
+              history: { ...this._mine(), length: this.history.length },
+              fresh: this.saved.fresh ?? 0
             })
       })
     )
@@ -334,10 +353,14 @@ export default class Devices extends EventEmitter {
   }
 
   // Another device's core, as this one reads it: its history or its asks.
+  // `onconflict`: called if it forks, listened for before it opens, as it
+  // may be found forked the moment it replicates.
   async remoteLog<T>(
-    remote: Remote
-  ): Promise<Log<T> & { peers: unknown[]; close: () => Promise<void> }> {
+    remote: Remote,
+    opts: { onconflict?: () => void } = {}
+  ): Promise<Log<T> & { peers: unknown[] }> {
     const core = this.store.get(open(remote))
+    if (opts.onconflict) core.on('conflict', opts.onconflict)
     await core.ready()
     core.download({ start: 0, end: -1 })
     return core
@@ -352,6 +375,11 @@ export default class Devices extends EventEmitter {
     const device: Device = { ...asked, name }
     if (keepsIrc(device)) device.asks = { name: random(), encryption: random() }
     return device
+  }
+
+  // This device's history core, as the hub opens it.
+  _mine(): Remote {
+    return { key: b4a.toString(this.history.key, 'hex'), encryption: this.saved.history! }
   }
 
   // What a device being linked is given.
@@ -399,6 +427,36 @@ export default class Devices extends EventEmitter {
     this._drop(device.swarm)
     if (this.saved.devices.length === 0) this.swarm.leave(this.feed.discoveryKey)
     this.emit('change')
+  }
+
+  // As a linked device whose own history forked or lost its end (a power
+  // cut): Hypercore won't take either version again, so the next run opens a
+  // new core under a new name, and tells the hub. The old one is kept.
+  renew(): void {
+    // Counted up, and from the clock once it's set, so it rises even past a
+    // saved state put back after the hub heard of a later one.
+    this.saved.fresh = Math.max((this.saved.fresh ?? 0) + 1, Math.floor(Date.now() / 1000))
+    // Named apart too: a saved state put back could count the same again.
+    this.saved.cores = random().slice(0, 16)
+    this.saved.history = random()
+    this.emit('change')
+  }
+
+  // As a linked device: tell the hub of a new core, if it wasn't yet. Again
+  // after any crash before it was.
+  // Told only once the hub reads the new history: one too old to know the
+  // command passes over it, so it's said again each start until one does.
+  async tell(): Promise<void> {
+    const fresh = this.saved.fresh ?? 0
+    if (fresh === 0 || this.saved.told === fresh) return
+    await this.outbox.append({ type: 'history', fresh, history: this._mine() })
+    const read = () => {
+      if (this.history.peers.length === 0 || this.saved.told === fresh) return
+      this.saved.told = fresh
+      this.emit('change')
+    }
+    this.history.on('peer-add', read)
+    read()
   }
 
   unlink(): void {
@@ -537,6 +595,7 @@ function request(data: Uint8Array): Device | null {
     if (!isRemote(asked.history)) return null
     device.keeps = ['irc']
     device.history = { ...pick(asked.history), read: length(asked.history) }
+    if (Number.isInteger(asked.fresh) && asked.fresh > 0) device.fresh = asked.fresh
   }
   return device
 }

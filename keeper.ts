@@ -58,17 +58,36 @@ const keeper = new AlwaysOn(
   }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
+// Its history forked or lost its end: new cores made and the phone told.
+// They open on starting again, which the service does (Restart= in its
+// unit). Close the store first, as stopping unclosed is how data goes missing.
+let stopping = false
+keeper.on('renewed', () => {
+  console.error('history: new cores ready; starting again to open them')
+  stopping = true
+  // Never left stopped with nobody to start it: gone in 10 s whatever.
+  setTimeout(() => Bare.exit(1), 10_000).unref()
+  setTimeout(async () => {
+    await keeper.destroy().catch(() => {})
+    Bare.exit(1)
+  }, 0)
+})
 
 try {
   await keeper.ready(typed === null ? null : parse(typed))
 } catch (err) {
-  console.error((err as Error).message)
-  if (!keeper.linked) {
-    console.error(
-      'On the phone, under devices, tap link an always-on device, then run: bare keeper.ts <code>'
-    )
+  // Starting again on new cores already: that's what goes on.
+  if (!stopping) {
+    console.error((err as Error).message)
+    if (!keeper.linked) {
+      console.error(
+        'On the phone, under devices, tap link an always-on device, then run: bare keeper.ts <code>'
+      )
+    }
+    Bare.exit(1)
   }
-  Bare.exit(1)
 }
 
-Bare.on('exit', () => keeper.destroy())
+Bare.on('exit', () => {
+  if (!stopping) keeper.destroy()
+})

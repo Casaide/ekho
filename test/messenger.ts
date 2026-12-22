@@ -189,7 +189,7 @@ test('sending fails cleanly when no path is up', (t) => {
   const msg = messenger.send(ivan, 'hello?')
 
   t.equal(msg.state, 'failed')
-  t.equal(msg.reason, 'IRC_OFFLINE')
+  t.equal(msg.reason, 'RADIO_OFFLINE', 'the way there is to them, never one that is not')
 })
 
 test('linking a nick merges that IRC contact into the person', (t) => {

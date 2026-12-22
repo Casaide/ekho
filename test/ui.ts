@@ -6,7 +6,7 @@ import Ui from '../lib/ui/index.ts'
 import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
-import { allPrivate, privacy, lineLock } from '../lib/ui/privacy.ts'
+import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { press, view, scroll, colors } from '../lib/ui/kit.ts'
@@ -2354,14 +2354,15 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(mesh, mesh.channel!, 'lora').locked, false, 'a public radio channel')
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
-  t.equal(privacy(mesh, node, 'lora').locked, true, 'a direct message on the radio')
-  t.ok(privacy(mesh, node, 'lora').says.includes('up to date'), 'and when it is not')
-  t.equal(privacy(mesh, node, 'lora', 'irc').locked, false, 'unless it also came over irc')
-  t.ok(privacy(mesh, node, 'lora', 'irc').says.includes('also came over irc'))
+  t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
+  t.ok(privacy(mesh, node, 'lora').says.includes('2.5 or later'), 'and when it is')
+  const both = privacyOf(mesh, node, { via: 'nostr', also: 'irc' })
+  t.equal(both.locked, false, 'nor one that also came over irc')
+  t.ok(both.says.includes('also came over irc'))
 
   t.equal(lineLock(mesh, node, { via: 'irc' }, 'irc'), null, 'a line as open as its chat: no lock')
-  t.equal(lineLock(mesh, node, { via: 'lora' }, 'irc'), true, 'a private line in an open chat')
-  t.equal(lineLock(mesh, node, { via: 'irc' }, 'lora'), false, 'an open line in a private chat')
+  t.equal(lineLock(mesh, node, { via: 'nostr' }, 'irc'), true, 'a private line in an open chat')
+  t.equal(lineLock(mesh, node, { via: 'irc' }, 'nostr'), false, 'an open line in a private chat')
   t.equal(lineLock(messenger, sofia, { via: 'irc' }, 'irc'), null)
 
   mesh.setRadioChannels([{ index: 0, name: 'home', role: 1, private: true }])
@@ -2992,7 +2993,7 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
 })
 
-test('a menu by send picks the language a chat goes out in, shown before it goes', async (t) => {
+test('options by the text pick the language a chat goes out in, shown before it goes', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills', '#travel'] })
   const languages = new Languages((code) => new FakeInto(code) as never, {
     fetch: async () => ['bg', 'de', 'xx']
@@ -3023,6 +3024,14 @@ test('a menu by send picks the language a chat goes out in, shown before it goes
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  const options = async (page?: string) => {
+    const node = thread._composer._options
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+    if (page !== undefined) await tap(page, menu.root)
+  }
+  const rows = () => texts(menu.root).filter((s) => s !== '')
   // Translated once typing pauses (400 ms): waited for, not timed, since a
   // busy runner's timers run late.
   const shows = async (words: string) => {
@@ -3036,52 +3045,62 @@ test('a menu by send picks the language a chat goes out in, shown before it goes
   ui.select(travel)
   type('on my way')
   await new Promise((r) => setTimeout(r, 500))
-  t.notOk(texts(ui.root).includes('goes out as'), 'nothing in the way as typed')
+  t.notOk(
+    texts(ui.root).some((s) => s.startsWith('goes out')),
+    'nothing in the way as typed'
+  )
   await tap('SEND')
   t.equal(last(travel).text, 'on my way')
 
   let saves = 0
   ui.on('writesIn', () => saves++)
-  await tap('as typed ▴')
+  await options()
   t.ok(menu.open)
+  t.deepStrictEqual(rows(), ['translate to', 'off ›'], 'one line for each option')
+  await tap('translate to', menu.root)
   t.deepStrictEqual(
-    texts(menu.root).filter((s) => s !== '' && s !== '✓'),
-    ['as typed', 'Bulgarian', 'German'],
-    'those there are, by name'
+    rows(),
+    ['‹ translate to', "don't translate", '✓', 'Bulgarian', 'German'],
+    'its choices, by name'
   )
   ui.select(hills)
   t.notOk(menu.open, 'another chat puts it away')
   ui.select(travel)
-  await tap('as typed ▴')
-  t.ok(ui.goBack() && ui.page === 'thread', 'back puts the menu away first')
+  await options('translate to')
+  t.ok(ui.goBack() && menu.open, 'back goes to the options first')
+  t.deepStrictEqual(rows(), ['translate to', 'off ›'])
+  t.ok(ui.goBack() && ui.page === 'thread', 'then puts them away')
   t.notOk(menu.open)
 
-  await tap('as typed ▴')
+  await options('translate to')
   await tap('German', menu.root)
   t.notOk(menu.open, 'picked, it closes')
   t.equal(languages.to('de').state, 'on', 'and its translator is fetched')
   t.equal(saves, 1)
   t.deepStrictEqual(ui.writesIn, { '#travel': 'de' }, 'kept by the chat')
-  t.ok(texts(ui.root).includes('German ▴'))
+  t.equal(thread._input.placeholder, 'message, in German', 'and said in the empty box')
 
   type('see you there')
   await tap('SEND')
   t.equal(last(travel).text, 'on my way', 'nothing goes before its translation was seen')
   t.ok(await shows('de:see you there'), 'it shows above the box')
+  t.ok(texts(ui.root).includes('goes out in German'))
   await tap('SEND')
   t.equal(last(travel).text, 'de:see you there', 'then goes out')
   t.equal(last(travel).wrote, 'see you there', 'keeping what you typed')
   t.equal(thread._input.value, '', 'and the box empties')
-  t.notOk(texts(ui.root).includes('goes out as'))
+  t.notOk(texts(ui.root).includes('goes out in German'))
 
   ui.select(hills)
-  await tap('as typed ▴')
-  t.equal(texts(menu.root).filter((s) => s !== '' && s !== '✓')[1], 'German', 'used ones first')
+  await options('translate to')
+  t.equal(rows()[3], 'German', 'used ones first')
   ui.select(travel)
 
   type('and you?')
   t.ok(await shows('de:and you?'), 'as you type, with no tap')
-  await tap('German ▴')
+  await options()
+  t.deepStrictEqual(rows(), ['translate to', 'German ›'])
+  await tap('translate to', menu.root)
   await tap('Bulgarian', menu.root)
   t.ok(await shows('bg:and you?'), 'another language, translated again')
   t.equal(languages.to('de').state, 'off', 'one model loaded at a time')
@@ -3097,12 +3116,13 @@ test('a menu by send picks the language a chat goes out in, shown before it goes
   t.equal(last(hills).text, 'hello', 'each chat has its own')
 
   ui.select(travel)
-  await tap('Bulgarian ▴')
-  await tap('as typed', menu.root)
+  await options('translate to')
+  await tap("don't translate", menu.root)
   type('bye')
   await tap('SEND')
-  t.equal(last(travel).text, 'bye', 'and back to as typed')
+  t.equal(last(travel).text, 'bye', 'and back to what was typed')
   t.deepStrictEqual(ui.writesIn, {})
+  t.equal(thread._input.placeholder, 'message')
 })
 
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
@@ -3281,13 +3301,65 @@ test('a chat has a lock when every way it has is private', (t) => {
 
   const old = messenger.contacts.add({ id: 'radio:private:gone', name: 'Gone', channel: true })
   t.notOk(allPrivate(messenger, old), 'nor one the radio no longer has')
+  t.notOk(privacy(messenger, old, 'lora').locked, 'by the message box too')
+  t.notOk(roomOf(messenger, old).info.includes('private'), 'and in its info')
   messenger.setRadioChannels([])
   t.ok(allPrivate(messenger, old), 'though until it says, its chat knows')
 
   const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], saved: true })
-  t.ok(allPrivate(messenger, lena), 'a person by radio')
+  t.notOk(allPrivate(messenger, lena), 'nor a person by radio')
+  lena.nodes = []
+  lena.nostr = ['c'.repeat(64)]
+  t.ok(allPrivate(messenger, lena), 'a person over nostr')
   lena.nicks = ['lena']
   t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
+
+  // By their name inside the chat too.
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const shown = () => ui._thread._private.style.display === 'flex'
+  ui.select(lena)
+  t.notOk(shown())
+  lena.nicks = []
+  ui.render()
+  t.ok(shown())
+  t.equal(ui._thread._route.text, 'via nostr', 'nostr is off, and still the only way to them')
+  t.ok(ui._thread._privacy.text.startsWith('private'), 'so the message box says the same')
+  t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
+})
+
+test('a message on a radio channel stays as private as it was when it went', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio)
+  const key = (own: boolean) =>
+    messenger.setRadioChannels([{ index: 0, name: 'Home', role: 1, private: own }])
+  key(false)
+  const mesh = messenger.contacts.all().find((c) => messenger.radioChannel(c) === 0)!
+  const old = messenger.send(mesh, 'before it had a key')
+  radio.emit('message', {
+    from: '!a7c3e91f',
+    name: 'Lena',
+    text: 'me too',
+    direct: false,
+    channel: 0
+  })
+  const theirs = messenger.thread(mesh).at(-1)!
+  key(true)
+  const now = messenger.contacts.all().find((c) => messenger.radioChannel(c) === 0)!
+  const recent = messenger.send(now, 'and after')
+
+  t.equal(privacyOf(messenger, now, recent).locked, true)
+  for (const msg of [old, theirs]) {
+    t.equal(privacyOf(messenger, now, msg).locked, false, msg.text)
+    t.equal(lineLock(messenger, now, msg, 'lora'), false, 'marked open in a private chat')
+  }
+  const unsaid = { via: 'lora' as const }
+  t.equal(privacyOf(messenger, now, unsaid).locked, false, 'one that does not say: not claimed')
+  t.equal(lineLock(messenger, now, unsaid, 'lora'), null, 'nor marked')
+
+  const slot = messenger.contacts.add({ id: 'radio:private:3', name: 'channel 3', channel: true })
+  messenger.setRadioChannels([])
+  t.equal(privacy(messenger, slot, 'lora').locked, false, 'nor a slot whose key was never known')
 })
 
 test('the map: radios where they say they are, tapped for who, dragged to look around', async (t) => {
@@ -3305,7 +3377,6 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   ui.open('map')
   t.ok(texts(map._panel).includes('public chats by area'))
   t.ok(map.look!.scale * 360 < 400, 'nothing known: the whole world')
-  t.ok(map._land.children.length > 100, 'and its land')
   // Android cuts a child of a view that hides its overflow to its own box.
   await new Promise((r) => setTimeout(r, 300))
   t.ok(map._ground.parent !== map._stage && map._ground.measure().height > 100)
@@ -3323,14 +3394,14 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   t.ok(texts(map._panel).includes('1 radio heard lately'), 'your own is not counted')
   t.ok(texts(map._ground).includes('you'))
 
-  const [lena] = map._marks
+  const [lena] = map._crowds
   map.tap(lena.x + 5, lena.y - 5)
   t.deepStrictEqual(texts(map._panel).slice(0, 2), ['Lena', '4.4 km away · heard just now'])
 
   const before = { ...map.look! }
   map.move(100, 0)
   t.ok(map.look!.lon < before.lon, 'dragged right, it looks further west')
-  t.equal(Math.round(map._marks[0].x), Math.round(lena.x + 100))
+  t.equal(Math.round(map._crowds[0].x), Math.round(lena.x + 100))
   ui.where.set('!0a11ce01', { lat: 46.4, lon: 14.2, about: 0, at: Date.now() })
   ui.render()
   t.ok(map.look!.lon < before.lon, 'and stays there')
@@ -3349,6 +3420,74 @@ test('the map: radios where they say they are, tapped for who, dragged to look a
   pressable(map._panel, 'join')!.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(followed, area.cell)
+})
+
+test('the map: radios near each other are one mark, tapped apart, or listed when they never part', async (t) => {
+  const drawn: { scale: number }[] = []
+  const ground = {
+    draw: (look: { scale: number }) => {
+      drawn.push(look)
+      return { source: '/nowhere/map.bmp', width: 760, height: 1600 }
+    }
+  }
+  const ui = new Ui(new Messenger(), actions(), { compact: true, ground: ground as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const map = ui._map
+  const put = (id: string, lat: number, lon: number, name?: string) =>
+    ui.where.set(id, {
+      lat,
+      lon,
+      about: 0,
+      at: Date.now(),
+      ...(name === undefined ? {} : { name })
+    })
+  put('!00000001', 46.36, 14.11, 'Lena')
+  put('!00000002', 46.361, 14.111, 'Tomas')
+  put('!00000003', 47.9, 16.2, 'Summit')
+  put('!00000004', 45.2, 13.1)
+  ui.open('map')
+  const sizes = () => map._crowds.map((c) => c.of.length).sort()
+  t.deepStrictEqual(sizes(), [1, 1, 2])
+  const labels = () => texts(map._ground)
+  t.ok(labels().includes('2') && labels().includes('Summit'))
+  t.notOk(
+    labels().some((s) => s.includes('0000')),
+    'one with no name says no number'
+  )
+  t.ok(texts(map._panel).includes('4 radios heard earlier'))
+
+  const before = map.look!.scale
+  const both = map._crowds.find((c) => c.of.length === 2)!
+  map.tap(both.x, both.y)
+  t.ok(map.look!.scale > before && map._crowds.every((c) => c.of.length === 1), 'they come apart')
+  t.ok(labels().includes('Lena') && labels().includes('Tomas'))
+
+  const times = drawn.length
+  ui.render()
+  t.equal(drawn.length, times, 'the background is drawn again only when it has to be')
+  map.move(40, 0)
+  t.equal(drawn.length, times + 1)
+
+  put('!00000002', 46.36, 14.11, 'Tomas')
+  ui.render()
+  const same = map._crowds.find((c) => c.of.length === 2)!
+  map.tap(same.x, same.y)
+  t.ok(texts(map._panel).includes('2 radios here'), 'at one spot, they are listed')
+  const [list] = map._panel.children
+  put('!00000003', 47.8, 16.1, 'Summit')
+  ui.render()
+  t.equal(map._panel.children[0], list, 'the same list while it says the same')
+  const row = pressable(map._panel, 'Lena')!
+  row.emit('pointerdown', { x: 5, y: 5 })
+  row.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(texts(map._panel)[0], 'Lena')
+  const lena = map._crowds.find((c) => c.of[0].id === '!00000001')!
+  map.tap(lena.x, lena.y)
+  t.ok(texts(map._panel).includes('2 radios here'), 'tapped again, the list again')
 })
 
 test('translations coming in leave what is being read where it is', async (t) => {
@@ -3515,4 +3654,51 @@ test('/join offers irc channels, never a radio channel’s own name', (t) => {
   const offered = texts(ui._thread._complete)
   t.ok(offered.includes('#hills'))
   t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
+})
+
+test("a stranger's direct message loads nothing until its link is asked for", (t) => {
+  const messenger = new Messenger()
+  const fetched: string[] = []
+  const asked: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => asked.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'kestrel',
+    text: 'see https://a.bg/1',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: true
+  })
+  const kestrel = messenger.contacts.byNode('!a1b2c3d4')!
+  ui.select(kestrel)
+  ui.render()
+  t.ok(texts(ui.root).includes('show link'))
+  t.deepStrictEqual(fetched, [])
+
+  const [line] = messenger.thread(kestrel)
+  ui._thread._toggle(line)
+  t.deepStrictEqual(asked, [], 'nothing opened by a tap on it')
+
+  ui._thread._unlocked.add(line.id)
+  ui.render()
+  t.ok(fetched.includes('https://a.bg/1'), 'asked for: loaded')
 })

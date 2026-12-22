@@ -31,6 +31,10 @@ export interface Colors {
   // Bluetooth: phones close by.
   ble: string
   failed: string
+  // The map: land (the sea is the ground), borders and coastlines.
+  land: string
+  border: string
+  coast: string
 }
 
 export interface Theme {
@@ -65,7 +69,10 @@ const phosphor: Theme = {
     ntfy: '#7FC8F8',
     geo: '#F5A97F',
     ble: '#E58BD0',
-    failed: '#F07178'
+    failed: '#F07178',
+    land: '#14231C',
+    border: '#315643',
+    coast: '#3F7F5F'
   }
 }
 
@@ -93,7 +100,10 @@ const lumen: Theme = {
     ntfy: '#74E6D2',
     geo: '#FFB48A',
     ble: '#F096DB',
-    failed: '#FF7A82'
+    failed: '#FF7A82',
+    land: '#0E1D23',
+    border: '#24505E',
+    coast: '#2C7D90'
   }
 }
 

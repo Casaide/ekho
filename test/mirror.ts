@@ -442,6 +442,47 @@ test('a linked device names the path the phone will take, from what it can send 
   t.equal(mac.send(maria, 'hi').via, 'irc')
 })
 
+test('what a linked device says goes privately never goes another way', async (t) => {
+  const { messenger, mac } = await linked()
+  // The phone has no Nostr, only a nick for them on IRC, which is up.
+  const lena = messenger.addContact({ name: 'lena', nick: 'lena', saved: true })
+  lena.nostr = ['ab'.repeat(32)]
+  await settle()
+  const there = mac.contacts.get(lena.id) ?? mac.addContact({ name: 'lena', nick: 'lena' })
+  there.nostr = ['ab'.repeat(32)]
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['nostr', 'irc'] })
+
+  t.equal(mac.send(there, 'only for you').via, 'nostr')
+  await settle()
+  const sent = messenger.thread(lena).at(-1)!
+  t.equal(sent.text, 'only for you')
+  t.equal(sent.via, 'nostr')
+  t.equal(sent.state, 'failed', 'rather than in the open')
+
+  // Close by when the phone last said, but Nostr reaches them anywhere.
+  there.conversations = [{ topic: 'ab', logs: {} } as never]
+  mac.near = new Set([there.id])
+  mac.setRemote({ ...mac.status(), route: 'irc', live: ['ble', 'nostr', 'irc'] })
+  mac.send(there, 'wherever you are')
+  await settle()
+  t.equal(messenger.thread(lena).at(-1)!.via, 'nostr')
+})
+
+test('one request that fails does not stop the rest of a linked device’s', async (t) => {
+  const { messenger, mac } = await linked()
+  const georgi = mac.contacts.byNick('georgi')!
+  const { send } = messenger
+  messenger.send = () => {
+    throw new Error('broken')
+  }
+  mac.send(georgi, 'lost')
+  await settle()
+  messenger.send = send
+  mac.send(georgi, 'arrives')
+  await settle()
+  t.equal(messenger.thread(messenger.contacts.byNick('georgi')!).at(-1)!.text, 'arrives')
+})
+
 test('the phone tells a linked device which paths can send', async (t) => {
   const { messenger } = await linked()
   t.deepStrictEqual(messenger.status().live, ['irc'])
@@ -747,4 +788,29 @@ test('once stopped, what a forgotten device asks is not done', async (t) => {
   await settle()
   t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'], 'not sent')
   t.equal(messenger.thread(georgi).length, 2)
+})
+
+// An always-on device that started new history says so in its outbox: only
+// what names a core is taken, as from the device it came from, and nothing
+// else it might ask.
+test('an always-on device may only say where its history is', async (t) => {
+  const { stream, messenger } = phone()
+  const outbox = new FakeLog<Command>()
+  const hub = new Hub(messenger, new FakeLog<Entry>())
+  await hub.ready()
+  hub.follow(outbox, 'pi', 0, { keeper: true })
+  const told: unknown[][] = []
+  hub.on('history', (...args: unknown[]) => told.push(args))
+  stream.lines.length = 0
+
+  const history = { key: 'a'.repeat(64), encryption: 'b'.repeat(64) }
+  const contact = messenger.contacts.byNick('georgi')!.id
+  await outbox.append({ type: 'send', local: 1, contact, text: 'as you', via: null })
+  await outbox.append(null as never)
+  await outbox.append({ type: 'history', fresh: 1, history: { key: 'nope' } } as never)
+  await outbox.append({ type: 'history', history } as never)
+  await outbox.append({ type: 'history', fresh: 1, history })
+  await settle()
+  t.deepStrictEqual(told, [['pi', 1, history]])
+  t.deepStrictEqual(stream.lines, [])
 })

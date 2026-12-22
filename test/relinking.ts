@@ -75,7 +75,8 @@ async function onMac(t: any, phone: Phone) {
   return { messenger, linker, link, say }
 }
 
-async function onPi(t: any, phone: Phone, name: string, where = dir(name)) {
+// `code`: link it; else start it again, linked.
+async function onPi(t: any, phone: Phone, name: string, where = dir(name), code = true) {
   const streams: FakeStream[] = []
   const dial = () => {
     const stream = new FakeStream()
@@ -85,10 +86,10 @@ async function onPi(t: any, phone: Phone, name: string, where = dir(name)) {
   const pi = new AlwaysOn(where, dial, { name, grace: 50, again: 50 })
   pi.devices.pairing = phone.pairing
   t.teardown(() => pi.destroy())
-  phone.linker.open({ keeper: true })
-  await pi.ready(parse(phone.linker.code!))
+  if (code) phone.linker.open({ keeper: true })
+  await pi.ready(code ? parse(phone.linker.code!) : null)
   connect(phone.linker.devices, pi.devices)
-  return { pi, streams }
+  return { pi, streams, where }
 }
 
 test('a Mac linked again, forgotten first or not, sends each message once', async (t) => {
@@ -220,4 +221,31 @@ test('an always-on device linked again by a new version starts afresh', async (t
   t.equal(pi.keeping!.irc, false)
   phone.online()
   t.ok(await until(() => pi.phoneUp()), 'and it hears the phone take the nick')
+})
+
+test('an always-on device that lost the end of its history starts anew, heard by the phone', async (t) => {
+  const phone = await onPhone(t)
+  const { pi, streams, where } = await onPi(t, phone, 'pi')
+  await until(() => streams.length === 1)
+  streams[0].serve(':irc.example.net 001 kai :Welcome\r\n')
+  streams[0].serve(':bo!u@h PRIVMSG kai :one\r\n')
+  t.ok(await until(() => phone.messenger.contacts.byNick('bo') !== null))
+  await pi.destroy()
+  const before = phone.linker.devices.saved.devices[0].history!.key
+
+  const file = path.join(where, 'keeper.json')
+  const state = JSON.parse(b4a.toString(fs.readFileSync(file) as Uint8Array))
+  state.written += 1
+  fs.writeFileSync(file, b4a.from(JSON.stringify(state)))
+  const cut = await onPi(t, phone, 'pi', where, false)
+  t.ok(cut.pi.renewed)
+  await cut.pi.destroy()
+
+  const again = await onPi(t, phone, 'pi', where, false)
+  t.ok(await until(() => phone.linker.devices.saved.devices[0].history!.key !== before))
+  t.ok(await until(() => again.streams.length === 1), 'on IRC again')
+  again.streams[0].serve(':irc.example.net 001 kai :Welcome\r\n')
+  again.streams[0].serve(':ana!u@h PRIVMSG kai :two\r\n')
+  t.ok(await until(() => phone.messenger.contacts.byNick('ana') !== null))
+  t.equal(phone.linker.error, null)
 })
