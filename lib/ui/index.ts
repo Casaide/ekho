@@ -61,7 +61,9 @@ import type Nearby from '../nearby.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
 import type Backups from '../backups.ts'
-import type { FileRecord } from '../files.ts'
+import type { FileRecord, Picked } from '../files.ts'
+import { drop } from '../shared.ts'
+import type { Shared } from '../shared.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
 import type Meeting from '../meet.ts'
@@ -70,6 +72,7 @@ import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
 import MutedScreen from './muted.ts'
+import ShareScreen from './share.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
 import type { LinkState } from './linking.ts'
@@ -163,7 +166,8 @@ const PAGES = [
   'contact',
   'setup',
   'log',
-  'muted'
+  'muted',
+  'share'
 ] as const
 
 export type Page = (typeof PAGES)[number]
@@ -281,6 +285,8 @@ export default class Ui extends EventEmitter {
   // being added, until you say yes.
   machines: Machines | null
   adding: Invite | null
+  // Shared from another app, until you say who it's for.
+  incoming: Shared | null
   // This build's version; a build that isn't a release has none to give.
   version: string | null
   root: any
@@ -332,6 +338,7 @@ export default class Ui extends EventEmitter {
   _setup!: Setup
   _log!: LogScreen
   _muted!: MutedScreen
+  _share!: ShareScreen
   _onboarding!: Onboarding
 
   constructor(
@@ -401,6 +408,7 @@ export default class Ui extends EventEmitter {
     this.sharing = null
     this.machines = null
     this.adding = null
+    this.incoming = null
 
     this.linking = {
       role: 'alone',
@@ -515,6 +523,7 @@ export default class Ui extends EventEmitter {
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._muted = new MutedScreen(this)
+    this._share = new ShareScreen(this)
     this._onboarding = new Onboarding(this)
 
     // Errors show here, above an app that keeps working.
@@ -633,6 +642,7 @@ export default class Ui extends EventEmitter {
     if (this.page === 'chats') return false
     // Not now: it isn't asked again later.
     if (this.page === 'machines') this.adding = null
+    if (this.page === 'share') this._unshare()
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
       return true
@@ -746,13 +756,62 @@ export default class Ui extends EventEmitter {
   // Have the user pick a file for a contact.
   sendFile(contact: Contact): void {
     this.say(null)
-    this.attachments!.send(contact).catch((err) => {
-      const why = (err as Error).message
-      if (why === 'EMPTY') this.say("that file is empty, so there's nothing to send")
-      else if (why === 'NO_SPACE') this.say('not enough space here to send that')
-      else this.say("couldn't open that file")
-      this.schedule()
-    })
+    this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
+  }
+
+  // Files the user chose in another app, one after another: each is copied
+  // first, and needs the room.
+  async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
+    for (const file of files) {
+      try {
+        await this.attachments!.offer(contact, file)
+      } catch (err) {
+        this._unsent(err as Error)
+      }
+    }
+  }
+
+  _unsent({ message }: Error): void {
+    if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
+    else if (message === 'NO_SPACE') this.say('not enough space here to send that')
+    else this.say("couldn't open that file")
+    this.schedule()
+  }
+
+  // Why no file can go to a contact, in words, or null when one can.
+  whyNoFile(contact: Contact): string | null {
+    return this.attachments === null ? "files didn't start" : this.attachments.why(contact)
+  }
+
+  // Shared from another app: who it's for is asked first. During the first
+  // run it waits for its end, as leaving it would skip the rest.
+  receive(shared: Shared): void {
+    this._unshare()
+    if (shared.text === '' && shared.files.length === 0) {
+      if (this.page === 'share') this.back()
+      return this.showError("couldn't open what was shared")
+    }
+    this.incoming = shared
+    if (!this.onboarded) return
+    if (this.page === 'share') this.render()
+    else this.open('share')
+  }
+
+  // Into that chat's message box, with chats behind it. Nothing is sent.
+  shareWith(contact: Contact): void {
+    const { text: words, files } = this.incoming!
+    this.incoming = null
+    this._thread.add(contact, words, files)
+    this.tab = 'chats'
+    this.page = 'chats'
+    this._history = []
+    this.select(contact)
+  }
+
+  _unshare(): void {
+    if (this.incoming !== null) drop(this.incoming.files)
+    this.incoming = null
+    this._history = this._history.filter(({ page }) => page !== 'share')
   }
 
   // One that was saved, in whichever app opens its kind.
@@ -963,6 +1022,7 @@ export default class Ui extends EventEmitter {
     this.tab = 'chats'
     // A machine's link opened meanwhile.
     if (this.adding !== null) return this.open('machines')
+    if (this.incoming !== null) return this.open('share')
     this.render()
   }
 
@@ -1476,6 +1536,7 @@ export default class Ui extends EventEmitter {
       this._setup,
       this._log,
       this._muted,
+      this._share,
       this._onboarding
     ]
   }
@@ -1500,7 +1561,8 @@ export default class Ui extends EventEmitter {
       contact: this._contact,
       setup: this._setup,
       log: this._log,
-      muted: this._muted
+      muted: this._muted,
+      share: this._share
     }
     return screens[page]
   }

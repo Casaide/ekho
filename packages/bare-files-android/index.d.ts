@@ -6,10 +6,20 @@ declare namespace files {
     name: string
     size: number | null
   }
+
+  // What another app shared: words, files, or both, and how many files
+  // couldn't be opened.
+  interface Shared {
+    text: string
+    files: Picked[]
+    left: number
+  }
 }
 
 declare const files: {
   pick(): Promise<files.Picked | null>
+  // What was shared since last asked, once.
+  shared(): files.Shared | null
   // A new file in Downloads, hidden until `commit`, by its address.
   create(name: string): string
   // It open for writing, from its start: the caller's to close.

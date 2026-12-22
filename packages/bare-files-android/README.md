@@ -1,11 +1,24 @@
 # bare-files-android
 
-Pick any file with Android's file picker, save files to Downloads and open them, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
+Pick any file with Android's file picker, save files to Downloads and open them, and take what other apps share, for the [Bare](https://github.com/holepunchto/bare) runtime. No permission is needed. Files are handed over as open file descriptors, so one of any size is read and written a piece at a time with `bare-fs`. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
 
 The app's manifest declares the activity that asks for the file:
 
 ```xml
 <activity android:name="bare.files.android.OpenActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+```
+
+To be in the share menu of other apps, it declares this too. It opens what was shared, then the app:
+
+```xml
+<activity android:name="bare.files.android.ShareActivity" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="...">
+  <intent-filter>
+    <action android:name="android.intent.action.SEND" />
+    <action android:name="android.intent.action.SEND_MULTIPLE" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:mimeType="*/*" />
+  </intent-filter>
+</activity>
 ```
 
 ## Usage
@@ -22,6 +35,11 @@ const out = files.write(uri)
 // ... write to `out` with bare-fs, sync and close it ...
 files.commit(uri)
 files.open(uri)
+
+// What another app shared, once, or null: ask on starting and on resuming.
+// Its files are open for reading; close each `fd` when done. `left` is how
+// many couldn't be opened.
+const shared = files.shared() // { text, files: [{ fd, name, size }], left }
 ```
 
 ## License

@@ -127,9 +127,15 @@ export default class Attachments extends EventEmitter {
   async send(contact: Contact): Promise<boolean> {
     const picked = await this._pick!()
     if (picked === null) return false
+    await this.offer(contact, picked)
+    return true
+  }
+
+  // Offer one the user chose already, here or in another app. Rejects as
+  // `send` does.
+  async offer(contact: Contact, picked: Picked): Promise<void> {
     const { state } = await this.files.offer(contact.id, picked)
     if (state === 'offered' || state === 'wanted') this.allow(contact)
-    return true
   }
 
   // Yes to one of theirs, or try again.

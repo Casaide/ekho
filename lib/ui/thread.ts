@@ -20,7 +20,9 @@ import Composer from './composer.ts'
 import MessageOptions from './options.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
 import type { Now } from './attachment.ts'
-import type { FileRecord } from '../files.ts'
+import type { FileRecord, Picked } from '../files.ts'
+import { drop } from '../shared.ts'
+import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
 import { icon, glyph } from './icons.ts'
@@ -54,6 +56,9 @@ import {
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
 const LIMIT = { lora: 200, irc: 150 }
+// Over Nostr or a log, private and with no radio in the way: a link of any
+// usual length fits.
+const LONG = 2000
 
 // Why a line is hidden, in words.
 const WHY: Record<string, string> = {
@@ -140,8 +145,9 @@ function meaning(msg: Message): string {
 // neither.
 type Meant = 'private' | 'asked' | null
 
-// What's typed and not sent, by conversation, with the message it answers.
-type Drafts = Map<string, { text: string; meant: Meant; answers: Message | null }>
+// What's typed and not sent, by conversation, with the message it answers
+// and the files that go with it.
+type Drafts = Map<string, { text: string; meant: Meant; answers: Message | null; files: Picked[] }>
 
 // A conversation, log style: one line per message with time, who, the path
 // it took and its state, then the text. The composer shows whether the
@@ -189,6 +195,11 @@ export default class Thread {
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
+  // Files shared from another app, to go with the next SEND, and their line
+  // above the box.
+  _adding: Picked[]
+  _added: any
+  _addedKey: string
   // What the list shows, to rebuild it only when that changes.
   _shown: string
   // The files drawn, by their message.
@@ -295,6 +306,9 @@ export default class Thread {
     this._open = null
     this._replyTo = null
     this._replying = view({ display: 'none' })
+    this._adding = []
+    this._added = view({ display: 'none' })
+    this._addedKey = ''
     this._shown = ''
     this._files = new Map()
     this._end = ''
@@ -429,9 +443,15 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [this._told, this._replying, this._complete, this._note, this._preview]) {
-      this._composer.above.appendChild(node)
-    }
+    const above = [
+      this._told,
+      this._replying,
+      this._added,
+      this._complete,
+      this._note,
+      this._preview
+    ]
+    for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
     this.root = view({ flex: 1 }, [
@@ -668,6 +688,7 @@ export default class Thread {
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
     this._renderRoute(contact)
     this._renderReplying()
+    this._renderAdded(contact)
     this.renderCompose()
     this._renderDetail(contact)
 
@@ -1810,6 +1831,53 @@ export default class Thread {
     this._replying.appendChild(link('cancel', () => this._reply(null)))
   }
 
+  // What was shared from another app, into this conversation's message box,
+  // after whatever is typed there already.
+  add(contact: Contact, words: string, files: Picked[]): void {
+    const drafts = this.drafts()
+    const draft = drafts.get(contact.id)
+    // Another app's words are never a command: `//` is a plain slash.
+    const plain = words.startsWith('/') ? '/' + words : words
+    const typed = draft?.text.trim() ?? ''
+    drafts.set(contact.id, {
+      text: typed === '' ? plain : (typed + ' ' + words).trim(),
+      meant: draft?.meant ?? null,
+      answers: draft?.answers ?? null,
+      files: [...(draft?.files ?? []), ...files]
+    })
+    this._writing = null
+  }
+
+  // Files waiting for SEND, how they go, and a way to leave them out.
+  _renderAdded(contact: Contact): void {
+    const files = this._adding
+    const connects = this.ui.attachments?.connects(contact) === true
+    const key =
+      files.length === 0 ? '' : [filesLine(files), displayName(contact), connects].join('\u0000')
+    if (key === this._addedKey) return
+    this._addedKey = key
+    clear(this._added)
+    this._added.style = files.length === 0 ? { display: 'none' } : { gap: 2, paddingTop: 8 }
+    if (files.length === 0) return
+    const how =
+      'straight from your phone to ' +
+      displayName(contact) +
+      "'s, once they say yes." +
+      (connects ? " you'll each see the other's internet address." : '')
+    const remove = link('remove', () => {
+      drop(this._adding)
+      this._adding = []
+      this.render()
+    })
+    this._added.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+        text('📎 ' + filesLine(files), { color: colors.text, fontSize: 12, flex: 1 }, 1),
+        remove
+      ])
+    )
+    this._added.appendChild(text(how, { color: colors.muted, fontSize: 11, lineHeight: 16 }, 3))
+  }
+
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
   _path(msg: Message): string {
     if (msg.also !== undefined) {
@@ -1875,6 +1943,7 @@ export default class Thread {
     this._input.value = draft?.text ?? ''
     this._meant = draft?.meant ?? null
     this._replyTo = draft?.answers ?? null
+    this._adding = draft?.files ?? []
     this.say(null)
   }
 
@@ -1882,19 +1951,28 @@ export default class Thread {
   // place.
   drafts(): Drafts {
     if (this._writing === null) return this._drafts
-    const draft = { text: this._input.value, meant: this._meant, answers: this._replyTo }
-    if (draft.text === '' && draft.answers === null) this._drafts.delete(this._writing)
+    const draft = {
+      text: this._input.value,
+      meant: this._meant,
+      answers: this._replyTo,
+      files: this._adding
+    }
+    const empty = draft.text === '' && draft.answers === null && draft.files.length === 0
+    if (empty) this._drafts.delete(this._writing)
     else this._drafts.set(this._writing, draft)
     return this._drafts
   }
 
   // What was typed to someone deleted, gone with them.
   forget(id: string): void {
-    this._drafts.delete(id)
+    const drafts = this.drafts()
+    drop(drafts.get(id)?.files ?? [])
+    drafts.delete(id)
     if (this._writing !== id) return
     this._writing = null
     this._input.value = ''
     this._replyTo = null
+    this._adding = []
     this._mean(null)
   }
 
@@ -1909,7 +1987,9 @@ export default class Thread {
     const draft = drafts.get(from)
     drafts.delete(from)
     if (this._writing === from || this._writing === to) this._writing = null
-    if (draft !== undefined && !drafts.has(to)) drafts.set(to, draft)
+    if (draft === undefined) return
+    if (drafts.has(to)) drop(draft.files)
+    else drafts.set(to, draft)
   }
 
   // Whether what's typed was typed as private: SEND asks once more if it no
@@ -1968,10 +2048,13 @@ export default class Thread {
     return this.ui.messenger.routeFor(contact)
   }
 
-  // Room left: LoRa packets and motaba's bridge both have a byte limit.
+  // Room left: LoRa packets and motaba's bridge both have a byte limit. A
+  // linked device goes by theirs, as its phone may send over either.
   _limit(): number {
     const contact = this.ui.selected
     if (contact === null || this._via(contact) === 'lora') return LIMIT.lora
+    const own = this.ui.messenger.relay === null
+    if (own && ['nostr', 'ble'].includes(this._via(contact))) return LONG
     return LIMIT.irc
   }
 
@@ -2110,9 +2193,12 @@ export default class Thread {
   // Send: lit once there's something to send, green when it goes privately
   // and amber when it doesn't.
   _styleSend(): void {
-    const ready = this._input.value.trim() !== '' && this._outgoing() !== null
+    const typed = this._input.value.trim() !== ''
+    const ready = (typed || this._adding.length > 0) && this._outgoing() !== null
     const contact = this.ui.selected
-    this._composer.setSend(ready, lockColor(contact !== null && this._locked(contact)))
+    // Files only ever go privately.
+    const locked = contact !== null && (this._locked(contact) || (ready && !typed))
+    this._composer.setSend(ready, lockColor(locked))
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
@@ -2242,6 +2328,22 @@ export default class Thread {
     done()
   }
 
+  // The files waiting for SEND, if any. False when they can't go to them any
+  // more, which the note says.
+  _sendAdded(contact: Contact): boolean {
+    const files = this._adding
+    if (files.length === 0) return true
+    const why = this.ui.whyNoFile(contact)
+    if (why !== null) {
+      this.say("files can't go to them: " + why)
+      return false
+    }
+    this._adding = []
+    void this.ui.sendFiles(contact, files)
+    this.render()
+    return true
+  }
+
   _send(): void {
     const contact = this.ui.selected
     if (contact !== null) this._takeDraft(contact)
@@ -2251,11 +2353,16 @@ export default class Thread {
     const value = this._outgoing()
     // In another language, nothing goes until you've seen its translation.
     if (value === null) return this._translateNow()
-    if (value === '' || contact === null) return
+    if (contact === null) return
+    if (value === '') {
+      this._sendAdded(contact)
+      return
+    }
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
     // Too long to go out in one piece: the counter is already red.
     if (bytes(prefix + value) > this._limit()) return
     if (this._asks(contact)) return
+    if (!this._sendAdded(contact)) return
 
     const typed = literal(this._input.value)
     const wrote = value === typed ? {} : { wrote: typed }

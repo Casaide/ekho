@@ -125,6 +125,8 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Tried between two real phones, over the internet and over Bluetooth, and with ekho off screen
 - [ ] Rooms: members who aren't contacts, once a room can connect its members
 - [ ] An always-on device holding a file for someone who's away
+- [x] Android's share menu: words, links and files from other apps, into a chat's message box; checked on an emulator (`scripts/share-android.sh`), not yet on a phone
+- [ ] People and chats right in Android's share menu
 - [ ] Pictures shown in the chat
 - [ ] Sending from a linked Mac, and a picker on Linux
 

@@ -255,6 +255,34 @@ bare_files_android_create(js_env_t *env, js_callback_info_t *info) {
   return result;
 }
 
+// shared(): what another app shared, as JSON, or null.
+static js_value_t *
+bare_files_android_shared(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID shared = jni->GetStaticMethodID(bridge_class_ref, "shared", "()Ljava/lang/String;");
+  jstring json = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, shared);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  js_value_t *result;
+  if (json == NULL) {
+    err = js_get_null(env, &result);
+    assert(err == 0);
+    return result;
+  }
+  char *utf8 = to_utf8(jni, json);
+  jni->DeleteLocalRef(json);
+  err = js_create_string_utf8(env, (const utf8_t *) utf8, strlen(utf8), &result);
+  assert(err == 0);
+  free(utf8);
+  return result;
+}
+
 // write(uri): it open, as a file descriptor.
 static js_value_t *
 bare_files_android_write(js_env_t *env, js_callback_info_t *info) {
@@ -378,6 +406,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_files_android_init)
   V("pick", bare_files_android_pick)
+  V("shared", bare_files_android_shared)
   V("create", bare_files_android_create)
   V("write", bare_files_android_write)
   V("commit", bare_files_android_commit)

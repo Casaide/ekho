@@ -11,6 +11,7 @@ import { Folder } from '../lib/downloads.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { size } from '../lib/sizes.ts'
+import { shared } from '../lib/shared.ts'
 import type { Contact } from '../lib/types.ts'
 import { FakeNostr, press, texts } from './helpers.ts'
 
@@ -226,4 +227,155 @@ test('sizes in words', (t: any) => {
   t.equal(size(120_000_000), '120 MB')
   t.equal(size(999_960), '1 MB')
   t.equal(size(4_000_000_000), '4 GB')
+})
+
+// Something another app shared, as the addon gives it, and which of its
+// files were closed.
+function share(text: string, files: { name: string; size: number | null }[] = [], left = 0) {
+  const closed: string[] = []
+  const given = shared({ text, files, left }, (file) => ({
+    ...file,
+    chunks: (async function* () {
+      yield crypto.randomBytes(file.size ?? 1000)
+    })(),
+    close: () => closed.push(file.name)
+  }))
+  return { given, closed }
+}
+
+test('words shared from another app wait in the message box of the chat picked', async (t: any) => {
+  const { ana } = couple(t)
+  ana.messenger.addChannel('#hiking')
+  ana.ui._thread._input.value = 'look:'
+  ana.ui.receive(share('Trail map\nhttps://example.com/trail').given)
+  t.equal(ana.ui.page, 'share')
+  t.ok(shows(ana).includes('Trail map https://example.com/trail'), 'on one line')
+  t.ok(shows(ana).includes('#hiking'), 'words can go to anyone')
+  await press(ana.ui, 'bo')
+  t.equal(ana.ui.page, 'thread')
+  t.equal(ana.ui._thread._input.value, 'look: Trail map https://example.com/trail')
+  t.equal(ana.messenger.thread(ana.contact).length, 0, 'nothing goes by itself')
+  ana.ui._thread._send()
+  t.equal(ana.messenger.thread(ana.contact)[0].text, 'look: Trail map https://example.com/trail')
+  t.equal(ana.ui._thread._input.value, '')
+  t.equal(ana.ui.goBack(), true)
+  t.equal(ana.ui.page, 'chats', 'not back to a share that was dealt with')
+})
+
+test('words another app shares are never a command', (t: any) => {
+  const { ana } = couple(t)
+  ana.ui.receive(share('/msg joe the secret').given)
+  ana.ui.shareWith(ana.contact)
+  ana.ui._thread._send()
+  t.equal(ana.messenger.thread(ana.contact)[0].text, '/msg joe the secret')
+  t.equal(ana.messenger.contacts.byNick('joe'), null)
+})
+
+test('a long link fits where it goes privately, and too much is cut', (t: any) => {
+  const { ana } = couple(t)
+  const url = 'https://example.com/?q=' + 'a'.repeat(400)
+  ana.ui.receive(share(url).given)
+  ana.ui.shareWith(ana.contact)
+  ana.ui._thread._send()
+  t.equal(ana.messenger.thread(ana.contact)[0].text, url)
+  const { given } = share('🙂'.repeat(100_000))
+  t.ok(given.cut)
+  t.equal([...given.text].length, 2000)
+  ana.ui.receive(given)
+  t.ok(shows(ana).includes('only the start of it: the rest is too long for a message'))
+})
+
+test('files shared from another app go once SEND is pressed, to who can take them', async (t: any) => {
+  const { ana } = couple(t)
+  const joe = ana.messenger.contacts.add({ nick: 'joe' })
+  ana.messenger.save(joe, true)
+  const { given, closed } = share('our trip', [
+    { name: '../trip.jpg', size: 5000 },
+    { name: 'map.pdf', size: 3000 }
+  ])
+  ana.ui.receive(given)
+  t.ok(shows(ana).includes('2 files · 8 KB'))
+  t.ok(shows(ana).includes("// can't take files"))
+  t.ok(shows(ana).includes('connect with them on ekho first'), 'joe says why')
+  await press(ana.ui, 'joe')
+  t.equal(ana.ui.page, 'share', 'and he is no button')
+  await press(ana.ui, 'bo')
+  t.ok(shows(ana).includes('📎 2 files · 8 KB'))
+  t.ok(shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")))
+  t.equal(ana.files.records.length, 0)
+  t.equal(ana.contact.direct, null, 'nothing agreed to yet')
+
+  // They stay with that chat, not the next one opened.
+  ana.ui.select(joe)
+  t.notOk(shows(ana).includes('📎 2 files · 8 KB'))
+  ana.ui.select(ana.contact)
+  t.ok(shows(ana).includes('📎 2 files · 8 KB'))
+
+  ana.ui._thread._send()
+  await until(() => ana.files.records.filter((r) => r.state === 'offered').length === 2)
+  t.deepStrictEqual(
+    ana.files.records.map((r) => r.name),
+    ['trip.jpg', 'map.pdf']
+  )
+  t.deepStrictEqual(closed, ['../trip.jpg', 'map.pdf'])
+  t.ok(ana.messenger.thread(ana.contact).some((m) => m.text === 'our trip'))
+  t.notOk(shows(ana).includes('📎 2 files · 8 KB'), 'gone from the box')
+})
+
+test('a file alone lights SEND, and can be left out', async (t: any) => {
+  const { ana } = couple(t)
+  const { given, closed } = share('', [{ name: 'trip.jpg', size: null }])
+  ana.ui.receive(given)
+  await press(ana.ui, 'bo')
+  t.ok(shows(ana).includes('📎 trip.jpg'), 'no size when the app did not say')
+  t.ok(ana.ui._thread._composer._ready)
+  await press(ana.ui, 'remove')
+  t.notOk(ana.ui._thread._composer._ready)
+  t.deepStrictEqual(closed, ['trip.jpg'])
+  ana.ui._thread._send()
+  t.equal(ana.files.records.length, 0)
+})
+
+test('a share gone back from, replaced, or with nothing in it', (t: any) => {
+  const { ana } = couple(t)
+  const one = share('', [{ name: 'one.jpg', size: 10 }])
+  const two = share('', [{ name: 'two.jpg', size: 10 }], 3)
+  ana.ui.receive(one.given)
+  // A notification tapped meanwhile, then another share.
+  ana.ui.select(ana.contact)
+  ana.ui.receive(two.given)
+  t.deepStrictEqual(one.closed, ['one.jpg'])
+  t.ok(shows(ana).includes("3 files couldn't be opened"))
+  ana.ui.goBack()
+  t.deepStrictEqual(two.closed, ['two.jpg'])
+  t.equal(ana.ui.page, 'thread')
+  while (ana.ui.goBack()) t.notEqual(ana.ui.page, 'share')
+
+  ana.ui.receive(share('hello').given)
+  ana.ui.receive(share(' \n ', [], 1).given)
+  t.equal(ana.ui.page, 'chats')
+  t.ok(shows(ana).includes("couldn't open what was shared"))
+})
+
+test('shared during the first run, it waits for the end of it', (t: any) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, { finishOnboarding() {} } as never, {
+    compact: true,
+    onboarded: false
+  })
+  ui.receive(share('hello').given)
+  t.equal(ui.page, 'onboarding')
+  ui.finishOnboarding()
+  t.equal(ui.page, 'share')
+  ui.render()
+  t.ok(texts(ui.root).includes('hello'))
+})
+
+test('files waiting for someone deleted are closed', (t: any) => {
+  const { ana } = couple(t)
+  const { given, closed } = share('', [{ name: 'trip.jpg', size: 10 }])
+  ana.ui.receive(given)
+  ana.ui.shareWith(ana.contact)
+  ana.messenger.forget(ana.contact)
+  t.deepStrictEqual(closed, ['trip.jpg'])
 })

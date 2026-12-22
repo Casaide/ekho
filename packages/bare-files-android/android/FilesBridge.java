@@ -8,14 +8,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
-import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import java.io.IOException;
 import java.util.Locale;
+import org.json.JSONException;
 
 // Between the addon and Android's files: one the user picks is handed over
 // open, and files are saved to Downloads, hidden until they're whole. A file
@@ -47,9 +48,37 @@ public class FilesBridge {
   }
 
   static void picked(Context context, int id, Uri uri) {
+    Opened file = open(context, uri);
+    if (file == null) done(id, -2, null, -1);
+    else done(id, file.fd, file.name, file.size);
+  }
+
+  // A file open for reading, its name and size as its owner says; `size` is
+  // -1 when it doesn't.
+  static class Opened {
+    final int fd;
+    final String name;
+    final long size;
+
+    Opened(int fd, String name, long size) {
+      this.fd = fd;
+      this.name = name;
+      this.size = size;
+    }
+
+    void close() {
+      try {
+        ParcelFileDescriptor.adoptFd(fd).close();
+      } catch (IOException e) {
+        // Closed all the same.
+      }
+    }
+  }
+
+  // Null when it can't be opened.
+  static Opened open(Context context, Uri uri) {
     String name = null;
     long size = -1;
-    int fd = -2;
     ContentResolver files = context.getContentResolver();
     try (Cursor c =
         files.query(
@@ -67,11 +96,29 @@ public class FilesBridge {
     }
     try {
       ParcelFileDescriptor file = files.openFileDescriptor(uri, "r");
-      if (file != null) fd = file.detachFd();
+      if (file == null) return null;
+      return new Opened(file.detachFd(), name == null ? "file" : name, size);
     } catch (Exception e) {
-      fd = -2;
+      return null;
     }
-    done(id, fd, name == null ? "file" : name, size);
+  }
+
+  // Shared from another app, set by ShareActivity on another thread than
+  // it's read. One nobody took gives way to the next.
+  private static Shared shared = null;
+
+  static synchronized void setShared(Shared next) {
+    if (shared != null) shared.close();
+    shared = next;
+  }
+
+  // What was shared, once, as JSON; null when nothing was since it was last
+  // asked. Its files are the caller's to close.
+  public static synchronized String shared() throws JSONException {
+    if (shared == null) return null;
+    Shared taken = shared;
+    shared = null;
+    return taken.toJson();
   }
 
   // A new file in Downloads that nobody else sees until `commit`: its address.

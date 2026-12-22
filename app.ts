@@ -22,6 +22,7 @@ import Attachments from './lib/attachments.ts'
 import Backups from './lib/backups.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
+import { shared } from './lib/shared.ts'
 import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
@@ -2247,6 +2248,26 @@ if (Bare.platform === 'android' && openUrl !== null) {
     })
   linked.then(look, look)
   Bare.on('resume', look)
+}
+
+// Shared from another app, with ekho open or closed: who it's for is asked,
+// and nothing is sent by itself.
+if (Bare.platform === 'android') {
+  const android = await starts.wait(
+    'sharing from other apps',
+    async () => (await import('bare-files-android')).default,
+    null
+  )
+  if (android !== null) {
+    const look = () =>
+      guard('sharing from other apps', () => {
+        const given = android.shared()
+        if (given === null) return
+        ui.receive(shared(given, (file) => pickedFrom(file.fd, file.name, file.size)))
+      })
+    linked.then(look, look)
+    Bare.on('resume', look)
+  }
 }
 
 // A notification when a message is for you and ekho isn't in front, on
