@@ -1358,6 +1358,8 @@ setInterval(() => guard('rooms', () => sharing?.relays.check()), 60_000)
 function shareRooms(
   channels: { index: number; name: string | null; role: number; psk: Uint8Array | null }[]
 ) {
+  // The phone's rooms are this one's: a radio still connecting as it linked.
+  if (linker.linked) return
   const rooms: [string, Uint8Array][] = []
   for (const c of channels) {
     const id = messenger.roomId(c.index)
@@ -1631,11 +1633,11 @@ messenger.on('contacts', () => {
   ]
   setup.ntfy = contacts.filter((c) => isUrl(c.id)).map((c) => c.id)
 })
+// Before the phone's pictures come in, this device's own go.
+linker.on('joined', () => guard('rooms', () => sharing?.close()))
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
 // back.
-// Before the phone's pictures come in, this device's own go.
-linker.on('joined', () => guard('rooms', () => sharing?.close()))
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
