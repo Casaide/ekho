@@ -89,6 +89,8 @@ shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 # Files in a chat: one here, one waiting for a yes, one offered.
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
+# Backing up, with words of its own each time.
+shot docs/screenshots/phone-backup.png 390x844 '332,32 200,684' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.

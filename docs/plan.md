@@ -129,6 +129,12 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Agreed by both, started once each was heard through it, messages waiting while it's away
 - [ ] Tried between two real phones with a relay on a private network, one of them leaving it and coming back
 
+## Phase 2c: backup and restore
+
+- [x] Everything in one file locked with a passphrase, restored on the first run or from settings
+- [x] Conversations met in person go on both ways after a restore
+- [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after; then the steps go in the wiki
+
 ## Experiment: over-the-air updates with Pear
 
 Ship JavaScript changes without a new APK: the signed APK is the native shell, and Pear delivers the app code inside it, so a published release reaches the phone automatically.

@@ -25,6 +25,8 @@ On: everything said on your radio's channels shows, strangers included. Off: onl
 
 Link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
 
+**backup** keeps everything in one locked file, and brings one back. See [[Backup]].
+
 ## How messages go out
 
 The panel at the top says how messages go out now, led by the ekho logo: its dot lights while something can send, and one more arc lights for each other way that's up. When there's something to do (connect the radio, set up IRC), tap it. Under it, each way to send has the logo too: all three arcs lit when it's in use, two when it's ready, none when it's off.

@@ -4,6 +4,7 @@ import Messenger, { isWaiting } from '../lib/messenger.ts'
 import { onlyThis } from '../lib/ui/contact.ts'
 import Ui from '../lib/ui/index.ts'
 import { fresh } from '../lib/setup.ts'
+import { portable } from '../lib/restore.ts'
 import { FakeNostr, press, texts } from './helpers.ts'
 
 const { test } = tap
@@ -302,6 +303,23 @@ test('they lost it, as from an old backup: seen, and every relay used again', (t
   ana.messenger.send(bos(), 'got it?')
   talk(ana, bo)
   t.ok(bo.messenger.thread(anas()).some((m) => m.text === 'got it?'))
+})
+
+test('restored from a backup: every relay until they confirm, and nothing sent twice', (t) => {
+  const { ana, bo, anas, bos } = agree()
+  ana.nostr.turn(PUBLIC)
+  ana.messenger.send(bos(), 'waiting')
+  const saved = portable({ messenger: ana.messenger.toJSON() })
+  const again = person(ANA, [PUBLIC, OURS], saved.messenger)
+  again.clock.now = ana.clock.now + 60_000
+  const toBo = () => again.messenger.contacts.byNostr(BO)!
+  again.nostr.turn(PUBLIC, OURS)
+  t.equal(standing(toBo()), 'trying')
+  t.notOk(again.nostr.sends.some((s) => s.out.text === 'waiting'))
+  t.equal(again.messenger.thread(toBo())[0].reason, 'INTERRUPTED')
+  talk(again, bo)
+  t.equal(standing(toBo()), 'only')
+  t.equal(standing(anas()), 'only')
 })
 
 test('a late copy of theirs by another relay heals by itself', (t) => {

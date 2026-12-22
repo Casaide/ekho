@@ -102,6 +102,14 @@ export default class Settings {
     content.appendChild(
       pathRow('devices', this._devices(), '›', colors.text, () => this.ui.open('devices'))
     )
+    // A linked device shows its phone's: that's the one to back up.
+    if (this.ui.backups !== null && this.ui.linking.role !== 'linked') {
+      content.appendChild(
+        pathRow('backup', 'keep a copy, or bring one back', '›', colors.text, () =>
+          this.ui.open('backup')
+        )
+      )
+    }
 
     content.appendChild(label('messages'))
     const translate = this._translate()
