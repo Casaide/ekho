@@ -1638,7 +1638,7 @@ wireDirect()
 // what's written about one has to be on the disk before the other side hears
 // it's here (lib/files.ts).
 const downloads = await starts.wait('files', saving)
-if (downloads !== null) starts.run('files', () => wireFiles(downloads), undefined)
+if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
 function wireFiles({ place, pick, open }: Saved) {
   const folder = path.join(DATA, 'files')
   fs.mkdirSync(folder, { recursive: true })

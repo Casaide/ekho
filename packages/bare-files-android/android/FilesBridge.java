@@ -10,6 +10,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
+import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
@@ -104,7 +105,10 @@ public class FilesBridge {
   public static void discard(String uri) {
     ContentResolver files = app.getContentResolver();
     String[] pending = {MediaStore.MediaColumns.IS_PENDING};
-    try (Cursor c = files.query(mine(uri), pending, null, null, null)) {
+    // Left out of what's asked for unless it says so.
+    Bundle all = new Bundle();
+    all.putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE);
+    try (Cursor c = files.query(mine(uri), pending, all, null)) {
       if (c == null || !c.moveToFirst() || c.getInt(0) != 1) return;
     }
     files.delete(mine(uri), null, null);
