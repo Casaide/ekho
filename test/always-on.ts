@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
+import fs from 'bare-fs'
 import createTestnet from 'hyperdht/testnet'
 import Messenger from '../lib/messenger.ts'
 import Linker from '../lib/linker.ts'
@@ -188,6 +189,45 @@ test(
     welcome(irc.last())
     irc.last().serve(':ana!u@h PRIVMSG kai :you there?\r\n')
     t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'and the phone hears it')
+  }
+)
+
+// The always-on device lost the end of its data (a power cut on an SD card,
+// a backup put back) and wrote on: its history forks from the phone's copy.
+// The phone stops taking it as holding IRC and says what to do.
+test(
+  'an always-on device whose history forked is said, not trusted',
+  { timeout: 120_000 },
+  async (t) => {
+    const { messenger, linker, pi, piDir, irc, bootstrap } = await holding(t)
+    irc.last().serve(':ana!u@h PRIVMSG kai :one\r\n')
+    t.ok(await until(() => messenger.contacts.byNick('ana') !== null), 'the phone has it')
+
+    await pi.destroy()
+    const before = piDir + '-before'
+    fs.cpSync(piDir, before, { recursive: true })
+
+    const again = new AlwaysOn(piDir, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+    await again.ready()
+    t.ok(await until(() => irc.streams.length === 2))
+    welcome(irc.last())
+    irc.last().serve(':bo!u@h PRIVMSG kai :two\r\n')
+    t.ok(await until(() => messenger.contacts.byNick('bo') !== null), 'and the next')
+    await again.destroy()
+
+    const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
+    t.teardown(() => older.destroy())
+    await older.ready()
+    t.ok(await until(() => irc.streams.length === 3))
+    welcome(irc.last())
+    irc.last().serve(':cy!u@h PRIVMSG kai :not two\r\n')
+
+    t.ok(await until(() => linker.error !== null), 'the phone says so')
+    t.ok(linker.error!.startsWith("pi's saved messages no longer match"), linker.error!)
+    t.equal(messenger.paths.get('irc via pi'), null, 'and no longer goes through it')
+    t.ok(await until(() => !older.linked), 'it unlinks itself, to start afresh')
+    t.equal(older.irc.state, 'off', 'and lets go of IRC, as it can record none of it')
+    t.equal(older.devices.saved.fresh, 1, 'with new cores next run')
   }
 )
 

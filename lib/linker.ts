@@ -15,6 +15,9 @@ import type { PushSetup, PushState } from './wakes.ts'
 import type Profiles from './profiles.ts'
 import type { Profile } from './profiles.ts'
 
+// What Hypercore's closing a forked core is told as.
+const FORKED = 'forked'
+
 // Linking devices, as the app uses it: the P2P side (Devices), with this
 // device either the hub, writing its feed and doing what linked devices ask,
 // or linked, mirroring a hub's feed.
@@ -25,7 +28,8 @@ import type { Profile } from './profiles.ts'
 // device joins or leaves an IRC channel; place (cell, follow, name), topic
 // (url, follow) and link (channel, cell, link), as the hub, when a linked
 // device follows a place or topic or links a place into a channel; runner
-// (device), as the hub, when a device that runs IRC itself links.
+// (device), as the hub, when a device that runs IRC itself links; unreadable
+// (name, error), as the hub, when a linked device's history can't be read.
 //
 // History (anypath's): as the hub, this device records what its own paths do
 // into its history core, and each linked device that has one is a path of
@@ -89,8 +93,9 @@ export default class Linker extends EventEmitter {
     // held before.
     this.devices.on('linked', (device: Device) => {
       this.hub?.snapshot()
-      this._follow(device)
-      this._remote(device)
+      const unreadable = (err: Error) => this._unreadable(device, err)
+      this._follow(device).catch(unreadable)
+      this._remote(device).catch(unreadable)
       if (device.keeps?.includes('irc')) this.emit('runner', device)
     })
   }
@@ -261,10 +266,31 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     await hub.ready()
+    // One device whose cores won't open costs only that device.
     for (const device of this.devices.saved.devices) {
-      await this._follow(device)
-      await this._remote(device)
+      try {
+        await this._follow(device)
+        await this._remote(device)
+      } catch (err) {
+        this._unreadable(device, err as Error)
+      }
     }
+  }
+
+  // A linked device's history can't be read: forked (its core no longer
+  // matches what this one already has, as when it lost the end of its data
+  // and wrote again), or failed to open. Its paths go, so nothing here takes
+  // it as holding IRC on the strength of what it last said.
+  _unreadable(device: Device, err: Error): void {
+    this.messenger.paths.remove(remoteName(device))
+    this.pushes.delete(device.name)
+    this.error =
+      err.message === FORKED
+        ? device.name +
+          "'s saved messages no longer match this device's copy: forget it and link it again"
+        : "couldn't read " + device.name + ': ' + err.message
+    this.emit('unreadable', device.name, err)
+    this.emit('change')
   }
 
   // A linked device's own paths, as paths of this one: its history read from
@@ -274,6 +300,10 @@ export default class Linker extends EventEmitter {
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
     const history = await this.devices.remoteLog<Record>(device.history)
     const asks = await this.devices.remoteLog<Ask>(device.asks)
+    // Hypercore closes a forked core's sessions: nothing more comes from it.
+    const forked = () => this._unreadable(device, new Error(FORKED))
+    ;(history as any).on('conflict', forked)
+    ;(asks as any).on('conflict', forked)
     // Linked devices know the phone by its feed's key: that's who their
     // answers to its asks are for.
     const self = b4a.toString(this.devices.feed.key, 'hex')

@@ -1448,6 +1448,9 @@ linker.on('around', (around: Around) => {
 })
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
+linker.on('unreadable', (name: string, err: Error) => {
+  log.error('link: ' + name + "'s history can't be read: " + err.message)
+})
 // One connection per nick, held by whichever device has it, for all of
 // them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
 // sends go through it; once none has, ours connects.
