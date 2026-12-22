@@ -127,14 +127,14 @@ export default class Attachments extends EventEmitter {
   async send(contact: Contact): Promise<boolean> {
     const picked = await this._pick!()
     if (picked === null) return false
-    this._allow(contact)
-    await this.files.offer(contact.id, picked)
+    const { state } = await this.files.offer(contact.id, picked)
+    if (state === 'offered' || state === 'wanted') this.allow(contact)
     return true
   }
 
   // Yes to one of theirs, or try again.
   get(record: FileRecord): void {
-    this._allow(this._messenger.contacts.get(record.contact)!)
+    this.allow(this._messenger.contacts.get(record.contact)!)
     this.files.want(record)
   }
 
@@ -149,7 +149,8 @@ export default class Attachments extends EventEmitter {
     return this.files.get(msg.contact, msg.state === 'received' ? 'in' : 'out', msg.file.id)
   }
 
-  _allow(contact: Contact): void {
+  // Yes to connecting directly, where that's how it goes.
+  allow(contact: Contact): void {
     if (this.connects(contact)) this._messenger.setDirect(contact, true)
   }
 

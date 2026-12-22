@@ -128,7 +128,7 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
 
   await press(bo.ui, 'stop')
   talk(ana, bo)
-  t.ok(shows(ana).includes('bo said no thanks'))
+  t.ok(shows(ana).includes('stopped'), 'they had said yes')
   t.ok(shows(bo).includes('stopped'))
 })
 

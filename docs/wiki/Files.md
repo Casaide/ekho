@@ -7,12 +7,12 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 ## Send one
 
 1. In a private chat, tap the three dots beside the message box, then **send a file**.
-2. Choose it. ekho makes a copy to send from, so you need as much free space as the file is big. The copy goes once they have it.
+2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
 3. They see its name and size, and choose **get it** or **no thanks**. Nothing is sent before they say yes.
 
 ## Get one
 
-Tap **get it** on the file in the chat. It's saved to your phone's downloads, where **open** opens it. While it comes in you need about twice its size free.
+Tap **get it** on the file in the chat. It's saved to your phone's downloads, where **open** opens it. While it comes in you need twice its size free, and about 200 MB to spare.
 
 Only people in your contacts can offer you files. A file's name is whatever they called it, so open only what you expect.
 

@@ -20,7 +20,7 @@ import java.util.Locale;
 // open, and files are saved to Downloads, hidden until they're whole. A file
 // open here belongs to whoever it's handed to, who closes it.
 public class FilesBridge {
-  static native void nativeOnPicked(int fd, String name, long size);
+  static native void nativeOnPicked(int id, int fd, String name, long size);
 
   private static Application app;
   // Set once the addon is loaded and its native method registered: a
@@ -32,18 +32,20 @@ public class FilesBridge {
     registered = true;
   }
 
-  public static void pick() {
+  // `id` comes back with what's picked.
+  public static void pick(int id) {
     Intent intent = new Intent(app, OpenActivity.class);
+    intent.putExtra("id", id);
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     app.startActivity(intent);
   }
 
   // `fd` is -1 when nothing was picked, -2 when it couldn't be opened.
-  static void done(int fd, String name, long size) {
-    if (registered) nativeOnPicked(fd, name, size);
+  static void done(int id, int fd, String name, long size) {
+    if (registered) nativeOnPicked(id, fd, name, size);
   }
 
-  static void picked(Context context, Uri uri) {
+  static void picked(Context context, int id, Uri uri) {
     String name = null;
     long size = -1;
     int fd = -2;
@@ -68,7 +70,7 @@ public class FilesBridge {
     } catch (Exception e) {
       fd = -2;
     }
-    done(fd, name == null ? "file" : name, size);
+    done(id, fd, name == null ? "file" : name, size);
   }
 
   // A new file in Downloads that nobody else sees until `commit`: its address.
@@ -98,8 +100,14 @@ public class FilesBridge {
     }
   }
 
+  // Only one that was never committed: a whole file is the user's.
   public static void discard(String uri) {
-    app.getContentResolver().delete(mine(uri), null, null);
+    ContentResolver files = app.getContentResolver();
+    String[] pending = {MediaStore.MediaColumns.IS_PENDING};
+    try (Cursor c = files.query(mine(uri), pending, null, null, null)) {
+      if (c == null || !c.moveToFirst() || c.getInt(0) != 1) return;
+    }
+    files.delete(mine(uri), null, null);
   }
 
   // In whichever app opens its kind; throws if none does.

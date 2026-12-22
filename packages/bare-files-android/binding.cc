@@ -82,6 +82,8 @@ undefined(js_env_t *env) {
 
 // What came back from the picker, from a Java thread to the JS one.
 struct picked_t {
+  // Which pick it answers.
+  int32_t id;
   int32_t fd;
   char *name;
   int64_t size;
@@ -103,19 +105,21 @@ picked_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
   }
 
   int err;
-  js_value_t *argv[3];
-  err = js_create_int32(env, picked->fd, &argv[0]);
+  js_value_t *argv[4];
+  err = js_create_int32(env, picked->id, &argv[0]);
   assert(err == 0);
-  err = js_create_string_utf8(env, (const utf8_t *) picked->name, strlen(picked->name), &argv[1]);
+  err = js_create_int32(env, picked->fd, &argv[1]);
   assert(err == 0);
-  err = js_create_int64(env, picked->size, &argv[2]);
+  err = js_create_string_utf8(env, (const utf8_t *) picked->name, strlen(picked->name), &argv[2]);
+  assert(err == 0);
+  err = js_create_int64(env, picked->size, &argv[3]);
   assert(err == 0);
   picked_free(picked);
 
   js_value_t *global;
   js_get_global(env, &global);
   js_value_t *result;
-  js_call_function(env, global, fn, 3, argv, &result);
+  js_call_function(env, global, fn, 4, argv, &result);
 }
 
 // A Java string's bytes as real UTF-8: JNI's own is a variant that writes
@@ -162,12 +166,13 @@ to_java(js_env_t *env, JNIEnv *jni, js_value_t *value) {
 }
 
 static void
-on_picked_jni(JNIEnv *jni, jclass, jint fd, jstring name, jlong size) {
+on_picked_jni(JNIEnv *jni, jclass, jint id, jint fd, jstring name, jlong size) {
   if (picked_tsfn == NULL) {
     if (fd >= 0) close(fd);
     return;
   }
   picked_t *picked = (picked_t *) malloc(sizeof(picked_t));
+  picked->id = id;
   picked->fd = fd;
   picked->name = to_utf8(jni, name);
   picked->size = size;
@@ -197,13 +202,24 @@ bare_files_android_init(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
-// pick()
+// pick(id)
 static js_value_t *
 bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  int32_t id;
+  err = js_get_value_int32(env, argv[0], &id);
+  assert(err == 0);
+
   WITH_JNI
 
-  jmethodID pick = jni->GetStaticMethodID(bridge_class_ref, "pick", "()V");
-  jni->CallStaticVoidMethod(bridge_class_ref, pick);
+  jmethodID pick = jni->GetStaticMethodID(bridge_class_ref, "pick", "(I)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, pick, (jint) id);
   rethrow(env, jni);
 
   return undefined(env);
@@ -317,7 +333,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
     }
 
     JNINativeMethod native_methods[] = {
-      {"nativeOnPicked", "(ILjava/lang/String;J)V", (void *) on_picked_jni},
+      {"nativeOnPicked", "(IILjava/lang/String;J)V", (void *) on_picked_jni},
     };
     jni->RegisterNatives(bridge_class, native_methods, 1);
 

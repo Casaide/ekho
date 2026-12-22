@@ -1,27 +1,28 @@
 const binding = require('./binding')
 
 let ready = false
-let waiting = null
+let last = 0
+// Those not back yet, by number, so each goes to whoever asked for it.
+const waiting = new Map()
 
 // Ask the user for a file with the system file dialog. Resolves with its
-// path, or null if they cancelled. One at a time.
+// path, or null if they cancelled.
 module.exports = function pick() {
   if (!ready) {
     ready = true
-    binding.init((path) => {
-      const resolve = waiting
-      waiting = null
-      if (resolve !== null) resolve(path)
+    binding.init((id, path) => {
+      const resolve = waiting.get(id)
+      waiting.delete(id)
+      resolve(path)
     })
   }
-  // A pick that never came back gives way to the new one.
-  if (waiting !== null) waiting(null)
+  const id = ++last
   return new Promise((resolve, reject) => {
-    waiting = resolve
+    waiting.set(id, resolve)
     try {
-      binding.pick()
+      binding.pick(id)
     } catch (err) {
-      waiting = null
+      waiting.delete(id)
       reject(err)
     }
   })

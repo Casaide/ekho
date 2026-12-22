@@ -1433,6 +1433,7 @@ export default class Thread {
     return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
+      connect: () => attachments!.allow(contact),
       open: () => this.ui.openFile(record!)
     })
   }
@@ -1454,7 +1455,7 @@ export default class Thread {
       name: displayName(contact),
       moving: record !== null && attachments!.files.runs(record),
       connects,
-      asked: !near && standing(contact) !== 'both',
+      asked: !near && standing(contact) === 'asked',
       failing: direct?.failing(contact.id) === true
     }
   }

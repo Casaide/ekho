@@ -1,32 +1,32 @@
 const binding = require('./binding')
 
 let ready = false
-let waiting = null
+let last = 0
+// Those not back yet, by number: a slow one, as a file kept online is, still
+// goes to whoever asked for it.
+const waiting = new Map()
 
 // Ask the user for a file with the system's file picker. Resolves with it
 // open for reading, or null if they cancelled; rejects if it couldn't be
-// opened. One at a time.
+// opened.
 exports.pick = function pick() {
   if (!ready) {
     ready = true
-    binding.init((fd, name, size) => {
-      const pending = waiting
-      waiting = null
-      if (pending === null) return
+    binding.init((id, fd, name, size) => {
+      const pending = waiting.get(id)
+      waiting.delete(id)
       if (fd === -1) pending.resolve(null)
       else if (fd < 0) pending.reject(new Error("Couldn't open the file"))
       else pending.resolve({ fd, name, size: size < 0 ? null : size })
     })
   }
-  // A pick that never came back (its screen was closed without an answer)
-  // gives way to the new one.
-  if (waiting !== null) waiting.resolve(null)
+  const id = ++last
   return new Promise((resolve, reject) => {
-    waiting = { resolve, reject }
+    waiting.set(id, { resolve, reject })
     try {
-      binding.pick()
+      binding.pick(id)
     } catch (err) {
-      waiting = null
+      waiting.delete(id)
       reject(err)
     }
   })

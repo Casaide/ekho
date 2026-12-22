@@ -22,7 +22,7 @@ public class OpenActivity extends Activity {
     try {
       startActivityForResult(pick, PICK);
     } catch (android.content.ActivityNotFoundException e) {
-      FilesBridge.done(-1, null, -1);
+      FilesBridge.done(id(), -1, null, -1);
       finish();
     }
   }
@@ -31,12 +31,18 @@ public class OpenActivity extends Activity {
   protected void onActivityResult(int request, int result, Intent data) {
     final Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
     if (uri == null) {
-      FilesBridge.done(-1, null, -1);
+      FilesBridge.done(id(), -1, null, -1);
     } else {
+      final int id = id();
       final Context context = getApplicationContext();
       // Off the main thread: a file kept online may be fetched first.
-      new Thread(() -> FilesBridge.picked(context, uri)).start();
+      new Thread(() -> FilesBridge.picked(context, id, uri)).start();
     }
     finish();
+  }
+
+  // Which pick this is, for the answer to go to whoever asked.
+  private int id() {
+    return getIntent().getIntExtra("id", 0);
   }
 }

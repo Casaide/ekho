@@ -37,6 +37,7 @@ class Downloads {
   full: boolean
   n: number
   onwrite: () => void
+  oncommit: () => void
 
   constructor() {
     this.saved = new Map()
@@ -44,6 +45,7 @@ class Downloads {
     this.full = false
     this.n = 0
     this.onwrite = () => {}
+    this.oncommit = () => {}
   }
 
   async create(name: string) {
@@ -58,6 +60,7 @@ class Downloads {
         parts.push(b4a.from(chunk))
       },
       commit: async () => {
+        this.oncommit()
         this.half.delete(ref)
         this.saved.set(name, b4a.concat(parts))
         return ref
@@ -374,7 +377,7 @@ test('one that is not as long as it said is dropped', async (t: any) => {
   bob.files.want(bob.only)
   await link(ann, bob)
   await until(() => bob.only.state === 'failed')
-  await until(() => ann.only.state === 'refused')
+  await until(() => ann.only.state === 'stopped')
   t.equal(bob.place.saved.size, 0)
 })
 
@@ -475,4 +478,85 @@ test('from a file on one disk to a folder on the other', async (t: any) => {
   t.ok(b4a.equals(fs.readFileSync(bob.only.saved!), bytes))
   t.deepStrictEqual(fs.readdirSync(path.join(dir, 'to')).sort(), ['notes (1).pdf', 'notes.pdf'])
   t.ok((await free(dir)) > 0)
+})
+
+test('stopped while it is put in their downloads: too late, and nobody says otherwise', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  await ann.files.offer('bob', picked(crypto.randomBytes(40_000)))
+  await until(() => bob.files.records.length === 1)
+  bob.place.oncommit = () => {
+    bob.files.stop(bob.only)
+    bob.files.hear('ann', JSON.stringify({ v: 1, id: bob.only.id, is: 'stop' }))
+  }
+  bob.files.want(bob.only)
+  await link(ann, bob)
+  await until(() => ann.only.state === 'done')
+  t.equal(bob.only.state, 'done')
+  t.equal(bob.place.saved.size, 1)
+})
+
+test('one that cannot be read any more is not tried over and over', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  const bytes = crypto.randomBytes(40_000)
+  await ann.files.offer('bob', picked(bytes, 'a'))
+  await ann.files.offer('bob', picked(bytes, 'b'))
+  await until(() => bob.files.records.length === 2)
+  const [a, b] = bob.files.records
+  bob.files.want(a)
+  fs.writeFileSync(path.join(bob.root, a.folder!), 'not a folder')
+  await link(ann, bob)
+  await until(() => a.problem === 'broken')
+  await settle()
+  t.equal(bob.warnings.length, 1, 'once')
+  bob.files.want(a)
+  await until(() => a.state === 'done')
+  t.pass('from the start, it comes')
+
+  const mine = ann.files.records[1]
+  fs.rmSync(path.join(ann.root, mine.folder!), { recursive: true })
+  fs.writeFileSync(path.join(ann.root, mine.folder!), 'not a folder')
+  bob.files.want(b)
+  await until(() => mine.state === 'failed' && b.state === 'stopped')
+  t.pass('ours lost: they hear it will not come')
+})
+
+test('one far longer than it said is dropped before it fills the disk', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  await ann.files.offer('bob', picked(crypto.randomBytes(BLOCK * 800)))
+  await until(() => bob.files.records.length === 1)
+  bob.only.size = BLOCK * 300
+  let across = 0
+  bob.files.on('update', () => (across = Math.max(across, bob.only.have)))
+  bob.files.want(bob.only)
+  await link(ann, bob)
+  await until(() => bob.only.state === 'failed')
+  t.equal(across, 0)
+})
+
+test('someone who lost track of having it is told it is gone', async (t: any) => {
+  const { ann, bob } = pair(t)
+  await ann.files.offer('bob', picked(crypto.randomBytes(40_000)))
+  await until(() => bob.files.records.length === 1)
+  ann.files.hear('bob', JSON.stringify({ v: 1, id: ann.only.id, is: 'got' }))
+  bob.files.want(bob.only)
+  await until(() => bob.only.state === 'stopped')
+  t.equal(ann.only.state, 'done')
+})
+
+test('what was written down wrong is left out', (t: any) => {
+  const { ann } = pair(t)
+  const good = { id: '0'.repeat(32), contact: 'bob', way: 'in', name: 'a', size: 5, moved: 1 }
+  const keys = { key: '1'.repeat(64), encryption: '2'.repeat(64), folder: null }
+  const written = [
+    { ...good, ...keys, state: 'offered' },
+    { ...good, ...keys, state: 'wanted' },
+    { ...good, ...keys, state: 'odd' },
+    null
+  ]
+  const files = new Files(ann.root, ann.place, { records: written as never })
+  t.equal(files.records.length, 1)
+  return files.close()
 })

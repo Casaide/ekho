@@ -39,7 +39,8 @@ const SPARE = 200 * 1024 * 1024
 export type FileState =
   'packing' | 'offered' | 'wanted' | 'done' | 'refused' | 'stopped' | 'expired' | 'failed'
 
-export type Problem = 'space' | 'save'
+// No room for it; it couldn't be saved; what's here of it can't be read.
+export type Problem = 'space' | 'save' | 'broken'
 
 export interface FileRecord {
   // The sender's name for it, new for each.
@@ -132,6 +133,8 @@ interface Run {
   stopped: boolean
   // All here, and being saved: that needs no link.
   storing: boolean
+  // Being put where the user finds it: too late to stop.
+  committing: boolean
   // When something last moved, for telling a stall.
   moved: number
   done: Promise<void>
@@ -231,15 +234,15 @@ export default class Files extends EventEmitter {
 
   // Offer a file the user picked: copied first, then said. Rejects with
   // EMPTY or NO_SPACE before anything shows.
-  async offer(contact: string, picked: Picked): Promise<void> {
+  async offer(contact: string, picked: Picked): Promise<FileRecord> {
     try {
-      await this._offer(contact, picked)
+      return await this._offer(contact, picked)
     } finally {
       picked.close()
     }
   }
 
-  async _offer(contact: string, picked: Picked): Promise<void> {
+  async _offer(contact: string, picked: Picked): Promise<FileRecord> {
     if (picked.size === 0) throw new Error('EMPTY')
     if ((picked.size ?? 0) + SPARE > (await this._free())) throw new Error('NO_SPACE')
     await this._swept
@@ -285,7 +288,8 @@ export default class Files extends EventEmitter {
       record.key = b4a.toString(core.key, 'hex')
       await core.close()
       core = null
-      if (record.state !== 'packing') return
+      if (record.state !== 'packing') return record
+      record.problem = null
       record.have = 0
       record.at = record.moved = this._now()
       record.state = 'offered'
@@ -303,11 +307,18 @@ export default class Files extends EventEmitter {
       if (over(record)) this._discard(record)
       this.emit('moving')
     }
+    return record
   }
 
   // Yes to one offered, or try again after something stopped it.
   want(record: FileRecord): void {
     if (record.way !== 'in' || over(record)) return
+    // What's here of it is no use: from the start.
+    if (record.problem === 'broken') {
+      this._discard(record)
+      record.folder = random()
+      record.have = 0
+    }
     record.problem = null
     if (record.state === 'offered') {
       record.state = 'wanted'
@@ -324,7 +335,7 @@ export default class Files extends EventEmitter {
 
   // No to one offered, or not any more, either way.
   stop(record: FileRecord): void {
-    if (over(record)) return
+    if (over(record) || this._runs.get(record)?.committing) return
     this._end(record, record.state === 'offered' && record.way === 'in' ? 'refused' : 'stopped')
     this._tell(record)
   }
@@ -389,7 +400,8 @@ export default class Files extends EventEmitter {
     if (this._closed) return
     const now = this._now()
     for (const r of this.records) {
-      if (!over(r) && r.state !== 'packing' && now - r.moved > KEPT) this._end(r, 'expired')
+      const idle = !over(r) && r.state !== 'packing' && !this._runs.get(r)?.storing
+      if (idle && now - r.moved > KEPT) this._end(r, 'expired')
       if (!r.told && now - r.said > REPEAT) this._tell(r)
     }
     const known = this.records.length
@@ -423,7 +435,8 @@ export default class Files extends EventEmitter {
       return
     }
     if (is === 'stop') {
-      if (!over(record)) this._end(record, 'stopped')
+      if (over(record) || this._runs.get(record)?.committing) return
+      this._end(record, 'stopped')
       record.told = true
       return
     }
@@ -473,12 +486,16 @@ export default class Files extends EventEmitter {
     }
     if (record.state === 'packing') return
     if (over(record)) {
-      if (is === 'want') this._tell(record)
+      // Even one we had their word for: they lost track of it, and ours is
+      // deleted.
+      if (is === 'want') this._say(contact, JSON.stringify({ v: 1, id, is: 'stop' }))
       return
     }
     if (is === 'got' || is === 'no') {
       if (is === 'got') record.have = record.size
-      this._end(record, is === 'got' ? 'done' : 'refused')
+      // A no to one they'd said yes to is them stopping it.
+      const no = record.state === 'offered' ? 'refused' : 'stopped'
+      this._end(record, is === 'got' ? 'done' : no)
       record.told = true
       return
     }
@@ -561,12 +578,13 @@ export default class Files extends EventEmitter {
         core: null,
         stopped: false,
         storing: false,
+        committing: false,
         moved: this._now(),
         done: Promise.resolve()
       }
       this._runs.set(record, run)
       run.done = this._run(run)
-        .catch((err) => this._warn(err))
+        .catch((err) => this._broken(run, err))
         .then(async () => {
           this._runs.delete(record)
           if (run.core !== null) await run.core.close().catch(noop)
@@ -575,6 +593,16 @@ export default class Files extends EventEmitter {
         })
       this.emit('moving')
     }
+  }
+
+  // Its core can't be read, as after the battery was pulled out. Never tried
+  // again by itself. Ours is lost, so they hear it won't come.
+  _broken(run: Run, err: Error): void {
+    if (run.stopped) return
+    this._stuck(run, 'broken', err)
+    if (run.record.way === 'in') return
+    this._end(run.record, 'failed')
+    this._tell(run.record)
   }
 
   _halt(run: Run): void {
@@ -616,17 +644,27 @@ export default class Files extends EventEmitter {
     const { record, link } = run
     const blocks = blocksOf(record.size)
     const window = WINDOW[link.kind]
+    // Not what was offered: dropped as soon as they say so, not once it's
+    // filled the disk.
+    let wrong = false
+    const check = () => {
+      if (core.length <= blocks && core.byteLength <= record.size) return
+      wrong = true
+      core.close().catch(noop)
+    }
+    core.on('append', check)
+    check()
     core.on('download', () => {
       run.moved = this._now()
     })
     let checked = -1
     let linked = false
-    while (core.contiguousLength < blocks) {
+    while (!wrong && core.contiguousLength < blocks) {
       const start = core.contiguousLength
       // Room for the rest, and for the copy that's saved in the end.
       if (checked === -1 || start - checked > 1024) {
         checked = start
-        const need = record.size * 2 - start * BLOCK + SPARE
+        const need = room(record) - start * BLOCK
         if (need > (await this._free())) return this._stuck(run, 'space')
         if (run.stopped) return false
       }
@@ -639,12 +677,12 @@ export default class Files extends EventEmitter {
       const end = Math.min(start + window, blocks)
       // False when it's closed: never taken as having arrived.
       const arrived = await core.download({ start, end }).done()
-      if (!arrived || run.stopped) return false
-      if (core.length > blocks || core.byteLength > record.size) break
+      if (run.stopped) return false
+      if (wrong) break
+      if (!arrived) return false
       this._across(run, Math.min(core.contiguousLength * BLOCK, record.size))
     }
-    if (whole(core, record.size)) return true
-    // Not what was offered.
+    if (!wrong && whole(core, record.size)) return true
     this._end(record, 'failed')
     this._tell(record)
     return false
@@ -670,9 +708,12 @@ export default class Files extends EventEmitter {
         saving.close()
         throw err
       }
+      if (run.stopped) return saving.close()
+      run.committing = true
       record.saved = await saving.commit()
       record.saving = null
     } catch (err) {
+      run.committing = false
       if (!run.stopped) this._stuck(run, 'save', err as Error)
       return
     }
@@ -744,6 +785,11 @@ export default class Files extends EventEmitter {
   }
 }
 
+// How much has to be free to get one: it's here twice while it's saved.
+export function room(record: FileRecord): number {
+  return record.size * 2 + SPARE
+}
+
 export function over(record: FileRecord): boolean {
   const { state } = record
   return state !== 'packing' && state !== 'offered' && state !== 'wanted'
@@ -800,6 +846,8 @@ export function clean(name: string): string {
   return chars.slice(0, 80 - ending.length).join('') + ending.join('')
 }
 
+const STATES = ['packing', 'offered', 'wanted', 'done', 'refused', 'stopped', 'expired', 'failed']
+
 function isRecord(r: any): r is FileRecord {
   return (
     typeof r === 'object' &&
@@ -812,7 +860,9 @@ function isRecord(r: any): r is FileRecord {
     (r.key === null || isHex(r.key, 64)) &&
     isHex(r.encryption, 64) &&
     (r.folder === null || isHex(r.folder, 32)) &&
-    typeof r.state === 'string' &&
+    STATES.includes(r.state) &&
+    (r.state !== 'wanted' || (r.key !== null && r.folder !== null)) &&
+    (r.state !== 'offered' || r.key !== null) &&
     Number.isFinite(r.moved)
   )
 }

@@ -717,7 +717,7 @@ export default class Ui extends EventEmitter {
     this.attachments!.send(contact).catch((err) => {
       const why = (err as Error).message
       if (why === 'EMPTY') this.say("that file is empty, so there's nothing to send")
-      else if (why === 'NO_SPACE') this.say('not enough space on this phone to send that')
+      else if (why === 'NO_SPACE') this.say('not enough space here to send that')
       else this.say("couldn't open that file")
       this.schedule()
     })

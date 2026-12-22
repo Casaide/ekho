@@ -1,3 +1,4 @@
+import { room } from '../files.ts'
 import type { FileRecord } from '../files.ts'
 import type { Message } from '../types.ts'
 import { size } from '../sizes.ts'
@@ -9,9 +10,9 @@ export interface Now {
   name: string
   // On its way at this moment.
   moving: boolean
-  // Yes to it means connecting directly too, not agreed to yet.
+  // It takes connecting directly, which we haven't agreed to yet.
   connects: boolean
-  // They haven't said yes to connecting directly.
+  // We did, and they haven't.
   asked: boolean
   // Connecting keeps failing.
   failing: boolean
@@ -20,11 +21,12 @@ export interface Now {
 export interface Doing {
   get(): void
   stop(): void
+  connect(): void
   open(): void
 }
 
-const ADDRESS =
-  "it comes straight from their phone, so you'll each see the other's internet address."
+const EACH = "so you'll each see the other's internet address."
+const ADDRESS = 'it comes straight from their phone, ' + EACH
 
 // How it stands, in words.
 export function standing(r: FileRecord, now: Now): string {
@@ -37,11 +39,13 @@ export function standing(r: FileRecord, now: Now): string {
       if (r.way === 'in') return now.connects ? ADDRESS : ''
       return 'waiting for ' + name + ' to say yes'
     case 'wanted':
-      if (r.problem === 'space') return 'not enough space on this phone. free ' + size(r.size * 2)
+      if (r.problem === 'space') return 'not enough space: it needs ' + size(room(r)) + ' free'
       if (r.problem === 'save') return "couldn't save it"
-      if (r.way === 'in' && r.have === r.size) return 'saving'
+      if (r.problem === 'broken') return "what's here of it can't be read. try again from the start"
+      if (saving(r)) return 'saving'
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
+      if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
       if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
       if (now.failing) return "can't connect right now. it keeps trying"
       return (r.have > 0 ? share + ' · ' : '') + 'goes on when you both have ekho open'
@@ -54,7 +58,7 @@ export function standing(r: FileRecord, now: Now): string {
     case 'expired':
       return 'nobody moved it for a week, so it was let go'
     default:
-      if (r.problem === 'space') return 'not enough space on this phone'
+      if (r.problem === 'space') return 'not enough space here'
       return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
   }
 }
@@ -62,7 +66,7 @@ export function standing(r: FileRecord, now: Now): string {
 // Whether it needs drawing anew. How far it got is only written over
 // (`progress`), so a tap on its buttons while it moves isn't lost.
 export function attachmentKey(r: FileRecord | null, now: Now): string {
-  return r === null ? 'none' : [r.state, r.problem, r.way === 'in' && now.connects].join()
+  return r === null ? 'none' : [r.state, r.problem, saving(r), connects(r, now)].join()
 }
 
 // How far it got, on one already drawn.
@@ -108,7 +112,7 @@ export function attachment(
     lineHeight: 17
   })
   if (words !== '') lines.push(said)
-  const actions = r === null ? [] : choices(r, doing)
+  const actions = r === null ? [] : choices(r, now, doing)
   if (actions.length > 0) {
     lines.push(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
   }
@@ -126,7 +130,18 @@ export function attachment(
   return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
 }
 
-function choices(r: FileRecord, { get, stop, open }: Doing): any[] {
+// All here: too late to stop.
+function saving(r: FileRecord): boolean {
+  return r.way === 'in' && r.state === 'wanted' && r.problem === null && r.have === r.size
+}
+
+// Whether agreeing to connect is what it waits for.
+function connects(r: FileRecord, now: Now): boolean {
+  const waits = r.state === 'wanted' && r.problem === null && !now.moving && !saving(r)
+  return now.connects && (waits || (r.state === 'offered' && r.way === 'in'))
+}
+
+function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): any[] {
   if (r.state === 'offered' && r.way === 'in') {
     return [
       button('get it', get, chip(colors.accent)),
@@ -134,9 +149,13 @@ function choices(r: FileRecord, { get, stop, open }: Doing): any[] {
     ]
   }
   if (r.state === 'done' && r.way === 'in') return [button('open', open, chip(colors.accent))]
+  if (saving(r)) return []
   if (r.state === 'packing' || r.state === 'offered' || r.state === 'wanted') {
     return [
       ...(r.problem === null ? [] : [button('try again', get, chip(colors.accent))]),
+      ...(r.state === 'wanted' && connects(r, now)
+        ? [button('connect', connect, chip(colors.accent))]
+        : []),
       button('stop', stop, chip(colors.muted))
     ]
   }

@@ -1628,7 +1628,7 @@ if (downloads !== null) starts.run('files', () => wireFiles(downloads), undefine
 function wireFiles({ place, pick, open }: Saved) {
   const folder = path.join(DATA, 'files')
   fs.mkdirSync(folder, { recursive: true })
-  const list = new Store(path.join(folder, 'files.json'))
+  const list = new Store(path.join(folder, 'files.json'), { sync: true })
   const records = list.load()
   const complete = !list.damaged && (records === null || Array.isArray(records))
   if (!complete) list.keep('files')
