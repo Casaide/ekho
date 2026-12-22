@@ -1,4 +1,5 @@
 import type Ui from './index.ts'
+import { standing as machineStanding } from './machines.ts'
 import { displayName, knownFrom } from '../contacts.ts'
 import type { Contact, Message } from '../types.ts'
 import type Messenger from '../messenger.ts'
@@ -303,12 +304,21 @@ export default class ContactScreen {
             width: 44
           }),
           view({ flex: 1, gap: 2 }, [
-            text(proof.path === 'nostr' ? shortNpub(proof.key) : shortKey(proof.key), {
-              color: colors.text,
-              fontSize: 12
-            }),
             text(
-              proof.how === 'met' ? 'from meeting ' + name : 'sent later by ' + name + ', proven',
+              proof.path === 'nostr' || proof.path === 'machine'
+                ? shortNpub(proof.key)
+                : shortKey(proof.key),
+              {
+                color: colors.text,
+                fontSize: 12
+              }
+            ),
+            text(
+              proof.path === 'machine'
+                ? 'from adding it'
+                : proof.how === 'met'
+                  ? 'from meeting ' + name
+                  : 'sent later by ' + name + ', proven',
               {
                 color: colors.muted,
                 fontSize: 11
@@ -318,6 +328,7 @@ export default class ContactScreen {
         ])
       )
     }
+    if (contact.machine !== null) return
     content.appendChild(
       text(
         '// messages signed or written with these show a check. their nick and node only say where to reach them: anyone can use those.',
@@ -524,6 +535,11 @@ export default class ContactScreen {
       for (const key of contact.nostr) {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
+      if (contact.machine !== null) {
+        const { host } = new URL(contact.machine.inbox)
+        content.appendChild(row('ntfy', host, 'private', colors.ntfy))
+        for (const part of machineStanding(this.ui, contact)) content.appendChild(part)
+      }
       for (const nick of contact.nicks) {
         content.appendChild(
           row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc)
@@ -560,26 +576,30 @@ export default class ContactScreen {
           )
         }
       }
-      content.appendChild(this._link)
-      this._connecting(contact, name)
-      this._direct(contact, name)
-      this._proofs(contact, name)
+      if (contact.machine !== null) {
+        this._proofs(contact, name)
+      } else {
+        content.appendChild(this._link)
+        this._connecting(contact, name)
+        this._direct(contact, name)
+        this._proofs(contact, name)
 
-      // Found by name, nick or node as you type: a list of everyone
-      // wouldn't scale.
-      content.appendChild(label('same person as… · joins them into one'))
-      content.appendChild(this._same)
-      content.appendChild(this._matches)
-      this._match()
+        // Found by name, nick or node as you type: a list of everyone
+        // wouldn't scale.
+        content.appendChild(label('same person as… · joins them into one'))
+        content.appendChild(this._same)
+        content.appendChild(this._matches)
+        this._match()
 
-      content.appendChild(
-        text(
-          '// ' +
-            name +
-            " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
-          { color: colors.muted, fontSize: 11, lineHeight: 17 }
+        content.appendChild(
+          text(
+            '// ' +
+              name +
+              " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
+            { color: colors.muted, fontSize: 11, lineHeight: 17 }
+          )
         )
-      )
+      }
     }
 
     content.appendChild(button('message', () => this.ui.select(contact), primary()))
@@ -736,13 +756,19 @@ function says(words: string): any {
   return text(words, { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }
 
-const PROOF_NAMES: Record<string, string> = { nostr: 'nostr', ble: 'phone', log: 'chat' }
+const PROOF_NAMES: Record<string, string> = {
+  nostr: 'nostr',
+  ble: 'phone',
+  log: 'chat',
+  machine: 'key'
+}
 
 // Each proof's colour key, read when drawn so a theme change shows.
-const PROOF_COLORS: Record<string, 'nostr' | 'ble'> = {
+const PROOF_COLORS: Record<string, 'nostr' | 'ble' | 'ntfy'> = {
   nostr: 'nostr',
   ble: 'ble',
-  log: 'ble'
+  log: 'ble',
+  machine: 'ntfy'
 }
 
 // How you know them, if you do.
@@ -753,6 +779,7 @@ function known(contact: Contact): string {
 
 // Met in person, and when, or not.
 function verifiedText(contact: Contact): string {
+  if (contact.machine !== null) return '✓ checked by its key'
   if (contact.verified === null) return 'not verified'
   if (contact.verified === 0) return '✓ met in person'
   const date = new Date(contact.verified)
@@ -771,7 +798,10 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
   const names = (c: Contact) =>
     [displayName(c), c.name, ...c.nicks, ...c.nodes].map((n) => n.toLowerCase())
   return all
-    .filter((c) => c !== contact && !c.channel && names(c).some((n) => n.includes(typed)))
+    .filter(
+      (c) =>
+        c !== contact && !c.channel && c.machine === null && names(c).some((n) => n.includes(typed))
+    )
     .sort(
       (a, b) =>
         Number(names(b).some((n) => n.startsWith(typed))) -

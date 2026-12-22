@@ -44,6 +44,10 @@ import Settings from './settings.ts'
 import Devices from './devices.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
+import { waysTo } from '../contacts.ts'
+import MachinesScreen from './machines.ts'
+import type Machines from '../machines.ts'
+import type { Invite } from 'anypath/ways'
 import PlacesScreen from './places.ts'
 import MapScreen from './map.ts'
 import MeetScreen from './meet.ts'
@@ -145,6 +149,7 @@ const PAGES = [
   'devices',
   'nostr',
   'ntfy',
+  'machines',
   'places',
   'map',
   'bluetooth',
@@ -265,6 +270,10 @@ export default class Ui extends EventEmitter {
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
+  // Machines that message you, on a device with paths of its own; and the one
+  // being added, until you say yes.
+  machines: Machines | null
+  adding: Invite | null
   // This build's version; a build that isn't a release has none to give.
   version: string | null
   root: any
@@ -306,6 +315,7 @@ export default class Ui extends EventEmitter {
   _devices!: Devices
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
+  _machines!: MachinesScreen
   _places!: PlacesScreen
   _map!: MapScreen
   _meet!: MeetScreen
@@ -380,6 +390,8 @@ export default class Ui extends EventEmitter {
     this.meeting = null
     this.profiling = null
     this.sharing = null
+    this.machines = null
+    this.adding = null
 
     this.linking = {
       role: 'alone',
@@ -484,6 +496,7 @@ export default class Ui extends EventEmitter {
     this._devices = new Devices(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
+    this._machines = new MachinesScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
@@ -1187,7 +1200,38 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
+    // Nothing says whether a machine is on.
+    if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     return this.isOnline(contact) ? 'online' : 'offline'
+  }
+
+  machineContacts(): Contact[] {
+    return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
+  }
+
+  // Whether one can be added here: a phone, or a device linked to one.
+  takesMachines(): boolean {
+    if (this.linking.role === 'linked') return true
+    return this.machines !== null && this.machines.here
+  }
+
+  // Our key as machines see it: the phone's, when linked.
+  ownKey(): string | null {
+    if (this.linking.role === 'linked') return this.messenger.phone
+    return this.machines?.carrier.publicKey ?? null
+  }
+
+  // A machine's link, opened or pasted: asked about first.
+  addMachine(invite: Invite): void {
+    this.adding = invite
+    if (this.page === 'machines') this.render()
+    else this.open('machines')
+  }
+
+  setMachines(machines: Machines): void {
+    this.machines = machines
+    machines.on('change', () => this.schedule())
+    this.schedule()
   }
 
   // Profiles loaded: pictures show from now on, and as they change.
@@ -1394,6 +1438,7 @@ export default class Ui extends EventEmitter {
       this._devices,
       this._nostr,
       this._ntfy,
+      this._machines,
       this._places,
       this._map,
       this._bluetooth,
@@ -1415,6 +1460,7 @@ export default class Ui extends EventEmitter {
       devices: this._devices,
       nostr: this._nostr,
       ntfy: this._ntfy,
+      machines: this._machines,
       places: this._places,
       map: this._map,
       bluetooth: this._bluetooth,

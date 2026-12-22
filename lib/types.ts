@@ -126,6 +126,15 @@ export interface Contact {
   // Connecting directly over the internet (lib/agreements.ts), or null when
   // neither of you ever wanted to.
   direct: DirectState | null
+  // A server, a script or a home that writes to you over ntfy
+  // (lib/machines.ts), or null for anyone else.
+  machine: MachineAddress | null
+}
+
+// The key that signs a machine's messages, hex, and the ntfy topic it reads.
+export interface MachineAddress {
+  key: string
+  inbox: string
 }
 
 // What you and a contact said about connecting directly.
@@ -164,7 +173,7 @@ export interface Login {
 }
 
 export interface Proof {
-  path: 'nostr' | 'ble' | 'log'
+  path: 'nostr' | 'ble' | 'log' | 'machine'
   key: string
   // `met`: handed over in person, the words matched. `sent`: sent later by
   // them over a path already proven, signed by the new key itself.
@@ -209,7 +218,8 @@ export interface RadioChannel {
   private: boolean
 }
 
-export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy' | 'geo'
+// `ntfy-private` is a machine's: sealed messages over its ntfy server.
+export type Via = 'ble' | 'lora' | 'irc' | 'nostr' | 'ntfy-private' | 'ntfy' | 'geo'
 
 export type State = 'sending' | 'sent' | 'relayed' | 'delivered' | 'failed' | 'received'
 
@@ -348,6 +358,8 @@ export type Command =
   // Someone new, made on the linked device: the phone makes them too, under
   // the same id. Another node or nick for someone; two people joined as one.
   | { type: 'contact'; id: string; name: string | null; nodes: string[]; nicks: string[] }
+  // A machine added there, from the address it shows.
+  | { type: 'machine'; key: string; inbox: string; name: string }
   | { type: 'address'; contact: string; node: string | null; nick: string | null }
   | { type: 'join'; contact: string; other: string }
   // Read up to a message, by its id.

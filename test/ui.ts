@@ -37,6 +37,8 @@ import path from 'bare-path'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
+import { invite } from 'anypath/ways'
+import { shortNpub } from '../lib/npub.ts'
 
 const { test } = tap
 const { Window } = native
@@ -4526,4 +4528,135 @@ test('a contact given anew is the one shown, and only deleting them drops what w
   messenger.setContacts(before)
   ui.select(messenger.contacts.get(lena.id)!)
   t.equal(thread._input.value, '')
+})
+
+const NAS = { key: '7'.repeat(64), inbox: 'https://ntfy.example.org/upnas', name: 'nas' }
+
+// Where a machine stands, set by hand.
+class FakeMachines extends EventEmitter {
+  here = true
+  now = 'on'
+  installed = [
+    { id: 'ntfy', name: 'ntfy' },
+    { id: 'sunup', name: 'Sunup' }
+  ]
+  used: string[] = []
+  carrier = { publicKey: '8'.repeat(64) }
+
+  status() {
+    return this.now
+  }
+
+  apps() {
+    return this.installed
+  }
+
+  app() {
+    return this.installed[0]?.id ?? null
+  }
+
+  reason() {
+    return 'NETWORK'
+  }
+
+  async use(id: string) {
+    this.used.push(id)
+  }
+}
+
+function withMachines(t: any, own = {}) {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(own), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const machines = new FakeMachines()
+  ui.setMachines(machines as never)
+  return { messenger, ui, machines }
+}
+
+test('a machine is added from its link, only once you say yes', async (t) => {
+  const { messenger, ui } = withMachines(t)
+  ui.open('settings')
+  const row = pressable(ui.root, 'machines')!
+  row.emit('pointerdown', { x: 10, y: 10 })
+  row.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.page, 'machines', 'the tap opened it')
+
+  const screen = ui._machines
+  screen._link.value = 'https://example.org'
+  screen._link.emit('submit')
+  t.ok(texts(ui.root).some((s) => s.includes("isn't a machine's link")))
+
+  screen._link.value = invite(NAS)
+  screen._link.emit('submit')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('nas'))
+  t.ok(shown.includes('ntfy.example.org'), 'the server it is reached through')
+  t.ok(shown.includes(shortNpub(NAS.key)), 'its key, to compare')
+  t.ok(shown.includes(shortNpub('8'.repeat(64))), 'and yours')
+  t.equal(messenger.contacts.byMachine(NAS.key), null, 'nothing yet')
+
+  ui.back()
+  ui.adding = null
+  ui.addMachine(NAS)
+  screen._add()
+  const contact = messenger.contacts.byMachine(NAS.key)!
+  t.ok(contact.saved)
+  t.equal(ui.page, 'contact')
+  t.equal(ui.selected, contact)
+  ui.back()
+  t.equal(ui.page, 'chats', 'never back to the question')
+})
+
+test("a machine's info says how it stands, and what to do", (t) => {
+  const opened: string[] = []
+  const { messenger, ui, machines } = withMachines(t, {
+    openUrl: (url: string) => opened.push(url)
+  })
+  const contact = messenger.addMachine(NAS)
+  ui.showInfo(contact)
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  const now = (state: string) => {
+    machines.now = state
+    ui.render()
+  }
+
+  t.ok(says('even when ekho is closed'))
+  t.ok(says('checked by its key'))
+  t.notOk(says("doesn't need this app"), 'none of what is for people')
+  t.notOk(says('same person as'))
+  t.notOk(says('connect directly'))
+  now('telling')
+  t.ok(says(shortNpub('8'.repeat(64))), 'your key, which it asks about')
+  now('choose')
+  t.ok(says('Sunup'))
+  now('refused')
+  t.ok(says('get online'))
+  now('broken')
+  t.ok(says('something went wrong'))
+  now('starting')
+  now('elsewhere')
+  machines.installed = []
+  now('app')
+  t.ok(says('install a push app'))
+  t.ok(says('find a push app'))
+  now('refused')
+  now('broken')
+})
+
+test("a machine's conversation is private, and says how it goes", (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  ui.select(contact)
+  t.ok(texts(ui.root).includes('private'))
+  t.notOk(texts(ui.root).includes('not private'))
+  t.ok(texts(ui.root).includes('machine'), 'not online or offline, which nothing says')
+  messenger.send(contact, 'hello')
+  ui.render()
+  const [msg] = messenger.thread(contact)
+  t.equal(msg.state, 'failed', 'with nothing to send it')
+  t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
 })

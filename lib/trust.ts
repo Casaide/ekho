@@ -10,7 +10,11 @@ import type { Contact, Message, Proof } from './types.ts'
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
 
 // The path whose keys prove a message that came over each carrier.
-const PATH: Record<string, Proof['path']> = { nostr: 'nostr', ble: 'log' }
+const PATH: Record<string, Proof['path']> = {
+  nostr: 'nostr',
+  ble: 'log',
+  'ntfy-private': 'machine'
+}
 
 export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.state !== 'received' || msg.notice === true) return null
@@ -73,6 +77,9 @@ export function explain(
   msg: Message,
   sender: Contact | null = null
 ): string {
+  if (trust === 'proven' && msg.proof!.via === 'ntfy-private') {
+    return 'Proven to be from ' + name + ': signed by its key, which you got when you added it.'
+  }
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
     const key = sender?.proofs.find((p) => p.key === msg.proof!.key)

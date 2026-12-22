@@ -91,6 +91,13 @@ function path(contact: Contact, via: Via, key: Key): Privacy {
     if (via === 'ble') return locked(says)
     return locked(says + " the relay passing it on sees who it's for, not what it says.")
   }
+  if (via === 'ntfy-private') {
+    return locked(
+      'only you and ' +
+        displayName(contact) +
+        ' can read it. the ntfy server passing it on sees that something was sent, not what.'
+    )
+  }
   if (via === 'lora') {
     if (!contact.channel) {
       // An older radio at either end uses the channel's key instead, and

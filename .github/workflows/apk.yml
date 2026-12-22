@@ -20,6 +20,10 @@ on:
         description: Check messages while ekho is closed (swipe, sleep, reboot, update) instead of booting
         type: boolean
         default: false
+      machine:
+        description: Check a machine's messages while ekho is closed, through a push app, instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -114,8 +118,8 @@ jobs:
         with:
           name: ekho-apk
           path: apk
-      # The listener check's relay makes its messages with nostr-tools.
-      - if: inputs.listen
+      # The checks with a relay or a machine on the host make messages there.
+      - if: inputs.listen || inputs.machine
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Hardware acceleration for the emulator
         run: |
@@ -130,4 +134,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

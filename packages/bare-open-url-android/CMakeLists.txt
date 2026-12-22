@@ -45,6 +45,7 @@ bare_module_target("." _module NAME _name)
 add_dex(
   bare_open_url_android_classes
   SOURCES
+    android/LinkActivity.java
     android/OpenBridge.java
   INCLUDE_JARS
     ${android_jar}

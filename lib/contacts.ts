@@ -1,4 +1,12 @@
-import type { Contact, ContactLog, DirectState, Login, Proof, Via } from './types.ts'
+import type {
+  Contact,
+  ContactLog,
+  DirectState,
+  Login,
+  MachineAddress,
+  Proof,
+  Via
+} from './types.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -12,6 +20,7 @@ export default class Contacts {
   _byNostr: Map<string, Contact>
   _byBle: Map<string, Contact>
   _byLog: Map<string, Contact>
+  _byMachine: Map<string, Contact>
 
   constructor(entries: ContactEntry[] = []) {
     this._byId = new Map()
@@ -20,6 +29,7 @@ export default class Contacts {
     this._byNostr = new Map()
     this._byBle = new Map()
     this._byLog = new Map()
+    this._byMachine = new Map()
 
     for (const entry of entries) this.add(entry)
   }
@@ -31,10 +41,17 @@ export default class Contacts {
     const ble = entry.ble ?? []
     const channel = entry.channel ?? false
     const conversations = entry.conversations ?? []
+    const machine = isMachine(entry.machine) ? entry.machine : null
 
     const contact: Contact = {
-      id: entry.id ?? this._free(nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel)),
-      name: entry.name ?? nodes[0] ?? nicks[0] ?? npubish(nostr[0] ?? ble[0]),
+      id:
+        entry.id ??
+        this._free(
+          machine === null
+            ? (nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], channel))
+            : 'machine:' + machine.key
+        ),
+      name: entry.name ?? nodes[0] ?? nicks[0] ?? npubish(nostr[0] ?? ble[0] ?? machine?.key),
       alias: entry.alias ?? null,
       nodes,
       nicks,
@@ -51,7 +68,8 @@ export default class Contacts {
       logins: entry.logins ?? [],
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
-      direct: isDirect(entry.direct) ? entry.direct : null
+      direct: isDirect(entry.direct) ? entry.direct : null,
+      machine
     }
 
     this._byId.set(contact.id, contact)
@@ -94,6 +112,8 @@ export default class Contacts {
     for (const { id } of contact.conversations) {
       if (this._byLog.get(id) === contact) this._byLog.delete(id)
     }
+    const key = contact.machine?.key
+    if (key !== undefined && this._byMachine.get(key) === contact) this._byMachine.delete(key)
   }
 
   get(id: string): Contact | null {
@@ -119,6 +139,11 @@ export default class Contacts {
   // Whoever your conversation with that id is.
   byLog(id: string): Contact | null {
     return this._byLog.get(id) ?? null
+  }
+
+  // The machine whose messages that key signs.
+  byMachine(key: string): Contact | null {
+    return this._byMachine.get(key) ?? null
   }
 
   // The contact someone seen is, by any of their nodes or nicks.
@@ -156,6 +181,7 @@ export default class Contacts {
     for (const key of contact.nostr) this._byNostr.set(key, contact)
     for (const key of contact.ble) this._byBle.set(key, contact)
     for (const { id } of contact.conversations) this._byLog.set(id, contact)
+    if (contact.machine !== null) this._byMachine.set(contact.machine.key, contact)
   }
 }
 
@@ -193,6 +219,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   seqs?: Record<string, number>
   told?: number
   direct?: DirectState | null
+  machine?: MachineAddress | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -257,6 +284,12 @@ function isDirect(d: any): d is DirectState {
   return time(t.at) && time(t.wish) && key(t.by) && (t.key === null || key(t.key))
 }
 
+// As saved, or from a phone's feed: one that isn't an address is dropped.
+function isMachine(m: any): m is MachineAddress {
+  if (typeof m !== 'object' || m === null) return false
+  return /^[0-9a-f]{64}$/.test(m.key) && /^https?:\/\/[^/]/.test(m.inbox)
+}
+
 // A key, short enough to read as a name until they're given one.
 function npubish(key: string): string {
   return key.slice(0, 8) + '…'
@@ -272,6 +305,7 @@ export function waysTo(contact: Contact): Via[] {
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
     ...(contact.nicks.length > 0 ? ['irc' as const] : []),
     ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
-    ...(contact.conversations.length > 0 ? ['ble' as const] : [])
+    ...(contact.conversations.length > 0 ? ['ble' as const] : []),
+    ...(contact.machine !== null ? ['ntfy-private' as const] : [])
   ]
 }

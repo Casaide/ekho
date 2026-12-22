@@ -176,7 +176,7 @@ static js_value_t *
 call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig, size_t argc, bool returns) {
   int err;
 
-  js_value_t *argv[3];
+  js_value_t *argv[4];
   size_t given = argc;
   err = js_get_callback_info(env, info, &given, argv, NULL, NULL);
   assert(err == 0);
@@ -193,12 +193,12 @@ call(js_env_t *env, js_callback_info_t *info, const char *name, const char *sig,
   WITH_JNI
 
   auto app = get_application(jni);
-  jstring args[3] = {NULL, NULL, NULL};
+  jstring args[4] = {NULL, NULL, NULL, NULL};
   for (size_t i = 0; i < argc; i++) args[i] = to_jstring(env, jni, argv[i]);
 
-  jvalue values[4];
+  jvalue values[5];
   values[0].l = (jobject) app;
-  for (size_t i = 0; i < 3; i++) values[i + 1].l = args[i];
+  for (size_t i = 0; i < 4; i++) values[i + 1].l = args[i];
 
   jmethodID method = jni->GetStaticMethodID(bridge_class_ref, name, sig);
   if (method == NULL) {
@@ -297,6 +297,46 @@ bare_unifiedpush_android_set_conversations(js_env_t *env, js_callback_info_t *in
   return call(env, info, "setConversations", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
 }
 
+// addSender(id, distributor, vapid, about)
+static js_value_t *
+bare_unifiedpush_android_add_sender(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "addSender", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", 4, false);
+}
+
+// removeSender(id)
+static js_value_t *
+bare_unifiedpush_android_remove_sender(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "removeSender", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
+}
+
+static js_value_t *
+bare_unifiedpush_android_senders(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "senders", "(Landroid/content/Context;)Ljava/lang/String;", 0, true);
+}
+
+// setOpener(json)
+static js_value_t *
+bare_unifiedpush_android_set_opener(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "setOpener", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
+}
+
+static js_value_t *
+bare_unifiedpush_android_waiting(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "waiting", "(Landroid/content/Context;)Ljava/lang/String;", 0, true);
+}
+
+// taken(names)
+static js_value_t *
+bare_unifiedpush_android_taken(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "taken", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
+}
+
+// setOnScreen(on)
+static js_value_t *
+bare_unifiedpush_android_set_on_screen(js_env_t *env, js_callback_info_t *info) {
+  return call(env, info, "setOnScreen", "(Landroid/content/Context;Ljava/lang/String;)V", 1, false);
+}
+
 static js_value_t *
 bare_unifiedpush_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -334,6 +374,13 @@ bare_unifiedpush_android_exports(js_env_t *env, js_value_t *exports) {
   V("unregister", bare_unifiedpush_android_unregister)
   V("state", bare_unifiedpush_android_state)
   V("setConversations", bare_unifiedpush_android_set_conversations)
+  V("addSender", bare_unifiedpush_android_add_sender)
+  V("removeSender", bare_unifiedpush_android_remove_sender)
+  V("senders", bare_unifiedpush_android_senders)
+  V("setOpener", bare_unifiedpush_android_set_opener)
+  V("waiting", bare_unifiedpush_android_waiting)
+  V("taken", bare_unifiedpush_android_taken)
+  V("setOnScreen", bare_unifiedpush_android_set_on_screen)
 #undef V
 
   return exports;

@@ -117,6 +117,32 @@ bare_open_url_android_open(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
+// opened()
+static js_value_t *
+bare_open_url_android_opened(js_env_t *env, js_callback_info_t *info) {
+  WITH_JNI
+
+  jmethodID opened = jni->GetStaticMethodID(bridge_class_ref, "opened", "()Ljava/lang/String;");
+  jstring url = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, opened);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  js_value_t *result;
+  if (url == NULL) {
+    int err = js_get_null(env, &result);
+    assert(err == 0);
+    return result;
+  }
+  const jchar *chars = jni->GetStringChars(url, NULL);
+  int err = js_create_string_utf16le(env, (const utf16_t *) chars, jni->GetStringLength(url), &result);
+  assert(err == 0);
+  jni->ReleaseStringChars(url, chars);
+  jni->DeleteLocalRef(url);
+  return result;
+}
+
 static js_value_t *
 bare_open_url_android_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -143,6 +169,7 @@ bare_open_url_android_exports(js_env_t *env, js_value_t *exports) {
   }
 
   V("open", bare_open_url_android_open)
+  V("opened", bare_open_url_android_opened)
 #undef V
 
   return exports;

@@ -22,6 +22,7 @@ import type {
   Contact,
   IrcMessage,
   Login,
+  MachineAddress,
   Message,
   Proof,
   Quote,
@@ -136,7 +137,7 @@ export interface Status {
 }
 
 // The order paths are tried in.
-const PREFER = ['ble', 'lora', 'nostr', 'irc', 'ntfy', 'geo']
+const PREFER = ['ble', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -212,6 +213,8 @@ export default class Messenger extends EventEmitter {
   ircCarrier: IrcCarrier
   ble: Logs | null
   nostr: Nostr | null
+  // Private messages with machines, once lib/machines.ts has started.
+  machines: Carrier | null
   ntfy: Ntfy | null
   geo: Geo | null
   // Town names for places, when the app has its list.
@@ -291,6 +294,7 @@ export default class Messenger extends EventEmitter {
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.ble = null
     this.nostr = opts.nostr ?? null
+    this.machines = null
     this.ntfy = opts.ntfy ?? null
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
@@ -332,7 +336,9 @@ export default class Messenger extends EventEmitter {
                 ? this.contacts.byNostr(address)
                 : carrier === 'ble'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
-                  : this.contacts.byNick(address)
+                  : carrier === 'ntfy-private'
+                    ? this.contacts.byMachine(address)
+                    : this.contacts.byNick(address)
           return contact?.id ?? null
         }
       }
@@ -794,6 +800,7 @@ export default class Messenger extends EventEmitter {
       for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
       if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
+    contact.machine ??= other.machine
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
@@ -869,6 +876,37 @@ export default class Messenger extends EventEmitter {
     this.paths.add(ble)
     this.on('contacts', () => this._follow())
     this._follow()
+  }
+
+  // Private messages with machines, once their feature has started.
+  setMachines(carrier: Carrier): void {
+    this.machines = carrier
+    carrier.on('message', (m: any) => this._onmachine(m))
+    this.paths.add(carrier)
+    this.emit('status')
+  }
+
+  // A machine, from the address it shows: saved, as you chose it, with the key
+  // that proves its messages. Added again, it's reached where it now says.
+  addMachine({ key, inbox, name }: MachineAddress & { name: string }): Contact {
+    let contact = this.contacts.byMachine(key)
+    if (contact === null) {
+      const since = this.now()
+      contact = this.contacts.add({
+        name: name || null,
+        machine: { key, inbox },
+        saved: true,
+        verified: since,
+        proofs: [{ path: 'machine', key, how: 'met', since }]
+      })
+    } else {
+      contact.machine = { key, inbox }
+      contact.saved = true
+    }
+    this.emit('machine', contact)
+    this.emit('contacts')
+    this._ask({ type: 'machine', key, inbox, name })
+    return contact
   }
 
   // A conversation with them as replicated logs, from meeting them in
@@ -1603,6 +1641,7 @@ export default class Messenger extends EventEmitter {
   // left. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
     if (!SEALED.includes(via)) return null
+    if (via === 'ntfy-private') return via
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
@@ -1635,11 +1674,13 @@ export default class Messenger extends EventEmitter {
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
-  // Bluetooth reaches only the phones in the room, so it never sets the
-  // route for everyone else.
+  // Bluetooth reaches only the phones in the room, and a machine's way only
+  // machines, so neither sets the route for everyone else.
   route(): Via {
     if (this.remote !== null) return this.remote.route
-    const on = this.paths.carriers.filter((c) => c !== this.ble && this.paths.enabled(c.name))
+    const on = this.paths.carriers.filter(
+      (c) => c !== this.ble && c !== this.machines && this.paths.enabled(c.name)
+    )
     const carrier = on.find((c) => c.live()) ?? on.at(-1)
     return (carrier === undefined ? null : networkOf(carrier)) as Via
   }
@@ -1655,6 +1696,7 @@ export default class Messenger extends EventEmitter {
         irc: contact.nicks,
         nostr: contact.channel ? [] : contact.nostr,
         ble: contact.conversations.map((c) => c.id).reverse(),
+        'ntfy-private': contact.machine === null ? [] : [contact.machine.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -2304,6 +2346,28 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // From a machine you added, by the key that signed it; anyone else who
+  // learned where to write is dropped.
+  _onmachine(m: Incoming): void {
+    const contact = this.contacts.byMachine(m.from)
+    if (contact === null || !contact.saved || m.data !== undefined) return
+
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text: m.text,
+      via: 'ntfy-private',
+      state: 'received',
+      reason: null,
+      address: m.from,
+      // When it was sent, if that was while ekho was closed. Never later than
+      // now, should the machine's clock be ahead.
+      time: Math.min(m.at ?? Infinity, this.now()),
+      ...proofOf(m, 'ntfy-private')
+    })
+  }
+
   // A message on a topic followed; any other is dropped.
   _onntfy(m: { to: string; text: string; at?: number }): void {
     const contact = this.contacts.get(m.to)
@@ -2796,13 +2860,14 @@ function take(ours: Message, msg: Message): void {
 // Whether two contacts have an address in common.
 function shares(a: Contact, b: Contact): boolean {
   const both = (x: string[], y: string[]) => x.some((v) => y.includes(v))
+  if (a.machine !== null && a.machine.key === b.machine?.key) return true
   return (
     both(a.nostr, b.nostr) || both(a.ble, b.ble) || both(a.nodes, b.nodes) || both(a.nicks, b.nicks)
   )
 }
 
 // The ways only the two people talking can read, whatever radio they have.
-export const SEALED: Via[] = ['nostr', 'ble']
+export const SEALED: Via[] = ['nostr', 'ble', 'ntfy-private']
 
 // A reply as text, for where nothing else says what it answers.
 // Only our own quote marks in it, so `unquoted` can tell where it ends.

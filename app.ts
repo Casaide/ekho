@@ -46,7 +46,7 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
-import Notifier from './lib/notifier.ts'
+import Notifier, { notificationId } from './lib/notifier.ts'
 import { signalFile } from './lib/signal-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
@@ -54,6 +54,9 @@ import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
+import Machines from './lib/machines.ts'
+import type { MachinesState, SenderPush } from './lib/machines.ts'
+import { parseInvite } from 'anypath/ways'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
@@ -287,33 +290,26 @@ slept.start()
 // to over HTTPS. A linked device has none of its own either.
 // `state` is how far the last run read each server, so what was sent while
 // ekho was closed comes in.
+const ntfyNet = {
+  open(url: string) {
+    const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
+    socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+    return socket
+  },
+  async publish(url: string, text: string) {
+    const res = await fetch(url, { method: 'POST', body: text })
+    let id: string | null = null
+    let time: number | null = null
+    try {
+      const sent = await res.json()
+      id = sent.id ?? null
+      time = sent.time ?? null
+    } catch {}
+    return { status: res.status, id, time }
+  }
+}
 const makeNtfy = (state?: NtfyState) =>
-  starts.run(
-    'ntfy',
-    () =>
-      new NtfyCarrier(
-        {
-          open(url: string) {
-            const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
-            socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
-            return socket
-          },
-          async publish(url: string, text: string) {
-            const res = await fetch(url, { method: 'POST', body: text })
-            let id: string | null = null
-            let time: number | null = null
-            try {
-              const sent = await res.json()
-              id = sent.id ?? null
-              time = sent.time ?? null
-            } catch {}
-            return { status: res.status, id, time }
-          }
-        },
-        { state }
-      ),
-    null
-  )
+  starts.run('ntfy', () => new NtfyCarrier(ntfyNet, { state }), null)
 let ntfy = linkedAtStart ? null : makeNtfy(saved?.ntfySeen ?? undefined)
 // Bitchat location channels: a key per place from this install's own seed,
 // made once, shown under the IRC nick. A linked device has none of its own.
@@ -378,6 +374,30 @@ let askedNotifications: boolean = saved?.askedNotifications ?? false
 let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 // Woken while ekho is closed, on Android (set up below).
 let waking: Waking | null = null
+async function loadSenders(): Promise<SenderPush> {
+  const addon: any = await import('bare-unifiedpush-android')
+  return addon.default
+}
+// Machines that message you, each at an address of its own from the phone's
+// push app: the addon is loaded only once there's one (lib/machines.ts).
+const makeMachines = (state: MachinesState | null) =>
+  new Machines(messenger, {
+    secret: nostrSecret,
+    secretHex: b4a.toString(nostrSecret, 'hex'),
+    ntfy: ntfyNet,
+    post: fetch,
+    load: Bare.platform === 'android' ? loadSenders : null,
+    name: () => profiling?.profiles.mine?.name || setup.nick || 'ekho',
+    notificationId: (contact) => notificationId(contact.id),
+    save: saveNow,
+    linked: () => linker.linked,
+    state
+  })
+const machines = part(
+  'machines',
+  () => makeMachines(saved?.machines ?? null),
+  () => starts.run('machines', () => makeMachines(null), null)
+)
 // Bulgarian messages in English, on this device, with Mozilla's model
 // (Firefox Translations) fetched once and run by QVAC's translation addon,
 // loaded only when turned on.
@@ -721,7 +741,8 @@ function save() {
 }
 
 // At once, when ekho is paused or closing too.
-function saveNow() {
+// False if it couldn't be.
+function saveNow(): boolean {
   if (timer !== null) clearTimeout(timer)
   timer = null
   setupChanged()
@@ -754,10 +775,13 @@ function saveNow() {
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
       direct: agreements?.generation ?? saved?.direct ?? 0,
-      wakeups: waking?.state ?? saved?.wakeups ?? null
+      wakeups: waking?.state ?? saved?.wakeups ?? null,
+      machines: machines?.toJSON() ?? saved?.machines ?? null
     })
+    return true
   } catch (err) {
     console.error('save:', (err as Error).message)
+    return false
   }
 }
 
@@ -2077,6 +2101,38 @@ openUrl = await starts.wait(
         : null,
   null
 )
+
+// Machines that message you: their addresses asked for once linking says
+// whose they are, and what came while ekho was closed taken in.
+if (machines !== null) {
+  const current = machines
+  ui.setMachines(current)
+  let said: string | null = null
+  current.on('change', () => {
+    if (current.error !== null && current.error !== said) log.warn('machines: ' + current.error)
+    said = current.error
+    guard('machines: save', save)
+  })
+  const sync = () => void current.sync()
+  linked.then(sync, sync)
+  linker.on('role', sync)
+  Bare.on('suspend', () => current.onScreen(false))
+  Bare.on('resume', () => current.onScreen(true))
+}
+
+// A machine's code scanned with the camera, or its link tapped, opens ekho:
+// asked about, never added by itself.
+if (Bare.platform === 'android' && openUrl !== null) {
+  const { opened } = openUrl as unknown as { opened: () => string | null }
+  const look = () =>
+    guard('opening a link', () => {
+      const url = opened()
+      const invite = url === null ? null : parseInvite(url)
+      if (invite !== null) ui.addMachine(invite)
+    })
+  linked.then(look, look)
+  Bare.on('resume', look)
+}
 
 // A notification when a message is for you and ekho isn't in front, on
 // Android and macOS. Each platform's is our own addon (packages/), built for

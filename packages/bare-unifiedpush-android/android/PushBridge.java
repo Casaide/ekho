@@ -50,7 +50,7 @@ public class PushBridge {
   private static final int SEEN = 200;
 
   // Set while the app's code runs in this process and listens.
-  private static volatile boolean alive = false;
+  static volatile boolean alive = false;
 
   static native void nativeOnEvent(String type, String json);
 
@@ -59,6 +59,7 @@ public class PushBridge {
   // The app's code stopped: wake-ups are shown from here again.
   public static void stop() {
     alive = false;
+    Senders.onScreen = false;
   }
 
   public static void init(Application app) {
@@ -97,12 +98,7 @@ public class PushBridge {
     String before = prefs.getString("distributor", null);
     if (token != null && before != null && !distributor.equals(before)) {
       // Moving to another push app: the old one stops.
-      broadcast(
-          context,
-          new Intent(DISTRIBUTOR + "UNREGISTER")
-              .setPackage(before)
-              .putExtra("token", token)
-              .putExtra("pi", identity(context)));
+      end(context, before, token);
       token = null;
       // Its endpoint is no use any more: the new app gives its own.
       prefs.edit().remove("endpoint").putString("status", "none").apply();
@@ -110,6 +106,10 @@ public class PushBridge {
     if (token == null) token = UUID.randomUUID().toString();
     keys(context);
     prefs.edit().putString("token", token).putString("distributor", distributor).apply();
+    ask(context, distributor, token, vapid, about);
+  }
+
+  static void ask(Context context, String distributor, String token, String vapid, String about) {
     Intent intent =
         new Intent(DISTRIBUTOR + "REGISTER")
             .setPackage(distributor)
@@ -127,6 +127,15 @@ public class PushBridge {
     broadcast(context, intent);
   }
 
+  static void end(Context context, String distributor, String token) {
+    broadcast(
+        context,
+        new Intent(DISTRIBUTOR + "UNREGISTER")
+            .setPackage(distributor)
+            .putExtra("token", token)
+            .putExtra("pi", identity(context)));
+  }
+
   // Unregister, and forget the keys: a new registration gets new ones. The
   // app's conversations are kept, as it says them only when they change, and
   // what was shown, as it may come again by the new way.
@@ -134,14 +143,7 @@ public class PushBridge {
     SharedPreferences prefs = prefs(context);
     String token = prefs.getString("token", null);
     String distributor = prefs.getString("distributor", null);
-    if (token != null && distributor != null) {
-      Intent intent =
-          new Intent(DISTRIBUTOR + "UNREGISTER")
-              .setPackage(distributor)
-              .putExtra("token", token)
-              .putExtra("pi", identity(context));
-      broadcast(context, intent);
-    }
+    if (token != null && distributor != null) end(context, distributor, token);
     String force = prefs.getString("force", null);
     String conversations = prefs.getString("conversations", null);
     String seen = prefs.getString("seen", null);
@@ -152,7 +154,7 @@ public class PushBridge {
         .putString("conversations", conversations)
         .putString("seen", seen)
         .commit();
-    Keys.forget();
+    Keys.KEEPER.forget();
   }
 
   // Where things stand, as JSON: { distributor, endpoint, p256dh, auth,
@@ -179,12 +181,45 @@ public class PushBridge {
     prefs(context).edit().putString("conversations", json).apply();
   }
 
+  // The senders with an address each (Senders), for the app.
+
+  public static void addSender(
+      Context context, String id, String distributor, String vapid, String about)
+      throws Exception {
+    Senders.add(context, id, distributor, vapid, about);
+  }
+
+  public static void removeSender(Context context, String id) {
+    Senders.remove(context, id);
+  }
+
+  public static String senders(Context context) throws Exception {
+    return Senders.state(context);
+  }
+
+  public static void setOpener(Context context, String json) throws Exception {
+    Senders.setOpener(context, json);
+  }
+
+  public static String waiting(Context context) throws Exception {
+    return Senders.waiting(context);
+  }
+
+  public static void taken(Context context, String names) throws Exception {
+    Senders.taken(context, names);
+  }
+
+  // `on` while the app is in front ("" for not): then it shows what comes.
+  public static void setOnScreen(Context context, String on) {
+    Senders.onScreen = !on.isEmpty();
+  }
+
   // --- From the push app (PushReceiver) ---
 
   static void onEndpoint(Context context, String token, String endpoint, String id) {
     SharedPreferences prefs = prefs(context);
     if (!ours(prefs, token)) return;
-    if (id != null) ack(context, token, id);
+    if (id != null) ack(context, distributor(prefs), token, id);
     String before = prefs.getString("endpoint", null);
     prefs.edit().putString("endpoint", endpoint).putString("status", "on").remove("reason").apply();
     if (alive) event("endpoint", endpoint);
@@ -225,7 +260,7 @@ public class PushBridge {
         // Not a wake-up this app understands.
       }
     }
-    if (id != null) ack(context, token, id);
+    if (id != null) ack(context, distributor(prefs), token, id);
   }
 
   // A registration of ours: its token, with a key made for it. ekho 0.54
@@ -266,7 +301,16 @@ public class PushBridge {
     post(context, notification, title, body, quiet);
   }
 
-  static void post(Context context, int id, String title, String body, boolean quiet) {
+  private static void post(Context context, int id, String title, String body, boolean quiet) {
+    Notification notification =
+        builder(context, id, title, body, quiet)
+            .setStyle(new Notification.BigTextStyle().bigText(body))
+            .build();
+    context.getSystemService(NotificationManager.class).notify(id, notification);
+  }
+
+  static Notification.Builder builder(
+      Context context, int id, String title, String body, boolean quiet) {
     channels(context);
     Intent launch =
         context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
@@ -274,20 +318,16 @@ public class PushBridge {
     PendingIntent open =
         PendingIntent.getActivity(
             context, id, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-    Notification notification =
-        new Notification.Builder(context, quiet ? QUIET : CHANNEL)
-            .setSmallIcon(icon(context))
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new Notification.BigTextStyle().bigText(body))
-            .setCategory(Notification.CATEGORY_MESSAGE)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .build();
-    context.getSystemService(NotificationManager.class).notify(id, notification);
+    return new Notification.Builder(context, quiet ? QUIET : CHANNEL)
+        .setSmallIcon(icon(context))
+        .setContentTitle(title)
+        .setContentText(body)
+        .setCategory(Notification.CATEGORY_MESSAGE)
+        .setAutoCancel(true)
+        .setContentIntent(open);
   }
 
-  private static void notice(Context context) {
+  static void notice(Context context) {
     post(
         context,
         NOTICE,
@@ -351,8 +391,11 @@ public class PushBridge {
 
   // --- Talking to the push app ---
 
-  private static void ack(Context context, String token, String id) {
-    String distributor = prefs(context).getString("distributor", null);
+  private static String distributor(SharedPreferences prefs) {
+    return prefs.getString("distributor", null);
+  }
+
+  static void ack(Context context, String distributor, String token, String id) {
     if (distributor == null) return;
     Intent intent =
         new Intent(DISTRIBUTOR + "MESSAGE_ACK")
@@ -384,11 +427,11 @@ public class PushBridge {
   // The device's key and auth secret (Keys: in the Keystore where this
   // phone allows it).
   private static PublicKey keys(Context context) throws Exception {
-    return Keys.publicKey(prefs(context));
+    return Keys.KEEPER.publicKey(prefs(context));
   }
 
   static byte[] decrypt(Context context, byte[] body) throws Exception {
-    return Keys.open(prefs(context), body);
+    return Keys.KEEPER.open(prefs(context), body);
   }
 
   static String b64(byte[] bytes) {
@@ -403,7 +446,7 @@ public class PushBridge {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }
 
-  private static boolean event(String type, String json) {
+  static boolean event(String type, String json) {
     try {
       nativeOnEvent(type, json);
       return true;

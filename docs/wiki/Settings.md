@@ -13,6 +13,7 @@ Every way ekho can send a message, in the order it tries them. The one sending n
 - **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with.
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
+- **machines**: servers, scripts and home devices that message you, and that you can answer. See [[Machines]].
 - **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
 
 If an always-on device keeps IRC for you, the IRC row says **via** it (for example `via pi`). It isn't a path of its own: your messages still go over IRC.

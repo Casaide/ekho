@@ -5,7 +5,7 @@ import Keep from '../lib/keep.ts'
 import type { KeepEntry } from '../lib/keep.ts'
 import Keeping from '../lib/keeping.ts'
 import type { KeepSetup } from '../lib/keeping.ts'
-import { deviceKeys, vapidKeys } from '../lib/push.ts'
+import { deviceKeys, vapidKeys } from 'anypath/push'
 import { FakeLog } from './helpers.ts'
 
 const { test } = tap

@@ -10,7 +10,7 @@ import AlwaysOn from '../lib/always-on.ts'
 import type { KeepSetup } from '../lib/keeping.ts'
 import Irc from '../lib/irc.ts'
 import { parse } from '../lib/code.ts'
-import { deviceKeys, vapidKeys } from '../lib/push.ts'
+import { deviceKeys, vapidKeys } from 'anypath/push'
 import { FakeStream } from './helpers.ts'
 
 const { test } = tap

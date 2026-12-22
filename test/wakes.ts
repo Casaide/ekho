@@ -8,8 +8,8 @@ import Irc from '../lib/irc.ts'
 import Wakes from '../lib/wakes.ts'
 import type { PushSetup } from '../lib/wakes.ts'
 import { wakes } from '../lib/wake.ts'
-import { decrypt, deviceKeys, vapidKeys } from '../lib/push.ts'
-import type { Post } from '../lib/push.ts'
+import { decrypt, deviceKeys, vapidKeys } from 'anypath/push'
+import type { Post } from 'anypath/push'
 import { FakeLog, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap

@@ -13,7 +13,7 @@ The status line at the top of **chats** says how messages go out right now, and 
 
 ### ntfy
 
-If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background, and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy isn't private: the server reads every message.
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background, and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
 
 ### Places (Bitchat location channels)
 
@@ -53,7 +53,7 @@ A message goes by whichever way is up. When that stops being private, because No
 
 | Lock        | Path                                                              | Who can read it                                                       |
 | ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a private radio channel                         | Only the people in the conversation.                                  |
+| private     | Nostr, Bluetooth, a private radio channel, a machine              | Only the people in the conversation.                                  |
 | not private | IRC, a radio direct message, a public radio channel, places, ntfy | The server, the bridge, or anyone listening: write as if it's public. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.

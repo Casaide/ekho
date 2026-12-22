@@ -7,6 +7,7 @@ import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
+import { cleanName } from 'anypath/ways'
 import { lastKnown } from './messenger.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
@@ -359,6 +360,11 @@ export default class Hub extends EventEmitter {
       })
       return
     }
+    if (command.type === 'machine') {
+      const { key, inbox, name } = command
+      messenger.addMachine({ key, inbox, name: cleanName(name) })
+      return
+    }
     if (command.type === 'join') {
       const contact = messenger.contacts.get(command.contact)
       const other = messenger.contacts.get(command.other)
@@ -528,7 +534,7 @@ function valid(command: any): boolean {
       typeof command.text === 'string' &&
       command.text.length <= 1000 &&
       (command.via === null ||
-        ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo'].includes(command.via)) &&
+        ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.wrote === undefined ||
@@ -564,6 +570,15 @@ function valid(command: any): boolean {
       addresses(command.nodes) &&
       addresses(command.nicks) &&
       command.nodes.length + command.nicks.length > 0
+    )
+  }
+  if (command?.type === 'machine') {
+    return (
+      /^[0-9a-f]{64}$/.test(command.key) &&
+      typeof command.inbox === 'string' &&
+      /^https?:\/\/[^\s/]\S{0,490}$/.test(command.inbox) &&
+      typeof command.name === 'string' &&
+      command.name.length <= 200
     )
   }
   if (command?.type === 'address') {

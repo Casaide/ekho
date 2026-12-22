@@ -62,6 +62,20 @@ const parts: Record<string, Check> = {
   logs: object,
   direct: (v) => Number.isSafeInteger(v) && v >= 0,
   waking: object,
+  machines: (v) =>
+    object(v) &&
+    (v.app === null || string(v.app)) &&
+    (v.vapid === null ||
+      (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey))) &&
+    v.told !== null &&
+    object(v.told) &&
+    Object.values(v.told).every(string) &&
+    v.seen !== null &&
+    object(v.seen) &&
+    v.seen.ntfy !== null &&
+    object(v.seen.ntfy) &&
+    array(v.seen.seen) &&
+    v.seen.seen.every(string),
   wakeups: (v) =>
     object(v) &&
     boolean(v.on) &&

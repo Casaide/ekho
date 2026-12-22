@@ -80,6 +80,10 @@ const REASONS: Record<string, string> = {
   NTFY_OFFLINE: 'ntfy server not connected',
   NTFY_UNREACHABLE: 'ntfy server unreachable',
   NTFY_403: 'the ntfy server refused it',
+  NTFY_401: 'the ntfy server refused it',
+  NTFY_429: 'too many messages for the ntfy server, try again later',
+  NO_WAY: 'save it to your contacts to write to it again',
+  'NTFY-PRIVATE_OFFLINE': "machines didn't start, restart ekho",
   NO_TOPIC: 'not an ntfy topic',
   GEO_OFFLINE: 'no relay connected for places',
   NO_CELL: 'not a place',
@@ -119,7 +123,9 @@ function meaning(msg: Message): string {
   if (msg.via === 'irc') {
     return 'the server took it; irc has no delivery receipts, so this is as far as ekho can see'
   }
-  if (msg.via === 'ntfy') return 'the ntfy server took it; it has no delivery receipts'
+  if (msg.via === 'ntfy' || msg.via === 'ntfy-private') {
+    return 'the ntfy server took it; it has no delivery receipts'
+  }
   if (msg.via === 'geo') return 'a relay took it; anyone in the place can read it'
   if (msg.via === 'nostr') {
     return 'a relay took it, encrypted so only they can read it; nostr has no delivery receipts'
@@ -1260,7 +1266,12 @@ export default class Thread {
     // A file says how it stands itself.
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
-      const todo = msg.reason === 'NO_NODE' ? 'tap to send via irc' : 'tap to retry or use irc'
+      const todo =
+        msg.reason === 'NO_NODE'
+          ? 'tap to send via irc'
+          : contact.machine !== null
+            ? 'tap to retry'
+            : 'tap to retry or use irc'
       head.push(
         text(
           failed
@@ -2263,6 +2274,7 @@ function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
   if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
   if (via === 'lora') return 'goes by radio · lora'
+  if (via === 'ntfy-private') return 'goes through its ntfy server · encrypted'
   return 'goes over ' + pathName(via)
 }
 
@@ -2423,9 +2435,10 @@ function page(url: string, kind: Media): string {
 
 // A path as people call it.
 // The order paths are named in, where a message came more than one way.
-const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo']
+const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo']
 
 function pathName(via: Via): string {
+  if (via === 'ntfy-private') return 'ntfy'
   return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
 }
 
@@ -2439,7 +2452,7 @@ function pathColor(via: Via): string {
   if (via === 'ble') return colors.ble
   if (via === 'irc') return colors.irc
   if (via === 'nostr') return colors.nostr
-  if (via === 'ntfy') return colors.ntfy
+  if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy
   if (via === 'geo') return colors.geo
   return colors.lora
 }

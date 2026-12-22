@@ -2,7 +2,7 @@ import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import Waking from '../lib/waking.ts'
 import parse from '../packages/bare-unifiedpush-android/state.js'
-import type { Vapid } from '../lib/push.ts'
+import type { Vapid } from 'anypath/push'
 import type { PushSetup, PushState } from '../lib/wakes.ts'
 
 const { test } = tap

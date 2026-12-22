@@ -96,6 +96,9 @@ First step, built (not yet tried on devices):
 - [ ] Try the always-on device on a Raspberry Pi
 - [x] The always-on device wakes a closed ekho on Android through UnifiedPush: encrypted wake-ups, retried until the push server takes them, shown by the push addon without ekho running; the IRC login and push setup sealed to the device they're for
 - [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
+- [x] Machines as contacts over ntfy: sealed and signed both ways, each with a push address of its own, added by a link
+- [ ] Try a machine on a phone with a real push app and server
+- [ ] Machines over Nostr
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)
