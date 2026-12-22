@@ -406,3 +406,17 @@ test('linking keeps what was read as read', (t) => {
   messenger.linkPlace(channel, TOWN)
   t.equal(messenger.unread(channel), 1)
 })
+
+test('what notifies in a place goes with it into the channel it is linked to, and out again', (t) => {
+  const messenger = new Messenger({
+    geo: new FakeGeo() as never,
+    places: ['sx8dc'],
+    ircChannels: ['#sofia']
+  })
+  const sofia = messenger.contacts.get('#sofia')!
+  messenger.setNotify(messenger.contacts.get('geo:sx8dc')!, 'none')
+  messenger.linkPlace(sofia, 'sx8dc')
+  t.equal(messenger.notifies(sofia), 'none')
+  messenger.unlinkPlace(sofia, 'sx8dc')
+  t.equal(messenger.notifies(messenger.contacts.get('geo:sx8dc')!), 'none')
+})

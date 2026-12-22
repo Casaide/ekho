@@ -15,6 +15,7 @@ import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
+import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
 import type {
   LogKeys,
@@ -24,6 +25,7 @@ import type {
   Login,
   MachineAddress,
   Message,
+  Notify,
   Proof,
   Quote,
   Radio,
@@ -1127,6 +1129,19 @@ export default class Messenger extends EventEmitter {
     this._ask({ type: 'rename', contact: contact.id, alias })
   }
 
+  // What in a channel notifies you: as the user chose, else every message
+  // on an ntfy topic, which is notifications by nature, and elsewhere only
+  // those naming you.
+  notifies(channel: Contact): Notify {
+    return channel.notify ?? (isTopic(channel) ? 'all' : 'names')
+  }
+
+  setNotify(channel: Contact, notify: Notify): void {
+    channel.notify = notify
+    this.emit('contacts')
+    this._ask({ type: 'notify', contact: channel.id, notify })
+  }
+
   // Over LoRa, a reply names the message it answers, as Meshtastic's own
   // apps do. IRC has no such thing, so elsewhere it's in the text, the way
   // motaba's own app writes it, as mirco suggested: ↩️, then who said it
@@ -1490,9 +1505,11 @@ export default class Messenger extends EventEmitter {
 
   // Everything said in one conversation, into another.
   _pour(from: string, to: string): void {
-    if (from === to || !this._threads.has(from)) return
-    this._join(from, to)
+    if (from === to) return
     const old = this.contacts.get(from)
+    if (old !== null) this.contacts.get(to)!.notify ??= old.notify
+    if (!this._threads.has(from)) return
+    this._join(from, to)
     if (old !== null) this.contacts.remove(old)
     this.emit('linked')
   }
@@ -1871,6 +1888,7 @@ export default class Messenger extends EventEmitter {
     const place = this.contacts.get(PLACE + cell)
     if (place !== null) {
       if (place.alias !== null) channel.placeNames[cell] = place.alias
+      channel.notify ??= place.notify
       this._join(place.id, channel.id)
       this.contacts.remove(place)
     }
@@ -1893,7 +1911,13 @@ export default class Messenger extends EventEmitter {
     channel.places = channel.places.filter((c) => c !== cell)
     const alias = channel.placeNames[cell] ?? null
     delete channel.placeNames[cell]
-    this.contacts.add({ id: PLACE + cell, name: this._town(cell), alias, channel: true })
+    this.contacts.add({
+      id: PLACE + cell,
+      name: this._town(cell),
+      alias,
+      channel: true,
+      notify: channel.notify
+    })
     this.emit('contacts')
     this.emit('linked')
   }
@@ -2763,17 +2787,6 @@ function latest(thread: Message[], since: number, match: (m: Message) => boolean
     if (match(thread[i])) return thread[i]
   }
   return null
-}
-
-// A nick as IRC compares them (rfc1459): any case, and `[]\~` the same as
-// `{}|^`.
-function ircLower(nick: string): string {
-  return nick
-    .toLowerCase()
-    .replace(/\[/g, '{')
-    .replace(/\]/g, '}')
-    .replace(/\\/g, '|')
-    .replace(/~/g, '^')
 }
 
 function senders(map: Map<string, string>): Sender[] {

@@ -830,3 +830,32 @@ test('a linked device asks the phone to connect to someone directly', async (t) 
   await settle()
   t.deepStrictEqual(asked, [[messenger.contacts.byNick('georgi')!.id, true]])
 })
+
+test('what notifies in a channel, chosen on a linked device, is so on the phone, and back', async (t) => {
+  const { messenger, mac, outbox } = await linked()
+  const there = messenger.contacts.get('#bulgaria')!
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(messenger.notifies(there), 'all')
+
+  messenger.setNotify(there, 'none')
+  await settle()
+  t.equal(mac.notifies(mac.contacts.get('#bulgaria')!), 'none')
+
+  await outbox.append({ type: 'notify', contact: '#bulgaria', notify: 'loud' } as never)
+  await settle()
+  t.equal(messenger.notifies(there), 'none', 'anything else is skipped')
+})
+
+test('a phone that says nothing of notifications in channels is said to need a newer ekho', async (t) => {
+  const { mac, mirror, hub, outbox } = await linked()
+  let older = 0
+  mirror.on('older', () => older++)
+  hub.around({ radioChannels: [], server: null, heard: {}, nicks: {} } as never)
+  await settle()
+  mac.setNotify(mac.contacts.get('#bulgaria')!, 'all')
+  await settle()
+  t.equal(older, 1)
+  t.equal(outbox.length, 0)
+  hub.close()
+})

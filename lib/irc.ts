@@ -588,3 +588,14 @@ function split(text: string): string[] {
   }
   return lines.length ? lines : ['']
 }
+
+// A nick as IRC compares them (rfc1459): any case, and `[]\~` the same as
+// `{}|^`.
+export function ircLower(nick: string): string {
+  return nick
+    .toLowerCase()
+    .replace(/\[/g, '{')
+    .replace(/\]/g, '}')
+    .replace(/\\/g, '|')
+    .replace(/~/g, '^')
+}

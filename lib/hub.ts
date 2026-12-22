@@ -9,6 +9,7 @@ import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
 import { cleanName } from 'anypath/ways'
 import { lastKnown } from './messenger.ts'
+import { isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
 import type { Profile, SavedProfile } from './profiles.ts'
@@ -59,6 +60,8 @@ export interface Around extends Seen {
   // which would stop an older linked device: that one shows a machine as any
   // contact.
   machines?: boolean
+  // It takes `notify` (missing from an older phone).
+  notifies?: boolean
 }
 
 // What goes in the feed, in order: the whole state first, then each change.
@@ -381,6 +384,7 @@ export default class Hub extends EventEmitter {
       command.type === 'save' ||
       command.type === 'rename' ||
       command.type === 'direct' ||
+      command.type === 'notify' ||
       command.type === 'forget' ||
       command.type === 'read' ||
       command.type === 'address'
@@ -390,6 +394,7 @@ export default class Hub extends EventEmitter {
       if (command.type === 'save') messenger.save(contact, command.saved)
       else if (command.type === 'rename') messenger.rename(contact, command.alias)
       else if (command.type === 'direct') messenger.setDirect(contact, command.on)
+      else if (command.type === 'notify') messenger.setNotify(contact, command.notify)
       else if (command.type === 'read') messenger.readTo(contact, command.id)
       else if (command.type === 'address') {
         if (contact.channel) return
@@ -553,6 +558,9 @@ function valid(command: any): boolean {
   }
   if (command?.type === 'direct') {
     return typeof command.contact === 'string' && typeof command.on === 'boolean'
+  }
+  if (command?.type === 'notify') {
+    return typeof command.contact === 'string' && isNotify(command.notify)
   }
   if (command?.type === 'rename') {
     return (

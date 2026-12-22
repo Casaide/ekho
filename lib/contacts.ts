@@ -4,6 +4,7 @@ import type {
   DirectState,
   Login,
   MachineAddress,
+  Notify,
   Proof,
   Via
 } from './types.ts'
@@ -69,7 +70,8 @@ export default class Contacts {
       seqs: entry.seqs ?? {},
       told: entry.told ?? 0,
       direct: isDirect(entry.direct) ? entry.direct : null,
-      machine
+      machine,
+      notify: isNotify(entry.notify) ? entry.notify : null
     }
 
     this._byId.set(contact.id, contact)
@@ -220,6 +222,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble'> {
   told?: number
   direct?: DirectState | null
   machine?: MachineAddress | null
+  notify?: Notify | null
 }
 
 // Someone seen, as far as matching them to a contact goes.
@@ -266,6 +269,10 @@ export function migrate(entry: ContactEntry): ContactEntry {
     for (const { key } of logs) proofs.push({ path: 'log', key, how: 'met', since: 0 })
   }
   return { ...entry, verified: 0, proofs }
+}
+
+export function isNotify(value: unknown): value is Notify {
+  return value === 'all' || value === 'names' || value === 'none'
 }
 
 // As saved, or from a phone's feed: one that isn't what it should be is as

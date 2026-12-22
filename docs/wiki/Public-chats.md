@@ -8,8 +8,8 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 - **Repeats:** the same long message (or one with a link) from several people within ten minutes shows once, with **+2 more said this** under it. Short ones like "hi" are never folded.
 - **Links from anyone not proven** (strangers, or someone just using a contact's nick) show as plain words: tapping the message doesn't open them, and no preview is fetched, since that would tell their server where you are. Tap **show link** to make it work for that message.
 - **Look-alike names:** someone you haven't saved whose name looks like a contact's (with letters from another alphabet, say) shows **not your Ivan** (or whoever they look like) beside the name.
-- **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They never notify you or count as unread, and they aren't kept after ekho closes.
-- **Mentions:** someone you haven't saved naming you notifies you at most once a minute per chat.
+- **Hidden isn't gone.** Hidden messages show as a quiet line, **3 hidden**. Tap it to see them, each with why. They don't notify you or count as unread (an [[Always-on device]] waking your phone can't tell spam, only who you muted), and they aren't kept after ekho closes.
+- **Mentions:** someone you haven't saved naming you notifies you at most once a minute per chat, unless you set that chat to notify you about **all messages** (see [[Channels]]).
 
 ## Looks automated
 

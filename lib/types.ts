@@ -129,6 +129,9 @@ export interface Contact {
   // A server, a script or a home that writes to you over ntfy
   // (lib/machines.ts), or null for anyone else.
   machine: MachineAddress | null
+  // For a channel: what in it notifies you, or null until the user chooses
+  // (`Messenger.notifies` says what that means).
+  notify: Notify | null
 }
 
 // The key that signs a machine's messages, hex, and the ntfy topic it reads.
@@ -136,6 +139,10 @@ export interface MachineAddress {
   key: string
   inbox: string
 }
+
+// What notifies you in a channel: every message, only those with your name
+// in them, or nothing.
+export type Notify = 'all' | 'names' | 'none'
 
 // What you and a contact said about connecting directly.
 export interface DirectState {
@@ -352,6 +359,8 @@ export type Command =
   | { type: 'rename'; contact: string; alias: string | null }
   // Connect to someone directly over the internet, or not.
   | { type: 'direct'; contact: string; on: boolean }
+  // What in a channel notifies you.
+  | { type: 'notify'; contact: string; notify: Notify }
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }
