@@ -123,7 +123,10 @@ wrap
 check open 0
 
 # Swiped away: recents, then the card flung up.
+# ekho's process may come back at once, started again by its own service
+# with no runtime in it: a new pid is a swipe that worked.
 swipe() {
+  before=$(main_pid)
   adb shell input keyevent KEYCODE_APP_SWITCH
   sleep 3
   size=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
@@ -132,7 +135,7 @@ swipe() {
   adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 10)) 150
   sleep 5
   adb shell input keyevent KEYCODE_HOME
-  if [ -n "$(main_pid)" ]; then
+  if [ -n "$before" ] && [ "$(main_pid)" = "$before" ]; then
     echo "FAIL $1: couldn't swipe ekho away here (still running), not ekho's fault"
     failed=1
   fi
