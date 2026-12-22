@@ -220,6 +220,9 @@ export default class Messenger extends EventEmitter {
   // On a linked device: saved contacts whose phone the phone holding the
   // paths has linked over Bluetooth now, by contact id.
   near: Set<string>
+  // Saved contacts connected directly over the internet and not close by
+  // too, by id: their log reaches them, but only after what always did.
+  across: Set<string>
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
   _own: Own | null
@@ -291,6 +294,7 @@ export default class Messenger extends EventEmitter {
     this.towns = opts.towns ?? null
     this._bridges = new Map()
     this.near = new Set()
+    this.across = new Set()
     this._mine = { seq: 0, nostr: null, ble: null, irc: null }
     this._own = null
     this._body = null
@@ -790,6 +794,7 @@ export default class Messenger extends EventEmitter {
     }
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
+    contact.direct ??= other.direct
     contact.saved = contact.saved || other.saved
     contact.room ??= other.room
     // Met in person as either: met, the first time, with every key either had.
@@ -1052,6 +1057,20 @@ export default class Messenger extends EventEmitter {
     contact.saved = saved
     this.emit('contacts')
     this._ask({ type: 'save', contact: contact.id, saved })
+  }
+
+  // Whether something for them waits in their log.
+  waits(contact: Contact): boolean {
+    return this.thread(contact).some(
+      (m) => m.via === 'ble' && (m.state === 'sending' || m.state === 'relayed')
+    )
+  }
+
+  // Connect to someone directly over the internet, or not: theirs to say
+  // too (lib/agreements.ts).
+  setDirect(contact: Contact, on: boolean): void {
+    if (this.relay !== null) this._ask({ type: 'direct', contact: contact.id, on })
+    else this.emit('direct', contact, on)
   }
 
   // The name they go by changed, as their profile says: shown unless the
@@ -1560,10 +1579,20 @@ export default class Messenger extends EventEmitter {
     if (this.relay !== null) return this._guess(contact)
     if (isRadioRoom(contact)) return 'lora'
     const options = this.paths.options(this.peerOf(contact))
-    const best = options[0]?.carrier
+    const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier)
+    const best = this._pastDirect(contact, now) ?? options[0]?.carrier
     return best === undefined
       ? wayOr(contact, this.route())
       : (networkOf(this.paths.get(best)!) as Via)
+  }
+
+  // The first of the ways that reach someone now, or null. A log goes first
+  // for someone close by; over the internet it comes after LoRa and Nostr,
+  // which holds a message for when they're gone.
+  _pastDirect(contact: Contact, ways: string[]): string | null {
+    const first = ways[0] ?? null
+    if (first !== 'ble' || !this.across.has(contact.id)) return first
+    return ways.find((way) => way === 'lora' || way === 'nostr') ?? first
   }
 
   // The way the phone is asked to take, when this linked device said the
@@ -1588,6 +1617,7 @@ export default class Messenger extends EventEmitter {
     const live = this.remote?.live
     if (live === undefined) return fallback
     const { addresses } = this.peerOf(contact)
+    const ways: Via[] = []
     for (const via of live) {
       const to = addresses[via as string] ?? []
       if (to.length === 0) continue
@@ -1595,10 +1625,11 @@ export default class Messenger extends EventEmitter {
       // while theirs is.
       const heard = contact.channel ? this.heard.any() : to.some((n) => this.heard.recent(n))
       if (via === 'lora' && !heard) continue
-      if (via === 'ble' && !this.near.has(contact.id)) continue
-      return via
+      const linked = this.near.has(contact.id) || this.across.has(contact.id)
+      if (via === 'ble' && !linked) continue
+      ways.push(via)
     }
-    return fallback
+    return (this._pastDirect(contact, ways) as Via | null) ?? fallback
   }
 
   // The whole routing rule: any node heard recently, LoRa; otherwise IRC.
@@ -2000,8 +2031,15 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     msg.address = sent.address
+    this._crossed(msg)
 
     this.emit('update', msg)
+  }
+
+  // In a log, and the two of you are connected directly: that's how it goes,
+  // or came.
+  _crossed(msg: Message): void {
+    if (msg.via === 'ble' && this.across.has(msg.contact)) msg.direct = true
   }
 
   // An announcement of your keys sent, or not: told, or to try again.
@@ -2035,6 +2073,7 @@ export default class Messenger extends EventEmitter {
     this._pending.delete(key)
     msg.state = sent.state
     msg.reason = sent.reason
+    this._crossed(msg)
 
     this.emit('update', msg)
   }
@@ -2178,6 +2217,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       time: m.at ?? this.now(),
       ...(m.id === undefined ? {} : { origin: m.id }),
+      ...(this.across.has(contact.id) ? { direct: true } : {}),
       ...proofOf(m, 'ble')
     })
   }

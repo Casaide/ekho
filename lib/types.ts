@@ -123,6 +123,27 @@ export interface Contact {
   // older than this is a replay.
   seqs: Record<string, number>
   told: number
+  // Connecting directly over the internet (lib/agreements.ts), or null when
+  // neither of you ever wanted to.
+  direct: DirectState | null
+}
+
+// What you and a contact said about connecting directly.
+export interface DirectState {
+  // Whether you want to.
+  on: boolean
+  // Their last wish you said no to: a newer one asks again.
+  no: number
+  // What they should have heard from you: which of your keys (its
+  // generation), if any, and when that last changed.
+  said: { on: boolean; key: number | null; at: number }
+  // When it was last sent, and the last of yours they answered.
+  sent: number
+  seen: number
+  // The key of yours they know, by its generation.
+  has: number | null
+  // What they last said: who by, and the key they answer to.
+  theirs: { on: boolean; at: number; by: string; key: string | null } | null
 }
 
 // A key that proves a message came from someone, on one path: `nostr` the
@@ -219,6 +240,9 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
+  // In a log (`ble`), and it went or came while the two of you were connected
+  // directly over the internet, not close by.
+  direct?: boolean
   // Received over the other path too, from the same person: the copy that
   // was folded into this one.
   also?: Via
@@ -303,6 +327,8 @@ export type Command =
   // conversation (a request deleted).
   | { type: 'save'; contact: string; saved: boolean }
   | { type: 'rename'; contact: string; alias: string | null }
+  // Connect to someone directly over the internet, or not.
+  | { type: 'direct'; contact: string; on: boolean }
   // Forgotten only while still a request, with nothing newer than `last`,
   // the message last seen: a request deleted, never someone saved since.
   | { type: 'forget'; contact: string; last: number | null }

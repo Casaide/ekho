@@ -67,7 +67,7 @@ export default class Profiling {
     }
     this.profiles = opts.saved ? Profiles.from(opts.saved, { now }) : new Profiles({ now })
     this.links = new ProfileLinks(this.profiles, {
-      allowed: (key) => contacts.byBle(key)?.saved === true
+      allowed: (key) => (contacts.byBle(key) ?? contacts.byNostr(key))?.saved === true
     })
     this.nostr = null
     if (opts.nostr) this.useNostr(opts.nostr)

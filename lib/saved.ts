@@ -46,6 +46,7 @@ const parts: Record<string, Check> = {
   geo: string,
   ble: string,
   logs: object,
+  direct: (v) => Number.isSafeInteger(v) && v >= 0,
   waking: object,
   wakeups: (v) =>
     object(v) &&

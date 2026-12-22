@@ -13,6 +13,8 @@ import LogCarrier from 'anypath/log'
 import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
+import Agreements from './lib/agreements.ts'
+import Direct from './lib/direct.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import type { Room } from './lib/rooms.ts'
@@ -466,6 +468,40 @@ function tellKeys() {
   })
 }
 starts.run('your keys for contacts', tellKeys, undefined)
+// Contacts you agreed with to connect directly over the internet, and those
+// connections: over the DHT the linking swarm has, on a key of their own. A
+// linked device leaves both to its phone.
+const agreements = starts.run(
+  'direct connections',
+  () =>
+    new Agreements(messenger, bleSeed, b4a.toString(identity(bleSeed).publicKey, 'hex'), {
+      generation: saved?.direct ?? 0,
+      off: linkedAtStart
+    }),
+  null
+)
+const direct =
+  agreements === null
+    ? null
+    : starts.run(
+        'direct connections',
+        () =>
+          new Direct(linker.devices.swarm.dht, {
+            people: () => ({ people: agreements.people(), pair: agreements.pair }),
+            wanted: wantedDirect
+          }),
+        null
+      )
+// Who to connect to: whoever's chat is open, then those with messages
+// waiting in their log.
+function wantedDirect(): string[] {
+  const open = shownUi?.reading ?? null
+  const waiting = messenger.contacts
+    .all()
+    .filter((c) => c.direct?.on === true && messenger.waits(c))
+    .map((c) => c.id)
+  return open === null ? waiting : [open, ...waiting.filter((id) => id !== open)]
+}
 // Bluetooth needs this device to have it (Android, macOS), and logs to
 // carry: none while linked.
 let bt: any = null
@@ -690,6 +726,7 @@ function saveNow() {
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
+      direct: agreements?.generation ?? saved?.direct ?? 0,
       wakeups: waking?.state ?? saved?.wakeups ?? null
     })
   } catch (err) {
@@ -985,11 +1022,13 @@ setInterval(() => messenger.shield.tick(), 5_000)
 Bare.on('suspend', () => {
   log.info('app: paused')
   nearby?.away(true)
+  direct?.away(true)
   ui.setVisible(false)
 })
 Bare.on('resume', () => {
   log.info('app: back')
   nearby?.away(false)
+  direct?.away(false)
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1489,6 +1528,45 @@ function wireNearby() {
   )
 }
 wireNearby()
+// The same goes over a direct connection as over one close by: your
+// conversation's log, your profiles and the rooms you share.
+function wireDirect() {
+  if (direct === null || agreements === null) return
+  const across = () => {
+    const near = new Set(ui.closeBy().map((c) => c.id))
+    messenger.across = new Set(direct.linked().filter((id) => !near.has(id)))
+  }
+  const use = (conn: unknown, by: string) =>
+    guard('direct', () => {
+      across()
+      logs?.add(conn as never, b4a.from(by, 'hex'))
+      sharing?.links.add(conn as never)
+    })
+  for (const [conn, by] of direct.links()) use(conn, by)
+  direct.on('link', (conn, by) => {
+    use(conn, by as string)
+    log.info('direct: connected to ' + knownName(by as string))
+  })
+  direct.on('unlink', (_conn, by) => log.info('direct: ' + knownName(by as string) + ' gone'))
+  direct.on('update', () => {
+    across()
+    ui.schedule()
+    tellLinked()
+  })
+  direct.on('failing', (id) => agreements.again(id as string))
+  direct.on('warning', (err) => log.warn('direct: ' + (err as Error).message))
+  nearby?.on('update', across)
+  guard('direct', () => profiling?.useNearby(direct as never))
+  ui.direct = direct
+  ui.on('select', () => direct.check())
+  messenger.on('contacts', () => direct.check())
+  messenger.on('update', () => direct.check())
+}
+function knownName(by: string): string {
+  const contact = messenger.contacts.byBle(by) ?? messenger.contacts.byNostr(by)
+  return contact === null ? 'someone' : contact.name
+}
+wireDirect()
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
 
@@ -1657,6 +1735,7 @@ function tellLinked() {
     heard,
     bridges: messenger.bridges(),
     near: ui.closeBy().map((c) => c.id),
+    across: [...messenger.across],
     battery:
       ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
@@ -1752,6 +1831,8 @@ linker.on('role', (role: string) => {
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
     nearby?.stop()
     ui.nearby = null
+    if (agreements !== null) agreements.off = true
+    direct?.check()
     if (profiling !== null) profiling.linked = true
   } else {
     unlinked()
@@ -1782,6 +1863,7 @@ function unlinked() {
     if (nearby !== null) profiling?.useNearby(nearby)
   }
   ui.nearby = nearby
+  agreements?.own()
   // The phone's pictures go with it; the radio brings this device's own.
   guard('rooms', () => sharing?.close())
   messenger.leftRooms(messenger.contacts.all().flatMap((c) => c.nostr))

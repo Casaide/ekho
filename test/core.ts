@@ -1,6 +1,7 @@
 // Everything but the screens: every test there adds to what GTK restyles, so
 // CI runs them apart, side by side.
 import './always-on.ts'
+import './agreements.ts'
 import './answers.ts'
 import './background.ts'
 import './battery-log.ts'
@@ -9,6 +10,7 @@ import './ble.ts'
 import './code.ts'
 import './crop.ts'
 import './devices.ts'
+import './direct.ts'
 import './heard.ts'
 import './history.ts'
 import './irc.ts'

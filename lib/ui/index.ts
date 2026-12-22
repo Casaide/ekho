@@ -53,6 +53,7 @@ import type { WakingStatus } from '../waking.ts'
 import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
+import type Direct from '../direct.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
 import type Meeting from '../meet.ts'
@@ -225,6 +226,8 @@ export default class Ui extends EventEmitter {
   originals: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
+  // Direct connections over the internet, on a device with paths of its own.
+  direct: Direct | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -356,6 +359,7 @@ export default class Ui extends EventEmitter {
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
+    this.direct = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -1192,7 +1196,8 @@ export default class Ui extends EventEmitter {
   }
 
   // Around now on any path: their radio heard lately, a nick of theirs in
-  // our channels, or their phone close by over Bluetooth. Nostr can't say
+  // our channels, or their phone close by over Bluetooth or connected
+  // directly. Nostr can't say
   // who's there; it keeps messages until they're back.
   isOnline(contact: Contact): boolean {
     const { heard } = this.messenger
@@ -1204,7 +1209,7 @@ export default class Ui extends EventEmitter {
     if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
       return true
     }
-    return this.closeBy().includes(contact)
+    return this.closeBy().includes(contact) || this.messenger.across.has(contact.id)
   }
 
   // A room is live when one of its paths could carry a line now: the

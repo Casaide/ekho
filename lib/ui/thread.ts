@@ -2,7 +2,8 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
-import { whatConnects } from './contact.ts'
+import { EACH, whatConnects } from './contact.ts'
+import { standing } from '../agreements.ts'
 import { explain } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, SEALED } from '../messenger.ts'
@@ -89,7 +90,7 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 
 // What a state means, for the details of a message.
 function meaning(msg: Message): string {
-  if (msg.state === 'received') return 'received over ' + pathName(msg.via)
+  if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
   }
@@ -98,7 +99,11 @@ function meaning(msg: Message): string {
     if (msg.state === 'relayed') {
       return "another device in the conversation has it, and passes it on when it's close to theirs"
     }
-    if (msg.state === 'sending') return 'waiting on this phone until one of their devices is close'
+    if (msg.state === 'sending') {
+      return msg.direct
+        ? 'waiting on this phone until you are connected again'
+        : 'waiting on this phone until one of their devices is close'
+    }
   }
   if (msg.state === 'delivered') return 'their radio confirmed it arrived'
   if (msg.state === 'relayed') return 'another radio repeated it onto the mesh'
@@ -458,10 +463,14 @@ export default class Thread {
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
     const asking = ask !== null && !this._later.has(contact.id)
+    const direct = !asking && standing(contact) === 'asks'
     const bridged = cell === null ? null : messenger.bridgedTo(cell)
     const key =
-      request || mate || asking
-        ? contact.id + (mate ? '\u0000mate' : '') + (asking ? '\u0000' + ask.id : '')
+      request || mate || asking || direct
+        ? contact.id +
+          (mate ? '\u0000mate' : '') +
+          (asking ? '\u0000' + ask.id : '') +
+          (direct ? '\u0000direct' : '')
         : bridged !== null
           ? contact.id + '\u0000' + bridged
           : ''
@@ -472,6 +481,7 @@ export default class Thread {
       return this._renderBridge(contact, cell!, bridged)
     }
     if (asking) return this._renderAsking(contact, ask)
+    if (direct) return this._renderDirect(contact)
     if (!request && !mate) return
     this._request.appendChild(
       view(
@@ -530,6 +540,32 @@ export default class Thread {
             ...(messenger.isRequest(contact)
               ? [button('delete', () => messenger.forget(contact), chip(colors.failed))]
               : [])
+          ])
+        ]
+      )
+    )
+  }
+
+  // Someone in your contacts wants to connect directly over the internet.
+  _renderDirect(contact: Contact): void {
+    const { messenger } = this.ui
+    this._request.appendChild(
+      view(
+        {
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: colors.panel
+        },
+        [
+          text(displayName(contact) + ' wants to connect directly', {
+            color: colors.text,
+            fontSize: 12
+          }),
+          text(EACH, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          view({ flexDirection: 'row', gap: 8 }, [
+            button('allow', () => messenger.setDirect(contact, true), chip(colors.accent)),
+            button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
           ])
         ]
       )
@@ -723,15 +759,16 @@ export default class Thread {
       // Nothing new about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
-      if (via !== null && (msg.via !== via || turned) && contact.places.length === 0) {
+      const way = msg.direct ? 'direct' : msg.via
+      if (via !== null && (way !== via || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
-        const now = 'now over ' + pathName(by)
+        const now = 'now over ' + (by === msg.via ? over(msg) : pathName(by))
         wanted.push(
           reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
       }
-      via = msg.via
+      via = way
       if (went !== null) sealed = went
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
@@ -1689,6 +1726,7 @@ export default class Thread {
         .map(pathName)
         .join(' + ')
     }
+    if (msg.direct) return 'direct connection'
     if (msg.via !== 'lora') return pathName(msg.via)
     if (msg.address !== null && msg.address.startsWith('channel')) return 'lora · channel'
     if (msg.hops) return 'lora · ' + msg.hops + (msg.hops === 1 ? ' hop' : ' hops')
@@ -1720,13 +1758,16 @@ export default class Thread {
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }
     }
+    const across = via === 'ble' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
     clear(this._lock)
     this._lock.appendChild(padlock(lock.locked, 11))
     this._route.text = lock.word
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
-    this._privacy.text = [lock.says, why, goes(via)].filter((line) => line !== '').join('\n')
+    this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
+      .filter((line) => line !== '')
+      .join('\n')
     const look = style.composer.told(lock.locked)
     this._told.children[0].style = look.bar
     this._told.style = { ...look.box, display: this._explained === contact.id ? 'flex' : 'none' }
@@ -2154,6 +2195,8 @@ function turn(now: string, sealed: boolean | null, turned: boolean): any {
   ])
 }
 
+const DIRECTLY = 'goes straight to their phone over the internet · direct connection'
+
 function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
   if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
@@ -2322,6 +2365,11 @@ const ORDER: Via[] = ['ble', 'lora', 'irc', 'nostr', 'ntfy', 'geo']
 
 function pathName(via: Via): string {
   return via === 'ble' ? 'bluetooth' : via === 'geo' ? 'bitchat' : via
+}
+
+// How a message came or went, after 'over'.
+function over(msg: Message): string {
+  return msg.direct ? 'a direct connection' : pathName(msg.via)
 }
 
 // The colour a path is tagged with.

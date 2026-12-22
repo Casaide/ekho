@@ -329,6 +329,19 @@ Nothing that proves a sender reaches someone known by a nick or a node alone, so
 - **An answer gets there.** It waits for a relay while ekho runs, and asking again gets it again. Whoever asked then asks for their profile, since what came before the answer was dropped.
 - **Only a direct chat, only on the phone.** A line in a channel offers nothing, a linked device leaves it to the phone, and a bridge's own radio is nobody to ask, as it speaks for everyone on IRC.
 
+## Direct connections: contacts over the internet
+
+Two contacts' phones can connect straight to each other over the internet, by hole punching, with nothing in between: their conversation's log, profiles and shared rooms go over it as they do over Bluetooth (`lib/direct.ts`), and files will. Connecting shows each the other's internet address, so it's off until both say yes (`lib/agreements.ts`), with a switch in a contact's info and an offer in the chat of whoever is asked.
+
+- **No topics.** Each install answers to one key of its own on the DHT its linking swarm already has, and a contact dials that key. Nobody has to be discovered, so nothing is joined per contact or per feature. The key comes from the install's seed under its own name: never the Bluetooth identity, nor the key linked devices use.
+- **Asking gives nothing away.** Announcing a key shows our address to the DHT nodes that store it, and someone with the key could arrange to be one. So the key is only sent once both said yes, and it changes for everyone else when someone who had it turns the connection off, is taken off contacts or deleted. Until the others say they have the new one, we dial them with the one they know.
+- **Who gets in.** Only a key a saved contact gave us in their own name, signed by that key; from someone met in person, only over a path that proves them. Anyone else is dropped before the handshake is answered.
+- **It settles by itself.** What each contact should have heard is worked out from what's so now, and said until they answer, each statement above the last whatever the clock does. A message lost, a restart, or one side starting over all end right, and two phones never answer each other in circles.
+- **Only when it's of use.** Answering costs a few packets every few seconds, so it runs while ekho is on screen (30 seconds of grace) and someone agreed. It dials whoever's chat is open or has messages waiting in their log, a few at a time, waiting longer after each failure.
+- **After the radio and Nostr.** The log goes first for someone close by, but over the internet it comes after LoRa and Nostr, which keeps a message for when they've gone, and before IRC, which others can read. With no relay up, it's how private messages get there.
+- **Never the whole store.** Linked devices replicate everything between them; a contact's connection carries only the conversation they're in.
+- **Limits.** Private chats with no relay need a conversation log, so someone met in person. Two networks that both change their ports for every connection can't reach each other without a relay in between, which ekho doesn't use: it says it couldn't connect. Battery use isn't measured on a phone yet. A linked device leaves it all to its phone.
+
 ## First P2P feature: big files between ekho users
 
 LoRa and IRC can't carry files. Between two ekho users with internet, the Holepunch stack can. Keep it to the minimum: the mailbox pattern from [cero-base](https://github.com/lekinox/cero-base/blob/main/docs/core.md), followed rather than depended on.

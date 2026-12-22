@@ -72,8 +72,18 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 
 In a person's info, tap **whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle. Typing `/whois nick` does the same (see [[IRC commands]]).
 
+## Connect directly
+
+Your phone and a saved contact's can connect straight to each other over the internet, with no relay in between. Turn on **connect directly** in their info. ekho asks them, and they see **wants to connect directly** in their chat with you. It works once you both say yes.
+
+- **You'll each see the other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
+- You connect while you both have ekho open and one of you has the chat open or a message waiting. Their info says **connected now**.
+- With someone you added in person, private messages get through even with every relay down. They're marked **direct connection**. Messages still go by radio when their radio is heard, and over Nostr when a relay is up.
+- Turn it off any time: the connection ends at once.
+- Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
+
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
+Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
 In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them: only the **✓** is.
