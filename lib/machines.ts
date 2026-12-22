@@ -237,8 +237,9 @@ export default class Machines extends EventEmitter {
         return all.senders[key]?.status === 'failed' ? 'refused' : 'starting'
       }
       const told = this.state.told[key]
-      if (told?.address !== tellable(address, contact.machine!, this.carrier.publicKey))
+      if (told?.address !== tellable(address, contact.machine!, this.carrier.publicKey)) {
         return 'telling'
+      }
       return told.heard ? 'on' : 'told'
     }, 'broken')
   }
