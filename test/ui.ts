@@ -4418,7 +4418,7 @@ test('a line where the path changes has the lock, and is a bar once it is not pr
   const shown = texts(ui.root)
   t.ok(shown.includes('now over irc · not private'))
   t.ok(shown.includes('now over nostr · private again'))
-  t.ok(shown.includes('now over a link between your phones'), 'still private: only where')
+  t.notOk(shown.includes('now over a link between your phones'), 'nothing has carried it yet')
 
   // Said by name once one has carried it.
   const four = messenger.thread(lena).at(-1)!
@@ -4431,6 +4431,15 @@ test('a line where the path changes has the lock, and is a bar once it is not pr
     ui.render()
     t.ok(texts(ui.root).includes(words))
   }
+})
+
+test('a copy of a Nostr message over their log is no change of path', (t) => {
+  const { ui, messenger, lena } = twoWays(t)
+  for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
+  Object.assign(messenger.thread(lena)[1], { also: 'log', link: 'bluetooth' })
+  ui.render()
+  t.ok(texts(ui.root).includes('[bluetooth + nostr]'))
+  t.notOk(texts(ui.root).some((s) => s.startsWith('now over')))
 })
 
 test('a private message is not quoted where others can read it, nor retried there', (t) => {

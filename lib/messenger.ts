@@ -3020,6 +3020,7 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
         this.emit('update', twin)

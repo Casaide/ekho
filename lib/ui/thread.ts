@@ -780,11 +780,10 @@ export default class Thread {
       // Nothing new about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
-      // One still waiting in their log hasn't gone any way yet: no change
-      // from the link before it.
-      const waits = msg.via === 'log' && msg.link === undefined
-      const way: string =
-        waits && (via === 'bluetooth' || via === 'direct') ? via : (msg.link ?? msg.via)
+      // In their log with no link known, as while it waits: no change to say
+      // but its privacy. Only the log's own link counts, not a copy's.
+      const link = msg.via === 'log' ? msg.link : undefined
+      const way: string | null = msg.via === 'log' && link === undefined ? via : (link ?? msg.via)
       if (via !== null && (way !== via || turned) && contact.places.length === 0) {
         // One that came both ways is as open as its open copy: named for it.
         const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
