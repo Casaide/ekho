@@ -16,7 +16,7 @@ npm install
 
 1. On the phone, go to **settings** › **devices** and tap **link an always-on device ›** to get a code.
 2. On the always-on device, run `bare keeper.ts <code>`. Add `--name pi` to choose how the phone lists it.
-3. That's it. The phone hands it your IRC login, and nothing from your other chats. Whichever of the two is connected keeps the nick, and the other goes through it.
+3. That's it. The phone hands it your IRC login, and no message from your other chats. Whichever of the two is connected keeps the nick, and the other goes through it.
 
 After the first time, start it with `bare keeper.ts` and no code; it's still linked. Keep it running with whatever your system uses for services, set to start it again whenever it stops: after a power cut it may stop once on purpose, to start on fresh history. On a Pi, a systemd unit like this, enabled with `systemctl enable --now ekho-keeper`:
 

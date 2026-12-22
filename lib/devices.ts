@@ -232,6 +232,7 @@ export default class Devices extends EventEmitter {
     const { publicKey, discoveryKey } = BlindPairing.createInvite(key, { seed })
     // Who has it, once someone does.
     let taken: Device | null = null
+    let used = false
 
     const member = this.pairing.addMember({
       discoveryKey,
@@ -242,7 +243,10 @@ export default class Devices extends EventEmitter {
         // Once a device has it, any other is refused, and the same one asking
         // again (its request comes by more than one way) is answered the same,
         // and linked once.
-        if (taken !== null && taken.swarm !== asked.swarm) return candidate.deny()
+        // The same request, that is: joining again makes new cores.
+        if (taken !== null && taken.outbox.key !== asked.outbox.key) return candidate.deny()
+        // Forgotten since: it has to be let in again.
+        if (used && !this.saved.devices.includes(taken!)) return candidate.deny()
         const again = taken !== null
         const device: Device = taken ?? this._device(asked)
         taken = device
@@ -254,6 +258,7 @@ export default class Devices extends EventEmitter {
         candidate.confirm({ key, additional })
         if (again) return
 
+        used = true
         this.saved.devices = [...this.saved.devices.filter((d) => d.swarm !== device.swarm), device]
         this.swarm.join(this.feed.discoveryKey)
         this._replicateAll()
@@ -426,8 +431,10 @@ export default class Devices extends EventEmitter {
   }
 
   // A linked device's outbox, as the hub reads it.
-  async outboxOf(device: Device): Promise<Log<Command>> {
+  // `onconflict`: as for remoteLog.
+  async outboxOf(device: Device, opts: { onconflict?: () => void } = {}): Promise<Log<Command>> {
     const core = this.store.get(open(device.outbox))
+    if (opts.onconflict) core.on('conflict', opts.onconflict)
     await core.ready()
     core.download({ start: 0, end: -1 })
     return core

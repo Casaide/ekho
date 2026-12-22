@@ -310,8 +310,12 @@ export default class Linker extends EventEmitter {
     const unreadable = (err: Error) => this._unreadable(device, stops, err)
     if (device.forked === true) return unreadable(new Error(FORKED))
     try {
-      if (keepsIrc(device)) await this._remote(device, stops, unreadable)
-      else await this._follow(device, stops, unreadable)
+      if (!keepsIrc(device)) return await this._follow(device, stops, unreadable)
+      const remote = this._remote(device, stops, unreadable)
+      // What it started afresh from can only be read once it's there, which
+      // nothing waits for.
+      if (device.past === undefined || device.past.length === 0) await remote
+      else remote.catch(unreadable)
     } catch (err) {
       unreadable(err as Error)
     }
@@ -335,11 +339,14 @@ export default class Linker extends EventEmitter {
     if (this._stops.get(device.swarm) !== stops) return
     if (err.message === FORKED) device.forked = true
     this._detach(device.swarm)
+    const { name } = device
     this.error =
       err.message !== FORKED
-        ? "couldn't read " + device.name + ': ' + err.message
-        : device.name +
-          "'s history broke, a power cut perhaps: it starts new history by itself. If this stays, forget it and link it again"
+        ? "couldn't read " + name + ': ' + err.message
+        : keepsIrc(device)
+          ? name +
+            "'s history broke, a power cut perhaps: it starts new history by itself. If this stays, forget it and link it again"
+          : name + ' lost some of its data: forget it and link it again'
     this.emit('unreadable', device.name, err)
     this.emit('change')
   }
@@ -357,7 +364,7 @@ export default class Linker extends EventEmitter {
     }
 
     const ref = device.history!
-    const history = await this._history(ref, stops, () => onerror(new Error(FORKED)))
+    const history = await this._history(device, ref, stops, () => onerror(new Error(FORKED)))
     if (gone()) return
     const asks = await this.devices.asksOf(device)
     if (gone()) return
@@ -409,7 +416,7 @@ export default class Linker extends EventEmitter {
   async _finish(device: Device, past: Past, stops: Stops): Promise<void> {
     let done = () => {}
     const over = new Promise<void>((resolve) => (done = resolve))
-    const history = await this._history(past, stops, done)
+    const history = await this._history(device, past, stops, done)
     const asks = await this.devices.asksOf(device)
     if (this._stops.get(device.swarm) !== stops) return
     const remote = new RemoteCarrier(remoteName(device), 'irc', history as never, asks, {
@@ -449,9 +456,9 @@ export default class Linker extends EventEmitter {
 
   // A device's history core, let go of with the device. Hypercore closes a
   // forked core's sessions: nothing more comes from it.
-  async _history(ref: Remote, stops: Stops, onconflict: () => void): Promise<any> {
+  async _history(device: Device, ref: Remote, stops: Stops, onconflict: () => void): Promise<any> {
     const history: any = await this.devices.remoteLog<Record>(ref, { onconflict })
-    stops.push(() => history.close().catch(noop))
+    this._letGo(device, stops, history)
     return history
   }
 
@@ -461,10 +468,19 @@ export default class Linker extends EventEmitter {
     if (this.hub !== null && this.runsIrc()) this.kept.irc(this.messenger.ircCarrier.live())
   }
 
+  // Close a core with what follows its device: at once if that's over by the
+  // time it opened.
+  _letGo(device: Device, stops: Stops, core: any): void {
+    const close = () => core.close().catch(noop)
+    if (this._stops.get(device.swarm) === stops) stops.push(close)
+    else close()
+  }
+
   // What a linked device wants done here.
   async _follow(device: Device, stops: Stops, onerror: (err: Error) => void): Promise<void> {
-    const outbox: any = await this.devices.outboxOf(device)
-    stops.push(() => outbox.close().catch(noop))
+    const onconflict = () => onerror(new Error(FORKED))
+    const outbox: any = await this.devices.outboxOf(device, { onconflict })
+    this._letGo(device, stops, outbox)
     if (this._stops.get(device.swarm) !== stops) return
     stops.unshift(this.hub!.follow(outbox, device.swarm, device.done, onerror))
   }
