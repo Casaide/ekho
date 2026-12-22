@@ -137,13 +137,15 @@ export default class Wakes extends EventEmitter {
   }
 
   // A phone's push setup, as it last sent it, or null when it turned push
-  // off. A new endpoint brings a phone back from gone.
+  // off. A new endpoint starts afresh, whatever became of the last one.
   set(device: string, name: string, setup: PushSetup | null): void {
     if (setup === null) {
       this.setups.delete(device)
       this.states.delete(device)
       this.pending = this.pending.filter((p) => p.device !== device)
     } else {
+      const before = this.setups.get(device)?.setup
+      const moved = before !== undefined && !sameWay(before, setup)
       this.setups.set(device, { name, setup })
       // Only the endpoint in use can be gone: older ones are forgotten.
       for (const key of this.gone) {
@@ -152,8 +154,16 @@ export default class Wakes extends EventEmitter {
         }
       }
       if (this.gone.has(endpointKey(device, setup))) this.states.set(device, 'gone')
-      else if (!this.states.has(device) || this.states.get(device) === 'gone') {
+      else if (moved || !this.states.has(device) || this.states.get(device) === 'gone') {
         this.states.set(device, 'waiting')
+      }
+      // How the old way went says nothing of the new one: what's owed goes now.
+      if (moved) {
+        for (const pending of this.pending) {
+          if (pending.device !== device) continue
+          pending.tries = 0
+          pending.due = 0
+        }
       }
     }
     this._changed()
@@ -300,11 +310,9 @@ export default class Wakes extends EventEmitter {
     let after: number | null = null
     try {
       const outcome = await this._post(setup, plaintext, pending)
-      // What it says is about this endpoint: the phone may have sent a new
-      // one meanwhile.
-      const current = this.setups.get(pending.device)?.setup === setup
+      if (this._moved(pending, setup)) return
       if (outcome.result === 'sent') {
-        if (current) this._state(pending.device, 'on')
+        this._state(pending.device, 'on')
         // A newer message came into it while this one was out: that one is
         // still owed, at once.
         if (pending.wake !== sent) {
@@ -316,21 +324,32 @@ export default class Wakes extends EventEmitter {
         return this._drop(pending)
       }
       if (outcome.result === 'gone') {
-        if (!current) return this._later(pending, null)
         this.gone.add(endpointKey(pending.device, setup))
         this.pending = this.pending.filter((p) => p.device !== pending.device)
         return this._state(pending.device, 'gone')
       }
       if (outcome.result === 'refused') {
         // The push server won't take it as it is: trying again won't help.
-        if (current) this._state(pending.device, 'failing')
+        this._state(pending.device, 'failing')
         return this._drop(pending)
       }
       after = outcome.after
     } catch {
       // Offline, or the push server is, or it didn't answer in time.
+      if (this._moved(pending, setup)) return
     }
     this._later(pending, after)
+  }
+
+  // Whether the phone sent a new way to reach it while a wake-up went the old
+  // one: what came of that says nothing, and it's owed again at once (the
+  // phone shows each only once).
+  _moved(pending: Pending, setup: PushSetup): boolean {
+    const now = this.setups.get(pending.device)?.setup
+    if (now !== undefined && sameWay(now, setup)) return false
+    pending.tries = 0
+    pending.due = this.now()
+    return true
   }
 
   _later(pending: Pending, after: number | null): void {
@@ -406,6 +425,16 @@ export function validPush(setup: unknown): setup is PushSetup {
     s.names.every((n) => typeof n === 'string') &&
     Array.isArray(s.saved) &&
     s.saved.every((n) => typeof n === 'string')
+  )
+}
+
+// Whether both reach the phone the same way, whatever else changed.
+function sameWay(a: PushSetup, b: PushSetup): boolean {
+  return (
+    a.endpoint === b.endpoint &&
+    a.p256dh === b.p256dh &&
+    a.auth === b.auth &&
+    a.vapid.publicKey === b.vapid.publicKey
   )
 }
 

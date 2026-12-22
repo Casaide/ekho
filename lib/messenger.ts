@@ -2261,7 +2261,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // A message on a topic followed; any other is dropped.
-  _onntfy(m: { to: string; text: string }): void {
+  _onntfy(m: { to: string; text: string; at?: number }): void {
     const contact = this.contacts.get(m.to)
     if (contact === null || !isTopic(contact)) return
 
@@ -2274,7 +2274,9 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.to,
-      time: this.now()
+      // When it was sent, if that was while ekho was closed. Never later than
+      // now, should the server's clock be ahead.
+      time: Math.min(m.at ?? Infinity, this.now())
     })
   }
 

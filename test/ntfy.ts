@@ -57,6 +57,16 @@ test('a message on a topic lands in its conversation', (t) => {
   t.equal(msg.state, 'received')
 })
 
+test('one sent while ekho was closed shows when it was sent, and counts as new', (t) => {
+  const { ntfy, messenger } = setup()
+  const sent = Date.now() - 3 * 3600_000
+  ntfy.hear(ALERTS, 'water the plants', sent)
+
+  const alerts = messenger.contacts.get(ALERTS)!
+  t.equal(messenger.thread(alerts)[0].time, sent)
+  t.equal(messenger.unread(alerts), 1)
+})
+
 test('a message on a topic not followed is dropped', (t) => {
   const { ntfy, messenger } = setup()
   ntfy.hear('https://ntfy.example.org/other', 'not ours')
