@@ -10,6 +10,7 @@ import AlwaysOn from '../lib/always-on.ts'
 import type { KeepSetup } from '../lib/keeping.ts'
 import Irc from '../lib/irc.ts'
 import { parse } from '../lib/code.ts'
+import { deviceKeys, vapidKeys } from '../lib/push.ts'
 import { FakeStream } from './helpers.ts'
 
 const { test } = tap
@@ -319,6 +320,31 @@ test(
     t.ok(older.renewed, 'new cores, to open next run')
     t.equal(older.irc.state, 'off', 'and it never took the nick')
     await startedAgain(t, s, older)
+  }
+)
+
+test(
+  'it says how waking the phone goes, and forgetting it is said',
+  { timeout: 120_000 },
+  async (t) => {
+    const { linker, pi } = await linked(t)
+    const keys = deviceKeys()
+    linker.push({
+      endpoint: 'https://push.example.net/up/phone',
+      p256dh: keys.publicKey,
+      auth: keys.auth,
+      vapid: vapidKeys(),
+      names: ['kai'],
+      saved: []
+    })
+    t.ok(await until(() => pi.wakes?.setups.has('phone') === true), 'it hears how to')
+    t.ok(await until(() => linker.pushState() === 'waiting'), 'and the phone that it did')
+
+    const forgot: string[] = []
+    linker.on('forgot', (device: any) => forgot.push(device.name))
+    linker.forget('pi')
+    t.deepStrictEqual(forgot, ['pi'])
+    t.equal(linker.pushState(), null)
   }
 )
 

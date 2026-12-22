@@ -108,6 +108,11 @@ export class LinkCard {
     if (linking.devices.length > 0) {
       this.root.appendChild(note('a device you forget gets nothing new, but keeps what it has.'))
     }
+    if (linking.keeper !== null) {
+      this.root.appendChild(
+        note('an always-on device also has your irc login: change that password if you lose it.')
+      )
+    }
 
     // A device with others linked to it is the one holding the radio, not
     // one to link to another.

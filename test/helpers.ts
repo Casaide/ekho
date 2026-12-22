@@ -230,8 +230,8 @@ export class FakeNtfy extends EventEmitter {
     return []
   }
 
-  hear(topic: string, text: string): void {
-    this.emit('message', { via: 'ntfy', from: topic, to: topic, text })
+  hear(topic: string, text: string, at?: number): void {
+    this.emit('message', { via: 'ntfy', from: topic, to: topic, text, at })
   }
 }
 

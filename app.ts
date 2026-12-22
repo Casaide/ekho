@@ -8,6 +8,7 @@ import path from 'bare-path'
 import Messenger from './lib/messenger.ts'
 import NostrCarrier from 'anypath/nostr'
 import NtfyCarrier from 'anypath/ntfy'
+import type { NtfyState } from 'anypath/ntfy'
 import GeoCarrier from 'anypath/geo'
 import LogCarrier from 'anypath/log'
 import bluetooth from 'bare-bluetooth'
@@ -283,28 +284,36 @@ slept.start()
 
 // ntfy: topics the user follows, subscribed over WebSocket and published
 // to over HTTPS. A linked device has none of its own either.
-const makeNtfy = () =>
+// `state` is how far the last run read each server, so what was sent while
+// ekho was closed comes in.
+const makeNtfy = (state?: NtfyState) =>
   starts.run(
     'ntfy',
     () =>
-      new NtfyCarrier({
-        open(url: string) {
-          const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
-          socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
-          return socket
+      new NtfyCarrier(
+        {
+          open(url: string) {
+            const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
+            socket.on('error', (err: Error) => log.info('ntfy: ' + err.message))
+            return socket
+          },
+          async publish(url: string, text: string) {
+            const res = await fetch(url, { method: 'POST', body: text })
+            let id: string | null = null
+            let time: number | null = null
+            try {
+              const sent = await res.json()
+              id = sent.id ?? null
+              time = sent.time ?? null
+            } catch {}
+            return { status: res.status, id, time }
+          }
         },
-        async publish(url: string, text: string) {
-          const res = await fetch(url, { method: 'POST', body: text })
-          let id: string | null = null
-          try {
-            id = (await res.json()).id ?? null
-          } catch {}
-          return { status: res.status, id }
-        }
-      }),
+        { state }
+      ),
     null
   )
-let ntfy = linkedAtStart ? null : makeNtfy()
+let ntfy = linkedAtStart ? null : makeNtfy(saved?.ntfySeen ?? undefined)
 // Bitchat location channels: a key per place from this install's own seed,
 // made once, shown under the IRC nick. A linked device has none of its own.
 const geoSeed: Uint8Array = part(
@@ -738,6 +747,8 @@ function saveNow() {
       nostr: b4a.toString(nostrSecret, 'hex'),
       // What relays already gave us, so a restart doesn't take it twice.
       nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
+      // How far each ntfy server was read. Linked, the phone reads them.
+      ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
       geo: b4a.toString(geoSeed, 'hex'),
       ble: b4a.toString(bleSeed, 'hex'),
       logs: logs?.toJSON(),
@@ -755,6 +766,9 @@ Bare.on('exit', saveNow)
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
+// A topic nothing came on yet has its start saved too, or what's sent once
+// ekho is closed would look older than following it.
+ntfy?.on('update', save)
 
 let irc: Irc | null = null
 // Set by the register button, for the next IRC attempt only.
@@ -1945,7 +1959,10 @@ linker.on('role', (role: string) => {
 function unlinked() {
   const had = nostr
   nostr ??= makeNostr()
-  ntfy ??= makeNtfy()
+  if (ntfy === null) {
+    ntfy = makeNtfy()
+    ntfy?.on('update', save)
+  }
   geo ??= makeGeo()
   messenger.addPaths({ nostr, ntfy, geo })
   if (geo !== null) geo.nick = setup.nick || null
@@ -2163,7 +2180,8 @@ if (Bare.platform === 'android' && notifier !== null) {
           ui.setWaking({
             status: current.status(),
             app: state?.distributor ?? null,
-            apps: push === null ? [] : push.distributors()
+            apps: push === null ? [] : push.distributors(),
+            reason: state?.reason ?? null
           })
         })
       // Names and notification ids for wake-ups shown while ekho is closed,
@@ -2174,6 +2192,7 @@ if (Bare.platform === 'android' && notifier !== null) {
           push.conversations(notifier.directory())
           current.update()
         })
+      current.on('refused', (reason: any) => log.warn('push: refused: ' + (reason ?? 'no reason')))
       let said: string | null = null
       current.on('change', () => {
         // Said once per reason, so the boot test and errors.log see it.
@@ -2184,6 +2203,7 @@ if (Bare.platform === 'android' && notifier !== null) {
       })
       messenger.on('contacts', contacts)
       linker.on('runner', () => void current.start())
+      linker.on('forgot', () => void current.renew())
       linker.on('change', show)
       // Back from installing a push app, or its settings.
       Bare.on('resume', () => {
