@@ -430,6 +430,14 @@ export default class Messenger extends EventEmitter {
     }
   }
 
+  // Heard after a silence, a node may change how messages go: said at once,
+  // as the screen says who can read them.
+  _mark(node: string): void {
+    const news = !this.heard.recent(node)
+    this.heard.mark(node)
+    if (news) this.emit('status')
+  }
+
   // Attach a connected radio. A previous one, after a reconnect, is let go.
   setRadio(radio: Radio): void {
     if (this._unradio !== null) this._unradio()
@@ -440,8 +448,8 @@ export default class Messenger extends EventEmitter {
     this.lora.attach(radio)
     this._unradio = listen(radio, {
       message: (m: RadioMessage) => this._onradio(m),
-      position: (p: { from: string }) => this.heard.mark(p.from),
-      telemetry: (t: { from: string }) => this.heard.mark(t.from),
+      position: (p: { from: string }) => this._mark(p.from),
+      telemetry: (t: { from: string }) => this._mark(t.from),
       close: () => {
         this.radio = null
         this._unradio!()
@@ -1591,6 +1599,11 @@ export default class Messenger extends EventEmitter {
 
   // Send a failed LoRa message over IRC instead. Never done automatically.
   sendViaIrc(msg: Message): void {
+    // The words it answers were private too, and aren't ours to show.
+    if (SEALED.includes(msg.via)) {
+      msg.text = unquoted(msg.text)
+      if (msg.wrote !== undefined) msg.wrote = unquoted(msg.wrote)
+    }
     msg.via = 'irc'
     // What it answers goes in the text now.
     if (msg.reply !== undefined && this.relay === null) {
@@ -1742,7 +1755,7 @@ export default class Messenger extends EventEmitter {
   }
 
   _onradio(m: RadioMessage): void {
-    this.heard.mark(m.from)
+    this._mark(m.from)
 
     // The bridge's own radio repeats IRC lines onto the mesh, from a node
     // named "irc". While we're on IRC we have each line already, with who
@@ -2403,8 +2416,15 @@ function take(ours: Message, msg: Message): void {
 export const SEALED: Via[] = ['nostr', 'ble']
 
 // A reply as text, for where nothing else says what it answers.
+// Only our own quote marks in it, so `unquoted` can tell where it ends.
 function written(quoted: Quote): string {
-  return '↩️ "' + unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text)) + '": '
+  const said = unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text))
+  return '↩️ "' + said.replaceAll('"', "'") + '": '
+}
+
+// A reply as text with only who it answers, not what they said.
+function unquoted(text: string): string {
+  return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
 }
 
 // Links as a word: what's quoted goes out as ours, and theirs aren't.

@@ -5,8 +5,8 @@ import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
 // Whether a message on a path is encrypted so only the people it's for can
-// read it: a lock on each message and on the line above the message box,
-// one word beside it, and who can read it in one plain sentence on tap.
+// read it: a lock on a message and one by the message box, a word beside it,
+// and who can read it in one plain sentence on tap.
 export interface Privacy {
   locked: boolean
   // `private` or `not private`, beside the lock.
@@ -14,7 +14,7 @@ export interface Privacy {
   says: string
 }
 
-// The lock a line carries, or null: the lock above the message box says it
+// The lock a line carries, or null: the lock by the message box says it
 // for the whole chat (`chat`, the way it goes now), so a line shows its own
 // only when it differs, a private line in an open chat or the other way.
 export function lineLock(

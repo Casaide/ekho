@@ -437,6 +437,7 @@ export default class ContactScreen {
           () => {
             this._same.value = ''
             this.ui.messenger.join(contact, other)
+            this.ui.joined(other, contact)
           },
           chip(colors.soft)
         )

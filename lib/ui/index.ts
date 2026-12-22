@@ -488,6 +488,11 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // Two people joined into one: what was being written to one is the other's.
+  joined(from: Contact, to: Contact): void {
+    this._thread.joined(from.id, to.id)
+  }
+
   // Switch to a theme by name, and build every screen again in it: each
   // reads the colours as it's built. Where you are stays: the page, the open
   // conversation, what IRC listed. `theme` tells whoever saves it.
@@ -497,12 +502,14 @@ export default class Ui extends EventEmitter {
     const channels = this._setup.channels
     const joined = this._setup.joined
     const requests = this._chats.requests
+    const drafts = this._thread.drafts()
     this._log.close()
     this._thread.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
     this._build()
+    this._thread.restore(drafts)
     this._setup.channels = channels
     this._setup.joined = joined
     this._chats.requests = requests

@@ -3716,7 +3716,8 @@ test("a stranger's direct message loads nothing until its link is asked for", (t
 // down, over IRC; and a chat with somebody else.
 function twoWays(t: any) {
   const nostr = new FakeNostr()
-  const messenger = new Messenger({ nostr: nostr as never })
+  const clock = { now: Date.now() }
+  const messenger = new Messenger({ nostr: nostr as never, now: () => clock.now })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
@@ -3736,10 +3737,13 @@ function twoWays(t: any) {
     nostr.relay(up)
     ui.render()
   }
+  const later = () => {
+    clock.now += 1000
+  }
   const said = () => messenger.thread(lena).map((m) => [m.text, m.via])
   relays(true)
   ui.select(lena)
-  return { messenger, ui, thread, lena, tomas, type, relays, said }
+  return { messenger, ui, nostr, stream, thread, lena, tomas, type, relays, later, said }
 }
 
 test('the message box and send say private or not, before it goes', (t) => {
@@ -3762,13 +3766,16 @@ test('the message box and send say private or not, before it goes', (t) => {
 })
 
 test('typed while private and private no more: send asks once, then goes', (t) => {
-  const { thread, type, relays, said, ui } = twoWays(t)
+  const { thread, type, relays, later, said, ui } = twoWays(t)
   type('the door code is 4821')
   relays(false)
   thread._send()
   t.deepStrictEqual(said(), [], 'not yet')
   t.ok(thread._noteText.text.startsWith('not private any more'))
   t.equal(thread._input.value, 'the door code is 4821')
+  thread._send()
+  t.deepStrictEqual(said(), [], 'nor on the second of two quick taps')
+  later()
   thread._send()
   t.deepStrictEqual(said(), [['the door code is 4821', 'irc']])
   t.equal(thread._note.style.display, 'none')
@@ -3790,7 +3797,7 @@ test('typed while private and private no more: send asks once, then goes', (t) =
 })
 
 test('what is typed stays in its own conversation', (t) => {
-  const { ui, thread, lena, tomas, type, relays, said, messenger } = twoWays(t)
+  const { ui, thread, lena, tomas, type, relays, later, said, messenger } = twoWays(t)
   type('love you')
   ui.select(tomas)
   t.equal(thread._input.value, '')
@@ -3800,6 +3807,7 @@ test('what is typed stays in its own conversation', (t) => {
   t.equal(thread._input.value, 'love you')
   thread._send()
   t.deepStrictEqual(said(), [], 'still asks, as it was typed as private')
+  later()
   thread._send()
   t.deepStrictEqual(said(), [['love you', 'irc']])
   ui.select(tomas)
@@ -3839,4 +3847,71 @@ test('a private message is not quoted where others can read it, nor retried ther
   first.state = 'failed'
   messenger.retry(first)
   t.equal(first.via, 'nostr')
+})
+
+test('what the screen last said counts, though the way has changed since', (t) => {
+  const { thread, type, nostr, messenger, lena, said } = twoWays(t)
+  nostr.relay(false)
+  t.equal(thread._route.text, 'private', 'not drawn again yet')
+  type('the door code is 4821')
+  t.equal(thread._route.text, 'not private', 'typing draws it')
+  thread._send()
+  t.deepStrictEqual(said(), [], 'and it was typed as private')
+
+  nostr.relay(true)
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.contacts.link(lena, { node: '!a7c3e91f' })
+  let told = 0
+  messenger.on('status', () => told++)
+  messenger.radio!.emit('position', { from: '!a7c3e91f' } as never)
+  t.equal(told, 1, 'a node heard after a silence is news')
+  messenger.radio!.emit('position', { from: '!a7c3e91f' } as never)
+  t.equal(told, 1, 'and only then')
+})
+
+test('/msg is over irc wherever it is typed, and the box says so', (t) => {
+  const { thread, type } = twoWays(t)
+  type('/msg lena hi')
+  t.equal(thread._route.text, 'not private')
+  t.equal(thread._composer._send.style.backgroundColor, colors.irc)
+  type('hi')
+  t.equal(thread._route.text, 'private')
+})
+
+test('a private reply sent over irc after all loses the words it answers', (t) => {
+  const { messenger, lena } = twoWays(t)
+  const first = messenger.send(lena, 'say "4821": at the door')
+  const answer = messenger.reply(first, 'yes')
+  t.ok(answer.text.includes('4821'))
+  messenger.sendViaIrc(answer)
+  t.equal(answer.text, '↩️ dom: yes')
+})
+
+test('only an emoji goes from the emoji box', (t) => {
+  const { ui, thread, messenger, lena, said } = twoWays(t)
+  thread._open = messenger.send(lena, 'hi')
+  ui.render()
+  thread._emoji.value = 'the code is 4821'
+  thread._emoji.emit('submit')
+  t.equal(said().length, 1)
+})
+
+test('what is typed survives another theme, and joining two people', (t) => {
+  const { ui, lena, tomas, type, messenger, thread } = twoWays(t)
+  thread._replyTo = messenger.send(lena, 'one')
+  type('to lena')
+  ui.select(tomas)
+  type('to tomas')
+  ui.setTheme('lumen')
+  t.teardown(() => ui.setTheme('phosphor'))
+  t.equal(ui._thread._input.value, 'to tomas')
+  ui.select(lena)
+  t.equal(ui._thread._input.value, 'to lena')
+  t.equal(ui._thread._replyTo.text, 'one', 'with what it answers')
+  ui._thread._reply(null)
+  ui._thread._clearDraft()
+  messenger.join(lena, tomas)
+  ui.joined(tomas, lena)
+  ui.render()
+  t.equal(ui._thread._input.value, 'to tomas')
 })

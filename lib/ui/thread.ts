@@ -4,7 +4,7 @@ import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
-import { isPlace, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
@@ -118,9 +118,16 @@ function meaning(msg: Message): string {
   return 'sent on the channel'
 }
 
+// What's typed was typed as private, SEND has asked about it since, or
+// neither.
+type Meant = 'private' | 'asked' | null
+
+// What's typed and not sent, by conversation, with the message it answers.
+type Drafts = Map<string, { text: string; meant: Meant; answers: Message | null }>
+
 // A conversation, log style: one line per message with time, who, the path
-// it took and its state, then the text. The composer shows the route the
-// next message will take, and how much room is left.
+// it took and its state, then the text. The composer shows whether the
+// next message is private, and how much room is left.
 export default class Thread {
   ui: Ui
   root: any
@@ -137,16 +144,18 @@ export default class Thread {
   _requestKey: string
   _list: any
   // Above the message box: ekho's lock, `private` or `not private`, and
-  // the path, e.g. `via irc`.
+  // the path's name, where it differs.
   _lock: any
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
   _told: any
   _explained: string | null
-  _drafts: Map<string, { text: string; meant: 'private' | 'asked' | null }>
+  _drafts: Drafts
   _writing: string | null
-  _meant: 'private' | 'asked' | null
+  _meant: Meant
+  _askedAt: number
+  _drawn: { id: string; locked: boolean } | null
   _input: any
   _composer: any
   menu: MessageOptions
@@ -253,6 +262,8 @@ export default class Thread {
     this._drafts = new Map()
     this._writing = null
     this._meant = null
+    this._askedAt = 0
+    this._drawn = null
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
@@ -336,7 +347,8 @@ export default class Thread {
     this._emoji.on('submit', () => {
       const emoji = this._emoji.value.trim()
       const msg = this._open
-      if (emoji === '' || msg === null) return
+      // Words are for the message box, which says who can read them.
+      if (!isEmoji(emoji) || msg === null) return
       this._act(() => this.ui.messenger.react(msg, emoji))
     })
 
@@ -360,6 +372,8 @@ export default class Thread {
         return this._send()
       }
       this._follow()
+      const contact = this.ui.selected
+      if (contact !== null) this._renderRoute(contact)
       this._renderCount()
       this._grow()
       this._renderCompletions()
@@ -380,7 +394,7 @@ export default class Thread {
       () => this._clearDraft(),
       () => this._toggleMenu()
     )
-    // How it goes, in two words beside its lock; the info says the rest.
+    // Private or not, beside its lock; the info says the rest.
     const route = style.composer.route()
     this._composer.route.appendChild(
       press(view(route.box, [this._lock, this._route, glyph('info', colors.muted)]), () =>
@@ -636,7 +650,9 @@ export default class Thread {
       const went = wentPrivate(this.ui.messenger, contact, msg)
       const turned = went !== null && sealed !== null && went !== sealed
       if (via !== null && (msg.via !== via || turned) && contact.places.length === 0) {
-        const now = 'now over ' + pathName(msg.via)
+        // One that came both ways is as open as its open copy: named for it.
+        const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
+        const now = 'now over ' + pathName(by)
         wanted.push(
           reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
@@ -1047,7 +1063,7 @@ export default class Thread {
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, so only theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
-    // The lock above the message box says it for the whole chat; a line
+    // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
     if (locked !== null) head.push(padlock(locked, 10))
@@ -1600,7 +1616,7 @@ export default class Thread {
   // said rather than the name. Who can read it, how it goes, and why when
   // that isn't plain, only on tapping it.
   _renderRoute(contact: Contact): void {
-    const via = this._via(contact)
+    const via = this._next(contact)
     const { messenger } = this.ui
     let why = ''
     // A channel's reason is its own; the rest are about a person's radio.
@@ -1621,6 +1637,7 @@ export default class Thread {
       }
     }
     const lock = privacy(messenger, contact, via)
+    this._drawn = { id: contact.id, locked: lock.locked }
     clear(this._lock)
     this._lock.appendChild(padlock(lock.locked, 11))
     this._route.text = lock.word
@@ -1635,42 +1652,68 @@ export default class Thread {
   // written to one person can go to the next.
   _takeDraft(contact: Contact): void {
     if (this._writing === contact.id) return
-    if (this._writing !== null) {
-      const { value } = this._input
-      if (value === '') this._drafts.delete(this._writing)
-      else this._drafts.set(this._writing, { text: value, meant: this._meant })
-    }
-    const draft = this._drafts.get(contact.id)
+    const draft = this.drafts().get(contact.id)
     this._writing = contact.id
     this._input.value = draft?.text ?? ''
     this._meant = draft?.meant ?? null
+    this._replyTo = draft?.answers ?? null
     this._say(null)
   }
 
+  // Everything typed and not sent, for the screen that takes this one's
+  // place.
+  drafts(): Drafts {
+    if (this._writing === null) return this._drafts
+    const draft = { text: this._input.value, meant: this._meant, answers: this._replyTo }
+    if (draft.text === '' && draft.answers === null) this._drafts.delete(this._writing)
+    else this._drafts.set(this._writing, draft)
+    return this._drafts
+  }
+
+  restore(drafts: Drafts): void {
+    this._drafts = drafts
+  }
+
+  // Two people joined into one: what was typed to the one that's gone is
+  // the other's, unless they have their own.
+  joined(from: string, to: string): void {
+    const drafts = this.drafts()
+    const draft = drafts.get(from)
+    drafts.delete(from)
+    if (this._writing === from || this._writing === to) this._writing = null
+    if (draft !== undefined && !drafts.has(to)) drafts.set(to, draft)
+  }
+
   // Whether what's typed was typed as private: SEND asks once more if it no
-  // longer is.
+  // longer is. As the screen last said it, too: that's what they saw, and
+  // the way can change before it's drawn again.
   _follow(): void {
     const contact = this.ui.selected
     if (contact === null) return
     if (this._input.value === '') return this._mean(null)
-    if (this._locked(contact)) this._mean('private')
+    const seen = this._drawn?.id === contact.id && this._drawn.locked
+    if (seen || this._locked(contact)) this._mean('private')
   }
 
-  _mean(meant: 'private' | 'asked' | null): void {
+  _mean(meant: Meant): void {
     if (this._meant === 'asked') this._say(null)
     this._meant = meant
   }
 
   _locked(contact: Contact): boolean {
-    return privacy(this.ui.messenger, contact, this._via(contact)).locked
+    return privacy(this.ui.messenger, contact, this._next(contact)).locked
   }
 
-  // True once, for something typed while this was private that would now go
-  // where others can read it.
+  // True, and so not sent yet, for something typed while this was private that would
+  // now go where others can read it: once, then it goes.
   _asks(contact: Contact): boolean {
     this._follow()
+    const { messenger } = this.ui
+    // The second of two quick taps answers nothing.
+    if (this._meant === 'asked') return messenger.now() - this._askedAt < QUICK
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
+    this._askedAt = messenger.now()
     this._say('not private any more: SEND again to send it over ' + pathName(this._via(contact)))
     this.render()
     return true
@@ -1682,6 +1725,11 @@ export default class Thread {
     if (contact === null) return
     this._explained = this._explained === contact.id ? null : contact.id
     this._renderRoute(contact)
+  }
+
+  // The way what's typed goes: `/msg` is always over IRC, whoever's open.
+  _next(contact: Contact): Via {
+    return command(this._input.value)?.name === 'msg' ? 'irc' : this._via(contact)
   }
 
   _via(contact: Contact): Via {
@@ -2009,7 +2057,7 @@ function turn(now: string, sealed: boolean | null, turned: boolean): any {
 
 function goes(via: Via): string {
   if (via === 'nostr') return 'goes over the internet · nostr'
-  if (via === 'ble') return 'goes straight to their phone · bluetooth'
+  if (via === 'ble') return 'goes straight to their phone when it is close by · bluetooth'
   if (via === 'lora') return 'goes by radio · lora'
   return 'goes over ' + pathName(via)
 }
@@ -2075,6 +2123,8 @@ const REST = 120
 const TRIES = 60
 // Around what's in the list.
 const PADDING = 16
+// How soon after SEND asks another tap is taken for the same one.
+const QUICK = 600
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
