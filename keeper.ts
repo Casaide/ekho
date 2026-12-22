@@ -58,13 +58,6 @@ const keeper = new AlwaysOn(
   }
 )
 keeper.on('log', (text: string) => console.log(new Date().toISOString(), text))
-// Its history forked: it can't record, so it stops until linked again.
-keeper.on('forked', () => {
-  console.error(
-    'On the phone, forget this device, tap link a device, then run: bare keeper.ts <code>'
-  )
-  Bare.exit(1)
-})
 
 try {
   await keeper.ready(typed === null ? null : parse(typed))

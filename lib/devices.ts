@@ -50,9 +50,6 @@ export interface Saved {
   outbox: string
   history?: string
   asks?: string
-  // How many times this device's history and asks were started afresh, as
-  // after they forked (renew): each time, new cores under new names.
-  fresh?: number
   // As the hub: the devices linked to this one.
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
@@ -146,15 +143,13 @@ export default class Devices extends EventEmitter {
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.outbox, 'hex') }
     })
-    // A device that started its history afresh has new cores, named for it.
-    const renewed = this.saved.fresh ? '-' + this.saved.fresh : ''
     this.history = this.store.get({
-      name: 'history-' + VERSION + renewed,
+      name: 'history-' + VERSION,
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.history, 'hex') }
     })
     this.asks = this.store.get({
-      name: 'asks-' + VERSION + renewed,
+      name: 'asks-' + VERSION,
       valueEncoding: 'json',
       encryption: { key: b4a.from(this.saved.asks, 'hex') }
     })
@@ -308,16 +303,6 @@ export default class Devices extends EventEmitter {
   forget(device: Device): void {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
     this.emit('change')
-  }
-
-  // As a linked device whose own history forked (it lost the end of its
-  // cores and wrote on): Hypercore won't take either version again, so the
-  // next run starts new ones, and the phone needs their keys, so unlinked.
-  renew(): void {
-    this.saved.fresh = (this.saved.fresh ?? 0) + 1
-    this.saved.history = random()
-    this.saved.asks = random()
-    this.unlink()
   }
 
   unlink(): void {
