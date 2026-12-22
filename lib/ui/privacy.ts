@@ -1,6 +1,6 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Message, Via } from '../types.ts'
-import { waysTo } from '../contacts.ts'
+import { displayName, waysTo } from '../contacts.ts'
 import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
 
@@ -23,10 +23,15 @@ export function lineLock(
   msg: Line,
   chat: Via
 ): boolean | null {
-  // Nothing is claimed either way about one from before its key was kept.
-  if (msg.via === 'lora' && contact.channel && keyOf(messenger, contact, msg) === null) return null
-  const { locked } = privacyOf(messenger, contact, msg)
+  const locked = wentPrivate(messenger, contact, msg)
   return locked === privacy(messenger, contact, chat).locked ? null : locked
+}
+
+// Whether a message went privately. Null is not known: nothing is claimed
+// either way about one from before its key was kept.
+export function wentPrivate(messenger: Messenger, contact: Contact, msg: Line): boolean | null {
+  if (msg.via === 'lora' && contact.channel && keyOf(messenger, contact, msg) === null) return null
+  return privacyOf(messenger, contact, msg).locked
 }
 
 type Line = Pick<Message, 'via' | 'also' | 'key'>
@@ -82,7 +87,9 @@ function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
 
 function path(contact: Contact, via: Via, key: Key): Privacy {
   if (via === 'nostr' || via === 'ble') {
-    return locked('only the two of you can read it.')
+    const says = 'only you and ' + displayName(contact) + ' can read it.'
+    if (via === 'ble') return locked(says)
+    return locked(says + " the relay passing it on sees who it's for, not what it says.")
   }
   if (via === 'lora') {
     if (!contact.channel) {

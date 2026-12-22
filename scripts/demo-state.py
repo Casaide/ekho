@@ -33,6 +33,9 @@ lena = person('!a7c3e91f', 'Lena Novak', nodes=['!a7c3e91f'], nicks=['Lena_Novak
 tomas = person('!5b0d2c44', 'Tomas', nodes=['!5b0d2c44'])
 aiko = person('nostr:' + 'a1' * 32, 'aiko', nostr=['a1' * 32])
 noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
+# Reached two private ways and, when neither is up, over IRC: the lines where
+# that changes. Only in the state that opens her chat.
+anna = person('nostr:' + 'c3' * 32, 'Anna', nostr=['c3' * 32], nicks=['anna'])
 jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
 mesh = room('#mesh')
 hills = room('#hilltops')
@@ -97,6 +100,13 @@ threads = {
     ],
 }
 
+said = [
+    msg(anna['id'], 'are you up?', 'ble', 'received', 250),
+    msg(anna['id'], 'coffee is on', 'ble', 'delivered', 249),
+    msg(anna['id'], 'made it to work, train was packed', 'nostr', 'received', 221),
+    msg(anna['id'], 'running late, ring me', 'irc', 'sent', 18, address='anna'),
+    msg(anna['id'], 'ok, call at one?', 'nostr', 'received', 2),
+]
 contacts = [mesh, crew, hills, topic, place, hike, lena, tomas, aiko, noor, jules]
 # As the Meshtastic app has them: an answer to a message, and emoji on one.
 lena_said = threads[lena['id']]
@@ -104,6 +114,9 @@ lena_said[3]['reply'] = {'packet': 1, 'name': 'Lena', 'text': lena_said[2]['text
 lena_said[4]['reactions'] = [{'emoji': '🎉', 'from': None, 'address': None, 'state': 'delivered'}]
 lena_said[1]['reactions'] = [{'emoji': '👍', 'from': 'Lena', 'address': lena['id']}]
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
+if args and args[0] == anna['id']:
+    contacts.append(anna)
+    threads[anna['id']] = said
 # Lena's last three messages, Tomas's and the place's are unread.
 unread = {lena['id'], tomas['id'], place['id']}
 state = {

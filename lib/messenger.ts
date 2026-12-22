@@ -833,9 +833,17 @@ export default class Messenger extends EventEmitter {
 
   // What goes before a reply's text where the text has to say it. The name
   // is the one others see: the sender's nick in a channel, theirs in a
-  // direct conversation, ours for our own messages.
+  // direct conversation, ours for our own messages; never what you call them.
+  // What was said privately isn't quoted where others can read it: only
+  // who's answered.
   replyTo(msg: Message): string {
-    return written(this._quote(msg, 0))
+    const quoted = this._quote(msg, 0)
+    const open = SEALED.includes(msg.via) && !SEALED.includes(this.routeFor(this._of(msg)))
+    return open ? '↩️ ' + unlinked(quoted.name) + ': ' : written(quoted)
+  }
+
+  _of(msg: Message): Contact {
+    return this.contacts.get(msg.contact)!
   }
 
   _quote(msg: Message, packet: number): Quote {
@@ -843,7 +851,7 @@ export default class Messenger extends EventEmitter {
     const name =
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
-        : (msg.from ?? contact.nicks[0] ?? contact.alias ?? contact.name)
+        : (msg.from ?? contact.nicks[0] ?? contact.name)
     return { packet, name, text: msg.text.slice(0, QUOTED) }
   }
 
@@ -1299,7 +1307,7 @@ export default class Messenger extends EventEmitter {
   // Nostr where it's up, as someone near when the phone last said may have
   // left. Null leaves it to the phone.
   _pinned(contact: Contact, via: Via): Via | null {
-    if (via !== 'nostr' && via !== 'ble') return null
+    if (!SEALED.includes(via)) return null
     const live = this.remote?.live ?? []
     if (contact.nostr.length === 0) return 'ble'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
@@ -1571,9 +1579,12 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
-  // Try a failed message again on LoRa.
+  // Try a failed message again on LoRa; one sent privately, only a private
+  // way.
   retry(msg: Message): void {
-    msg.via = 'lora'
+    const now = this.routeFor(this._of(msg))
+    if (!SEALED.includes(msg.via)) msg.via = 'lora'
+    else if (SEALED.includes(now)) msg.via = now
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -2387,6 +2398,9 @@ function take(ours: Message, msg: Message): void {
   if (msg.reactions === undefined) delete ours.reactions
   Object.assign(ours, msg)
 }
+
+// The ways only the two people talking can read, whatever radio they have.
+export const SEALED: Via[] = ['nostr', 'ble']
 
 // A reply as text, for where nothing else says what it answers.
 function written(quoted: Quote): string {

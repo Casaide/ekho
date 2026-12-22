@@ -4,9 +4,9 @@ import type { Contact, Message, Reaction, Via } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { explain } from '../trust.ts'
 import { roomOf, bridgedPlaces } from './room.ts'
-import { isPlace } from '../messenger.ts'
+import { isPlace, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, privacyOf, lineLock, allPrivate } from './privacy.ts'
+import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { mentions } from '../mentions.ts'
@@ -142,7 +142,11 @@ export default class Thread {
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
   _privacy: any
+  _told: any
   _explained: string | null
+  _drafts: Map<string, { text: string; meant: 'private' | 'asked' | null }>
+  _writing: string | null
+  _meant: 'private' | 'asked' | null
   _input: any
   _composer: any
   menu: MessageOptions
@@ -243,8 +247,12 @@ export default class Thread {
     })
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
-    this._privacy = text('', { color: colors.muted, fontSize: 11, lineHeight: 16, display: 'none' })
+    this._privacy = text('', style.composer.told(true).words)
+    this._told = view({ display: 'none' }, [view({}), this._privacy])
     this._explained = null
+    this._drafts = new Map()
+    this._writing = null
+    this._meant = null
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
@@ -351,6 +359,7 @@ export default class Thread {
         this._input.value = value.replace(/\n/g, ' ')
         return this._send()
       }
+      this._follow()
       this._renderCount()
       this._grow()
       this._renderCompletions()
@@ -378,7 +387,7 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    for (const node of [this._privacy, this._replying, this._complete, this._note, this._preview]) {
+    for (const node of [this._told, this._replying, this._complete, this._note, this._preview]) {
       this._composer.above.appendChild(node)
     }
     this._grow()
@@ -494,6 +503,7 @@ export default class Thread {
     const contact = this.ui.selected
     if (contact === null) return
 
+    this._takeDraft(contact)
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     this._private.style = {
@@ -600,6 +610,7 @@ export default class Thread {
     let day = -1
     let side: boolean | null = null
     let via: string | null = null
+    let sealed: boolean | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
@@ -621,19 +632,17 @@ export default class Thread {
       }
       // A line where the path changes: a conversation that stays on one
       // has none. The first message's path is the status line's to say.
-      if (via !== null && msg.via !== via && contact.places.length === 0) {
-        const turn = '── now over ' + pathName(msg.via) + ' ──'
+      // Nothing new about a message whose privacy isn't known.
+      const went = wentPrivate(this.ui.messenger, contact, msg)
+      const turned = went !== null && sealed !== null && went !== sealed
+      if (via !== null && (msg.via !== via || turned) && contact.places.length === 0) {
+        const now = 'now over ' + pathName(msg.via)
         wanted.push(
-          reuse('via\u0000' + msg.id + turn, () =>
-            text(turn, {
-              color: pathColor(msg.via),
-              fontSize: 10,
-              textAlign: 'center'
-            })
-          )
+          reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
         )
       }
       via = msg.via
+      if (went !== null) sealed = went
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
@@ -931,7 +940,7 @@ export default class Thread {
     if (msg.state === 'failed' && msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          'retry on lora',
+          SEALED.includes(msg.via) ? 'retry privately' : 'retry on lora',
           () => this._act(() => this.ui.messenger.retry(msg)),
           chip(colors.text)
         )
@@ -941,7 +950,7 @@ export default class Thread {
       if (contact.nicks.length > 0) {
         actions.push(
           button(
-            'send via irc',
+            SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
             () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
             chip(colors.irc)
           )
@@ -1587,9 +1596,9 @@ export default class Thread {
     return 'lora · direct'
   }
 
-  // ekho's lock, `private` or `not private`, and `via lora`, coloured by
-  // the path. Who can read it, and why it goes this way when that isn't
-  // plain, only on tapping it: a line of its own, never squeezed in here.
+  // ekho's lock and `private` or `not private`: what a path's name means,
+  // said rather than the name. Who can read it, how it goes, and why when
+  // that isn't plain, only on tapping it.
   _renderRoute(contact: Contact): void {
     const via = this._via(contact)
     const { messenger } = this.ui
@@ -1602,26 +1611,69 @@ export default class Thread {
       if (contact.places.length > 0 && via !== 'geo') {
         why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact) + '.'
       }
-    } else if (via !== messenger.route()) {
-      why =
-        via === 'irc'
-          ? "their radio hasn't been heard, so it goes over irc."
-          : via === 'nostr'
-            ? 'it goes over the internet, through a relay.'
-            : via === 'ble'
-              ? 'it goes straight to their phone when it is close by.'
-              : 'their radio was heard, so it goes by radio.'
+    } else if (!SEALED.includes(via)) {
+      const sealed = contact.nostr.length > 0 || contact.conversations.length > 0
+      if (sealed && via === 'lora') why = 'their radio was heard, so it goes by radio.'
+      else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
+      else {
+        if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
+        why += 'add ' + displayName(contact) + ' in person to talk privately.'
+      }
     }
     const lock = privacy(messenger, contact, via)
     clear(this._lock)
     this._lock.appendChild(padlock(lock.locked, 11))
-    this._route.text = 'via ' + pathName(via)
-    this._route.style = { ...this._route.style, color: pathColor(via) }
-    this._privacy.text = lock.word + ': ' + lock.says + (why === '' ? '' : '\n' + why)
-    this._privacy.style = {
-      ...this._privacy.style,
-      display: this._explained === contact.id ? 'flex' : 'none'
+    this._route.text = lock.word
+    this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
+    this._privacy.text = [lock.says, why, goes(via)].filter((line) => line !== '').join('\n')
+    const look = style.composer.told(lock.locked)
+    this._told.children[0].style = look.bar
+    this._told.style = { ...look.box, display: this._explained === contact.id ? 'flex' : 'none' }
+  }
+
+  // What's typed is its conversation's: another one has its own, so nothing
+  // written to one person can go to the next.
+  _takeDraft(contact: Contact): void {
+    if (this._writing === contact.id) return
+    if (this._writing !== null) {
+      const { value } = this._input
+      if (value === '') this._drafts.delete(this._writing)
+      else this._drafts.set(this._writing, { text: value, meant: this._meant })
     }
+    const draft = this._drafts.get(contact.id)
+    this._writing = contact.id
+    this._input.value = draft?.text ?? ''
+    this._meant = draft?.meant ?? null
+    this._say(null)
+  }
+
+  // Whether what's typed was typed as private: SEND asks once more if it no
+  // longer is.
+  _follow(): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    if (this._input.value === '') return this._mean(null)
+    if (this._locked(contact)) this._mean('private')
+  }
+
+  _mean(meant: 'private' | 'asked' | null): void {
+    if (this._meant === 'asked') this._say(null)
+    this._meant = meant
+  }
+
+  _locked(contact: Contact): boolean {
+    return privacy(this.ui.messenger, contact, this._via(contact)).locked
+  }
+
+  // True once, for something typed while this was private that would now go
+  // where others can read it.
+  _asks(contact: Contact): boolean {
+    this._follow()
+    if (this._meant !== 'private' || this._locked(contact)) return false
+    this._meant = 'asked'
+    this._say('not private any more: SEND again to send it over ' + pathName(this._via(contact)))
+    this.render()
+    return true
   }
 
   // The lock on the route line, said in words, or put away again.
@@ -1647,6 +1699,7 @@ export default class Thread {
   // translation where that's what goes out, the count and the cross.
   renderCompose(): void {
     // Emptied by sending, which says nothing: back to one line.
+    this._follow()
     this._grow()
     this._renderCompletions()
     this._renderPreview()
@@ -1766,16 +1819,17 @@ export default class Thread {
       ? colors.failed
       : contact === null
         ? colors.accent
-        : pathColor(this._via(contact))
+        : lockColor(this._locked(contact))
     this._composer.setMeter(this._input.value === '' ? 0 : used, limit, color)
     this._composer.setClear(this._input.value !== '')
   }
 
-  // Send: lit once there's something to send, amber when it goes out
-  // translated.
+  // Send: lit once there's something to send, green when it goes privately
+  // and amber when it doesn't.
   _styleSend(): void {
     const ready = this._input.value.trim() !== '' && this._outgoing() !== null
-    this._composer.setSend(ready, this._translates() ? colors.irc : colors.accent)
+    const contact = this.ui.selected
+    this._composer.setSend(ready, lockColor(contact !== null && this._locked(contact)))
   }
 
   // As tall as the message needs, from one line up to MAX_LINES, by how
@@ -1859,6 +1913,7 @@ export default class Thread {
     if (asked.name === 'unknown') return this._say(asked.command + " isn't supported · " + USAGE)
 
     if (asked.name === 'me') {
+      if (this._asks(contact)) return
       messenger.send(contact, asked.text, { action: true })
       this._say(null)
       done()
@@ -1906,6 +1961,7 @@ export default class Thread {
 
   _send(): void {
     const contact = this.ui.selected
+    if (contact !== null) this._takeDraft(contact)
     // `/whois` and the like do what they say rather than going out.
     const asked = command(this._input.value)
     if (asked !== null && contact !== null) return this._command(asked, contact)
@@ -1916,6 +1972,7 @@ export default class Thread {
     const prefix = this._replyTo === null ? '' : this.ui.messenger.replyTo(this._replyTo)
     // Too long to go out in one piece: the counter is already red.
     if (bytes(prefix + value) > this._limit()) return
+    if (this._asks(contact)) return
 
     const typed = literal(this._input.value)
     const wrote = value === typed ? {} : { wrote: typed }
@@ -1931,6 +1988,30 @@ export default class Thread {
     this.renderCompose()
     this.render()
   }
+}
+
+// Where the path changes, with the lock: quiet while who can read it stays
+// the same, a bar across the chat once others can, green when private again.
+function turn(now: string, sealed: boolean | null, turned: boolean): any {
+  const look = style.turn(turned ? sealed! : null)
+  const words = turned ? now + (sealed ? ' · private again' : ' · not private') : now
+  return view(look.box, [
+    view(look.edge),
+    view(look.row, [
+      text('──', look.dash),
+      ...(sealed === null ? [] : [padlock(sealed, turned ? 12 : 10)]),
+      text(words, look.words),
+      text('──', look.dash)
+    ]),
+    view(look.edge)
+  ])
+}
+
+function goes(via: Via): string {
+  if (via === 'nostr') return 'goes over the internet · nostr'
+  if (via === 'ble') return 'goes straight to their phone · bluetooth'
+  if (via === 'lora') return 'goes by radio · lora'
+  return 'goes over ' + pathName(via)
 }
 
 // Emoji on a message, each once with how many: yours lit, or red when it

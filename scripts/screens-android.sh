@@ -102,6 +102,21 @@ shot map-grouped
 start '!a7c3e91f'
 shot person
 
+# Private, and where that changes; then someone with no private way, with
+# who can read it, on tapping the lock.
+start "nostr:$(printf 'c3%.0s' $(seq 32))"
+shot changes
+press message
+adb shell input text see%syou%stonight
+sleep 2
+shot private-typed
+start 'irc:jules'
+press 'not private'
+press message
+adb shell input text thanks
+sleep 2
+shot not-private-typed
+
 start 'radio:private:trail crew'
 shot private
 

@@ -67,6 +67,11 @@ shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
+# Private ways and one that isn't: the lines where that changes, and who can
+# read it, on tapping the lock.
+anna=nostr:$(printf 'c3%.0s' $(seq 32))
+shot docs/screenshots/phone-private.png 390x844 '150,764 type:see_you_tonight' "$anna"
+shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,_nice_node' 'irc:jules'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
