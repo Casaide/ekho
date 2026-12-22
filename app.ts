@@ -570,17 +570,26 @@ function translatorFor(from: string, to: string, opts = {}) {
   })
   return translator
 }
-// Translations are kept between sessions, like previews, so each is done once.
+// Translations are kept between sessions, like previews, so each is done
+// once. With the store closed (it couldn't open), only for this session.
+function keptTranslations(pair: string): Kept<string> | null {
+  try {
+    return new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+  } catch (err) {
+    log.warn('translations ' + pair + ': not kept: ' + (err as Error).message)
+    return null
+  }
+}
 const translator = translatorFor('bg', 'en', {
   detect: bulgarian,
   prepare: forModel,
-  kept: new Kept<string>(linker.devices.store.get({ name: 'translations-bg-en' }))
+  kept: keptTranslations('bg-en')
 })
 // What you write, in the language you choose for a chat.
 const languages = new Languages(
   (code) =>
     translatorFor('en', code, {
-      kept: new Kept<string>(linker.devices.store.get({ name: 'translations-en-' + code }))
+      kept: keptTranslations('en-' + code)
     }),
   { fetch: async () => (demo !== null ? [] : targets(await modelRecords(fetch), 'en')) }
 )
