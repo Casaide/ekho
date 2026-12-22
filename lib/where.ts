@@ -105,6 +105,8 @@ export default class Where extends EventEmitter {
   // a radio that wobbles in place isn't news.
   shared(): Record<string, Spot> {
     const newest = [...this.spots].sort((a, b) => b[1].at - a[1].at).slice(0, SHARED)
+    // In an order that doesn't change as they're heard.
+    newest.sort((a, b) => (a[0] < b[0] ? -1 : 1))
     const short = (n: number) => Math.round(n * 1e4) / 1e4
     return Object.fromEntries(
       newest.map(([id, s]) => [

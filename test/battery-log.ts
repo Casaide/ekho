@@ -36,3 +36,9 @@ test('charged while away, it counts from there; a wandering reading does not', (
   t.equal(log.line(at(400, 100)), 'battery 100%', 'charged')
   t.equal(log.line(at(460, 98)), 'battery 98%, down 2% in 1 h 0 min')
 })
+
+test('a slow charge counts too', (t) => {
+  const log = new BatteryLog()
+  for (let i = 0; i <= 60; i++) log.line(at(i, 40 + i))
+  t.equal(log.line(at(120, 97)), 'battery 97%, down 3% in 1 h 0 min')
+})

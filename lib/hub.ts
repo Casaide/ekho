@@ -47,6 +47,10 @@ export interface Around extends Seen {
   near?: string[]
   // The phone's radio's battery, once it said.
   battery?: Battery | null
+  // Where radios last said they were (lib/where.ts), only when that changed.
+  // Here rather than an entry of its own, which an older ekho takes for
+  // something else.
+  where?: Record<string, Spot>
   // It takes `react`, and `reply` in `send` (missing from an older phone).
   answers?: boolean
 }
@@ -67,8 +71,6 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'contacts'; contacts: Contact[] }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
-  // Where radios last said they were (lib/where.ts).
-  | { type: 'where'; spots: Record<string, Spot> }
   | { type: 'whois'; nick: string; info: Whois | null }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
@@ -218,14 +220,15 @@ export default class Hub extends EventEmitter {
     }, wait)
   }
 
-  // Where radios are, if any moved. Apart from `around`, which changes every
-  // minute on a busy mesh and is much smaller.
+  // Where radios are, if any moved, along with what's around: asked for less
+  // often than `around`, which changes every minute on a busy mesh and is much
+  // smaller.
   where(spots: Record<string, Spot>): void {
     const json = JSON.stringify(spots)
     if (json === this._whereJson) return
     this._whereJson = json
     this._where = spots
-    this._append({ type: 'where', spots })
+    this._appendWhere()
   }
 
   // Number what isn't yet, and start the feed with the whole state if it's
@@ -266,8 +269,8 @@ export default class Hub extends EventEmitter {
     }
     this._hidden.clear()
     this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
-    if (this._around !== null) this._append({ type: 'around', around: this._around })
-    if (this._where !== null) this._append({ type: 'where', spots: this._where })
+    if (this._where !== null) this._appendWhere()
+    else if (this._around !== null) this._append({ type: 'around', around: this._around })
     // Every profile again: a device that dropped one, as with profiles off
     // that run, has them back from the whole state.
     if (!profiles) return this._appendProfiles()
@@ -474,11 +477,19 @@ export default class Hub extends EventEmitter {
     this._hidden.clear()
   }
 
+  // With nothing around known yet, it goes with the first that is.
+  _appendWhere(): void {
+    if (this._around === null) return
+    this._append({ type: 'around', around: { ...this._around, where: this._where! } })
+  }
+
   _appendAround(): void {
     const json = JSON.stringify(this._around)
     if (json === this._aroundJson) return
+    const first = this._aroundJson === ''
     this._aroundJson = json
     this._aroundAt = Date.now()
+    if (first && this._where !== null) return this._appendWhere()
     this._append({ type: 'around', around: this._around! })
   }
 

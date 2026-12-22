@@ -2332,6 +2332,7 @@ function packetOf(msg: Message): number | null {
 // As another device now has it: what it no longer has is gone here too.
 function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
+  if (msg.reactions === undefined) delete ours.reactions
   Object.assign(ours, msg)
 }
 

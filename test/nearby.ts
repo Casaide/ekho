@@ -103,8 +103,12 @@ test("a saved contact's phone proves who it is and stays linked, whatever key it
   t.deepStrictEqual(a.nearby.linked(), [b.key])
 
   const gone = once(a.nearby, 'unlink')
+  let glances = 0
+  a.nearby.glance = () => void glances++
   x.destroy()
   t.equal((await gone) === x, true, 'and says when the link goes')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  t.equal(glances, 1, 'and looks whether they are back')
   t.deepStrictEqual(a.nearby.linked(), [])
 })
 

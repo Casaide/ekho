@@ -224,6 +224,8 @@ export default class Nearby extends EventEmitter {
       this._links.delete(conn)
       if (key !== undefined) this.emit('unlink', conn, key)
       this.emit('update')
+      // A contact's link that dropped may be back in a moment.
+      if (key !== undefined) this.glance()
     })
 
     const mux = Protomux.from(conn)
@@ -288,8 +290,8 @@ export default class Nearby extends EventEmitter {
     const id = b4a.toString(crypto.randomBytes(16), 'hex')
     this.logs.follow(id, { logs: [], devices: [] })
     const log = await this.logs.mine(id)
-    // The link went meanwhile: nothing to meet over.
-    if (pipe.destroyed) {
+    // The link went meanwhile, or the user stopped looking: no meeting.
+    if (pipe.destroyed || !this.looking) {
       this.logs.unfollow(id, { purge: true }).catch(noop)
       return
     }

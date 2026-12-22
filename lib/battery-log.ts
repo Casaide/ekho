@@ -12,22 +12,24 @@ const WANDER = 2
 export default class BatteryLog {
   // Since it was last charged, or first heard.
   _from: Battery | null
-  _last: Battery | null
+  // The lowest since then.
+  _low: number
   _said: Battery | null
 
   constructor() {
     this._from = null
-    this._last = null
+    this._low = 100
     this._said = null
   }
 
   // A line for this reading, or null when it's too soon for another.
   line(battery: Battery): string | null {
-    const charged = this._last !== null && level(battery) > level(this._last) + WANDER
+    const charged = level(battery) > this._low + WANDER
     if (this._from === null || battery.plugged || this._from.plugged || charged) {
       this._from = battery
+      this._low = level(battery)
     }
-    this._last = battery
+    this._low = Math.min(this._low, level(battery))
     const before = this._said
     if (before !== null && before.plugged === battery.plugged && battery.at - before.at < EVERY) {
       return null

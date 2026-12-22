@@ -198,6 +198,27 @@ test('from a linked device, the phone sends them', async (t) => {
   t.ok(mac.thread(lena).at(-1)!.text.endsWith('": 🎉'))
 })
 
+test('from a linked device, an emoji the phone can only say in words leaves the message', async (t) => {
+  const { messenger: phone, radio, hear } = setup()
+  hear('hi', { id: 11 })
+  const feed = new FakeLog()
+  const outbox = new FakeLog()
+  const hub = new Hub(phone, feed as never)
+  hub.snapshot()
+  hub.follow(outbox as never)
+  await settle()
+  const mac = new Messenger()
+  const mirror = new Mirror(mac, feed as never, outbox as never)
+  await mirror.update()
+  mac.answers = true
+  const [line] = mac.thread(mac.contacts.byNode(LENA)!)
+  mac.react(line, '🎉')
+  t.equal(line.reactions!.length, 1)
+  radio.emit('close')
+  await settle()
+  t.equal(line.reactions, undefined)
+})
+
 test('an emoji still going out when the radio goes away has failed', (t) => {
   const { messenger, radio, hear } = setup()
   hear('hi', { id: 11 })
