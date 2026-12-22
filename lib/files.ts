@@ -586,8 +586,9 @@ export default class Files extends EventEmitter {
       run.done = this._run(run)
         .catch((err) => this._broken(run, err))
         .then(async () => {
-          this._runs.delete(record)
+          // Closed before it can start again, as only one can have it open.
           if (run.core !== null) await run.core.close().catch(noop)
+          this._runs.delete(record)
           this.emit('moving')
           this._pump()
         })
