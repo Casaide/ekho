@@ -22,12 +22,12 @@ The latest messages translate as you open a conversation, and older ones as you 
 
 ## Writing in another language
 
-The sliders at the start of the message box open the options for what you send. **translate to** is **off** to begin with, and each chat keeps its own.
+The three dots at the start of the message box open the options for what you send. **translate to** is **off** to begin with, and each chat keeps its own.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-options.png" width="260" alt="The options open above the message box, with translate to off"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-language.png" width="260" alt="The menu of languages open above the message box"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-send-translated.png" width="260" alt="English in the message box, with the Bulgarian that will be sent above it">
 
-1. Tap the sliders, then **translate to**, and pick a language. The first time, its model downloads (about 30 MB), once.
-2. Type in English. The sliders light up while it's on, and what will go out shows above the box, under **goes out in Bulgarian**.
+1. Tap the dots, then **translate to**, and pick a language. The first time, its model downloads (about 30 MB), once.
+2. Type in English. The dots light up while it's on, and what will go out shows above the box, under **goes out in Bulgarian**.
 3. Tap **SEND** to send it. Nothing goes until you've seen it.
 
 To stop, pick **don't translate**. The menu lists every language Mozilla has a model for.
