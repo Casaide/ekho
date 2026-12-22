@@ -40,7 +40,10 @@ import org.json.JSONObject;
 public class ListenService extends Service implements Relay.Listener {
   static final String CHANNEL = "listening";
   static final String NEW_CHANNEL = "closed";
-  static final int ID = 0x656b6872;
+  // The same as ekho's own service (KeepAliveService.ID): one lasting
+  // notification for the app, whichever is running. While ekho runs, its
+  // own words show; once it's gone, the listener's.
+  static final int ID = KeepAliveService.ID;
   static final int NEW_ID = 0x656b6873;
   static final int STRANGER_ID = 0x656b6874;
   static final String STRANGER_CHANNEL = "requests";
@@ -149,20 +152,45 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   private void foreground() {
+    // ekho's own one, if it's showing: taken as it is, so nothing changes.
+    Notification showing = showing();
+    startForeground(ID, showing != null ? showing : own(), REMOTE_MESSAGING);
+  }
+
+  // Quiet and folded away: it's only there because Android asks.
+  private Notification own() {
     NotificationManager manager = getSystemService(NotificationManager.class);
-    // Quiet and folded away: it's only there because Android asks.
     manager.createNotificationChannel(
         new NotificationChannel(
             CHANNEL, "Listening while ekho is closed", NotificationManager.IMPORTANCE_MIN));
-    Notification notification =
-        new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(ServiceBridge.icon(this))
-            .setContentTitle("Listening for messages")
-            .setContentText("You’ll hear of new messages even with ekho closed.")
-            .setOngoing(true)
-            .setContentIntent(KeepAliveService.launch(this))
-            .build();
-    startForeground(ID, notification, REMOTE_MESSAGING);
+    return new Notification.Builder(this, CHANNEL)
+        .setSmallIcon(ServiceBridge.icon(this))
+        .setContentTitle("Listening for messages")
+        .setContentText("You’ll hear of new messages even with ekho closed.")
+        .setOngoing(true)
+        .setContentIntent(KeepAliveService.launch(this))
+        .build();
+  }
+
+  private Notification showing() {
+    for (android.service.notification.StatusBarNotification posted :
+        getSystemService(NotificationManager.class).getActiveNotifications()) {
+      if (posted.getId() == ID) return posted.getNotification();
+    }
+    return null;
+  }
+
+  // ekho's process went: the notification they shared says what's
+  // running now, the listener alone, whether Android took ekho's away or
+  // left its words. Allowed off screen: it's only a post.
+  private void shown() {
+    try {
+      if (!destroyed && bound == 0) {
+        getSystemService(NotificationManager.class).notify(ID, own());
+      }
+    } catch (Throwable e) {
+      Log.w(Relay.TAG, "shown: " + e);
+    }
   }
 
   // The config again, if ekho changed it: relays added and dropped.
@@ -244,6 +272,7 @@ public class ListenService extends Service implements Relay.Listener {
         () -> {
           reload();
           if (destroyed) return;
+          shown();
           for (Relay relay : relays.values()) relay.ping();
           handler.postDelayed(
               guarded(
@@ -521,6 +550,10 @@ public class ListenService extends Service implements Relay.Listener {
     post(
         () -> {
           bound = 0;
+          // A moment for ekho's process to go, and its service restarted
+          // without it to say so and stop.
+          handler.postDelayed(guarded(this::shown), 5_000);
+          handler.postDelayed(guarded(this::shown), 20_000);
         });
     return true;
   }
