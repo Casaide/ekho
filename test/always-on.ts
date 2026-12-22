@@ -246,7 +246,7 @@ async function startedAgain(t: any, s: any, older: AlwaysOn) {
   t.ok(newest.linked, 'still linked')
   t.equal(newest.devices.saved.told, 1, 'it told the phone')
   await told
-  t.not(linker.devices.saved.devices[0].history.key, before, 'which reads its new history')
+  t.notEqual(linker.devices.saved.devices[0].history.key, before, 'which reads its new history')
   t.ok(await until(() => irc.streams.length > dials), 'on IRC again')
   welcome(irc.last())
   irc.last().serve(':dee!u@h PRIVMSG kai :back?\r\n')
@@ -277,7 +277,7 @@ test(
 
     await unreadable
     t.equal(messenger.paths.get('irc via pi'), null, 'the phone no longer goes through it')
-    t.ok(linker.error!.startsWith("pi's saved messages no longer match"), linker.error!)
+    t.ok(linker.error!.startsWith("pi's history broke"), linker.error!)
     await renewed
     t.equal(older.irc.state, 'off', 'it let go of IRC, as it can record none of it')
     t.equal(older.devices.saved.fresh, 1, 'new cores, to open next run')

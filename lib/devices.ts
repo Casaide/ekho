@@ -19,7 +19,8 @@ export interface Remote {
 
 // A core that can fork: Hypercore says so, then closes it.
 interface Forks {
-  on(event: 'conflict', listener: () => void): unknown
+  on(event: 'conflict' | 'peer-add', listener: () => void): unknown
+  peers: unknown[]
 }
 
 // A device linked to this one, as the hub keeps it.
@@ -337,7 +338,9 @@ export default class Devices extends EventEmitter {
   // cut): Hypercore won't take either version again, so the next run opens
   // new cores under new names, and tells the hub. The old ones are kept.
   renew(): void {
-    this.saved.fresh = (this.saved.fresh ?? 0) + 1
+    // Counted up, and from the clock once it's set, so it rises even past a
+    // saved state put back after the hub heard of a later one.
+    this.saved.fresh = Math.max((this.saved.fresh ?? 0) + 1, Math.floor(Date.now() / 1000))
     // Named apart too: a saved state put back could count the same again.
     this.saved.cores = random().slice(0, 16)
     this.saved.history = random()
@@ -347,12 +350,19 @@ export default class Devices extends EventEmitter {
 
   // As a linked device: tell the hub of new cores, if it wasn't yet. Again
   // after any crash before it was.
+  // Told only once the hub reads the new history: one too old to know the
+  // command passes over it, so it's said again each start until one does.
   async tell(): Promise<void> {
     const fresh = this.saved.fresh ?? 0
     if (fresh === 0 || this.saved.told === fresh) return
     await this.outbox.append({ type: 'history', fresh, ...this._mine() })
-    this.saved.told = fresh
-    this.emit('change')
+    const read = () => {
+      if (this.history.peers.length === 0 || this.saved.told === fresh) return
+      this.saved.told = fresh
+      this.emit('change')
+    }
+    this.history.on('peer-add', read)
+    read()
   }
 
   unlink(): void {

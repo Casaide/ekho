@@ -135,12 +135,9 @@ export default class AlwaysOn extends EventEmitter {
     // How far it wrote, saved within seconds: a power cut that takes more
     // than that from the store is seen on opening, and the rest as a fork.
     this.devices.history.on('append', () => {
+      if (this.renewed) return
       this._state.written = this.devices.history.length
-      if (this._writing !== null) return
-      this._writing = setTimeout(() => {
-        this._writing = null
-        this._save()
-      }, 2000)
+      this._save()
     })
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
@@ -158,7 +155,11 @@ export default class AlwaysOn extends EventEmitter {
   // A code while linked links again, as after the phone forgot it.
   async ready(code: string | null = null): Promise<void> {
     await this.devices.ready()
-    if (code !== null && this.linked) this.devices.unlink()
+    if (code !== null && this.linked) {
+      this.devices.unlink()
+      // Another phone's feed, maybe: read from its start.
+      this._state.applied = 0
+    }
     if (!this.linked) {
       if (code === null) throw new Error('not linked yet: give a code from the phone')
       this.emit('log', 'linking…')
@@ -200,11 +201,7 @@ export default class AlwaysOn extends EventEmitter {
 
   // Nothing it hears from here on starts IRC again or is written down.
   async destroy(): Promise<void> {
-    if (this._writing !== null) {
-      clearTimeout(this._writing)
-      this._writing = null
-      this._save()
-    }
+    if (this._writing !== null) this._saveNow()
     this._stop()
     // A forked core fails what was still being written to it.
     await this.recorder?.flushed().catch(noop)
@@ -243,6 +240,7 @@ export default class AlwaysOn extends EventEmitter {
     this._state.wakes = null
     this._state.written = 0
     this.devices.renew()
+    this._saveNow()
     this.emit('log', 'history: ' + why + '; new history next run')
     this.emit('renewed')
   }
@@ -352,7 +350,15 @@ export default class AlwaysOn extends EventEmitter {
 
   // Whole or not at all, and on the card before going on: a power cut
   // mid-write would leave a file that can't be read, and nothing could start.
+  // Within seconds, not on every line: each save waits for the SD card.
   _save(): void {
+    if (this._writing !== null) return
+    this._writing = setTimeout(() => this._saveNow(), 2000)
+  }
+
+  _saveNow(): void {
+    if (this._writing !== null) clearTimeout(this._writing)
+    this._writing = null
     this._state.link = this.devices.saved
     const file = path.join(this.dir, 'keeper.json')
     const fd = fs.openSync(file + '.tmp', 'w')
@@ -360,6 +366,10 @@ export default class AlwaysOn extends EventEmitter {
     fs.fsyncSync(fd)
     fs.closeSync(fd)
     fs.renameSync(file + '.tmp', file)
+    // The rename itself is on the card only once its folder is.
+    const dir = fs.openSync(this.dir, 'r')
+    fs.fsyncSync(dir)
+    fs.closeSync(dir)
   }
 }
 

@@ -103,6 +103,7 @@ export default class Linker extends EventEmitter {
     this.devices.on('linked', (device: Device) => {
       this.hub?.snapshot()
       // Linked again: whatever was read of it before is of its old cores.
+      this._cuts.get(device.swarm)?.()
       this.messenger.paths.remove(remoteName(device))
       this.pushes.delete(device.name)
       const key = device.history?.key
@@ -317,7 +318,7 @@ export default class Linker extends EventEmitter {
     this.error =
       err.message === FORKED
         ? device.name +
-          "'s saved messages no longer match this device's copy: forget it and link it again"
+          "'s history broke, a power cut perhaps: it starts new history by itself. If this stays, forget it and link it again"
         : "couldn't read " + device.name + ': ' + err.message
     this.emit('unreadable', device.name, err)
     this.emit('change')
@@ -330,26 +331,31 @@ export default class Linker extends EventEmitter {
     const device = this.devices.saved.devices.find((d) => d.swarm === from)
     // An older one, read again after linking again, is passed over.
     if (device === undefined || fresh <= (device.fresh ?? 0)) return
+    // All at once, so what's saved never has the new count with old cores.
+    const forked = this._unreadables.delete(device)
+    if (forked) this.error = null
+    delete device.forked
     device.fresh = fresh
+    const ref = { ...history, read: 0 }
+    device.history = ref
+    device.asks = { ...asks, done: 0 }
+    this.emit('renewed', device.name)
+    this.emit('change')
     // What's still to read in the old cores, unless they forked, before
     // they're let go: cut short, they hold all they had.
     const old = this.messenger.paths.get(remoteName(device)) as RemoteCarrier | null
-    if (old !== null && !this._unreadables.has(device)) {
+    if (old !== null && !forked) {
       await Promise.race([
         old.update().catch(noop),
         new Promise((resolve) => setTimeout(resolve, 10_000))
       ])
     }
+    // Newer cores since, or forgotten: that's for whoever did it.
+    if (device.history !== ref || !this.devices.saved.devices.includes(device)) return
     // The old outbox read no further, so its place isn't taken for the new.
     this._cuts.get(device.swarm)?.()
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
-    if (this._unreadables.delete(device)) this.error = null
-    delete device.forked
-    device.history = { ...history, read: 0 }
-    device.asks = { ...asks, done: 0 }
-    this.emit('renewed', device.name)
-    this.emit('change')
     this._remote(device).catch((err: Error) => this._unreadable(device, err, history.key))
   }
 
