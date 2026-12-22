@@ -34,6 +34,9 @@ import townList from '../lib/towns.txt' with { type: 'binary' }
 import { schnorr } from '@noble/curves/secp256k1.js'
 import os from 'bare-os'
 import path from 'bare-path'
+import fs from 'bare-fs'
+import Backups from '../lib/backups.ts'
+import { Folder, pickedAt } from '../lib/downloads.ts'
 import b4a from 'b4a'
 import Corestore from 'corestore'
 import LogCarrier from 'anypath/log'
@@ -79,6 +82,7 @@ function actions(own = {}) {
     forgetDevice() {},
     openUrl() {},
     setBluetooth() {},
+    quit() {},
     async pickPicture() {
       return null
     },
@@ -4526,6 +4530,106 @@ test('a contact given anew is the one shown, and only deleting them drops what w
   messenger.setContacts(before)
   ui.select(messenger.contacts.get(lena.id)!)
   t.equal(thread._input.value, '')
+})
+
+// An ekho's folder and downloads, and its screens.
+function withBackups(t: any, opts: { onboarded?: boolean } = {}) {
+  const dir = path.join(os.tmpdir(), 'ekho-test-ui-backup-' + Math.random().toString(16).slice(2))
+  const downloads = path.join(dir, 'downloads')
+  const quits: boolean[] = []
+  const ui = new Ui(new Messenger(), actions({ quit: () => void quits.push(true) }), {
+    compact: true,
+    ...opts
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  fs.mkdirSync(dir, { recursive: true })
+  ui.backups = new Backups({
+    dir,
+    saved: () => ({ 'state.json': {} }),
+    place: new Folder(downloads),
+    pick: async () => pickedAt(path.join(downloads, fs.readdirSync(downloads)[0] as string))
+  })
+  ui.backups.on('update', () => ui.schedule())
+  const tap = (label: string) => {
+    const button = pressable(ui.root, label)
+    button.emit('pointerdown', { x: 2, y: 2 })
+    button.emit('pointerup', { x: 2, y: 2 })
+  }
+  const shows = async (words: string) => {
+    for (let i = 0; i < 500; i++) {
+      if (texts(ui.root).some((line) => line.includes(words))) return true
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    return false
+  }
+  return { ui, tap, shows, quits }
+}
+
+test('backing up from settings: words to keep, a file in downloads, and it comes back', async (t) => {
+  const { ui, tap, shows, quits } = withBackups(t)
+  ui.open('settings')
+  tap('backup')
+  t.equal(await shows('your contacts, chats, settings and keys'), true)
+  const words = ui._backup._words
+  const suggested = words.value
+  t.equal(suggested.split(' ').length, 8)
+
+  words.value = 'short'
+  tap('back up')
+  t.equal(await shows('use at least 12 characters'), true)
+  words.value = suggested
+  tap('back up')
+  t.equal(await shows('saved in your downloads: ekho-backup-'), true)
+  tap('other words')
+  await new Promise((r) => setTimeout(r, 50))
+  t.notEqual(words.value, suggested)
+  t.equal(await shows('it opens with: ' + suggested), true, 'said still, whatever is typed')
+  ui.setTheme('lumen')
+  t.teardown(() => ui.setTheme('phosphor'))
+  t.equal(await shows('it opens with: ' + suggested), true)
+
+  tap('choose the file')
+  t.equal(await shows('this replaces the contacts'), true)
+  ui._backup.form._words.value = 'not these words'
+  tap('replace and restore')
+  t.equal(await shows("that passphrase doesn't open it, or"), true)
+  ui._backup.form._words.value = suggested
+  tap('replace and restore')
+  t.equal(await shows('close ekho and open it again'), true)
+  t.notOk(texts(ui.root).includes('back up'), 'nothing else to do meanwhile')
+  tap('close ekho')
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(quits.length, 1)
+
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('backup'), 'a linked device has none of its own')
+})
+
+test('a backup is offered on the first page of the first run', async (t) => {
+  const { ui, tap, shows } = withBackups(t, { onboarded: false })
+  await ui.backups!.make('amber otter pebble lagoon')
+  ui.render()
+  tap('restore it ›')
+  t.equal(await shows('restore a backup'), true)
+  t.equal(ui.goBack(), true)
+  t.equal(ui.onboarding.step, 'welcome')
+  tap('restore it ›')
+  await shows('restore a backup')
+  tap('choose the file')
+  t.equal(await shows('remove ekho from the old one first'), true)
+  t.notOk(
+    texts(ui.root).some((line) => line.includes('this replaces')),
+    'there is nothing yet'
+  )
+  ui.onboarding._restore._words.value = 'Amber otter  pebble lagoon'
+  tap('restore')
+  t.equal(await shows('close ekho and open it again'), true)
+  t.equal(ui.goBack(), true)
+  t.equal(ui.backups!.restoring, 'none', 'left, it never takes over unsaid')
 })
 
 test('a channel’s details choose what notifies you; an ntfy topic’s, all or nothing', async (t) => {

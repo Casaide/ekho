@@ -1,0 +1,167 @@
+import fs from 'bare-fs'
+import path from 'bare-path'
+import b4a from 'b4a'
+import type { Part } from './backup.ts'
+
+// What a backup holds of ekho's folder, and what of it is left out: the
+// linking store with the logs in it, and files on their way, are each
+// written on from where they are, so an old copy could never be used again
+// without clashing with what others already have. Pictures are in the
+// profiles and rooms, and shown from a copy made of them; previews,
+// translations and the map are made or fetched again.
+const FILES = ['state.json', 'profiles.json', 'rooms.json']
+const LEFT = ['p2p', 'files']
+
+// Where a restore waits for the next start, and what it replaced.
+const WAITING = 'restoring'
+const REPLACED = 'replaced'
+// Written last, with the names of what's there: a restore cut short before
+// it is thrown away.
+const READY = 'ready'
+
+// What `state` is in a backup: all of it but what's this phone's alone.
+// Linked devices are linked to the phone, not to a copy of it; the push
+// app's address and keys are this install's; and Android asks again on a new
+// one. Of the logs, how far others' were read stays, so what they wrote
+// since comes in, and nothing about your own: a restored phone writes new
+// ones, and tells the others (lib/logbook.ts).
+//
+// The key contacts connect to directly is the next one: they may have been
+// given another, or told no, since this was saved, and a new key is told to
+// each of them again. So are your keys, by a number above any since.
+export function portable(saved: any, now = Date.now()): any {
+  const state = JSON.parse(JSON.stringify(saved))
+  state.link = null
+  state.wakeups = null
+  state.askedNotifications = false
+  state.askedUnrestricted = false
+  state.direct = (state.direct ?? 0) + 1
+  const { mine } = state.messenger
+  if (mine?.seq > 0) mine.seq = Math.max(mine.seq, now)
+  if (state.logs) state.logs = { ...state.logs, written: {}, answered: {}, sent: {} }
+  for (const thread of Object.values<any[]>(state.messenger.threads)) {
+    for (const msg of thread) {
+      // Waiting in a log that isn't coming along: sent again with a tap.
+      if (msg.via !== 'ble' || (msg.state !== 'sending' && msg.state !== 'relayed')) continue
+      msg.state = 'failed'
+      msg.reason = 'INTERRUPTED'
+    }
+  }
+  return state
+}
+
+// Everything to back up, as each file would be written now.
+export function* partsOf(saved: Record<string, unknown>): Generator<Part> {
+  for (const name of FILES) {
+    if (saved[name]) yield { name, bytes: b4a.from(JSON.stringify(saved[name])) }
+  }
+}
+
+// Write a backup's parts beside what's there, to take its place at the next
+// start. Nothing that's there changes, and if this fails nothing will.
+// `here` goes over what the state says: what this install has yet to do.
+export async function stage(
+  dir: string,
+  parts: AsyncIterable<Part>,
+  here: Record<string, unknown> = {}
+): Promise<void> {
+  const to = path.join(dir, WAITING)
+  drop(to)
+  // What a restore before this one replaced: this one's goes there.
+  drop(path.join(dir, REPLACED))
+  fs.mkdirSync(to, { recursive: true })
+  try {
+    const names: string[] = []
+    for await (const { name, bytes } of parts) {
+      // One a newer ekho put in, or a name that leads elsewhere.
+      if (!FILES.includes(name)) continue
+      if (!isObject(bytes)) throw new Error('DAMAGED')
+      const state = name === 'state.json'
+      write(path.join(to, name), state ? withThis(bytes, here) : bytes)
+      names.push(name)
+    }
+    if (!names.includes('state.json')) throw new Error('DAMAGED')
+    // Renamed into place, so it's there whole or not at all.
+    write(path.join(to, READY + '.tmp'), b4a.from(JSON.stringify(names)))
+    fs.renameSync(path.join(to, READY + '.tmp'), path.join(to, READY))
+    sync(to)
+  } catch (err) {
+    drop(to)
+    throw err
+  }
+}
+
+// A restore that waits is called off.
+export function unstage(dir: string): void {
+  drop(path.join(dir, WAITING))
+}
+
+// Before anything is loaded: a restore that's waiting takes its place. Each
+// step is a rename, so a start cut short goes on from there at the next.
+// What it replaced is kept until the start after this one. Whether there
+// was one.
+export function takeOver(dir: string): boolean {
+  const from = path.join(dir, WAITING)
+  const old = path.join(dir, REPLACED)
+  const names = waiting(path.join(from, READY))
+  if (names === null) {
+    drop(from)
+    drop(old)
+    return false
+  }
+  fs.mkdirSync(old, { recursive: true })
+  for (const name of [...LEFT, ...FILES]) {
+    const next = path.join(from, name)
+    // In place already, by a start that was cut short.
+    if (names.includes(name) && !fs.existsSync(next)) continue
+    const now = path.join(dir, name)
+    const aside = path.join(old, name)
+    if (fs.existsSync(now) && !fs.existsSync(aside)) fs.renameSync(now, aside)
+    if (names.includes(name)) fs.renameSync(next, now)
+  }
+  drop(from)
+  return true
+}
+
+// The names of what waits, or null when nothing does.
+function waiting(ready: string): string[] | null {
+  if (!fs.existsSync(ready)) return null
+  try {
+    const names = JSON.parse(b4a.toString(fs.readFileSync(ready) as Uint8Array))
+    return Array.isArray(names) ? names : null
+  } catch {
+    return null
+  }
+}
+
+function withThis(bytes: Uint8Array, here: Record<string, unknown>): Uint8Array {
+  return b4a.from(JSON.stringify({ ...JSON.parse(b4a.toString(bytes)), ...here }))
+}
+
+function isObject(bytes: Uint8Array): boolean {
+  try {
+    const value = JSON.parse(b4a.toString(bytes))
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
+function write(file: string, bytes: Uint8Array): void {
+  fs.writeFileSync(file, bytes)
+  sync(file)
+}
+
+function sync(file: string): void {
+  const fd = fs.openSync(file, 'r')
+  try {
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+// A file or folder of ekho's own, gone, if it was there.
+export function drop(file: string): void {
+  if (fs.existsSync(file)) fs.rmSync(file, { recursive: true, force: true })
+}
