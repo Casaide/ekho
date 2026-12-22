@@ -82,6 +82,18 @@ ekho's code lives in its activity (bare-ndk ends the process when the activity i
 
 The foreground service keeps ekho running, but Android can still end it (memory, a force stop, some vendors' killers). Then a linked always-on device wakes it: it pushes an encrypted wake-up through the user's UnifiedPush app, and the push addon shows the notification without ekho running (docs/design.md, Notifications when ekho is closed). While that works and the always-on device holds the IRC nick, the service no longer holds a wake lock for IRC (`background()` with `woken`); it holds one again as soon as the phone's own IRC connects.
 
+## Listening while ekho is closed
+
+Nothing of ekho's JavaScript survives its activity, so direct messages over Nostr have a listener of their own, in Java, in a process of its own (`ListenService` in `packages/bare-foreground-service-android`, `android:process=":listen"`). A swipe ends ekho's process, not this one; after a reboot or an update `RestartReceiver` starts it again (a `remoteMessaging` foreground service, which Android allows from those broadcasts; `dataSync` it doesn't).
+
+- **What it knows:** only the person's public key and their relays (`files/listen.json`, written by `listen()` from `lib/listening.ts`). It asks each relay for gift wraps (kind 1059) tagged with that key, `since` two days and an hour back as NIP-59 puts their time up to two days in the past, and remembers the last 2000 ids it saw (`files/listen-seen.txt`). It can't open them, so it never knows who wrote.
+- **Handover:** ekho binds to it while running. Bound, it only notes ids; ekho tells of its own messages. Once ekho's process is gone the binding goes too, and from then on a new id posts "New message". Opening ekho binds again, which clears that notification. The first run ever notes each relay's backlog until its EOSE without a word.
+- **Spam and mutes:** it can't tell a muted person or a stranger from anyone else, so it posts one notification that sounds once (`setOnlyAlertOnce`) and then only counts until ekho is opened.
+- **Sign-in relays:** a relay that closes the subscription with `auth-required` or `restricted` is left alone; the listener has no key to sign with.
+- **Dead sockets:** its own inexact alarm (`ListenAlarm`, in its process) wakes it about every ten minutes for 30 seconds, pings each relay and reconnects one that doesn't pong within 10 seconds; a new network does the same. Its own WebSocket client (`WebSocket.java`), since the addon has no Gradle for a library.
+- **Never in ekho's way:** a separate process, so nothing it does can stop ekho starting; `listen()` is guarded like every native call.
+- **Not covered:** Bluetooth, IRC and the radio still need ekho running. A force stop ends the listener too, and Android starts nothing of an app the person force-stopped until they open it.
+
 ## Testing
 
 - `test/link.ts`: every state change, with timers run by hand.

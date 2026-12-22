@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// A Nostr relay that stores nothing, for scripts/listen-android.sh: it keeps
+// each subscription it's sent and, when asked over HTTP (POST /wrap), sends
+// every subscriber a new gift wrap (kind 1059) tagged with the key it asked
+// for. The wrap is random bytes: the listener only counts it, never opens it.
+// GET /subscribers says how many are subscribed now.
+//
+//   node scripts/fake-relay.cjs [port]   (default 7777)
+const http = require('http')
+const crypto = require('crypto')
+
+const port = Number(process.argv[2] || 7777)
+const subscribers = new Set()
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/wrap') {
+    let sent = 0
+    for (const sub of subscribers) {
+      const event = {
+        id: crypto.randomBytes(32).toString('hex'),
+        pubkey: crypto.randomBytes(32).toString('hex'),
+        created_at: Math.floor(Date.now() / 1000) - Math.floor(Math.random() * 86400),
+        kind: 1059,
+        tags: [['p', sub.pub]],
+        content: crypto.randomBytes(200).toString('base64'),
+        sig: crypto.randomBytes(64).toString('hex')
+      }
+      send(sub.socket, JSON.stringify(['EVENT', sub.id, event]))
+      sent++
+    }
+    res.end(String(sent))
+  } else if (req.url === '/subscribers') {
+    res.end(String(subscribers.size))
+  } else {
+    res.statusCode = 404
+    res.end()
+  }
+})
+
+server.on('upgrade', (req, socket) => {
+  const key = req.headers['sec-websocket-key']
+  const accept = crypto
+    .createHash('sha1')
+    .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+    .digest('base64')
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+      'Sec-WebSocket-Accept: ' +
+      accept +
+      '\r\n\r\n'
+  )
+  let buffer = Buffer.alloc(0)
+  const mine = new Set()
+  const drop = () => {
+    for (const sub of mine) subscribers.delete(sub)
+    mine.clear()
+  }
+  socket.on('close', drop)
+  socket.on('error', drop)
+  socket.on('data', (data) => {
+    buffer = Buffer.concat([buffer, data])
+    while (buffer.length >= 2) {
+      const opcode = buffer[0] & 0x0f
+      let length = buffer[1] & 0x7f
+      let at = 2
+      if (length === 126) {
+        if (buffer.length < 4) return
+        length = buffer.readUInt16BE(2)
+        at = 4
+      } else if (length === 127) {
+        if (buffer.length < 10) return
+        length = Number(buffer.readBigUInt64BE(2))
+        at = 10
+      }
+      const masked = (buffer[1] & 0x80) !== 0
+      if (buffer.length < at + (masked ? 4 : 0) + length) return
+      const mask = masked ? buffer.subarray(at, at + 4) : null
+      at += masked ? 4 : 0
+      const payload = Buffer.from(buffer.subarray(at, at + length))
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3]
+      buffer = buffer.subarray(at + length)
+      if (opcode === 0x8) return socket.end()
+      if (opcode === 0x9) frame(socket, 0xa, payload)
+      if (opcode !== 0x1) continue
+      const message = JSON.parse(payload.toString())
+      if (message[0] === 'REQ') {
+        const pub = (message[2]['#p'] || [])[0]
+        const sub = { socket, id: message[1], pub }
+        subscribers.add(sub)
+        mine.add(sub)
+        send(socket, JSON.stringify(['EOSE', message[1]]))
+        console.log('subscribed: ' + pub)
+      }
+    }
+  })
+})
+
+function send(socket, text) {
+  frame(socket, 0x1, Buffer.from(text))
+}
+
+function frame(socket, opcode, payload) {
+  const head =
+    payload.length < 126
+      ? Buffer.from([0x80 | opcode, payload.length])
+      : Buffer.from([0x80 | opcode, 126, payload.length >> 8, payload.length & 0xff])
+  socket.write(Buffer.concat([head, payload]))
+}
+
+server.listen(port, () => console.log('fake relay on ' + port))

@@ -47,3 +47,11 @@ exports.lastStop = function lastStop() {
   const json = binding.lastStop()
   return json === '' ? null : JSON.parse(json)
 }
+
+// Listen for direct messages while the app is closed, in a process of its
+// own: { pub, relays }, the person's Nostr public key in hex and the relays'
+// URLs, or null for off. It can tell a message came, not who wrote it, so it
+// says "New message" and only while the app isn't running. Call it on screen.
+exports.listen = function listen(config) {
+  binding.listen(config === null ? '' : JSON.stringify(config))
+}

@@ -12,6 +12,10 @@ on:
         description: Screenshots from the emulator instead of booting each saved state
         type: boolean
         default: false
+      listen:
+        description: Check messages while ekho is closed (swipe, sleep, reboot, update) instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -117,4 +121,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
