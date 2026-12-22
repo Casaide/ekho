@@ -181,7 +181,7 @@ test('a late message goes no further up than the last 20 lines, and still counts
   t.equal(messenger.unread(ana), 1)
 })
 
-test('read on another device: a late one above where it was read is read too', (t) => {
+test('read on another device: a late one put above stays unread here', (t) => {
   const { c, nostr, messenger } = setup()
   const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
   c.tick(60 * 60_000)
@@ -190,11 +190,11 @@ test('read on another device: a late one above where it was read is read too', (
   nostr.hear(ANA, 'held', c.now() - 30 * 60_000)
   t.equal(messenger.unread(ana), 1)
 
-  let told = 0
-  messenger.on('read', () => told++)
+  // Read there up to the newest, maybe before this came.
   messenger.readTo(ana, messenger.thread(ana).at(-1)!.id)
+  t.equal(messenger.unread(ana), 1)
+  messenger.markRead(ana)
   t.equal(messenger.unread(ana), 0)
-  t.equal(told, 1, 'said, so its notification goes')
 })
 
 test('a late Nostr message after the last read one counts once', (t) => {
