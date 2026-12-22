@@ -83,9 +83,8 @@ tap 313 56
 shot map-world
 tap 215 270
 shot map-closer
-tap 187 278
-tap 187 278
-tap 187 278
+# In to provinces, then one of them.
+for i in 1 2 3 4 5; do tap 358 139; done
 tap 200 230
 shot map-close
 

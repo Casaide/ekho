@@ -208,8 +208,8 @@ export default class MapScreen {
       move: (shift) => {
         if (tap && !slipped(shift)) return
         tap = false
-        if (this._from !== null)
-          this._carry(pinched(this._from, this._size, shift.from, shift.to, shift.by))
+        if (this._from === null) return
+        this._carry(pinched(this._from, this._size, shift.from, shift.to, shift.by))
       },
       end: () => {
         if (tap) this.tap(tapped.x, tapped.y)
