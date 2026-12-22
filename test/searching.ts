@@ -67,24 +67,49 @@ test('searching: wanted before Bluetooth starts, or again after it was off, it s
   t.equal(phone.scanning, PHONES)
 })
 
-test('searching: on Android one search is one start, however often ble-swarm starts over', async (t) => {
+// ble-swarm's round, every 5 seconds.
+async function round(central: any) {
+  central.stopScan()
+  central.startScan([PHONES])
+  await null
+}
+
+test('searching: on Android it starts over every 15 seconds, not every 5', async (t) => {
   for (const limited of [true, false]) {
-    const { phone, searching } = fake({ limited })
+    let now = 0
+    const { phone, searching } = fake({ limited, now: () => now })
     const central = new (searching.backend as any).Central()
     central.startScan([PHONES])
     searching.search(true)
-    for (let i = 0; i < 3; i++) {
-      central.stopScan()
-      central.startScan([PHONES])
-      await null
+    for (now = 5_000; now <= 30_000; now += 5_000) {
+      await round(central)
       t.equal(phone.scanning, PHONES)
     }
-    t.equal(phone.starts, limited ? 1 : 4)
-    central.stopScan()
-    central.connect({})
-    t.equal(phone.scanning, null, 'stopped before it dials')
-    central.startScan([PHONES])
-    await null
-    t.equal(phone.scanning, PHONES, 'and on again after')
+    t.equal(phone.starts, limited ? 3 : 7)
   }
+})
+
+test('searching: one Android dropped in silence is tried again', async (t) => {
+  let now = 0
+  const { phone, searching } = fake({ limited: true, now: () => now })
+  const central = new (searching.backend as any).Central()
+  central.startScan([PHONES])
+  searching.search(true)
+  phone.scanning = null
+  now = 15_000
+  await round(central)
+  t.equal(phone.scanning, PHONES)
+})
+
+test('searching: it stops to dial a phone, and goes on after', async (t) => {
+  const { phone, searching } = fake({ limited: true })
+  const central = new (searching.backend as any).Central()
+  central.startScan([PHONES])
+  searching.search(true)
+  central.stopScan()
+  central.connect({})
+  t.equal(phone.scanning, null)
+  central.startScan([PHONES])
+  await null
+  t.equal(phone.scanning, PHONES)
 })

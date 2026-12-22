@@ -6,18 +6,23 @@ type Scan = Parameters<InstanceType<Bluetooth['Central']>['startScan']>
 // isn't; held back here, the phone can still be found and its links stay up.
 //
 // ble-swarm also starts its scan over every 5 seconds. With `limited`
-// (Android, which allows an app 5 starts in 30 seconds) one scan runs
-// through instead, leaving starts for the radio's.
+// (Android, which allows an app 5 starts in 30 seconds) it does so only every
+// 15 seconds, leaving starts for the radio's. Not never: Android may have
+// dropped the last one, and says nothing.
+const AGAIN = 15_000
+
 export default class Searching {
   on: boolean
   limited: boolean
+  now: () => number
   backend: Bluetooth
 
   _central: { search(on: boolean): void } | null
 
-  constructor(bluetooth: Bluetooth, opts: { limited?: boolean } = {}) {
+  constructor(bluetooth: Bluetooth, opts: { limited?: boolean; now?: () => number } = {}) {
     this.on = false
     this.limited = opts.limited ?? false
+    this.now = opts.now ?? Date.now
     this._central = null
 
     const searching = this
@@ -28,12 +33,14 @@ export default class Searching {
         // The scan ble-swarm last asked for.
         _scan: Scan | null
         _running: boolean
+        _started: number
         _stopping: boolean
 
         constructor() {
           super()
           this._scan = null
           this._running = false
+          this._started = 0
           this._stopping = false
           searching._central = this
         }
@@ -41,10 +48,15 @@ export default class Searching {
         startScan(...scan: Scan) {
           this._scan = scan
           if (!searching.on) return
-          if (this._running && !searching.limited) super.stopScan()
-          if (!this._running || !searching.limited) super.startScan(...scan)
           this._stopping = false
+          const now = searching.now()
+          if (this._running) {
+            if (searching.limited && now - this._started < AGAIN) return
+            super.stopScan()
+          }
+          super.startScan(...scan)
           this._running = true
+          this._started = now
         }
 
         // Starting over stops and starts in one go, so a stop waits to see.

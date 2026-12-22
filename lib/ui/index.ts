@@ -623,6 +623,8 @@ export default class Ui extends EventEmitter {
     this.meeting?.close()
     this.meeting = null
     this.nearby?.stop()
+    // Back never returns to a search that has ended.
+    this._history = this._history.filter((page) => page !== 'meet')
   }
 
   // Someone next to you, met over Bluetooth or a typed code: their name and

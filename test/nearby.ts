@@ -504,6 +504,8 @@ test('leaving add in person any way ends the search; a chat only bluetooth reach
   ui.select(cy)
   t.equal(a.nearby.looking, false, 'as when a notification is tapped')
   t.equal(glances, 0)
+  ui.goBack()
+  t.notEqual(ui.page, 'meet', 'back skips the search that ended')
   ui.select(bo)
   t.equal(glances, 1)
 })
