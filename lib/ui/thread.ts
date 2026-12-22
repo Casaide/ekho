@@ -2105,7 +2105,7 @@ export default class Thread {
     const contact = this.ui.selected
     if (contact === null || this._next(contact) === 'lora') return LIMIT.lora
     const own = this.ui.messenger.relay === null
-    if (own && ['nostr', 'ble'].includes(this._next(contact))) return LONG
+    if (own && ['nostr', 'log'].includes(this._next(contact))) return LONG
     return LIMIT.irc
   }
 
