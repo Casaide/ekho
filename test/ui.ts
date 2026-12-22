@@ -3670,6 +3670,34 @@ test('the map: the areas Bitchat has, by zoom, and the codes round the one picke
   t.equal(map.picked!.kind === 'place' && map.picked.cell, 'u24q40', 'closer, the ones inside it')
 })
 
+test("the map: contacts and the chats you're in are in the main colour, the rest not", (t) => {
+  const messenger = new Messenger()
+  const setup = fresh()
+  setup.places = ['u24q4']
+  messenger.followPlace('u24q4')
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const lena = messenger.addContact({ name: 'Lena', nodes: ['!a7c3e91f'], nicks: [] })
+  messenger.addContact({ name: 'Kit', nodes: ['!0b22c3d4'], nicks: [] })
+  for (const id of ['!a7c3e91f', '!0b22c3d4']) {
+    messenger.heard.mark(id)
+    ui.where.set(id, { lat: 46.05, lon: 14.5, about: 0, at: Date.now() })
+  }
+  const map = ui._map
+  t.equal(map._color(['!a7c3e91f']), colors.soft, 'only talked to')
+  messenger.save(lena, true)
+  t.equal(map._color(['!a7c3e91f']), colors.accent)
+  t.equal(map._color(['!0b22c3d4']), colors.soft)
+  t.equal(map._color(['!0b22c3d4', '!a7c3e91f']), colors.accent, 'one of them among others')
+  t.equal(map._chatColor('u24q4'), colors.accent)
+  t.equal(map._chatColor('u24q5'), colors.geo)
+  ui.open('map')
+  t.ok(texts(map._panel).includes("your contacts, and chats you're in"), 'and says so')
+})
+
 test('the map: who is in each area, once asked for', async (t) => {
   const geo = new FakeGeo()
   const now = 10 * 3_600_000

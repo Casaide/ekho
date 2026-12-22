@@ -433,7 +433,8 @@ export default class MapScreen {
         spot.lon,
         spot.about,
         this._nameOf(id),
-        this._lately(id)
+        this._lately(id),
+        this._known(id)
       ]),
       setup.places.map((cell) => [cell, this._townOf(cell)]),
       messenger.towns !== null,
@@ -735,7 +736,7 @@ export default class MapScreen {
         mark.x,
         mark.y - (picked ? 32 : 24),
         this._nameOf(mark.id) + near,
-        this._lately(mark.id) ? colors.text : colors.soft,
+        this._known(mark.id) ? colors.accent : this._lately(mark.id) ? colors.text : colors.soft,
         true,
         picked
       )
@@ -757,8 +758,8 @@ export default class MapScreen {
         [x + beside, middle],
         [x - beside, middle]
       ]
-      if (spots.some(([x, y]) => name(x, y, value, colors.geo, true))) continue
-      name(spots[0][0], spots[0][1], value, colors.geo, true, true)
+      if (spots.some(([x, y]) => name(x, y, value, colors.accent, true))) continue
+      name(spots[0][0], spots[0][1], value, colors.accent, true, true)
     }
     for (const { cell, here, lively } of this._busy(look)) {
       this._count(cell, here, lively, look, taken)
@@ -854,7 +855,7 @@ export default class MapScreen {
           top: at.y,
           width,
           textAlign: 'center',
-          color: colors.geo,
+          color: this._chatColor(cell),
           opacity: picked ? 1 : NEXT,
           fontSize: 9.5,
           fontWeight: picked ? 'bold' : 'normal'
@@ -925,25 +926,25 @@ export default class MapScreen {
         height: Math.min(rect.y + rect.height, 3 * height) - top,
         borderRadius: 4,
         borderWidth: picked ? 2 : 1,
-        borderColor: colors.geo,
+        borderColor: this._chatColor(cell),
         opacity: picked || followed ? 1 : 0.6
       },
       // Filled once it's yours: you're in it.
       (followed || picked) && !around
-        ? [view({ flex: 1, backgroundColor: colors.geo, opacity: picked ? 0.16 : 0.12 })]
+        ? [view({ flex: 1, backgroundColor: this._chatColor(cell), opacity: picked ? 0.16 : 0.12 })]
         : []
     )
   }
 
   _mark(mark: Mark, look: Look): void {
     const lately = this._lately(mark.id)
-    const color = lately ? colors.accent : colors.muted
+    const color = this._color([mark.id])
     const reach = (mark.spot.about / 111_320) * look.scale
     if (reach > 10) {
       this._ground.appendChild(disc(mark, reach, { backgroundColor: color, opacity: 0.1 }))
     }
     if (this._isPicked(mark.id)) {
-      this._ground.appendChild(disc(mark, 15, { borderWidth: 2, borderColor: colors.accent }))
+      this._ground.appendChild(disc(mark, 15, { borderWidth: 2, borderColor: color }))
     }
     this._ground.appendChild(
       view({
@@ -963,8 +964,10 @@ export default class MapScreen {
   // Several too near each other to tell apart: how many, lit if any was
   // heard lately.
   _crowd(crowd: Crowd): any {
-    const lately = crowd.of.some((mark) => this._lately(mark.id))
-    const picked = this.picked?.kind === 'radios' && this.picked.ids.includes(crowd.of[0].id)
+    const ids = crowd.of.map((mark) => mark.id)
+    const lately = ids.some((id) => this._lately(id))
+    const color = this._color(ids)
+    const picked = this.picked?.kind === 'radios' && this.picked.ids.includes(ids[0])
     const side = crowd.of.length > 9 ? 32 : 28
     return view(
       {
@@ -975,8 +978,8 @@ export default class MapScreen {
         height: side,
         borderRadius: 6,
         borderWidth: picked ? 3 : 1.5,
-        borderColor: picked ? colors.text : lately ? colors.accent : colors.muted,
-        backgroundColor: lately ? colors.accent : colors.well,
+        borderColor: picked ? colors.text : color,
+        backgroundColor: lately ? color : colors.well,
         alignItems: 'center',
         justifyContent: 'center'
       },
@@ -996,6 +999,23 @@ export default class MapScreen {
 
   _lately(id: string): boolean {
     return this.ui.messenger.heard.recent(id)
+  }
+
+  // A radio of someone in your contacts.
+  _known(id: string): boolean {
+    return this._contact(id)?.saved === true
+  }
+
+  // Yours are in the main colour, contacts and the chats you're in: a radio
+  // of theirs, or several together with one of theirs just heard.
+  _color(ids: string[]): string {
+    const lately = ids.filter((id) => this._lately(id))
+    if ((lately.length > 0 ? lately : ids).some((id) => this._known(id))) return colors.accent
+    return lately.length > 0 ? colors.soft : colors.muted
+  }
+
+  _chatColor(cell: string): string {
+    return this.ui.setup.places.includes(cell) ? colors.accent : colors.geo
   }
 
   _contact(id: string): Contact | null {
@@ -1039,7 +1059,7 @@ export default class MapScreen {
         ? []
         : [text(area, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)]),
       ...(lately > 0
-        ? [key({ backgroundColor: colors.accent }, count(lately) + ' heard lately')]
+        ? [key({ backgroundColor: colors.soft }, count(lately) + ' heard lately')]
         : []),
       ...(earlier > 0
         ? [
@@ -1049,7 +1069,10 @@ export default class MapScreen {
             )
           ]
         : []),
-      key({ borderWidth: 1, borderColor: colors.geo }, 'public chats · tap one to look in')
+      key({ borderWidth: 1, borderColor: colors.geo }, 'public chats · tap one to look in'),
+      ...(this.ui.setup.places.length > 0 || radios.some(([id]) => this._known(id))
+        ? [key({ backgroundColor: colors.accent }, "your contacts, and chats you're in")]
+        : [])
     ])
   }
 
@@ -1100,7 +1123,11 @@ export default class MapScreen {
       else this.ui.select(contact)
     }
     return panel([
-      text(this._nameOf(id), { color: colors.lora, fontSize: 16, fontWeight: 'bold' }, 1),
+      text(
+        this._nameOf(id),
+        { color: this._known(id) ? colors.accent : colors.text, fontSize: 16, fontWeight: 'bold' },
+        1
+      ),
       text(said, { color: colors.text, fontSize: 13 }),
       text(note, { color: colors.soft, fontSize: 12, lineHeight: 17 }),
       buttons([
@@ -1171,7 +1198,7 @@ export default class MapScreen {
           : [
               text(town, { color: colors.text, fontSize: 16, fontWeight: 'bold', flexShrink: 1 }, 1)
             ]),
-        text('#' + cell, { color: colors.geo, fontSize: 14 }, 1),
+        text('#' + cell, { color: this._chatColor(cell), fontSize: 14 }, 1),
         view({ flex: 1 }),
         text(level(cell) ?? '', { color: colors.muted, fontSize: 12 }, 1)
       ]),
