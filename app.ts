@@ -80,6 +80,7 @@ import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
 import Slept from './lib/slept.ts'
 import { probe } from './lib/probe.ts'
+import { listenFor } from './lib/listening.ts'
 import type { KeepSetup } from './lib/keeping.ts'
 
 const { Window, Clipboard } = native
@@ -2269,10 +2270,11 @@ if (service !== null) {
       !linker.linked &&
       ((nostr !== null && setup.nostr && setup.relays.length > 0) ||
         (ntfy !== null && setup.ntfy.length > 0))
+    const listening = listen()
     const kept = background(
       wanted,
       { radio: radioLink.state, irc: ircLink.state },
-      { woken, bluetooth, relays }
+      { woken, bluetooth, relays, listening }
     )
     const text = kept === null ? null : JSON.stringify(kept)
     if (text === shown) return
@@ -2294,6 +2296,34 @@ if (service !== null) {
         service.askUnrestricted()
       }
     })
+  }
+  // Direct messages while ekho is closed: a listener of its own that
+  // carries on after a swipe, a reboot or an update. Told again each start,
+  // so it knows ekho runs and keeps quiet.
+  let listened: string | null = null
+  const listenConfig = () =>
+    listenFor({
+      onboarded,
+      linked: linker.linked,
+      nostr: setup.nostr,
+      pub: nostr?.publicKey ?? null,
+      secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
+      relays: setup.relays,
+      contacts: messenger.contacts.all(),
+      muted: messenger.muted().map((sender) => sender.key)
+    })
+  const listen = () => {
+    let on = false
+    guard('app: listening while closed', () => {
+      const config = listenConfig()
+      const text = JSON.stringify(config)
+      if (text !== listened) {
+        service.listen(config)
+        listened = text
+      }
+      on = config !== null
+    })
+    return on
   }
   keptRunning = () => shown !== null
   // Why ekho went last time it was listening: said once it's open again,
@@ -2326,13 +2356,34 @@ if (service !== null) {
   linker.on('change', keepRunning)
   // Bluetooth turned on or off.
   bt?.on('update', keepRunning)
+  // Who the listener names or leaves out: contacts saved, renamed, muted
+  // (mutes say so as contacts). Off screen only the file is written, to be
+  // read when a message comes, as nothing can be started then.
+  messenger.on('contacts', () => {
+    if (onScreen) return keepRunning()
+    if (listened === null || listened === 'null') return
+    guard('app: listening while closed', () => {
+      const config = listenConfig()
+      const text = JSON.stringify(config)
+      if (text === listened) return
+      service.listenWrite(config)
+      listened = text
+    })
+  })
   keepRunning()
 
   Bare.on('suspend', () => {
     onScreen = false
+    // Not kept running, ekho may be frozen off screen and hear nothing: the
+    // listener tells of messages meanwhile.
+    if (!keptRunning() && listened !== null && listened !== 'null') {
+      guard('app: listening while closed', () => service.listen(JSON.parse(listened!), false))
+    }
   })
   Bare.on('resume', () => {
     onScreen = true
+    // Told again: bound once more, and started if it went.
+    listened = null
     keepRunning()
     probeSockets('a while off screen', true)
   })
