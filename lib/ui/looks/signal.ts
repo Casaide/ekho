@@ -101,7 +101,7 @@ export default {
       // Painted borders are all round, so the line is a view of its own.
       line: { height: 1, backgroundColor: colors.line },
       slash: { color: colors.accent, fontSize: 15, fontWeight: 'bold' },
-      hint: { color: colors.muted, fontSize: 14 },
+      hint: { color: colors.hint, fontSize: 14 },
       field: { fontFamily: theme.font, color: colors.text, fontSize: 14, padding: 0 },
       cancel: {
         color: colors.soft,

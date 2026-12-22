@@ -41,7 +41,7 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
         ])
       ]
     ),
-    () => ui.select(contact ?? addPerson(ui, person))
+    () => ui.pick(contact ?? addPerson(ui, person))
   )
 }
 

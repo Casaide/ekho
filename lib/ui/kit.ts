@@ -1,9 +1,12 @@
 import native from 'bare-native'
 import b4a from 'b4a'
 import theme from '../theme.ts'
+import Fingers from '../fingers.ts'
+import type { Shift } from '../fingers.ts'
 import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
+import dimmed from '#dimmed'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors, font } = theme
@@ -35,6 +38,7 @@ export function input(
   opts: { secureTextEntry?: boolean; multiline?: boolean } = {}
 ): any {
   const i = new TextInput(opts)
+  dimPlaceholder(i)
   i.placeholder = placeholder
   i.autoCapitalize = 'none'
   i.autoCorrect = false
@@ -45,6 +49,24 @@ export function input(
   i.on('focus', () => (i.style = { ...i.style, borderColor: colors.accent }))
   i.on('blur', () => (i.style = { ...i.style, borderColor: colors.edge }))
   return i
+}
+
+// What an empty field says, dimmer than anything typed. bare-native has no
+// colour for it: on Android it's the app's own style (`Ekho.EditText` in
+// android/res/values/themes.xml), and on macOS it's drawn here, again each
+// time the words or the font change.
+function dimPlaceholder(i: any): void {
+  if (Bare.platform !== 'darwin' || i.multiline) return
+  const placed = i._placed
+  const paint = i._paint
+  i._placed = function (value: string) {
+    placed.call(this, value)
+    this._text.placeholderAttributedString = dimmed(value, this._text.font, colors.hint)
+  }
+  i._paint = function (properties: object) {
+    paint.call(this, properties)
+    if (this.placeholder !== '') this._placed(this.placeholder)
+  }
 }
 
 // A text field of `lines` lines: a multiline input has no height of its own.
@@ -527,6 +549,11 @@ function touchStart(): void {
   touch.at = Date.now()
 }
 
+// Still moving, so not one that never ends.
+function touchMove(): void {
+  if (touch.down) touch.at = Date.now()
+}
+
 function touchEnd(): void {
   if (!touch.down) return
   touch.down = false
@@ -673,30 +700,88 @@ function gesture(
 
 // A finger or the mouse dragging on a view that doesn't move itself: each
 // move as how far from where it went down, and `end` once it lifts. Redraws
-// wait while it's down, so the view stays under it.
+// wait while it's down, so the view stays under it. One finger's: another
+// put down beside it changes nothing.
 export function drag(
   node: any,
-  on: { move: (dx: number, dy: number) => void; end?: () => void }
+  on: { down?: () => void; move: (dx: number, dy: number) => void; end?: () => void }
 ): any {
-  let start: { x: number; y: number } | null = null
-  const end = () => {
-    if (start === null) return
+  let start: { x: number; y: number; id: number } | null = null
+  const end = (e: { pointerId?: number }) => {
+    if (start === null || (e.pointerId ?? 0) !== start.id) return
     start = null
     touchEnd()
     // Gone under the finger: restyling it now can crash Android.
     if (!node.destroyed) on.end?.()
   }
-  node.on('pointerdown', (e: { x: number; y: number }) => {
+  node.on('pointerdown', (e: Pointer) => {
     if (node.destroyed) return
-    start = { x: e.x, y: e.y }
+    const id = e.pointerId ?? 0
+    // The first finger again was never seen to lift.
+    if (start !== null && start.id !== id) return
+    start = { x: e.x, y: e.y, id }
     touchStart()
+    on.down?.()
   })
-  node.on('pointermove', (e: { x: number; y: number }) => {
-    if (start === null || node.destroyed) return
+  node.on('pointermove', (e: Pointer) => {
+    if (start === null || (e.pointerId ?? 0) !== start.id || node.destroyed) return
+    touchMove()
     on.move(e.x - start.x, e.y - start.y)
   })
   node.on('pointerup', end)
-  node.on('pointercancel', end)
+  // Android cancels every finger at once, naming only the first.
+  node.on('pointercancel', () => end({ pointerId: start?.id }))
+  return node
+}
+
+interface Pointer {
+  x: number
+  y: number
+  pointerId?: number
+}
+
+// One finger or more on a view that doesn't move itself, together: `down` as
+// the first lands, `change` whenever one lands or lifts, `move` as how far
+// they've gone since the last change, and `end` once none is left. Redraws
+// wait meanwhile.
+export function pinch(
+  node: any,
+  on: {
+    down: (x: number, y: number) => void
+    change: (count: number) => void
+    move: (shift: Shift, count: number) => void
+    end: () => void
+  }
+): any {
+  const fingers = new Fingers()
+  const end = () => {
+    touchEnd()
+    // Gone under the finger: restyling it now can crash Android.
+    if (!node.destroyed) on.end()
+  }
+  node.on('pointerdown', (e: Pointer) => {
+    if (node.destroyed) return
+    fingers.down(e.pointerId ?? 0, e.x, e.y)
+    touchStart()
+    if (fingers.count === 1) on.down(e.x, e.y)
+    on.change(fingers.count)
+  })
+  node.on('pointermove', (e: Pointer) => {
+    if (node.destroyed || !fingers.move(e.pointerId ?? 0, e.x, e.y)) return
+    touchMove()
+    on.move(fingers.shift(), fingers.count)
+  })
+  node.on('pointerup', (e: Pointer) => {
+    if (!fingers.up(e.pointerId ?? 0)) return
+    if (fingers.count === 0) end()
+    else if (!node.destroyed) on.change(fingers.count)
+  })
+  // Android cancels every finger at once, naming only the first.
+  node.on('pointercancel', () => {
+    if (fingers.count === 0) return
+    fingers.clear()
+    end()
+  })
   return node
 }
 
