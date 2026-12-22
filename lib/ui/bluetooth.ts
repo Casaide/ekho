@@ -44,14 +44,14 @@ export default class BluetoothScreen {
     }
     content.appendChild(
       note(
-        'ekho looks for phones only while add in person is open. your contacts close by link then too, and stay linked until you move apart. messages for them wait on your phone until then.'
+        'ekho looks for your contacts every few minutes, and when you open a chat with someone it can only reach this way. messages for them wait on your phone until they are close.'
       )
     )
 
     content.appendChild(label('close by now'))
     const near = this.ui.closeBy()
     if (near.length === 0) {
-      content.appendChild(note(on ? 'none of your contacts are linked' : 'bluetooth is off'))
+      content.appendChild(note(on ? 'none of your contacts are close by' : 'bluetooth is off'))
     }
     for (const contact of near) {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))

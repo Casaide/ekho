@@ -310,7 +310,7 @@ export default class Settings {
     if (state === 'unauthorized') return 'not allowed in android settings'
     if (state === 'unsupported') return "this device can't"
     if (state === 'starting' || state === 'off') return 'starting'
-    return 'none of your contacts linked'
+    return 'none of your contacts close by'
   }
 
   // In use or ready through this device's IRC or a linked device's.

@@ -411,7 +411,11 @@ function makeNearby() {
   if (bt !== null) return
   if (logs === null || (Bare.platform !== 'android' && Bare.platform !== 'darwin')) return
   const carrier = logs
-  const searching = starts.run('bluetooth', () => new Searching(bluetooth), null)
+  const searching = starts.run(
+    'bluetooth',
+    () => new Searching(bluetooth, { limited: Bare.platform === 'android' }),
+    null
+  )
   if (searching === null) return
   bt = starts.run(
     'bluetooth',
@@ -432,6 +436,10 @@ function makeNearby() {
       new Nearby(swarm, carrier, identity(bleSeed), {
         known: (key) => messenger.contacts.byBle(key)?.saved === true,
         search: (on) => searching.search(on),
+        missing: (linked) =>
+          messenger.contacts
+            .all()
+            .some((c) => c.saved && c.ble.length > 0 && !c.ble.some((key) => linked.includes(key))),
         nostr: nostr === null ? null : nostrSecret,
         card: () => ({
           name: cardName(),
@@ -447,10 +455,17 @@ function makeNearby() {
   )
   swarm.on('update', () => {
     shownUi?.schedule()
-    if (swarm.state !== btState) log.info('bluetooth: ' + (btState = swarm.state))
+    if (swarm.state === btState) return
+    log.info('bluetooth: ' + (btState = swarm.state))
+    if (btState === 'on') nearby?.glance()
   })
 }
 makeNearby()
+// So chats show which contacts are close by, and messages waiting for them
+// go: a short search every few minutes, as searching all the time drains the
+// battery.
+setInterval(() => nearby?.glance(), 5 * 60_000)
+
 // The name on your card for someone met in person: the one you gave your
 // profile, else your radio's or your nick; with none, ekho and a few letters
 // of this phone's key, so two people who never named themselves differ.
@@ -876,10 +891,12 @@ setInterval(() => messenger.shield.tick(), 5_000)
 
 Bare.on('suspend', () => {
   log.info('app: paused')
+  nearby?.away(true)
   ui.setVisible(false)
 })
 Bare.on('resume', () => {
   log.info('app: back')
+  nearby?.away(false)
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1517,6 +1534,7 @@ linker.on('role', (role: string) => {
     // Phones close by are the phone's to link to now, and so is your
     // profile.
     bt?.stop().catch((err: Error) => log.warn('bluetooth: ' + err.message))
+    nearby?.stop()
     ui.nearby = null
     if (profiling !== null) profiling.linked = true
   } else {

@@ -530,9 +530,7 @@ export default class Ui extends EventEmitter {
   goBack(): boolean {
     if (this.page === 'onboarding') return this._onboarding.back()
     if (this.page === 'meet') {
-      this.meeting?.close()
-      this.meeting = null
-      this.nearby?.stop()
+      this._leaveMeet()
     }
     if (this.page === 'chats' && this._chats.searching) {
       this._chats.search(false)
@@ -572,6 +570,10 @@ export default class Ui extends EventEmitter {
     if (this.page === 'contact') this.page = this._history.pop() ?? this.tab
     this._thread.opened()
     this.messenger.markRead(contact)
+    // Nothing else reaches them now: look whether they're close by.
+    if (this.messenger.routeFor(contact) === 'ble' && !this.closeBy().includes(contact)) {
+      this.nearby?.glance()
+    }
     this.open('thread')
   }
 
@@ -612,8 +614,15 @@ export default class Ui extends EventEmitter {
     this.actions.setBluetooth(true)
     this.meeting?.close()
     this.meeting = null
-    this.nearby?.look()
     this.open('meet')
+    this.nearby?.look()
+  }
+
+  // Off that screen, whichever way: the search and any meeting end.
+  _leaveMeet(): void {
+    this.meeting?.close()
+    this.meeting = null
+    this.nearby?.stop()
   }
 
   // Someone next to you, met over Bluetooth or a typed code: their name and
@@ -1110,6 +1119,7 @@ export default class Ui extends EventEmitter {
   render(): void {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
+    if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     // Not under a finger: drawn once it lifts.
     if (whenUntouched(this._redraw)) return
 
