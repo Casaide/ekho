@@ -1,5 +1,6 @@
 const EventEmitter = require('bare-events')
 const binding = require('./binding')
+const parse = require('./state')
 
 // UnifiedPush on Android, the app's side: register with a push app (ntfy,
 // Sunup, any distributor), get its endpoint and the keys to encrypt to, and
@@ -45,7 +46,7 @@ class UnifiedPush extends EventEmitter {
       reason: this.error
     })
     if (!this.ready()) return broken()
-    return this._call(() => JSON.parse(binding.state()), null) ?? broken()
+    return this._call(() => parse(binding.state()), null) ?? broken()
   }
 
   // `vapid`: the public key pushes are signed with (base64url). `about`:

@@ -43,8 +43,8 @@ It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
 
 Android sometimes closes ekho to save memory, and then nothing on the phone is listening. The always-on device can wake it: when a message comes for you, it sends a wake-up through a push app on your phone, and you get the notification even with ekho closed.
 
-1. Install a push app: [ntfy](https://ntfy.sh) or Sunup both work as they are. Any [UnifiedPush app](https://unifiedpush.org/users/distributors/) does.
-2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, tap **turn on**. ekho uses your push app, or asks which one if you have several. If it says it couldn’t start, the rest of ekho still works; tap **try again**, or leave it off.
+1. Install a push app: [ntfy](https://ntfy.sh) or Sunup both work as they are. Any [UnifiedPush app](https://unifiedpush.org/users/distributors/) does. Open it once, so Android lets it run.
+2. On the phone, go to **settings** › **devices**. Under **notifications when ekho is closed**, tap **turn on**. ekho uses your push app, or asks which one if you have several. If it says it couldn’t set them up, tap **try again**, or **turn off**. Messages still come while ekho is open.
 3. It says **on** once it works.
 
 The wake-up is encrypted to your phone: the push app and its server see only that something came, not who wrote or what. Direct messages and lines naming you wake you; busy channels don't. Radio messages aren't covered yet: they wait on your radio until ekho opens.

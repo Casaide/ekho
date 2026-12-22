@@ -1769,6 +1769,11 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   t.ok(texts(ui.root).includes('which push app should wake ekho?'))
   t.ok(texts(ui.root).includes('Sunup'))
 
+  ui.setWaking({ status: 'starting', app: 'io.heckel.ntfy', apps })
+  ui.render()
+  t.ok(texts(ui.root).some((value) => value.includes('open ntfy once')))
+  t.ok(texts(ui.root).includes('turn off'), 'a way out while it waits')
+
   ui.setWaking({ status: 'on', app: 'io.heckel.ntfy', apps })
   ui.render()
   t.ok(texts(ui.root).some((value) => value.startsWith('on · pi wakes this phone through ntfy')))
@@ -1786,13 +1791,11 @@ test('devices: being woken when ekho is closed, through a push app', (t) => {
   ui.render()
   t.ok(texts(ui.root).includes('turn on'), 'off until the user turns it on')
 
-  ui.setWaking({ status: 'broken', app: null, apps: [], error: 'no key store' })
+  ui.setWaking({ status: 'broken', app: null, apps: [] })
   ui.render()
   t.ok(
-    texts(ui.root).some(
-      (value) => value.includes('no key store') && value.includes('everything else in ekho works')
-    ),
-    'a broken push app is said, and only it'
+    texts(ui.root).some((value) => value.startsWith('couldn’t set up notifications')),
+    'one that failed says so in plain words'
   )
   t.ok(texts(ui.root).includes('try again'))
 })
