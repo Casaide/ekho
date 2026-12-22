@@ -342,33 +342,27 @@ Two contacts' phones can connect straight to each other over the internet, by ho
 - **Never the whole store.** Linked devices replicate everything between them; a contact's connection carries only the conversation they're in.
 - **Limits.** Private chats with no relay need a conversation log, so someone met in person. Two networks that both change their ports for every connection can't reach each other without a relay in between, which ekho doesn't use: it says it couldn't connect. Battery use isn't measured on a phone yet. A linked device leaves it all to its phone.
 
-## First P2P feature: big files between ekho users
+## Files
 
-LoRa and IRC can't carry files. Between two ekho users with internet, the Holepunch stack can. Keep it to the minimum: the mailbox pattern from [cero-base](https://github.com/lekinox/cero-base/blob/main/docs/core.md), followed rather than depended on.
+A private chat can carry a file of any size, over Bluetooth to someone close by or over a direct connection to anyone else. No relay, server or radio ever carries one, so both phones have ekho running at some moment together, or it waits.
 
-1. **Each ekho install has a mailbox.** A 32-byte secret stays on the device; its public key is the mailbox address. Anyone can send to the address; only the secret opens what arrives.
-2. **Share the address once.** In a direct message on a private Meshtastic port (stock apps ignore unknown ports; confirm on a device), accepted only if it arrived encrypted per contact (firmware 2.5+), or by QR code in person. Receiving someone's address is how ekho learns they run ekho; until then the attach button is greyed out.
-3. **Send a file:** put it in a Hyperdrive or Hypercore encrypted with its own key. Mail the recipient a note with the drive's keys, sealed to their address. Nothing usable travels or is stored in the clear.
-4. **Deliver the note:** the note goes in a fresh core of the sender's, announced to whoever receives at the address, on the swarm topic derived from the address (protomux-wakeup). The recipient's inbox fetches the core, opens the note, then replicates the drive from the sender.
-5. **Later, mirrors:** blind peers that hold notes and drives for a recipient who's offline. Not in the first version: both must be online at some point together.
+1. **Offered first.** The sender's phone copies the file, a block at a time, into a Hypercore of its own, encrypted under a key of its own, in a folder of its own (`files/<random>`). Then it says so as data for the app (`ekho/file`: name, size, type, the core's key and its encryption key) over whatever private way reaches the other, and a line shows in both chats.
+2. **Nothing comes without a tap.** The other person sees who, what and how big, then *get* or *no thanks*. The size is what's checked: a core that turns out longer than it said is dropped unread.
+3. **Both agree to connect.** Over the internet that shows each the other's address, so it takes the same yes as *connect directly* and turns that on: sending says it before it asks, and so does *get*. Close by over Bluetooth there is no address to show and nothing is said.
+4. **It moves whenever the two are connected,** and picks up from the block it had. The one receiving asks for a few blocks at a time, fewer over Bluetooth, so messages on the same link aren't stuck behind it. While one moves, going off screen doesn't end the connection.
+5. **Saved, then cleared.** Once whole it's written to the phone's Downloads, and only then does the other side hear *got it*. Both sides delete the core's folder, which frees the space at once: no shared store to compact.
 
-Privacy, as it stands:
+How the two sides stay in step: each says where it is (`offer`, `stop` from the one sending; `want`, `got`, `no` from the one receiving) and each only ever moves forward, so a message lost, repeated or out of order does no harm. What's unfinished is said again whenever the two connect, and hearing something out of date is answered with how it is. An ending is never answered, so they don't go in circles.
 
-- Notes are sealed to the recipient and drives are encrypted, so peers, DHT nodes and mirrors only ever see ciphertext.
-- A note carries no sender unless it signs itself.
-- **Presence:** receiving means joining the topic derived from your address, so anyone who has your address can see when your inbox is online. Only contacts you gave it to have it. The inbox could also be open only while ekho is in the foreground, and the address rotated if it leaks.
+- **Who.** Saved contacts only, over a path that proves them, as for direct connections. A core is replicated only on that contact's connection, and only once they said yes.
+- **Woken by a yes.** Off screen a phone answers nobody. The *want* arrives over Nostr where that's running, and has the sender's phone connect for a couple of minutes, longer while the file moves.
+- **It ends.** Seven days with nothing moved and it's given up on both sides and the space freed; the line says so. Taking the line, the contact or the offer away does the same at once.
+- **Space.** Checked before copying and before getting: it needs the size once to send, and twice for a moment to receive.
+- **Names are claims.** Path separators, control and direction characters are taken out, and the system opens it, never ekho.
+- **Linked devices** see the line; the file is on the phone, and is sent from there.
+- **Not yet:** rooms (members who aren't contacts have no direct connection), an always-on device holding a file for someone away, pictures shown in the chat.
 
-Rules the mailbox must keep, since anyone with the address can write to it:
-
-- **The address isn't the inbox's topic seed.** The topic receivers announce on and the keys of the inbox's own cores are each derived from the secret under their own name, never from the public address, so knowing the address doesn't open or locate anything private.
-- **A note says who it's for and how it came.** The sealed note names the recipient's address and the path it was sent on, under the sender's seal, and the inbox refuses one that names someone else or arrived another way. Otherwise a note sent to one person can be passed on to another, or replayed over a different path.
-- **Strangers are capped.** Before any note is opened, an inbox takes only so many cores per sender key and so many unknown senders at once, and drops the rest without fetching them. Contacts aren't capped. Keeping the address to contacts helps, but an address can leak.
-- **"Delivered" is signed.** The receipt that says a note arrived names the note's core and is signed by the recipient's mailbox key. Nothing in an envelope is trusted on its own.
-- **Write first, then deliver.** A file to send goes into a durable outbox before any network work: each send has an id, survives a restart, is retried until it's delivered or fails, and sending it twice does no harm.
-- **Every wait ends.** Fetching a note or a drive has a timeout, after which the send or receive shows failed with a reason, never an endless "sending…".
-- **One key per transport.** Hyperswarm and Bluetooth each get their own key pair from the install's seed (the device link already does), and the mailbox key is a third one. Bluetooth advertises its key to anyone in the room, so it must never be the DHT key or the address.
-
-Not used, and why: LoRa broadcasts (noisy for everyone), topics derived from mesh keys (anyone can watch them), sending drive keys unsealed (anyone who sees them can read), and exporting the radio's private key (the root identity stays on the T1000-E).
+Why not Hyperdrive or a shared blob store: a file has one writer and one name, and one core each means deleting one is deleting a folder. Why not the mailbox this section used to plan: what it was for, telling someone privately and finding each other, Nostr and direct connections do now.
 
 ## Starting: never dies, at worst a feature fails
 

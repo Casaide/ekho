@@ -45,11 +45,16 @@ export interface DirectOptions {
   people?: () => { people: Person[]; pair: KeyPair }
   // Contacts something wants a connection to now, the most wanted first.
   wanted?: () => string[]
+  // Whether something is on its way over a connection, as a file: off
+  // screen, they stay until it's across.
+  busy?: () => boolean
   now?: () => number
   // How often it looks at what's wanted, in ms.
   every?: number
   // How long off screen it stays connected, in ms.
   grace?: number
+  // How long off screen it connects for when woken, in ms.
+  awake?: number
   // How long to wait before each next try at someone, in ms.
   waits?: number[]
 }
@@ -68,21 +73,25 @@ export const FAILING = 4
 // tries is turned away before the handshake is answered.
 //
 // Answering costs a few packets every few seconds, so it only does while
-// ekho is on screen and someone agreed. It dials only who's wanted: whoever
+// someone agreed and ekho is on screen, or something is on its way, or for
+// a couple of minutes once someone said they're there for it (`wake`). It dials only who's wanted: whoever
 // you're talking to, or has something waiting.
 //
 // Events: link (conn, by) once connected, with who by the key you know them
 // by; unlink (conn, by) when it goes; update; failing (contact id) each time
-// someone couldn't be reached `FAILING` times in a row; warning (err).
+// someone couldn't be reached `FAILING` times in a row; active when whether
+// it connects at all changed; warning (err).
 export default class Direct extends EventEmitter {
   dht: Dht
-  // On screen, or only just not.
+  // On screen or only just not, or holding on.
   active: boolean
 
   _people: () => { people: Person[]; pair: KeyPair }
   _wanted: () => string[]
   _now: () => number
+  _busy: () => boolean
   _grace: number
+  _awake: number
   _waits: number[]
   _server: Server | null
   // The key it answers to, hex, or null while it doesn't.
@@ -92,7 +101,10 @@ export default class Direct extends EventEmitter {
   _links: Map<string, Link>
   _tries: Map<string, Try>
   _tick: ReturnType<typeof setInterval>
-  _leaving: ReturnType<typeof setTimeout> | null
+  _screen: boolean
+  // Off screen, when it lets go, and when it does once woken.
+  _leaves: number
+  _wakes: number
   _closed: boolean
   _moved: () => void
 
@@ -104,7 +116,9 @@ export default class Direct extends EventEmitter {
     this._people = opts.people!
     this._wanted = opts.wanted ?? (() => [])
     this._now = opts.now ?? Date.now
+    this._busy = opts.busy ?? (() => false)
     this._grace = opts.grace ?? 30_000
+    this._awake = opts.awake ?? 120_000
     this._waits = opts.waits ?? [5_000, 15_000, 60_000]
     this._server = null
     this._answering = null
@@ -112,7 +126,9 @@ export default class Direct extends EventEmitter {
     this._links = new Map()
     this._tries = new Map()
     this._tick = setInterval(() => this.check(), opts.every ?? 5_000)
-    this._leaving = null
+    this._screen = true
+    this._leaves = 0
+    this._wakes = 0
     this._closed = false
 
     // Another network: whoever couldn't be reached from the last may be.
@@ -136,20 +152,25 @@ export default class Direct extends EventEmitter {
   }
 
   // Off screen it lets go of everything, after a moment, as when a picture
-  // is being picked.
+  // is being picked, or once nothing is on its way.
   away(on: boolean): void {
-    if (this._leaving !== null) clearTimeout(this._leaving)
-    this._leaving = null
-    if (!on) {
-      this.active = true
-      this._tries.clear()
-      return this.check()
-    }
-    this._leaving = setTimeout(() => {
-      this._leaving = null
-      this.active = false
-      this.check()
-    }, this._grace)
+    this._screen = !on
+    this._leaves = on ? this._now() + this._grace : 0
+    if (!on) this._tries.clear()
+    this.check()
+  }
+
+  // Someone is there now for something both want across: connect though
+  // it's off screen, for a while.
+  wake(): void {
+    this._wakes = this._now() + this._awake
+    this._tries.clear()
+    this.check()
+  }
+
+  // Whether it needs the network though ekho is off screen.
+  get holding(): boolean {
+    return !this._screen && (this._wakes > this._now() || this._busy())
   }
 
   // Bring everything in line with who agreed, what's wanted and whether
@@ -157,6 +178,11 @@ export default class Direct extends EventEmitter {
   // seconds.
   check(): void {
     if (this._closed) return
+    const active = this._screen || this._leaves > this._now() || this.holding
+    if (active !== this.active) {
+      this.active = active
+      this.emit('active')
+    }
     const { people, pair } = this._people()
     const agreed = new Map(people.map((p) => [p.key, p]))
     for (const [key, link] of this._links) {
@@ -174,7 +200,6 @@ export default class Direct extends EventEmitter {
     this._closed = true
     clearInterval(this._tick)
     this.dht.off('network-change', this._moved)
-    if (this._leaving !== null) clearTimeout(this._leaving)
     for (const key of [...this._links.keys()]) this._drop(key)
     if (this._turning !== null) await this._turning
     await this._stop()

@@ -220,3 +220,28 @@ test(
     await spied.close()
   }
 )
+
+test('off screen, it stays while something is on its way, and connects when woken', async (t: any) => {
+  const [ana, ben] = await phones(t, 'ana', 'ben')
+  agree(ana, ben)
+  agree(ben, ana)
+  let busy = true
+  ana.direct._busy = () => busy
+  ana.direct._awake = 300
+  ana.wanted.push('ben')
+  await answering(ben)
+  await until(() => ana.direct.linked().length === 1)
+
+  ana.direct.away(true)
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.equal(ana.direct.linked().length, 1, 'a file is on its way')
+  busy = false
+  await until(() => ana.direct.linked().length === 0)
+  t.notOk(ana.direct.holding)
+
+  ana.direct.wake()
+  t.ok(ana.direct.holding)
+  await until(() => ana.direct.linked().length === 1)
+  await until(() => ana.direct.linked().length === 0)
+  t.notOk(ana.direct.active, 'and lets go again')
+})

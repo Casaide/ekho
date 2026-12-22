@@ -1,0 +1,798 @@
+import EventEmitter from 'bare-events'
+import b4a from 'b4a'
+import path from 'bare-path'
+import fs from 'bare-fs'
+import crypto from 'hypercore-crypto'
+import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
+import type { Core } from './file-core.ts'
+
+// What the two sides of a file tell each other, as data for the app
+// (anypath's `Outgoing.data`), never as a chat line.
+export const TYPE = 'ekho/file'
+
+const MAX = 2048
+const DAY = 24 * 60 * 60_000
+// How long a file nobody moves is kept.
+export const KEPT = 7 * DAY
+// How long what became of one is remembered, so an old offer heard again
+// doesn't bring it back; an offer older than that is refused.
+const REMEMBERED = 60 * DAY
+const OLD = 30 * DAY
+// The most offers waiting from one contact.
+const WAITING = 50
+// How many are got at once, and how many are open to be got from us: each
+// has a store of its own, and so its own memory.
+const GETTING = 2
+const GIVING = 8
+// Blocks asked for at a time: over the internet, and close by, where a
+// chat's messages share a link that's slow.
+const WINDOW = { direct: 256, ble: 2 }
+// Nothing moved for this long while connected: it's started again.
+const STALLED = 60_000
+// How long until the same is said again on coming back on screen.
+const REPEAT = 60_000
+// Left free on the disk, for the rest of the phone and what a store needs.
+const SPARE = 200 * 1024 * 1024
+
+// `packing`: being copied from where it was picked. `offered`: said, and not
+// answered. `wanted`: they, or we, said yes. The rest are how it ended.
+export type FileState =
+  | 'packing'
+  | 'offered'
+  | 'wanted'
+  | 'done'
+  | 'refused'
+  | 'stopped'
+  | 'expired'
+  | 'failed'
+
+export type Problem = 'space' | 'save'
+
+export interface FileRecord {
+  // The sender's name for it, new for each.
+  id: string
+  contact: string
+  way: 'out' | 'in'
+  name: string
+  size: number
+  key: string | null
+  encryption: string
+  // Where its core is, while it has one.
+  folder: string | null
+  state: FileState
+  // When it was offered, and when anything last happened to it.
+  at: number
+  moved: number
+  // Bytes across so far.
+  have: number
+  // Whether a carrier took what we last had to say about it.
+  told: boolean
+  said: number
+  // Being saved, to be cleaned up if that never finished; then where it is.
+  saving: string | null
+  saved: string | null
+  // Why it's not going on, until the user tries again.
+  problem: Problem | null
+}
+
+// A file being saved where the user finds it.
+export interface Saving {
+  // Its name for `Place.discard`, and in the end for opening it.
+  ref: string
+  write(chunk: Uint8Array): Promise<void>
+  // Whole and on the disk: shown to the user from now.
+  commit(): Promise<string>
+}
+
+export interface Place {
+  create(name: string): Promise<Saving>
+  discard(ref: string): Promise<void>
+}
+
+// A file the user picked.
+export interface Picked {
+  name: string
+  // As its owner says; null when it doesn't.
+  size: number | null
+  chunks: AsyncIterable<Uint8Array>
+}
+
+export interface FilesOptions {
+  // As `records` was, from last run.
+  records?: FileRecord[]
+  // Whether `records` is everything there was: else folders that seem
+  // nobody's are left.
+  complete?: boolean
+  // Write the records down now, throwing if that fails.
+  save?: (records: FileRecord[]) => void
+  // Tell a contact something over a private way that reaches them now:
+  // whether one took it.
+  say?: (contact: string, body: string) => boolean
+  // Bytes free on the disk.
+  free?: () => Promise<number>
+  now?: () => number
+  // How often it looks at what stalled or ran out, in ms.
+  every?: number
+}
+
+interface Said {
+  id: string
+  is: 'offer' | 'stop' | 'want' | 'got' | 'no'
+  offer: { at: number; name: string; size: number; key: string; encryption: string } | null
+}
+
+interface Link {
+  conn: any
+  contact: string
+  kind: 'ble' | 'direct'
+}
+
+// One file's core, open while it moves.
+interface Run {
+  record: FileRecord
+  link: Link
+  core: Core | null
+  stopped: boolean
+  // All here, and being saved: that needs no link.
+  storing: boolean
+  // When something last moved, for telling a stall.
+  moved: number
+  done: Promise<void>
+}
+
+// Files between contacts, each in a Hypercore of its own that goes over
+// whatever connects the two directly: Bluetooth, or the internet once both
+// agreed (lib/direct.ts). Offered first; got only once the user says so;
+// then saved where they find their files, and the core deleted on both
+// sides.
+//
+// Each side says where it is, and only moves forward: the one sending
+// `offer`, then `stop`; the one receiving `want`, then `got` or `no`. What
+// isn't over is said again whenever they connect or ekho comes back on
+// screen, and what's out of date is answered with how it is, so whatever got
+// lost sorts itself out. An ending is never answered.
+//
+// Events: offered (record) for a new one, either way; update; moving when
+// whether anything does may have changed; wake (contact) when the other side
+// is there now for one that's not over; warning (err).
+export default class Files extends EventEmitter {
+  root: string
+  place: Place
+  records: FileRecord[]
+
+  _save: (records: FileRecord[]) => void
+  _say: (contact: string, body: string) => boolean
+  _free: () => Promise<number>
+  _now: () => number
+  _links: Set<Link>
+  _runs: Map<FileRecord, Run>
+  // Those that ran and gave way, last in line.
+  _turns: Map<FileRecord, number>
+  _turn: number
+  _shown: number
+  _tick: ReturnType<typeof setInterval>
+  _closed: boolean
+  _swept: Promise<void>
+  _discarding: Set<Promise<void>>
+
+  constructor(root: string, place: Place, opts: FilesOptions = {}) {
+    super()
+    this.root = root
+    this.place = place
+    this.records = (opts.records ?? []).filter(isRecord)
+
+    this._save = opts.save ?? noop
+    this._say = opts.say ?? (() => false)
+    this._free = opts.free ?? (async () => Infinity)
+    this._now = opts.now ?? Date.now
+    this._links = new Set()
+    this._runs = new Map()
+    this._turns = new Map()
+    this._turn = 0
+    this._shown = 0
+    this._tick = setInterval(() => this.check(), opts.every ?? 15_000)
+    this._closed = false
+    this._discarding = new Set()
+
+    // Picked, but ekho closed before all of it was copied.
+    for (const r of this.records) if (r.state === 'packing') r.state = 'failed'
+    for (const r of this.records) if (over(r)) r.folder = null
+    const complete = opts.complete !== false && this.records.length === (opts.records ?? []).length
+    const keep = new Set(this.records.map((r) => r.folder).filter((f) => f !== null))
+    this._swept = complete ? sweep(root, keep).catch((err) => this._warn(err)) : Promise.resolve()
+  }
+
+  get(contact: string, way: 'out' | 'in', id: string): FileRecord | null {
+    const same = (r: FileRecord) => r.id === id && r.way === way && r.contact === contact
+    return this.records.find(same) ?? null
+  }
+
+  // Contacts with a file both sides want across: worth connecting to.
+  waiting(): string[] {
+    return [...new Set(this.records.filter(goes).map((r) => r.contact))]
+  }
+
+  // Whether a file is on its way now, and not just meant to be.
+  get moving(): boolean {
+    const since = this._now() - STALLED
+    if (this.records.some((r) => r.state === 'packing')) return true
+    return [...this._runs.values()].some((run) => run.moved > since)
+  }
+
+  // Whether this one is.
+  runs(record: FileRecord): boolean {
+    const run = this._runs.get(record)
+    return run !== undefined && run.moved > this._now() - STALLED
+  }
+
+  // Offer a file the user picked: copied first, then said. Rejects with
+  // EMPTY or NO_SPACE before anything shows.
+  async offer(contact: string, picked: Picked): Promise<void> {
+    if (picked.size === 0) throw new Error('EMPTY')
+    if ((picked.size ?? 0) + SPARE > (await this._free())) throw new Error('NO_SPACE')
+    await this._swept
+    const now = this._now()
+    const encryption = crypto.randomBytes(32)
+    const record: FileRecord = {
+      id: random(),
+      contact,
+      way: 'out',
+      name: clean(picked.name),
+      size: picked.size ?? 0,
+      key: null,
+      encryption: b4a.toString(encryption, 'hex'),
+      folder: random(),
+      state: 'packing',
+      at: now,
+      moved: now,
+      have: 0,
+      told: false,
+      said: 0,
+      saving: null,
+      saved: null,
+      problem: null
+    }
+    this.records.push(record)
+    this._keep()
+    this.emit('offered', record)
+    this.emit('moving')
+    let core: Core | null = null
+    try {
+      fs.mkdirSync(this.root, { recursive: true })
+      core = await open(path.join(this.root, record.folder!), null, encryption)
+      let checked = 0
+      record.size = await pack(core, this._readable(record, picked.chunks), (bytes) => {
+        record.have = bytes
+        if (bytes - checked > SPARE / 4) {
+          checked = bytes
+          this._roomy(record)
+        }
+        this.emit('update')
+      })
+      if (record.size === 0) throw new Error('EMPTY')
+      record.key = b4a.toString(core.key, 'hex')
+      await core.close()
+      core = null
+      if (record.state !== 'packing') return
+      record.have = 0
+      record.at = record.moved = this._now()
+      record.state = 'offered'
+      this._keep()
+      this._tell(record)
+    } catch (err) {
+      if (record.state === 'packing') {
+        record.problem = (err as Error).message === 'NO_SPACE' ? 'space' : null
+        this._end(record, 'failed')
+        this._warn(err as Error)
+      }
+    } finally {
+      if (core !== null) await core.close().catch(noop)
+      // Given up on while it was being copied: its folder couldn't go before.
+      if (over(record)) this._discard(record)
+      this.emit('moving')
+    }
+  }
+
+  // Yes to one offered, or try again after something stopped it.
+  want(record: FileRecord): void {
+    if (record.way !== 'in' || over(record)) return
+    record.problem = null
+    if (record.state === 'offered') {
+      record.state = 'wanted'
+      record.moved = this._now()
+      record.folder = random()
+      record.told = false
+    }
+    this._keep()
+    this._tell(record)
+    this.emit('wake', record.contact)
+    this._pump()
+    this.emit('update')
+  }
+
+  // No to one offered, or not any more, either way.
+  stop(record: FileRecord): void {
+    if (over(record)) return
+    this._end(record, record.state === 'offered' && record.way === 'in' ? 'refused' : 'stopped')
+    this._tell(record)
+  }
+
+  // A contact, or their line in the chat, taken away: its files end too.
+  drop(contact: string, id: string | null = null): void {
+    for (const r of this.records) {
+      if (r.contact === contact && (id === null || r.id === id)) this.stop(r)
+    }
+  }
+
+  // A link to a contact, proved theirs: what isn't over is said again, and
+  // moves over it.
+  add(conn: any, contact: string, kind: 'ble' | 'direct'): void {
+    const link = { conn, contact, kind }
+    this._links.add(link)
+    conn.on('close', () => {
+      this._links.delete(link)
+      for (const run of this._runs.values()) if (run.link === link && !run.storing) this._halt(run)
+      this._pump()
+    })
+    // A faster link: whatever goes over the slower one moves to it.
+    for (const run of this._runs.values()) {
+      if (run.record.contact !== contact) continue
+      if (run.record.way === 'out') run.core?.replicate(conn)
+      else if (kind === 'direct' && run.link.kind === 'ble' && !run.storing) this._halt(run)
+    }
+    for (const r of this.records) if (r.contact === contact && (!over(r) || !r.told)) this._tell(r)
+    this._pump()
+  }
+
+  // Back on screen: those we wait for hear from us, so they connect.
+  again(): void {
+    const before = this._now() - REPEAT
+    for (const r of this.records) if (goes(r) && r.said < before) this._tell(r)
+  }
+
+  // From a saved contact, over a path that proves them.
+  hear(contact: string, body: string): void {
+    const said = read(body)
+    if (said === null || this._closed) return
+    if (said.is === 'offer' || said.is === 'stop') this._onsender(contact, said)
+    else this._onreceiver(contact, said)
+  }
+
+  // Everything that goes by time: what ran out, what couldn't be said,
+  // what stalled.
+  check(): void {
+    if (this._closed) return
+    const now = this._now()
+    for (const r of this.records) {
+      if (!over(r) && r.state !== 'packing' && now - r.moved > KEPT) this._end(r, 'expired')
+      if (!r.told && now - r.said > REPEAT) this._tell(r)
+    }
+    const known = this.records.length
+    this.records = this.records.filter((r) => !over(r) || now - r.moved < REMEMBERED)
+    if (this.records.length < known) this._keep()
+    for (const run of this._runs.values()) {
+      if (run.moved > now - STALLED || run.storing) continue
+      // Another may have more luck, then this one again.
+      this._turns.set(run.record, ++this._turn)
+      this._halt(run)
+    }
+    this._pump()
+    this.emit('moving')
+  }
+
+  async close(): Promise<void> {
+    this._closed = true
+    clearInterval(this._tick)
+    const runs = [...this._runs.values()]
+    for (const run of runs) this._halt(run)
+    await Promise.all(runs.map((run) => run.done))
+    await this._swept
+    await Promise.all(this._discarding)
+  }
+
+  // The one sending says something: ours is the one coming in.
+  _onsender(contact: string, { id, is, offer }: Said): void {
+    const record = this.get(contact, 'in', id)
+    if (record === null) {
+      if (is === 'offer') this._onoffer(contact, id, offer!)
+      return
+    }
+    if (is === 'stop') {
+      if (!over(record)) this._end(record, 'stopped')
+      record.told = true
+      return
+    }
+    // Said again: they don't know what we said since.
+    if (record.state !== 'offered') this._tell(record)
+    if (record.state === 'wanted') this.emit('wake', contact)
+  }
+
+  _onoffer(contact: string, id: string, offer: NonNullable<Said['offer']>): void {
+    const now = this._now()
+    if (offer.at < now - OLD || offer.at > now + DAY) return
+    if (this.records.some((r) => r.key === offer.key)) return
+    const waiting = this.records.filter((r) => r.contact === contact && r.state === 'offered')
+    if (waiting.length >= WAITING) return
+    const record: FileRecord = {
+      id,
+      contact,
+      way: 'in',
+      name: clean(offer.name),
+      size: offer.size,
+      key: offer.key,
+      encryption: offer.encryption,
+      folder: null,
+      state: 'offered',
+      at: offer.at,
+      moved: now,
+      have: 0,
+      told: true,
+      said: 0,
+      saving: null,
+      saved: null,
+      problem: null
+    }
+    this.records.push(record)
+    this._keep()
+    this.emit('offered', record)
+    this.emit('update')
+  }
+
+  // The one receiving says something: ours is the one going out.
+  _onreceiver(contact: string, { id, is }: Said): void {
+    const record = this.get(contact, 'out', id)
+    if (record === null) {
+      // Lost with our store: they needn't wait for it.
+      if (is === 'want') this._say(contact, JSON.stringify({ v: 1, id, is: 'stop' }))
+      return
+    }
+    if (record.state === 'packing') return
+    if (over(record)) {
+      if (is === 'want') this._tell(record)
+      return
+    }
+    if (is === 'got' || is === 'no') {
+      if (is === 'got') record.have = record.size
+      this._end(record, is === 'got' ? 'done' : 'refused')
+      record.told = true
+      return
+    }
+    if (record.state === 'offered') {
+      record.state = 'wanted'
+      record.moved = this._now()
+      this._keep()
+      this.emit('update')
+    }
+    this.emit('wake', contact)
+    this._pump()
+  }
+
+  // Say how it stands with one, where there's something to say.
+  _tell(record: FileRecord): void {
+    const is = saying(record)
+    if (is === null) {
+      record.told = true
+      return
+    }
+    const { id, at, name, size, key, encryption } = record
+    const offer = is === 'offer' ? { at, name, size, key, encryption } : {}
+    record.said = this._now()
+    record.told = this._say(record.contact, JSON.stringify({ v: 1, id, is, ...offer }))
+  }
+
+  _end(record: FileRecord, state: FileState): void {
+    // Still being copied: its folder goes once that has let go of it.
+    const packing = record.state === 'packing'
+    record.state = state
+    record.moved = this._now()
+    record.told = false
+    this._turns.delete(record)
+    const run = this._runs.get(record)
+    if (run !== undefined) this._halt(run)
+    this._keep()
+    if (!packing) this._discard(record)
+    this.emit('update')
+  }
+
+  // Delete its core, once nothing has it open.
+  _discard(record: FileRecord): void {
+    const { folder, saving } = record
+    if (folder === null) return
+    record.folder = null
+    record.saving = null
+    const run = this._runs.get(record)
+    const deleting = Promise.resolve(run?.done)
+      .then(() => (saving === null ? undefined : this.place.discard(saving)))
+      .catch((err) => this._warn(err))
+      .then(() => discard(this.root, folder))
+      .catch((err) => this._warn(err))
+      .then(() => {
+        this._discarding.delete(deleting)
+      })
+    this._discarding.add(deleting)
+  }
+
+  _link(contact: string): Link | null {
+    const links = [...this._links].filter((l) => l.contact === contact)
+    return links.find((l) => l.kind === 'direct') ?? links[0] ?? null
+  }
+
+  // Start whichever can go now: the longest waiting first, so both sides
+  // mean the same ones.
+  _pump(): void {
+    if (this._closed) return
+    const turn = (r: FileRecord) => this._turns.get(r) ?? 0
+    const next = this.records
+      .filter((r) => goes(r) && r.problem === null && !this._runs.has(r))
+      .sort((a, b) => turn(a) - turn(b) || a.at - b.at)
+    for (const record of next) {
+      const running = [...this._runs.keys()].filter((r) => r.way === record.way).length
+      if (running >= (record.way === 'in' ? GETTING : GIVING)) continue
+      const link = this._link(record.contact)
+      if (link === null) continue
+      const run: Run = {
+        record,
+        link,
+        core: null,
+        stopped: false,
+        storing: false,
+        moved: this._now(),
+        done: Promise.resolve()
+      }
+      this._runs.set(record, run)
+      run.done = this._run(run)
+        .catch((err) => this._warn(err))
+        .then(async () => {
+          this._runs.delete(record)
+          if (run.core !== null) await run.core.close().catch(noop)
+          this.emit('moving')
+          this._pump()
+        })
+      this.emit('moving')
+    }
+  }
+
+  _halt(run: Run): void {
+    run.stopped = true
+    // Whatever waits on it hears it's over.
+    run.core?.close().catch(noop)
+  }
+
+  async _run(run: Run): Promise<void> {
+    await this._swept
+    const { record } = run
+    const { folder, key, encryption } = record
+    if (folder === null || run.stopped) return
+    const core = await open(
+      path.join(this.root, folder),
+      record.way === 'in' ? b4a.from(key!, 'hex') : null,
+      b4a.from(encryption, 'hex')
+    )
+    run.core = core
+    if (run.stopped) return
+    if (record.way === 'out') return this._give(run, core)
+    if (await this._fetch(run, core)) await this._store(run, core)
+  }
+
+  // Let them get it, for as long as it isn't stopped.
+  async _give(run: Run, core: Core): Promise<void> {
+    const { record } = run
+    core.on('upload', (index) => this._across(run, Math.min((index + 1) * BLOCK, record.size)))
+    const closed = new Promise<void>((resolve) => (core as any).once('close', resolve))
+    for (const link of this._links) {
+      if (link.contact === record.contact) core.replicate(link.conn)
+    }
+    await closed
+  }
+
+  // Get all of it, a window at a time: whether it's all here, and what it
+  // was said to be.
+  async _fetch(run: Run, core: Core): Promise<boolean> {
+    const { record, link } = run
+    const blocks = blocksOf(record.size)
+    const window = WINDOW[link.kind]
+    core.on('download', () => {
+      run.moved = this._now()
+    })
+    let checked = -1
+    let linked = false
+    while (core.contiguousLength < blocks) {
+      const start = core.contiguousLength
+      // Room for the rest, and for the copy that's saved in the end.
+      if (checked === -1 || start - checked > 1024) {
+        checked = start
+        const need = record.size * 2 - start * BLOCK + SPARE
+        if (need > (await this._free())) return this._stuck(run, 'space')
+        if (run.stopped) return false
+      }
+      // Only once there's room: opened and closed at once, the other side
+      // may miss it opening again.
+      if (!linked) {
+        linked = true
+        core.replicate(link.conn)
+      }
+      const end = Math.min(start + window, blocks)
+      // False when it's closed: never taken as having arrived.
+      const arrived = await core.download({ start, end }).done()
+      if (!arrived || run.stopped) return false
+      if (core.length > blocks || core.byteLength > record.size) break
+      this._across(run, Math.min(core.contiguousLength * BLOCK, record.size))
+    }
+    if (whole(core, record.size)) return true
+    // Not what was offered.
+    this._end(record, 'failed')
+    this._tell(record)
+    return false
+  }
+
+  // Save it where the user finds it. Only once that's on the disk, and
+  // written down, do they hear we have it, as then they delete theirs.
+  async _store(run: Run, core: Core): Promise<void> {
+    const { record } = run
+    run.storing = true
+    try {
+      if (record.saving !== null) await this.place.discard(record.saving).catch(noop)
+      const saving = await this.place.create(record.name)
+      record.saving = saving.ref
+      this._save(this.records)
+      await unpack(core, record.size, async (chunk) => {
+        if (run.stopped) throw new Error('STOPPED')
+        await saving.write(chunk)
+        run.moved = this._now()
+      })
+      record.saved = await saving.commit()
+      record.saving = null
+    } catch (err) {
+      if (!run.stopped) this._stuck(run, 'save', err as Error)
+      return
+    }
+    record.state = 'done'
+    record.have = record.size
+    record.moved = this._now()
+    record.told = false
+    try {
+      this._save(this.records)
+    } catch (err) {
+      // Not written down: a restart would want it again, so they keep it.
+      record.state = 'wanted'
+      this._stuck(run, 'save', err as Error)
+      return
+    }
+    this._tell(record)
+    this._discard(record)
+    this.emit('update')
+  }
+
+  // It can't go on until the user does something.
+  _stuck(run: Run, problem: Problem, err: Error | null = null): false {
+    run.record.problem = problem
+    if (err !== null) this._warn(err)
+    this._keep()
+    this.emit('update')
+    return false
+  }
+
+  _across(run: Run, bytes: number): void {
+    const { record } = run
+    run.moved = this._now()
+    record.moved = run.moved
+    if (bytes <= record.have) return
+    record.have = bytes
+    // A few times a second is plenty to show.
+    if (run.moved - this._shown < 250 && bytes < record.size) return
+    this._shown = run.moved
+    this.emit('update')
+  }
+
+  async *_readable(record: FileRecord, chunks: AsyncIterable<Uint8Array>) {
+    for await (const chunk of chunks) {
+      if (record.state !== 'packing' || this._closed) throw new Error('STOPPED')
+      if (record.problem === 'space') throw new Error('NO_SPACE')
+      yield chunk
+    }
+  }
+
+  // While copying, the rest of the phone fills up too.
+  _roomy(record: FileRecord): void {
+    this._free()
+      .then((free) => {
+        if (free < SPARE) record.problem = 'space'
+      })
+      .catch(noop)
+  }
+
+  _keep(): void {
+    try {
+      this._save(this.records)
+    } catch (err) {
+      this._warn(err as Error)
+    }
+  }
+
+  _warn(err: Error): void {
+    if (!this._closed) this.emit('warning', err)
+  }
+}
+
+export function over(record: FileRecord): boolean {
+  const { state } = record
+  return state !== 'packing' && state !== 'offered' && state !== 'wanted'
+}
+
+function goes(record: FileRecord): boolean {
+  return record.state === 'wanted'
+}
+
+function saying(record: FileRecord): Said['is'] | null {
+  const { state, way } = record
+  if (way === 'out') {
+    if (state === 'offered' || state === 'wanted') return 'offer'
+    return state === 'stopped' || state === 'expired' || state === 'failed' ? 'stop' : null
+  }
+  if (state === 'offered') return null
+  if (state === 'wanted') return 'want'
+  return state === 'done' ? 'got' : 'no'
+}
+
+function read(body: string): Said | null {
+  if (body.length > MAX) return null
+  let s: any
+  try {
+    s = JSON.parse(body)
+  } catch {
+    return null
+  }
+  if (typeof s !== 'object' || s === null || s.v !== 1 || !isHex(s.id, 32)) return null
+  if (!['offer', 'stop', 'want', 'got', 'no'].includes(s.is)) return null
+  if (s.is !== 'offer') return { id: s.id, is: s.is, offer: null }
+  if (!Number.isSafeInteger(s.size) || s.size <= 0 || !Number.isSafeInteger(s.at)) return null
+  if (typeof s.name !== 'string' || !isHex(s.key, 64) || !isHex(s.encryption, 64)) return null
+  const { at, name, size, key, encryption } = s
+  return { id: s.id, is: 'offer', offer: { at, name, size, key, encryption } }
+}
+
+// A name safe to show and to save under, whoever chose it: no folders, no
+// characters that don't show or turn the text around, not hidden, and not
+// so long its ending can't be seen.
+export function clean(name: string): string {
+  const plain = name
+    .replace(/^.*[/\\]/s, '')
+    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')
+    .replace(/[<>:"|?*]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+  if (plain === '') return 'file'
+  const chars = [...plain]
+  if (chars.length <= 80) return plain
+  const dot = plain.lastIndexOf('.')
+  const ending = dot > 0 ? [...plain.slice(dot)] : []
+  if (ending.length > 12) return chars.slice(0, 80).join('')
+  return chars.slice(0, 80 - ending.length).join('') + ending.join('')
+}
+
+function isRecord(r: any): r is FileRecord {
+  return (
+    typeof r === 'object' &&
+    r !== null &&
+    isHex(r.id, 32) &&
+    typeof r.contact === 'string' &&
+    (r.way === 'in' || r.way === 'out') &&
+    typeof r.name === 'string' &&
+    Number.isSafeInteger(r.size) &&
+    (r.key === null || isHex(r.key, 64)) &&
+    isHex(r.encryption, 64) &&
+    (r.folder === null || isHex(r.folder, 32)) &&
+    typeof r.state === 'string' &&
+    Number.isFinite(r.moved)
+  )
+}
+
+function isHex(value: unknown, length: number): boolean {
+  return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value)
+}
+
+function random(): string {
+  return b4a.toString(crypto.randomBytes(16), 'hex')
+}
+
+function noop() {}
