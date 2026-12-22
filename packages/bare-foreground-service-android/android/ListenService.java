@@ -30,8 +30,10 @@ import org.json.JSONObject;
 // Listens for direct messages while ekho is closed. Its own process, apart
 // from ekho's (which ends when it's swiped away), so it carries on after a
 // swipe, and Android starts it again after a reboot or an update. It holds
-// only the person's public key: it can tell a message came, not who wrote it
-// or what it says, so it says "New message" and ekho shows the rest.
+// the person's Nostr key, written by ekho beside its own state (listen.json),
+// and opens each message to say who wrote and what, as ekho would: a saved
+// contact by name with their words, anyone else only as someone new, and
+// nothing for someone muted, ekho's own data or our own copies.
 //
 // While ekho runs it's bound here, and the listener says nothing: ekho tells
 // of its own messages. Once ekho's process is gone, the binding goes with
@@ -41,6 +43,10 @@ public class ListenService extends Service implements Relay.Listener {
   static final String NEW_CHANNEL = "closed";
   static final int ID = 0x656b6872;
   static final int NEW_ID = 0x656b6873;
+  static final int STRANGER_ID = 0x656b6874;
+  static final String STRANGER_CHANNEL = "requests";
+  static final int LINES = 5;
+  static final int LONGEST = 300;
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING: allowed to start
   // after a reboot, unlike data sync.
   static final int REMOTE_MESSAGING = 512;
@@ -54,6 +60,16 @@ public class ListenService extends Service implements Relay.Listener {
   private final Map<String, Relay> relays = new HashMap<>();
   private final LinkedHashSet<String> seen = new LinkedHashSet<>();
   private String pub = null;
+  private byte[] secret = null;
+  private final Map<String, String> names = new HashMap<>();
+  private final java.util.Set<String> muted = new java.util.HashSet<>();
+  // What's told: lines from contacts, newest last, and how many from people
+  // not saved.
+  private final java.util.ArrayDeque<String> lines = new java.util.ArrayDeque<>();
+  private final java.util.Set<String> writers = new java.util.HashSet<>();
+  private int strangers = 0;
+  // Wraps taken and not yet noted or told: awake until there are none.
+  private int pending = 0;
   private long configured = 0;
   private int bound = 0;
   private int told = 0;
@@ -75,14 +91,15 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(context.getFilesDir(), "listen.json");
   }
 
-  // { pub, relays } as ekho wrote it, or null for off.
+  // { pub, secret, relays, names, muted } as ekho wrote it, or null for off.
   static JSONObject config(Context context) {
     try {
       File file = configFile(context);
       if (!file.exists()) return null;
       JSONObject config =
           new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
-      if (config.optString("pub").length() != 64) return null;
+      if (!Sealed.HEX64.matcher(config.optString("pub")).matches()) return null;
+      if (!Sealed.HEX64.matcher(config.optString("secret")).matches()) return null;
       if (config.optJSONArray("relays") == null) return null;
       return config;
     } catch (Throwable e) {
@@ -152,6 +169,19 @@ public class ListenService extends Service implements Relay.Listener {
     long changed = file.lastModified();
     if (changed == configured && pub != null) return;
     configured = changed;
+
+    secret = Nip44.hex(config.optString("secret"));
+    names.clear();
+    JSONObject named = config.optJSONObject("names");
+    if (named != null) {
+      for (java.util.Iterator<String> keys = named.keys(); keys.hasNext(); ) {
+        String k = keys.next();
+        names.put(k, named.optString(k));
+      }
+    }
+    muted.clear();
+    JSONArray mutes = config.optJSONArray("muted");
+    if (mutes != null) for (int i = 0; i < mutes.length(); i++) muted.add(mutes.optString(i));
 
     String key = config.optString("pub");
     if (!key.equals(pub)) {
@@ -240,56 +270,94 @@ public class ListenService extends Service implements Relay.Listener {
   }
 
   @Override
-  public void onWrap(Relay relay, String id, boolean quiet) {
+  public void onWrap(Relay relay, String id, JSONObject wrap, boolean quiet) {
     // Seen already (the same wrap from another relay): nothing to wake for.
     synchronized (seen) {
       if (seen.contains(id)) return;
     }
-    // The phone may have woken only for this packet: awake until it's told.
+    // The phone may have woken only for this packet: awake until it's
+    // noted, or told, and no longer.
+    awake(+1);
+    post(
+        () -> {
+          try {
+            synchronized (seen) {
+              if (!seen.add(id)) return;
+              while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
+            }
+            saveSeen();
+            if (quiet || bound > 0 || secret == null) return;
+            Sealed message = Sealed.open(wrap, secret);
+            if (message == null || !said(message)) return;
+            tellSoon();
+          } finally {
+            awake(-1);
+          }
+        });
+  }
+
+  // A message to tell of, noted: true if there's something to say.
+  private boolean said(Sealed message) {
+    // Chat (14) and files (15) only: ekho's own data (a profile, a key
+    // notice) and anything else are passed over, as are our own copies.
+    if (message.kind != 14 && message.kind != 15) return false;
+    if (message.from.equals(pub) || muted.contains(message.from)) return false;
+    String name = names.get(message.from);
+    if (name == null) {
+      strangers++;
+      return true;
+    }
+    String text = message.kind == 15 ? "sent a file" : message.content.trim();
+    if (text.isEmpty()) return false;
+    if (text.length() > LONGEST) text = text.substring(0, LONGEST) + "…";
+    writers.add(name);
+    lines.addLast(name + ": " + text);
+    while (lines.size() > LINES) lines.removeFirst();
+    told++;
+    return true;
+  }
+
+  // Held while any wrap waits: one lock, not counted by Android, so a
+  // release never comes before its acquire. Ten seconds at most each time.
+  private synchronized void awake(int change) {
+    pending = Math.max(0, pending + change);
     try {
-      synchronized (this) {
-        if (awake == null) {
-          awake =
-              getSystemService(PowerManager.class)
-                  .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":wrap");
-          awake.setReferenceCounted(false);
-        }
-        awake.acquire(5_000);
+      if (awake == null) {
+        awake =
+            getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":wrap");
+        awake.setReferenceCounted(false);
       }
+      if (pending > 0) awake.acquire(10_000);
+      else if (awake.isHeld()) awake.release();
     } catch (Throwable e) {
       // Told a little later, then.
     }
-    post(
-        () -> {
-          synchronized (seen) {
-            if (!seen.add(id)) return;
-            while (seen.size() > REMEMBER) seen.remove(seen.iterator().next());
-          }
-          saveSeen();
-          if (quiet || bound > 0) return;
-          told++;
-          tellSoon();
-        });
   }
 
   private void tellSoon() {
     if (telling) return;
     long wait = Math.max(0, toldAt + 1_000 - SystemClock.elapsedRealtime());
     telling = true;
+    awake(+1);
     handler.postDelayed(
         guarded(
             () -> {
-              telling = false;
-              if (destroyed || bound > 0 || told == 0) return;
-              toldAt = SystemClock.elapsedRealtime();
-              tell();
+              try {
+                telling = false;
+                if (destroyed || bound > 0) return;
+                toldAt = SystemClock.elapsedRealtime();
+                if (told > 0) tell();
+                if (strangers > 0) tellStrangers();
+              } finally {
+                awake(-1);
+              }
             }),
         wait);
   }
 
-  // One notification, however many come: it sounds once, then counts. A
-  // stranger, or someone muted, can't make it ring again and again, and
-  // the listener can't tell them apart from anyone else.
+  // One notification for contacts, however many write: it sounds once, then
+  // counts, showing the newest lines.
   private void tell() {
     NotificationManager manager = getSystemService(NotificationManager.class);
     if (manager.getNotificationChannel(NEW_CHANNEL) == null) {
@@ -297,17 +365,55 @@ public class ListenService extends Service implements Relay.Listener {
           new NotificationChannel(
               NEW_CHANNEL, "Messages while ekho is closed", NotificationManager.IMPORTANCE_HIGH));
     }
+    String last = lines.peekLast();
+    String title;
+    String text;
+    if (writers.size() == 1) {
+      title = writers.iterator().next();
+      text = last.substring(title.length() + 2);
+    } else {
+      title = told + " new messages";
+      text = last;
+    }
+    Notification.InboxStyle style = new Notification.InboxStyle();
+    for (String line : lines) style.addLine(writers.size() == 1 ? line.substring(title.length() + 2) : line);
+    if (told > lines.size()) style.setSummaryText(told + " new messages");
     Notification notification =
         new Notification.Builder(this, NEW_CHANNEL)
             .setSmallIcon(ServiceBridge.icon(this))
-            .setContentTitle(told == 1 ? "New message" : told + " new messages")
-            .setContentText("Open ekho to read it.")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(style)
+            .setNumber(told)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(KeepAliveService.launch(this))
             .build();
     manager.notify(NEW_ID, notification);
+  }
+
+  // People not saved: quiet, with no words of theirs, as ekho keeps their
+  // messages as requests.
+  private void tellStrangers() {
+    NotificationManager manager = getSystemService(NotificationManager.class);
+    if (manager.getNotificationChannel(STRANGER_CHANNEL) == null) {
+      manager.createNotificationChannel(
+          new NotificationChannel(
+              STRANGER_CHANNEL, "Message requests while ekho is closed", NotificationManager.IMPORTANCE_LOW));
+    }
+    Notification notification =
+        new Notification.Builder(this, STRANGER_CHANNEL)
+            .setSmallIcon(ServiceBridge.icon(this))
+            .setContentTitle(strangers == 1 ? "Someone new wrote to you" : strangers + " messages from people you haven’t saved")
+            .setContentText("Open ekho to see who.")
+            .setNumber(strangers)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(KeepAliveService.launch(this))
+            .build();
+    manager.notify(STRANGER_ID, notification);
   }
 
   private File seenFile() {
@@ -376,7 +482,12 @@ public class ListenService extends Service implements Relay.Listener {
         () -> {
           bound++;
           told = 0;
-          getSystemService(NotificationManager.class).cancel(NEW_ID);
+          strangers = 0;
+          lines.clear();
+          writers.clear();
+          NotificationManager manager = getSystemService(NotificationManager.class);
+          manager.cancel(NEW_ID);
+          manager.cancel(STRANGER_ID);
         });
   }
 

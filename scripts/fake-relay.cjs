@@ -1,35 +1,47 @@
 #!/usr/bin/env node
 // A Nostr relay for scripts/listen-android.sh: it keeps each subscription
-// it's sent and, when asked over HTTP (POST /wrap), sends every subscriber a
-// new gift wrap (kind 1059) tagged with the key it asked for. The wrap is
-// random bytes: the listener only counts it, never opens it. Every wrap is
-// stored, and sent again to each new subscription before its EOSE, as relays
-// do. POST /data sends one marked as data, which the listener passes over.
-// POST /wrap?n=70 sends 70 at once. POST /drop closes every connection.
-// GET /subscribers says how many are subscribed now.
+// it's sent and, when asked over HTTP, sends a direct message (NIP-17, made
+// by nostr-tools) to every key subscribed, from a friend whose key it makes
+// up each run. Every wrap is stored, one for everyone subscribed with that
+// key, and sent again to each new subscription before its EOSE, as relays do.
+//
+//   POST /wrap        a message from the friend (?n=70 for 70)
+//   POST /stranger    a message from someone else
+//   POST /data        the friend's app data (a profile), not a message
+//   POST /drop        every connection closed
+//   GET /friend       the friend's public key
+//   GET /subscribers  how many are subscribed now
 //
 //   node scripts/fake-relay.cjs [port]   (default 7777)
 const http = require('http')
 const crypto = require('crypto')
+const { nip17, nip59, generateSecretKey, getPublicKey } = require('nostr-tools')
 
 const port = Number(process.argv[2] || 7777)
+const friend = generateSecretKey()
 const subscribers = new Set()
 const stored = []
 const sockets = new Set()
+let sent = 0
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://relay')
-  if (req.method === 'POST' && (url.pathname === '/wrap' || url.pathname === '/data')) {
-    const data = url.pathname === '/data'
-    const n = Number(url.searchParams.get('n') || 1)
-    let sent = 0
-    for (const sub of subscribers) {
-      for (let i = 0; i < n; i++) sent += wrap(sub, data)
+  const n = Number(url.searchParams.get('n') || 1)
+  if (req.method === 'POST' && ['/wrap', '/stranger', '/data'].includes(url.pathname)) {
+    const from = url.pathname === '/stranger' ? generateSecretKey() : friend
+    let count = 0
+    for (const pub of new Set([...subscribers].map((sub) => sub.pub))) {
+      for (let i = 0; i < n; i++) {
+        publish(pub, url.pathname === '/data' ? data(from, pub) : message(from, pub))
+        count++
+      }
     }
-    res.end(String(sent))
+    res.end(String(count))
   } else if (req.method === 'POST' && url.pathname === '/drop') {
     for (const socket of sockets) socket.destroy()
     res.end(String(sockets.size))
+  } else if (url.pathname === '/friend') {
+    res.end(getPublicKey(friend))
   } else if (url.pathname === '/subscribers') {
     res.end(String(subscribers.size))
   } else {
@@ -38,25 +50,21 @@ const server = http.createServer((req, res) => {
   }
 })
 
-function wrap(sub, data) {
-  const event = {
-    id: crypto.randomBytes(32).toString('hex'),
-    pubkey: crypto.randomBytes(32).toString('hex'),
-    created_at: Math.floor(Date.now() / 1000) - Math.floor(Math.random() * 86400),
-    kind: 1059,
-    // ekho's own data says so outside the seal; a message doesn't.
-    tags: data
-      ? [
-          ['p', sub.pub],
-          ['kind', '30078']
-        ]
-      : [['p', sub.pub]],
-    content: crypto.randomBytes(200).toString('base64'),
-    sig: crypto.randomBytes(64).toString('hex')
-  }
+function message(from, pub) {
+  return nip17.wrapEvent(from, { publicKey: pub }, 'hello ' + ++sent)
+}
+
+// As ekho seals its own data: application data (kind 30078) in a seal.
+function data(from, pub) {
+  const rumor = nip59.createRumor({ kind: 30078, content: '{}', tags: [['d', 'profile']] }, from)
+  return nip59.createWrap(nip59.createSeal(rumor, from, pub), pub)
+}
+
+function publish(pub, event) {
   stored.push(event)
-  send(sub.socket, JSON.stringify(['EVENT', sub.id, event]))
-  return 1
+  for (const sub of subscribers) {
+    if (sub.pub === pub) send(sub.socket, JSON.stringify(['EVENT', sub.id, event]))
+  }
 }
 
 server.on('upgrade', (req, socket) => {
@@ -113,7 +121,8 @@ server.on('upgrade', (req, socket) => {
         subscribers.add(sub)
         mine.add(sub)
         for (const event of stored) {
-          if (event.tags[0][1] === pub) send(socket, JSON.stringify(['EVENT', sub.id, event]))
+          const to = event.tags.some((tag) => tag[0] === 'p' && tag[1] === pub)
+          if (to) send(socket, JSON.stringify(['EVENT', sub.id, event]))
         }
         send(socket, JSON.stringify(['EOSE', message[1]]))
         console.log('subscribed: ' + pub)

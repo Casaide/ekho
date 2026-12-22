@@ -13,7 +13,7 @@ final class Relay implements Runnable {
   interface Listener {
     // `quiet`: from the relay's stored backlog the first time ever, which
     // ekho has already shown.
-    void onWrap(Relay relay, String id, boolean quiet);
+    void onWrap(Relay relay, String id, JSONObject wrap, boolean quiet);
 
     // Taken already, from this relay or another.
     boolean known(String id);
@@ -50,8 +50,6 @@ final class Relay implements Runnable {
   // How long a connection lasts to count as good without that.
   private static final long LASTED = 60_000;
   private long opened = 0;
-  private static final java.util.regex.Pattern HEX64 =
-      java.util.regex.Pattern.compile("[0-9a-f]{64}");
   // New wraps a minute, at most: once this connection's stored ones are in,
   // and while they come. More is ignored until the minute ends.
   static final int FLOOD = 60;
@@ -144,12 +142,17 @@ final class Relay implements Runnable {
       String type = message.getString(0);
       if ("EVENT".equals(type)) {
         JSONObject event = message.getJSONObject(2);
-        if (event.optInt("kind") != 1059 || !tagged(event) || data(event)) return;
+        if (event.optInt("kind") != 1059 || !tagged(event)) return;
         String id = event.getString("id");
-        if (!HEX64.matcher(id).matches()) return;
+        if (!Sealed.HEX64.matcher(id).matches()) return;
         if (listener.known(id) || flooding()) return;
-        listener.onWrap(this, id, firstRun && !everCaughtUp);
+        listener.onWrap(this, id, event, firstRun && !everCaughtUp);
       } else if ("EOSE".equals(type)) {
+        // The live limit counts from here: the backlog's count isn't its.
+        if (!caughtUp) {
+          minute = 0;
+          count = 0;
+        }
         caughtUp = true;
         everCaughtUp = true;
         through = true;
@@ -166,21 +169,6 @@ final class Relay implements Runnable {
     } catch (Throwable e) {
       // Not something we asked for.
     }
-  }
-
-  // Sealed data, not a message: ekho's own (a profile, a key notice) says
-  // so outside the seal with the kind inside (`kind`). Chat (14) and files (15)
-  // are messages; a wrap that says nothing may be either, and counts.
-  private boolean data(JSONObject event) {
-    JSONArray tags = event.optJSONArray("tags");
-    if (tags == null) return false;
-    for (int i = 0; i < tags.length(); i++) {
-      JSONArray tag = tags.optJSONArray(i);
-      if (tag == null || !"kind".equals(tag.optString(0))) continue;
-      String kind = tag.optString(1);
-      return !kind.equals("14") && !kind.equals("15");
-    }
-    return false;
   }
 
   // More new wraps a minute than anyone writes: the rest are ignored until

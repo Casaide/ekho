@@ -2090,7 +2090,10 @@ if (service !== null) {
       linked: linker.linked,
       nostr: setup.nostr,
       pub: nostr?.publicKey ?? null,
-      relays: setup.relays
+      secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
+      relays: setup.relays,
+      contacts: messenger.contacts.all(),
+      muted: messenger.muted().map((sender) => sender.key)
     })
     const text = JSON.stringify(config)
     if (text !== listened) {
@@ -2132,6 +2135,9 @@ if (service !== null) {
   linker.on('change', keepRunning)
   // Bluetooth turned on or off.
   bt?.on('update', keepRunning)
+  // Who the listener names or leaves out: contacts saved, renamed, muted.
+  messenger.on('contacts', keepRunning)
+  messenger.on('hidden', keepRunning)
   keepRunning()
 
   Bare.on('suspend', () => {

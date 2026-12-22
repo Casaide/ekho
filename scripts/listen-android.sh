@@ -4,11 +4,14 @@
 # listener tells of a direct message after each way ekho goes away, and
 # keeps quiet while ekho runs:
 #
-#   open        ekho running: no "New message" (ekho tells of its own)
+#   open        ekho running: nothing told (ekho tells of its own)
 #   data        ekho's own data while closed (a profile): no word
-#   swiped      swiped from recents: ekho's process ends, the listener's not
+#   swiped      swiped from recents: ekho's process ends, the listener's not,
+#               and a saved contact's message is told with their name
+#   stranger    someone not saved: told apart, with no words of theirs
 #   reopened    opening ekho clears it
-#   reconnected a relay sends its 70 stored again: only a new one is told
+#   replayed    a relay drops and sends its 70 stored again: nothing told
+#   reconnected then a new one is
 #   asleep      the phone idle (Doze, forced): still told
 #   rebooted    after a restart of the phone
 #   updated     after the APK is installed again
@@ -24,8 +27,9 @@ app=casa.cassidy.ekho
 files=/data/data/$app/files
 port=7777
 relay=http://127.0.0.1:$port
-# ListenService.NEW_ID
+# ListenService.NEW_ID and STRANGER_ID
 told_id=1701537907
+stranger_id=1701537908
 
 node scripts/fake-relay.cjs $port > /tmp/fake-relay.log 2>&1 &
 relay_pid=$!
@@ -63,7 +67,13 @@ listener_pid() {
 }
 
 told() {
-  adb shell dumpsys notification --noredact | grep "pkg=$app" | grep -c "id=$told_id" || true
+  adb shell dumpsys notification --noredact | grep "pkg=$app" | grep -c "id=${1:-$told_id}" || true
+}
+
+# The title of what's told: the friend's name.
+titled() {
+  adb shell dumpsys notification --noredact | grep -A40 "id=$told_id" |
+    grep -c "android.title=String (Friend)" || true
 }
 
 # One wrap to every subscriber, again every 5 seconds until it's told, for
@@ -83,7 +93,7 @@ failed=0
 check() {
   name=$1
   want=$2
-  got=$(told)
+  got=$(told "$3")
   [ "$got" -gt 0 ] && got=1
   if [ "$got" = "$want" ]; then
     echo "ok   $name (listener pid '$(listener_pid)', ekho pid '$(main_pid)')"
@@ -102,11 +112,21 @@ done
 # Left out of battery saving, as ekho asks.
 adb shell dumpsys deviceidle whitelist +$app > /dev/null
 
+for _ in $(seq 10); do
+  friend=$(curl -s $relay/friend || true)
+  [ -n "$friend" ] && break
+  sleep 1
+done
 state=$(mktemp)
 python3 scripts/demo-state.py | python3 -c "
 import json, sys
 s = json.load(sys.stdin)
 s['setup'].update({'irc': False, 'lora': False, 'nostr': True, 'relays': ['ws://10.0.2.2:$port'], 'ntfy': [], 'places': []})
+# The relay's friend, saved: told by name.
+friend = dict(next(c for c in s['messenger']['contacts'] if not c['channel']))
+friend.update({'id': 'friend', 'name': 'Friend', 'alias': None, 'nodes': [], 'nicks': [], 'nostr': ['$friend'], 'ble': [], 'conversations': [], 'channel': False, 'places': [], 'placeNames': {}, 'saved': True})
+s['messenger']['contacts'].append(friend)
+s['messenger']['threads']['friend'] = []
 json.dump(s, sys.stdout)
 " > "$state"
 adb shell am force-stop $app
@@ -152,6 +172,16 @@ done
 check data 0
 wrap
 check swiped 1
+if [ "$(titled)" -gt 0 ]; then
+  echo "ok   named (told as from Friend)"
+else
+  echo "FAIL named: not told as from Friend"
+  adb shell dumpsys notification --noredact | grep -A3 "id=$told_id" | head -20 || true
+  failed=1
+fi
+curl -s -X POST $relay/stranger > /dev/null
+sleep 10
+check stranger 1 $stranger_id
 
 launch
 sleep 15
@@ -168,6 +198,7 @@ sleep 5
 swipe reconnected
 curl -s -X POST $relay/drop > /dev/null
 sleep 15
+check replayed 0
 wrap
 check reconnected 1
 
