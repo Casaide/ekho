@@ -1,6 +1,8 @@
 import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import Waking from '../lib/waking.ts'
+import parse from '../packages/bare-unifiedpush-android/state.js'
+import type { Vapid } from '../lib/push.ts'
 import type { PushSetup, PushState } from '../lib/wakes.ts'
 
 const { test } = tap
@@ -30,11 +32,23 @@ class FakePush extends EventEmitter {
     return this.apps
   }
 
+  // As Android's JSON has it: nothing at all where there's nothing.
   state() {
-    return this.current
+    const { distributor, endpoint, ...rest } = this.current
+    return parse(
+      JSON.stringify({
+        distributor: distributor ?? undefined,
+        endpoint: endpoint ?? undefined,
+        ...rest
+      })
+    )
   }
 
+  // Refused by the addon unless both are strings.
   register(distributor: string, vapid: string) {
+    if (typeof distributor !== 'string' || typeof vapid !== 'string') {
+      throw new Error('push: expected a string')
+    }
     this.registered.push({ distributor, vapid })
     this.current = { ...this.current, distributor, p256dh: 'BKEY', auth: 'AUTH', status: 'none' }
   }
@@ -56,6 +70,7 @@ function waking(
     keeper?: boolean
     remote?: PushState | null
     on?: boolean
+    vapid?: Vapid
     load?: () => Promise<any>
   } = {}
 ) {
@@ -71,7 +86,7 @@ function waking(
       }),
     (s) => handed.push(s),
     {
-      state: { on: opts.on ?? true, vapid: null },
+      state: { on: opts.on ?? true, vapid: opts.vapid ?? null },
       rules: () => ({ names: ['kai'], saved: ['bo'] }),
       keeper: () => opts.keeper ?? true,
       remote: () => remote
@@ -133,6 +148,30 @@ test('one push app is used without asking; the endpoint goes to the keeper', asy
       saved: ['bo']
     }
   ])
+})
+
+test('turned on in an older ekho, with nothing registered: set up on start', async (t) => {
+  const { w, push, handed } = waking(['ntfy'], { vapid: { publicKey: 'PUB', privateKey: 'PRIV' } })
+  await w.start()
+  t.equal(w.error, null)
+  t.deepStrictEqual(push.registered, [{ distributor: 'ntfy', vapid: 'PUB' }], 'the saved key kept')
+  t.equal(handed.length, 0, 'nothing handed over before there is an endpoint')
+  push.give('https://push.example.net/up/1')
+  t.equal(handed.length, 1)
+})
+
+test('registered by an older ekho: the same push app is kept', async (t) => {
+  const { w, push } = waking(['ntfy', 'sunup'], { remote: 'on' })
+  push.current = {
+    distributor: 'sunup',
+    endpoint: 'https://push.example.net/up/1',
+    p256dh: 'BKEY',
+    auth: 'AUTH',
+    status: 'on'
+  }
+  await w.start()
+  t.equal(push.registered[0].distributor, 'sunup')
+  t.equal(w.error, null)
 })
 
 test('several push apps: the user chooses', async (t) => {

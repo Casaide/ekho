@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<!-- Turned on with nothing registered yet, as the first time, or after the
+     addon's settings were cleared: ekho looks for a push app rather than
+     registering with none. -->
+<map />

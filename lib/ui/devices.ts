@@ -133,9 +133,7 @@ export default class Devices {
         break
       case 'broken':
         say(
-          'notifications when closed couldn’t start' +
-            (waking.error ? ': ' + waking.error : '') +
-            '. everything else in ekho works.',
+          'couldn’t set up notifications for when ekho is closed. messages still come while it’s open. try again, or turn it off for now.',
           colors.failed
         )
         row([

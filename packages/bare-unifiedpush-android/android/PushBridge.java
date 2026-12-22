@@ -137,7 +137,8 @@ public class PushBridge {
   }
 
   // Where things stand, as JSON: { distributor, endpoint, p256dh, auth,
-  // status } (status: none, registering, on, failed, gone).
+  // status } (status: none, registering, on, failed, gone). A null one is left
+  // out, as JSONObject does; state.js puts it back.
   public static String state(Context context) throws Exception {
     SharedPreferences prefs = prefs(context);
     JSONObject state = new JSONObject();

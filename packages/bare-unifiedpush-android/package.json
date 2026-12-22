@@ -13,6 +13,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "state.js",
     "binding.cc",
     "binding.js",
     "CMakeLists.txt",
