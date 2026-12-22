@@ -52,6 +52,8 @@ export default class Linker extends EventEmitter {
   profiles: Profiles | null
   _sleep: Promise<void>
   _pushed: Map<string, string>
+  // Stops doing what each linked device asks for, by its swarm key.
+  _stops: Map<string, (() => void)[]>
   // As a linked device, before its outbox is open: what was done here, to
   // ask of the phone once it is.
   _waiting: Command[]
@@ -77,6 +79,7 @@ export default class Linker extends EventEmitter {
     this.profiles = null
     this._sleep = Promise.resolve()
     this._pushed = new Map()
+    this._stops = new Map()
     this._waiting = []
     if (this.linked) this._hold()
 
@@ -169,6 +172,8 @@ export default class Linker extends EventEmitter {
     this.messenger.paths.remove(remoteName(device))
     this.pushes.delete(device.name)
     this._pushed.delete(device.swarm)
+    for (const stop of this._stops.get(device.swarm) ?? []) stop()
+    this._stops.delete(device.swarm)
   }
 
   // As the hub: give every linked device that runs IRC itself the login.
@@ -275,6 +280,8 @@ export default class Linker extends EventEmitter {
     if (this.recorder === null || this.messenger.paths.get(remoteName(device)) !== null) return
     const history = await this.devices.remoteLog<Record>(device.history)
     const asks = await this.devices.remoteLog<Ask>(device.asks)
+    // Forgotten while they opened.
+    if (this.recorder === null || !this.devices.saved.devices.includes(device)) return
     // Linked devices know the phone by its feed's key: that's who their
     // answers to its asks are for.
     const self = b4a.toString(this.devices.feed.key, 'hex')
@@ -293,7 +300,7 @@ export default class Linker extends EventEmitter {
       this.emit('change')
     })
     this.messenger.paths.add(remote)
-    this.recorder.follow(asks, device.swarm, device.asks.done)
+    this._stopWith(device, this.recorder.follow(asks, device.swarm, device.asks.done))
     // Its push carrier, read for how waking this phone goes; not a path.
     const push = new RemoteCarrier('push via ' + device.name, 'push', history, this.devices.asks, {
       self,
@@ -306,9 +313,15 @@ export default class Linker extends EventEmitter {
     await push.update()
   }
 
+  _stopWith(device: Device, stop: () => void): void {
+    this._stops.set(device.swarm, [...(this._stops.get(device.swarm) ?? []), stop])
+  }
+
   async _follow(device: Device): Promise<void> {
     const outbox = await this.devices.outboxOf(device)
-    this.hub?.follow(outbox, device.swarm, device.done)
+    // Forgotten while it opened.
+    if (this.hub === null || !this.devices.saved.devices.includes(device)) return
+    this._stopWith(device, this.hub.follow(outbox, device.swarm, device.done))
   }
 
   // `catchUp`: on starting up already linked, rather than just linked, when

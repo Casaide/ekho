@@ -56,8 +56,10 @@ export interface Saved {
   // `synced` once a whole state from it has been applied, since linking.
   // `ble`: the hub's Bluetooth key, hex, from hubs that send it.
   // `history`, `asks`: the hub's, as on a Device.
+  // `swarm`: the hub's swarm key, hex: only it is replicated with.
   hub:
     | (Remote & {
+        swarm: string
         applied: number
         synced?: boolean
         ble?: string
@@ -67,8 +69,9 @@ export interface Saved {
     | null
 }
 
-// 2: cores encrypted; 1 had them in the clear.
-const VERSION = 2
+// 2: cores encrypted; 1 had them in the clear. 3: a linked device knows the
+// hub's swarm key.
+export const VERSION = 3
 
 // What a linking request may carry: names, keys, nothing big. Checked before
 // it's parsed, as anyone holding the code can send one.
@@ -187,6 +190,7 @@ export default class Devices extends EventEmitter {
     const feed = {
       key: b4a.toString(this.feed.key, 'hex'),
       encryption: this.saved.feed,
+      swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
       ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
       ...this._mine()
     }
@@ -267,7 +271,14 @@ export default class Devices extends EventEmitter {
     // checks that before this.
     const feed = JSON.parse(b4a.toString(result.data))
 
-    this.saved.hub = { key: feed.key, encryption: feed.encryption, applied: 0 }
+    if (!isHex(feed.swarm)) throw new Error('the other device runs an older ekho')
+
+    this.saved.hub = {
+      key: feed.key,
+      encryption: feed.encryption,
+      swarm: feed.swarm,
+      applied: 0
+    }
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.history)) this.saved.hub.history = { ...pick(feed.history), read: 0 }
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
@@ -302,12 +313,14 @@ export default class Devices extends EventEmitter {
 
   forget(device: Device): void {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
+    this._drop(device.swarm)
     this.emit('change')
   }
 
   unlink(): void {
     if (this.saved.hub !== null) {
       this.swarm.leave(crypto.discoveryKey(b4a.from(this.saved.hub.key, 'hex')))
+      this._drop(this.saved.hub.swarm)
     }
     this.saved.hub = null
     this.hubFeed = null
@@ -346,12 +359,13 @@ export default class Devices extends EventEmitter {
   // or its Bluetooth key.
   knows(key: Uint8Array): boolean {
     const hex = b4a.toString(key, 'hex')
-    if (this.saved.hub?.ble === hex) return true
+    const { hub } = this.saved
+    if (hub !== null && (hub.swarm === hex || hub.ble === hex)) return true
     return this.saved.devices.some((d) => d.swarm === hex || d.ble === hex)
   }
 
   _replicate(conn: any): void {
-    if (this._replicating.has(conn) || !this._known(conn.remotePublicKey)) return
+    if (this._replicating.has(conn) || !this.knows(conn.remotePublicKey)) return
     this._replicating.add(conn)
     this.store.replicate(conn)
   }
@@ -361,11 +375,11 @@ export default class Devices extends EventEmitter {
     for (const conn of this.swarm.connections) this._replicate(conn)
   }
 
-  _known(key: Uint8Array): boolean {
-    // A linked device connects to its hub without knowing the hub's swarm
-    // key, so it replicates with whoever is on the hub's topic: they can only
-    // read cores whose keys they hold.
-    return this.saved.hub !== null || this.knows(key)
+  // No longer linked: a connection open now would go on replicating.
+  _drop(swarm: string): void {
+    for (const conn of [...this.swarm.connections]) {
+      if (b4a.toString(conn.remotePublicKey, 'hex') === swarm) conn.destroy()
+    }
   }
 }
 

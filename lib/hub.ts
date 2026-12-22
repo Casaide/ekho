@@ -282,13 +282,15 @@ export default class Hub extends EventEmitter {
   }
 
   // Read a linked device's outbox from `done`, now and as it grows.
-  follow(outbox: Log<Command>, key: string, done = 0): void {
+  follow(outbox: Log<Command>, key: string, done = 0): () => void {
     let reading = false
+    let stopped = false
     const read = async () => {
       if (reading) return
       reading = true
-      while (done < outbox.length) {
+      while (!stopped && done < outbox.length) {
         const command = await outbox.get(done)
+        if (stopped) break
         done++
         this.run(command)
         this.emit('done', key, done)
@@ -297,6 +299,9 @@ export default class Hub extends EventEmitter {
     }
     outbox.on('append', read)
     read()
+    return () => {
+      stopped = true
+    }
   }
 
   // Tell a linked device that runs IRC itself what to connect with, sealed

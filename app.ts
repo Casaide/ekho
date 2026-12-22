@@ -41,6 +41,7 @@ import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
+import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
@@ -214,7 +215,7 @@ let serverChannels: { name: string; users: number; topic: string }[] | null = nu
 let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
-const linkedAtStart = saved?.link?.version === 2 && saved.link.hub !== null
+const linkedAtStart = saved?.link?.version === LINK_VERSION && saved.link.hub !== null
 // Nostr: this install's own key, made once, and a carrier for the relays
 // the user adds. A linked device has none: the phone's paths are its own.
 const nostrSecret: Uint8Array = part(

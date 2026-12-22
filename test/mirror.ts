@@ -725,3 +725,26 @@ test('a hub closed while it writes is done once flushed', async (t) => {
   clearInterval(timer)
   t.ok(written > 0)
 })
+
+test('once stopped, what a forgotten device asks is not done', async (t) => {
+  const { stream, messenger } = phone()
+  const outbox = new FakeLog<Command>()
+  const feed = new FakeLog<Entry>()
+  const hub = new Hub(messenger, feed)
+  await hub.ready()
+  const stop = hub.follow(outbox, 'mac')
+
+  const georgi = messenger.contacts.byNick('georgi')!
+  const mac = new Messenger({ mesh: true, ircChannel: '#mesh' })
+  const mirror = new Mirror(mac, feed, outbox)
+  await mirror.update()
+  mac.send(mac.contacts.byNick('georgi')!, 'one')
+  await settle()
+  t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'])
+
+  stop()
+  mac.send(mac.contacts.byNick('georgi')!, 'two')
+  await settle()
+  t.deepStrictEqual(stream.lines, ['PRIVMSG georgi :one'], 'not sent')
+  t.equal(messenger.thread(georgi).length, 2)
+})
