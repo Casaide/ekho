@@ -219,10 +219,7 @@ async function rolledBack(t: any, s: any, knows: boolean) {
   }
 
   const older = new AlwaysOn(before, irc.dial, { name: 'pi', bootstrap, grace: 200, again: 200 })
-  t.teardown(async () => {
-    await older.destroy()
-    fs.rmSync(before, { recursive: true, force: true })
-  })
+  t.teardown(() => older.destroy())
   return older
 }
 
@@ -241,7 +238,11 @@ async function startedAgain(t: any, s: any, older: AlwaysOn) {
     grace: 200,
     again: 200
   })
-  t.teardown(() => newest.destroy())
+  // Its folder goes only once it's closed.
+  t.teardown(async () => {
+    await newest.destroy()
+    fs.rmSync(older.dir, { recursive: true, force: true })
+  })
   await newest.ready()
   t.ok(newest.linked, 'still linked')
   await told
