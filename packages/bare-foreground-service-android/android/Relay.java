@@ -128,7 +128,7 @@ final class Relay implements Runnable {
       String type = message.getString(0);
       if ("EVENT".equals(type)) {
         JSONObject event = message.getJSONObject(2);
-        if (event.optInt("kind") != 1059 || !tagged(event)) return;
+        if (event.optInt("kind") != 1059 || !tagged(event) || data(event)) return;
         String id = event.getString("id");
         listener.onWrap(this, id, firstRun && !caughtUp);
       } else if ("EOSE".equals(type)) {
@@ -147,6 +147,21 @@ final class Relay implements Runnable {
     } catch (Throwable e) {
       // Not something we asked for.
     }
+  }
+
+  // Sealed data, not a message: ekho's own (a profile, a key notice) says
+  // so outside the seal with the kind inside (`k`). Chat (14) and files (15)
+  // are messages; a wrap that says nothing may be either, and counts.
+  private boolean data(JSONObject event) {
+    JSONArray tags = event.optJSONArray("tags");
+    if (tags == null) return false;
+    for (int i = 0; i < tags.length(); i++) {
+      JSONArray tag = tags.optJSONArray(i);
+      if (tag == null || !"k".equals(tag.optString(0))) continue;
+      String kind = tag.optString(1);
+      return !kind.equals("14") && !kind.equals("15");
+    }
+    return false;
   }
 
   private boolean tagged(JSONObject event) {

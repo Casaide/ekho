@@ -3,6 +3,7 @@
 // each subscription it's sent and, when asked over HTTP (POST /wrap), sends
 // every subscriber a new gift wrap (kind 1059) tagged with the key it asked
 // for. The wrap is random bytes: the listener only counts it, never opens it.
+// POST /data sends one marked as data, which the listener passes over.
 // GET /subscribers says how many are subscribed now.
 //
 //   node scripts/fake-relay.cjs [port]   (default 7777)
@@ -13,7 +14,7 @@ const port = Number(process.argv[2] || 7777)
 const subscribers = new Set()
 
 const server = http.createServer((req, res) => {
-  if (req.method === 'POST' && req.url === '/wrap') {
+  if (req.method === 'POST' && (req.url === '/wrap' || req.url === '/data')) {
     let sent = 0
     for (const sub of subscribers) {
       const event = {
@@ -21,7 +22,14 @@ const server = http.createServer((req, res) => {
         pubkey: crypto.randomBytes(32).toString('hex'),
         created_at: Math.floor(Date.now() / 1000) - Math.floor(Math.random() * 86400),
         kind: 1059,
-        tags: [['p', sub.pub]],
+        // ekho's own data says so outside the seal; a message doesn't.
+        tags:
+          req.url === '/data'
+            ? [
+                ['p', sub.pub],
+                ['k', '30078']
+              ]
+            : [['p', sub.pub]],
         content: crypto.randomBytes(200).toString('base64'),
         sig: crypto.randomBytes(64).toString('hex')
       }

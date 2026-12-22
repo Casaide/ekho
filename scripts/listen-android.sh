@@ -5,6 +5,7 @@
 # keeps quiet while ekho runs:
 #
 #   open        ekho running: no "New message" (ekho tells of its own)
+#   data        ekho's own data while closed (a profile): no word
 #   swiped      swiped from recents: ekho's process ends, the listener's not
 #   reopened    opening ekho clears it
 #   asleep      the phone idle (Doze, forced): still told
@@ -142,6 +143,12 @@ swipe() {
 }
 
 swipe swiped
+# ekho's own data (a profile, a key notice) first: never a "New message".
+for _ in $(seq 3); do
+  curl -s -X POST $relay/data > /dev/null
+  sleep 5
+done
+check data 0
 wrap
 check swiped 1
 
