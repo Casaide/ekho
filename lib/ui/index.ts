@@ -51,6 +51,7 @@ import type { WakingStatus } from '../waking.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
 import type Languages from '../languages.ts'
+import type GroundFile from '../ground-file.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -204,6 +205,8 @@ export default class Ui extends EventEmitter {
   pinned: string[]
   // What you write can go out in these, where translators run.
   languages: Languages | null
+  // Draws the map's background; null where it can't be.
+  ground: GroundFile | null
   // The language each chat's goes out in, by contact id; none, as typed.
   // Saved (`writesIn`).
   writesIn: Record<string, string>
@@ -304,6 +307,7 @@ export default class Ui extends EventEmitter {
       cleared?: Record<string, number>
       pinned?: string[]
       languages?: Languages
+      ground?: GroundFile
       writesIn?: Record<string, string>
       originals?: boolean
       where?: Where
@@ -328,6 +332,7 @@ export default class Ui extends EventEmitter {
     this.cleared = opts.cleared ?? {}
     this.pinned = opts.pinned ?? []
     this.languages = opts.languages ?? null
+    this.ground = opts.ground ?? null
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.where = opts.where ?? new Where()
@@ -562,7 +567,7 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'thread' && this._thread.menu.open) {
-      this._thread.menu.show(false)
+      this._thread.menu.back()
       return true
     }
     if (TABS.includes(this.page)) this.open('chats')

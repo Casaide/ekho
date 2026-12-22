@@ -1,13 +1,13 @@
-import { colors, view, text, press } from './kit.ts'
+import { colors, view, text, press, clear } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
 
-// Where a message is written: anything to show before sending (`above`),
-// the input with the count and a small cross to clear it in its corner, then
-// a row along the bottom: how it goes (`route`, filled by the screen) and
-// the language it goes out in and send at the right; how much of the limit is
-// used runs along the bottom edge. It lays out and lights its parts; what
-// they say, and what send, the language and the cross do, are the screen's.
+// Where a message is written: anything to show before sending (`above`), the
+// way to its options and the input, with the count and a small cross to clear
+// it in its corner, then a row along the bottom: how it goes (`route`, filled
+// by the screen) and send at the right; how much of the limit is used runs
+// along the bottom edge. It lays out and lights its parts; what they say, and
+// what send, the options and the cross do, are the screen's.
 export default class Composer {
   root: any
   input: any
@@ -19,15 +19,16 @@ export default class Composer {
   _rest: any
   _clear: any
   _send: any
-  _language: any
-  _languageLabel: any
+  _line: any
+  _options: any
+  _optionsColor: string
   _label: any
   _focused: boolean
   _ready: boolean
   _color: string
   _meterColor: string
 
-  constructor(input: any, onsend: () => void, onclear: () => void, onlanguage: () => void) {
+  constructor(input: any, onsend: () => void, onclear: () => void, onoptions: () => void) {
     const look = style.composer
     this.input = input
     this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
@@ -39,8 +40,9 @@ export default class Composer {
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
     this._label = text('SEND', look.send(false, colors.accent).label)
     this._send = press(view({}, [this._label]), onsend)
-    this._languageLabel = text('', look.language(false).label, 1)
-    this._language = press(view({ display: 'none' }, [this._languageLabel]), onlanguage)
+    this._options = press(view({ display: 'none' }), onoptions)
+    this._options.icon = 'options'
+    this._optionsColor = ''
     this._focused = false
     this._ready = false
     this._color = colors.accent
@@ -49,14 +51,19 @@ export default class Composer {
     this.input.on('focus', () => this._focus(true))
     this.input.on('blur', () => this._focus(false))
 
+    this._line = view(look.line(false), [
+      this._options,
+      // A tap anywhere by the text is a tap on the input.
+      press(view({ flex: 1 }, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
+        this.input.focus()
+      )
+    ])
+
     this.root = view(look.frame(), [
       this._rule,
       this.above,
-      // A tap anywhere on the text's line is a tap on the input.
-      press(view({}, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
-        this.input.focus()
-      ),
-      view(look.tools(), [this.route, view({ flex: 1 }), this._language, this._send]),
+      this._line,
+      view(look.tools(), [this.route, view({ flex: 1 }), this._send]),
       view(look.meter(colors.accent).track, [this._used, this._rest])
     ])
     this._paint()
@@ -87,13 +94,16 @@ export default class Composer {
     this._paint()
   }
 
-  // The language it goes out in, lit when it's not as typed; null leaves
-  // the choice out.
-  setLanguage(name: string | null, on: boolean): void {
-    const look = style.composer.language(on)
-    this._language.style = { ...look.box, display: name === null ? 'none' : 'flex' }
-    this._languageLabel.style = { ...this._languageLabel.style, ...look.label }
-    this._languageLabel.text = (name ?? '') + ' ▴'
+  // The way to the options for what's written, lit while one is on; null
+  // where there are none.
+  setOptions(on: boolean | null): void {
+    const { box, color } = style.composer.options(on === true)
+    this._options.style = { ...this._options.style, ...box, display: on === null ? 'none' : 'flex' }
+    this._line.style = style.composer.line(on !== null)
+    if (color === this._optionsColor) return
+    this._optionsColor = color
+    clear(this._options)
+    this._options.appendChild(glyph('settings', color))
   }
 
   _focus(on: boolean): void {

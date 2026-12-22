@@ -5,10 +5,12 @@ import Towns from '../lib/towns.ts'
 import {
   apart,
   cellRect,
+  countriesIn,
   far,
   fit,
-  landIn,
+  grouped,
   moved,
+  rule,
   toEarth,
   toScreen,
   townsIn,
@@ -120,26 +122,40 @@ test('map: zoomed in on a point, it stays under the finger', (t) => {
   t.ok(close(x, 280, 1) && close(y, 300, 1), x + ', ' + y)
 })
 
-test('map: the whole world, its land where it is, and its biggest towns', (t) => {
+test('map: the whole world, and its biggest towns', (t) => {
   const look = world(SIZE, { below: 190 })
   const west = toScreen(look, SIZE, { lat: 0, lon: -169 })
   const east = toScreen(look, SIZE, { lat: 0, lon: 179 })
   t.ok(west.x >= 0 && east.x <= SIZE.width, 'all of it across')
-
-  const land = (at: { lat: number; lon: number }, from = look) => {
-    const { x, y } = toScreen(from, SIZE, at)
-    return landIn(from, SIZE).some(
-      (r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
-    )
-  }
-  const places = { paris: { lat: 48.8, lon: 2.3 }, tokyo: { lat: 35.7, lon: 139.6 } }
-  for (const at of [...Object.values(places), { lat: -15.8, lon: -47.9 }]) t.ok(land(at))
-  t.notOk(land({ lat: 35, lon: -45 }), 'the Atlantic is sea')
-  t.notOk(land({ lat: -30, lon: 80 }), 'and the Indian Ocean')
-  const near = { ...places.tokyo, scale: 10 }
-  t.ok(land(places.tokyo, near) && !land({ lat: 35, lon: 150 }, near), 'closer in too')
-  t.deepStrictEqual(landIn({ ...near, scale: 100 }, SIZE), [], 'no squares from close by')
-
   const towns = townsIn(look, SIZE, null as never).map((t) => t.name)
-  t.ok(towns.length > 100 && towns.includes('Tokyo'), 'without reading the town list')
+  t.ok(towns.length > 100 && towns.includes('Istanbul'), 'without reading the town list')
+})
+
+test('map: a country is named once its name fits over it', (t) => {
+  const at = (scale: number) =>
+    countriesIn({ lat: 46, lon: 14, scale }, 9).map((country) => country.name)
+  t.ok(at(12).includes('Brazil') && !at(12).includes('Slovenia'))
+  t.ok(at(88).includes('Slovenia'))
+})
+
+test('map: things near each other are one, in the middle of them', (t) => {
+  const at = (x: number, y = 0) => ({ x, y })
+  const groups = grouped([at(0), at(100), at(10), at(20)], 30)
+  t.deepStrictEqual(groups, [
+    { x: 10, y: 0, of: [at(0), at(10), at(20)] },
+    { x: 100, y: 0, of: [at(100)] }
+  ])
+  const chain = grouped([at(0), at(31), at(29), at(60)], 30)
+  for (const a of chain) {
+    for (const b of chain) t.ok(a === b || Math.abs(a.x - b.x) >= 30, 'none left near another')
+  }
+  t.equal(chain.flatMap((g) => g.of).length, 4, 'and nobody lost')
+})
+
+test('map: the scale is a round distance, as long as it is on screen', (t) => {
+  t.deepStrictEqual(rule({ lat: 0, lon: 0, scale: 111.32 }), { says: '50 km', width: 50 })
+  for (const scale of [1, 88, 1500, 60_000]) {
+    const { width } = rule({ lat: 0, lon: 0, scale })
+    t.ok(width > 30 && width <= 90, scale + ': ' + width)
+  }
 })
