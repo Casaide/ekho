@@ -128,7 +128,8 @@ interface Link {
 // One file's core, open while it moves.
 interface Run {
   record: FileRecord
-  link: Link
+  // Null for one that's all here, and only has to be saved.
+  link: Link | null
   core: Core | null
   stopped: boolean
   // All here, and being saved: that needs no link.
@@ -230,6 +231,11 @@ export default class Files extends EventEmitter {
   runs(record: FileRecord): boolean {
     const run = this._runs.get(record)
     return run !== undefined && run.moved > this._now() - STALLED
+  }
+
+  // All here and being saved: too late to stop.
+  saves(record: FileRecord): boolean {
+    return this._runs.get(record)?.storing === true
   }
 
   // Offer a file the user picked: copied first, then said. Rejects with
@@ -374,7 +380,7 @@ export default class Files extends EventEmitter {
     for (const run of this._runs.values()) {
       if (run.record.contact !== contact) continue
       if (run.record.way === 'out') run.core?.replicate(conn)
-      else if (kind === 'direct' && run.link.kind === 'ble' && !run.storing) this._halt(run)
+      else if (kind === 'direct' && run.link?.kind === 'ble' && !run.storing) this._halt(run)
     }
     for (const r of this.records) if (r.contact === contact && (!over(r) || !r.told)) this._tell(r)
     this._pump()
@@ -571,7 +577,7 @@ export default class Files extends EventEmitter {
       const running = [...this._runs.keys()].filter((r) => r.way === record.way).length
       if (running >= (record.way === 'in' ? GETTING : GIVING)) continue
       const link = this._link(record.contact)
-      if (link === null) continue
+      if (link === null && !(record.way === 'in' && record.have === record.size)) continue
       const run: Run = {
         record,
         link,
@@ -643,6 +649,12 @@ export default class Files extends EventEmitter {
   // was said to be.
   async _fetch(run: Run, core: Core): Promise<boolean> {
     const { record, link } = run
+    if (whole(core, record.size)) return true
+    if (link === null) {
+      // Not all here after all: it waits for them like any other.
+      record.have = core.contiguousLength * BLOCK
+      return false
+    }
     const blocks = blocksOf(record.size)
     const window = WINDOW[link.kind]
     // Not what was offered: dropped as soon as they say so, not once it's

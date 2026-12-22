@@ -303,6 +303,24 @@ with_uri(js_env_t *env, js_callback_info_t *info, const char *method) {
   return undefined(env);
 }
 
+// close(fd): one picked that nobody waits for.
+static js_value_t *
+bare_files_android_close(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 1;
+  js_value_t *argv[1];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  int32_t fd;
+  err = js_get_value_int32(env, argv[0], &fd);
+  assert(err == 0);
+  close(fd);
+
+  return undefined(env);
+}
+
 static js_value_t *
 bare_files_android_commit(js_env_t *env, js_callback_info_t *info) {
   return with_uri(env, info, "commit");
@@ -364,6 +382,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
   V("write", bare_files_android_write)
   V("commit", bare_files_android_commit)
   V("discard", bare_files_android_discard)
+  V("close", bare_files_android_close)
   V("open", bare_files_android_open)
 #undef V
 

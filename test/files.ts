@@ -560,3 +560,31 @@ test('what was written down wrong is left out', (t: any) => {
   t.equal(files.records.length, 1)
   return files.close()
 })
+
+test('ekho closed while saving saves it on starting, with nobody there', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  const bytes = crypto.randomBytes(200_000)
+  await ann.files.offer('bob', picked(bytes))
+  await until(() => bob.files.records.length === 1)
+  let written = ''
+  bob.place.onwrite = () => {
+    written = written || bob.written
+    bob.place.full = true
+  }
+  bob.files.want(bob.only)
+  const drop = await link(ann, bob)
+  bob.online = false
+  await until(() => bob.only.problem === 'save')
+  await drop()
+
+  bob.written = written
+  bob.place.onwrite = () => {}
+  bob.place.full = false
+  await bob.restart()
+  t.equal(bob.only.problem, null)
+  await until(() => bob.only.state === 'done')
+  t.ok(b4a.equals(bob.place.saved.get('trip.jpg')!, bytes))
+  bob.online = true
+  await until(() => ann.only.state === 'done')
+})

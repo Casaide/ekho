@@ -1654,6 +1654,8 @@ function wireFiles({ place, pick, open }: Saved) {
     say: (contact, body) => known?.say(contact, body) === true,
     free: () => free(folder)
   })
+  // Some of them wrong: left out, with all of it kept aside.
+  if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
   known = new Attachments(messenger, files, { pick, open, near })
   const link = (conn: unknown, by: unknown, kind: 'ble' | 'direct') =>

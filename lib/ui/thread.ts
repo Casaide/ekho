@@ -1454,6 +1454,7 @@ export default class Thread {
     return {
       name: displayName(contact),
       moving: record !== null && attachments!.files.runs(record),
+      saving: record !== null && attachments!.files.saves(record),
       connects,
       asked: !near && standing(contact) === 'asked',
       failing: direct?.failing(contact.id) === true

@@ -1,7 +1,9 @@
 const binding = require('./binding')
 
 let ready = false
-let last = 0
+// From anywhere: the system can end ekho while its picker is open, and an
+// answer to the last run's pick mustn't be taken for one of this run's.
+let last = Math.floor(Math.random() * 1e9)
 // Those not back yet, by number: a slow one, as a file kept online is, still
 // goes to whoever asked for it.
 const waiting = new Map()
@@ -14,6 +16,10 @@ exports.pick = function pick() {
     ready = true
     binding.init((id, fd, name, size) => {
       const pending = waiting.get(id)
+      if (pending === undefined) {
+        if (fd >= 0) binding.close(fd)
+        return
+      }
       waiting.delete(id)
       if (fd === -1) pending.resolve(null)
       else if (fd < 0) pending.reject(new Error("Couldn't open the file"))

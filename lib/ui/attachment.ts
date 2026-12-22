@@ -10,6 +10,8 @@ export interface Now {
   name: string
   // On its way at this moment.
   moving: boolean
+  // All here and being saved: too late to stop.
+  saving: boolean
   // It takes connecting directly, which we haven't agreed to yet.
   connects: boolean
   // We did, and they haven't.
@@ -42,7 +44,7 @@ export function standing(r: FileRecord, now: Now): string {
       if (r.problem === 'space') return 'not enough space: it needs ' + size(room(r)) + ' free'
       if (r.problem === 'save') return "couldn't save it"
       if (r.problem === 'broken') return "what's here of it can't be read. try again from the start"
-      if (saving(r)) return 'saving'
+      if (now.saving) return 'saving'
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
       if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
@@ -66,7 +68,7 @@ export function standing(r: FileRecord, now: Now): string {
 // Whether it needs drawing anew. How far it got is only written over
 // (`progress`), so a tap on its buttons while it moves isn't lost.
 export function attachmentKey(r: FileRecord | null, now: Now): string {
-  return r === null ? 'none' : [r.state, r.problem, saving(r), connects(r, now)].join()
+  return r === null ? 'none' : [r.state, r.problem, now.saving, connects(r, now)].join()
 }
 
 // How far it got, on one already drawn.
@@ -130,14 +132,9 @@ export function attachment(
   return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
 }
 
-// All here: too late to stop.
-function saving(r: FileRecord): boolean {
-  return r.way === 'in' && r.state === 'wanted' && r.problem === null && r.have === r.size
-}
-
 // Whether agreeing to connect is what it waits for.
 function connects(r: FileRecord, now: Now): boolean {
-  const waits = r.state === 'wanted' && r.problem === null && !now.moving && !saving(r)
+  const waits = r.state === 'wanted' && r.problem === null && !now.moving && !now.saving
   return now.connects && (waits || (r.state === 'offered' && r.way === 'in'))
 }
 
@@ -149,7 +146,7 @@ function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): 
     ]
   }
   if (r.state === 'done' && r.way === 'in') return [button('open', open, chip(colors.accent))]
-  if (saving(r)) return []
+  if (now.saving) return []
   if (r.state === 'packing' || r.state === 'offered' || r.state === 'wanted') {
     return [
       ...(r.problem === null ? [] : [button('try again', get, chip(colors.accent))]),
