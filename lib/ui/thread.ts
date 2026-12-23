@@ -503,6 +503,7 @@ export default class Thread {
       if (perLine === this._perLine) return
       this._perLine = perLine
       this._grow()
+      this._mark(this._input.value)
     })
     this.menu = new MessageOptions(this.ui)
     this.offers = new Offers()

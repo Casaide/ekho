@@ -17,6 +17,8 @@ export default class Marks {
   _input: any
   _spans: Spans | null
   _shown: string
+  _value: string | null
+  _spots: Spot[]
 
   // `coloured`: the field's own text with colours in it, where it holds them.
   constructor(input: any, coloured: Spans | null = spans) {
@@ -24,6 +26,8 @@ export default class Marks {
     this._input = input
     this._spans = coloured
     this._shown = ''
+    this._value = null
+    this._spots = []
     if (coloured !== null) {
       this._forget()
     } else if (Bare.platform === 'linux') {
@@ -36,15 +40,22 @@ export default class Marks {
 
   // The `spots` of what's in the box, or none.
   show(value: string, spots: Spot[]): void {
-    // Typing around one moves it by itself: only another set is written, as
-    // that restarts the keyboard's word.
-    const now = this._spans
-      ? spots.map(({ start, end }) => value.slice(start, end)).join('\n')
-      : spots.map(({ end }) => value.slice(0, end)).join('\n')
-    if (now === this._shown) return
-    if (this._spans === null && Bare.platform === 'linux') this._draw(value, spots)
-    else if (this._spans !== null && value !== '')
-      this._write(this._spans(value, spots, colors.lora))
+    if (this._spans !== null) return this._colour(value, spots, this._spans)
+    if (Bare.platform !== 'linux') return
+    const now = spots.map(({ end }) => value.slice(0, end)).join('\n')
+    if (now !== this._shown) this._draw(value, spots)
+    this._shown = now
+  }
+
+  // Writing to the field restarts the keyboard's word. So it's only for
+  // another set of names, as typing around one moves its colour with it, and
+  // never when nothing was typed: who's there may change halfway a word.
+  _colour(value: string, spots: Spot[], coloured: Spans): void {
+    if (value === this._value) return
+    const now = spots.map(({ start, end }) => value.slice(start, end)).join('\n')
+    if (now !== this._shown && value !== '') this._write(coloured(value, spots, colors.lora))
+    this._value = value
+    this._spots = spots
     this._shown = now
   }
 
@@ -82,7 +93,12 @@ export default class Marks {
     this._input._write = (value: string) => {
       write.call(this._input, value)
       this._shown = ''
+      this._value = null
     }
+    // Pasted over, it's lost, though the same name may be in what's pasted.
+    this._input.on('keypress', ({ start, end }: Spot) => {
+      if (this._spots.some((spot) => start <= spot.start && end >= spot.end)) this._shown = ''
+    })
   }
 }
 
