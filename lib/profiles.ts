@@ -41,6 +41,18 @@ export function roomKey(id: string): string {
   return ROOM + id
 }
 
+// A machine's picture, set by you, is kept the same way, by the key it signs
+// with. It goes to your linked devices and nowhere else.
+const MACHINE = 'machine:'
+
+export function machineKey(key: string): string {
+  return MACHINE + key
+}
+
+export function isMachineKey(key: string): boolean {
+  return key.startsWith(MACHINE)
+}
+
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
 
@@ -187,6 +199,11 @@ export default class Profiles extends EventEmitter {
     const v = Math.max(at, (before?.v ?? 0) + 1)
     this._theirs.set(key, { v, name: '', about: by, picture })
     this.emit('update', key)
+  }
+
+  // A machine's picture as you set it, or none.
+  machine(key: string, picture: Uint8Array | null): void {
+    this.room(machineKey(key), picture, '', this.now())
   }
 
   // The rooms with a picture here, or that had one, by conversation id.

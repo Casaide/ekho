@@ -30,7 +30,7 @@ import Profiling from './lib/profiling.ts'
 import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
-import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
+import { NewerError, PICTURE, PICTURE_SIZE, isMachineKey } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
 import Watching, { placeRelays } from './lib/watching.ts'
@@ -2301,6 +2301,10 @@ if (machines !== null) {
   })
   const sync = () => void current.sync()
   linked.then(sync, sync)
+  // The addon shows the picture you gave it while ekho is closed.
+  profiling?.profiles.on('update', (key) => {
+    if (isMachineKey(key as string)) sync()
+  })
   // Unlinked, the machines of the phone this was linked to are not its own:
   // they know that phone's key, not ours.
   let was = linkedAtStart

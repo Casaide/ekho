@@ -52,7 +52,7 @@ const MATCHES = 8
 export default class ContactScreen {
   ui: Ui
   root: any
-  // Picking a channel's picture.
+  // Picking a channel's picture, or a machine's.
   pick: PicturePick
 
   _back: any
@@ -82,7 +82,8 @@ export default class ContactScreen {
 
     this._picking = null
     this.pick = new PicturePick(ui, (picture) => {
-      return this._share(this._picking!, picture)
+      const contact = this._picking!
+      return contact.channel ? this._share(contact, picture) : this._give(contact, picture)
     })
 
     const leave = () => (opts.side ? this.ui.toggleInfo() : this.ui.back())
@@ -173,16 +174,9 @@ export default class ContactScreen {
     }
     if (!sharing?.has(contact.id)) return
 
-    const open = () => {
-      this._picking = contact
-      this.pick.note = 'everyone in ' + name + ' who uses ekho will see it'
-      this.pick.open()
-    }
+    const note = 'everyone in ' + name + ' who uses ekho will see it'
     content.appendChild(
-      view({ flexDirection: 'row', gap: 16 }, [
-        link(set === null ? 'add picture' : 'change picture', open),
-        ...(set === null ? [] : [link('remove', () => this._share(contact, null))])
-      ])
+      this._pictureLinks(contact, set !== null, note, () => this._share(contact, null))
     )
     content.appendChild(
       text('everyone in this channel who uses ekho sees it, and can change it.' + this._limits(), {
@@ -190,6 +184,38 @@ export default class ContactScreen {
         fontSize: 11,
         lineHeight: 16
       })
+    )
+  }
+
+  _pictureLinks(contact: Contact, set: boolean, note: string, remove: () => void): any {
+    const open = () => {
+      this._picking = contact
+      this.pick.note = note
+      this.pick.open()
+    }
+    return view({ flexDirection: 'row', gap: 16 }, [
+      link(set ? 'change picture' : 'add picture', open),
+      ...(set ? [link('remove', remove)] : [])
+    ])
+  }
+
+  // A machine's picture is yours to give, and stays on your devices.
+  _give(contact: Contact, picture: Uint8Array | null): null {
+    this.ui.profiling!.profiles.machine(contact.machine!.key, picture)
+    return null
+  }
+
+  // Giving a machine a picture; a linked device leaves that to the phone.
+  _machinePicture(contact: Contact): void {
+    const { profiling, linking } = this.ui
+    if (!contact.saved || profiling === null || linking.role === 'linked') return
+    const content = this._body.content
+    if (this.pick.error !== null) {
+      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+    }
+    const set = profiling.picture(contact) !== null
+    content.appendChild(
+      this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
     )
   }
 
@@ -569,6 +595,7 @@ export default class ContactScreen {
       this._invite(contact)
       this._notify(contact)
     }
+    if (contact.machine !== null) this._machinePicture(contact)
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.

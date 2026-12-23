@@ -10,7 +10,16 @@ import Profiling from '../lib/profiling.ts'
 import Heard from '../lib/heard.ts'
 import Messenger from '../lib/messenger.ts'
 import { fresh } from '../lib/setup.ts'
-import Profiles, { AHEAD, FRAME, HAVE, PICTURE, TYPE, decode, encode } from '../lib/profiles.ts'
+import Profiles, {
+  AHEAD,
+  FRAME,
+  HAVE,
+  PICTURE,
+  TYPE,
+  decode,
+  encode,
+  machineKey
+} from '../lib/profiles.ts'
 import ProfileLinks from '../lib/profile-link.ts'
 import ProfileNostr from '../lib/profile-nostr.ts'
 import { FakeNostr, clock, noisePair } from './helpers.ts'
@@ -383,6 +392,15 @@ function pictures(node: any): string[] {
   return found
 }
 
+// The innermost thing to press that says `label`, pressed.
+function touch(node: any, label: string): boolean {
+  for (const child of node.children ?? []) if (touch(child, label)) return true
+  if (!(node.listenerCount?.('pointerdown') > 0) || !texts(node).includes(label)) return false
+  node.emit('pointerdown', { x: 1, y: 1 })
+  node.emit('pointerup', { x: 1, y: 1 })
+  return true
+}
+
 function screens(t: any, opts: { linked?: boolean } = {}) {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
@@ -751,4 +769,69 @@ test('a contact met in person goes by the name their profile gives, unless you n
   messenger.rename(ana, 'Annie')
   ui.render()
   t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
+})
+
+const NAS = 'c'.repeat(64)
+
+test("a machine's picture is kept with it, for you and your linked devices", (t) => {
+  const { c, nostr, messenger, ui, profiling } = screens(t)
+  const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  profiling.profiles.machine(NAS, picture())
+  const file = ui.picture(nas)!
+  t.ok(fs.existsSync(file))
+  t.equal(nostr.sends.length, 0, 'sent to nobody')
+
+  // What a linked device is told, and a restart.
+  const [entry] = profiling.profiles.unfed()
+  t.equal(entry.key, machineKey(NAS))
+  const mac = screens(t, { linked: true })
+  const there = mac.messenger.addMachine({
+    key: NAS,
+    inbox: 'https://ntfy.example/in',
+    name: 'nas'
+  })
+  t.ok(mac.profiling.profiles.mirror(entry.key, entry.profile))
+  t.ok(mac.ui.picture(there) !== null, 'shown on a linked device')
+  const again = Profiles.from(JSON.parse(JSON.stringify(profiling)), { now: c.now })
+  t.deepStrictEqual(again.get(machineKey(NAS))!.picture, picture())
+
+  // Someone else changing leaves it; removing the machine takes it.
+  messenger.addContact({ name: 'Ivan', nostr: IVAN, saved: true })
+  t.equal(ui.picture(nas), file)
+  messenger.save(nas, false)
+  t.equal(ui.picture(nas), null)
+  t.equal(profiling.profiles.get(machineKey(NAS)), null)
+})
+
+test('a machine is given a picture on its info, changed and removed', async (t) => {
+  const { messenger, ui, profiling, picked } = screens(t)
+  const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
+  ui.showInfo(nas)
+  ui.render()
+  t.ok(texts(ui.root).includes('add picture'))
+  t.notOk(texts(ui.root).includes('remove'))
+
+  picked.push(jpegOf(640, 480))
+  const { pick } = (ui as any)._contact
+  touch(ui.root, 'add picture')
+  await tick()
+  ui.render()
+  t.ok(texts(pick.root).includes('only you will see it'))
+  await pick.use()
+  ui.render()
+  t.deepStrictEqual(profiling.profiles.get(machineKey(NAS))!.picture, picture())
+  t.ok(pictures((ui as any)._contact.root).includes(ui.picture(nas)!), 'on its info')
+  t.ok(texts(ui.root).includes('change picture'))
+
+  touch(ui.root, 'remove')
+  await tick()
+  ui.render()
+  t.equal(ui.picture(nas), null)
+  t.ok(texts(ui.root).includes('add picture'))
+
+  // Linked, it's the phone's to set.
+  ui.linking = { role: 'linked' } as never
+  ui.render()
+  t.notOk(texts(ui.root).includes('add picture'))
 })
