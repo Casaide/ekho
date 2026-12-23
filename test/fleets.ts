@@ -391,20 +391,38 @@ test('what was missed of a thing not described yet waits until it is', async (t)
   t.deepStrictEqual(fleets.toJSON()!.places[key], { epoch: 'one', since: 4, missing: {} })
 })
 
-test('of a long record only the newest is read, all at once', async (t) => {
+test('missed before its Master Control started again, it still comes', async (t) => {
+  // Each start skips a million numbers.
   const record: any[] = []
   const { fleets, key, thing } = await room(t, {}, record)
-  for (let seq = 1; seq <= 1500; seq++) {
-    const by = { key: null, name: 'n' + seq }
-    const run = { type: 'happened', seq, key: thing, kind: 'run', name: 'signIn', ts: seq * 60 }
-    record.push({ ...run, payload: { ok: true }, by })
+  const add = (seq: number) => {
+    const run = { type: 'happened', seq, key: thing, kind: 'run', name: 'signIn', ts: seq }
+    record.push({ ...run, payload: { ok: true }, by: { key: null, name: 'n' + seq } })
   }
+  for (let seq = 1; seq <= 400; seq++) add(seq)
+  add(1_000_400)
   const happened: string[] = []
   fleets.on('happened', ((_k: string, { text }: Happened) => happened.push(text)) as never)
   fleets.use([key])
-  await until(() => fleets.toJSON()?.places[key]?.since === 1500)
-  t.equal(happened.length, 1000)
-  t.equal(happened[0], 'n501: sign in')
+  await until(() => fleets.toJSON()?.places[key]?.since === 1_000_400)
+  t.equal(happened.length, 401, 'all at once')
+  t.equal(happened[0], 'n1: sign in')
+})
+
+test('a record without end is cut short', async (t) => {
+  const record: any[] = []
+  const { fleets, key, thing } = await room(t, {}, record)
+  for (let seq = 1; seq <= 1500; seq++) {
+    record.push({ type: 'happened', seq, key: thing, kind: 'run', name: 'signIn', ts: seq })
+  }
+  record.push({ type: 'happened', seq: 1501, key: 'x'.repeat(9000), kind: 'run', name: 'signIn' })
+  record.push({ type: 'happened', seq: 1502, key: thing, kind: 'run', name: 'moved', ts: 1 })
+  let count = 0
+  fleets.on('happened', () => count++)
+  fleets.use([key])
+  await until(() => fleets.toJSON()?.places[key]?.since === 1502)
+  t.equal(count, 1030)
+  t.notOk(JSON.stringify(fleets).includes('xx'), 'what is no key is not kept')
 })
 
 test('things nobody approved take no room from those that are', async (t) => {

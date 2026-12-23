@@ -891,7 +891,7 @@ function state() {
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
     machines: machines?.toJSON() ?? saved?.machines ?? null,
-    fleets: fleets?.toJSON() ?? saved?.fleets ?? null
+    fleets: fleets === null ? (saved?.fleets ?? null) : fleets.toJSON()
   }
 }
 
@@ -2511,7 +2511,11 @@ if (fleets !== null) {
       const contact = messenger.contacts.get('fleet:' + key)
       if (contact !== null) messenger.happened(contact, text, { change, at })
     })) as never)
-  Bare.on('suspend', () => guard('controls', () => fleets.onScreen(false)))
+  Bare.on('suspend', () => {
+    guard('controls', () => fleets.onScreen(false))
+    // What was running says it may have: written down before ekho can be ended.
+    saveNow()
+  })
   Bare.on('resume', () => guard('controls', () => fleets.onScreen(true)))
 }
 

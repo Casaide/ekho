@@ -84,6 +84,8 @@ interface Fleet {
   // newest then, up to which what comes was missed.
   asked: boolean
   last: number
+  // How many lines of what was missed were said since.
+  missed: number
   tries: number
   // When it last let us in, to tell a connection that lasts from one that
   // comes and goes.
@@ -103,10 +105,13 @@ export interface FleetsOptions {
 }
 
 const MOST_THINGS = 100
+const KEY = /^[0-9a-f]{64}$/
 // Events said in the chat for one thing in a minute: past it, it's broken.
 const MOST_EVENTS = 30
-// Of what was missed, the newest this many in a room's record are read.
+// Lines of what was missed said at once; more come no faster than new ones.
 const MOST_MISSED = 1000
+// More than one line of a record takes, in characters: past it, it's not read.
+const LONGEST_LINE = 16_000
 // How long a connection has to last before the next try is soon again, in ms.
 const LASTING = 30_000
 
@@ -196,6 +201,7 @@ export default class Fleets extends EventEmitter {
         held: [],
         asked: false,
         last: 0,
+        missed: 0,
         tries: 0,
         since: 0,
         said: new Map(),
@@ -346,7 +352,8 @@ export default class Fleets extends EventEmitter {
     const said = record.addMessage({
       encoding: c.string,
       onmessage: (json: string) => {
-        if (fleet.conn === conn) this._onrecord(fleet, parse(json))
+        if (fleet.conn !== conn || json.length > LONGEST_LINE) return
+        this._onrecord(fleet, parse(json))
       }
     })
     record.open()
@@ -360,7 +367,12 @@ export default class Fleets extends EventEmitter {
     const wait = this._waits[Math.min(fleet.tries++, this._waits.length - 1)]
     fleet.timer = setTimeout(() => {
       fleet.timer = null
-      this._check()
+      try {
+        this._check()
+      } catch (err) {
+        this.emit('warning', err)
+        this._again(fleet)
+      }
     }, wait)
   }
 
@@ -424,7 +436,7 @@ export default class Fleets extends EventEmitter {
     fleet.things.set(key, {
       key,
       online: m.online,
-      described: Object.keys(parse(m.caps)).length > 0,
+      described: m.caps !== '' && m.caps !== '{}',
       about: describes(m.caps, m.appId),
       state: m.online ? (known?.state ?? {}) : {},
       runs: known?.runs ?? new Map()
@@ -448,18 +460,20 @@ export default class Fleets extends EventEmitter {
     const mine = [...fleet.pending.values()].find(
       (one) => one.label !== null && one.name === m.name && one.thing.key === thing.key
     )
-    if (mine !== undefined) mine.told = true
     const text = event.label + (mine === undefined ? '' : ' · you')
-    this._say(fleet, thing, { text, change: event.change, at: null })
+    const said = this._say(fleet, thing, { text, change: event.change, at: null })
+    if (said && mine !== undefined) mine.told = true
   }
 
-  _say(fleet: Fleet, thing: Thing, what: Happened): void {
+  // Whether it was, and not one too many.
+  _say(fleet: Fleet, thing: Thing, what: Happened): boolean {
     const now = this._now()
     const said = (fleet.said.get(thing.key) ?? []).filter((at) => now - at < 60_000)
     fleet.said.set(thing.key, said)
-    if (said.length >= MOST_EVENTS) return
+    if (said.length >= MOST_EVENTS) return false
     said.push(now)
     this.emit('happened', fleet.key, what)
+    return true
   }
 
   // Once it lets us in and the record is there, whichever comes last.
@@ -477,6 +491,7 @@ export default class Fleets extends EventEmitter {
       if (!fleet.asked) return
       fleet.asked = false
       fleet.last = m.last
+      fleet.missed = 0
       const at = this.places[fleet.key]
       if (at?.epoch === m.epoch && m.last >= at.since) return
       this.places[fleet.key] = { epoch: m.epoch, since: 0 }
@@ -485,7 +500,16 @@ export default class Fleets extends EventEmitter {
     }
     const place = this.places[fleet.key]
     if (m.type !== 'happened' || place === undefined) return
-    if (!Number.isInteger(m.seq) || typeof m.key !== 'string') return
+    if (!Number.isInteger(m.seq) || typeof m.key !== 'string' || !KEY.test(m.key)) return
+    this._take(fleet, place, m)
+    // All of it came: nothing is waiting of what brought nothing.
+    if (m.seq < fleet.last) return
+    for (const key of Object.keys(place.missing ?? {})) {
+      if (!fleet.held.some((one) => one.key === key)) delete place.missing![key]
+    }
+  }
+
+  _take(fleet: Fleet, place: Place, m: Record<string, any>): void {
     const missing = place.missing?.[m.key]
     if (m.seq <= place.since && (missing === undefined || m.seq < missing)) return
     place.since = Math.max(place.since, m.seq)
@@ -531,12 +555,11 @@ export default class Fleets extends EventEmitter {
 
   // One line of a record, in the chat's words.
   _tell(fleet: Fleet, m: Record<string, any>): void {
-    if (m.seq <= fleet.last - MOST_MISSED) return
     const thing = fleet.things.get(m.key)!
     const say = (what: Happened) => {
       // Missed ones come at once, however long they took to happen.
-      if (m.seq <= fleet.last) this.emit('happened', fleet.key, what)
-      else this._say(fleet, thing, what)
+      if (m.seq > fleet.last || fleet.missed++ >= MOST_MISSED) this._say(fleet, thing, what)
+      else this.emit('happened', fleet.key, what)
     }
     const at = Number.isInteger(m.ts) ? Math.min(m.ts * 1000, this._now()) : this._now()
     if (m.kind === 'event') {

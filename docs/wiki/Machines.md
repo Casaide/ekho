@@ -60,7 +60,7 @@ Then open the room and tap **controls**. Each machine shows how it is now and wh
 
 The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 
-ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. A linked Mac shows the chat, not the controls.
+ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. A linked Mac shows the chat, not the controls, and no longer has the room once unlinked.
 
 <br clear="right">
 
