@@ -48,6 +48,7 @@ class LastExit {
     long seen = prefs.getLong("exit", 0);
     ActivityManager manager = app.getSystemService(ActivityManager.class);
     JSONArray all = new JSONArray();
+    int traces = 0;
     for (ApplicationExitInfo exit : manager.getHistoricalProcessExitReasons(null, 0, RECORDS)) {
       if (exit.getTimestamp() <= seen) break;
       String reason = reason(exit.getReason());
@@ -70,7 +71,7 @@ class LastExit {
           json.put("stack", new String(Files.readAllBytes(stack.toPath()), "UTF-8"));
           stack.delete();
         }
-        if (all.length() < TRACES) trace(app, exit, json);
+        if (traces < TRACES && trace(app, exit, json)) traces++;
       } catch (Exception e) {
         Log.w("ekho-exit", "couldn't read more of an exit", e);
       }
@@ -82,13 +83,15 @@ class LastExit {
     return all.toString();
   }
 
-  private static void trace(Application app, ApplicationExitInfo exit, JSONObject json)
+  // Whether Android wrote anything of it.
+  private static boolean trace(Application app, ApplicationExitInfo exit, JSONObject json)
       throws Exception {
     File trace = new File(app.getCacheDir(), "exit-" + exit.getTimestamp() + ".trace");
     try (InputStream in = exit.getTraceInputStream()) {
-      if (in == null) return;
+      if (in == null) return false;
       Files.copy(in, trace.toPath(), StandardCopyOption.REPLACE_EXISTING);
       json.put("trace", trace.getPath());
+      return true;
     }
   }
 

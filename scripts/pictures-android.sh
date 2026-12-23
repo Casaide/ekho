@@ -104,6 +104,8 @@ for photo in "$work"/photos/*; do
     step=done || true
   now=$(adb shell pidof $app | tr -d '\r')
   crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
+  # Ten bits a colour: the emulator has nothing that reads those, so ekho says so.
+  if [ "$name" = deep.heic ] && [ "$step" = used ] && [ -n "$(middle text "couldn't be read")" ]; then step=done; fi
   if [ "$step" = done ] && [ "$now" = "$pid" ] && [ "$crashes" = 0 ]; then
     echo "ok   $name"
   else
@@ -121,7 +123,12 @@ done
 # What reads the photo crashing: only that is lost, and it's said.
 press text '^add picture|^change picture' && sleep 5
 pid=$(adb shell pidof $app | tr -d '\r')
-adb shell "while [ -z \"\$(pidof $app:pick)\" ]; do :; done; kill -SEGV \$(pidof $app:pick)" &
+# The last photo's may still be there; and only once it's reading, as one
+# ended before that is started again by Android.
+adb shell "kill -9 \$(pidof $app:pick)" || true
+sleep 2
+adb logcat -c
+adb shell "logcat -m 1 -s ekho-pick:I > /dev/null; kill -SEGV \$(pidof $app:pick)" &
 press resource-id 'icon_thumbnail|media_item' || true
 wait $!
 if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ]; then

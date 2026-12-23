@@ -2759,11 +2759,13 @@ if (service !== null) {
   // Why ekho ended since the last start, oldest first, for the log only.
   guard('app: last exits', () => {
     for (const exit of service.exits().reverse()) {
-      const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
-      if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
-      const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
-      if (exit.reason === 'closed') log.info(said)
-      else log.error(said)
+      guard('app: a last exit', () => {
+        const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
+        if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
+        const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
+        if (exit.reason === 'closed') log.info(said)
+        else log.error(said)
+      })
     }
   })
   // Why ekho went last time it was listening: said once it's open again,

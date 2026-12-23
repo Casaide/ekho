@@ -35,6 +35,8 @@ public class PickService extends Service {
 
   private void answer(Messenger to, Bundle asked) {
     Bundle said = new Bundle();
+    // scripts/pictures-android.sh ends this process here.
+    Log.i("ekho-pick", "reading a picture");
     try {
       Uri uri = Uri.parse(asked.getString("uri"));
       byte[] jpeg = PickBridge.shrink(this, uri, asked.getInt("size"), asked.getInt("max"));

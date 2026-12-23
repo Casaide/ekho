@@ -18,6 +18,7 @@ public class PickActivity extends Activity {
     super.onCreate(state);
     // Brought back after the system ended it: the picker is open already.
     if (state != null) return;
+    Shrinking.drop();
     Intent pick = new Intent(MediaStore.ACTION_PICK_IMAGES);
     pick.setType("image/*");
     try {
