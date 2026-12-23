@@ -22,6 +22,9 @@ const NEVER = 2 ** 31 - 1
 const QUIET = 5_000
 const LIMIT = 30_000
 
+// The count is said at most this often: a radio sends some 16 nodes a second.
+const COUNT = 1_000
+
 export interface Sync {
   client: any
   // No longer watching: call it when hanging up.
@@ -101,11 +104,23 @@ export default function sync(
   let nodes = 0
   let quiet = 0
   let timer: unknown = null
+  let counting: unknown = null
 
   const stop = () => {
     watching = false
     if (timer !== null) timers.clearTimeout(timer)
     timer = null
+    if (counting !== null) timers.clearTimeout(counting)
+    counting = null
+  }
+  // The first at once, then the latest each second while there are more.
+  const count = () => {
+    const said = nodes
+    opts.onstatus('getting its list of radios: ' + said + ' so far')
+    counting = timers.setTimeout(() => {
+      counting = null
+      if (nodes > said) count()
+    }, COUNT)
   }
   const stall = (reason: string) => {
     stop()
@@ -164,7 +179,7 @@ export default function sync(
   client.on('node', () => {
     if (!watching) return
     nodes++
-    opts.onstatus('getting its list of radios: ' + nodes + ' so far')
+    if (counting === null) count()
   })
   client.once('ready', stop)
   client.on('close', stop)
