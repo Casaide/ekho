@@ -3330,6 +3330,11 @@ test('a page still being fetched says its preview is loading', (t) => {
   ui.render()
   t.ok(texts(ui.root).includes('A solar lamp'))
   t.notOk(texts(ui.root).includes('loading preview'))
+
+  preview = null
+  messenger.send(hills, 'https://example.test/lamp.jpg')
+  ui.render()
+  t.ok(texts(ui.root).includes('loading preview'), 'and a picture')
 })
 
 test('a photo taken with the camera turned is stood upright in its preview', (t) => {

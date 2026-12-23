@@ -365,7 +365,7 @@ export default class ContactScreen {
         text(
           '// not verified: anyone can use a nick or a radio name. meet ' +
             name +
-            ' in person (add in person, from chats) and messages proven to be theirs show a check.',
+            ' in person (add in person, from chats) and ekho can tell which messages are theirs.',
           { color: colors.muted, fontSize: 11 }
         )
       )
@@ -409,7 +409,7 @@ export default class ContactScreen {
     if (contact.machine !== null) return
     content.appendChild(
       text(
-        '// messages signed or written with these show a check. their nick and node only say where to reach them: anyone can use those.',
+        '// messages signed or written with these are proven theirs. any other says not proven. their nick and node only say where to reach them: anyone can use those.',
         { color: colors.muted, fontSize: 11 }
       )
     )

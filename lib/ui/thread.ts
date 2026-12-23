@@ -1686,7 +1686,9 @@ export default class Thread {
     if (picturing) {
       const inside =
         preview === null
-          ? view({ width: 232, height: 174 })
+          ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
+              text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
+            ])
           : picture(preview.image!, preview.turn, 232, 174, 'contain')
       return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open, hold)
     }

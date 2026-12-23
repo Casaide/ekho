@@ -23,7 +23,7 @@ From then on, their messages are expected to be proven theirs, signed by a key y
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
 - **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
 
-A message with neither is proven. Tap it to see how. Nothing said in a channel can be proven, so only the warning shows there.
+A message with neither is proven. Its details say how. Nothing said in a channel can be proven, so only the warning shows there.
 
 People you haven't met show none of these: their info says **not verified**.
 

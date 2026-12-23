@@ -205,8 +205,9 @@ Once:
 3. In the Play Console, create the app, set up Testing › Internal testing with your testers' emails (or a Google Group), and upload that `.aab` by hand to an internal testing release. Play's API can't make an app's very first release, and the package name, `casa.cassidy.ekho`, comes with this first upload. Copy the opt-in link for testers.
 4. Give a service account with the Google Play Android Developer API enabled access to ekho in Play Console › Users and permissions, with permission to release to testing tracks. Add its JSON key as the secret `PLAY_SERVICE_ACCOUNT_JSON`.
 5. While the app is still a draft on Play (its setup isn't finished), uploads must be drafts too: set the repository variable `PLAY_RELEASE_STATUS` to `draft`, and delete it once the app is set up.
+6. Until your closed test is approved, set the repository variable `PLAY_TRACK` to `internal`: up to 100 testers, no review, on their phones within minutes.
 
-Then every release goes to Play by itself: to the closed test, or to the track named in the repository variable `PLAY_TRACK`. Until your closed test is approved, set that to `internal` (up to 100 testers, no review, on their phones within minutes).
+Then every release goes to Play by itself: to the closed test, or to the track named in the repository variable `PLAY_TRACK`.
 
 To move to a closed test, which any number of testers can join: finish the Play Console's setup (its dashboard lists what's left, the privacy policy and the foreground service declaration included), choose testers and countries under Testing › Closed testing, and send it for review. Once Google approves, delete `PLAY_TRACK`, and releases go there instead. Google reviews each one first, so they take longer to arrive. Someone who joined the internal test has to leave it before Play gives them the closed one.
 
