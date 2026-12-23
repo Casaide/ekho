@@ -288,9 +288,13 @@ export default class Onboarding {
           this.ui.actions.setNostr(!setup.nostr)
         )
       )
-      if (!setup.nostr) {
-        content.appendChild(note("Off: messages sent to you over nostr wait until it's back on."))
-      }
+      content.appendChild(
+        note(
+          setup.nostr
+            ? 'Relays pass messages on. They see your internet address, not what you say.'
+            : "Off: messages sent to you over nostr wait until it's back on."
+        )
+      )
     }
     if (nearby !== null) {
       content.appendChild(

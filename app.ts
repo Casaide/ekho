@@ -16,7 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
-import OnlyRelays, { alone } from './lib/only-relay.ts'
+import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
@@ -552,7 +552,7 @@ function tellKeys() {
 }
 starts.run('your keys for contacts', tellKeys, undefined)
 // Contacts you agreed with to connect directly over the internet, and those
-// connections: over the DHT the linking swarm has, on a key of their own. A
+// connections: over the DHT linking uses too, on a key of their own. A
 // linked device leaves both to its phone.
 const agreements = starts.run(
   'direct connections',
@@ -584,9 +584,7 @@ if (onlyRelays !== null) {
 }
 // The relays this device connects to: yours, and those kept to with someone.
 function relaysWanted(): string[] {
-  return setup.nostr
-    ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
-    : []
+  return relaysToUse(setup, messenger.contacts.all(), onboarded)
 }
 const direct =
   agreements === null
@@ -594,7 +592,7 @@ const direct =
     : starts.run(
         'direct connections',
         () =>
-          new Direct(linker.devices.swarm.dht, {
+          new Direct(linker.devices, {
             people: () => ({ people: agreements.people(), pair: agreements.pair }),
             wanted: wantedDirect,
             busy: () => files?.moving === true
@@ -833,6 +831,7 @@ function state() {
     pinned: ui.pinned,
     writesIn: ui.writesIn,
     originals: ui.originals,
+    loadLinks: ui.loadLinks,
     where,
     link: linker.devices.saved,
     nostr: b4a.toString(nostrSecret, 'hex'),
@@ -1303,6 +1302,7 @@ const ui = new Ui(
     finishOnboarding() {
       onboarded = true
       saveNow()
+      syncRelays()
       askToNotify()
       if (setup.bluetooth) {
         startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
@@ -1473,6 +1473,7 @@ const ui = new Ui(
     pinned: saved?.pinned ?? [],
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
+    loadLinks: saved?.loadLinks ?? true,
     where,
     watching,
     translator: translates ? translator : undefined,
@@ -1522,6 +1523,7 @@ ui.on('clear', save)
 ui.on('pin', save)
 ui.on('writesIn', save)
 ui.on('originals', save)
+ui.on('loadLinks', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()
@@ -2027,6 +2029,7 @@ function startLinks() {
 }
 if (!linker.linked) startLinks()
 
+linker.devices.on('warning', (err: any) => log.warn('link: ' + err.message))
 linker.on('change', () => {
   save()
   ui.setLinking(linker.state())

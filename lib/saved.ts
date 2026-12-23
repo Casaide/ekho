@@ -32,6 +32,7 @@ const parts: Record<string, Check> = {
   askedUnrestricted: boolean,
   translate: boolean,
   originals: boolean,
+  loadLinks: boolean,
   where: object,
   theme: string,
   developer: boolean,

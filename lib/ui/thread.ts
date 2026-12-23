@@ -782,7 +782,8 @@ export default class Thread {
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
       ...this._unhidden,
-      ...this._unlocked
+      ...this._unlocked,
+      this.ui.loadLinks
     ].join('|')
     const kept = this._kept
     this._kept = false
@@ -2040,13 +2041,14 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Whether a line's links show as words, until opened up. A radio's link
-  // opens no page, so there's nothing to hold back.
+  // Whether a line's links show as words, until opened up: anyone's, with
+  // loading them turned off. A radio's link opens no page, so there's nothing
+  // to hold back.
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
       links(msg.text).some((url) => !opensHere(url)) &&
-      !this.ui.messenger.opensLinks(contact, msg)
+      !(this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg))
     )
   }
 

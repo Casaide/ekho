@@ -51,7 +51,7 @@ export default class NostrScreen {
 
     content.appendChild(
       text(
-        "private messages over the internet, for people you save. relays pass them on but can't read them.",
+        "private messages over the internet, for people you save. relays pass them on: they see your internet address, but can't read them.",
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
