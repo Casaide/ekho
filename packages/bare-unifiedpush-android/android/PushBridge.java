@@ -312,12 +312,16 @@ public class PushBridge {
   static Notification.Builder builder(
       Context context, int id, String title, String body, boolean quiet) {
     channels(context);
-    Intent launch =
-        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    // As a notification of the app's own opens it, at its conversation: they
+    // have the same ids (bare-notifications-android).
+    Intent tap =
+        new Intent()
+            .setClassName(context, "bare.notifications.android.OpenActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("id", id);
     PendingIntent open =
         PendingIntent.getActivity(
-            context, id, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            context, id, tap, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     return new Notification.Builder(context, quiet ? QUIET : CHANNEL)
         .setSmallIcon(icon(context))
         .setContentTitle(title)

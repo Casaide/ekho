@@ -102,6 +102,12 @@ public class NotificationsBridge {
           @Override
           public void onActivityDestroyed(Activity a) {}
         });
+
+    // Started by a tap: the app's activity was up before this was listening.
+    main.post(
+        () -> {
+          if (tapped != -1) opened();
+        });
   }
 
   // `names`: runtime permissions, comma separated; true if all are granted.
@@ -173,9 +179,6 @@ public class NotificationsBridge {
       String picture) {
     Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-    PendingIntent open =
-        PendingIntent.getActivity(
-            app, id, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
     Intent dismiss = new Intent(dismissAction).setPackage(app.getPackageName()).putExtra("id", id);
     PendingIntent gone =
@@ -190,7 +193,7 @@ public class NotificationsBridge {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setOnlyAlertOnce(quiet)
-            .setContentIntent(open)
+            .setContentIntent(OpenActivity.of(app, id))
             .setDeleteIntent(gone);
 
     if (key.isEmpty()) {
@@ -266,22 +269,44 @@ public class NotificationsBridge {
     return id != 0 ? id : context.getApplicationInfo().icon;
   }
 
-  // Tapping a notification removes it and brings the app back: of those gone
-  // since, and not swiped away, the latest is the one tapped.
+  // The one tapped, kept until the app is there to hear of it.
+  private static int tapped = -1;
+
+  static void tapped(int id) {
+    tapped = id;
+  }
+
+  // Back in front, or started, by a tap: which one was tapped.
   private static void opened() {
+    if (tapped == -1) {
+      // Android's own line for several, folded, only opens the app: they go
+      // with it, a moment later.
+      main.postDelayed(NotificationsBridge::gone, 500);
+      return;
+    }
+    int id = tapped;
+    tapped = -1;
+    synchronized (shown) {
+      shown.remove(Integer.valueOf(id));
+    }
+    nativeOnOpen(id);
+  }
+
+  // Of those gone since, and not swiped away, the latest.
+  private static void gone() {
     Set<Integer> active = new HashSet<>();
     for (StatusBarNotification n : manager.getActiveNotifications()) active.add(n.getId());
 
-    int tapped = -1;
+    int latest = -1;
     synchronized (shown) {
       for (int i = shown.size() - 1; i >= 0; i--) {
         int id = shown.get(i);
         if (active.contains(id)) continue;
-        if (tapped == -1 && !dismissed.contains(id)) tapped = id;
+        if (latest == -1 && !dismissed.contains(id)) latest = id;
         shown.remove(i);
       }
       dismissed.clear();
     }
-    if (tapped != -1) nativeOnOpen(tapped);
+    if (latest != -1) nativeOnOpen(latest);
   }
 }

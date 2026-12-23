@@ -16,6 +16,12 @@ Add the permission to your manifest (Android 13 and up ask the user for it):
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 ```
 
+A tap goes through an activity of the addon's:
+
+```xml
+<activity android:name="bare.notifications.android.OpenActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+```
+
 A white-on-transparent `res/drawable/ic_notification` is used as the small icon if the app has one; otherwise the launcher icon.
 
 ## Usage
@@ -57,7 +63,11 @@ Remove one notification, or all of them.
 
 #### `notifications.on('open', id)`
 
-A notification was tapped. Emitted when the app comes back to the front: the latest one gone since, and not swiped away, is the one tapped.
+A notification was tapped. Emitted when the app comes back to the front. When Android folded several into one line and that was tapped, it's the latest of them.
+
+#### `notifications.opened()`
+
+The `id` of one tapped before anyone listened for `open`, as when the tap started the app; `null` if none. Once.
 
 ## License
 

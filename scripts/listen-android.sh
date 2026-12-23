@@ -205,7 +205,7 @@ check open 0
 one open
 
 # Left on another chat, then off screen.
-at=$(shows Anna)
+at=$(shows Lena)
 if [ -n "$at" ]; then
   adb shell input tap $at
 else
