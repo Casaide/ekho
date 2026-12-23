@@ -30,7 +30,10 @@ import type { Shift } from '../fingers.ts'
 import { center, encode, level, neighbours } from 'anypath/geohash'
 import native from 'bare-native'
 import { displayName } from '../contacts.ts'
+import type { Position } from '../position.ts'
 import { addPerson } from './people.ts'
+import { buttons, panel } from './map-panel.ts'
+import Choosing, { sentPosition } from './position.ts'
 import {
   colors,
   view,
@@ -82,6 +85,10 @@ const BELOW = 190
 const COARSE = 4
 // Past this it was a drag, not a tap.
 const SLIPPED = 8
+// Moved less than this off your radio, it's still your radio that's meant.
+const ON = 10
+// The mark over the middle while a position is picked, half as wide, at least.
+const CROSS = 16
 const LETTER = 7.3
 // A country's name is smaller, but spaced out.
 const SPACED = 9
@@ -121,6 +128,8 @@ type Picked =
   | { kind: 'radios'; ids: string[] }
   | { kind: 'place'; cell: string }
   | { kind: 'people' }
+  // One someone sent, and who.
+  | { kind: 'sent'; position: Position; by: string | null }
   | null
 
 // `~/map`: the radios heard and where they last said they were, over the
@@ -134,6 +143,8 @@ export default class MapScreen {
   picked: Picked
   // Null until it's first drawn, and to start over.
   look: Look | null
+  // Picking a position to send, with what's in the middle.
+  choosing: Choosing | null
 
   // Where it's been moved to while fingers are on it: what's drawn for `look`
   // is carried there whole, and drawn again once they lift.
@@ -158,6 +169,10 @@ export default class MapScreen {
   // How far a round distance is, in the corner.
   _rule: any
   _size: Size
+  // Over the middle while a position is picked.
+  _cross: any
+  // What to start from: a position opened from a chat.
+  _aim: Point | null
   // Moved by hand: it no longer follows what comes in.
   _held: boolean
   _crowds: Crowd[]
@@ -172,6 +187,8 @@ export default class MapScreen {
     this.ui = ui
     this.picked = null
     this.look = null
+    this.choosing = null
+    this._aim = null
     this._live = null
     this._from = null
     this._size = { width: 390, height: 700 }
@@ -241,10 +258,12 @@ export default class MapScreen {
         () => this.zoom(by)
       )
     this._people = view({})
+    this._cross = view({ display: 'none' })
     this._stage = view({ flex: 1, overflow: 'hidden' }, [
       view({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }, [
         this._land,
-        this._ground
+        this._ground,
+        this._cross
       ]),
       touch,
       view({ position: 'absolute', right: 12, top: 12, gap: 8 }, [
@@ -281,7 +300,45 @@ export default class MapScreen {
     return this.ui.presence.self.node ?? this.ui.where.own
   }
 
+  // A position someone sent, from its chat.
+  showSent(position: Position, by: string | null): void {
+    this.choosing = null
+    this.picked = { kind: 'sent', position, by }
+    this._lookAt(position)
+  }
+
+  // Where a radio is, from a chat.
+  showRadio(id: string): void {
+    this.choosing = null
+    this.picked = { kind: 'radio', id }
+    this._lookAt(this.ui.where.spots.get(id) ?? null)
+  }
+
+  // For a position to send in a conversation, starting from your radio.
+  choose(contact: Contact): void {
+    this.picked = null
+    this.choosing = new Choosing(this.ui, contact)
+    this._lookAt(this.me)
+  }
+
+  // Off screen: what a chat opened it for is done with.
+  left(): void {
+    if (this.choosing === null && this.picked?.kind !== 'sent') return
+    this.choosing = null
+    this.picked = null
+    this._lookAt(null)
+  }
+
+  _lookAt(aim: Point | null): void {
+    this._live = null
+    this._from = null
+    this._held = false
+    this._aim = aim
+    this.look = null
+  }
+
   centre(): void {
+    this._aim = this.choosing === null ? null : this.me
     this._live = null
     this._from = null
     this._held = false
@@ -326,6 +383,8 @@ export default class MapScreen {
   // The radio nearest the finger, or a closer look at the several there, else
   // the place under it, else nothing.
   tap(x: number, y: number): void {
+    // Only the middle counts.
+    if (this.choosing !== null) return
     // Laid out anew, and not drawn since.
     if (this.look === null) this.render()
     let nearest: Crowd | null = null
@@ -397,6 +456,8 @@ export default class MapScreen {
 
   render(): void {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    // Whoever it was for is gone.
+    if (this.choosing !== null && this.choosing.contact === null) this.choosing = null
     const look = (this.look ??= this._first())
     if (this._live === null) this._drawLand(look)
     this._place(this._live ?? look)
@@ -411,12 +472,56 @@ export default class MapScreen {
       this._areas = []
       this._draw(look)
     }
+    this._drawCross(look)
     // A list being scrolled is left alone while it says the same.
     const listed = this._listed()
     if (listed !== null && listed === this._panelKey) return
     this._panelKey = listed
     clear(this._panel)
-    this._panel.appendChild(this._about(look))
+    this._panel.appendChild(
+      this.choosing === null
+        ? this._about(look)
+        : this.choosing.panel(look.scale < AREA ? null : this._aimed(look), this._mine(look), () =>
+            this.render()
+          )
+    )
+  }
+
+  // The point under the cross.
+  _aimed(look: Look): Point {
+    const { width, height } = this._size
+    return toEarth(look, this._size, width / 2, (height - BELOW) / 2)
+  }
+
+  // Your radio's place, while that's what the cross is on.
+  _mine(look: Look): Spot | null {
+    const { me } = this
+    if (me === null) return null
+    const { width, height } = this._size
+    const { x, y } = toScreen(look, this._size, me)
+    return Math.hypot(x - width / 2, y - (height - BELOW) / 2) < ON ? me : null
+  }
+
+  // Over what would be sent: as wide as the area, when that's rough.
+  _drawCross(look: Look): void {
+    if (this.choosing === null) {
+      this._cross.style = { display: 'none' }
+      return
+    }
+    const { width, height } = this._size
+    const { about } = this.choosing.position(this._aimed(look), this._mine(look))
+    const reach = Math.max(CROSS, (about / 111_320) * look.scale)
+    this._cross.style = {
+      display: 'flex',
+      position: 'absolute',
+      left: width / 2 - reach,
+      top: (height - BELOW) / 2 - reach,
+      width: reach * 2,
+      height: reach * 2,
+      borderRadius: reach,
+      borderWidth: 2,
+      borderColor: colors.accent
+    }
   }
 
   // All that's drawn over the background.
@@ -574,6 +679,7 @@ export default class MapScreen {
   // What to look at before anyone moves it: you and the radios and places
   // nearest you, or whatever there is, or the whole world.
   _first(): Look {
+    if (this._aim !== null) return fit([this._aim], this._size, { below: BELOW })
     const { me } = this
     const others: Point[] = [
       ...this._radios().map(([, spot]) => spot),
@@ -741,6 +847,11 @@ export default class MapScreen {
         true,
         picked
       )
+    }
+    if (this.picked?.kind === 'sent') {
+      const { position } = this.picked
+      const at = toScreen(look, size, position)
+      this._sent(at, (position.about / 111_320) * look.scale)
     }
     // The code of the one picked comes before any town, those around it after.
     const picked = this.picked?.kind === 'place' ? this.picked.cell : null
@@ -937,6 +1048,15 @@ export default class MapScreen {
     )
   }
 
+  // One someone sent: a ring round it, or as wide as it's rough.
+  _sent(at: { x: number; y: number }, reach: number): void {
+    if (reach > 15) {
+      this._ground.appendChild(disc(at, reach, { backgroundColor: colors.accent, opacity: 0.14 }))
+    }
+    this._ground.appendChild(disc(at, 15, { borderWidth: 2, borderColor: colors.accent }))
+    this._ground.appendChild(disc(at, 5, { backgroundColor: colors.accent }))
+  }
+
   _mark(mark: Mark, look: Look): void {
     const lately = this._lately(mark.id)
     const color = this._color([mark.id])
@@ -1041,6 +1161,7 @@ export default class MapScreen {
       const spot = this.ui.where.spots.get(picked.id)
       if (spot !== undefined) return this._aboutRadio(picked.id, spot)
     }
+    if (picked?.kind === 'sent') return sentPosition(this.ui, picked.position, picked.by)
     if (picked?.kind === 'radios') return this._aboutRadios(picked.ids)
     if (picked?.kind === 'place') return this._aboutPlace(picked.cell)
     if (picked?.kind === 'people' && !this.ui.setup.mapPeople) return this._askPeople()
@@ -1276,24 +1397,6 @@ export default class MapScreen {
       ])
     ])
   }
-}
-
-function panel(children: any[]): any {
-  return view(
-    {
-      padding: 14,
-      gap: 8,
-      backgroundColor: colors.panel,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      borderRadius: 8
-    },
-    children
-  )
-}
-
-function buttons(children: any[]): any {
-  return view({ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 4 }, children)
 }
 
 // A place's square, big enough to see and tap however far out it's seen from.

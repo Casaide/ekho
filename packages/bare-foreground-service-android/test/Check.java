@@ -155,6 +155,12 @@ public class Check {
     told.add(new Sealed(ana, 14, link, now), me, names, muted, now);
     expect("only a channel", told.text().equals("a radio channel"));
 
+    String map = "https://www.openstreetmap.org/?mlat=46.36&mlon=-14.11";
+    told.add(new Sealed(ana, 14, "📍 " + map, now), me, names, muted, now);
+    expect("a position, not its link", told.text().equals("📍 a position"));
+    told.add(new Sealed(ana, 14, "meet here: " + map, now), me, names, muted, now);
+    expect("words with a position", told.text().equals("meet here: a position"));
+
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
     told.add(new Sealed(ana, 14, emoji, now), me, names, muted, now);

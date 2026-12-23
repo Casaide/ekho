@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
+import { isTopic } from '../messenger.ts'
 import { displayName } from '../contacts.ts'
 import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear } from './kit.ts'
@@ -8,7 +9,7 @@ import style from './style.ts'
 type Page = 'options' | 'languages' | 'file'
 
 // What can be sent and chosen for the messages you write in a chat, over the
-// conversation just above the message box: a file, and the language they go
+// conversation just above the message box: a file, a position, and the language they go
 // out in. One line each, saying what it is now, and a tap opens its choices;
 // another is another line in `_options`. A tap anywhere else puts it away.
 export default class MessageOptions {
@@ -81,6 +82,10 @@ export default class MessageOptions {
       const pick = () =>
         attachments.connects(contact) ? this._turn('file') : this.ui.sendFile(contact)
       rows.push(row('send a file', '›', false, why === null ? pick : () => this.ui.say(why)))
+    }
+    // A topic is notifications, with nobody to meet.
+    if (!isTopic(contact)) {
+      rows.push(row('send a position', '›', false, () => this.ui.choosePosition(contact)))
     }
     if (this.ui.languages === null) return rows
     const code = this.ui.languageOf(contact)

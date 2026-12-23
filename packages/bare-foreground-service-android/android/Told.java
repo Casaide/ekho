@@ -41,7 +41,7 @@ final class Told {
       strangers++;
       return STRANGER;
     }
-    String text = withoutKeys(message.content.trim());
+    String text = withoutPositions(withoutKeys(message.content.trim()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     if (only == null) only = name;
@@ -97,6 +97,14 @@ final class Told {
     if (said.equals(text)) return text;
     said = said.trim().replaceAll(":$", "");
     return said.isEmpty() ? "a radio channel" : said;
+  }
+
+  // A position ekho sent (lib/position.ts), whose link says nothing read here.
+  private static final Pattern POSITION =
+      Pattern.compile("https://www\\.openstreetmap\\.org/\\?mlat=-?[\\d.]+&mlon=-?[\\d.]+");
+
+  private static String withoutPositions(String text) {
+    return POSITION.matcher(text).replaceAll("a position");
   }
 
   private static String shorten(String text) {

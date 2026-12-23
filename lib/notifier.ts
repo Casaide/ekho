@@ -1,4 +1,5 @@
 import b4a from 'b4a'
+import { brief } from './brief.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, Message, Reaction } from './types.ts'
@@ -256,7 +257,7 @@ export default class Notifier {
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
-    this.sink.show(id, { title, body: withoutKeys(text), ...person })
+    this.sink.show(id, { title, body: brief(text), ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
@@ -265,7 +266,7 @@ export default class Notifier {
     const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
     this.sink.show(REQUESTS, {
       title,
-      body: displayName(contact) + ': ' + withoutKeys(msg.text),
+      body: displayName(contact) + ': ' + brief(msg.text),
       quiet: true
     })
   }
@@ -287,10 +288,10 @@ export default class Notifier {
 // with '…', and in a channel it's the same person's, heard by radio or as a
 // bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
 function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
-  // As a wake-up has it now, and whole, from an always-on device not updated.
+  // As a wake-up has it now, and as one from an always-on device not updated.
   const tells = (text: string) =>
     text === wake.text || (wake.text.endsWith('…') && text.startsWith(wake.text.slice(0, -1)))
-  if (!tells(withoutKeys(msg.text)) && !tells(msg.text)) return false
+  if (![brief(msg.text), withoutKeys(msg.text), msg.text].some(tells)) return false
   if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
   const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
   return (

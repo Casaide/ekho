@@ -113,6 +113,10 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,508' '--radio-link irc:j
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
 shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,306 100,670 150,140 type:rangers 45,237' ''
+# A position someone sent, on the map, and sending one.
+shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
+shot docs/screenshots/phone-position-map.png 390x844 '100,372' "--position --map $aiko"
+shot docs/screenshots/phone-position-send.png 390x844 '26,764 100,725' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.
