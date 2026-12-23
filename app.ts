@@ -269,7 +269,10 @@ const nostrSecret: Uint8Array = part(
   () => crypto.randomBytes(32)
 )
 // Made once unlinked, at start or later.
-const refusals = new Refusals((url) => relaySockets.get(url))
+const refusals = new Refusals(
+  (url) => relaySockets.get(url),
+  (url) => nostr?.up(url) === true
+)
 const makeNostr = () =>
   starts.run(
     'nostr',

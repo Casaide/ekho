@@ -355,7 +355,11 @@ test('a relay gone quiet is noticed', async (t) => {
 
 test('a relay that will not serve us is asked again, less often each time', (t) => {
   let ended = 0
-  const relays = new Refusals(() => ({ end: () => ended++ }))
+  const socket = { end: () => ended++ }
+  const relays = new Refusals(
+    () => socket,
+    () => false
+  )
   t.equal(relays.refused(RELAY, true), 10_000)
   t.equal(relays.refused(RELAY, false), 30_000)
   t.equal(relays.refused(RELAY, false), 90_000)
@@ -365,6 +369,41 @@ test('a relay that will not serve us is asked again, less often each time', (t) 
   t.equal(relays.refused(RELAY, true), 10_000)
   t.equal(ended, 0, 'after a while, not at once')
   relays.close()
+})
+
+test('a relay is let go only while it still will not serve us', async (t) => {
+  const ended: string[] = []
+  const sockets = new Map([RELAY, OTHER, PUBLIC].map((url) => [url, end(url)]))
+  function end(url: string) {
+    return { end: () => ended.push(url) }
+  }
+  const relays = new Refusals(
+    (url) => sockets.get(url),
+    (url) => url === OTHER,
+    { first: 5 }
+  )
+  for (const url of sockets.keys()) relays.refused(url, true)
+  sockets.set(PUBLIC, end('new'))
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  t.deepStrictEqual(ended, [RELAY], 'not one that serves us after all, nor a new connection')
+})
+
+test('the next try is kept when the one due first is gone', async (t) => {
+  const s = setup()
+  s.net.get(RELAY)!.refuses = true
+  s.net.get(OTHER)!.refuses = true
+  await s.connect(RELAY, OTHER)
+  const bad = s.messenger.addMachine({ key: keys().key, relays: [OTHER], name: 'bad' })
+  await settle()
+  s.time.tick(20_000)
+  s.messenger.addMachine(s.address)
+  await settle()
+  s.messenger.save(bad, false)
+  s.time.tick(11_000)
+  s.machines.relays.close()
+  s.machines.relays.sync()
+  t.ok(s.machines.relays._timer !== null)
+  s.machines.close()
 })
 
 test('told of while ekho is closed, by name', (t) => {

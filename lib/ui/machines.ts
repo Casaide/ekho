@@ -222,7 +222,9 @@ export function standing(ui: Ui, contact: Contact): any[] {
       return [
         says(
           machines.here
-            ? name + ' can message you, even when ekho is closed.'
+            ? name +
+                ' can message you, even when ekho is closed' +
+                (relays ? ', unless its relay asks you to sign in.' : '.')
             : name + ' can message you. what it says while ekho is closed comes when you open it.'
         ),
         ...yours

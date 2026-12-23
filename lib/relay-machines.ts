@@ -104,7 +104,11 @@ export default class RelayMachines extends EventEmitter {
     const now = this._opts.now()
     for (const [id, { at }] of this._telling) if (now - at > ANSWER) this._telling.delete(id)
     const telling = [...this._telling.values()]
-    for (const contact of this.all()) {
+    const machines = this.all()
+    for (const key of [...this._refused.keys()]) {
+      if (!machines.some((c) => c.machine!.key === key)) this._refused.delete(key)
+    }
+    for (const contact of machines) {
       const { key } = contact.machine!
       const address = this._address(contact)
       const told = this.told[key]
@@ -118,8 +122,8 @@ export default class RelayMachines extends EventEmitter {
       const sent = nostr.send(peer, { text: '', data })
       if (sent.state === 'failed') this._later(key)
       else this._telling.set(sent.id, { key, address, at: now })
-      this._check()
     }
+    this._check()
   }
 
   close(): void {

@@ -6,18 +6,27 @@ const MOST = 30 * 60_000
 
 export default class Refusals {
   _socket: (url: string) => { end(): unknown } | undefined
+  _first: number
+  _up: (url: string) => boolean
   _waits: Map<string, number>
   _timers: Map<string, ReturnType<typeof setTimeout>>
 
-  constructor(socket: (url: string) => { end(): unknown } | undefined) {
+  // `up`: whether a relay serves us, as one may after all, late.
+  constructor(
+    socket: (url: string) => { end(): unknown } | undefined,
+    up: (url: string) => boolean,
+    opts: { first?: number } = {}
+  ) {
     this._socket = socket
+    this._up = up
+    this._first = opts.first ?? FIRST
     this._waits = new Map()
     this._timers = new Map()
   }
 
   // `was`: whether it served us until now. Gives how long it's left alone.
   refused(url: string, was: boolean): number {
-    const wait = was ? FIRST : (this._waits.get(url) ?? FIRST)
+    const wait = was ? this._first : (this._waits.get(url) ?? this._first)
     this._waits.set(url, Math.min(wait * 3, MOST))
     const socket = this._socket(url)
     // Another may have taken its place meanwhile.
@@ -26,7 +35,7 @@ export default class Refusals {
       url,
       setTimeout(() => {
         this._timers.delete(url)
-        if (socket !== undefined && this._socket(url) === socket) socket.end()
+        if (socket !== undefined && this._socket(url) === socket && !this._up(url)) socket.end()
       }, wait)
     )
     return wait
