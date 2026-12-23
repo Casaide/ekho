@@ -23,9 +23,24 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.rekeyed === true) return 'suspect'
   if (sender.verified === null) return null
   if (proves(sender, msg)) return 'proven'
+  return misnamed(sender, msg) ? 'suspect' : 'unproven'
+}
+
+// Whether the IRC server says it came from another account than the one they
+// gave you, or from nobody logged in.
+function misnamed(sender: Contact, msg: Message): boolean {
   const given = accounts(sender, msg)
-  if (given.length > 0 && !given.some((a) => same(a, named(msg)!))) return 'suspect'
-  return 'unproven'
+  return given.length > 0 && !given.some((a) => same(a, named(msg)!))
+}
+
+// Whether something says a message under their name isn't from them: their
+// radio's key isn't the one it was, another login than theirs, or a Nostr key
+// that isn't one of theirs.
+export function doubted(sender: Contact, msg: Message): boolean {
+  if (msg.rekeyed === true) return true
+  if (proves(sender, msg)) return false
+  if (misnamed(sender, msg)) return true
+  return msg.proof?.kind === 'key' && msg.proof.via === 'nostr' && !signed(sender, msg)
 }
 
 // Whether it came locked with the key our radio knows theirs by.

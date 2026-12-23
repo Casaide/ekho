@@ -44,7 +44,7 @@ import type {
   SenderProof,
   Via
 } from './types.ts'
-import { vouched, proves, trust, type Trust } from './trust.ts'
+import { doubted, vouched, proves, trust, type Trust } from './trust.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
@@ -1474,15 +1474,18 @@ export default class Messenger extends EventEmitter {
     return 'claimed'
   }
 
-  // Whether a line's links work as they stand, with their previews: ours,
-  // someone saved who's proven to have sent it, or a sender the user always
-  // shows. Anyone else's, in a direct chat too, are words until opened up:
-  // fetching one tells their site where we are.
+  // Whether a line's links work as they stand, with their previews: ours, a
+  // saved contact's, over any path, as saving someone is choosing to trust
+  // them, or from a sender the user always shows. Not where something says it
+  // isn't them, nor from a bridge's radio, which speaks for everyone. Anyone
+  // else's, in a direct chat too, are words until opened up: fetching one
+  // tells their site where we are.
   opensLinks(contact: Contact, msg: Message): boolean {
     if (msg.state !== 'received') return true
     if (this._always.has(senderKey(msg))) return true
     const sender = contact.channel ? this._senderOf(contact, msg) : contact
-    return sender !== null && sender.saved && (proves(sender, msg) || vouched(sender, msg))
+    if (sender === null || !sender.saved || this.isBridge(sender)) return false
+    return !doubted(sender, msg)
   }
 
   // Whether a line is one public chats judge: received in a channel, and
