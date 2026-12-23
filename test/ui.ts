@@ -5253,7 +5253,8 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
   t.deepStrictEqual(named(), [])
 })
 
-test('a field with colours of its own is written to only when the names change', (t) => {
+test('a field with colours of its own is written to only when the names change', async (t) => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const written: string[] = []
   const kept: (object | null)[] = []
   class Field extends EventEmitter {
@@ -5283,7 +5284,17 @@ test('a field with colours of its own is written to only when the names change',
   t.deepStrictEqual(kept, [{ start: 6, end: 6 }, null], 'the cursor put back, not kept')
 
   marks.show('so @len h', [])
-  t.deepStrictEqual(written.splice(0), ['@lena |0', 'so @len h|'])
+  marks.show('so @le h', [])
+  t.equal(written.length, 1, 'a held backspace is left to run through a name')
+  await wait(700)
+  t.deepStrictEqual(written.splice(0), ['@lena |0', 'so @le h|'])
+
+  marks.show('so @lena h', [{ start: 3, end: 8 }])
+  marks.show('so @len h', [])
+  marks.show('so @lena h', [{ start: 3, end: 8 }])
+  t.deepStrictEqual(written.splice(0), ['so @lena h|3', 'so @lena h|3'], 'whole again at once')
+  await wait(700)
+  t.deepStrictEqual(written, [])
   field._write('')
   marks.show('', [])
   t.deepStrictEqual(written, [], 'nothing to colour in an empty box')
