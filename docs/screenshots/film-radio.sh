@@ -105,8 +105,8 @@ kill -USR1 $radio
 sleep 7
 adb shell cmd statusbar expand-notifications
 sleep 5
-press Lena
-sleep 10
+adb shell cmd statusbar collapse
+sleep 2
 adb shell pkill -INT screenrecord || true
 wait $film || true
 sleep 2
