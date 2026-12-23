@@ -119,11 +119,12 @@ Left in the background, ekho keeps listening. Swiped away, or closed by Android 
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Nostr         | You're still notified, and it's there when you open ekho.                                                          |
 | Your machines | You're still notified: over ntfy through a push app, over Nostr by ekho itself.                                    |
+| ntfy topics   | They come in when you open ekho, while your server still has them.                                                 |
 | Radio         | It waits on your radio until you open ekho.                                                                        |
 | Bluetooth     | It waits on their phone until you're close again.                                                                  |
 | IRC           | It's missed, unless an [always-on device](https://github.com/Casaide/ekho/wiki/Always-on-device) keeps it for you. |
 
-Only **Force stop** in Android's settings silences everything until you open ekho again.
+A Nostr relay that makes you sign in is the exception: what's only there waits until you open ekho. Only **Force stop** in Android's settings silences everything until you open ekho again.
 
 **Why didn't my radio connect?**
 Most often the Meshtastic app still has it. Close that, then try again. More in [Troubleshooting](https://github.com/Casaide/ekho/wiki/Troubleshooting).
