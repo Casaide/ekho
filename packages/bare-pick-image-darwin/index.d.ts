@@ -6,6 +6,8 @@ declare namespace pick {
     square: { x: number; y: number; side: number },
     opts?: { size?: number; max?: number }
   ): Uint8Array | null
+
+  function shrink(from: string, to: string, opts?: { size?: number; max?: number }): Promise<void>
 }
 
 export = pick

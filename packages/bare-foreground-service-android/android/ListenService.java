@@ -71,6 +71,10 @@ public class ListenService extends Service implements Relay.Listener {
   // How ekho notifies of each: by key, { id, person, picture }.
   private JSONObject chats = null;
   private final Map<String, Integer> ids = new HashMap<>();
+  // Whose offers of files are told.
+  private final java.util.Set<String> files = new java.util.HashSet<>();
+  // Files offered that ekho has already.
+  private final java.util.Set<String> had = new java.util.HashSet<>();
   private final java.util.Set<String> muted = new java.util.HashSet<>();
   private final Told told = new Told();
   // Wraps taken and not yet noted or told: awake until there are none.
@@ -102,7 +106,7 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(context.getFilesDir(), "listen.json");
   }
 
-  // { pub, secret, relays, names, chats, muted } as ekho wrote it, or null for off.
+  // { pub, secret, relays, names, chats, muted, offered } as ekho wrote it, or null for off.
   static JSONObject config(Context context) {
     try {
       File file = configFile(context);
@@ -230,13 +234,19 @@ public class ListenService extends Service implements Relay.Listener {
     }
     chats = config.optJSONObject("chats");
     ids.clear();
+    files.clear();
     for (String k : names.keySet()) {
       JSONObject chat = chats == null ? null : chats.optJSONObject(k);
       if (chat != null) ids.put(k, chat.optInt("id"));
+      if (chat != null && chat.optBoolean("files")) files.add(k);
     }
     muted.clear();
     JSONArray mutes = config.optJSONArray("muted");
     if (mutes != null) for (int i = 0; i < mutes.length(); i++) muted.add(mutes.optString(i));
+
+    had.clear();
+    JSONArray offered = config.optJSONArray("offered");
+    if (offered != null) for (int i = 0; i < offered.length(); i++) had.add(offered.optString(i));
 
     String key = config.optString("pub");
     if (!key.equals(pub)) {
@@ -351,7 +361,7 @@ public class ListenService extends Service implements Relay.Listener {
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
             long now = System.currentTimeMillis() / 1000;
-            int said = told.add(message, pub, names, ids, muted, now);
+            int said = told.add(message, pub, names, ids, files, had, muted, now);
             if (said == Told.CONTACT) tellSoon();
             if (said == Told.STRANGER) strangersSoon();
           } finally {

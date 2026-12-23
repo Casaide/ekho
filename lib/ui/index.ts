@@ -59,7 +59,7 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
 import MachinesScreen from './machines.ts'
-import ControlsScreen, { standing } from './controls.ts'
+import ControlsScreen, { wellbeing } from './controls.ts'
 import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
 import ChannelScreen from './channel.ts'
@@ -79,6 +79,8 @@ import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
+import type { Photo } from '../photos.ts'
+import PhotoScreen from './photo.ts'
 import type Backups from '../backups.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -216,6 +218,7 @@ const PAGES = [
   'controls',
   'node',
   'channel',
+  'photo',
   'places',
   'map',
   'bluetooth',
@@ -334,6 +337,8 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
+  // The photo looked at, and its message.
+  looking: { msg: Message; photo: Photo } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
   radioInfo: RadioInfo
@@ -440,6 +445,7 @@ export default class Ui extends EventEmitter {
   _machines!: MachinesScreen
   _controls!: ControlsScreen
   _node!: NodeScreen
+  _photo!: PhotoScreen
   _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
@@ -513,6 +519,7 @@ export default class Ui extends EventEmitter {
     this._people = null
     this.direct = null
     this.attachments = null
+    this.looking = null
     this.backups = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -682,6 +689,7 @@ export default class Ui extends EventEmitter {
     this._machines = new MachinesScreen(this)
     this._controls = new ControlsScreen(this)
     this._node = new NodeScreen(this)
+    this._photo = new PhotoScreen(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
@@ -1038,8 +1046,22 @@ export default class Ui extends EventEmitter {
     try {
       this.attachments!.open(record)
     } catch {
+      // Said in the chat, under the photo.
+      if (this.page === 'photo') this.back()
       this.say("no app here opens that, or it's gone. look for it in your downloads")
     }
+  }
+
+  // A photo in a chat, large.
+  showPhoto(msg: Message, photo: Photo): void {
+    this.looking = { msg, photo }
+    this.open('photo')
+  }
+
+  // One can be shown now, by its file's id.
+  pictured(id: string): void {
+    this._thread.pictured(id)
+    this.schedule()
   }
 
   // Saved contacts whose phone is linked over Bluetooth now.
@@ -1599,7 +1621,7 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    if (contact.fleet !== null) return standing(this, contact)
+    if (contact.fleet !== null) return wellbeing(this, contact).words
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'
@@ -2001,6 +2023,7 @@ export default class Ui extends EventEmitter {
       this._machines,
       this._controls,
       this._node,
+      this._photo,
       this._channel,
       this._places,
       this._map,
@@ -2028,6 +2051,7 @@ export default class Ui extends EventEmitter {
       machines: this._machines,
       controls: this._controls,
       node: this._node,
+      photo: this._photo,
       channel: this._channel,
       places: this._places,
       map: this._map,

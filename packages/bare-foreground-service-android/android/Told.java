@@ -1,19 +1,25 @@
 package bare.foreground.service.android;
 
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 // What the listener has to tell, as ekho would tell it: a saved contact by
 // name with their words, the newest few lines; anyone else only counted,
 // with none of their words, as ekho keeps their messages as requests;
 // nothing for a muted key, our own copies, anything but chat, or a message
-// written long ago (a relay sending an old one again).
+// written long ago (a relay sending an old one again). A file they offer, which
+// is app data, is told as a line of theirs.
 final class Told {
   static final int LINES = 5;
   static final int LONGEST = 300;
+  // Files remembered, at most.
+  static final int OFFERS = 1000;
   // Older than the furthest back a relay is asked, and then some.
   static final long OLDEST = 3 * 86_400;
 
@@ -34,24 +40,40 @@ final class Told {
   // By the chat's notification id.
   final Map<Integer, Talk> talks = new LinkedHashMap<>();
 
+  // Files told of, by the id their sender gave: an offer is said again each time
+  // the two connect. Kept through `clear`, as ekho has them then.
+  private final Set<String> offered = new HashSet<>();
+
   static final int NOTHING = 0;
   static final int CONTACT = 1;
   static final int STRANGER = 2;
 
   // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
-  int add(Sealed message, String pub, Map<String, String> names, Map<String, Integer> ids, Set<String> muted, long now) {
-    // Chat only (kind 14): ekho shows nothing else that's sealed (its own
-    // data, files) as a message.
-    if (message.kind != 14) return NOTHING;
+  // `files`: the keys whose offers of files ekho takes; `had`: the files offered
+  // that it has already.
+  int add(
+      Sealed message,
+      String pub,
+      Map<String, String> names,
+      Map<String, Integer> ids,
+      Set<String> files,
+      Set<String> had,
+      Set<String> muted,
+      long now) {
+    // Chat (kind 14), or a file offered: ekho shows nothing else that's sealed
+    // as a message.
+    boolean offer = message.kind == Sealed.DATA && FILE.equals(message.type);
+    if (message.kind != 14 && !offer) return NOTHING;
     if (message.from.equals(pub)) return NOTHING;
     if (message.at < now - OLDEST) return NOTHING;
     String name = names.get(message.from);
+    if (offer && (name == null || !files.contains(message.from))) return NOTHING;
     if (name == null) {
       if (muted.contains(message.from)) return NOTHING;
       strangers++;
       return STRANGER;
     }
-    String text = withoutPositions(withoutKeys(message.content.trim()));
+    String text = offer ? offering(message, had) : withoutPositions(withoutKeys(message.content.trim()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     // Without an id, ekho wrote the list before it gave them: by the key.
@@ -70,6 +92,45 @@ final class Told {
     talk.messages++;
     talk.fresh = true;
     return CONTACT;
+  }
+
+  // As lib/files.ts names what two ekhos say about a file.
+  private static final String FILE = "ekho/file";
+  private static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
+  private static final Pattern PHOTO =
+      Pattern.compile("\\.(jpe?g|png|webp|gif|heic|heif|avif)$", Pattern.CASE_INSENSITIVE);
+
+  // As ekho says it (lib/notifier.ts); empty for anything but a file not told
+  // of yet.
+  private String offering(Sealed message, Set<String> had) {
+    try {
+      JSONObject said = new JSONObject(message.content);
+      String id = said.optString("id");
+      if (said.optInt("v") != 1 || !"offer".equals(said.opt("is"))) return "";
+      if (!ID.matcher(id).matches() || !(said.opt("name") instanceof String)) return "";
+      if (had.contains(id)) return "";
+      if (offered.size() >= OFFERS) offered.clear();
+      if (!offered.add(message.from + id)) return "";
+      String name = cleaned(said.getString("name"));
+      return PHOTO.matcher(name).find()
+          ? "📎 wants to send you a photo"
+          : "📎 wants to send you " + name;
+    } catch (JSONException e) {
+      return "";
+    }
+  }
+
+  // A name safe to show, whoever chose it: as clean in lib/files.ts, for all
+  // that shows.
+  private static String cleaned(String name) {
+    int length = name.length();
+    String near = length > 1000 ? name.substring(0, 500) + name.substring(length - 500) : name;
+    String plain =
+        near.substring(Math.max(near.lastIndexOf('/'), near.lastIndexOf('\\')) + 1)
+            .replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]", "")
+            .replaceAll("\\s+", " ")
+            .replaceAll("^[.\\s]+|[.\\s]+$", "");
+    return plain.isEmpty() ? "file" : plain;
   }
 
   void clear() {

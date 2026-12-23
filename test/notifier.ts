@@ -30,6 +30,20 @@ function setup() {
   return { stream, messenger, notifier, shown, cancelled }
 }
 
+test('a file offered says so, a photo without its name', (t) => {
+  const { messenger, notifier, shown } = setup()
+  const georgi = messenger.contacts.byNick('georgi')!
+  notifier.foreground = false
+  const came = { via: 'nostr' } as never
+  messenger.file(georgi, { id: '1', name: 'IMG_1.JPG', size: 9 }, came)
+  messenger.file(georgi, { id: '2', name: 'map.pdf', size: 9 }, came)
+  messenger.file(georgi, { id: '3', name: 'mine.pdf', size: 9 }, null)
+  t.deepStrictEqual(
+    shown.map((s) => s.body),
+    ['📎 wants to send you a photo', '📎 wants to send you map.pdf']
+  )
+})
+
 test('off screen, a message to you shows one notification per conversation', (t) => {
   const { stream, messenger, notifier, shown } = setup()
 

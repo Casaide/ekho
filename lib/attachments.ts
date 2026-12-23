@@ -4,6 +4,7 @@ import { TYPE } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
 import type Messenger from './messenger.ts'
+import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
 
 export interface AttachmentsOptions {
@@ -14,6 +15,8 @@ export interface AttachmentsOptions {
   open?: (ref: string) => void
   // Whether a contact's phone is close by, over Bluetooth.
   near?: (contact: Contact) => boolean
+  // Shows photos in the chat; without it they're files like any other.
+  photos?: Photos | null
 }
 
 interface Link {
@@ -25,7 +28,8 @@ interface Link {
 // Files in private chats: between the Messenger, which shows each as a line
 // and carries what the two sides say about it, and Files, which moves them.
 //
-// Events: update; wake (contact id) as Files says it.
+// Events: update; wake (contact id) as Files says it; photo (file id) once one
+// can be shown; warning (err).
 export default class Attachments extends EventEmitter {
   files: Files
 
@@ -33,6 +37,7 @@ export default class Attachments extends EventEmitter {
   _pick: (() => Promise<Picked | null>) | null
   _open: (ref: string) => void
   _near: (contact: Contact) => boolean
+  _photos: Photos | null
   // Links proved, and whether Files has each: one to someone met just now
   // is theirs once they're saved.
   _links: Map<Link, boolean>
@@ -49,6 +54,7 @@ export default class Attachments extends EventEmitter {
     this._pick = opts.pick ?? null
     this._open = opts.open ?? noop
     this._near = opts.near ?? (() => false)
+    this._photos = opts.photos ?? null
     this._links = new Map()
     this._saying = new Map()
     this._hearing = null
@@ -65,7 +71,10 @@ export default class Attachments extends EventEmitter {
     })
     messenger.on('merged', (from: any, to: any) => files.moved(from, to))
     messenger.on('left', (contact: any) => files.missed(contact.id))
-    messenger.on('forgotten', (id: any) => files.drop(id))
+    messenger.on('forgotten', (id: any) => {
+      files.drop(id)
+      this._sweep()
+    })
     messenger.on('contacts', () => this._known())
     files.on('offered', (record: any) => this._line(record))
     files.on('update', () => this.emit('update'))
@@ -73,6 +82,7 @@ export default class Attachments extends EventEmitter {
     // Offered, but ekho closed before its line was saved.
     for (const record of files.records) if (live(record)) this._line(record)
     this._known()
+    this._sweep()
   }
 
   // Tell a contact where a file is, over whichever private way reaches them
@@ -135,8 +145,18 @@ export default class Attachments extends EventEmitter {
   // Offer one the user chose already, here or in another app. Rejects as
   // `send` does.
   async offer(contact: Contact, picked: Picked): Promise<void> {
-    const { state } = await this.files.offer(contact.id, picked)
-    if (state === 'offered' || state === 'wanted') this.allow(contact)
+    // Its picture is taken on the way: the file is deleted once they have it.
+    const copy = this._photos?.copying(picked) ?? null
+    let record: FileRecord | null = null
+    try {
+      record = await this.files.offer(contact.id, copy?.picked ?? picked)
+    } finally {
+      // Not waited for: the next file can go meanwhile.
+      const file = record === null ? null : (copy?.file() ?? null)
+      const made = file === null ? Promise.resolve() : this._make(record!, file)
+      made.then(() => copy?.done()).catch(noop)
+    }
+    if (record.state === 'offered' || record.state === 'wanted') this.allow(contact)
   }
 
   // Yes to one of theirs, or try again.
@@ -154,6 +174,46 @@ export default class Attachments extends EventEmitter {
   of(msg: Message): FileRecord | null {
     if (msg.file === undefined) return null
     return this.files.get(msg.contact, msg.state === 'received' ? 'in' : 'out', msg.file.id)
+  }
+
+  // The photo a line is about, once it can be shown: one of theirs is made from
+  // the file saved, the first time it's asked for.
+  photo(msg: Message): Photo | null {
+    if (msg.file === undefined || this._photos === null) return null
+    const record = this.of(msg)
+    if (record?.way === 'in') {
+      // Not here yet, whatever else came under the same id.
+      if (record.state !== 'done' || record.saved === null) return null
+      if (this._photos.wants(record)) void this._make(record, record.saved)
+    }
+    return this._photos.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
+  }
+
+  // It stays a file when it can't be shown.
+  async _make(record: FileRecord, from: string): Promise<void> {
+    try {
+      await this._photos!.make(record, from)
+      // Its line can go while it's made.
+      if (!this._shown().has(record.way + '-' + record.id)) return this._sweep()
+      this.emit('photo', record.id)
+    } catch (err) {
+      this.emit('warning', err)
+    }
+  }
+
+  // Photos whose lines are gone go too.
+  _sweep(): void {
+    this._photos?.keep(() => this._shown()).catch((err) => this.emit('warning', err))
+  }
+
+  // The files with a line, as Photos keys them.
+  _shown(): Set<string> {
+    const keys = this._messenger.contacts
+      .all()
+      .flatMap((c) => this._messenger.thread(c))
+      .filter((m) => m.file !== undefined)
+      .map((m) => (m.state === 'received' ? 'in-' : 'out-') + m.file!.id)
+    return new Set(keys)
   }
 
   // Yes to connecting directly, where that's how it goes.

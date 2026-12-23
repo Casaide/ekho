@@ -1,3 +1,6 @@
+// Left free on the disk, for the rest of the phone and what a store needs.
+export const SPARE = 200 * 1024 * 1024
+
 const UNITS = ['bytes', 'KB', 'MB', 'GB', 'TB']
 
 // How big a file is, in words, as phones count it (a KB is 1000 bytes):

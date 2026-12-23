@@ -43,7 +43,7 @@ cases.push({
 cases.push({
   name: 'app data',
   wrap: wrapOf({ kind: 30078, content: '{}', tags: [['d', 'profile']] }, friend, pub),
-  want: want(friend, 30078, '{}')
+  want: { ...want(friend, 30078, '{}'), type: 'profile' }
 })
 cases.push({
   name: 'our own copy',

@@ -12,6 +12,9 @@ import { displayName, machineRelays, nostrKeys } from './contacts.ts'
 // public chats, and ekho still brings a saved contact's direct messages);
 // for anyone else only that someone new wrote; nothing for someone muted.
 
+// The newest offers the listener is told of: it reads them with each message.
+const OFFERED = 500
+
 export interface Listen {
   pub: string
   secret: string
@@ -22,6 +25,9 @@ export interface Listen {
   chats: Record<string, Chat>
   // Keys muted and not saved: nothing from them is told.
   muted: string[]
+  // Files offered that ekho has already: one is offered again until it's
+  // answered, and that's nothing new.
+  offered: string[]
 }
 
 // A contact's notification, as `Notifier` shows it: the same id, and as their
@@ -32,6 +38,8 @@ export interface Chat {
   id: number
   person: string | null
   picture: string | null
+  // Whether ekho takes a file they offer with this key (lib/attachments.ts).
+  files: boolean
 }
 
 export function listenFor(opts: {
@@ -44,6 +52,8 @@ export function listenFor(opts: {
   contacts: Contact[]
   // Muted senders, as Messenger keys them (`nostr:<key>` for Nostr).
   muted: string[]
+  // Files offered to us, by id, oldest first.
+  offered?: string[]
   // The image file for a contact, or null.
   picture?: (contact: Contact) => string | null
 }): Listen | null {
@@ -72,7 +82,8 @@ export function listenFor(opts: {
           met || contact.verified === null ? contact.id : contact.id + ' unproven'
         ),
         person: met ? contact.id : null,
-        picture: met ? (opts.picture?.(contact) ?? null) : null
+        picture: met ? (opts.picture?.(contact) ?? null) : null,
+        files: met || contact.verified === null
       }
     }
   }
@@ -92,7 +103,8 @@ export function listenFor(opts: {
     relays,
     names: sort(names),
     chats: sort(chats),
-    muted
+    muted,
+    offered: (opts.offered ?? []).slice(-OFFERED)
   }
 }
 

@@ -35,7 +35,7 @@ public class PickActivity extends Activity {
     if (uri == null) {
       PickBridge.done(null, null);
     } else {
-      Shrinking.start(getApplicationContext(), uri, PickBridge.size, PickBridge.max);
+      Shrinking.start(getApplicationContext(), uri, PickBridge.size, PickBridge.max, PickBridge::done);
     }
     finish();
   }

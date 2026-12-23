@@ -32,6 +32,10 @@ on:
         description: Check picking big photos, HEIC and motion photos as a picture, instead of booting
         type: boolean
         default: false
+      photos:
+        description: Check photos in a chat (big ones, HEIC, motion photos) are drawn small, instead of booting
+        type: boolean
+        default: false
       film:
         description: Film messages arriving while ekho is closed, for Google Play, instead of booting
         type: boolean
@@ -134,7 +138,7 @@ jobs:
       - if: inputs.listen || inputs.machine || inputs.film
         run: npm install --ignore-scripts --no-audit --no-fund
       # What scripts/test-pictures.py makes its photos with.
-      - if: inputs.pictures
+      - if: inputs.pictures || inputs.photos
         run: |
           python3 -m pip install --break-system-packages pillow==13.0.0 pillow-heif==1.9.0 numpy
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -151,4 +155,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.film && 'film' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.film && 'film' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

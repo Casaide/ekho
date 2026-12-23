@@ -8,6 +8,7 @@
 
 static jclass bridge_class_ref = NULL;
 static js_threadsafe_function_t *picked_tsfn = NULL;
+static js_threadsafe_function_t *shrunk_tsfn = NULL;
 
 static inline java_vm_t
 get_jvm() {
@@ -152,21 +153,82 @@ on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg, jstring problem) {
   if (err != 0) free_picked(picked);
 }
 
-// init(onpicked)
+// How making a small copy went, from a Java thread to the JS one.
+struct shrunk_t {
+  int32_t id;
+  // What went wrong, or NULL.
+  char *problem;
+};
+
+static void
+free_shrunk(shrunk_t *shrunk) {
+  free(shrunk->problem);
+  free(shrunk);
+}
+
+static void
+shrunk_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
+  shrunk_t *shrunk = (shrunk_t *) data;
+  if (fn == NULL) {
+    free_shrunk(shrunk);
+    return;
+  }
+
+  int err;
+  js_value_t *argv[2];
+  err = js_create_int32(env, shrunk->id, &argv[0]);
+  assert(err == 0);
+  if (shrunk->problem == NULL) {
+    err = js_get_null(env, &argv[1]);
+  } else {
+    err = js_create_string_utf8(env, (const utf8_t *) shrunk->problem, (size_t) -1, &argv[1]);
+  }
+  assert(err == 0);
+  free_shrunk(shrunk);
+
+  js_value_t *global;
+  js_get_global(env, &global);
+  js_value_t *result;
+  js_call_function(env, global, fn, 2, argv, &result);
+}
+
+static void
+on_shrunk_jni(JNIEnv *jni, jclass, jint id, jstring problem) {
+  if (shrunk_tsfn == NULL) return;
+  shrunk_t *shrunk = (shrunk_t *) malloc(sizeof(shrunk_t));
+  shrunk->id = (int32_t) id;
+  shrunk->problem = NULL;
+  if (problem != NULL) {
+    const char *utf = jni->GetStringUTFChars(problem, NULL);
+    if (utf != NULL) {
+      shrunk->problem = strdup(utf);
+      jni->ReleaseStringUTFChars(problem, utf);
+    }
+  }
+  int err = js_call_threadsafe_function(shrunk_tsfn, shrunk, js_threadsafe_function_nonblocking);
+  if (err != 0) free_shrunk(shrunk);
+}
+
+// init(onpicked, onshrunk)
 static js_value_t *
 bare_pick_image_android_init(js_env_t *env, js_callback_info_t *info) {
   int err;
 
   if (picked_tsfn != NULL) return undefined(env);
 
-  size_t argc = 1;
-  js_value_t *argv[1];
+  size_t argc = 2;
+  js_value_t *argv[2];
   err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
   assert(err == 0);
 
   err = js_create_threadsafe_function(env, argv[0], 0, 1, NULL, NULL, NULL, picked_cb, &picked_tsfn);
   assert(err == 0);
   err = js_unref_threadsafe_function(env, picked_tsfn);
+  assert(err == 0);
+
+  err = js_create_threadsafe_function(env, argv[1], 0, 1, NULL, NULL, NULL, shrunk_cb, &shrunk_tsfn);
+  assert(err == 0);
+  err = js_unref_threadsafe_function(env, shrunk_tsfn);
   assert(err == 0);
 
   return undefined(env);
@@ -192,6 +254,53 @@ bare_pick_image_android_pick(js_env_t *env, js_callback_info_t *info) {
 
   jmethodID pick = jni->GetStaticMethodID(bridge_class_ref, "pick", "(II)V");
   jni->CallStaticVoidMethod(bridge_class_ref, pick, (jint) size, (jint) max);
+  rethrow(env, jni);
+
+  return undefined(env);
+}
+
+// A path or an address, as Java has it.
+static jstring
+string_arg(js_env_t *env, JNIEnv *jni, js_value_t *value) {
+  size_t len;
+  int err = js_get_value_string_utf16le(env, value, NULL, 0, &len);
+  assert(err == 0);
+  utf16_t *chars = (utf16_t *) malloc((len + 1) * sizeof(utf16_t));
+  err = js_get_value_string_utf16le(env, value, chars, len + 1, NULL);
+  assert(err == 0);
+  jstring result = jni->NewString((const jchar *) chars, (jsize) len);
+  free(chars);
+  return result;
+}
+
+// shrink(id, from, to, size, max)
+static js_value_t *
+bare_pick_image_android_shrink(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  size_t argc = 5;
+  js_value_t *argv[5];
+  err = js_get_callback_info(env, info, &argc, argv, NULL, NULL);
+  assert(err == 0);
+
+  int32_t id, size, max;
+  err = js_get_value_int32(env, argv[0], &id);
+  assert(err == 0);
+  err = js_get_value_int32(env, argv[3], &size);
+  assert(err == 0);
+  err = js_get_value_int32(env, argv[4], &max);
+  assert(err == 0);
+
+  WITH_JNI
+
+  jstring from = string_arg(env, jni, argv[1]);
+  jstring to = string_arg(env, jni, argv[2]);
+  jmethodID shrink = jni->GetStaticMethodID(
+    bridge_class_ref, "shrink", "(ILjava/lang/String;Ljava/lang/String;II)V"
+  );
+  jni->CallStaticVoidMethod(bridge_class_ref, shrink, (jint) id, from, to, (jint) size, (jint) max);
+  jni->DeleteLocalRef(from);
+  jni->DeleteLocalRef(to);
   rethrow(env, jni);
 
   return undefined(env);
@@ -266,8 +375,9 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
 
     JNINativeMethod native_methods[] = {
       {"nativeOnPicked", "([BLjava/lang/String;)V", (void *) on_picked_jni},
+      {"nativeOnShrunk", "(ILjava/lang/String;)V", (void *) on_shrunk_jni},
     };
-    jni->RegisterNatives(bridge_class, native_methods, 1);
+    jni->RegisterNatives(bridge_class, native_methods, 2);
 
     bridge_class_ref = (jclass) jni->NewGlobalRef(bridge_class);
     jni->DeleteLocalRef(bridge_class);
@@ -293,6 +403,7 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
   V("init", bare_pick_image_android_init)
   V("pick", bare_pick_image_android_pick)
   V("crop", bare_pick_image_android_crop)
+  V("shrink", bare_pick_image_android_shrink)
 #undef V
 
   return exports;

@@ -5,6 +5,7 @@ import fs from 'bare-fs'
 import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
 import type { Core } from './file-core.ts'
+import { SPARE } from './sizes.ts'
 import type { LinkKind } from './types.ts'
 
 // What the two sides of a file tell each other, as data for the app
@@ -32,8 +33,6 @@ const WINDOW = { direct: 256, bluetooth: 2 }
 const STALLED = 60_000
 // How long until the same is said again on coming back on screen.
 const REPEAT = 60_000
-// Left free on the disk, for the rest of the phone and what a store needs.
-const SPARE = 200 * 1024 * 1024
 
 // `packing`: being copied from where it was picked. `offered`: said, and not
 // answered. `wanted`: they, or we, said yes. The rest are how it ended.

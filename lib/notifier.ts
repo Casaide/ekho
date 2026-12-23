@@ -5,6 +5,7 @@ import { brief } from './brief.ts'
 import { withoutReport } from './signal-report.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
+import { isPhoto } from './photos.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
 import { ircLower } from './irc.ts'
@@ -216,7 +217,8 @@ export default class Notifier {
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
     if (msg.alert !== undefined) return this._alert(contact, msg.alert)
-    this._show(contact, msg.from, msg.text, proven)
+    const words = msg.file === undefined ? msg.text : offering(msg.file.name)
+    this._show(contact, msg.from, words, proven)
   }
 
   // An ntfy alert: its title first, then the topic. One its sender marked low
@@ -311,6 +313,12 @@ export default class Notifier {
   _naming(contact: Contact, text: string): boolean {
     return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
+}
+
+// Someone offering a file, as the listener says it too while ekho is closed
+// (Told.java). A photo's name says nothing.
+function offering(name: string): string {
+  return isPhoto(name) ? '📎 wants to send you a photo' : '📎 wants to send you ' + name
 }
 
 function urgency(msg: Message): number {

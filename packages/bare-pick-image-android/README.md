@@ -20,6 +20,10 @@ const picture = await pick({ size: 640, max: 300 * 1024 })
 
 // The square chosen from it, 160 across: Uint8Array, or null if it won't fit
 const jpeg = pick.crop(picture, { x: 40, y: 0, side: 480 }, { size: 160, max: 10 * 1024 })
+
+// A small copy of a picture in a file, or saved in Downloads, as a JPEG at another
+// path; rejects if it couldn't be read
+await pick.shrink('/path/photo.heic', '/path/small.jpg', { size: 640, max: 200 * 1024 })
 ```
 
 ## License

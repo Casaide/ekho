@@ -1,3 +1,5 @@
+import fs from 'bare-fs'
+import jpeg from 'bare-jpeg'
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import NoiseSecretStream from '@hyperswarm/secret-stream'
@@ -597,6 +599,28 @@ export class FakePairing {
 }
 
 // Every text shown.
+// Small copies of pictures as the addons make them, for JPEGs alone.
+export async function shrink(from: string, to: string, opts: { size: number }): Promise<void> {
+  const { width, height, data } = jpeg.decode(await fs.promises.readFile(from))
+  const scale = Math.min(1, opts.size / Math.max(width, height))
+  const w = Math.max(1, Math.round(width * scale))
+  const h = Math.max(1, Math.round(height * scale))
+  const out = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = (Math.floor(y / scale) * width + Math.floor(x / scale)) * 4
+      out.set(data.subarray(at, at + 4), (y * w + x) * 4)
+    }
+  }
+  await fs.promises.writeFile(to, new Uint8Array(jpeg.encode({ width: w, height: h, data: out })))
+}
+
+// A plain JPEG this big.
+export function plainJpeg(width: number, height: number): Uint8Array {
+  const data = new Uint8Array(width * height * 4).fill(200)
+  return new Uint8Array(jpeg.encode({ width, height, data }))
+}
+
 export function texts(node: any): string[] {
   const found: string[] = typeof node.text === 'string' ? [node.text] : []
   for (const child of node.children ?? []) found.push(...texts(child))

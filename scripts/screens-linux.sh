@@ -68,6 +68,20 @@ shot() {
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
   mkdir -p "$home/.ekho/files"
   python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
+  # The photos in a chat, as ekho keeps its copies (lib/photos.ts).
+  case $state in
+    *--photos*)
+      mkdir "$home/.ekho/photos"
+      convert docs/screenshots/demo-hut.jpg -modulate 85,60 -crop 336x336+150+0 +repage "$home/square.jpg"
+      for photo in in-$(printf '3%.0s' $(seq 32)):demo-hut.jpg:640x336 out-$(printf '4%.0s' $(seq 32)):square.jpg:336x336; do
+        key=${photo%%:*} rest=${photo#*:}
+        from=docs/screenshots/${rest%:*}
+        [ -f "$from" ] || from=$home/${rest%:*}
+        cp "$from" "$home/.ekho/photos/$key.jpg"
+        cp "$from" "$home/.ekho/photos/$key-${rest#*:}.jpg"
+      done
+      ;;
+  esac
   case $state in *--link* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
@@ -134,6 +148,9 @@ shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 # Files in a chat: one here, one waiting for a yes, one offered.
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
+# Photos in a chat, one of theirs and one of ours, and one large.
+shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
+shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,745' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"

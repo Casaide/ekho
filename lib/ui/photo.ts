@@ -1,0 +1,56 @@
+import native from 'bare-native'
+import type Ui from './index.ts'
+import { displayName } from '../contacts.ts'
+import { colors, view, text, clear, back, button, chip, topBar, titled, fitOnApple } from './kit.ts'
+
+const { Image } = native
+
+// A photo from a chat, as large as the screen: whose it is, and for one of
+// theirs a way to open the file itself, in the app for photos.
+export default class PhotoScreen {
+  ui: Ui
+  root: any
+
+  _bar: any
+  _stage: any
+  // The file shown, so a redraw doesn't make it blink.
+  _shown: string | null
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._bar = view({})
+    this._stage = view({ flex: 1, padding: 8 })
+    this._shown = null
+    this.root = view({ flex: 1 }, [this._bar, this._stage])
+  }
+
+  render(): void {
+    const { looking, selected, attachments } = this.ui
+    if (looking === null || looking.photo.large === this._shown) return
+    const { msg, photo } = looking
+    this._shown = photo.large
+    const record = attachments?.of(msg) ?? null
+    const from = msg.state !== 'received' ? 'you' : selected === null ? '' : displayName(selected)
+    clear(this._bar)
+    this._bar.appendChild(
+      topBar([
+        back(() => this.ui.back()),
+        titled(
+          text(from, { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1),
+          text(msg.file!.name, { color: colors.muted, fontSize: 12 }, 1)
+        ),
+        ...(record !== null && record.way === 'in' && record.saved !== null
+          ? [button('open', () => this.ui.openFile(record), chip(colors.accent))]
+          : [])
+      ])
+    )
+    clear(this._stage)
+    const image = new Image()
+    image.style = { flex: 1, width: '100%', resizeMode: 'contain' }
+    image.source = photo.large
+    fitOnApple(image)
+    // Undecodable: an empty screen, with the way back and to the file.
+    image.on('error', () => {})
+    this._stage.appendChild(image)
+  }
+}

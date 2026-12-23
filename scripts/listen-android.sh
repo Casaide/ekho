@@ -9,6 +9,7 @@
 #   swiped      swiped from recents: ekho's process ends, the listener's not,
 #               and a saved contact's message is told with their name
 #   conversation  as ekho itself tells it: its channel, their conversation
+#   file        a photo a contact offers is told, in their conversation
 #   stranger    someone not saved: told apart, with no words of theirs
 #   reopened    opening ekho clears it
 #   replayed    a relay drops and sends its 70 stored again: nothing told
@@ -258,6 +259,14 @@ if echo "$record" | grep -q "channel=messages shortcut=friend " &&
 else
   echo "FAIL conversation: not told as ekho tells it"
   echo "$record" | grep -i -E "channel|shortcut" | head -20 || true
+  failed=1
+fi
+curl -s -X POST $relay/file > /dev/null
+sleep 10
+if adb shell dumpsys notification --noredact | grep -A60 "id=$told_id " | grep -q "wants to send you a photo"; then
+  echo "ok   file (the friend's photo is told)"
+else
+  echo "FAIL file: the friend's photo isn't told"
   failed=1
 fi
 curl -s -X POST $relay/stranger > /dev/null

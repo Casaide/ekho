@@ -45,7 +45,8 @@ test('listening: the key, its secret and relays, sorted so a reorder changes not
     relays: ['wss://other.example.net', 'wss://relay.example.org'],
     names: {},
     chats: {},
-    muted: []
+    muted: [],
+    offered: []
   })
 })
 
@@ -114,9 +115,14 @@ test('listening: each contact told as ekho tells of them, a conversation only by
   })
   const apart = notificationId('ana unproven')
   t.deepStrictEqual(config?.chats, {
-    [a]: { id: notificationId('ana'), person: 'ana', picture: '/pictures/ana' },
-    [b]: { id: apart, person: null, picture: null },
-    [c]: { id: apart, person: null, picture: null },
-    [d]: { id: notificationId('ivo'), person: null, picture: null }
+    [a]: { id: notificationId('ana'), person: 'ana', picture: '/pictures/ana', files: true },
+    [b]: { id: apart, person: null, picture: null, files: false },
+    [c]: { id: apart, person: null, picture: null, files: false },
+    [d]: { id: notificationId('ivo'), person: null, picture: null, files: true }
   })
+})
+
+test('listening: files ekho has already, the newest of many', (t) => {
+  const offered = Array.from({ length: 600 }, (_, i) => String(i))
+  t.deepStrictEqual(listenFor({ ...on, offered })?.offered, offered.slice(100))
 })

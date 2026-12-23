@@ -22,6 +22,7 @@ import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import Photos, { setAside } from './lib/photos.ts'
 import Backups from './lib/backups.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
@@ -207,7 +208,7 @@ if (starts.run('restore', () => takeOver(DATA), false)) log.info('app: restored 
 
 // A damaged file shouldn't stop the app: it's kept aside, and ekho starts
 // fresh and says so.
-const loaded: unknown = starts.run('saved state', () => store.load(), null)
+const loaded: unknown = starts.run('saved state', () => store.load(), undefined)
 // Parts of the wrong shape are dropped (the file kept aside first), so only
 // their features start empty (lib/saved.ts).
 const { state: saved, dropped } = clean(loaded)
@@ -223,6 +224,12 @@ if (dropped.length > 0) {
     )
   }
 }
+// Whether there were chats that couldn't be read: their photos are kept.
+let chatsLost =
+  loaded === undefined ||
+  store.damaged ||
+  dropped.includes('messenger') ||
+  dropped.includes('everything')
 if (store.damaged) {
   starts.run(
     'saved state',
@@ -424,7 +431,10 @@ const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
   () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
-  () => new Messenger({ ...messengerOpts, state: null })
+  () => {
+    chatsLost = true
+    return new Messenger({ ...messengerOpts, state: null })
+  }
 )
 // A dropped ntfy subscription is taken up again, asking for what it missed.
 setInterval(() => {
@@ -923,7 +933,11 @@ function saveAndSend(): void {
 Bare.on('suspend', saveAndSend)
 // Each on its own as ekho ends (guard): one that throws would stop the rest,
 // the last of which ekho can't end without.
-Bare.on('exit', () => guard('save', saveAndSend))
+Bare.on('exit', () => {
+  // A command still waiting says it may have run, while it can be kept.
+  guard('controls', () => fleets?.onScreen(false))
+  guard('save', saveAndSend)
+})
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -1760,6 +1774,12 @@ async function picker() {
   return pick
 }
 
+// Small copies of the photos in chats, made where the picker makes its own.
+async function shrink(from: string, to: string, opts: { size: number; max: number }) {
+  const pick = await picker()
+  await pick.shrink(from, to, opts)
+}
+
 // The rooms you share with others: found through each private channel's name
 // and key, so what's set in one reaches everyone in it (lib/rooms.ts). In a
 // file of its own and started apart, like profiles, which show its pictures.
@@ -1949,7 +1969,10 @@ function wireFiles({ place, pick, open }: Saved) {
   // Some of them wrong: left out, with all of it kept aside.
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
-  known = new Attachments(messenger, files, { pick, open, near })
+  const photos = starts.run('photos', makePhotos, null)
+  known = new Attachments(messenger, files, { pick, open, near, photos })
+  known.on('photo', (id) => ui.pictured(id as string))
+  known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
   const link = (conn: unknown, by: unknown, kind: LinkKind) =>
     guard('files', () => known!.link(conn, by as string, kind))
   for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'bluetooth')
@@ -1968,6 +1991,13 @@ function wireFiles({ place, pick, open }: Saved) {
     settleLinker()
   })
   ui.attachments = known
+}
+function makePhotos(): Photos {
+  const dir = path.join(DATA, 'photos')
+  if (chatsLost) setAside(dir)
+  // Nothing to make them with on Linux.
+  const makes = Bare.platform === 'android' || Bare.platform === 'darwin'
+  return new Photos(dir, makes ? shrink : null, { free: () => free(DATA) })
 }
 
 // Everything saved, in one locked file, and one brought back: it waits in
@@ -2008,6 +2038,10 @@ function toBackUp() {
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
+// A room's controls say how long ago things were.
+setInterval(() => {
+  if (ui.page === 'controls') ui.schedule()
+}, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)
@@ -2803,6 +2837,7 @@ if (service !== null) {
       relays: relaysWanted(),
       contacts: messenger.contacts.all(),
       muted: messenger.muted().map((sender) => sender.key),
+      offered: files?.records.filter((r) => r.way === 'in').map((r) => r.id),
       picture: facePicture
     })
   const listen = () => {
@@ -2880,6 +2915,7 @@ if (service !== null) {
     })
   }
   messenger.on('contacts', relisten)
+  ui.attachments?.files.on('offered', relisten)
   // A new picture is a new file, and the old one goes.
   profiling?.profiles.on('update', relisten)
   keepRunning()

@@ -4,6 +4,7 @@ import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
+import { wellbeing } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
@@ -802,7 +803,12 @@ export default class Thread {
     this._composer.root.style = { ...this._composer.root.style, display: room ? 'none' : 'flex' }
     this._sub.style = {
       ...this._sub.style,
-      color: !contact.channel && this.ui.isOnline(contact) ? colors.accent : colors.muted
+      color:
+        room && wellbeing(this.ui, contact).wrong
+          ? colors.failed
+          : !contact.channel && this.ui.isOnline(contact)
+            ? colors.accent
+            : colors.muted
     }
     this._renderRequest(contact)
 
@@ -1891,12 +1897,15 @@ export default class Thread {
   _file(contact: Contact, msg: Message): any {
     const { attachments, messenger } = this.ui
     const record = attachments?.of(msg) ?? null
-    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, {
+    const photo = attachments?.photo(msg) ?? null
+    const doing = {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
       connect: () => attachments!.allow(contact),
-      open: () => this.ui.openFile(record!)
-    })
+      open: () => this.ui.openFile(record!),
+      look: () => this.ui.showPhoto(msg, photo!)
+    }
+    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, doing, photo)
   }
 
   // Files on their way: how far they got, written over what's drawn.
@@ -2383,6 +2392,15 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
+  // A photo can be shown, by its file's id: taller than the line it was, as
+  // with previews.
+  pictured(id: string): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    const recent = this.ui.messenger.thread(contact).slice(-3)
+    if (this._stick && recent.some((m) => m.file?.id === id)) this._settling = Date.now() + 400
+  }
+
   // Whether a line's links show as words, until opened up: anyone's, with
   // loading them turned off. A radio's link opens no page, so there's nothing
   // to hold back.
@@ -2478,7 +2496,8 @@ export default class Thread {
 
   _fileKey(contact: Contact, msg: Message): string {
     const record = this.ui.attachments?.of(msg) ?? null
-    return attachmentKey(record, this._fileNow(contact, record))
+    const photo = this.ui.attachments?.photo(msg) ?? null
+    return attachmentKey(record, this._fileNow(contact, record), photo)
   }
 
   // Hold a message for what to do with it: reply, react, copy, retry.
@@ -3141,8 +3160,6 @@ export default class Thread {
   }
 }
 
-// Where who can read it changes, with the lock: a bar across the chat once
-// others can, green when private again.
 // Something that happened, not something said. In a room it's all there is, so
 // each says when.
 function happened(contact: Contact, msg: Message): any {
@@ -3164,6 +3181,8 @@ function afresh(msg: Message): any {
   ])
 }
 
+// Where who can read it changes, with the lock: a bar across the chat once
+// others can, green when private again.
 function turn(now: string, sealed: boolean): any {
   const look = style.turn(sealed)
   const words = now + (sealed ? ' · private again' : ' · not private')

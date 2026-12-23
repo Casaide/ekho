@@ -19,6 +19,7 @@ import Profiles, {
   TYPE,
   decode,
   encode,
+  fleetKey,
   machineKey,
   topicKey
 } from '../lib/profiles.ts'
@@ -946,6 +947,29 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   ui.linking = { role: 'linked' } as never
   ui.render()
   t.notOk(texts(ui.root).includes('add picture'))
+})
+
+test('a room you control has a picture of its own, yours alone', (t) => {
+  const { nostr, messenger, ui, profiling } = screens(t)
+  const room = messenger.addFleet(NAS, 'the workshop')
+  ui.showInfo(room)
+  ui.render()
+  t.ok(texts(ui.root).includes('add picture'))
+  profiling.profiles.give(fleetKey(NAS), picture())
+  t.ok(fs.existsSync(ui.picture(room)!))
+  t.equal(nostr.sends.length, 0, 'sent to nobody')
+
+  // On a linked device too, which leaves its own behind as it's linked.
+  const [entry] = profiling.profiles.unfed()
+  const mac = screens(t, { linked: true })
+  const there = mac.messenger.addFleet(NAS, 'the workshop')
+  t.ok(mac.profiling.profiles.mirror(entry.key, entry.profile))
+  t.ok(mac.ui.picture(there) !== null)
+  mac.profiling.profiles.leaveGiven()
+  t.equal(mac.ui.picture(there), null)
+
+  messenger.forget(room)
+  t.equal(profiling.profiles.get(fleetKey(NAS)), null, 'removed with it')
 })
 
 const ALERTS = 'https://ntfy.example.org/alerts'
