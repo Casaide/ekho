@@ -47,6 +47,11 @@ export function jpegTurn(data: Uint8Array): number {
   let i = 2
   // The headers before the picture itself; anything else ends them.
   while (data[i] === 0xff && data[i + 1] >= 0xc0 && data[i + 1] !== 0xda) {
+    // Fill bytes before a marker.
+    if (data[i + 1] === 0xff) {
+      i++
+      continue
+    }
     const end = i + 2 + ((data[i + 2] << 8) | data[i + 3])
     if (data[i + 1] === 0xe1 && EXIF.every((byte, at) => data[i + 4 + at] === byte)) {
       return TURNS[orientation(data.subarray(i + 4 + EXIF.length, end))] ?? 0

@@ -86,7 +86,7 @@ export default class Previews extends EventEmitter {
   _pending: Set<string>
   // The picture of each preview fetched this session, to keep with it.
   _pictures: Map<string, { bytes: Uint8Array; ext: string }>
-  // How far each picture's file is to be turned, for those that are.
+  // How far each picture's file is to be turned.
   _turns: Map<string, number>
 
   // Without `save`, previews have no images; without `kept`, they last the
@@ -274,8 +274,7 @@ export default class Previews extends EventEmitter {
   // A picture's file to show, and which way up it is.
   async _write(url: string, ext: string, bytes: Uint8Array): Promise<string> {
     const file = await this.save!(name(url) + '.' + ext, bytes)
-    const turn = jpegTurn(bytes)
-    if (turn !== 0) this._turns.set(file, turn)
+    this._turns.set(file, jpegTurn(bytes))
     return file
   }
 }

@@ -188,13 +188,34 @@ test('a photo taken with the camera turned says how far to turn it, kept or not'
     for (const [url, turn] of [
       ['https://a.bg/down.jpg', 180],
       ['https://a.bg/hut', 180],
-      ['https://a.bg/up.jpg', undefined]
+      ['https://a.bg/up.jpg', 0]
     ] as const) {
       const ready = new Promise((resolve) => previews.once('preview', resolve))
       previews.get(url)
       await ready
       t.equal(previews.get(url)!.turn, turn, url + ' ' + session)
     }
+  }
+})
+
+test('a picture that changed at the same address is turned as the new one says', async (t) => {
+  let held = 3
+  const previews = new Previews(
+    async (url) =>
+      url.endsWith('.jpg')
+        ? { ...page('', 'image/jpeg'), body: chunks(jpegHeld(held)) }
+        : page('<title>hut</title><meta property="og:image" content="/latest.jpg">'),
+    { save: async (name) => '/cache/' + name }
+  )
+  for (const [url, orientation, turn] of [
+    ['https://a.bg/monday', 3, 180],
+    ['https://a.bg/tuesday', 1, 0]
+  ] as const) {
+    held = orientation
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.get(url)
+    await ready
+    t.equal(previews.get(url)!.turn, turn)
   }
 })
 

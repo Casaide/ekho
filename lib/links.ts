@@ -76,7 +76,7 @@ export interface Preview {
   imageUrl: string | null
   image: string | null
   // How far to turn the image to stand upright, in degrees clockwise, as its
-  // camera was held; none if it already does.
+  // camera was held; 0 if it already does.
   turn?: number
 }
 

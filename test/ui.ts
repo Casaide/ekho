@@ -3319,6 +3319,8 @@ test('a photo taken with the camera turned is stood upright in its preview', (t)
   t.deepStrictEqual(style('side').transform, apple ? undefined : [{ rotate: '90deg' }])
   t.equal(style('side').width, apple ? 232 : 174, 'on its side, it still fits its box')
   t.equal(style('side').height, apple ? 174 : 232)
+  t.equal(style('side').left, apple ? undefined : 29, 'and turns about its middle')
+  t.equal(style('side').top, apple ? undefined : -29)
 })
 
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {

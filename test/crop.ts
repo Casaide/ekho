@@ -67,6 +67,8 @@ test('a JPEG says how far to turn it to stand upright, by how its camera was hel
   t.equal(jpegTurn(jpegOf(640, 480)), 0, "one that doesn't say")
   t.equal(jpegTurn(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), 0, 'not a JPEG')
   const held = jpegHeld(3)
+  const filled = [...held.subarray(0, 20), 0xff, 0xff, ...held.subarray(20)]
+  t.equal(jpegTurn(new Uint8Array(filled)), 180, 'past fill bytes')
   for (let end = 0; end < 60; end++) t.ok(jpegTurn(held.subarray(0, end)) === 0, 'cut short')
 })
 
