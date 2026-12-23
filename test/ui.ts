@@ -3224,6 +3224,8 @@ test('with loading links off, even your own contacts wait for a tap', async (t) 
   // Beside the settings on a wide window, the open chat follows at once.
   ui.setWidth(1100)
   ui.open('settings')
+  ui.select(maya)
+  t.notOk(texts(ui.root).includes('show link'))
   ui.setLoadLinks(false)
   t.ok(texts(ui.root).includes('show link'))
 })
