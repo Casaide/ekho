@@ -83,85 +83,32 @@ shot() {
   echo "-----END $1"
 }
 
-start --no-places
-shot chats
-tap 313 56
-shot map-world
-tap 215 270
-shot map-closer
-# In to provinces, then one of them.
-for i in 1 2 3 4 5; do tap 358 139; done
-tap 200 230
-shot map-close
-
-start --map
-tap 313 56
-shot map-radios
-# Out, until they're one mark.
-tap 358 191
-tap 358 191
-shot map-grouped
-
-# Before anything is typed: a key press leaves touch mode, and Android then
-# greys whatever has the focus.
-start '!a7c3e91f'
-shot person
-
-# Private, and where that changes; then someone with no private way, with
-# who can read it, on tapping the lock.
-start "nostr:$(printf 'c3%.0s' $(seq 32))"
-shot changes
-press message
-adb shell input text see%syou%stonight
-sleep 2
-shot private-typed
-start 'irc:jules'
-press 'not private'
-press message
-adb shell input text thanks
-sleep 2
-shot not-private-typed
-
-start --asked 'irc:jules'
-shot asked
-start --direct 'irc:jules'
-shot direct
-press 'allow'
-press jules
-shot direct-details
-start 'irc:jules'
-press jules
-shot ask
-# A file to get, one waiting to be got, and sending one.
-start --files 'irc:jules'
-shot files
-press message 50
-press 'send a file'
-shot file-send
-
-start 'radio:private:trail crew'
-shot private
-press 'Trail crew'
-shot private-details
-
 start '#hiking'
-shot thread
-# The options, left of the text.
-press message 50
-shot options
-press 'translate to'
-shot menu
-# Down the list to it.
-adb shell input swipe 400 1300 400 1050 600
-sleep 2
-shot menu-scrolled
-press Bulgarian
 press message
-adb shell input text see%syou%sat%sthe%shut%stomorrow
-sleep 5
-# The keyboard away, for the whole box to show.
-adb shell input keyevent 4
-sleep 60
-shot menu-translated
-
-adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true
+adb shell input text 'hi%s@'
+sleep 3
+shot offered
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"[^>]*bounds="[^"]*"' | sed -E 's/" .*bounds=/ /'
+# The first row, just under the list's top edge.
+name=$(adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys
+rows = [(t, list(map(int, re.findall(r"\d+", b)))) for t, b in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read())]
+box = next(b for t, b in rows if t.startswith("hi @"))
+above = [r for r in rows if r[0] and r[1][3] < box[1]]
+print((above[-1][1][0] + above[-1][1][2]) // 2, (above[-1][1][1] + above[-1][1][3]) // 2)
+')
+adb shell input tap $name
+sleep 3
+shot picked
+adb shell input text 'see%syou%sthere'
+sleep 2
+shot typed
+for i in $(seq 15); do adb shell input keyevent 67; done
+sleep 2
+shot erased-into
+adb shell input text 'zz%sok'
+sleep 2
+shot another
+adb logcat -d -b crash | tail -40
+adb shell cat "$files/errors.log" 2> /dev/null | tail -30 || true
