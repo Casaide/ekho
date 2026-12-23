@@ -1,5 +1,5 @@
 import type { Contact } from './types.ts'
-import { displayName, nostrKeys } from './contacts.ts'
+import { displayName, machineRelays, nostrKeys } from './contacts.ts'
 
 // What the listener for messages while ekho is closed watches (Android, in
 // bare-foreground-service-android): the Nostr key direct messages come to,
@@ -39,8 +39,14 @@ export function listenFor(opts: {
   const relays = [...new Set(opts.relays.filter((url) => /^wss?:\/\/[^/]/.test(url)))].sort()
   if (relays.length === 0) return null
   const names: Record<string, string> = {}
+  const removed: string[] = []
   for (const contact of opts.contacts) {
-    if (!contact.saved || contact.channel) continue
+    if (contact.channel) continue
+    if (!contact.saved) {
+      // A machine you removed is no one new, and what it sends is dropped.
+      if (machineRelays(contact).length > 0) removed.push(contact.machine!.key)
+      continue
+    }
     for (const key of nostrKeys(contact)) names[key] = displayName(contact)
   }
   const muted = [
@@ -48,6 +54,7 @@ export function listenFor(opts: {
       opts.muted
         .filter((key) => key.startsWith('nostr:'))
         .map((key) => key.slice(6))
+        .concat(removed)
         .filter((key) => names[key] === undefined)
     )
   ].sort()

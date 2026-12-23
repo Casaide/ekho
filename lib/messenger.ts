@@ -983,6 +983,8 @@ export default class Messenger extends EventEmitter {
   join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
     // Joined already, as by a second tap: going on would remove them.
     if (contact === other) return contact
+    // A machine is nobody else: what's for a person would go to its relays.
+    if (contact.machine !== null || other.machine !== null) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -1008,7 +1010,6 @@ export default class Messenger extends EventEmitter {
       for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
       if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
-    contact.machine ??= other.machine
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
@@ -1068,7 +1069,8 @@ export default class Messenger extends EventEmitter {
     // you, though only so many new ones an hour: someone with its key can sign
     // with any number. Anyone else is a stranger, and limited.
     nostr.known = (pub) => {
-      if (this.contacts.byMachine(pub)?.saved) return true
+      // One you removed is dropped, so it takes no stranger's place either.
+      if (this.contacts.byMachine(pub) !== null) return true
       const contact = this.contacts.byNostr(pub)
       if (contact !== null && (contact.saved || contact.room !== null)) return true
       // Dropped anyway, so it takes no stranger's place.
@@ -1133,8 +1135,13 @@ export default class Messenger extends EventEmitter {
       contact.machine = address
       contact.saved = true
     }
+    if (this._muted.has('nostr:' + key)) this.unmute('nostr:' + key)
     this.emit('machine', contact)
     this.emit('contacts')
+    // Moved from relays to ntfy: what waited for a relay goes that way.
+    if (machineRelays(contact).length === 0) {
+      for (const msg of this._waitingFor(contact)) this.retry(msg)
+    }
     this._ask({ type: 'machine', ...address, name })
     return contact
   }
@@ -1826,6 +1833,10 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    // It may write on, to a relay of yours: never as someone new.
+    if (machineRelays(contact).length > 0) {
+      this.muteSender('nostr:' + contact.machine!.key, displayName(contact))
+    }
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
@@ -2487,7 +2498,7 @@ export default class Messenger extends EventEmitter {
     msg.address = sent.address
     delete msg.link
     linked(msg, sent)
-    if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
+    if (msg.via === 'nostr' && this._oneWay(contact)) msg.kept = this.now()
     else delete msg.kept
     this._await(contact, msg)
 

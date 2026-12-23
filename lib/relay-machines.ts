@@ -54,9 +54,9 @@ export default class RelayMachines extends EventEmitter {
   // the relay's answer reaches us.
   _wrote: Map<string, number>
   _tried: Map<string, { address: string; at: number }>
+  // Those a relay took nothing for: tried again then, longer each time.
+  _refused: Map<string, { until: number; wait: number }>
   _timer: ReturnType<typeof setTimeout> | null
-  _wait: number
-  _next: number
 
   constructor(messenger: Messenger, opts: RelayMachinesOptions) {
     super()
@@ -68,9 +68,8 @@ export default class RelayMachines extends EventEmitter {
     this._telling = new Map()
     this._wrote = new Map()
     this._tried = new Map()
+    this._refused = new Map()
     this._timer = null
-    this._wait = RETRY
-    this._next = 0
 
     messenger.on('contacts', () => this.sync())
     // A relay came up.
@@ -101,7 +100,7 @@ export default class RelayMachines extends EventEmitter {
   // Tell each machine what it doesn't know yet, or may not.
   sync(): void {
     const { nostr } = this._messenger
-    if (nostr === null || this._opts.now() < this._next) return
+    if (nostr === null) return
     const now = this._opts.now()
     for (const [id, { at }] of this._telling) if (now - at > ANSWER) this._telling.delete(id)
     const telling = [...this._telling.values()]
@@ -111,13 +110,14 @@ export default class RelayMachines extends EventEmitter {
       const told = this.told[key]
       if (told?.address === address && (told.heard || now - told.at < TELL)) continue
       if (telling.some((t) => t.key === key && t.address === address)) continue
+      if (now < (this._refused.get(key)?.until ?? 0)) continue
       const peer = { channel: false, addresses: { nostr: [key] } }
       if (nostr.reaches(peer) !== 'now') continue
       if (this._tried.get(key)?.address !== address) this._tried.set(key, { address, at: now })
       const data = hello({ name: this._opts.name(), way: { relays: machineRelays(contact) } })
       const sent = nostr.send(peer, { text: '', data })
-      if (sent.state === 'failed') return this._later()
-      this._telling.set(sent.id, { key, address, at: now })
+      if (sent.state === 'failed') this._later(key)
+      else this._telling.set(sent.id, { key, address, at: now })
       this._check()
     }
   }
@@ -138,17 +138,21 @@ export default class RelayMachines extends EventEmitter {
     this._tried.delete(key)
     this._wrote.delete(key)
     for (const [id, t] of this._telling) if (t.key === key) this._telling.delete(id)
-    this._next = 0
+    this._refused.delete(key)
   }
 
   _onsent(sent: { id: number; state: string }): void {
     const telling = this._telling.get(sent.id)
     if (telling === undefined) return
     this._telling.delete(sent.id)
-    if (sent.state === 'failed') return this._later()
     const { key, address } = telling
-    this._wait = RETRY
-    if (this._telling.size === 0) this.close()
+    if (sent.state === 'failed') {
+      this._later(key)
+      this._check()
+      return
+    }
+    this._refused.delete(key)
+    this._check()
     const before = this.told[key]
     const heard =
       (before?.address === address && before.heard) ||
@@ -166,19 +170,26 @@ export default class RelayMachines extends EventEmitter {
     this.emit('change')
   }
 
-  // Tried again after a while, longer each time.
-  _later(): void {
-    this._next = this._opts.now() + this._wait
-    this._check(this._wait)
-    this._wait = Math.min(this._wait * 2, RETRY_MOST)
+  _later(key: string): void {
+    const wait = this._refused.get(key)?.wait ?? RETRY
+    const until = this._opts.now() + wait
+    this._refused.set(key, { until, wait: Math.min(wait * 2, RETRY_MOST) })
   }
 
-  _check(after = ANSWER + 1000): void {
+  // Look again when the next of those is due, or one has gone unanswered.
+  _check(): void {
     this.close()
-    this._timer = setTimeout(() => {
-      this._timer = null
-      this._next = 0
-      this.sync()
-    }, after)
+    const due = [
+      ...[...this._telling.values()].map((t) => t.at + ANSWER),
+      ...[...this._refused.values()].map((r) => r.until)
+    ].filter((at) => at >= this._opts.now())
+    if (due.length === 0) return
+    this._timer = setTimeout(
+      () => {
+        this._timer = null
+        this.sync()
+      },
+      Math.min(...due) - this._opts.now() + 1000
+    )
   }
 }

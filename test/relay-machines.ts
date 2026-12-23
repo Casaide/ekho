@@ -8,7 +8,8 @@ import Machines, { type MachinesState } from '../lib/machines.ts'
 import Messenger, { isWaiting } from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
-import { alone, relaysToUse } from '../lib/only-relay.ts'
+import OnlyRelays, { alone, relaysToUse } from '../lib/only-relay.ts'
+import Refusals from '../lib/refusals.ts'
 import { listenFor } from '../lib/listening.ts'
 import { machineLink } from '../lib/setup.ts'
 import { portable } from '../lib/restore.ts'
@@ -252,6 +253,120 @@ test('beside one on ntfy, and moved from one to the other', async (t) => {
   s.machines.close()
 })
 
+test('moved to ntfy, what waited for its relay goes that way', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  const msg = s.messenger.send(contact, 'one')
+  t.ok(isWaiting(msg))
+  s.messenger.addMachine({ key: s.nas.key, inbox: 'https://ntfy.example.org/up', name: 'nas' })
+  await settle()
+  t.equal(msg.via, 'ntfy-private')
+  t.equal(msg.state, 'sent')
+  s.machines.close()
+})
+
+test('never joined into a person, by an older linked device either', async (t) => {
+  const s = setup()
+  const nas = s.messenger.addMachine(s.address)
+  const ana = s.messenger.contacts.add({ nostr: keys().key, saved: true })
+  const hub = new Hub(s.messenger, new FakeLog() as never)
+  hub.run({ type: 'join', contact: ana.id, other: nas.id })
+  hub.run({ type: 'join', contact: nas.id, other: ana.id })
+  t.equal(ana.machine, null)
+  t.equal(nas.nostr.length, 0)
+  t.equal(s.messenger.contacts.byMachine(s.nas.key), nas)
+  await s.connect(PUBLIC, RELAY)
+  s.messenger.send(ana, 'private')
+  await settle()
+  t.equal(s.net.get(PUBLIC)!.events.length, 1)
+  t.equal(s.net.get(RELAY)!.events.length, 1, 'only what it was told')
+  hub.close()
+  s.machines.close()
+})
+
+test('one whose relay refuses us holds up no other', async (t) => {
+  const s = setup()
+  s.net.get(OTHER)!.refuses = true
+  const bad = s.messenger.addMachine({ key: keys().key, relays: [OTHER], name: 'bad' })
+  await s.connect(OTHER)
+  t.equal(s.machines.status(bad), 'telling')
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  t.equal(s.hellos(), 1)
+  t.equal(s.machines.status(contact), 'told')
+  s.machines.close()
+})
+
+test('removed and its conversation deleted, it never comes back as someone new', async (t) => {
+  const s = setup({ relays: [RELAY] })
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  const muted = () =>
+    listenFor({
+      onboarded: true,
+      linked: false,
+      nostr: true,
+      pub: s.phone.key,
+      secret: 'x',
+      relays: [RELAY],
+      contacts: s.messenger.contacts.all(),
+      muted: s.messenger.muted().map((m) => m.key)
+    })!.muted
+  t.deepStrictEqual(muted(), [])
+  s.messenger.save(contact, false)
+  t.deepStrictEqual(muted(), [s.nas.key], 'nor said to be while ekho is closed')
+  s.messenger.forget(contact)
+  t.deepStrictEqual(muted(), [s.nas.key])
+  await s.say('still here')
+  t.equal(s.messenger.contacts.all().filter((c) => !c.channel).length, 0)
+
+  const again = s.messenger.addMachine(s.address)
+  t.deepStrictEqual(muted(), [])
+  await s.say('back')
+  t.equal(s.messenger.thread(again).length, 1)
+  s.machines.close()
+})
+
+test('a relay gone quiet is noticed', async (t) => {
+  const s = setup()
+  const only = new OnlyRelays(s.messenger, { relays: () => [PUBLIC] })
+  const asked: string[] = []
+  only.oncheck = (urls) => asked.push(...urls)
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  // A dead connection takes everything and answers nothing.
+  s.nostr._relays.get(RELAY)!.socket.write = () => {}
+  const msg = s.messenger.send(contact, 'hello?')
+  t.equal(msg.state, 'sending')
+  only.check()
+  t.deepStrictEqual(asked, [])
+  s.time.tick(30_000)
+  only.check()
+  t.deepStrictEqual(asked, [RELAY])
+  s.nostr.detach(RELAY)
+  t.ok(isWaiting(msg), 'and it goes on the next one')
+  await s.connect(RELAY)
+  t.deepStrictEqual(s.heard, ['hello?'])
+  s.time.tick(6 * 60_000)
+  only.check()
+  t.deepStrictEqual(asked, [RELAY, RELAY], 'and every so often with nothing sent')
+  s.machines.close()
+})
+
+test('a relay that will not serve us is asked again, less often each time', (t) => {
+  let ended = 0
+  const relays = new Refusals(() => ({ end: () => ended++ }))
+  t.equal(relays.refused(RELAY, true), 10_000)
+  t.equal(relays.refused(RELAY, false), 30_000)
+  t.equal(relays.refused(RELAY, false), 90_000)
+  t.equal(relays.refused(OTHER, false), 10_000)
+  for (let i = 0; i < 10; i++) relays.refused(RELAY, false)
+  t.equal(relays.refused(RELAY, false), 30 * 60_000)
+  t.equal(relays.refused(RELAY, true), 10_000)
+  t.equal(ended, 0, 'after a while, not at once')
+  relays.close()
+})
+
 test('told of while ekho is closed, by name', (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
@@ -306,6 +421,8 @@ test('saved and loaded, waiting messages too, and restored it is told anew', asy
 
   const { machines: gone } = portable({ messenger: state, machines } as never) as any
   t.equal(gone, null)
+  state.contacts[0].machine = { key: 'b'.repeat(64), relays: [RELAY] }
+  t.equal(new Messenger({ state }).contacts.all()[0].machine, null, "nobody's key")
   for (const relays of [[], 'x', ['ws://plain.test'], ['wss://a.test/'], Array(6).fill(RELAY)]) {
     state.contacts[0].machine = { key: s.nas.key, relays }
     t.equal(new Messenger({ state }).contacts.all()[0].machine, null)
@@ -365,6 +482,9 @@ test('its link is read with its relays as ours are written', (t) => {
   })
   t.equal(link(['ws://relay.example.org']), null, 'who asks for what would be in the open')
   t.equal(machineLink('https://example.org'), null)
+  // Half of all keys of the right length are nobody's, and can't be written to.
+  const wrong = invite({ key: 'b'.repeat(64), relays: [RELAY], name: 'nas' })
+  t.equal(machineLink(wrong), null)
   const inbox = 'https://ntfy.example.org/x'
   t.deepStrictEqual(machineLink(invite({ key, inbox, name: 'nas' })), { key, inbox, name: 'nas' })
 })

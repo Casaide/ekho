@@ -42,6 +42,7 @@ import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
+import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
@@ -268,6 +269,7 @@ const nostrSecret: Uint8Array = part(
   () => crypto.randomBytes(32)
 )
 // Made once unlinked, at start or later.
+const refusals = new Refusals((url) => relaySockets.get(url))
 const makeNostr = () =>
   starts.run(
     'nostr',
@@ -278,12 +280,9 @@ const makeNostr = () =>
         // for a machine that's on it.
         aside: (url) => !setup.relays.includes(url)
       })
-      // It served us and stopped: connected to again, after a moment, as one
-      // that keeps doing so would be asked without end.
       made.on('refused', ((url: string, reason: string, was: boolean) => {
-        log.info('nostr: ' + url + ' stopped serving us: ' + reason)
-        const socket = relaySockets.get(url)
-        if (was) setTimeout(() => relaySockets.get(url) === socket && socket.end(), 10_000)
+        log.info('nostr: ' + url + ' won’t serve us: ' + reason)
+        refusals.refused(url, was)
       }) as never)
       return made
     },

@@ -1,5 +1,6 @@
 import { valid } from 'anypath/geohash'
 import { parseInvite, type Invite } from 'anypath/ways'
+import { isPublicKey } from './public-key.ts'
 
 // How the user set ekho up: which paths are on, the IRC server and login,
 // the channels joined, and whether the radio's channel messages show. Chosen
@@ -185,7 +186,8 @@ export function relay(typed: string): string | null {
 // ours are written, so that one is known as the same.
 export function machineLink(typed: string): Invite | null {
   const made = parseInvite(typed.trim())
-  if (made === null || !('relays' in made)) return made
+  if (made === null || !isPublicKey(made.key)) return null
+  if (!('relays' in made)) return made
   const relays: string[] = []
   for (const url of made.relays) {
     const known = relay(url)

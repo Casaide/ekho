@@ -29,7 +29,7 @@ A machine's relays are used for that machine alone, unless you also have them in
 - `anypath ask "restart the server?"` sends it and waits for your answer.
 - `anypath listen` runs the commands you listed for it when you write their exact words, and answers with what they said. It runs nothing else, whatever you write.
 
-Its messages notify you even when ekho is closed (on Android). If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as those of someone added in person do.
+Its messages notify you even when ekho is closed (on Android). A relay that makes you sign in is the exception: what comes through one waits until you open ekho. If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as those of someone added in person do.
 
 <br clear="right">
 

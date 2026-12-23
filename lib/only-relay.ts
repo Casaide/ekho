@@ -242,10 +242,14 @@ export default class OnlyRelays {
     for (const c of all) if (onlyRelay(c) === null) this._messenger.resend(c, now - AGAIN)
     this._messenger.sendWaiting()
     // A connection can drop with no word, and then nothing comes in either.
+    // A machine's relays are the only way to it too.
     const due = now - this._checked >= CHECK
-    const quiet = due ? kept : kept.filter((c) => this._unanswered(c, now))
+    const { contacts } = this._messenger
+    const machines = contacts.all().filter((c) => c.saved && machineRelays(c).length > 0)
+    const quiet = [...kept, ...machines].filter((c) => due || this._unanswered(c, now))
     if (due) this._checked = now
-    if (quiet.length > 0) this.oncheck([...new Set(quiet.map((c) => onlyRelay(c)!))])
+    const urls = quiet.flatMap((c) => onlyRelay(c) ?? machineRelays(c))
+    if (urls.length > 0) this.oncheck([...new Set(urls)])
   }
 
   _unanswered(contact: Contact, now: number): boolean {

@@ -385,6 +385,11 @@ export default class Hub extends EventEmitter {
       const other = messenger.contacts.get(command.other)
       if (contact === null || other === null || contact === other) return
       if (contact.channel || other.channel) return
+      // Too old to know a machine on relays, it took one for a person.
+      if (contact.machine !== null || other.machine !== null) {
+        this.snapshot({ profiles: false })
+        return
+      }
       // It hadn't seen who they are: it gets everything as it is here.
       if (command.offered && other.nodes.some((node) => messenger.holds(node, contact) !== null)) {
         this.snapshot({ profiles: false })

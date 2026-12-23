@@ -11,6 +11,7 @@ import type {
   Via
 } from './types.ts'
 import { MOST_RELAYS } from 'anypath/ways'
+import { isPublicKey } from './public-key.ts'
 import { relay } from './setup.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
@@ -369,7 +370,7 @@ export function onlyRelay(contact: Contact): string | null {
 // As saved, or from a phone's feed: one that isn't an address is dropped.
 export function isMachine(m: any): m is MachineAddress {
   if (typeof m !== 'object' || m === null) return false
-  if (!/^[0-9a-f]{64}$/.test(m.key)) return false
+  if (!isPublicKey(m.key)) return false
   if (m.relays !== undefined) {
     const { relays } = m
     if (!Array.isArray(relays) || relays.length === 0 || relays.length > MOST_RELAYS) return false
