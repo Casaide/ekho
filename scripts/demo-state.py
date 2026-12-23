@@ -176,8 +176,10 @@ if '--channel-link' in sys.argv:
     link = 'https://meshtastic.org/e/?add=true#CiwSIEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gGghodXQga2V5cw'
     threads[aiko['id']].append(msg(aiko['id'], 'join my private radio channel hut keys: ' + link, 'nostr', 'received', 3, address=AIKO, key=AIKO))
 
-# Last messages of many lines, longer than the list has room for.
+# Last messages of many lines, longer than the list has room for, in a list
+# that fits the screen, but not with the keyboard up.
 if '--long' in sys.argv:
+    contacts = [mesh, crew, lena, tomas, aiko, noor, box]
     plan = 'the plan for saturday, so nobody waits in the cold: we meet by the car park and walk up together'
     threads[aiko['id']].append(msg(aiko['id'], plan + ' again' * 60, 'nostr', 'received', 3, address=AIKO, key=AIKO))
     threads[box['id']].append(msg(box['id'], 'going by the gauges:\n' + '\n'.join(['- a line'] * 20), 'ntfy-private', 'received', 2, key=BOX))
