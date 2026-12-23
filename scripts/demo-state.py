@@ -98,10 +98,13 @@ threads = {
         msg(noor['id'], 'by the blue van', 'ble', 'received', 23),
     ],
     box['id']: [
-        msg(box['id'], 'backup finished, 212 GB in 41 min', 'ntfy-private', 'received', 640, key=BOX),
-        msg(box['id'], 'updates are ready. restart tonight? yes / no', 'ntfy-private', 'received', 22, key=BOX),
-        msg(box['id'], 'yes', 'ntfy-private', 'sent', 21),
-        msg(box['id'], 'ok, at 03:00', 'ntfy-private', 'received', 20, key=BOX),
+        {**msg(box['id'], 'backup: finished, 212 GB in 41 min', 'ntfy-private', 'received', 640, key=BOX), 'source': 'backup'},
+        {**msg(box['id'], 'disk space: 91% full. clear old logs?\n\nAnswer: yes / no', 'ntfy-private', 'received', 62, key=BOX),
+         'source': 'disk space', 'rumor': 'e5' * 32, 'choices': ['yes', 'no']},
+        {**msg(box['id'], 'yes', 'ntfy-private', 'sent', 61), 'answers': 'e5' * 32},
+        {**msg(box['id'], 'disk space: done, 38 GB freed', 'ntfy-private', 'received', 60, key=BOX), 'source': 'disk space'},
+        {**msg(box['id'], 'updates: 14 are ready. restart tonight?\n\nAnswer: yes / no', 'ntfy-private', 'received', 20, key=BOX),
+         'source': 'updates', 'rumor': 'e6' * 32, 'choices': ['yes', 'no']},
     ],
     jules['id']: [
         msg(jules['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='jules'),

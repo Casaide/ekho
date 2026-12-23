@@ -12,6 +12,10 @@
     "#dimmed": {
       "darwin": "./lib/dimmed/darwin.ts",
       "default": "./lib/dimmed/none.ts"
+    },
+    "#spans": {
+      "android": "./lib/spans/android.ts",
+      "default": "./lib/spans/none.ts"
     }
   },
   "files": [
@@ -47,7 +51,7 @@
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
     "@qvac/translation-nmtcpp": "^0.28.0",
-    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/9fa2cd475e596db0c442f25ead40794df8a3e991",
+    "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/c188317f46fe6854a726e66ee505695e650501c7",
     "b4a": "^1.9.0",
     "bare-app-kit": "^0.3.8",
     "bare-bluetooth": "^0.6.8",
@@ -56,9 +60,11 @@
     "bare-files-android": "file:packages/bare-files-android",
     "bare-foreground-service-android": "file:packages/bare-foreground-service-android",
     "bare-fs": "^4.8.7",
+    "bare-jpeg": "^1.2.2",
     "bare-logger": "^2.0.6",
     "bare-meshtastic": "^0.0.1",
     "bare-native": "0.3.8",
+    "bare-ndk": "^0.3.8",
     "bare-navigation-android": "^0.1.1",
     "bare-notifications-android": "file:packages/bare-notifications-android",
     "bare-notifications-darwin": "file:packages/bare-notifications-darwin",

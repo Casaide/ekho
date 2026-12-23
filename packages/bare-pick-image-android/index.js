@@ -5,22 +5,24 @@ let waiting = null
 
 // Ask the user for a picture with the system photo picker. Resolves with a
 // JPEG of the whole picture, fitted within `size` by `size` pixels and at
-// most `max` bytes, or null if they cancelled or it couldn't be made that
-// small. One at a time.
+// most `max` bytes, or null if they cancelled; rejects with the code UNREADABLE
+// if it couldn't be read or made that small. One at a time.
 module.exports = function pick({ size = 640, max = 300 * 1024 } = {}) {
   if (!ready) {
     ready = true
-    binding.init((data) => {
-      const resolve = waiting
+    binding.init((data, problem) => {
+      const pending = waiting
       waiting = null
-      if (resolve !== null) resolve(data === null ? null : new Uint8Array(data))
+      if (pending === null) return
+      if (problem !== null) pending.reject(failed(problem))
+      else pending.resolve(data === null ? null : new Uint8Array(data))
     })
   }
   // A pick that never came back (its screen was closed without an answer)
   // gives way to the new one.
-  if (waiting !== null) waiting(null)
+  if (waiting !== null) waiting.resolve(null)
   return new Promise((resolve, reject) => {
-    waiting = resolve
+    waiting = { resolve, reject }
     try {
       binding.pick(size, max)
     } catch (err) {
@@ -36,4 +38,11 @@ module.exports = function pick({ size = 640, max = 300 * 1024 } = {}) {
 module.exports.crop = function crop(picture, { x, y, side }, { size = 160, max = 10 * 1024 } = {}) {
   const data = binding.crop(picture, x, y, side, size, max)
   return data === null ? null : new Uint8Array(data)
+}
+
+function failed(problem) {
+  const err = new Error("Couldn't pick a picture: " + problem)
+  // PickActivity.java says it so when no picker opened.
+  err.code = problem === 'no picker' ? 'NO_PICKER' : 'UNREADABLE'
+  return err
 }

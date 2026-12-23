@@ -94,6 +94,7 @@ import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
+import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
 import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
@@ -2752,7 +2753,8 @@ if (service !== null) {
       secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
       relays: relaysWanted(),
       contacts: messenger.contacts.all(),
-      muted: messenger.muted().map((sender) => sender.key)
+      muted: messenger.muted().map((sender) => sender.key),
+      picture: facePicture
     })
   const listen = () => {
     let on = false
@@ -2772,6 +2774,18 @@ if (service !== null) {
     onScreen = false
     guard('app: background service', () => service.stop())
   }
+  // Why ekho ended since the last start, oldest first, for the log only.
+  guard('app: last exits', () => {
+    for (const exit of service.exits().reverse()) {
+      guard('app: a last exit', () => {
+        const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
+        if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
+        const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
+        if (isFault(exit)) log.error(said)
+        else log.info(said)
+      })
+    }
+  })
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.
   guard('app: last stop', () => {
@@ -2805,7 +2819,7 @@ if (service !== null) {
   // Who the listener names or leaves out: contacts saved, renamed, muted
   // (mutes say so as contacts). Off screen only the file is written, to be
   // read when a message comes, as nothing can be started then.
-  messenger.on('contacts', () => {
+  const relisten = () => {
     if (onScreen) return keepRunning()
     if (listened === null || listened === 'null') return
     guard('app: listening while closed', () => {
@@ -2815,7 +2829,10 @@ if (service !== null) {
       service.listenWrite(config)
       listened = text
     })
-  })
+  }
+  messenger.on('contacts', relisten)
+  // A new picture is a new file, and the old one goes.
+  profiling?.profiles.on('update', relisten)
   keepRunning()
 
   Bare.on('suspend', () => {

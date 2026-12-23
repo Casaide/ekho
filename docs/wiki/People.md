@@ -8,7 +8,7 @@ Talking to someone doesn't make them a contact. Open them (tap their name, or th
 
 ## Your profile and pictures
 
-In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone; only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
+In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
@@ -36,7 +36,7 @@ Messages that came with a key you got from someone in person arrive as their own
 1. When a message from them arrives, long-press the notification and choose **Priority**.
 2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
 
-Nobody else, no channel, and no message without their key gets through. ekho doesn't need access to your phone's contacts for this.
+This holds whether ekho is open or closed. Nobody else, no channel, and no message without their key gets through. ekho doesn't need access to your phone's contacts for this.
 
 ## Connect with someone from IRC or the radio
 

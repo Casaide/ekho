@@ -82,6 +82,11 @@ export function command(input: string): Command | null {
   return { name: 'unknown', command: '/' + word }
 }
 
+// Whether a line is said to others: a message, or what `/me` does.
+export function goesOut(input: string): boolean {
+  return !input.startsWith('/') || /^\/(me |\/)/i.test(input)
+}
+
 // A message typed as `//text`, which sends `/text`.
 export function literal(input: string): string {
   const line = input.trim()

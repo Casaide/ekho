@@ -20,6 +20,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
+import { withoutSource } from 'anypath/source'
 import type { Quoted } from 'anypath/replies'
 import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
@@ -1124,7 +1125,7 @@ export default class Messenger extends EventEmitter {
       // nothing here.
       if (machine !== null) {
         if (!machine.saved || m.data !== undefined) return
-        this._takeNostr(machine, m)
+        this._takeNostr(machine, m, besideIn(m))
         this.emit('machine-wrote', machine)
         return
       }
@@ -1411,9 +1412,12 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
-  // Give a contact a name of the user's choosing, or null to clear it.
+  // Give a contact a name of the user's choosing, or null to clear it. A
+  // machine is renamed for good: what it first called itself is gone.
   rename(contact: Contact, alias: string | null): void {
-    contact.alias = alias
+    if (contact.machine === null) contact.alias = alias
+    else if (alias === null) return
+    else contact.name = alias
     this.emit('contacts')
     this._ask({ type: 'rename', contact: contact.id, alias })
   }
@@ -1484,6 +1488,43 @@ export default class Messenger extends EventEmitter {
     const said = before.filter((m) => this._quotable(m) === quoted.words)
     const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
+  }
+
+  // The answers a machine's question still waits for one of, or null: once you
+  // gave one, tapped or written, or it said it's too late.
+  choices(msg: Message): string[] | null {
+    const contact = this._of(msg)
+    if (msg.choices === undefined || contact.machine === null || !contact.saved) return null
+    const name = nameOf(msg)
+    const thread = this.thread(contact)
+    // By its name: a linked device has every message anew once it hears all.
+    const at = thread.findIndex((m) => m === msg || (name !== undefined && nameOf(m) === name))
+    // The words alone answer the question before them, not an earlier one, and
+    // so do they as a reply to what the machine said of it since.
+    const after = thread.slice(at + 1)
+    const next = after.findIndex((m) => m.choices !== undefined)
+    const about = next === -1 ? after : after.slice(0, next)
+    const since = (answers: string) => about.some((m) => nameOf(m) === answers)
+    const done = (m: Message) => {
+      const named = m.answers !== undefined && m.answers === name
+      if (m.state === 'received') return named
+      if (m.state === 'failed') return false
+      if (!named && !(about.includes(m) && (m.answers === undefined || since(m.answers)))) {
+        return false
+      }
+      return msg.choices!.some((choice) => sameWords(choice, m.text))
+    }
+    return thread.some(done) ? null : msg.choices
+  }
+
+  // The question that words typed to a machine answer: the last thing it said,
+  // if it waits for just those. What it said since may ask something else.
+  _answered(contact: Contact, text: string): string | undefined {
+    if (contact.machine === null) return undefined
+    const asked = this.thread(contact).findLast((m) => m.state === 'received')
+    if (asked?.choices === undefined) return undefined
+    const waits = this.choices(asked)?.some((choice) => sameWords(choice, text)) ?? false
+    return waits ? nameOf(asked) : undefined
   }
 
   // Of those that begin as a reply quotes, the ones it may mean, no further
@@ -1605,7 +1646,8 @@ export default class Messenger extends EventEmitter {
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
-    return { packet, name, text: said(msg.text) }
+    const text = msg.source === undefined ? msg.text : withoutSource(msg.text, msg.source)
+    return { packet, name, text: said(text) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a
@@ -2261,7 +2303,9 @@ export default class Messenger extends EventEmitter {
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
     if (opts.reply !== undefined) msg.reply = opts.reply
-    if (opts.answers !== undefined) msg.answers = opts.answers
+    // Named, so sent again later it can't answer a newer question.
+    const answers = opts.answers ?? this._answered(contact, text)
+    if (answers !== undefined) msg.answers = answers
     if (opts.sealed && !SEALED.includes(msg.via)) {
       msg.via = 'lora'
       msg.key = 'private'
@@ -2280,7 +2324,7 @@ export default class Messenger extends EventEmitter {
         via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
-        ...(opts.answers === undefined ? {} : { answers: opts.answers }),
+        ...(answers === undefined ? {} : { answers }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })
@@ -3310,7 +3354,7 @@ export default class Messenger extends EventEmitter {
     this._takeNostr(contact ?? this.contacts.add({ nostr: m.from }), m)
   }
 
-  _takeNostr(contact: Contact, m: Incoming): void {
+  _takeNostr(contact: Contact, m: Incoming, more: Partial<Message> = {}): void {
     // Come already: over their log, sent again when this didn't get here, or
     // over another relay.
     if (m.id !== undefined) {
@@ -3337,6 +3381,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
       ...answersOf(m.answering),
+      ...more,
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3357,6 +3402,9 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
+      ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...answersOf(m.answering),
+      ...besideIn(m),
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the machine's clock be ahead.
       time: Math.min(m.at ?? Infinity, this.now()),
@@ -3977,6 +4025,21 @@ export function isName(value: unknown): value is string {
 // What a message says it answers.
 function answersOf(name: unknown): { answers?: string } {
   return isName(name) ? { answers: name } : {}
+}
+
+// However they were spaced or capitalised, as a machine reads them.
+function sameWords(a: string, b: string): boolean {
+  const tidy = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+  return tidy(a) === tidy(b)
+}
+
+// What a machine says beside its text: the answers its question takes, and
+// what on it this is from.
+function besideIn(m: Incoming): { choices?: string[]; source?: string } {
+  return {
+    ...(m.choices === undefined ? {} : { choices: m.choices }),
+    ...(m.source === undefined ? {} : { source: m.source })
+  }
 }
 
 // Only an emoji, on what its text quotes.

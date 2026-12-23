@@ -1,6 +1,7 @@
 import { colors, view, text, press, clear } from './kit.ts'
 import { glyph } from './icons.ts'
 import style from './style.ts'
+import Marks from './marks.ts'
 
 // Where a message is written: anything to show before sending (`above`), the
 // way to its options and the input, with the count and a small cross to clear
@@ -13,6 +14,7 @@ export default class Composer {
   input: any
   route: any
   above: any
+  marks: Marks
   _count: any
   _rule: any
   _used: any
@@ -31,6 +33,7 @@ export default class Composer {
   constructor(input: any, onsend: () => void, onclear: () => void, onoptions: () => void) {
     const look = style.composer
     this.input = input
+    this.marks = new Marks(input)
     this.route = view({ flexDirection: 'row', alignItems: 'center', flexShrink: 1 })
     this.above = view({ paddingHorizontal: 18, gap: 6 })
     this._count = text('', look.count(false))
@@ -54,8 +57,12 @@ export default class Composer {
     this._line = view(look.line(false), [
       this._options,
       // A tap anywhere by the text is a tap on the input.
-      press(view({ flex: 1 }, [this.input, view(look.corner(), [this._count, this._clear])]), () =>
-        this.input.focus()
+      press(
+        view({ flex: 1 }, [
+          view({}, [this.input, this.marks.root]),
+          view(look.corner(), [this._count, this._clear])
+        ]),
+        () => this.input.focus()
       )
     ])
 

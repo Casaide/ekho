@@ -24,6 +24,7 @@ public class ServiceBridge {
 
   public static void init(Application a) {
     app = a;
+    LastExit.keepExceptions(app);
     app.registerActivityLifecycleCallbacks(
         new Application.ActivityLifecycleCallbacks() {
           @Override
@@ -145,6 +146,11 @@ public class ServiceBridge {
     return json;
   }
 
+  // Why the app's processes ended, as a JSON array: see LastExit. Each read once.
+  public static String exits() throws Exception {
+    return LastExit.read(app);
+  }
+
   private static ServiceConnection listening = null;
 
   private static synchronized void let(ServiceConnection connection) {
@@ -157,7 +163,7 @@ public class ServiceBridge {
   }
 
   // Listen for direct messages while the app is closed (ListenService):
-  // JSON { pub, secret, relays, names, muted } (the person's Nostr key and
+  // JSON { pub, secret, relays, names, chats, muted } (the person's Nostr key and
   // its secret in hex, the relays' URLs, saved contacts' keys by name, keys
   // muted), or "" for off. Started here, so call it while on screen; bound
   // while the app runs, so the listener knows to keep quiet; `bind` false
