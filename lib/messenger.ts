@@ -1434,7 +1434,8 @@ export default class Messenger extends EventEmitter {
     if (packet !== null) {
       return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
     }
-    const before = this.replyTo(msg)
+    // A machine goes by the exact words it's sent, so it gets only those.
+    const before = contact.machine === null ? this.replyTo(msg) : ''
     const wrote = opts.wrote === undefined ? {} : { wrote: before + opts.wrote }
     const name = nameOf(msg)
     const answers = name === undefined ? {} : { answers: name }

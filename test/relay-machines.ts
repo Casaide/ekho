@@ -168,6 +168,21 @@ test('one step: added, told where to write, and it writes', async (t) => {
   s.machines.close()
 })
 
+test('a reply or an emoji reaches it as the exact words, and still shows what it is on', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say('restart the server?')
+  const [asked] = s.messenger.thread(contact)
+  const yes = s.messenger.reply(asked, 'yes', { wrote: 'yes' })
+  s.messenger.react(asked, '👍')
+  await settle()
+  t.deepStrictEqual(s.heard, ['yes', '👍'])
+  t.equal(yes.wrote, 'yes')
+  t.equal(s.messenger.original(yes), asked)
+  s.machines.close()
+})
+
 test('what cannot go yet waits, in order, and goes by no other relay', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
