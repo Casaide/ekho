@@ -267,7 +267,7 @@ export default class Thread {
   _emoji: any
   // Sounds and videos playing, by link, in this conversation: kept across
   // redraws so a message arriving doesn't stop one.
-  _playing: Map<string, any>
+  _playing: Map<string, { player: any; id: number }>
   _playingIn: string | null
   // Those of them that came up by themselves, waiting to be played.
   _waiting: Set<string>
@@ -755,8 +755,7 @@ export default class Thread {
 
     // Another conversation: what played in the last one stops.
     if (this._playingIn !== contact.id) {
-      this._playing.clear()
-      this._waiting.clear()
+      for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
 
@@ -1580,7 +1579,7 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).flatMap((url) => {
+      : [...new Set(urls.slice(0, 2))].flatMap((url) => {
           if (url === opens) return []
           const hold = () => this._hold(msg)
           const radio = parseLink(url)
@@ -1591,7 +1590,7 @@ export default class Thread {
           const at = parsePosition(url)
           if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold)
           const channels = parseChannels(url)
-          if (channels === null) return this._link(url, mine, hold)
+          if (channels === null) return this._link(url, msg.id, mine, hold)
           const kind = channels.every((c) => isPrivate(c.psk))
             ? 'private radio channel'
             : 'radio channel'
@@ -1769,9 +1768,9 @@ export default class Thread {
   // A link's card: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
-  _link(url: string, mine: boolean, hold: () => void): any {
+  _link(url: string, id: number, mine: boolean, hold: () => void): any {
     const kind = media(url)
-    if (kind !== null) return this._media(url, kind, mine, hold)
+    if (kind !== null) return this._media(url, kind, id, mine, hold)
     const previews = this.ui.previews
     const preview = previews?.get(url) ?? null
     const open = () => this.ui.actions.openUrl(url)
@@ -1956,7 +1955,7 @@ export default class Thread {
 
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
-  _media(url: string, kind: Media, mine: boolean, hold: () => void): any {
+  _media(url: string, kind: Media, id: number, mine: boolean, hold: () => void): any {
     const name = fileName(url)
     const card = (children: any[]) =>
       view(
@@ -1982,8 +1981,9 @@ export default class Thread {
       1
     )
 
-    const player = this._playing.get(url)
-    if (player === undefined) {
+    // A player is one message's: the same link in another is a tap away.
+    const playing = this._playing.get(url)
+    if (playing?.id !== id) {
       return press(
         card([
           text('▶ play ' + (kind === 'audio' ? 'sound' : 'video'), {
@@ -1993,13 +1993,13 @@ export default class Thread {
           }),
           about
         ]),
-        () => this._play(url, kind),
+        () => this._play(url, kind, id),
         hold
       )
     }
-    detach(player)
+    detach(playing.player)
     return card([
-      player,
+      playing.player,
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
         view({ flex: 1 }, [about]),
         ...(this._waiting.has(url)
@@ -2010,46 +2010,59 @@ export default class Thread {
     ])
   }
 
-  _play(url: string, kind: Media): void {
-    this._player(url, kind, page(url, kind))
+  _play(url: string, kind: Media, id: number): void {
+    this._silence(url)
+    this._player(url, kind, id, page(url, kind))
     this._shown = ''
     this.ui.schedule()
   }
 
-  _player(url: string, kind: Media, html: string): void {
+  _player(url: string, kind: Media, id: number, html: string): void {
     const player = new WebView()
     player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
     player.html = html
-    this._playing.set(url, player)
+    this._playing.set(url, { player, id })
   }
 
   // The latest videos whose links open as they stand show their first frame,
-  // paused, with no tap before the player's own: only a few, as each is a web
-  // view. Over https alone, as with previews. The rest are a tap away.
+  // paused, with no tap before the player's own, and new ones as they come:
+  // only a few, as each is a web view, and none makes way for another, as it
+  // may be playing. Over https alone, as with previews. The rest are a tap
+  // away.
   _showVideos(contact: Contact, recent: Message[]): void {
+    const open = recent.filter((msg) => !this._plain(contact, msg))
+    // Gone from the list, or words again: their players would go with them.
+    const ids = new Set(open.map((msg) => msg.id))
+    for (const [url, { id }] of [...this._playing]) if (!ids.has(id)) this._silence(url)
+
     if (this.ui.previews === null) return
-    const videos = recent
-      .filter((msg) => msg.state !== 'failed' && !this._plain(contact, msg))
-      .flatMap((msg) => links(msg.text).slice(0, 2))
-      .filter((url) => media(url) === 'video' && /^https:/i.test(url))
-    // One said twice can't be in both places.
-    const twice = (url: string) => videos.indexOf(url) !== videos.lastIndexOf(url)
-    for (const url of [...this._waiting].filter(twice)) {
-      this._stop(url)
-      this._waiting.delete(url)
-    }
-    for (const url of videos.slice(-VIDEOS)) {
-      if (this._playing.has(url) || twice(url)) continue
-      this._player(url, 'video', still(url))
+    const videos = open
+      .filter((msg) => msg.state !== 'failed')
+      .flatMap((msg) =>
+        links(msg.text)
+          .slice(0, 2)
+          .map((url) => ({ url, id: msg.id }))
+      )
+      .filter(({ url }) => media(url) === 'video' && /^https:/i.test(url))
+    for (const { url, id } of videos.slice(-VIDEOS)) {
+      if (this._playing.has(url) || this._waiting.size === LIVE) continue
+      this._player(url, 'video', id, still(url))
       this._waiting.add(url)
     }
   }
 
   _stop(url: string): void {
-    this._playing.get(url).html = ''
-    this._playing.delete(url)
+    this._silence(url)
     this._shown = ''
     this.ui.schedule()
+  }
+
+  // Its player emptied, so nothing goes on sounding once it's off screen.
+  _silence(url: string): void {
+    const playing = this._playing.get(url)
+    if (playing !== undefined && !playing.player.destroyed) playing.player.html = ''
+    this._playing.delete(url)
+    this._waiting.delete(url)
   }
 
   // Both languages from now on, or not: drawn again, and none left showing
@@ -2113,7 +2126,7 @@ export default class Thread {
                   ? 'p'
                   : this.ui.previews?.tried(url)
                     ? 'x'
-                    : '-') + (this._playing.has(url) ? 'v' : '')
+                    : '-') + (this._playing.get(url)?.id === msg.id ? 'v' : '')
           )
     const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
     return [
@@ -2840,8 +2853,10 @@ const BESIDE = 10 * 60_000
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
-// How many of a conversation's latest videos show without a tap.
+// How many of a conversation's latest videos show without a tap, and how many
+// can be there at once as more come in.
 const VIDEOS = 2
+const LIVE = 4
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
 // Around what's in the list.
@@ -2963,7 +2978,7 @@ function page(url: string, kind: Media, how = 'autoplay', head = ''): string {
 // A video paused on its first frame, which Android draws only when asked for a
 // time. Nothing but https, wherever the link sends it on to.
 function still(url: string): string {
-  const at = url.includes('#') ? url : url + '#t=0.001'
+  const at = /#t=/.test(url) ? url : url.split('#')[0] + '#t=0.001'
   const only =
     '<meta http-equiv="Content-Security-Policy" ' +
     "content=\"default-src 'none'; media-src https:; style-src 'unsafe-inline'\">"

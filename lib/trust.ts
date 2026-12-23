@@ -33,6 +33,7 @@ function misnamed(sender: Contact, msg: Message): boolean {
 // Whether something says a message under their name isn't from them: another
 // login than theirs, or a Nostr key that isn't one of theirs.
 export function doubted(sender: Contact, msg: Message): boolean {
+  if (proves(sender, msg)) return false
   if (misnamed(sender, msg)) return true
   return msg.proof?.kind === 'key' && msg.proof.via === 'nostr' && !signed(sender, msg)
 }

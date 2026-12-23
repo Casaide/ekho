@@ -413,6 +413,9 @@ test("links stay words under a contact's name when something says it is not them
 
   fromNostr(nostr, MAYA, 'https://d.bg')
   t.ok(messenger.opensLinks(maya, last()), 'their key')
+  last().unnamed = 'irc.example.net'
+  t.ok(messenger.opensLinks(maya, last()), 'folded with one sent while not logged in: still proven')
+  delete last().unnamed
   last().proof!.key = OTHER
   t.notOk(messenger.opensLinks(maya, last()), 'a key that is not theirs')
 })

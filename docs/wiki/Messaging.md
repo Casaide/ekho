@@ -115,7 +115,7 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
 - Previews are kept for a week, so they don't load again.
 - Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **show link**. The same goes for a message under a contact's name when ekho can tell it may not be them, such as another IRC login than theirs. Someone you chose to **always show** in a place counts as a contact here.
-- The latest two videos show their first frame, ready to play. For older ones, tap **play video**.
+- The latest two videos show their first frame, ready to play. For older ones, or a link sent twice, tap **play video**.
 - Only secure (`https`) links have previews.
 - A link to a point on a map shows as a position and opens on ekho's map: see [[Map]].
 

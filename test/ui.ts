@@ -3519,7 +3519,10 @@ test('a card stands in for its link, once there is something to show', async (t)
   messenger.send(hills, 'the ridge today ' + video)
   draw()
   t.notOk(has('▶ play video'), 'its first frame is there, with no tap')
-  t.ok(ui._thread._playing.get(video).html.includes('preload="metadata"'), 'not playing by itself')
+  t.ok(
+    ui._thread._playing.get(video)!.player.html.includes('preload="metadata"'),
+    'not playing by itself'
+  )
   t.notOk(has('■ stop'))
   t.ok(has('the ridge today'))
   t.notOk(has('https://'), 'a video: the player alone')
@@ -3615,8 +3618,30 @@ test("a contact's videos show without a tap, a stranger's or an open one's do no
   t.equal(players().length, 1)
 
   say('again https://example.test/1.mp4')
-  t.deepStrictEqual(players(), [], 'said twice, it cannot be in both')
-  t.equal(count('▶ play video'), 3)
+  t.deepStrictEqual(players(), ['https://example.test/1.mp4'], 'said twice: the first keeps it')
+  t.ok(ui._thread._playing.get('https://example.test/1.mp4')!.player.html !== '', 'undisturbed')
+  t.equal(count('▶ play video'), 2)
+
+  const twice = 'https://example.test/twice.mp4'
+  say(twice + ' ' + twice)
+  t.equal(count('↗'), 2, 'twice in one message: one card')
+
+  for (let i = 2; i < 8; i++) say('https://example.test/' + i + '.mp4')
+  t.equal(players().length, 4, 'a few at most')
+
+  for (let i = 0; i < 40; i++) say('line ' + i)
+  t.deepStrictEqual(players(), [], 'off the page, let go')
+  ui._thread.earlier()
+  ui._thread._shown = ''
+  ui.render()
+  t.equal(players().length, 2, 'and back with it')
+
+  messenger.save(bo, false)
+  ui.render()
+  t.deepStrictEqual(players(), [])
+  messenger.save(bo, true)
+  ui.render()
+  t.equal(players().length, 2, 'saved again')
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {
