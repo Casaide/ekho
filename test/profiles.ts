@@ -553,8 +553,9 @@ test('on the smallest phone, every colour and the button under them still show',
   picked.push(grey(64, 48))
   await pick.open()
   ui.render()
-  await new Promise((resolve) => setTimeout(resolve, 100))
   const row = pick._boxes.get('gold').box.parent.parent
+  // Laid out when the window next draws.
+  await until(() => row.measure().width > 0)
   t.ok(
     row.children.every((c: any) => c.measure().width >= 44),
     'wide enough to tap'
