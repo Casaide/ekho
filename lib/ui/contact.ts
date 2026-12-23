@@ -199,8 +199,11 @@ export default class ContactScreen {
     ])
   }
 
-  // A machine's picture is yours to give, and stays on your devices.
-  _give(contact: Contact, picture: Uint8Array | null): null {
+  // A machine's picture is yours to give, and stays on your devices. Null, or
+  // why it couldn't be: it may have been removed, or this device linked, since.
+  _give(contact: Contact, picture: Uint8Array | null): string | null {
+    if (!contact.saved) return "this machine isn't in your contacts now"
+    if (this.ui.linking.role === 'linked') return 'set it on your phone'
     this.ui.profiling!.profiles.machine(contact.machine!.key, picture)
     return null
   }
@@ -213,7 +216,7 @@ export default class ContactScreen {
     if (this.pick.error !== null) {
       content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
     }
-    const set = profiling.picture(contact) !== null
+    const set = (profiling.machine(contact)?.picture ?? null) !== null
     content.appendChild(
       this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
     )

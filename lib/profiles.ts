@@ -42,7 +42,7 @@ export function roomKey(id: string): string {
 }
 
 // A machine's picture, set by you, is kept the same way, by the key it signs
-// with. It goes to your linked devices and nowhere else.
+// with. It goes to your linked devices and backups, never to anyone else.
 const MACHINE = 'machine:'
 
 export function machineKey(key: string): string {

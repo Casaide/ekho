@@ -163,7 +163,10 @@ export default class Profiling {
   // The file of a person's picture, written when first wanted, or null.
   // A newer picture replaces the older file once written.
   picture(contact: Contact): string | null {
-    if (contact.machine !== null) return this._machine(contact.machine.key, contact.saved)
+    if (contact.machine !== null) {
+      const set = this.machine(contact)
+      return set === null ? null : this._file('machine-' + contact.machine.key, set.v, set.picture)
+    }
     const keys = contact.saved ? [...contact.ble, ...contact.nostr] : []
     const newest = this.profiles.of(keys)
     if (newest === null) return null
@@ -171,10 +174,9 @@ export default class Profiling {
     return this._file(key, newest.v, newest.picture)
   }
 
-  // The file of the picture you gave a machine you have.
-  _machine(key: string, saved: boolean): string | null {
-    const set = saved ? this.profiles.get(machineKey(key)) : null
-    return set === null ? null : this._file('machine-' + key, set.v, set.picture)
+  // What you gave a machine you have: a picture, or none.
+  machine(contact: Contact): Profile | null {
+    return contact.saved ? this.profiles.get(machineKey(contact.machine!.key)) : null
   }
 
   // The file of the picture on someone's card in a private channel.

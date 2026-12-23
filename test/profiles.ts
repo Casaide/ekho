@@ -830,6 +830,15 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   t.equal(ui.picture(nas), null)
   t.ok(texts(ui.root).includes('add picture'))
 
+  // Removed on a linked device while the square was being chosen.
+  picked.push(jpegOf(640, 480))
+  await pick.open()
+  nas.saved = false
+  await pick.use()
+  t.equal(pick.error, "this machine isn't in your contacts now")
+  t.equal(profiling.profiles.get(machineKey(NAS))!.picture, null)
+  nas.saved = true
+
   // Linked, it's the phone's to set.
   ui.linking = { role: 'linked' } as never
   ui.render()
