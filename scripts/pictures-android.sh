@@ -15,10 +15,11 @@ files=/data/data/$app/files
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-adb root > /dev/null
+# A just booted emulator can drop off while it restarts adb: asked again then.
 for _ in $(seq 30); do
   [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
-  sleep 1
+  adb root > /dev/null 2>&1 || true
+  sleep 2
 done
 
 mkdir "$work/photos" "$work/classes"
@@ -120,7 +121,15 @@ for photo in "$work"/photos/*; do
   fi
 done
 
-# What reads the photo crashing: only that is lost, and it's said.
+# What reads the photo ending midway: only that is lost, and it's said. The
+# big PNG, as that's slow to read, and ended at once: a crash is written up
+# first, which can be long enough for the picture to arrive.
+adb shell rm -rf /sdcard/Pictures/test
+adb shell mkdir -p /sdcard/Pictures/test
+adb shell content delete --uri content://media/external/images/media > /dev/null 2>&1 || true
+adb push "$work/photos/big.png" /sdcard/Pictures/test/midway.png > /dev/null
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+sleep 3
 press text '^add picture|^change picture' && sleep 5
 pid=$(adb shell pidof $app | tr -d '\r')
 # The last photo's may still be there; and only once it's reading, as one
@@ -128,13 +137,18 @@ pid=$(adb shell pidof $app | tr -d '\r')
 adb shell "kill -9 \$(pidof $app:pick)" || true
 sleep 2
 adb logcat -c
-adb shell "logcat -m 1 -s ekho-pick:I > /dev/null; kill -SEGV \$(pidof $app:pick)" &
+adb shell "timeout 60 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \$(pidof $app:pick) && echo 'ended the reader'" &
 press resource-id 'icon_thumbnail|media_item' || true
-wait $!
-if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ]; then
+wait $! || true
+# Its log says why, as any photo that can't be read is told the same way.
+if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] &&
+  adb shell cat "$files/errors.log" | grep -q 'what reads photos stopped'; then
   echo 'ok   ekho outlives what reads photos'
 else
+  # With the picture on the screen, it was only ended too late.
   echo "FAIL ekho outlives what reads photos (pid '$pid' then '$(adb shell pidof $app | tr -d '\r')')"
+  adb logcat -d | grep -E "ekho-pick|$app:pick" | tail -20 || true
+  adb shell cat "$files/errors.log" 2> /dev/null | tail -10 || true
   adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -30 || true
   failed=1
 fi
