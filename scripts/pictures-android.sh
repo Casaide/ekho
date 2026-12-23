@@ -70,6 +70,15 @@ press() {
   return 1
 }
 
+# shows <pattern>: waits for that text, and leaves it alone.
+shows() {
+  for _ in $(seq 10); do
+    [ -n "$(middle text "$1")" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
 # photo: where the first photo in the system's picker is, on Android 14 or 16.
 photo() {
   at=$(middle resource-id 'icon_thumbnail|media_item')
@@ -150,7 +159,7 @@ for photo in $(ls "$work"/photos/* | grep -v /big.png) "$work/photos/big.png"; d
   press text '^home server' &&
     step=pick && pick &&
     step=cut && press text "^use this|couldn't|picture couldn't" && sleep 2 &&
-    step=used && press text '^change picture' &&
+    step=used && shows '^change picture' &&
     step=done || true
   now=$(adb shell pidof $app | tr -d '\r')
   crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
@@ -183,7 +192,7 @@ adb shell "timeout 400 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \
 pick || adb shell pkill logcat || true
 wait $! || true
 # Its log says why, as any photo that can't be read is told the same way.
-if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] &&
+if shows "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] &&
   adb shell cat "$files/errors.log" | grep -q 'what reads photos stopped'; then
   echo 'ok   ekho outlives what reads photos'
 else
