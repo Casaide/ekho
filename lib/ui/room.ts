@@ -59,7 +59,12 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
       index === null
         ? saysPrivate(contact) && !messenger.channelsKnown
         : messenger.radioChannelKey(index) === 'private'
-    const reach = index === null ? 'waiting for your radio' : 'lora only'
+    const reach =
+      index !== null
+        ? 'lora only'
+        : messenger.channelsKnown && !messenger.mirrored
+          ? 'not on your radio'
+          : 'waiting for your radio'
     return {
       tag: null,
       reach,

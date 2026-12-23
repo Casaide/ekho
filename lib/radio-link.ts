@@ -79,10 +79,12 @@ export function parseLink(link: string): NodeUser | null {
 
 // A radio's own link, for Meshtastic's apps and ekho alike.
 export function contactLink(user: NodeUser): string {
-  const data = b4a.toString(shared(user), 'base64')
-  return (
-    'https://meshtastic.org/v/#' + data.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
-  )
+  return 'https://meshtastic.org/v/#' + base64(shared(user))
+}
+
+// As Meshtastic's links have it: safe in an address.
+export function base64(data: Uint8Array): string {
+  return b4a.toString(data, 'base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 }
 
 // What a message from our radio says of a radio, or null: a line of its
@@ -165,7 +167,7 @@ function shared(user: NodeUser): Uint8Array {
 }
 
 // Null for one that isn't: cut in the middle of a byte, say.
-function unbase64(value: string): Uint8Array | null {
+export function unbase64(value: string): Uint8Array | null {
   try {
     return b4a.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
   } catch {
@@ -174,7 +176,7 @@ function unbase64(value: string): Uint8Array | null {
 }
 
 // A name as shown: nothing in it that hides or turns the text around it.
-function name(data: Uint8Array | null): string | null {
+export function name(data: Uint8Array | null): string | null {
   if (data === null) return null
   const shown = b4a
     .toString(data)

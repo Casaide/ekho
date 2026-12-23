@@ -28,9 +28,24 @@ function four(bytes: Uint8Array | null, read: 'getUint32' | 'getInt32'): number 
   return new DataView(bytes.buffer, bytes.byteOffset, 4)[read](0, true)
 }
 
+// Every nested message, or bytes, under a number that comes more than once.
+export function each(data: Uint8Array, wanted: number): Uint8Array[] {
+  const found: Uint8Array[] = []
+  for (const [num, kind, value] of walk(data)) {
+    if (num === wanted && kind === 2) found.push(value as Uint8Array)
+  }
+  return found
+}
+
 // Only of the kind asked for: a field of another kind under the same number
 // is something else.
 function find(data: Uint8Array, wanted: number, kind: number): Uint8Array | number | null {
+  for (const [num, wire, value] of walk(data)) if (num === wanted && wire === kind) return value
+  return null
+}
+
+// Each field: its number, its kind and its value.
+function* walk(data: Uint8Array): Generator<[number, number, Uint8Array | number]> {
   let at = 0
   const varint = () => {
     let value = 0
@@ -46,16 +61,13 @@ function find(data: Uint8Array, wanted: number, kind: number): Uint8Array | numb
   while (at < data.length) {
     const tag = varint()
     const wire = tag & 7
-    let value: Uint8Array | number | null = null
-    if (wire === 0) value = varint()
+    if (wire === 0) yield [Math.floor(tag / 8), wire, varint()]
     else {
       const length = wire === 2 ? varint() : wire === 1 ? 8 : 4
-      value = data.subarray(at, at + length)
+      yield [Math.floor(tag / 8), wire, data.subarray(at, at + length)]
       at += length
     }
-    if (Math.floor(tag / 8) === wanted && wire === kind) return value
   }
-  return null
 }
 
 // The most bytes a number takes, in any protobuf.

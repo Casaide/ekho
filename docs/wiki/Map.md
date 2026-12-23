@@ -42,4 +42,24 @@ A place you've joined shows the same under its name in its chat, without turning
 
 A radio shows only if its owner shares its position, and only once your radio has heard it. Many people don't share theirs, and that's fine: you can still message them.
 
-Your own position is shared by your radio, not by ekho. Change that in the Meshtastic app.
+Your radio shares your position by itself, if you set it to. Change that in the Meshtastic app.
+
+## Sending a position
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position-send.png" width="260" alt="Sending a position to a channel: your radio's place on the map, exact or rough, and who can read it">
+
+In a chat, tap the three dots by the message box, then **send a position**. The map opens on where your radio is, and says who can read what you send. Nothing goes until you tap **send**.
+
+- **Exact or a rough area.** In a private chat it starts on **exact**. Where others can read it, it starts on **rough area**, which is about 1 km across.
+- **Somewhere else.** Move the map to put the ring there. It's always a rough area, as the map has no streets.
+- ekho doesn't use your phone's location. If your radio doesn't know where it is, zoom in and pick an area.
+
+It goes as a link to OpenStreetMap, so anyone can open it, with ekho or without. A message can't be taken back, so think twice about an exact one in a public chat.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position.png" width="260" alt="A position in a chat: the town it's near and how far away it is">
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position-map.png" width="260" alt="The same position on the map">
+
+A position someone sends shows the town it's near and how far it is from your radio. Tap it to see it on the map, and **open in maps** for the way there. Most links to a point from Google Maps and Apple Maps work the same. Google's short ones (`maps.app.goo.gl`) don't say where they point, so they open like any link.
+
+The Meshtastic app on an iPhone sends the position apart from the message, by radio only. If your radio heard it, ekho shows it under the message. If the message came over IRC and your radio is out of reach, there's no position to show, and ekho says so.

@@ -3,6 +3,7 @@ import type { Spot } from './where.ts'
 import type { Hidden } from './spam.ts'
 import type { Tell } from './automated.ts'
 import type { NodeUser } from './radio-link.ts'
+import type { ChannelKey } from './channel-link.ts'
 import type EventEmitter from 'bare-events'
 import type { Remote } from './devices.ts'
 
@@ -17,6 +18,11 @@ export interface Radio extends EventEmitter {
   readonly users?: Map<string, NodeUser>
   readonly given?: Map<string, string | null>
   give?(user: NodeUser): void
+  // Its channels with their keys, by slot, and changing them
+  // (lib/channel-writer.ts). It emits `channels` once they did.
+  readonly channels?: RadioState['channels']
+  addChannel?(channel: ChannelKey): Promise<number>
+  dropChannel?(index: number): Promise<void>
   send(
     text: string,
     opts?: {
@@ -366,6 +372,9 @@ export interface Message {
   // On a line asking to connect (lib/connect.ts): our nick or node it was
   // sent to, which a yes to it answers as.
   asked?: string
+  // On our own such line: answered, but by the key of someone you know, so
+  // joined to nobody without you.
+  answered?: true
   // Others who said the same words since, folded into this one.
   repeats?: number
   // Received from someone not proven, and looking automated: what gave it

@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import { invite, newChannel } from '../lib/channel-link.ts'
 import b4a from 'b4a'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
@@ -137,6 +138,17 @@ test('a direct message heard while the phone is away wakes it, encrypted', async
   t.equal(wake.conversation, 'irc:bo')
   t.ok(wake.id.startsWith('abcd:'), 'named by history core and index')
   t.equal(k.wakes.states.get('phone'), 'on')
+  k.wakes.close()
+  k.recorder.close()
+})
+
+test("a radio channel sent while the phone is away wakes it without the channel's key", async (t) => {
+  const k = keeper()
+  k.wakes.set('phone', 'pixel', k.setup)
+  k.stream.serve(':bo!u@h PRIVMSG kai :' + invite(newChannel('Hikers')) + '\r\n')
+  await settle()
+  await until(() => k.wakes.states.get('phone') === 'on')
+  t.equal(k.opened()[0].text, 'join my private radio channel Hikers')
   k.wakes.close()
   k.recorder.close()
 })

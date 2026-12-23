@@ -148,6 +148,19 @@ public class Check {
     expect("newest five", told.lines().size() == 5 && told.lines().get(4).equals("Ivo: line 3"));
     expect("all counted", told.messages == 7);
 
+    String link = "https://meshtastic.org/e/?add=true#CgkSAQEaBEh1dHM";
+    told.clear();
+    told.add(new Sealed(ana, 14, "join my private radio channel Huts: " + link, now), me, names, muted, now);
+    expect("a channel, never its key", told.text().equals("join my private radio channel Huts"));
+    told.add(new Sealed(ana, 14, link, now), me, names, muted, now);
+    expect("only a channel", told.text().equals("a radio channel"));
+
+    String map = "https://www.openstreetmap.org/?mlat=46.36&mlon=-14.11";
+    told.add(new Sealed(ana, 14, "📍 " + map, now), me, names, muted, now);
+    expect("a position, not its link", told.text().equals("📍 a position"));
+    told.add(new Sealed(ana, 14, "meet here: " + map, now), me, names, muted, now);
+    expect("words with a position", told.text().equals("meet here: a position"));
+
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
     told.add(new Sealed(ana, 14, emoji, now), me, names, muted, now);

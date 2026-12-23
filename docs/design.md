@@ -189,13 +189,15 @@ Some senders answer with canned replies: the same question again and again, a li
 
 ## Links
 
-Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags, or just where it goes until those arrive. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.
+Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.
+
+**A card stands in for its link** (`Thread._carded`, `without` in `lib/links.ts`), so the two are never both shown. While a preview is fetched its card gives the address. The words around the link stay; a link in the middle of a sentence leaves its site's name there. The link stays written out when there's nothing to show, when it isn't opened up yet (someone not proven), past the second, and in a failed message, where a tap is how to send it again. With the link gone the card is all that says where a tap goes, so it names the address's own site, never the name a page gives itself. The full address is in the message's details, with **copy link**; a radio's or channel's is only copied, as a channel's holds its key.
 
 Previews are fetched once and kept (`lib/previews.ts`): in memory for the session, and in a Hyperbee of their own (`lib/kept.ts`, a local core in the linking Corestore, never announced) for a week, or a day for a link with nothing to show. A link that couldn't be reached is tried again next session. Only small things are kept: the title, site, description and picture address, and the picture itself if it's at most 64 KB; a bigger one is fetched again. Fetching reads at most 512 KB of a page and gives up after 8 s. Only https is fetched, at every redirect, so a link can't make the phone ask anything of a device on the home network; an http link shows as where it goes. A page's image (`og:image`) shows on its card, and a link to an image shows the image itself: PNG, JPEG, GIF or WebP, up to 5 MB, kept in a cache folder because the native image view reads files. A camera keeps a photo as its sensor saw it and says in its Exif how it was held; Android's and GTK's image views ignore that (Apple's don't), so ekho reads it (`jpegTurn` in `lib/jpeg.ts`) and turns the preview upright itself. Fetching tells the site this device's address, as any messenger's previews do; a page that can't be had shows the link plain.
 
 Two sites preview from elsewhere than the page: a picture on GitHub (`github.com/…/blob/….png`) from its raw file, so it shows as the picture rather than GitHub's card for the repository; and a YouTube video from its oEmbed (title, channel, thumbnail), since in the EU its page is a cookie consent page.
 
-A preview card keeps its place while it's fetched: a page's card is always the same height, and a picture's box the same size, shown empty until they arrive, so the conversation doesn't jump. A link with nothing to show shrinks to a chip.
+A preview card keeps its place while it's fetched: a page's card is always the same height, and a picture's box the same size, shown empty until they arrive, so the conversation doesn't jump. A link with nothing to show goes back to the link alone; a second one also gets a button, as a tap on the message opens the first.
 
 A link sits on lines of its own in the message, broken by ekho to fit the width (after a `/`, `.` or the like when one is near). Android wrapped a long link differently from how bare-native measured it, so the text ran a line past its box into the card below. A tap on a message with a link opens the link; holding it opens its details and actions.
 
@@ -337,6 +339,7 @@ Nothing that proves a sender reaches someone known by a nick or a node alone, so
 - **The code ties the answer to the asking.** Only someone the line reached knows it, so somebody who has the nick later, or a Nostr key merely mentioned in a line, is never taken. The answer also names the nick or node whoever says yes goes by, and it must be the one asked, so a line passed on to somebody else connects nobody. An answer sent as a line on IRC, as first built, had neither, and got lost when they had left.
 - **It proves nothing about who they are.** Anyone who can write as that nick or node can ask, so the contact stays not verified and the offer says to be sure it's them. Someone you know who already has that key (saved, met in person though since removed, or from a private channel) is named in the offer, and the two become one only on your tap, as theirs: whoever asks never takes over being met in person.
 - **Never over what's there.** Not for someone met in person or who has a Nostr key already. If a saved contact has the key they ask with, the offer says who, and yes joins the two chats; if one has the key they answer with, a line says so and nothing is joined.
+- **A card on both sides.** In the chat, the line shows as who asked and whether it's been answered, to whoever sent it too; the words that went, key and code, are in its details. What goes over the air is the same, for people without ekho.
 - **An answer gets there.** It waits for a relay while ekho runs, and asking again gets it again. Whoever asked then asks for their profile, since what came before the answer was dropped.
 - **Only a direct chat, only on the phone.** A line in a channel offers nothing, a linked device leaves it to the phone, and a bridge's own radio is nobody to ask, as it speaks for everyone on IRC.
 
@@ -355,6 +358,30 @@ A person's radio turns up in two places besides the air: a Meshtastic contact li
 **From IRC:** a bridge can give each mesh user the host `<node id>.meshtastic.mesh`. ekho asks whois of a contact's `|mt` nicks on opening their info (again after a minute while there's no answer, and anew each time IRC connects), and offers that radio. The real name usually names the node too, but anyone picks their own, so it only counts against: one that names another radio cancels the offer.
 
 **Not done:** counting a key scanned in person as a proof. That needs the radio to say which direct messages were encrypted with it (`pki_encrypted`), which bare-meshtastic drops too.
+
+## Sending a position
+
+**A position is a map link** (`lib/position.ts`): `📍 https://www.openstreetmap.org/?mlat=…&mlon=…`, one message by whichever way the chat goes, that opens on any phone. Meshtastic's own way, a position packet, was left out: it says where the sender's radio is, so it can't carry another place, only the radio takes it, and with a line beside it that's two packets. Points in links from Google and Apple maps are read too. How exact one is is in the number of decimals: two is a rough area (within about 600 m), four or more a point, so nothing extra has to be sent and a rough one gives nothing finer away. One our radio itself only knows roughly goes with fewer.
+
+**From the radio, never the phone.** The start is where our radio says it is; ekho still doesn't ask for the phone's location. Moved off it, or with no position from the radio, only a rough area can be sent, as the map has no streets to aim by. Adding the phone's location (#173) is open. It starts exact in a chat that's private and rough where others can read it, says which, and if the chat stops being private it says so, goes back to rough even if exact was chosen, and a tap already on its way sends nothing.
+
+**In a chat it's a card** with the town it's near and how far that is, and the link is left out of the words. Nothing is fetched for it, so it isn't held back from strangers as other links are. In lists and notifications the link reads "a position" (`lib/brief.ts`, and `Told.java`).
+
+**An iPhone's line** ("… has shared their position with you") is only words: the Meshtastic app sends the position in a packet of its own right after, which a bridge doesn't copy to IRC. Under such a line ekho shows where that radio is by our own radio, with when if it isn't from about the time of the line, or that ours hasn't heard it. The radio is the packet's sender, or for a bridged nick what whois says, else the one by that name.
+
+## Making private radio channels
+
+ekho makes a private channel on the connected radio and hands it to people; the rest is what private channels already have: a chat of its own, a picture, who's there. Its messages go by radio only.
+
+**The link** (`lib/channel-link.ts`) is Meshtastic's own, `https://meshtastic.org/e/?add=true#` and a `ChannelSet` in base64url, so stock apps take it and there's no format of ours. It holds the key, so the invitation is a plain message sent only by a way the two of you alone can read (`Messenger.sendPrivately`): it waits or fails rather than go by IRC or the radio, and a failed one is never offered over IRC. Where a message is only read (its bubble, the chats list, a notification), the link is left out. A link that's damaged, or has a name or key no radio would keep as it is, is no channel. Its radio settings are never read: ekho doesn't change a radio's region or preset.
+
+**Writing it** (`lib/channel-writer.ts`) is a `set_channel` admin message to our own radio, which saves it without a restart. It goes in the first free slot, read just before as another app may have used it, and read back after: a radio set up for licensed use drops the key, and the channel is then taken off again. A radio locked to changes answers nothing at all. A channel is refused while another on the radio goes by its name, since chats go by name and it would take over the other's; so is one with a name radios act on (`admin` lets everyone in it change the radio's settings). The first channel is never touched: which radios hear each other can hang on its name. bare-meshtastic's `setChannel` only ever writes a channel that's off, so the message is written by hand. Not tried on a real radio yet.
+
+**Only on a tap.** Anyone can send a link, so opening one shows what it is, who sent it and whether that's proven, and says when the channel isn't private.
+
+**Leaving** clears the slot. The others aren't told, and your name can show in the channel's list until its card runs out (Rooms). Nobody can be put out of a channel: whoever has the key can read it. Putting someone out means a new channel for the rest.
+
+**Later:** a private group that goes over the internet too, for people out of the radio's range.
 
 ## Direct connections: contacts over the internet
 

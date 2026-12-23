@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
 import Agreements, { TYPE, say, standing } from '../lib/agreements.ts'
+import { brief } from '../lib/brief.ts'
 import { EACH, directly, whatConnects } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
 import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
@@ -282,6 +283,11 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   ui.select(toBo)
   ui.render()
   const asks = () => texts(ui.root).includes('bo wants to connect on ekho')
+  t.notOk(asks(), 'said once, by its card')
+  // Further up once they write again.
+  bo.messenger.send(bo.messenger.contacts.byNick('ana')!, 'are you there?')
+  deliver(bo, ana)
+  ui.render()
   t.ok(asks())
   await press(ui, 'not now')
   t.notOk(asks())
@@ -292,6 +298,128 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   await press(ui, 'connect on ekho')
   t.deepStrictEqual(toBo.nostr, [BO])
   t.notOk(texts(ui.root).includes('ask to connect on ekho'))
+})
+
+test('asking to connect shows as a card on both sides, and says once they say yes', async (t) => {
+  const { ana, bo, toBo } = pair()
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  ana.messenger.connect(toBo)
+  ui.render()
+  const list = (of: Ui) => texts(of._thread._list)
+  t.ok(list(ui).includes('you asked bo to chat privately'))
+  t.ok(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.notOk(
+    list(ui).some((s) => s.includes('npub')),
+    'not the line that went'
+  )
+  const [line] = ana.messenger.thread(toBo)
+  ui._thread._hold(line)
+  t.ok(texts(ui._thread._detail).includes(line.text), 'which is in its details')
+
+  deliver(ana, bo)
+  const toAna = bo.messenger.contacts.byNick('ana')!
+  const theirs = new Ui(bo.messenger, {} as never, { compact: true })
+  theirs.select(toAna)
+  theirs.render()
+  t.ok(list(theirs).includes('ana asked to chat privately'))
+  t.ok(list(theirs).includes(whatConnects(bo.messenger, bo.messenger.asking(toAna)!)))
+  t.notOk(list(ui).includes('connect'), 'nothing for the one who asked to tap')
+
+  await press(theirs, 'connect')
+  t.deepStrictEqual(toAna.nostr, [ANA])
+  relay(bo, ana)
+  ui.render()
+  theirs.render()
+  t.ok(list(ui).includes('connected. you can chat privately now'))
+  t.ok(list(theirs).includes('connected. you can chat privately now'))
+  t.notOk(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.notOk(list(theirs).includes('connect'), 'answered')
+})
+
+test('two quick taps on connect say yes once, and keep the chat', (t) => {
+  const { ana, bo, toBo } = pair()
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  const { messenger } = bo
+  const toAna = messenger.contacts.byNick('ana')!
+  const ask = messenger.asking(toAna)!
+  t.equal(messenger.connect(toAna, ask), toAna)
+  t.equal(messenger.connect(toAna, ask), toAna)
+  t.equal(messenger.contacts.get(toAna.id), toAna)
+  t.deepStrictEqual(toAna.nostr, [ANA])
+  t.ok(messenger.thread(toAna).includes(ask))
+  t.deepStrictEqual(relay(bo, ana), ['ekho/connect'])
+  messenger.join(toAna, toAna)
+  t.ok(messenger.thread(toAna).includes(ask), 'nor is anyone joined to themselves')
+})
+
+test('only the last of two asks has the button, and none with nostr off', (t) => {
+  const { ana, bo, toBo } = pair()
+  const toAna = bo.messenger.contacts.add({ nick: 'ana' })
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  bo.messenger.connect(toAna)
+  bo.messenger.connect(toAna)
+  deliver(bo, ana)
+  ui.render()
+  const buttons = () => texts(ui._thread._list).filter((s) => s === 'connect').length
+  t.equal(buttons(), 1)
+  ui.setup.nostr = false
+  ui.render()
+  t.equal(buttons(), 0)
+  t.ok(texts(ui._thread._list).includes('turn on nostr in settings to say yes'))
+})
+
+test('the card says they said yes with the radio still the way to them', (t) => {
+  const { ana, bo, toBo } = pair()
+  ana.messenger.setRadio(new FakeRadio() as never)
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  // Heard by the radio since: the way to them is the same before and after.
+  ana.messenger.link(toBo, { node: '!b0b0b0b0' })
+  ana.messenger.heard.mark('!b0b0b0b0')
+  ui.render()
+  t.ok(texts(ui._thread._list).includes('waiting for bo to say yes in ekho'))
+  t.equal(ana.messenger.routeFor(toBo), 'lora')
+  yes(bo)
+  relay(bo, ana)
+  t.equal(ana.messenger.routeFor(toBo), 'lora')
+  ui.render()
+  t.ok(texts(ui._thread._list).includes('connected. you can chat privately now'))
+})
+
+test('how an ask stands is never more than is known', (t) => {
+  const { ana, toBo } = pair()
+  const { messenger } = ana
+  const last = () => messenger.thread(toBo).at(-1)!
+  const say = (text: string) => ana.stream.serve(':bo!u@h PRIVMSG ana :' + text + '\r\n')
+  say(invite({ key: BO, code: newCode() }))
+  t.equal(messenger.askStands(toBo, last()), 'waiting')
+  messenger.connect(toBo, messenger.asking(toBo))
+  t.equal(messenger.askStands(toBo, last()), 'yes')
+  say(invite({ key: EVE, code: newCode() }))
+  t.equal(messenger.askStands(toBo, last()), 'open', 'with another key: not connected to it')
+  say(invite({ key: ANA, code: newCode() }))
+  t.equal(messenger.askStands(toBo, last()), null, 'your own line, sent back')
+  say('hi')
+  t.equal(messenger.askStands(toBo, last()), null)
+
+  // Answered with the key of someone else you know.
+  const one = pair()
+  one.ana.messenger.contacts.add({ name: 'Mira', nostr: BO, saved: true })
+  one.ana.messenger.connect(one.toBo)
+  const [ask] = one.ana.messenger.thread(one.toBo)
+  t.equal(one.ana.messenger.askStands(one.toBo, ask), 'waiting')
+  const updated: unknown[] = []
+  one.ana.messenger.on('update', (msg: unknown) => updated.push(msg))
+  deliver(one.ana, one.bo)
+  yes(one.bo)
+  relay(one.bo, one.ana)
+  t.equal(one.ana.messenger.askStands(one.toBo, ask), 'open', 'no longer waiting')
+  t.ok(updated.includes(ask), 'said to linked devices too')
 })
 
 test('asked to connect directly: said what it shows, and taken with a tap', async (t) => {
@@ -317,6 +445,11 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   await press(ui, 'connect directly')
   t.equal(standing(toBo), 'both')
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')
+})
+
+test('in a list or a notification an ask is said in words, without its code', (t) => {
+  t.equal(brief(invite({ key: BO, code: newCode() })), 'an ask to chat privately')
+  t.equal(brief('I use ekho to chat privately'), 'I use ekho to chat privately')
 })
 
 test('how a direct connection stands, in words', (t) => {

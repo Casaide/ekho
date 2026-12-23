@@ -46,6 +46,8 @@ import LogCarrier from 'anypath/log'
 import { invite } from 'anypath/ways'
 import { shortNpub } from '../lib/npub.ts'
 import { contactLink } from '../lib/radio-link.ts'
+import { channelLink, invite as inviteTo } from '../lib/channel-link.ts'
+import { radioChannel } from '../lib/psk.ts'
 
 const { test } = tap
 const { Window } = native
@@ -87,6 +89,7 @@ function actions(own = {}) {
     unlink() {},
     forgetDevice() {},
     openUrl() {},
+    openMaps() {},
     setBluetooth() {},
     quit() {},
     async pickPicture() {
@@ -3238,7 +3241,11 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.on('writesIn', () => saves++)
   await options()
   t.ok(menu.open)
-  t.deepStrictEqual(rows(), ['translate to', 'off ›'], 'one line for each option')
+  t.deepStrictEqual(
+    rows(),
+    ['send a position', '›', 'translate to', 'off ›'],
+    'one line for each option'
+  )
   await tap('translate to', menu.root)
   t.deepStrictEqual(
     rows(),
@@ -3250,7 +3257,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.select(travel)
   await options('translate to')
   t.ok(ui.goBack() && menu.open, 'back goes to the options first')
-  t.deepStrictEqual(rows(), ['translate to', 'off ›'])
+  t.deepStrictEqual(rows(), ['send a position', '›', 'translate to', 'off ›'])
   t.ok(ui.goBack() && ui.page === 'thread', 'then puts them away')
   t.notOk(menu.open)
 
@@ -3281,7 +3288,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
   type('and you?')
   t.ok(await shows('de:and you?'), 'as you type, with no tap')
   await options()
-  t.deepStrictEqual(rows(), ['translate to', 'German ›'])
+  t.deepStrictEqual(rows(), ['send a position', '›', 'translate to', 'German ›'])
   await tap('translate to', menu.root)
   await tap('Bulgarian', menu.root)
   t.ok(await shows('bg:and you?'), 'another language, translated again')
@@ -3420,6 +3427,104 @@ test('a message that is only a link shows a way to its details, and holding its 
   await press(pressable(ui.root, 'A hut'), 700)
   t.ok(details(), 'holding it opens the same')
   t.equal(opened.length, 1)
+})
+
+test('a card stands in for its link, once there is something to show', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const known = new Map<string, any>()
+  const previews = {
+    get: (url: string) => known.get(url) ?? null,
+    tried: (url: string) => known.has(url),
+    on() {}
+  }
+  const opened: string[] = []
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+
+  const has = (value: string) => texts(ui._thread._list).some((s) => s.includes(value))
+  const draw = () => {
+    ui._thread._shown = ''
+    ui.render()
+  }
+  const tap = async (label: string) => {
+    const node = pressable(ui.root, label)
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+
+  const video = 'https://example.test/clip.mp4'
+  messenger.send(hills, 'the ridge today ' + video)
+  draw()
+  t.ok(has('▶ play video'))
+  t.ok(has('the ridge today'))
+  t.notOk(has('https://'), 'a video: the player alone')
+  await tap('the ridge today')
+  t.deepStrictEqual(opened, [], 'the words are no link now')
+  const details = () => texts(ui._thread._detail)
+  t.ok(details().includes(video), 'its address is in the details')
+  t.ok(details().includes('copy link'))
+  ui._thread._act(() => {})
+
+  const page = 'https://example.test/hut'
+  messenger.send(hills, page)
+  draw()
+  t.ok(has('loading preview'))
+  t.ok(has('example.test/hut'), 'its card says the address meanwhile')
+  t.notOk(has(page))
+
+  // Meshtastic's, but one ekho can't add: no name.
+  const nameless = channelLink({ name: '', psk: b4a.alloc(32, 7) })
+  const keyed = messenger.send(hills, 'join: ' + nameless)
+  draw()
+  t.ok(has('meshtastic.org'))
+  t.notOk(has('add=true'), "a channel's key is not on show while its card loads")
+  ui._thread._hold(keyed)
+  t.notOk(
+    details().some((s) => s.includes('add=true')),
+    'nor in its details'
+  )
+  ui._thread._act(() => {})
+
+  known.set(page, { site: 'Your Bank', title: 'A hut', description: null, image: null })
+  draw()
+  t.ok(has('A hut'))
+  t.notOk(has(page))
+  t.ok(has('example.test'))
+  t.notOk(has('Your Bank'), 'a page does not get to say where it is')
+
+  known.set(page, null)
+  draw()
+  t.ok(has(page), 'nothing to show: the link')
+  t.notOk(has('↗'), 'and only that')
+  await tap(page)
+  t.deepStrictEqual(opened, [page])
+
+  const failed = messenger.send(hills, 'look ' + video)
+  failed.state = 'failed'
+  draw()
+  t.ok(has(video), 'a failed one is as it was written')
+
+  const other = 'https://example.test/map'
+  known.set(other, null)
+  messenger.send(hills, page + ' and ' + other)
+  draw()
+  t.equal(
+    texts(ui._thread._list).filter((s) => s === '↗ example.test').length,
+    1,
+    'a second link has a button, as a tap on the words opens the first'
+  )
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {
@@ -5480,4 +5585,494 @@ test('your own radio is shared as a code and a link, once it says who it is', as
   await tap('copy link')
   await tap('close')
   t.ok(has('share your radio'))
+})
+
+// A radio that keeps channels, as lib/sync.ts has it: each change is said to
+// the messenger, as app.ts does.
+class ChannelRadio extends FakeRadio {
+  channels = new Map<number, { index: number; name: string; psk: Uint8Array; role: number }>()
+  messenger: Messenger
+  fails: string | null = null
+
+  constructor(messenger: Messenger) {
+    super()
+    this.messenger = messenger
+    this.channels.set(0, { index: 0, name: '', psk: b4a.from([1]), role: 1 })
+    this.said()
+  }
+
+  said() {
+    this.messenger.setRadioChannels([...this.channels.values()].map(radioChannel))
+  }
+
+  async addChannel(channel: { name: string; psk: Uint8Array }) {
+    if (this.fails !== null) throw new Error(this.fails)
+    const index = this.channels.size
+    this.channels.set(index, { index, role: 2, ...channel })
+    this.said()
+    return index
+  }
+
+  async dropChannel(index: number) {
+    if (this.fails !== null) throw new Error(this.fails)
+    this.channels.delete(index)
+    this.said()
+  }
+}
+
+function withChannels(t: any, { mesh = false, compact = true } = {}) {
+  const nostr = new FakeNostr()
+  const messenger = new Messenger({ mesh, ircChannels: ['#hills'], nostr: nostr as never })
+  const shown: string[] = []
+  const ui = new Ui(
+    messenger,
+    actions({
+      setMesh: (on: boolean) => {
+        ui.setup.mesh = on
+        messenger.setMesh(on)
+      },
+      showRoom: (id: string, on: boolean) => {
+        if (on) shown.push(id)
+        messenger.showRoom(id, on)
+      }
+    }),
+    { compact, setup: { ...fresh(), lora: true, mesh } }
+  )
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'sam' }))
+  stream.serve(':irc.example.net 001 sam :Welcome\r\n')
+  stream.lines.length = 0
+  const has = (part: string) => {
+    ui.render()
+    return texts(ui.root).some((s) => s.includes(part))
+  }
+  const tap = async (label: string) => {
+    ui.render()
+    const node = pressable(ui.root, label)
+    if (node === null) return t.fail('nothing to tap says ' + label)
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const connect = () => {
+    const radio = new ChannelRadio(messenger)
+    messenger.setRadio(radio as never)
+    return radio
+  }
+  return { nostr, messenger, ui, stream, shown, has, tap, connect }
+}
+
+const HIKERS = { name: 'Hikers', psk: b4a.alloc(32, 5) }
+
+test('a private channel made here goes on the radio, then to people by private ways only', async (t) => {
+  const { nostr, messenger, ui, stream, has, tap, connect } = withChannels(t)
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: ['a'.repeat(64)] })
+  messenger.save(ana, true)
+  const boris = messenger.addContact({ name: 'Boris', nicks: ['boris'] })
+  messenger.save(boris, true)
+  nostr.relay(true)
+
+  ui.openChannels(null)
+  t.ok(has('connect your radio first'))
+  t.notOk(has('create'))
+  const radio = connect()
+  ui._channel._name.value = 'much too long'
+  await tap('create')
+  t.ok(has('too long for a radio'))
+
+  radio.fails = 'NO_ANSWER'
+  ui._channel._name.value = 'Hikers'
+  await tap('create')
+  t.ok(has("your radio didn't answer"))
+  radio.fails = null
+  await tap('create')
+  const slot = radio.channels.get(1)!
+  t.equal(slot.name, 'Hikers')
+  t.equal(slot.psk.byteLength, 32)
+
+  t.ok(has('add people'))
+  t.ok(has('Ana'))
+  t.notOk(has('Boris'), 'IRC is no way to send a key')
+  await tap('Ana')
+  t.equal(nostr.sends.length, 1)
+  t.ok(nostr.sends[0].out.text.includes('https://meshtastic.org/e/?add=true#'))
+  t.equal(stream.lines.length, 0)
+  t.equal(radio.sent.length, 0)
+  t.ok(has('sent'))
+  t.equal(pressable(ui._channel.root, 'Ana'), null, 'not twice')
+
+  await tap('open chat')
+  t.equal(ui.page, 'thread')
+  t.equal(displayName(ui.selected!), 'Hikers')
+  messenger.send(ui.selected!, 'who is up for sunday?')
+  t.equal(radio.sent.at(-1)!.opts.channel, 1)
+  t.equal(stream.lines.length, 0, 'a private channel never goes to IRC')
+})
+
+test('making the first channel shows it alone: the public one stays off', async (t) => {
+  const { messenger, ui, tap, connect } = withChannels(t)
+  connect()
+  ui.openChannels(null)
+  ui._channel._name.value = 'Hikers'
+  await tap('create')
+  const rooms = messenger.radioRooms().filter((room) => room.shown)
+  t.equal(rooms.length, 1)
+  t.equal(rooms[0].id, messenger.roomId(1))
+})
+
+test('a name your radio already has is refused, whatever its case', async (t) => {
+  const { ui, has, tap, connect } = withChannels(t)
+  const radio = connect()
+  await radio.addChannel(HIKERS)
+  ui.openChannels(null)
+  ui._channel._name.value = 'hikers'
+  await tap('create')
+  t.ok(has('your radio already has a channel called hikers'))
+  t.equal(radio.channels.size, 2)
+})
+
+test('a channel sent to you shows as a card, and goes on your radio only on a tap', async (t) => {
+  const { nostr, messenger, ui, has, tap, connect } = withChannels(t)
+  const key = 'a'.repeat(64)
+  const ana = messenger.addContact({ name: 'Ana', nostr: [key] })
+  messenger.save(ana, true)
+  const proof = { kind: 'key', key }
+  nostr.emit('message', { via: 'nostr', from: key, text: inviteTo(HIKERS), proof })
+  const radio = connect()
+  ui.select(ana)
+  t.ok(has('private radio channel'))
+  t.notOk(has('https://'), 'its key is not on show')
+  await tap('Hikers')
+  t.equal(ui.page, 'channel')
+  t.ok(has('from Ana'))
+  t.ok(has('private: whoever has this link'))
+  t.equal(radio.channels.size, 1, 'nothing by itself')
+
+  radio.fails = 'REFUSED'
+  await tap('add to my radio')
+  t.ok(has("your radio didn't keep it"))
+  radio.fails = null
+  await tap('add to my radio')
+  t.deepStrictEqual(radio.channels.get(1)!.psk, HIKERS.psk)
+  t.ok(has('on your radio'))
+  await tap('open chat')
+  t.equal(displayName(ui.selected!), 'Hikers')
+  ui.back()
+  t.equal(ui.page, 'channel')
+  t.ok(has('Hikers'), 'back to what it was about')
+})
+
+test('a link by the name of a channel you have is not offered: its chat would be taken over', async (t) => {
+  const { ui, has, connect } = withChannels(t)
+  const radio = connect()
+  await radio.addChannel(HIKERS)
+  const other = { name: 'hikers', psk: b4a.alloc(32, 6) }
+  ui.openChannels({ channels: [other], from: null, proven: true })
+  t.ok(has('your radio has another channel by this name'))
+  t.notOk(has('add to my radio'))
+})
+
+test('adding a channel by the name of one you left says your chat goes on there', async (t) => {
+  const { messenger, ui, has, connect } = withChannels(t)
+  const radio = connect()
+  const other = { name: 'hikers', psk: b4a.alloc(32, 6) }
+  ui.openChannels({ channels: [other], from: null, proven: true })
+  t.notOk(has('your earlier chat'))
+  messenger.send(ui.showChannel(await radio.addChannel(HIKERS))!, 'who is up for sunday?')
+  await radio.dropChannel(1)
+  t.ok(has('your earlier chat Hikers goes on in this channel'))
+  t.ok(has('add to my radio'))
+})
+
+test('an invitation that failed is never offered over IRC, and one on its way says so', async (t) => {
+  const { nostr, messenger, ui, has, connect } = withChannels(t)
+  const radio = connect()
+  const index = await radio.addChannel(HIKERS)
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: ['a'.repeat(64)] })
+  messenger.save(ana, true)
+  nostr.relay(true)
+  const msg = messenger.sendPrivately(ana, inviteTo(HIKERS))
+  msg.state = 'sending'
+  const chat = ui.showChannel(index)!
+  ui.openChannels({ of: chat.id })
+  t.ok(has('waiting'))
+  msg.state = 'failed'
+  t.ok(has('failed · again'))
+  ui.select(ana)
+  t.ok(has('failed · tap to retry'))
+  t.notOk(has('or use irc'))
+  ui._thread._toggle(msg)
+  t.ok(has('retry privately'))
+  t.notOk(has('send via irc'))
+})
+
+test("a channel's link says when it isn't private, or not proven who sent it", async (t) => {
+  const { messenger, ui, stream, has, tap, connect } = withChannels(t)
+  connect()
+  const key = 'a'.repeat(64)
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: [key] })
+  messenger.save(ana, true)
+  messenger.met(ana, { nostr: key })
+  const open = { name: 'Open', psk: b4a.from([1]) }
+  stream.serve(':ana!u@host PRIVMSG sam :' + inviteTo(open) + '\r\n')
+  ui.select(ana)
+  await tap('Open')
+  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('not private: anyone with a radio nearby can read it.'))
+})
+
+test('leaving a channel takes it off the radio, after a second tap', async (t) => {
+  const { messenger, ui, has, tap, connect } = withChannels(t)
+  const radio = connect()
+  const index = await radio.addChannel(HIKERS)
+  const chat = ui.showChannel(index)!
+  ui.showInfo(chat)
+  await tap('leave Hikers')
+  t.equal(radio.channels.size, 2)
+  t.ok(has("others aren't told"))
+  await tap('stay')
+  t.notOk(has("others aren't told"))
+
+  await tap('leave Hikers')
+  radio.fails = 'NO_ANSWER'
+  await tap('take it off my radio')
+  t.ok(has("your radio didn't answer"))
+  t.equal(radio.channels.size, 2)
+  radio.fails = null
+  await tap('take it off my radio')
+  t.equal(radio.channels.size, 1)
+  t.equal(roomOf(messenger, chat).reach, 'not on your radio')
+  ui.showInfo(chat)
+  t.notOk(has('leave Hikers'))
+  t.notOk(has('+ add people'))
+})
+
+test("the radio's first channel can't be left from here", async (t) => {
+  const { messenger, ui, has, connect } = withChannels(t, { mesh: true })
+  connect()
+  ui.showInfo(messenger.channel!)
+  t.notOk(has('leave '))
+})
+
+test('a linked device leaves channels to the phone', (t) => {
+  const { messenger, ui, has } = withChannels(t)
+  messenger.relay = () => {}
+  ui.openChannels({ channels: [HIKERS], from: null, proven: true })
+  t.ok(has('do this on your phone'))
+  t.notOk(has('add to my radio'))
+  ui.open('chats')
+  ui._chats.search(true)
+  t.notOk(has('+ new private radio channel'))
+})
+
+test("a channel's link pasted in the search opens it", async (t) => {
+  const { ui, has, tap } = withChannels(t)
+  ui.open('chats')
+  ui._chats.search(true)
+  t.ok(has('+ new private radio channel'))
+  ui._chats._search.value = channelLink(HIKERS)
+  await tap('Hikers ›')
+  t.equal(ui.page, 'channel')
+  t.ok(has('Hikers'))
+})
+
+const HUT = { lat: 46.36, lon: 14.11, about: 0 }
+
+// A chat with Lena over Nostr, private, and a public channel on IRC, with our
+// own radio at the hut.
+function withPositions(t: any) {
+  const made = withLinks(t)
+  const { messenger, ui } = made
+  const key = 'cc'.repeat(32)
+  const nostr = new FakeNostr()
+  messenger.addPaths({ nostr: nostr as never })
+  const lena = messenger.addContact({ name: 'Lena', nostr: [key] })
+  messenger.save(lena, true)
+  const says = (text: string) =>
+    nostr.emit('message', { via: 'nostr', from: key, text, proof: { kind: 'key', key } })
+  ui.where.own = '!0a11ce01'
+  ui.where.set('!0a11ce01', { ...HUT, at: Date.now() })
+  return { ...made, lena, says }
+}
+
+test('a position someone sent is where it is, and a tap shows it on the map', async (t) => {
+  const { messenger, ui, has, tap, lena, says } = withPositions(t)
+  messenger.towns = new Towns(townList)
+  says('📍 https://www.openstreetmap.org/?mlat=46.36904&mlon=14.11360')
+  says('meet here: https://maps.google.com/?q=46.36,14.21')
+  ui.select(lena)
+  t.ok(has('📍 position'))
+  t.ok(has('1 km away'))
+  t.notOk(has('openstreetmap'), 'no link to read')
+  t.notOk(texts(ui.root).includes('📍'), 'nor a pin left behind')
+  t.ok(has('meet here') && has('📍 rough area'), 'beside words, a card')
+
+  await tap('📍 position')
+  t.equal(ui.page, 'map')
+  t.ok(has('sent by Lena'))
+  t.ok(texts(ui._map._panel)[0] !== '', 'the town it is in')
+  await laidOut(ui._map)
+  const at = toScreen(ui._map.look!, ui._map._size, { lat: 46.36904, lon: 14.1136 })
+  t.ok(at.x > 0 && at.x < ui._map._size.width && at.y > 0, 'in view')
+  ui.goBack()
+  t.equal(ui.page, 'thread')
+})
+
+test('sending a position: exact where only they read it, rough where anyone can', async (t) => {
+  const { messenger, ui, has, tap, lena } = withPositions(t)
+  ui.select(lena)
+  ui.choosePosition(lena)
+  await laidOut(ui._map)
+  t.ok(has('send a position to Lena'))
+  t.ok(has('where your radio is'))
+  t.ok(has('private: only you and Lena'))
+  await tap('send')
+  t.equal(ui.page, 'thread', 'back to the chat')
+  t.equal(
+    messenger.thread(lena).at(-1)!.text,
+    '📍 https://www.openstreetmap.org/?mlat=46.36000&mlon=14.11000'
+  )
+
+  const sofia = messenger.contacts.all().find((c) => c.channel && c.nicks.length > 0)!
+  ui.where.set('!0a11ce01', { lat: 46.36123, lon: 14.11456, about: 0, at: Date.now() })
+  ui.select(sofia)
+  ui.choosePosition(sofia)
+  await laidOut(ui._map)
+  t.ok(has('not private: '))
+  await tap('send')
+  const rough = '📍 https://www.openstreetmap.org/?mlat=46.36&mlon=14.11'
+  t.equal(messenger.thread(sofia).at(-1)!.text, rough)
+
+  ui.choosePosition(sofia)
+  await tap('exact')
+  await tap('send')
+  t.ok(messenger.thread(sofia).at(-1)!.text.includes('46.36123'), 'only once asked for')
+})
+
+test('a position moved off your radio, or with no radio, is a rough area', async (t) => {
+  const { messenger, ui, has, tap, lena } = withPositions(t)
+  ui.select(lena)
+  ui.choosePosition(lena)
+  await laidOut(ui._map)
+  ui._map.move(-400, 0)
+  t.ok(has('a rough area'))
+  t.notOk(has('where your radio is'))
+  await tap('send')
+  t.ok(/mlat=46\.\d\d&mlon=14\.\d\d$/.test(messenger.thread(lena).at(-1)!.text))
+
+  ui.where.own = null
+  ui.where.spots.clear()
+  ui.choosePosition(lena)
+  t.ok(has('zoom in to pick an area'))
+  t.equal(pressable(ui._map._panel, 'send'), null, 'nothing to send from far out')
+  ui.goBack()
+  ui.open('map')
+  t.notOk(has('zoom in to pick an area'), 'left, the map is only a map again')
+})
+
+test('a position is not sent when its chat stopped being private under the tap', async (t) => {
+  const { messenger, ui, has, tap, lena } = withPositions(t)
+  // Held, as drawing can take longer than two quick taps are apart.
+  let now = Date.now()
+  messenger.now = () => now
+  ui.select(lena)
+  ui.choosePosition(lena)
+  await laidOut(ui._map)
+  t.ok(has('private: only'))
+  const before = messenger.thread(lena).length
+  const send = pressable(ui._map._panel, 'send')!
+  messenger.routeFor = () => 'irc'
+  send.emit('pointerdown', { x: 5, y: 5 })
+  send.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(messenger.thread(lena).length, before)
+  t.ok(has('not private: '), 'said first')
+  await tap('send')
+  t.equal(messenger.thread(lena).length, before, 'nor by the second of two quick taps')
+  now += 650
+  await tap('send')
+  t.equal(messenger.thread(lena).length, before + 1)
+})
+
+test('exact chosen while private is not kept once others can read it', async (t) => {
+  const { messenger, ui, has, tap, lena } = withPositions(t)
+  ui.where.set('!0a11ce01', { lat: 46.36123, lon: 14.11456, about: 0, at: Date.now() })
+  ui.select(lena)
+  ui.choosePosition(lena)
+  await laidOut(ui._map)
+  await tap('exact')
+  const ring = ui._map._cross.style.width
+  messenger.routeFor = () => 'irc'
+  t.ok(has('not private: '), 'drawn again before any tap')
+  t.ok(ui._map._cross.style.width > ring, 'and the ring is as wide as the area')
+  await new Promise((r) => setTimeout(r, 650))
+  await tap('send')
+  t.ok(messenger.thread(lena).at(-1)!.text.endsWith('?mlat=46.36&mlon=14.11'))
+})
+
+test('choosing a position ends when the map is opened for anything else, or cancelled', async (t) => {
+  const { ui, has, lena } = withPositions(t)
+  ui.setCompact(false)
+  ui.where.spots.clear()
+  ui.select(lena)
+  ui.choosePosition(lena)
+  t.ok(has('zoom in to pick an area'))
+  ui.open('map')
+  t.notOk(has('send a position to Lena'))
+  ui.choosePosition(lena)
+  ui.showPosition(HUT, 'Lena')
+  t.ok(has('sent by Lena'))
+  t.notOk(has('send a position to Lena'))
+  ui.choosePosition(lena)
+  const cancel = pressable(ui._map._panel, 'cancel')!
+  cancel.emit('pointerdown', { x: 5, y: 5 })
+  cancel.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.notOk(has('send a position to Lena'), 'with no back button to do it')
+  t.equal(ui.page, 'thread')
+})
+
+test("an iPhone's shared position: where that radio is, once ours has heard it", async (t) => {
+  const { messenger, ui, stream, has, tap } = withPositions(t)
+  stream.serve(
+    ':Ridge_relay|mt!u@host PRIVMSG #hills :📍 Ridge relay has shared their position with you.\r\n'
+  )
+  const sofia = messenger.contacts.all().find((c) => c.channel && c.nicks.length > 0)!
+  ui.select(sofia)
+  t.ok(has("your radio hasn't heard the position"))
+
+  ui.presence.node({ id: '!51d6e0aa', longName: 'Ridge relay', shortName: null })
+  await new Promise((r) => setTimeout(r, 200))
+  ui.where.set('!51d6e0aa', { lat: 46.38, lon: 14.16, about: 0, at: Date.now() })
+  await until(() => texts(ui.root).some((s) => s.includes('4.4 km away')))
+  t.ok(
+    texts(ui.root).some((s) => s.includes('4.4 km away')),
+    'by itself, as it comes right after the line'
+  )
+  await tap('46.38, 14.16 · 4.4 km away')
+  t.equal(ui.page, 'map')
+  t.deepStrictEqual(ui._map.picked, { kind: 'radio', id: '!51d6e0aa' })
+})
+
+test("an iPhone's line shows the radio that wrote it, and when its place is from", (t) => {
+  const { messenger, ui, stream, has } = withPositions(t)
+  const line =
+    '📍 Ridge relay has shared their position and requested a response with your position.'
+  stream.serve(':Ridge_relay|mt!u@host PRIVMSG dom :' + line + '\r\n')
+  const ridge = messenger.contacts.byNick('Ridge_relay|mt')!
+  messenger.link(ridge, { nick: 'Hut_radio|mt' })
+  ridge.nicks.reverse()
+  ui.presence.node({ id: '!00000abc', longName: 'Hut radio', shortName: null })
+  ui.presence.node({ id: '!51d6e0aa', longName: 'Ridge relay', shortName: null })
+  ui.where.set('!00000abc', { lat: 46.9, lon: 14.9, about: 0, at: Date.now() })
+  ui.where.set('!51d6e0aa', { lat: 46.38, lon: 14.16, about: 0, at: Date.now() })
+  ui.select(ridge)
+  t.ok(has('46.38, 14.16'), 'not the other radio of theirs')
+  t.notOk(has('· from '))
+  messenger.thread(ridge)[0].time -= 3 * 24 * 3_600_000
+  t.ok(has('· from today'), 'a place heard long after is not what was shared')
 })

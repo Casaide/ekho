@@ -109,12 +109,14 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 ## Links, pictures, sound and video
 
 - Links are tappable, and tapping a message with a link opens it.
-- Pages show a small preview: their picture, title and site. YouTube links show the video's title and thumbnail.
+- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, behind the **•••**, with **copy link**.
+- Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
 - Previews are kept for a week, so they don't load again.
 - Only links from someone you added in person, sent in a way that proves it's them, load by themselves: loading one tells its site your internet address. For anyone else's, tap **show link**. Someone you chose to **always show** in a place counts too.
 - Only secure (`https`) links have previews.
+- A link to a point on a map shows as a position and opens on ekho's map: see [[Map]].
 
 ## Long conversations
 

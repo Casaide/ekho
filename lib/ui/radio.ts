@@ -126,6 +126,10 @@ export default class RadioScreen {
       )
     }
 
+    if (!linked) {
+      content.appendChild(link('+ new private channel', () => this.ui.openChannels(null)))
+    }
+
     if (info.region !== null || info.preset !== null) {
       content.appendChild(label('radio details'))
       if (info.region !== null) content.appendChild(detail('region', info.region))
@@ -243,7 +247,7 @@ function detail(name: string, value: string): any {
   ])
 }
 
-function picture({ source, squares }: Code): any {
+export function picture({ source, squares }: Code): any {
   const image = new Image()
   image.style = { width: squares * SQUARE, height: squares * SQUARE, resizeMode: 'cover' }
   image.source = source

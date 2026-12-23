@@ -153,6 +153,17 @@ if '--radio-link' in sys.argv:
     link = 'https://meshtastic.org/v/#CMuV75oLEkUKCSFiMzViY2FjYhIMSnVsZXMgcG9ja2V0GgRKVUxFKEc4AUIgISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A'
     threads[jules['id']].append(msg(jules['id'], 'this is my radio: ' + link, 'irc', 'received', 3, address='jules'))
 
+# A contact hands on a private radio channel.
+if '--channel-link' in sys.argv:
+    link = 'https://meshtastic.org/e/?add=true#CiwSIEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gGghodXQga2V5cw'
+    threads[aiko['id']].append(msg(aiko['id'], 'join my private radio channel hut keys: ' + link, 'nostr', 'received', 3, address=AIKO, key=AIKO))
+
+# A contact sends where they are, and someone in a channel does from an iPhone.
+if '--position' in sys.argv:
+    threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.52410&mlon=-0.07140', 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[aiko['id']].append(msg(aiko['id'], 'coming! I am near here: https://www.openstreetmap.org/?mlat=51.50&mlon=-0.12', 'nostr', 'sent', 2, address=AIKO))
+    threads[mesh['id']].append(msg(mesh['id'], '📍 Ridge relay has shared their position with you.', 'lora', 'received', 6, sender='Ridge relay', hops=1, address='!51d6e0aa'))
+
 # A contact asks to connect directly over the internet.
 if '--direct' in sys.argv:
     jules['saved'] = True

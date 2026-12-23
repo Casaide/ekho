@@ -8,6 +8,7 @@ import { personRow, contactOf } from './people.ts'
 import { roomOf, codeOf } from './room.ts'
 import { roomSeed } from '../sigil.ts'
 import { parseLink } from '../radio-link.ts'
+import { parseChannels } from '../channel-link.ts'
 import { named } from './node.ts'
 import { colors, view, text, scroll, press, clear, avatar, label, button, chip } from './kit.ts'
 import { mark } from './echo.ts'
@@ -101,6 +102,17 @@ export default class Find {
           )
         )
       }
+      if (this.ui.setup.lora && this.ui.messenger.relay === null) {
+        content.appendChild(
+          view({ flexDirection: 'row' }, [
+            button(
+              '+ new private radio channel',
+              () => this.ui.openChannels(null),
+              chip(colors.lora)
+            )
+          ])
+        )
+      }
       content.appendChild(label('close by now'))
       // Phones in the room first, then radios heard.
       const near = this.ui.closeBy()
@@ -120,6 +132,22 @@ export default class Find {
         ])
       )
       content.appendChild(note('type a name to find anyone, or any room.'))
+      return
+    }
+
+    // A radio channel's link, pasted.
+    const channels = parseChannels(query)
+    if (channels !== null) {
+      content.appendChild(label('a radio channel'))
+      content.appendChild(
+        view({ flexDirection: 'row' }, [
+          button(
+            channels.map((c) => c.name).join(', ') + ' ›',
+            () => this.ui.openLink(query),
+            chip(colors.lora)
+          )
+        ])
+      )
       return
     }
 

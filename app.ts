@@ -68,6 +68,8 @@ import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
 import Where from './lib/where.ts'
+import { positionLink } from './lib/position.ts'
+import type { Position } from './lib/position.ts'
 import type { Spot } from './lib/where.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -1052,10 +1054,22 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
 
     // What the radio knows: its channels, paired with IRC ones by name;
     // the nodes it has heard of, by name, for contacts; and itself.
-    const channels = [...state.channels.values()]
-    radioChannels = channels.map(radioChannel)
-    messenger.setRadioChannels(radioChannels)
-    guard('rooms', () => shareRooms(channels))
+    const readChannels = () => {
+      const channels = [...state.channels.values()]
+      radioChannels = channels.map(radioChannel)
+      messenger.setRadioChannels(radioChannels)
+      guard('rooms', () => shareRooms(channels))
+    }
+    readChannels()
+    // One added or taken off, here or by another app.
+    client.on('channels', () =>
+      guard('radio channels', () => {
+        readChannels()
+        ui.setRadioInfo({ ...ui.radioInfo, channels: radioChannels })
+        tellLinked()
+        save()
+      })
+    )
     presence.self.node = client.id
     where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))
@@ -1263,6 +1277,18 @@ const ui = new Ui(
       } catch (err) {
         log.warn('app: could not open ' + url + ': ' + (err as Error).message)
       }
+    },
+
+    openMaps(position: Position) {
+      if (Bare.platform === 'android' && openUrl !== null) {
+        const at = position.lat + ',' + position.lon
+        try {
+          return openUrl('geo:' + at + '?q=' + at)
+        } catch {
+          // No maps app: in the browser.
+        }
+      }
+      this.openUrl(positionLink(position))
     },
 
     finishOnboarding() {

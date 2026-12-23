@@ -17,6 +17,7 @@ import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
+import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
@@ -187,6 +188,9 @@ function same(text: string): string {
 // The long name of the motaba bridge's radio, which repeats IRC lines onto
 // the mesh.
 const BRIDGE = 'irc'
+
+// Where a line asking to connect has got to (Messenger.askStands).
+export type AskStands = 'yes' | 'waiting' | 'open'
 
 // The core of ekho: one thread per person, LoRa first, IRC when no LoRa node
 // has been heard. The radio is a bare-meshtastic Client and the IRC side an
@@ -817,6 +821,24 @@ export default class Messenger extends EventEmitter {
     return this.thread(contact).findLast((m) => this._invitation(m) !== null) ?? null
   }
 
+  // How a line asking to connect stands, ours or theirs; null for any other,
+  // or one that asks nothing of either of you. `open`: there's nothing to
+  // wait for, as when they have another key already, or a linked device,
+  // which leaves it to the phone.
+  askStands(contact: Contact, msg: Message): AskStands | null {
+    const ask = contact.channel ? null : invited(msg.text)
+    if (ask === null) return null
+    if (msg.state === 'received') {
+      if (this._invitation(msg) === null) return null
+      if (contact.nostr.includes(ask.key)) return 'yes'
+      return this.canConnect(contact) ? 'waiting' : 'open'
+    }
+    // A linked device doesn't have the phone's key.
+    if (this.relay === null && ask.key !== this._mine.nostr) return null
+    if (contact.nostr.length > 0) return 'yes'
+    return contact.verified !== null || msg.answered === true ? 'open' : 'waiting'
+  }
+
   // Who has the key someone asks with already, if it's someone you know.
   askedAs(ask: Message): Contact | null {
     return this._holder(invited(ask.text)!.key)
@@ -840,9 +862,10 @@ export default class Messenger extends EventEmitter {
     }
     const { key, code } = invited(ask.text)!
     this._answer(key, code, ask.asked ?? '')
-    // Saved under whoever you know that has the key already.
+    // Saved under whoever you know that has the key already. That's them on the
+    // second of two quick taps.
     const holder = this.askedAs(ask)
-    if (holder !== null) {
+    if (holder !== null && holder !== contact) {
       this.join(holder, contact)
       this.save(holder, true)
       return holder
@@ -905,7 +928,14 @@ export default class Messenger extends EventEmitter {
     })
     if (contact === undefined || !goesBy(contact, as)) return
     const holder = this._holder(m.from)
-    if (holder !== null) return this._sameAs(contact, holder)
+    if (holder !== null) {
+      for (const ask of this._asks(contact)) {
+        if (ask.answered === true) continue
+        ask.answered = true
+        this.emit('update', ask)
+      }
+      return this._sameAs(contact, holder)
+    }
     this._connect(contact, m.from)
     this.emit('connected', m.from)
   }
@@ -936,6 +966,8 @@ export default class Messenger extends EventEmitter {
   // Mark two contacts as one person: `other`'s addresses and messages move
   // into `contact`, and `other` goes away.
   join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
+    // Joined already, as by a second tap: going on would remove them.
+    if (contact === other) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -1985,6 +2017,16 @@ export default class Messenger extends EventEmitter {
     return msg
   }
 
+  // By a way only the two of you can read, whichever way messages go now: it
+  // waits or fails rather than go by another. For someone with such a way.
+  sendPrivately(contact: Contact, text: string): Message {
+    const options = this.paths.options(this.peerOf(contact))
+    const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier as Via)
+    const via =
+      now.find((way) => SEALED.includes(way)) ?? (contact.nostr.length > 0 ? 'nostr' : 'log')
+    return this.send(contact, text, { via })
+  }
+
   // A bridged IRC channel of its own, such as a regional one. The mesh
   // channel stays `channel`; these are reached over IRC only.
   addChannel(name: string): Contact {
@@ -2167,8 +2209,14 @@ export default class Messenger extends EventEmitter {
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
 
-  // Send a failed LoRa message over IRC instead. Never done automatically.
+  // Send a failed LoRa message over IRC instead. Never done automatically,
+  // and never with a private channel's key in it.
   sendViaIrc(msg: Message): void {
+    if (holdsKey(msg.text)) {
+      // A linked device that asked for it anyway hears it still failed.
+      this.emit('update', msg)
+      return
+    }
     // The words it answers were private too, and aren't ours to show.
     if (SEALED.includes(msg.via)) {
       msg.text = unquoted(msg.text)

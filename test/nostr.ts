@@ -3,6 +3,7 @@ import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
+import { invite, newChannel } from '../lib/channel-link.ts'
 import { FakeNostr, FakeRadio, FakeStream, clock } from './helpers.ts'
 
 const { test } = tap
@@ -265,4 +266,31 @@ test('keys are typed as npub or hex and kept as hex', async (t) => {
   t.equal(toKey('npub1notakey'), null)
   t.equal(toKey('!a7c3e91f'), null)
   t.ok(shortNpub(hex).startsWith('npub180cvv07') && shortNpub(hex).endsWith('yjh6w6'))
+})
+
+test('a private line never goes by IRC or radio, even when those are the way now', (t) => {
+  const { radio, stream, nostr, messenger } = setup()
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  messenger.rename(ivan, 'Ivan')
+  const both = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: [ANA] })
+  t.equal(messenger.routeFor(both), 'irc', 'no relay is on')
+
+  const waits = messenger.sendPrivately(both, 'join my channel')
+  t.equal(waits.via, 'nostr')
+  t.equal(stream.lines.length, 0)
+  t.equal(radio.sent.length, 0)
+
+  nostr.relay(true)
+  messenger.sendPrivately(both, 'join my channel')
+  t.equal(nostr.sends.at(-1)!.out.text, 'join my channel')
+  t.equal(stream.lines.length, 0)
+  t.equal(radio.sent.length, 0)
+
+  // Nor when it failed and IRC would take anything else.
+  const failed = messenger.sendPrivately(both, invite(newChannel('Hikers')))
+  failed.state = 'failed'
+  messenger.sendViaIrc(failed)
+  t.equal(failed.via, 'nostr')
+  t.equal(stream.lines.length, 0)
 })

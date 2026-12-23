@@ -7,13 +7,18 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
-import { parts, links, host, media, lines } from '../links.ts'
+import { parts, links, site, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
-import type { NodeUser } from '../radio-link.ts'
+import { PIN, parsePosition, saysShared } from '../position.ts'
+import type { Position } from '../position.ts'
+import type { Spot } from '../where.ts'
+import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
+import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
 import { mentions } from '../mentions.ts'
 import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
@@ -22,6 +27,7 @@ import { whoisText } from './whois.ts'
 import type { Mention } from '../mentions.ts'
 import Composer from './composer.ts'
 import MessageOptions from './options.ts'
+import { awayOf, placeOf } from './position.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
 import type { Now } from './attachment.ts'
 import type { FileRecord, Picked } from '../files.ts'
@@ -54,7 +60,8 @@ import {
   lock as padlock,
   topBar,
   titled,
-  fitOnApple
+  fitOnApple,
+  primary
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -197,6 +204,8 @@ export default class Thread {
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
+  // Whether a line shows a position, so it's drawn again as radios move.
+  placed: boolean
   // The list's width, to break links to fit it.
   _width: number
   _detail: any
@@ -376,6 +385,7 @@ export default class Thread {
     this._unhidden = new Set()
     this._preview = view({ display: 'none' })
     this._previewKey = ''
+    this.placed = false
     this._asked = ''
     this._askedOf = null
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
@@ -509,7 +519,9 @@ export default class Thread {
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
-    const asking = ask !== null && !this._later.has(contact.id)
+    // The newest message has its button on its card: said here too once others
+    // came after it.
+    const asking = ask !== null && ask !== thread.at(-1) && !this._later.has(contact.id)
     // Not while a file of theirs waits: saying yes to that says yes to this.
     const direct =
       !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
@@ -746,6 +758,8 @@ export default class Thread {
 
     // Redraws come often (presence, status): the list is rebuilt only when
     // what it shows changed, and so it keeps its place otherwise.
+    const positions = thread.slice(-this._page).map((m) => this._positionKey(contact, m))
+    this.placed = positions.some((said) => said !== '')
     const shown = [
       contact.id,
       dayIndex(now),
@@ -759,7 +773,9 @@ export default class Thread {
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
+      ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
+      ...positions,
       ...this._unhidden,
       ...this._unlocked
     ].join('|')
@@ -1165,6 +1181,14 @@ export default class Thread {
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
+    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
+      this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
+    }
+    // In full, as its card doesn't say it. A radio's or channel's is only to
+    // copy: a channel's holds its key.
+    const urls = links(msg.text)
+    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
+      this._detail.appendChild(row('link', lines(url, this._linkWidth()).join('\n')))
     }
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
@@ -1199,7 +1223,7 @@ export default class Thread {
       )
     }
     if (msg.state === 'failed') {
-      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC) {
+      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
         actions.push(
           button(
             SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
@@ -1258,6 +1282,12 @@ export default class Thread {
     actions.push(
       button('copy', () => this._act(() => Clipboard.setString(msg.text)), chip(colors.muted))
     )
+    if (urls.length > 0 && msg.text.trim() !== urls[0]) {
+      const all = urls.join('\n')
+      actions.push(
+        button('copy link', () => this._act(() => Clipboard.setString(all)), chip(colors.muted))
+      )
+    }
     // Anyone in a public chat can be muted, here where lines are judged;
     // someone you know in a place, shown always.
     const { messenger } = this.ui
@@ -1360,9 +1390,9 @@ export default class Thread {
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
       const todo =
-        msg.reason === 'NO_NODE'
+        msg.reason === 'NO_NODE' && !holdsKey(msg.text)
           ? 'tap to send via irc'
-          : contact.machine !== null
+          : contact.machine !== null || holdsKey(msg.text)
             ? 'tap to retry'
             : 'tap to retry or use irc'
       head.push(
@@ -1418,7 +1448,20 @@ export default class Thread {
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
-    const shownText = translated && !both ? english! : msg.text
+    // A link its card shows isn't written out too.
+    const carded = this._carded(contact, msg)
+    const unlinked = (value: string) => {
+      const rest = without(value, (url) => carded.includes(url))
+      // The pin goes with its position.
+      return rest === PIN && value !== PIN ? '' : rest
+    }
+    // What a tap on the words opens: that one needs no button of its own.
+    const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
+    // Its card says which channel, where there's one for each link.
+    const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
+    // Asking to connect: a card says it, and how it stands.
+    const ask = this.ui.messenger.askStands(contact, msg)
+    const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1443,22 +1486,26 @@ export default class Thread {
     let words = body
     if (both) {
       const under = coming
-        ? text(msg.text, { fontSize: 14, lineHeight: 20, opacity: 0 })
+        ? text(sent, { fontSize: 14, lineHeight: 20, opacity: 0 })
         : plain
           ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
-          : this._body(english!, colors.soft)
+          : this._body(unlinked(english!), colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
         view({ flexDirection: 'row' }, [body]),
         view({ flexDirection: 'row' }, [under])
       ])
     }
-    const children = [
-      view(
-        { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
-        mine ? [words, bar] : [bar, words]
-      )
-    ]
+    // Nothing but links with cards: the cards are the message.
+    const children =
+      shownText === ''
+        ? []
+        : [
+            view(
+              { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
+              mine ? [words, bar] : [bar, words]
+            )
+          ]
     if (msg.reply !== undefined) {
       children.unshift(
         text(
@@ -1496,11 +1543,11 @@ export default class Thread {
         },
         children
       ),
-      // A tap on a message with a link opens the link; the message's details
-      // and actions are a hold away. A failed one still opens its choices.
+      // A tap on a message with a link written out opens the link; the
+      // message's details and actions are a hold away. A failed one still
+      // opens its choices.
       () => {
-        const url = urls[0]
-        if (url !== undefined && !failed && !plain) this._openLink(url, contact, msg)
+        if (opens !== undefined) this._openLink(opens, contact, msg)
         else this._toggle(msg)
       },
       () => this._hold(msg)
@@ -1526,17 +1573,81 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).map((url) => {
+      : urls.slice(0, 2).flatMap((url) => {
+          if (url === opens) return []
           const hold = () => this._hold(msg)
           const radio = parseLink(url)
-          if (radio === null) return this._link(url, mine, hold)
-          return this._radio(radio, mine, () => this._openLink(url, contact, msg), hold)
+          const open = () => this._openLink(url, contact, msg)
+          if (radio !== null) {
+            return this._card('radio · ' + radio.id, named(radio), mine, open, hold)
+          }
+          const at = parsePosition(url)
+          if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold)
+          const channels = parseChannels(url)
+          if (channels === null) return this._link(url, mine, hold)
+          const kind = channels.every((c) => isPrivate(c.psk))
+            ? 'private radio channel'
+            : 'radio channel'
+          return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
-    return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
-      top,
-      bubble,
-      ...cards
-    ])
+    if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
+    const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
+    const shared = this._shared(contact, msg)
+    if (shared !== null) cards.push(shared)
+    if (children.length > 0) return view(whole, [top, bubble, ...cards])
+    const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
+    return view({ ...whole, ...marked }, [top, ...cards])
+  }
+
+  // The links whose cards stand in for them. Not one with nothing to show, nor
+  // in a failed message, where a tap on the words is how to send it again.
+  _carded(contact: Contact, msg: Message): string[] {
+    if (msg.state === 'failed' || this._plain(contact, msg)) return []
+    const { previews } = this.ui
+    return links(msg.text)
+      .slice(0, 2)
+      .filter((url) => {
+        if (opensHere(url) || media(url) !== null) return true
+        return previews !== null && (previews.get(url) !== null || !previews.tried(url))
+      })
+  }
+
+  // Where a position is, for its card.
+  _placed(position: Position): string {
+    const away = awayOf(this.ui, position)
+    return placeOf(this.ui, position) + (away === '' ? '' : ' · ' + away)
+  }
+
+  // Under an iPhone's line about a position sent beside it, by radio alone:
+  // where that radio says it is, or that ours hasn't heard.
+  _shared(contact: Contact, msg: Message): any {
+    const said = this._sharedSays(contact, msg)
+    if (said === null) return null
+    if (said.id === null) {
+      return text(said.words, { color: colors.muted, fontSize: 12, paddingHorizontal: 18 })
+    }
+    const { id } = said
+    const open = () => this.ui.showRadio(id)
+    return this._card(pinned(said.spot), said.words, false, open, () => this._hold(msg))
+  }
+
+  _sharedSays(
+    contact: Contact,
+    msg: Message
+  ): { id: string; spot: Spot; words: string } | { id: null; words: string } | null {
+    if (msg.state !== 'received' || !saysShared(msg.text)) return null
+    const id = this.ui.radioFrom(contact, msg)
+    const spot = id === null ? undefined : this.ui.where.spots.get(id)
+    if (spot === undefined) return { id: null, words: "your radio hasn't heard the position" }
+    // Not the one it's about, which didn't get here or has been moved on
+    // from. A linked device knows only the hour.
+    const off = BESIDE + (this.ui.messenger.mirrored ? 3_600_000 : 0)
+    const old = Math.abs(msg.time - spot.at) > off
+    const when =
+      spot.at === 0
+        ? 'earlier position'
+        : 'from ' + dayLabel(spot.at, this.ui.messenger.now()) + ' ' + clock(spot.at)
+    return { id: id!, spot, words: this._placed(spot) + (old ? ' · ' + when : '') }
   }
 
   // A file's line: what can be done with it is on it, not a tap away.
@@ -1648,7 +1759,7 @@ export default class Thread {
     return fragment
   }
 
-  // A link to open: its preview once fetched, else just where it goes. A
+  // A link's card: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
   _link(url: string, mine: boolean, hold: () => void): any {
@@ -1661,7 +1772,7 @@ export default class Thread {
     // Tried, with nothing to show (or no previews at all): just where it goes.
     if (preview === null && (previews === null || previews.tried(url))) {
       return button(
-        '↗ ' + host(url),
+        '↗ ' + site(url),
         open,
         { ...chip(colors.accent), fontSize: 11, alignSelf: side },
         hold
@@ -1675,6 +1786,11 @@ export default class Thread {
       cursor: 'pointer',
       overflow: 'hidden'
     }
+
+    // The card is all there is to say where it goes, so it's the address's own
+    // site, never the name a page gives itself; the whole of it until it's in.
+    const path = url.replace(/^https?:\/\/[^/\\?#]*/i, '')
+    const where = site(url) + (preview === null && !holdsKey(url) ? path : '')
 
     // While it's fetched, a card the size it will be, so the conversation
     // doesn't jump when it arrives: a picture's box for a link to a picture,
@@ -1690,13 +1806,18 @@ export default class Thread {
               text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
             ])
           : picture(preview.image!, preview.turn, 232, 174, 'contain')
-      return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open, hold)
+      const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
+      return press(
+        view({ ...card, padding: 4, gap: 4, alignSelf: side }, [inside, from]),
+        open,
+        hold
+      )
     }
 
     // A page: a small square of its picture beside where it's from, its
     // title and the start of its description, always the same height.
     const about = view({ flex: 1, gap: 3 }, [
-      text(preview?.site ?? host(url), { color: colors.muted, fontSize: 11 }, 1),
+      text(where, { color: colors.muted, fontSize: 11 }, 1),
       preview === null
         ? text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
         : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
@@ -1727,13 +1848,84 @@ export default class Thread {
   _openLink(url: string, contact: Contact, msg: Message): void {
     const theirs = msg.state === 'received'
     const from = contact.channel ? this.ui.messenger.sender(msg) : contact
+    const position = parsePosition(url)
+    if (position !== null) {
+      return this.ui.showPosition(position, theirs ? this._named(contact, msg) : 'you')
+    }
     const proven = theirs && from !== null && signed(from, msg)
     this.ui.openLink(url, theirs ? from : null, proven)
   }
 
-  // A radio, from its Meshtastic link: nothing to fetch, as the link itself
-  // says whose it is.
-  _radio(user: NodeUser, mine: boolean, open: () => void, hold: () => void): any {
+  // A line asking to connect on ekho (lib/connect.ts), ours or theirs: who
+  // asked and how it stands. The line itself, with its key and code, is in the
+  // details.
+  _invitation(contact: Contact, msg: Message, ask: AskStands): any {
+    const { messenger } = this.ui
+    const mine = msg.state !== 'received'
+    const name = displayName(contact)
+    // Yours to answer, with this very line.
+    const yours = this._answerable(contact, msg)
+    const how = {
+      yes: 'connected. you can chat privately now',
+      waiting: mine
+        ? msg.state === 'failed'
+          ? 'it may not have arrived'
+          : 'waiting for ' + name + ' to say yes in ekho'
+        : this.ui.setup.nostr
+          ? yours
+            ? whatConnects(messenger, msg)
+            : 'waiting for you to say yes'
+          : 'turn on nostr in settings to say yes',
+      open: null
+    }[ask]
+    const words = view({ gap: 3, cursor: 'pointer' }, [
+      text(mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately', {
+        color: colors.text,
+        fontSize: 13,
+        fontWeight: 'bold'
+      }),
+      ...(how === null
+        ? []
+        : [
+            text(how, {
+              color: ask === 'yes' ? colors.accent : colors.muted,
+              fontSize: 11,
+              lineHeight: 16
+            })
+          ])
+    ])
+    return view(
+      {
+        gap: 8,
+        padding: 8,
+        width: '100%',
+        maxWidth: 300,
+        alignSelf: mine ? 'flex-end' : 'flex-start',
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderRadius: 6,
+        backgroundColor: colors.panel
+      },
+      // Beside the words, so a tap on it doesn't open the details too.
+      [
+        press(
+          words,
+          () => this._toggle(msg),
+          () => this._hold(msg)
+        ),
+        ...(yours ? [button('connect', () => messenger.connect(contact, msg), primary())] : [])
+      ]
+    )
+  }
+
+  // Whether a line asking to connect is the one a yes would answer.
+  _answerable(contact: Contact, msg: Message): boolean {
+    return this.ui.setup.nostr && this.ui.messenger.asking(contact) === msg
+  }
+
+  // A radio or its channel from a Meshtastic link, or a position: nothing to
+  // fetch, as the link itself says what it is.
+  _card(what: string, name: string, mine: boolean, open: () => void, hold: () => void): any {
     const card = view(
       {
         gap: 3,
@@ -1748,8 +1940,8 @@ export default class Thread {
         cursor: 'pointer'
       },
       [
-        text('radio · ' + user.id, { color: colors.lora, fontSize: 11 }, 1),
-        text(named(user), { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
+        text(what, { color: colors.lora, fontSize: 11 }, 1),
+        text(name, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
       ]
     )
     return press(card, open, hold)
@@ -1775,7 +1967,7 @@ export default class Thread {
         children
       )
     const about = text(
-      (kind === 'audio' ? 'sound' : 'video') + ' · ' + host(url) + ' · ' + name,
+      (kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name,
       {
         color: colors.muted,
         fontSize: 11
@@ -1853,9 +2045,17 @@ export default class Thread {
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
-      links(msg.text).some((url) => parseLink(url) === null) &&
+      links(msg.text).some((url) => !opensHere(url)) &&
       !this.ui.messenger.opensLinks(contact, msg)
     )
+  }
+
+  // What the card of a line asking to connect says, '' for any other line.
+  _stands(contact: Contact, msg: Message): string {
+    const ask = this.ui.messenger.askStands(contact, msg)
+    if (ask === null) return ''
+    const yours = this._answerable(contact, msg) ? whatConnects(this.ui.messenger, msg) : ''
+    return [ask, displayName(contact), this.ui.setup.nostr, yours].join()
   }
 
   // Whether its translation is on its way.
@@ -1872,7 +2072,7 @@ export default class Thread {
           .slice(0, 2)
           .map(
             (url) =>
-              (parseLink(url) !== null
+              (opensHere(url)
                 ? 'r'
                 : this.ui.previews?.get(url)
                   ? 'p'
@@ -1904,8 +2104,22 @@ export default class Thread {
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
+      this._stands(contact, msg),
+      this._positionKey(contact, msg),
       Math.round(this._width)
     ].join('\u0000')
+  }
+
+  // What a line says of positions, which changes as radios move; empty when
+  // there's none in it.
+  _positionKey(contact: Contact, msg: Message): string {
+    const shared = this._sharedSays(contact, msg)
+    if (shared !== null) return shared.words
+    return links(msg.text)
+      .map(parsePosition)
+      .filter((p) => p !== null)
+      .map((p) => this._placed(p))
+      .join()
   }
 
   _fileKey(contact: Contact, msg: Message): string {
@@ -2223,8 +2437,7 @@ export default class Thread {
     const tr = this._translator()
     const contact = this.ui.selected
     const code = contact === null ? null : this.ui.languageOf(contact)
-    const options =
-      this.ui.languages !== null || (this.ui.attachments !== null && !contact?.channel)
+    const options = this.ui.languages !== null || (contact !== null && !isTopic(contact))
     this._composer.setOptions(options ? code !== null : null)
     this._input.placeholder = code === null ? 'message' : 'message, in ' + languageName(code)
     this.menu.render()
@@ -2587,6 +2800,8 @@ const CYRILLIC = /[\u0400-\u04FF]/
 // padding, and the most lines it grows to before scrolling.
 // A page's preview card's height: its place is kept while it's fetched.
 const CARD = 86
+// How long before or after its line a position may have come and be the one it's about.
+const BESIDE = 10 * 60_000
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
@@ -2729,4 +2944,14 @@ function pathColor(via: Via): string {
   if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy
   if (via === 'geo') return colors.geo
   return colors.lora
+}
+
+// What a position's card is headed.
+function pinned({ about }: { about: number }): string {
+  return about > 0 ? PIN + ' rough area' : PIN + ' position'
+}
+
+// A radio's link, a radio channel's, or a position: ekho shows it itself.
+function opensHere(url: string): boolean {
+  return parseLink(url) !== null || parseChannels(url) !== null || parsePosition(url) !== null
 }
