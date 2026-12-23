@@ -10,7 +10,7 @@ import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
-import { parts, links, host, media, lines, without } from '../links.ts'
+import { parts, links, site, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
@@ -1170,7 +1170,7 @@ export default class Thread {
     // In full, as its card doesn't say it. A radio's or channel's is only to
     // copy: a channel's holds its key.
     const urls = links(msg.text)
-    for (const url of urls.filter((u) => !opensHere(u))) {
+    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
       this._detail.appendChild(row('link', lines(url, this._linkWidth()).join('\n')))
     }
     this._detail.appendChild(
@@ -1706,7 +1706,7 @@ export default class Thread {
     // Tried, with nothing to show (or no previews at all): just where it goes.
     if (preview === null && (previews === null || previews.tried(url))) {
       return button(
-        '↗ ' + host(url),
+        '↗ ' + site(url),
         open,
         { ...chip(colors.accent), fontSize: 11, alignSelf: side },
         hold
@@ -1723,7 +1723,8 @@ export default class Thread {
 
     // The card is all there is to say where it goes, so it's the address's own
     // site, never the name a page gives itself; the whole of it until it's in.
-    const where = preview === null ? url.replace(/^https?:\/\//i, '') : host(url)
+    const path = url.replace(/^https?:\/\/[^/\\?#]*/i, '')
+    const where = site(url) + (preview === null && !holdsKey(url) ? path : '')
 
     // While it's fetched, a card the size it will be, so the conversation
     // doesn't jump when it arrives: a picture's box for a link to a picture,
@@ -1829,7 +1830,7 @@ export default class Thread {
         children
       )
     const about = text(
-      (kind === 'audio' ? 'sound' : 'video') + ' · ' + host(url) + ' · ' + name,
+      (kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name,
       {
         color: colors.muted,
         fontSize: 11
