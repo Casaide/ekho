@@ -2667,3 +2667,22 @@ if (service !== null) {
 }
 
 function noop() {}
+
+// TEMPORARY: a radio saying it's reading its list, with settings open.
+import ndkBinding from './node_modules/bare-ndk/binding.js'
+setTimeout(() => {
+  ui.open('settings')
+  let i = 0
+  const drawn = ui.render.bind(ui)
+  let renders = 0
+  ui.render = () => {
+    renders++
+    drawn()
+  }
+  const every = setInterval(() => {
+    i++
+    ;(radioLink as any)._set('connecting', 'getting its list of radios: ' + i + ' so far')
+    if (i % 5 === 0) log.warn('redraws', i, renders, 'held', (ndkBinding as any).registrySize())
+    if (i === 1000) clearInterval(every)
+  }, 60)
+}, 15_000)
