@@ -42,7 +42,7 @@ import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
-import { load as loadSetup, canConnect } from './lib/setup.ts'
+import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
@@ -67,7 +67,6 @@ import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import Machines from './lib/machines.ts'
 import type { MachinesState, SenderPush } from './lib/machines.ts'
-import { parseInvite } from 'anypath/ways'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
@@ -272,12 +271,22 @@ const nostrSecret: Uint8Array = part(
 const makeNostr = () =>
   starts.run(
     'nostr',
-    () =>
-      new NostrCarrier(nostrSecret, {
+    () => {
+      const made = new NostrCarrier(nostrSecret, {
         state: saved?.nostrSeen ?? undefined,
-        // One used only for a contact who asked for it (lib/only-relay.ts).
+        // One used only for a contact who asked for it (lib/only-relay.ts), or
+        // for a machine that's on it.
         aside: (url) => !setup.relays.includes(url)
-      }),
+      })
+      // It served us and stopped: connected to again, after a moment, as one
+      // that keeps doing so would be asked without end.
+      made.on('refused', ((url: string, reason: string, was: boolean) => {
+        log.info('nostr: ' + url + ' stopped serving us: ' + reason)
+        const socket = relaySockets.get(url)
+        if (was) setTimeout(() => relaySockets.get(url) === socket && socket.end(), 10_000)
+      }) as never)
+      return made
+    },
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
@@ -443,6 +452,7 @@ const makeMachines = (state: MachinesState | null) =>
     save: () => saveNow({ sync: true }),
     picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
+    nostr: () => setup.nostr,
     leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
     state
   })
@@ -1469,6 +1479,9 @@ const ui = new Ui(
       setup.relays = setup.relays.filter((r) => r !== url)
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
+      // One a machine is on is connected to again, for that alone.
+      relayLinks.get(url)?.stop()
+      relayLinks.delete(url)
       syncRelays()
       syncGeo()
       save()
@@ -1967,7 +1980,9 @@ const relayLinks = new Map<string, Link>()
 const relaySockets = new Map<string, any>()
 
 function openRelay(url: string): Promise<Connection> {
-  const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
+  // Far more than the carrier reads: it passes over a longer frame, where the
+  // socket would close.
+  const socket = track(new ws.Socket(url, { maxPayload: 1024 * 1024 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   relaySockets.set(url, socket)
   nostr!.attach(url, socket)
@@ -2141,6 +2156,7 @@ function tellLinked() {
   linker.hub.around({
     answers: true,
     machines: true,
+    relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,
     radioChannels,
@@ -2436,7 +2452,7 @@ if (Bare.platform === 'android' && openUrl !== null) {
     guard('opening a link', () => {
       const url = opened()
       if (url === null) return
-      const invite = parseInvite(url)
+      const invite = machineLink(url)
       if (invite !== null) return ui.addMachine(invite)
       // A machine's notification, tapped.
       const contact = messenger.contacts.byMachine(url.slice('anypath://chat/'.length))

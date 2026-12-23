@@ -5534,6 +5534,66 @@ test('a link for a machine you have says where your answers would go', (t) => {
   t.ok(says('elsewhere.example.org/x'))
 })
 
+test('a machine on relays is added from its link the same way, and says how it stands', async (t) => {
+  const on: boolean[] = []
+  const { messenger, ui, machines } = withMachines(t, { setNostr: (yes: boolean) => on.push(yes) })
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  const { key, name } = NAS
+  const relays = ['wss://one.example.org', 'wss://two.example.org']
+  // No push app needed, nor a phone.
+  machines.here = false
+  messenger.nostr = new FakeNostr() as never
+  messenger.addMachine(NAS)
+  ui.setup.nostr = false
+  ui.open('machines')
+  ui._machines._link.value = invite({ key, relays, name })
+  ui._machines._link.emit('submit')
+  t.ok(says('one.example.org'))
+  t.ok(says('two.example.org'))
+  t.ok(says('changes where'), 'it was on ntfy')
+  t.ok(says('turns nostr on'))
+  ui._machines._add()
+  t.deepStrictEqual(on, [true])
+  const contact = messenger.contacts.byMachine(key)!
+  t.deepStrictEqual(contact.machine, { key, relays })
+  t.equal(ui.selected, contact)
+  t.ok(says('one.example.org, two.example.org'), 'its info names them')
+
+  machines.now = 'away'
+  ui.render()
+  t.ok(says('none of its relays is connected'))
+  machines.now = 'on'
+  ui.render()
+  t.ok(says('comes when you open it'), 'nothing here brings it while closed')
+  machines.now = 'telling'
+  ui.render()
+  t.notOk(says('ntfy server'))
+  machines.now = 'off'
+  ui.render()
+  await pressOn(ui, 'turn on nostr')
+  t.deepStrictEqual(on, [true, true])
+
+  // The same relays in another order go to the same place.
+  ui.addMachine({ key, relays: [...relays].reverse(), name })
+  t.notOk(says('changes where'))
+  ui.goBack()
+  // One on ntfy still needs a phone.
+  ui.addMachine(NAS)
+  t.ok(says('ntfy message a phone'))
+})
+
+test('a relay used for a machine alone goes with the machine', (t) => {
+  const nostr = Object.assign(new FakeNostr(), { publicKey: '8'.repeat(64) })
+  const messenger = new Messenger({ nostr: nostr as never })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  messenger.addMachine({ key: NAS.key, relays: ['wss://one.example.org'], name: 'nas' })
+  ui.setup.nostr = true
+  ui.setup.relays = []
+  ui.open('nostr')
+  t.ok(texts(ui.root).includes('only for messages with nas'))
+  t.notOk(texts(ui.root).includes('remove'))
+})
+
 test('a link opened during the first run waits for its end', (t) => {
   const { ui } = withMachines(t)
   ui.onboarded = false

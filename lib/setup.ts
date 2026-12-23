@@ -1,4 +1,5 @@
 import { valid } from 'anypath/geohash'
+import { parseInvite, type Invite } from 'anypath/ways'
 
 // How the user set ekho up: which paths are on, the IRC server and login,
 // the channels joined, and whether the radio's channel messages show. Chosen
@@ -178,6 +179,20 @@ export function relay(typed: string): string | null {
   }
   if (url.protocol !== 'wss:' || url.hostname === '') return null
   return url.href.replace(/\/$/, '')
+}
+
+// A machine's link, opened or pasted, or null when it isn't one. Its relays as
+// ours are written, so that one is known as the same.
+export function machineLink(typed: string): Invite | null {
+  const made = parseInvite(typed.trim())
+  if (made === null || !('relays' in made)) return made
+  const relays: string[] = []
+  for (const url of made.relays) {
+    const known = relay(url)
+    if (known === null) return null
+    if (!relays.includes(known)) relays.push(known)
+  }
+  return { ...made, relays }
 }
 
 // A place as typed: a geohash cell (`sx8dc`), with or without `#`, or a

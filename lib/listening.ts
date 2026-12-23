@@ -1,5 +1,5 @@
 import type { Contact } from './types.ts'
-import { displayName } from './contacts.ts'
+import { displayName, nostrKeys } from './contacts.ts'
 
 // What the listener for messages while ekho is closed watches (Android, in
 // bare-foreground-service-android): the Nostr key direct messages come to,
@@ -41,7 +41,7 @@ export function listenFor(opts: {
   const names: Record<string, string> = {}
   for (const contact of opts.contacts) {
     if (!contact.saved || contact.channel) continue
-    for (const key of contact.nostr) names[key] = displayName(contact)
+    for (const key of nostrKeys(contact)) names[key] = displayName(contact)
   }
   const muted = [
     ...new Set(

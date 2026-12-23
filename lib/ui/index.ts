@@ -1674,10 +1674,14 @@ export default class Ui extends EventEmitter {
     return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
   }
 
-  // Whether one can be added here: a phone, or a device linked to one.
-  takesMachines(): boolean {
+  // Whether one can be added here: on Nostr relays by any device with a Nostr
+  // of its own, on ntfy by a phone, or either by a device linked to one.
+  // Without `invite`, whether any can.
+  takesMachines(invite: Invite | null = null): boolean {
     if (this.linking.role === 'linked') return true
-    return this.machines !== null && this.machines.here
+    if (this.machines === null) return false
+    const onRelays = invite === null || 'relays' in invite
+    return this.machines.here || (onRelays && this.messenger.nostr !== null)
   }
 
   // Our key as machines see it: the phone's, when linked.

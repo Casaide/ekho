@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, machineRelays } from '../contacts.ts'
 import { alone } from '../only-relay.ts'
 import { npub } from '../npub.ts'
 import { relay, SUGGESTED_RELAYS } from '../setup.ts'
@@ -105,7 +105,8 @@ export default class NostrScreen {
         ])
       )
     }
-    // Those a contact asked for, used with them and nobody else.
+    // Those a contact asked for, or a machine is on, used with them and
+    // nobody else. A machine's goes when the machine does.
     const { messenger } = this.ui
     const contacts = messenger.relay === null ? messenger.contacts.all() : []
     for (const [url, people] of alone(contacts, relays)) {
@@ -118,7 +119,9 @@ export default class NostrScreen {
               fontSize: 11
             })
           ]),
-          link('remove', () => this.ui.actions.removeRelay(url))
+          ...(people.some((c) => machineRelays(c).includes(url))
+            ? []
+            : [link('remove', () => this.ui.actions.removeRelay(url))])
         ])
       )
     }

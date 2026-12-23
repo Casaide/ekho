@@ -10,6 +10,8 @@ import type {
   Proof,
   Via
 } from './types.ts'
+import { MOST_RELAYS } from 'anypath/ways'
+import { relay } from './setup.ts'
 
 // People, not addresses. An entry holds every Meshtastic node ID
 // ('!e2f4a910'), IRC nick, Nostr key and phone Bluetooth key (hex) known to belong to one person, whether or not
@@ -365,9 +367,15 @@ export function onlyRelay(contact: Contact): string | null {
 }
 
 // As saved, or from a phone's feed: one that isn't an address is dropped.
-function isMachine(m: any): m is MachineAddress {
+export function isMachine(m: any): m is MachineAddress {
   if (typeof m !== 'object' || m === null) return false
-  if (!/^[0-9a-f]{64}$/.test(m.key) || !/^https?:\/\/[^/]/.test(m.inbox)) return false
+  if (!/^[0-9a-f]{64}$/.test(m.key)) return false
+  if (m.relays !== undefined) {
+    const { relays } = m
+    if (!Array.isArray(relays) || relays.length === 0 || relays.length > MOST_RELAYS) return false
+    return m.inbox === undefined && relays.every((r) => typeof r === 'string' && relay(r) === r)
+  }
+  if (!/^https?:\/\/[^/]/.test(m.inbox)) return false
   try {
     new URL(m.inbox)
     return true
@@ -404,8 +412,28 @@ export function waysTo(contact: Contact): Via[] {
   return [
     ...(contact.nodes.length > 0 ? ['lora' as const] : []),
     ...(contact.nicks.length > 0 ? ['irc' as const] : []),
-    ...(contact.nostr.length > 0 ? ['nostr' as const] : []),
+    ...(nostrKeys(contact).length > 0 ? ['nostr' as const] : []),
     ...(contact.conversations.length > 0 ? ['log' as const] : []),
-    ...(contact.machine !== null ? ['ntfy-private' as const] : [])
+    ...(inboxOf(contact) !== null ? ['ntfy-private' as const] : [])
   ]
+}
+
+// The relays a machine reads, and what's sent to it goes to and nowhere else;
+// none for one on ntfy, and for people.
+export function machineRelays(contact: Contact | null): string[] {
+  const machine = contact?.machine ?? null
+  return machine !== null && 'relays' in machine ? machine.relays : []
+}
+
+// The ntfy topic a machine reads, or null.
+export function inboxOf(contact: Contact): string | null {
+  const { machine } = contact
+  return machine !== null && 'inbox' in machine ? machine.inbox : null
+}
+
+// The keys someone is written to by over Nostr: a machine's own, where it's
+// on relays.
+export function nostrKeys(contact: Contact): string[] {
+  const own = machineRelays(contact).length > 0 ? [contact.machine!.key] : []
+  return [...contact.nostr, ...own]
 }

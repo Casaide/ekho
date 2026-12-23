@@ -192,11 +192,9 @@ export interface OnlyRelay {
   theirs: { on: boolean; url: string | null; here: boolean; at: number; written: number } | null
 }
 
-// The key that signs a machine's messages, hex, and the ntfy topic it reads.
-export interface MachineAddress {
-  key: string
-  inbox: string
-}
+// The key that signs a machine's messages, hex, and where it reads: a topic on
+// ntfy, or Nostr relays. One or the other, as its link says.
+export type MachineAddress = { key: string } & ({ inbox: string } | { relays: string[] })
 
 // What notifies you in a channel: every message, only those with your name
 // in them, or nothing.
@@ -475,7 +473,7 @@ export type Command =
       geo?: PlaceKey[]
     }
   // A machine added there, from the address it shows.
-  | { type: 'machine'; key: string; inbox: string; name: string }
+  | ({ type: 'machine'; name: string } & MachineAddress)
   // `offered`: a radio from a link or a whois, never to take from someone the
   // phone knows, whatever the linked device had seen by then.
   | {

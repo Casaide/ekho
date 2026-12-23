@@ -1,6 +1,13 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { displayName, hasPrivateWay, knownFrom, onlyInPlaces } from '../contacts.ts'
+import {
+  displayName,
+  hasPrivateWay,
+  inboxOf,
+  knownFrom,
+  machineRelays,
+  onlyInPlaces
+} from '../contacts.ts'
 import type { Contact, Message, Notify } from '../types.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
@@ -467,7 +474,12 @@ export default class ContactScreen {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
-            color: colors[PROOF_COLORS[proof.path]],
+            color:
+              colors[
+                contact.nostr.length === 0 && machineRelays(contact).length > 0
+                  ? 'nostr'
+                  : PROOF_COLORS[proof.path]
+              ],
             fontSize: 12,
             fontWeight: 'bold',
             width: 44
@@ -680,8 +692,13 @@ export default class ContactScreen {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
       if (contact.machine !== null) {
-        const { host } = new URL(contact.machine.inbox)
-        content.appendChild(row('ntfy', host, 'private', colors.ntfy))
+        const inbox = inboxOf(contact)
+        if (inbox !== null) {
+          content.appendChild(row('ntfy', new URL(inbox).host, 'private', colors.ntfy))
+        } else {
+          const hosts = machineRelays(contact).map((url) => new URL(url).host)
+          content.appendChild(row('nostr', hosts.join(', '), 'private', colors.nostr))
+        }
         const parts = contact.saved ? machineStanding(this.ui, contact) : []
         for (const part of parts) content.appendChild(part)
       }

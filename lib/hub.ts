@@ -11,7 +11,7 @@ import type { Unlocked } from './radio-lock.ts'
 import { cleanName } from 'anypath/ways'
 import { readCommand, writeEntry } from './older.ts'
 import { lastKnown } from './messenger.ts'
-import { isNotify } from './contacts.ts'
+import { isMachine, isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
 import type { Profile, SavedProfile } from './profiles.ts'
@@ -65,6 +65,8 @@ export interface Around extends Seen {
   // which would stop an older linked device: that one shows a machine as any
   // contact.
   machines?: boolean
+  // And one that's on Nostr relays (missing from an older phone).
+  relayMachines?: boolean
   // It takes `notify` (missing from an older phone).
   notifies?: boolean
 }
@@ -373,8 +375,9 @@ export default class Hub extends EventEmitter {
       return
     }
     if (command.type === 'machine') {
-      const { key, inbox, name } = command
-      messenger.addMachine({ key, inbox, name: cleanName(name) })
+      const { key, name } = command
+      const where = 'relays' in command ? { relays: command.relays } : { inbox: command.inbox }
+      messenger.addMachine({ key, ...where, name: cleanName(name) })
       return
     }
     if (command.type === 'join') {
@@ -615,11 +618,10 @@ function valid(command: any): boolean {
   }
   if (command?.type === 'machine') {
     return (
-      /^[0-9a-f]{64}$/.test(command.key) &&
-      typeof command.inbox === 'string' &&
-      /^https?:\/\/[^\s/]\S{0,490}$/.test(command.inbox) &&
       typeof command.name === 'string' &&
-      command.name.length <= 200
+      command.name.length <= 200 &&
+      isMachine(command) &&
+      ('relays' in command || /^\S{1,500}$/.test(command.inbox))
     )
   }
   if (command?.type === 'address') {

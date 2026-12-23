@@ -1,5 +1,5 @@
 import { proven } from './agreements.ts'
-import { onlyRelay } from './contacts.ts'
+import { machineRelays, onlyRelay } from './contacts.ts'
 import { relay } from './setup.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, OnlyRelay } from './types.ts'
@@ -543,13 +543,15 @@ export function joined(mine: OnlyRelay | null, theirs: OnlyRelay | null): OnlyRe
 }
 
 // The relays wanted for some contacts only, each with who, given those used
-// for everyone.
+// for everyone: one kept to with someone, or a machine's.
 export function alone(contacts: Contact[], relays: string[]): Map<string, Contact[]> {
   const found = new Map<string, Contact[]>()
   for (const contact of contacts) {
     const url = contact.onlyRelay?.url ?? null
-    if (url === null || relays.includes(url)) continue
-    found.set(url, [...(found.get(url) ?? []), contact])
+    const machine = contact.saved ? machineRelays(contact) : []
+    for (const one of new Set([...(url === null ? [] : [url]), ...machine])) {
+      if (!relays.includes(one)) found.set(one, [...(found.get(one) ?? []), contact])
+    }
   }
   return found
 }

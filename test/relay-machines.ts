@@ -1,0 +1,370 @@
+import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
+import b4a from 'b4a'
+import NostrCarrier from 'anypath/nostr'
+import { keys } from 'anypath/keys'
+import { invite, parseHello, type Way } from 'anypath/ways'
+import Machines, { type MachinesState } from '../lib/machines.ts'
+import Messenger, { isWaiting } from '../lib/messenger.ts'
+import Hub from '../lib/hub.ts'
+import Mirror from '../lib/mirror.ts'
+import { alone, relaysToUse } from '../lib/only-relay.ts'
+import { listenFor } from '../lib/listening.ts'
+import { machineLink } from '../lib/setup.ts'
+import { portable } from '../lib/restore.ts'
+import { clean } from '../lib/saved.ts'
+import { explain, trust } from '../lib/trust.ts'
+import { allPrivate } from '../lib/ui/privacy.ts'
+import { FakeLog, clock, settle } from './helpers.ts'
+
+const { test } = tap
+
+const START = 1_800_000_000_000
+const RELAY = 'wss://relay.example.org'
+const OTHER = 'wss://other.example.org'
+const PUBLIC = 'wss://public.example.org'
+
+// A relay: keeps what it's given, and passes it to who asks for it.
+class Relay {
+  events: any[] = []
+  sockets = new Map<any, string>()
+  refuses = false
+
+  socket(): any {
+    const socket: any = new EventEmitter()
+    const say = (frame: unknown) => {
+      queueMicrotask(() => socket.emit('data', JSON.stringify(frame)))
+    }
+    socket.say = say
+    socket.write = (text: string) => {
+      const [type, a, b] = JSON.parse(text)
+      if (type === 'REQ') {
+        this.sockets.set(socket, b['#p'][0])
+        for (const event of this.events) if (to(event) === b['#p'][0]) say(['EVENT', a, event])
+        say(['EOSE', a])
+      } else if (type === 'EVENT') {
+        if (this.refuses) return say(['OK', a.id, false, 'blocked: no'])
+        this.events.push(a)
+        say(['OK', a.id, true, ''])
+        for (const [other, who] of this.sockets) if (to(a) === who) other.say(['EVENT', 'dm', a])
+      }
+    }
+    socket.end = () => {
+      this.sockets.delete(socket)
+      socket.emit('close')
+    }
+    return socket
+  }
+}
+
+function to(event: any): string {
+  return event.tags.find((t: string[]) => t[0] === 'p')[1]
+}
+
+function setup(
+  opts: {
+    phone?: Uint8Array
+    state?: MachinesState | null
+    messenger?: any
+    relays?: string[]
+    nostr?: () => boolean
+    linked?: () => boolean
+    load?: (() => Promise<any>) | null
+  } = {}
+) {
+  const time = clock(START)
+  const net = new Map([RELAY, OTHER, PUBLIC].map((url) => [url, new Relay()]))
+  const phone = keys(opts.phone)
+  // What everyone but machines is written to by.
+  const relays = opts.relays ?? [PUBLIC]
+  const nostr = new NostrCarrier(phone.secret, {
+    now: time.now,
+    aside: (url) => !relays.includes(url)
+  })
+  const messenger = new Messenger({ now: time.now, nostr: nostr as never, state: opts.messenger })
+  const machines = new Machines(messenger, {
+    secret: phone.secret,
+    secretHex: b4a.toString(phone.secret, 'hex'),
+    ntfy: { open: () => new EventEmitter(), publish: async () => ({ status: 200 }) } as never,
+    post: (async () => ({ status: 200 })) as never,
+    load: opts.load ?? null,
+    name: () => 'Ana',
+    notificationId: () => 1,
+    save: () => true,
+    nostr: opts.nostr,
+    linked: opts.linked,
+    state: opts.state,
+    now: time.now
+  })
+
+  const nas = keys()
+  const server = new NostrCarrier(nas.secret, { now: time.now, known: () => true })
+  let way: Way | null = null
+  let hellos = 0
+  const heard: string[] = []
+  server.on('message', (m: any) => {
+    const said = m.data === undefined ? null : parseHello(m.data)
+    if (said === null) return heard.push(m.text)
+    way = said.way
+    hellos++
+  })
+  server.attach(RELAY, net.get(RELAY)!.socket())
+  return {
+    time,
+    net,
+    phone,
+    nostr,
+    messenger,
+    machines,
+    nas,
+    server,
+    heard,
+    address: { key: nas.key, relays: [RELAY], name: 'nas' },
+    connect: async (...urls: string[]) => {
+      for (const url of urls) nostr.attach(url, net.get(url)!.socket())
+      await settle()
+    },
+    say: async (text: string) => {
+      server.send({ channel: false, addresses: { nostr: [phone.key] } }, { text })
+      await settle()
+    },
+    way: () => way,
+    hellos: () => hellos
+  }
+}
+
+test('one step: added, told where to write, and it writes', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  t.deepStrictEqual(contact.nostr, [], 'nothing meant for people goes to it')
+  t.equal(contact.id, 'machine:' + s.nas.key)
+  t.equal(s.machines.status(contact), 'away')
+
+  const setupNow = { nostr: true, relays: [PUBLIC] }
+  t.deepStrictEqual(relaysToUse(setupNow, s.messenger.contacts.all(), true), [PUBLIC, RELAY])
+  t.deepStrictEqual(relaysToUse({ nostr: false, relays: [] }, [contact], true), [])
+  await s.connect(PUBLIC, RELAY)
+  t.deepStrictEqual(s.way(), { relays: [RELAY] })
+  t.equal(s.machines.status(contact), 'told')
+  t.equal(s.net.get(PUBLIC)!.events.length, 0, 'no other relay learns of it')
+
+  await s.say('disk is full')
+  t.equal(s.machines.status(contact), 'on')
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.text, 'disk is full')
+  t.equal(msg.via, 'nostr')
+  t.equal(trust(contact, msg), 'proven')
+  t.ok(explain('proven', 'nas', msg, contact).includes('when you added it'))
+  t.ok(allPrivate(s.messenger, contact))
+  t.equal(s.messenger.contacts.all().filter((c) => !c.channel).length, 1, 'no one new')
+
+  const answer = s.messenger.send(contact, 'clean it')
+  await settle()
+  t.equal(answer.state, 'sent')
+  t.deepStrictEqual(s.heard, ['clean it'])
+  t.equal(s.net.get(PUBLIC)!.events.length, 0)
+  t.equal(s.hellos(), 1)
+  s.machines.close()
+})
+
+test('what cannot go yet waits, in order, and goes by no other relay', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(PUBLIC)
+  const one = s.messenger.send(contact, 'one')
+  const two = s.messenger.send(contact, 'two')
+  t.ok(isWaiting(one))
+  t.ok(isWaiting(two))
+  await s.connect(RELAY)
+  t.equal(one.state, 'sent')
+  t.equal(two.state, 'sent')
+  t.deepStrictEqual(s.heard, ['one', 'two'])
+  t.equal(s.net.get(PUBLIC)!.events.length, 0)
+  s.machines.close()
+})
+
+test('told again when added again, when nobody answers, or refused', async (t) => {
+  const s = setup()
+  s.net.get(RELAY)!.refuses = true
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  t.equal(s.machines.status(contact), 'telling')
+  s.net.get(RELAY)!.refuses = false
+  s.machines.relays.sync()
+  await settle()
+  t.equal(s.hellos(), 0, 'not again at once')
+  s.time.tick(31_000)
+  s.machines.relays.sync()
+  await settle()
+  t.equal(s.hellos(), 1)
+  s.machines.relays.sync()
+  await settle()
+  t.equal(s.hellos(), 1)
+  s.time.tick(25 * 60 * 60_000)
+  s.machines.relays.sync()
+  await settle()
+  t.equal(s.hellos(), 2, 'a relay may have dropped it')
+  await s.say('hi')
+  s.time.tick(25 * 60 * 60_000)
+  s.machines.relays.sync()
+  await settle()
+  t.equal(s.hellos(), 2, 'it knows')
+  s.messenger.addMachine(s.address)
+  await settle()
+  t.equal(s.hellos(), 3)
+  t.equal(s.machines.status(contact), 'told')
+  s.machines.close()
+})
+
+test('removed, its messages are dropped, nothing goes to it and its relay is left', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  s.messenger.save(contact, false)
+  await s.say('hello?')
+  t.equal(s.messenger.thread(contact).length, 0)
+  t.equal(alone(s.messenger.contacts.all(), []).size, 0)
+  const msg = s.messenger.send(contact, 'hi')
+  t.equal(msg.state, 'failed')
+  t.equal(msg.reason, 'NO_WAY')
+  t.deepStrictEqual(s.heard, [])
+  s.machines.close()
+})
+
+test('beside one on ntfy, and moved from one to the other', async (t) => {
+  const s = setup()
+  const inbox = 'https://ntfy.example.org/upinbox'
+  const other = keys()
+  const pi = s.messenger.addMachine({ key: other.key, inbox, name: 'pi' })
+  const contact = s.messenger.addMachine(s.address)
+  t.deepStrictEqual(s.messenger.peerOf(pi).addresses['ntfy-private'], [other.key])
+  t.deepStrictEqual(s.messenger.peerOf(pi).addresses.nostr, [])
+  t.deepStrictEqual(s.messenger.peerOf(contact).addresses['ntfy-private'], [])
+  t.deepStrictEqual(s.messenger.peerOf(contact).addresses.nostr, [s.nas.key])
+  t.equal(s.messenger.routeFor(pi), 'ntfy-private')
+  t.equal(s.messenger.routeFor(contact), 'nostr')
+  t.equal(s.machines.status(pi), 'elsewhere')
+
+  const same = s.messenger.addMachine({ key: s.nas.key, inbox, name: 'nas' })
+  t.equal(same, contact)
+  t.equal(s.messenger.routeFor(contact), 'ntfy-private')
+  t.equal(alone([contact], []).size, 0)
+  s.machines.close()
+})
+
+test('told of while ekho is closed, by name', (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  const listen = listenFor({
+    onboarded: true,
+    linked: false,
+    nostr: true,
+    pub: s.phone.key,
+    secret: 'x',
+    relays: relaysToUse({ nostr: true, relays: [] }, [contact], true),
+    contacts: [contact],
+    muted: []
+  })
+  t.deepStrictEqual(listen!.relays, [RELAY])
+  t.deepStrictEqual(listen!.names, { [s.nas.key]: 'nas' })
+  s.machines.close()
+})
+
+test('off with Nostr, and never told by a linked device', async (t) => {
+  let on = false
+  let linked = false
+  const s = setup({ nostr: () => on, linked: () => linked })
+  const contact = s.messenger.addMachine(s.address)
+  t.equal(s.machines.status(contact), 'off')
+  on = true
+  linked = true
+  await s.connect(RELAY)
+  t.equal(s.hellos(), 0)
+  s.machines.close()
+})
+
+test('saved and loaded, waiting messages too, and restored it is told anew', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say('hi')
+  s.nostr.detach(RELAY)
+  t.ok(isWaiting(s.messenger.send(contact, 'later')))
+  const machines = JSON.parse(JSON.stringify(s.machines))
+  t.deepStrictEqual(clean({ machines }).dropped, [])
+  t.deepStrictEqual(clean({ machines: { ...machines, relays: { x: 1 } } }).dropped, ['machines'])
+  t.deepStrictEqual(clean({ machines: { ...machines, relays: undefined } }).dropped, [])
+  const state = JSON.parse(JSON.stringify(s.messenger.toJSON()))
+
+  const next = setup({ phone: s.phone.secret, state: machines, messenger: state })
+  const same = next.messenger.contacts.byMachine(s.nas.key)!
+  t.deepStrictEqual(same.machine, { key: s.nas.key, relays: [RELAY] })
+  await next.connect(RELAY)
+  t.equal(next.machines.status(same), 'on')
+  t.equal(next.messenger.thread(same).at(-1)!.state, 'sent')
+  t.equal(next.net.get(RELAY)!.events.length, 1, 'only what waited')
+
+  const { machines: gone } = portable({ messenger: state, machines } as never) as any
+  t.equal(gone, null)
+  for (const relays of [[], 'x', ['ws://plain.test'], ['wss://a.test/'], Array(6).fill(RELAY)]) {
+    state.contacts[0].machine = { key: s.nas.key, relays }
+    t.equal(new Messenger({ state }).contacts.all()[0].machine, null)
+  }
+  s.machines.close()
+  next.machines.close()
+})
+
+test('a linked device adds one through the phone, or hears it is too old', async (t) => {
+  const s = setup()
+  const hub = new Hub(s.messenger, new FakeLog() as never)
+  const { key } = s.address
+  hub.run({ type: 'machine', key, relays: ['http://x.test'], name: 'nas' })
+  hub.run({ type: 'machine', key, relays: [], name: 'nas' })
+  t.equal(s.messenger.contacts.byMachine(key), null)
+
+  const outbox = new FakeLog()
+  const mirror = new Mirror(new Messenger(), new FakeLog() as never, outbox as never)
+  let older = 0
+  mirror.on('older', () => older++)
+  mirror.machines = true
+  mirror.relayMachines = false
+  mirror.messenger.addMachine(s.address)
+  await settle()
+  t.equal(older, 1)
+  t.equal(outbox.length, 0)
+  mirror.relayMachines = true
+  const theirs = mirror.messenger.addMachine(s.address)
+  await settle()
+  t.equal(outbox.length, 1)
+
+  const asked: any[] = []
+  const mac = new Messenger()
+  mac.relay = (command) => asked.push(command)
+  mac.addMachine(s.address)
+  hub.run(asked[0])
+  const contact = s.messenger.contacts.byMachine(key)!
+  t.equal(contact.id, theirs.id, 'the same id on both')
+  await s.connect(RELAY)
+  hub.run({ type: 'send', local: 1, contact: contact.id, text: 'hi', via: 'nostr' })
+  // An older one doesn't know the way: what it asks for never goes openly.
+  hub.run({ type: 'send', local: 2, contact: contact.id, text: 'hey', via: 'irc' })
+  await settle()
+  t.ok(s.heard.includes('hi'))
+  for (const msg of s.messenger.thread(contact)) t.ok(msg.via === 'nostr' || msg.state === 'failed')
+  hub.close()
+  s.machines.close()
+})
+
+test('its link is read with its relays as ours are written', (t) => {
+  const key = '7'.repeat(64)
+  const link = (relays: string[]) => machineLink(' ' + invite({ key, relays, name: 'nas' }) + '\n')
+  t.deepStrictEqual(link(['wss://Relay.Example.org/', RELAY]), {
+    key,
+    relays: [RELAY],
+    name: 'nas'
+  })
+  t.equal(link(['ws://relay.example.org']), null, 'who asks for what would be in the open')
+  t.equal(machineLink('https://example.org'), null)
+  const inbox = 'https://ntfy.example.org/x'
+  t.deepStrictEqual(machineLink(invite({ key, inbox, name: 'nas' })), { key, inbox, name: 'nas' })
+})
