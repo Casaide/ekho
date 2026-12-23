@@ -101,14 +101,24 @@ print((above[-1][1][0] + above[-1][1][2]) // 2, (above[-1][1][1] + above[-1][1][
 adb shell input tap $name
 sleep 3
 shot picked
-adb shell input text 'see%syou%sthere'
+# The keyboard's own keys, as a thumb does it.
+key() { adb shell input tap $1 $2; sleep 0.4; }
+adb shell input text 'and%s@'
+sleep 1
+key 931 1156; key 249 1156; key 440 1156; key 109 1366; key 343 1156
 sleep 2
-shot typed
-for i in $(seq 15); do adb shell input keyevent 67; done
+shot keys-name
+key 540 1796
 sleep 2
-shot erased-into
-adb shell input text 'zz%sok'
+shot keys-space
+key 440 1156; key 440 1156; key 540 1796; key 249 1156
 sleep 2
-shot another
+shot keys-after
+# Backspace held down.
+adb shell input swipe 1022 1156 1022 1156 1500
+sleep 2
+shot held
+adb shell input swipe 1022 1156 1022 1156 5000
+sleep 2
+shot held-long
 adb logcat -d -b crash | tail -40
-adb shell cat "$files/errors.log" 2> /dev/null | tail -30 || true
