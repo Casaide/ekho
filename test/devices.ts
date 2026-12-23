@@ -20,7 +20,7 @@ test('Bluetooth has its own key pair, never the swarm one', (t) => {
   const devices = new Devices(dir('keys'))
   t.teardown(() => devices.destroy())
 
-  const swarm = hex(devices.swarm.keyPair.publicKey)
+  const swarm = hex(devices.keyPair.publicKey)
   const ble = hex(devices.bleKeyPair.publicKey)
 
   t.notEqual(ble, swarm)
@@ -77,7 +77,7 @@ test(
     t.equal(phone.saved.devices[0].ble, macBle, 'the phone has the Mac’s Bluetooth key')
     t.equal(mac.saved.hub!.ble, phoneBle, 'the Mac has the phone’s Bluetooth key')
 
-    t.equal(mac.saved.hub!.swarm, hex(phone.swarm.keyPair.publicKey), 'and its swarm key')
+    t.equal(mac.saved.hub!.swarm, hex(phone.keyPair.publicKey), 'and its swarm key')
 
     t.ok(phone.knows(mac.bleKeyPair.publicKey), 'the phone knows the Mac over Bluetooth')
     t.ok(mac.knows(phone.bleKeyPair.publicKey), 'the Mac knows the phone over Bluetooth')
@@ -105,7 +105,7 @@ test('an always-on device says it keeps IRC when linking', { timeout: 120_000 },
   await pi.join(code.replace('-', ''), 'pi', { keeps: ['irc', 'everything'] })
 
   t.deepStrictEqual(phone.saved.devices[0].keeps, ['irc'])
-  t.equal(phone.saved.devices[0].swarm, hex(pi.swarm.keyPair.publicKey))
+  t.equal(phone.saved.devices[0].swarm, hex(pi.keyPair.publicKey))
   t.equal(phone.saved.devices[0].history?.key, hex(pi.history.key))
   // What it's given is made for keeping IRC: not the feed, nor the history.
   t.equal(pi.saved.hub!.key, hex(phone.keep.key))
@@ -148,7 +148,7 @@ function hubOf(phone: Devices) {
   return {
     key: hex(phone.feed.key),
     encryption: phone.saved.feed,
-    swarm: hex(phone.swarm.keyPair.publicKey),
+    swarm: hex(phone.keyPair.publicKey),
     topic: hex(phone.feed.discoveryKey),
     applied: 0
   }
@@ -165,13 +165,13 @@ test('a linked device replicates with its phone, and nobody else', async (t) => 
   phone.saved.devices = [
     {
       name: 'mac',
-      swarm: hex(mac.swarm.keyPair.publicKey),
+      swarm: hex(mac.keyPair.publicKey),
       outbox: { key: hex(mac.outbox.key), encryption: mac.saved.outbox },
       done: 0
     }
   ]
   // One that would take anything it's given.
-  stranger.saved.hub = { ...hubOf(phone), swarm: hex(mac.swarm.keyPair.publicKey) }
+  stranger.saved.hub = { ...hubOf(phone), swarm: hex(mac.keyPair.publicKey) }
   await mac.outbox.append({ type: 'sync' } as never)
 
   connect(mac, stranger)
@@ -189,7 +189,7 @@ test('forgetting a device hangs up on it', async (t) => {
 
   const device = {
     name: 'mac',
-    swarm: hex(mac.swarm.keyPair.publicKey),
+    swarm: hex(mac.keyPair.publicKey),
     outbox: { key: hex(mac.outbox.key), encryption: mac.saved.outbox },
     done: 0
   }
@@ -199,7 +199,7 @@ test('forgetting a device hangs up on it', async (t) => {
   const closed = new Promise((resolve) => conns.b.once('close', () => resolve(true)))
   phone.forget(device)
   t.ok(await closed, 'the open connection is gone')
-  t.notOk(phone.knows(mac.swarm.keyPair.publicKey))
+  t.notOk(phone.knows(mac.keyPair.publicKey))
 })
 
 test('devices linked before this version link again', (t) => {
@@ -214,3 +214,153 @@ test('devices linked before this version link again', (t) => {
   t.ok(again.dropped, 'and is told to')
   t.notOk(old.dropped)
 })
+
+test('nobody on the network is told of a device with nothing linked', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('quiet'), null, { bootstrap, linger: 50 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  t.equal(devices.dht, null, 'not made')
+  await devices.suspend()
+  await devices.resume()
+  t.equal(devices.dht, null, 'nor by coming back on screen')
+
+  devices.open()
+  t.ok(devices.dht, 'a code needs it')
+  await devices.dht.fullyBootstrapped()
+  devices.close()
+  t.notOk(devices.dht.suspended, 'kept a moment')
+  await until(() => devices.dht.suspended)
+  t.pass('then quiet again')
+
+  devices.need('direct')
+  await until(() => !devices.dht.suspended)
+  await devices.suspend()
+  t.ok(devices.dht.suspended, 'asleep with the app, though needed')
+  devices.open()
+  await devices.resume()
+  t.notOk(devices.dht.suspended)
+  devices.done('direct')
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  t.notOk(devices.dht.suspended, 'the code still needs it')
+})
+
+test('a device linked before is on the network from the start, until forgotten', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const other = new Devices(dir('other'), null, { bootstrap })
+  const saved = { ...other.saved }
+  saved.devices = [
+    {
+      name: 'mac',
+      swarm: hex(other.keyPair.publicKey),
+      outbox: { key: hex(other.keyPair.publicKey), encryption: other.saved.outbox },
+      done: 0
+    }
+  ]
+  const phone = new Devices(dir('phone'), saved, { bootstrap, linger: 50 })
+  t.teardown(async () => {
+    await phone.destroy()
+    await other.destroy()
+    await testnet.destroy()
+  })
+  t.ok(phone.dht)
+  await phone.ready()
+  phone.forget(phone.saved.devices[0])
+  await until(() => phone.dht.suspended)
+  t.pass('quiet once the last is forgotten')
+})
+
+test('a code nobody answered leaves the network quiet', { timeout: 60_000 }, async (t) => {
+  const { bootstrap, testnet } = await net()
+  const mac = new Devices(dir('unanswered'), null, { bootstrap, linger: 50 })
+  t.teardown(() => mac.destroy().then(() => testnet.destroy()))
+  await mac.ready()
+  await t.rejects(mac.join('abcdefghjk', 'mac', { timeout: 300 }), /no answer/)
+  await until(() => mac.dht.suspended)
+  t.pass()
+})
+
+test('a time it could not go quiet does not stop the next', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('failing'), null, { bootstrap, linger: 20 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  const warnings: string[] = []
+  devices.on('warning', (err: any) => warnings.push(err.message))
+  devices.need('direct')
+  const { swarm } = devices
+  const suspend = swarm.suspend
+  swarm.suspend = () => Promise.reject(new Error('no socket'))
+  devices.done('direct')
+  await until(() => warnings.length > 0)
+  t.deepStrictEqual(warnings, ['no socket'], 'said, not thrown')
+  swarm.suspend = suspend
+  devices.need('direct')
+  devices.done('direct')
+  await until(() => devices.dht.suspended)
+  t.pass()
+})
+
+test('a wake that finds no socket is tried again until one is found', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('no-socket'), null, { bootstrap, linger: 20, retry: 100 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  const warnings: string[] = []
+  devices.on('warning', (err: any) => warnings.push(err.message))
+  devices.need('linked')
+  await devices.dht.fullyBootstrapped()
+  await devices.suspend()
+
+  const allow = noSockets(devices.dht, 2)
+  await t.rejects(devices.resume(), /no socket/)
+  await until(() => warnings.length > 0)
+  t.deepStrictEqual(warnings, ['no socket'], 'tried again, and still none')
+  await until(() => devices.swarm.suspended === false)
+  allow()
+  t.notOk(devices.dht.suspended)
+  await devices.dht.findNode(devices.dht.id ?? devices.keyPair.publicKey).finished()
+  t.pass('and it can ask the network things')
+})
+
+test('no longer needed after a wake that failed, the network is quiet', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('no-socket-quiet'), null, { bootstrap, linger: 20, retry: 100 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  devices.need('direct')
+  await devices.dht.fullyBootstrapped()
+  await devices.suspend()
+  const allow = noSockets(devices.dht, 1)
+  await t.rejects(devices.resume(), /no socket/)
+  devices.done('direct')
+  await until(() => devices.dht.suspended)
+  allow()
+  t.ok(devices.swarm.suspended)
+})
+
+// The next `times` the DHT asks the system for its sockets, there are none.
+function noSockets(dht: any, times: number): () => void {
+  const { io } = dht
+  const bind = io._bindSockets
+  io._bindSockets = () => {
+    if (times-- > 0) return Promise.reject(new Error('no socket'))
+    return bind.call(io)
+  }
+  return () => {
+    io._bindSockets = bind
+  }
+}
+
+async function net() {
+  const testnet = await createTestnet(3)
+  return { testnet, bootstrap: testnet.bootstrap }
+}
+
+async function until(done: () => boolean, ms = 20_000) {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) throw new Error('never happened')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}

@@ -29,13 +29,13 @@
 
 You write to a person. ekho sends it by the first of these that reaches them, and says which, and whether others can read it.
 
-| Way            | Needs                             | Private              |
-| -------------- | --------------------------------- | -------------------- |
-| **Bluetooth**  | Their phone in the same room      | Yes                  |
-| **Direct**     | Internet, and a yes from you both | Yes                  |
-| **LoRa radio** | A Meshtastic radio, no internet   | On a private channel |
-| **Nostr**      | Internet                          | Yes                  |
-| **IRC**        | Internet, and a server you choose | No                   |
+| Way            | Needs                             | Private                 |
+| -------------- | --------------------------------- | ----------------------- |
+| **Bluetooth**  | Their phone in the same room      | Yes                     |
+| **Direct**     | Internet, and a yes from you both | Yes                     |
+| **LoRa radio** | A Meshtastic radio, no internet   | Yes, if both radios can |
+| **Nostr**      | Internet                          | Yes                     |
+| **IRC**        | Internet, and a server you choose | No                      |
 
 - **Nobody else needs ekho.** People keep their Meshtastic app, IRC client or Nostr app. Bluetooth, direct connections and files are between two ekhos, and messages go the first two ways once you've added each other in person.
 - **Nothing public until you choose.** ekho joins no server or channel by itself.
@@ -82,7 +82,7 @@ A radio pairs with one phone at a time, so disconnect it from the Meshtastic app
 No. Without one, ekho uses the internet and Bluetooth. With one, it works with no internet at all. Any Meshtastic radio with Bluetooth does, such as the Seeed T1000-E.
 
 **Who can read my messages?**
-A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is usually encrypted too, but the radio doesn't tell ekho whether it was, so ekho calls it not private. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
+A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
 
 **Do messages arrive while ekho is closed?**
 Left in the background, ekho keeps listening. Swiped away, or closed by Android to save memory:

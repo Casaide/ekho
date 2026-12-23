@@ -30,11 +30,14 @@ function phone(name: string, dht: any, fill: number) {
   const pair = linkKeyPair(new Uint8Array(32).fill(fill), 0)
   const people: Person[] = []
   const wanted: string[] = []
-  const direct = new Direct(dht as never, {
-    ...quick,
-    people: () => ({ people, pair }),
-    wanted: () => wanted
-  })
+  const direct = new Direct(
+    { dht, need() {}, done() {} },
+    {
+      ...quick,
+      people: () => ({ people, pair }),
+      wanted: () => wanted
+    }
+  )
   return { name, by: hex(new Uint8Array(32).fill(fill)), dht, pair, people, wanted, direct }
 }
 
@@ -244,4 +247,39 @@ test('off screen, it stays while something is on its way, and connects when woke
   await until(() => ana.direct.linked().length === 1)
   await until(() => ana.direct.linked().length === 0)
   t.notOk(ana.direct.active, 'and lets go again')
+})
+
+test('the network is needed only while someone agreed and ekho is on screen', async (t) => {
+  const testnet = await createTestnet(3)
+  const said: string[] = []
+  const net = {
+    dht: null as any,
+    need() {
+      this.dht ??= testnet.createNode()
+      if (said.at(-1) !== 'need') said.push('need')
+    },
+    done() {
+      if (said.at(-1) !== 'done') said.push('done')
+    }
+  }
+  const pair = linkKeyPair(new Uint8Array(32).fill(1), 0)
+  const people: Person[] = []
+  const direct = new Direct(net, { ...quick, people: () => ({ people, pair }) })
+  t.teardown(async () => {
+    await direct.close()
+    await net.dht.destroy()
+    await testnet.destroy()
+  })
+  direct.check()
+  t.equal(net.dht, null, 'nobody agreed')
+  people.push({ contact: 'bo', by: 'b', key: 'c'.repeat(64), pair })
+  direct.check()
+  await until(() => net.dht.listening.size > 0)
+  direct.away(true)
+  await until(() => said.at(-1) === 'done')
+  direct.away(false)
+  t.equal(said.at(-1), 'need')
+  people.pop()
+  direct.check()
+  t.equal(said.at(-1), 'done', 'they changed their mind')
 })

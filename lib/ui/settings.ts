@@ -136,6 +136,18 @@ export default class Settings {
         )
       )
     }
+    const loads = this.ui.loadLinks
+    content.appendChild(
+      pathRow(
+        'load links',
+        loads
+          ? 'previews show by themselves. sites see your internet address'
+          : 'each waits for your tap',
+        loads ? 'on' : 'off',
+        loads ? colors.accent : colors.muted,
+        () => this.ui.setLoadLinks(!loads)
+      )
+    )
     content.appendChild(
       pathRow(
         'mesh',

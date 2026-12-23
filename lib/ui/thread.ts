@@ -5,7 +5,7 @@ import { displayName, isPassing, onlyRelay } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { explain, signed } from '../trust.ts'
+import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
 import type { AskStands } from '../messenger.ts'
@@ -88,6 +88,11 @@ const REASONS: Record<string, string> = {
   TIMEOUT: 'timed out',
   RADIO_OFFLINE: 'radio not connected',
   NO_NODE: "their radio hasn't been heard",
+  NO_LOCK: "your radio can't lock it to theirs now, and it was private",
+  PKI_FAILED: "your radio couldn't lock it to theirs, so it wasn't sent",
+  PKI_SEND_FAIL_PUBLIC_KEY: "your radio doesn't have their radio's key yet",
+  PKI_UNKNOWN_PUBKEY: "their radio didn't have your radio's key: try again in a minute",
+  NO_CHANNEL: 'the radios have no channel or key in common',
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
@@ -267,8 +272,12 @@ export default class Thread {
   _emoji: any
   // Sounds and videos playing, by link, in this conversation: kept across
   // redraws so a message arriving doesn't stop one.
-  _playing: Map<string, any>
+  _playing: Map<string, { player: any; id: number; made: number }>
+  // How many were made, so a new one in an old one's place is told apart.
+  _made: number
   _playingIn: string | null
+  // Those of them that came up by themselves, waiting to be played.
+  _waiting: Set<string>
   // Messages shown as written though translated, by id.
   _original: Set<number>
   // Strangers' lines whose links the reader chose to open up, and the
@@ -379,7 +388,9 @@ export default class Thread {
     })
     this._timers = []
     this._playing = new Map()
+    this._made = 0
     this._playingIn = null
+    this._waiting = new Set()
     this._original = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
@@ -752,7 +763,7 @@ export default class Thread {
 
     // Another conversation: what played in the last one stops.
     if (this._playingIn !== contact.id) {
-      this._playing.clear()
+      for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
 
@@ -776,8 +787,11 @@ export default class Thread {
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
+      // Saving someone, or getting their key, opens up their links.
+      ...thread.slice(-this._page).map((m) => this._plain(contact, m)),
       ...this._unhidden,
-      ...this._unlocked
+      ...this._unlocked,
+      this.ui.loadLinks
     ].join('|')
     const kept = this._kept
     this._kept = false
@@ -794,6 +808,7 @@ export default class Thread {
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
+    this._showVideos(contact, recent)
     // Opening a conversation, or a message in: its latest of theirs are
     // translated, apart from drawing; what comes back redraws once a batch.
     // Asked first, so each is drawn with room for it.
@@ -867,7 +882,7 @@ export default class Thread {
       if (went !== null) {
         if (sealed !== null && went !== sealed && contact.places.length === 0) {
           // One that came both ways is as open as its open copy: named for it.
-          const by = !went && SEALED.includes(msg.via) ? msg.also! : msg.via
+          const by = !went && this.ui.messenger.sealed(msg) ? msg.also! : msg.via
           const now = 'now over ' + over(msg, by)
           wanted.push(reuse(['via', msg.id, now, went].join('\u0000'), () => turn(now, went)))
         }
@@ -1171,9 +1186,7 @@ export default class Thread {
     if (proven !== null) {
       const sender = this.ui.messenger.sender(msg)!
       const why = explain(proven, displayName(sender), msg, sender)
-      const color =
-        proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
-      this._detail.appendChild(row('who', why, color))
+      this._detail.appendChild(row('who', why))
     }
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
@@ -1216,7 +1229,7 @@ export default class Thread {
     if (msg.state === 'failed' && msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          SEALED.includes(msg.via) ? 'retry privately' : 'retry on lora',
+          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
           () => this._act(() => this.ui.messenger.retry(msg)),
           chip(colors.text)
         )
@@ -1226,7 +1239,7 @@ export default class Thread {
       if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
         actions.push(
           button(
-            SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
+            this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
             () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
             chip(colors.irc)
           )
@@ -1362,15 +1375,9 @@ export default class Thread {
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      // For someone you met, only what's not proven to be them is marked, in
-      // your conversation with them: channels are public, and full of such
-      // lines. Someone else's account under their nick is a warning
-      // everywhere. Tapping the message says why.
-      if (proven === 'suspect') {
-        head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
-      } else if (proven === 'unproven' && !contact.channel) {
-        head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
-      }
+      // Another key or login than theirs before; tapping the message says more.
+      const change = changed(proven, msg)
+      if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
         head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))
@@ -1573,7 +1580,7 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).flatMap((url) => {
+      : [...new Set(urls.slice(0, 2))].flatMap((url) => {
           if (url === opens) return []
           const hold = () => this._hold(msg)
           const radio = parseLink(url)
@@ -1584,7 +1591,7 @@ export default class Thread {
           const at = parsePosition(url)
           if (at !== null) return this._card(pinned(at), this._placed(at), mine, open, hold)
           const channels = parseChannels(url)
-          if (channels === null) return this._link(url, mine, hold)
+          if (channels === null) return this._link(url, msg.id, mine, hold)
           const kind = channels.every((c) => isPrivate(c.psk))
             ? 'private radio channel'
             : 'radio channel'
@@ -1762,9 +1769,9 @@ export default class Thread {
   // A link's card: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
-  _link(url: string, mine: boolean, hold: () => void): any {
+  _link(url: string, id: number, mine: boolean, hold: () => void): any {
     const kind = media(url)
-    if (kind !== null) return this._media(url, kind, mine, hold)
+    if (kind !== null) return this._media(url, kind, id, mine, hold)
     const previews = this.ui.previews
     const preview = previews?.get(url) ?? null
     const open = () => this.ui.actions.openUrl(url)
@@ -1949,7 +1956,7 @@ export default class Thread {
 
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
-  _media(url: string, kind: Media, mine: boolean, hold: () => void): any {
+  _media(url: string, kind: Media, id: number, mine: boolean, hold: () => void): any {
     const name = fileName(url)
     const card = (children: any[]) =>
       view(
@@ -1975,8 +1982,9 @@ export default class Thread {
       1
     )
 
-    const player = this._playing.get(url)
-    if (player === undefined) {
+    // A player is one message's: the same link in another is a tap away.
+    const playing = this._playing.get(url)
+    if (playing?.id !== id) {
       return press(
         card([
           text('▶ play ' + (kind === 'audio' ? 'sound' : 'video'), {
@@ -1986,35 +1994,76 @@ export default class Thread {
           }),
           about
         ]),
-        () => this._play(url, kind),
+        () => this._play(url, kind, id),
         hold
       )
     }
-    detach(player)
+    detach(playing.player)
     return card([
-      player,
+      playing.player,
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
         view({ flex: 1 }, [about]),
-        button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 }),
+        ...(this._waiting.has(url)
+          ? []
+          : [button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 })]),
         button('↗', () => this.ui.actions.openUrl(url), { ...chip(colors.accent), fontSize: 11 })
       ])
     ])
   }
 
-  _play(url: string, kind: Media): void {
-    const player = new WebView()
-    player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
-    player.html = page(url, kind)
-    this._playing.set(url, player)
+  _play(url: string, kind: Media, id: number): void {
+    this._silence(url)
+    this._player(url, kind, id, page(url, kind))
     this._shown = ''
     this.ui.schedule()
   }
 
+  _player(url: string, kind: Media, id: number, html: string): void {
+    const player = new WebView()
+    player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
+    player.html = html
+    this._playing.set(url, { player, id, made: ++this._made })
+  }
+
+  // The latest videos whose links open as they stand show their first frame,
+  // paused, with no tap before the player's own, and new ones as they come:
+  // only a few, as each is a web view, and none makes way for another, as it
+  // may be playing. Over https alone, as with previews. The rest are a tap
+  // away.
+  _showVideos(contact: Contact, recent: Message[]): void {
+    const open = recent.filter((msg) => !this._plain(contact, msg))
+    // Gone from the list, or words again: their players would go with them.
+    const ids = new Set(open.map((msg) => msg.id))
+    for (const [url, { id }] of [...this._playing]) if (!ids.has(id)) this._silence(url)
+
+    if (this.ui.previews === null) return
+    const videos = open
+      .filter((msg) => msg.state !== 'failed')
+      .flatMap((msg) =>
+        links(msg.text)
+          .slice(0, 2)
+          .map((url) => ({ url, id: msg.id }))
+      )
+      .filter(({ url }) => media(url) === 'video' && /^https:/i.test(url))
+    for (const { url, id } of videos.slice(-VIDEOS)) {
+      if (this._playing.has(url) || this._waiting.size === LIVE) continue
+      this._player(url, 'video', id, still(url))
+      this._waiting.add(url)
+    }
+  }
+
   _stop(url: string): void {
-    this._playing.get(url).html = ''
-    this._playing.delete(url)
+    this._silence(url)
     this._shown = ''
     this.ui.schedule()
+  }
+
+  // Its player emptied, so nothing goes on sounding once it's off screen.
+  _silence(url: string): void {
+    const playing = this._playing.get(url)
+    if (playing !== undefined && !playing.player.destroyed) playing.player.html = ''
+    this._playing.delete(url)
+    this._waiting.delete(url)
   }
 
   // Both languages from now on, or not: drawn again, and none left showing
@@ -2040,13 +2089,14 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Whether a line's links show as words, until opened up. A radio's link
-  // opens no page, so there's nothing to hold back.
+  // Whether a line's links show as words, until opened up: anyone's, with
+  // loading them turned off. A radio's link opens no page, so there's nothing
+  // to hold back.
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
       links(msg.text).some((url) => !opensHere(url)) &&
-      !this.ui.messenger.opensLinks(contact, msg)
+      !(this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg))
     )
   }
 
@@ -2061,6 +2111,12 @@ export default class Thread {
   // Whether its translation is on its way.
   _coming(msg: Message): boolean {
     return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
+  }
+
+  // Which player a message holds for a link, if any.
+  _playerKey(url: string, id: number): string {
+    const playing = this._playing.get(url)
+    return playing?.id === id ? 'v' + playing.made : ''
   }
 
   // Everything a message's view shows, so an unchanged one is reused.
@@ -2078,7 +2134,7 @@ export default class Thread {
                   ? 'p'
                   : this.ui.previews?.tried(url)
                     ? 'x'
-                    : '-') + (this._playing.has(url) ? 'v' : '')
+                    : '-') + this._playerKey(url, msg.id)
           )
     const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
     return [
@@ -2249,7 +2305,7 @@ export default class Thread {
       const sealed = contact.nostr.length > 0 || contact.conversations.length > 0
       if (sealed && via === 'lora') why = 'their radio was heard, so it goes by radio.'
       else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
-      else {
+      else if (via !== 'lora' || messenger.radioLock(contact) !== 'locked') {
         if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }
@@ -2805,6 +2861,10 @@ const BESIDE = 10 * 60_000
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
+// How many of a conversation's latest videos show without a tap, and how many
+// can be there at once as more come in.
+const VIDEOS = 2
+const LIVE = 4
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
 // Around what's in the list.
@@ -2903,21 +2963,34 @@ function fileName(url: string): string {
 
 // The page a sound or video plays in: the player filling it, on the card's
 // colour. Android reads the page as a data URL, so it's escaped as one there.
-function page(url: string, kind: Media): string {
+function page(url: string, kind: Media, how = 'autoplay', head = ''): string {
   const src = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   const html =
     '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    head +
     '<style>html,body{margin:0;height:100%;background:' +
     colors.panel +
     '}audio,video{display:block;width:100%;height:100%}</style>' +
     '<' +
     kind +
-    ' controls autoplay playsinline src="' +
+    ' controls ' +
+    how +
+    ' playsinline src="' +
     src +
     '"></' +
     kind +
     '>'
   return Bare.platform === 'android' ? encodeURIComponent(html) : html
+}
+
+// A video paused on its first frame, which Android draws only when asked for a
+// time. Nothing but https, wherever the link sends it on to.
+function still(url: string): string {
+  const at = /#t=/.test(url) ? url : url.split('#')[0] + '#t=0.001'
+  const only =
+    '<meta http-equiv="Content-Security-Policy" ' +
+    "content=\"default-src 'none'; media-src https:; style-src 'unsafe-inline'\">"
+  return page(at, 'video', 'preload="metadata"', only)
 }
 
 // A path as people call it.

@@ -22,7 +22,7 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 ## People
 
-- [[People]]: contacts, your profile, who's verified, connecting with someone
+- [[People]]: contacts, your profile, what changed about a message, connecting with someone
 - [[Bluetooth]]: chat with no radio and no internet, and add someone in person
 - [[Files]]: send a file of any size to a contact, or share into ekho from another app
 

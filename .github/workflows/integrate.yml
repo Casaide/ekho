@@ -28,7 +28,7 @@ jobs:
       matrix:
         platform: [linux, darwin]
         # Side by side, so neither runs out of time.
-        part: [core, screens]
+        part: [core, screens-1, screens-2]
         include:
           - platform: linux
             os: ubuntu-latest
