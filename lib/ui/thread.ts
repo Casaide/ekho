@@ -750,6 +750,9 @@ export default class Thread {
       contact.id,
       dayIndex(now),
       this._open?.id ?? '',
+      // Each line's lock is against the chat's, which follows the route: the
+      // place is kept as they change, and every message's view is reused.
+      this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
       // How each went, which can be known only later.
       ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
