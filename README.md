@@ -189,7 +189,7 @@ Keep the keystore safe: Android only installs updates signed with the same key, 
 
 ### Releasing to testers (Google Play)
 
-Each release can also go to Google Play's internal testing track: up to 100 testers you name by email, no review, on their phones within minutes. The release workflow builds an app bundle (`bare-build --package`), signs it with the upload key, and sends it with fastlane (`fastlane/Fastfile`). The version code comes from the release's version (`major * 1000000 + minor * 1000 + patch`), so each release is higher than the last.
+Each release can also go to Google Play's closed test: testers you name by email, after Google's review of each one. The release workflow builds an app bundle (`bare-build --package`), signs it with the upload key, and sends it with fastlane (`fastlane/Fastfile`). The version code comes from the release's version (`major * 1000000 + minor * 1000 + patch`), so each release is higher than the last.
 
 Once:
 
@@ -206,9 +206,9 @@ Once:
 4. Give a service account with the Google Play Android Developer API enabled access to ekho in Play Console › Users and permissions, with permission to release to testing tracks. Add its JSON key as the secret `PLAY_SERVICE_ACCOUNT_JSON`.
 5. While the app is still a draft on Play (its setup isn't finished), uploads must be drafts too: set the repository variable `PLAY_RELEASE_STATUS` to `draft`, and delete it once the app is set up.
 
-Then every release goes to internal testing by itself.
+Then every release goes to Play by itself: to the closed test, or to the track named in the repository variable `PLAY_TRACK`. Until your closed test is approved, set that to `internal` (up to 100 testers, no review, on their phones within minutes).
 
-To move to a closed test, which any number of testers can join: finish the Play Console's setup (its dashboard lists what's left, the privacy policy and the foreground service declaration included), choose testers and countries under Testing › Closed testing, and send it for review. Once Google approves, set the repository variable `PLAY_TRACK` to `alpha`, and releases go there instead. Google reviews each one first, so they take longer to arrive. Someone who joined the internal test has to leave it before Play gives them the closed one.
+To move to a closed test, which any number of testers can join: finish the Play Console's setup (its dashboard lists what's left, the privacy policy and the foreground service declaration included), choose testers and countries under Testing › Closed testing, and send it for review. Once Google approves, delete `PLAY_TRACK`, and releases go there instead. Google reviews each one first, so they take longer to arrive. Someone who joined the internal test has to leave it before Play gives them the closed one.
 
 The APK on GitHub and the app from Play are signed with different keys, so a phone can't update one with the other: uninstall to switch.
 
