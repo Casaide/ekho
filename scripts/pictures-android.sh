@@ -21,6 +21,7 @@ for _ in $(seq 30); do
   adb root > /dev/null 2>&1 || true
   sleep 2
 done
+[ "$(adb shell id -u | tr -d '\r')" = 0 ] || { echo 'FAIL no root on the emulator'; exit 1; }
 
 mkdir "$work/photos" "$work/classes"
 python3 scripts/test-pictures.py "$work/photos"
@@ -76,28 +77,42 @@ photo() {
   echo "$at"
 }
 
+# back: ekho's own screen shows, by its title: the picker has closed.
+back() {
+  for _ in 1 2 3 4; do
+    [ -n "$(middle text '^~/contacts/')" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# asked: how often ekho asked for the picker since the log was cleared.
+asked() {
+  adb logcat -d -s ActivityTaskManager:I | grep -c 'START.*PickActivity' || true
+}
+
 # pick: opens the system's picker and picks what's in it. A slow emulator
-# misses taps, and its picker can be slow to hear of a new photo, so it's asked
-# again: what was started says which.
+# misses taps, so each is made again when nothing came of it. A picker that was
+# asked for and closed with nothing picked is a failure, never tried again.
 pick() {
   for _ in 1 2 3; do
+    before=$(asked)
     press text '^add picture|^change picture' || return 1
     sleep 5
-    tapped=
-    for _ in $(seq 8); do
+    for _ in $(seq 6); do
       at=$(photo)
       if [ -n "$at" ]; then
         adb shell input tap $at
-        tapped=1
-      elif [ -n "$tapped" ]; then
-        return 0
+        back && return 0
+      elif back; then
+        break
       fi
-      sleep 1
     done
-    echo "no photo picked; what was started:"
-    adb logcat -d -s ActivityTaskManager:I | grep -E 'START|Displayed' | tail -4 | cut -c1-250
-    [ -n "$(middle text '^~/contacts/')" ] || adb shell input keyevent BACK
-    sleep 2
+    if [ "$(asked)" != "$before" ]; then
+      echo 'the picker was asked for, and nothing picked'
+      return 1
+    fi
+    echo 'a tap on the picture was missed, again'
   done
   return 1
 }
@@ -164,8 +179,8 @@ pid=$(adb shell pidof $app | tr -d '\r')
 adb shell "kill -9 \$(pidof $app:pick)" || true
 sleep 2
 adb logcat -c
-adb shell "timeout 120 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \$(pidof $app:pick) && echo 'ended the reader'" &
-pick || true
+adb shell "timeout 400 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \$(pidof $app:pick) && echo 'ended the reader'" &
+pick || adb shell pkill logcat || true
 wait $! || true
 # Its log says why, as any photo that can't be read is told the same way.
 if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] &&
