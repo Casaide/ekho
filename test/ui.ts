@@ -3307,6 +3307,31 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(thread._input.placeholder, 'message')
 })
 
+test('a page still being fetched says its preview is loading', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  let preview: any = null
+  const previews = { get: () => preview, tried: () => preview !== null, on() {} }
+  const ui = new Ui(messenger, actions({}), { compact: true, previews: previews as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  messenger.send(hills, 'https://example.test/lamp')
+  ui.select(hills)
+  ui.render()
+  t.ok(texts(ui.root).includes('loading preview'))
+
+  preview = { site: 'example.test', title: 'A solar lamp', description: null, image: null }
+  ui._thread._shown = ''
+  ui.render()
+  t.ok(texts(ui.root).includes('A solar lamp'))
+  t.notOk(texts(ui.root).includes('loading preview'))
+})
+
 test('a photo taken with the camera turned is stood upright in its preview', (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const turns: Record<string, number | undefined> = { up: undefined, down: 180, side: 90 }

@@ -1695,7 +1695,9 @@ export default class Thread {
     // title and the start of its description, always the same height.
     const about = view({ flex: 1, gap: 3 }, [
       text(preview?.site ?? host(url), { color: colors.muted, fontSize: 11 }, 1),
-      text(preview?.title ?? '…', { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
+      preview === null
+        ? text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
+        : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
     ])
     if (preview?.description) {
       about.appendChild(text(preview.description, { color: colors.soft, fontSize: 12 }, 1))
