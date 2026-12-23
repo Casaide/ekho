@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import jpeg from 'bare-jpeg'
 import b4a from 'b4a'
 import os from 'bare-os'
 import fs from 'bare-fs'
@@ -25,6 +26,7 @@ import ProfileLinks from '../lib/profile-link.ts'
 import ProfileNostr from '../lib/profile-nostr.ts'
 import { FakeNostr, FakeNtfy, clock, noisePair } from './helpers.ts'
 import { jpegOf } from './crop.ts'
+import { grey } from './filters.ts'
 import type { Square } from '../lib/crop.ts'
 import type { Profile } from '../lib/profiles.ts'
 
@@ -393,6 +395,11 @@ function pictures(node: any): string[] {
   return found
 }
 
+// Waits for something that takes a moment, two seconds at most.
+async function until(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+}
+
 // The innermost thing to press that says `label`, pressed.
 function touch(node: any, label: string): boolean {
   for (const child of node.children ?? []) if (touch(child, label)) return true
@@ -402,7 +409,7 @@ function touch(node: any, label: string): boolean {
   return true
 }
 
-function screens(t: any, opts: { linked?: boolean } = {}) {
+function screens(t: any, opts: { linked?: boolean; width?: number; height?: number } = {}) {
   const c = clock(Date.now())
   const nostr = new FakeNostr()
   const messenger = new Messenger({
@@ -413,6 +420,8 @@ function screens(t: any, opts: { linked?: boolean } = {}) {
   })
   const picked: (Uint8Array | Error | null)[] = []
   const cropped: Square[] = []
+  // The pictures they were cut from.
+  const given: Uint8Array[] = []
   // What cropping makes: null to say it wouldn't go small enough.
   const small: { picture: Uint8Array | null } = { picture: picture() }
   const ui = new Ui(
@@ -423,7 +432,8 @@ function screens(t: any, opts: { linked?: boolean } = {}) {
         if (next instanceof Error) throw next
         return next
       },
-      async cropPicture(_whole: Uint8Array, square: Square) {
+      async cropPicture(whole: Uint8Array, square: Square) {
+        given.push(whole)
         cropped.push(square)
         return small.picture
       }
@@ -433,11 +443,11 @@ function screens(t: any, opts: { linked?: boolean } = {}) {
   const dir = path.join(os.tmpdir(), 'ekho-pictures-' + Math.random().toString(16).slice(2))
   const profiling = new Profiling(messenger, { nostr, dir, now: c.now, linked: opts.linked })
   ui.setProfiles(profiling)
-  const window = new Window(380, 800)
+  const window = new Window(opts.width ?? 380, opts.height ?? 800)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
-  return { c, nostr, messenger, ui, profiling, picked, cropped, small }
+  return { c, nostr, messenger, ui, profiling, picked, cropped, given, small }
 }
 
 test('a saved contact shows the picture and words they sent; a stranger shows letters', (t) => {
@@ -504,6 +514,77 @@ test('your profile is set on its screen, with a picked picture', async (t) => {
   t.deepStrictEqual(profiling.profiles.mine!.picture, picture())
 })
 
+test('a picked picture can be put in a colour, its square kept', async (t) => {
+  const { ui, picked, cropped, given } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  const photo = grey(64, 48)
+  picked.push(photo)
+  await screen.pick.open()
+  ui.render()
+  for (const name of ['none', 'green', 'blue', 'purple', 'pink', 'orange', 'gold']) {
+    t.ok(texts(ui.root).includes(name), name + ' to choose')
+  }
+  t.equal(pictures(ui.root).length, 8, 'each as the picture would look, under the picture')
+
+  screen.pick._picked.crop.move(-100, 0)
+  const before = pictures(ui.root)[0]
+  t.ok(touch(ui.root, 'purple'))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  t.ok(pictures(ui.root)[0] !== before, 'shown in it at once')
+  await screen.pick.use()
+  t.deepStrictEqual(cropped, [{ x: 0, y: 0, side: 48 }], 'the square as it was')
+  const { data } = jpeg.decode(given[0])
+  t.ok(data[2] > data[1], 'cut from the purple one')
+
+  // Back to how it was picked.
+  picked.push(photo)
+  await screen.pick.open()
+  ui.render()
+  screen.pick.choose('green')
+  screen.pick.choose('none')
+  await screen.pick.use()
+  t.deepStrictEqual(given[1], photo, 'untouched')
+})
+
+test('on the smallest phone, every colour and the button under them still show', async (t) => {
+  const { ui, picked } = screens(t, { width: 320, height: 568 })
+  ui.open('profile')
+  ui.render()
+  const { pick } = (ui as any)._profile.form
+  pick.note = 'who sees it, said in words that take up two whole lines here'
+  // Big enough to zoom, so the slider is there too.
+  picked.push(grey(640, 480))
+  await pick.open()
+  pick.error = "couldn't make that picture small enough"
+  ui.render()
+  const row = pick._boxes.get('gold').box.parent.parent
+  // Laid out when the window next draws.
+  await until(() => row.measure().width > 0)
+  t.ok(
+    row.children.every((c: any) => c.measure().width >= 44),
+    'wide enough to tap'
+  )
+  t.ok(row.measure().width <= 320, 'none past the edge')
+  const layout = (node: any) => node._layout.layout
+  const last = layout(pick.root.children[pick.root.children.length - 1])
+  t.ok(last.top + last.height <= layout(pick.root).height, 'the buttons are on the screen')
+})
+
+test('a picture the filters cannot read is still used, with none offered', async (t) => {
+  const { ui, picked, cropped } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  picked.push(jpegOf(640, 480))
+  await screen.pick.open()
+  ui.render()
+  t.notOk(texts(ui.root).includes('green'))
+  await screen.pick.use()
+  t.equal(cropped.length, 1)
+})
+
 test('choosing the square: drag to move it, the slider to zoom, cancel to keep yours', async (t) => {
   const { ui, profiling, picked, cropped, small } = screens(t)
   ui.open('profile')
@@ -513,13 +594,13 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   await screen.pick.open()
   ui.render()
 
-  // A picture 640 wide shows 280 wide: dragging 35 points left moves the
+  // A picture 640 wide shows 240 wide: dragging 30 points left moves the
   // square 80 pixels, to the left edge.
   const stage = screen.pick._frame.parent
   const touch = stage.children[stage.children.length - 1]
   touch.emit('pointerdown', { x: 100, y: 100 })
-  touch.emit('pointermove', { x: 65, y: 100 })
-  touch.emit('pointerup', { x: 65, y: 100 })
+  touch.emit('pointermove', { x: 70, y: 100 })
+  touch.emit('pointerup', { x: 70, y: 100 })
   t.deepStrictEqual(screen.pick._picked.crop.square(), { x: 0, y: 0, side: 480 })
   t.equal(Math.round(screen.pick._frame.style.left), 0, 'the square shown where it is')
 
@@ -837,7 +918,7 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   picked.push(jpegOf(640, 480))
   const { pick } = (ui as any)._contact
   touch(ui.root, 'add picture')
-  await tick()
+  await until(() => pick.cropping)
   ui.render()
   t.ok(texts(pick.root).includes('only you will see it'))
   await pick.use()
@@ -914,7 +995,7 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   const { pick } = (ui as any)._contact
   picked.push(jpegOf(640, 480))
   touch(ui.root, 'add picture')
-  await tick()
+  await until(() => pick.cropping)
   ui.render()
   t.ok(texts(pick.root).includes('only you will see it'))
   await pick.use()
