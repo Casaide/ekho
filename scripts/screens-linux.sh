@@ -68,7 +68,7 @@ shot() {
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
   mkdir -p "$home/.ekho/files"
   python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
-  case $state in *--link*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
+  case $state in *--link* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -94,6 +94,7 @@ shot() {
 translations=--translations=$PWD/scripts/demo-translations.json
 
 shot docs/screenshots/phone-chats.png 390x844 '' ''
+shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
@@ -102,7 +103,7 @@ shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 # The same with the last message failed.
 shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
 # A machine that asks, and is answered.
-shot docs/screenshots/phone-machine.png 390x844 '' "machine:$(printf 'd4%.0s' $(seq 32))"
+shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4
 # Who can read a message by radio, on tapping the lock.
 shot docs/screenshots/phone-radio-private.png 390x844 '60,812' '!a7c3e91f'
 # The radio, and its code for others to scan.
@@ -134,7 +135,7 @@ shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 # Files in a chat: one here, one waiting for a yes, one offered.
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '332,32 200,684' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '332,32 200,745' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.

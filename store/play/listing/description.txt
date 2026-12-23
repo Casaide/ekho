@@ -22,6 +22,7 @@ Also in ekho
 • Send a position, exact or rough, and see how far away someone is
 • Make a private radio channel and hand it to people
 • Your own server or script can message you, and you can answer
+• Alerts from ntfy topics you follow, as a feed
 • A map of the radios around you that works offline
 • Public chats by area, shared with Bitchat, off until you join one
 • Bulgarian messages shown in English, and yours sent in other languages, translated on your phone

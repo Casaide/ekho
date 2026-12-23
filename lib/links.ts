@@ -115,6 +115,8 @@ export interface Preview {
   // How far to turn the image to stand upright, in degrees clockwise, as its
   // camera was held; 0 if it already does.
   turn?: number
+  // The memory it takes once drawn, in bytes.
+  bytes?: number
 }
 
 // From the start of a page's HTML. Null if it has no title to show.

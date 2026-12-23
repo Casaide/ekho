@@ -1,8 +1,10 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
+import { brief } from '../lib/brief.ts'
 import Notifier from '../lib/notifier.ts'
 import { topic, load } from '../lib/setup.ts'
+import { pictureOf, signs, words } from '../lib/alerts.ts'
 import { FakeNtfy, FakeStream } from './helpers.ts'
 
 const { test } = tap
@@ -145,4 +147,83 @@ test('the conversation of a topic saved without its server goes on start, and un
   const state = before.toJSON()
   const again = new Messenger({ ntfy: new FakeNtfy() as never, topics: [], state })
   t.equal(again.contacts.get('undefined/topic'), null, 'and on start')
+})
+
+test('an alert notifies by its title, a low one quietly, an urgent one never as a person', (t) => {
+  const { ntfy, messenger } = setup()
+  const shown: any[] = []
+  const notifier = new Notifier(messenger, {
+    show: (id, opts) => shown.push(opts),
+    cancel() {}
+  })
+  notifier.foreground = false
+
+  ntfy.hear(ALERTS, 'Freezer: -9 and rising', undefined, {
+    title: 'Freezer',
+    body: '-9 and rising',
+    priority: 5,
+    tags: ['warning', 'kitchen']
+  })
+  ntfy.hear(ALERTS, 'backed up', undefined, { body: 'backed up', priority: 2 })
+  ntfy.hear(ALERTS, 'plain')
+  t.deepStrictEqual(shown, [
+    { title: '⚠️ Freezer · alerts', body: '-9 and rising', quiet: false },
+    { title: 'alerts · 2', body: 'backed up', quiet: true },
+    { title: 'alerts · 3', body: 'plain' }
+  ])
+})
+
+test('a low alert caught up on later is quiet too, and no key is shown', async (t: any) => {
+  const { ntfy, messenger } = setup()
+  const shown: any[] = []
+  const sink = { show: (_: number, opts: any) => shown.push(opts), cancel() {} }
+  const notifier = new Notifier(messenger, sink, { gather: 1 })
+  notifier.foreground = false
+  ntfy.hear(ALERTS, 'Old: low', Date.now() - 600_000, { title: 'Old', body: 'low', priority: 1 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.deepStrictEqual(shown, [{ title: 'Old · alerts', body: 'low', quiet: true }])
+
+  ntfy.hear(ALERTS, 'hot', Date.now() - 600_000, { body: 'hot', priority: 5 })
+  ntfy.hear(ALERTS, 'saved', Date.now() - 500_000, { body: 'saved', priority: 1 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.equal(shown[1].body, 'hot', 'the urgent one, not the last')
+  t.equal(shown[1].quiet, false)
+
+  const link = 'https://meshtastic.org/e/#' + 'CgMSAQESDAgBOAFA'.repeat(3)
+  ntfy.hear(ALERTS, link, undefined, { title: 'join', body: link })
+  t.equal(shown[2].body, brief(link))
+})
+
+test('an alert keeps its parts over a restart', (t) => {
+  const { ntfy, messenger } = setup()
+  const alert = { title: 'Freezer', body: 'warm', priority: 4 }
+  ntfy.hear(ALERTS, 'Freezer: warm', undefined, alert)
+  const state = JSON.parse(JSON.stringify(messenger.toJSON()))
+  const again = new Messenger({ ntfy: new FakeNtfy() as never, topics: [ALERTS], state })
+  const [msg] = again.thread(again.contacts.get(ALERTS)!)
+  t.deepStrictEqual(msg.alert, alert)
+  t.equal(msg.text, 'Freezer: warm')
+})
+
+test("ntfy's tags are emoji where it has one by that name, else words", (t) => {
+  const alert = { body: 'x', tags: ['warning', 'nas', '+1', 'constructor'] }
+  t.equal(signs(alert), '⚠️ 👍')
+  t.deepStrictEqual(words(alert), ['nas', 'constructor'])
+})
+
+test("a picture is shown only from the topic's own files", (t) => {
+  const from = (url: string, type: string | null = 'image/jpeg') =>
+    pictureOf(ALERTS, { body: '', file: { name: 'a', url, type } })
+  const own = 'https://ntfy.example.org/file/abc.jpg'
+  t.equal(from(own), own)
+  t.equal(from(own, 'video/mp4'), null)
+  t.equal(from(own, null), null)
+  t.equal(from('https://elsewhere.example/file/abc.jpg'), null)
+  t.equal(from('http://ntfy.example.org/file/abc.jpg'), null)
+  t.equal(from('https://ntfy.example.org:8443/file/abc.jpg'), null)
+  t.equal(from('https://ntfy.example.org@elsewhere.example/file/a.jpg'), null)
+  t.equal(from('https://ntfy.example.org/file/../alerts/trigger'), null, 'would post to it')
+  t.equal(from('https://ntfy.example.org/alerts/trigger'), null)
+  t.equal(from('not an address'), null)
+  t.equal(pictureOf(ALERTS, undefined), null)
 })

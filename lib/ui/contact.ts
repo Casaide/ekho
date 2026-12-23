@@ -1,6 +1,14 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { displayName, hasPrivateWay, knownFrom, onlyInPlaces } from '../contacts.ts'
+import {
+  displayName,
+  hasPrivateWay,
+  inboxOf,
+  knownFrom,
+  machineRelays,
+  onlyInPlaces
+} from '../contacts.ts'
+import { givenKey } from '../profiling.ts'
 import type { Contact, Message, Notify } from '../types.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
@@ -52,7 +60,7 @@ const MATCHES = 8
 export default class ContactScreen {
   ui: Ui
   root: any
-  // Picking a channel's picture, or a machine's.
+  // Picking a channel's picture, or one for a machine or topic.
   pick: PicturePick
 
   _back: any
@@ -66,6 +74,10 @@ export default class ContactScreen {
   _for: Contact | null
   _picking: Contact | null
   _link: any
+  // What's being written to post to a topic, and where: never taken out while
+  // it's drawn again, as a field that is loses the keyboard.
+  _post: any
+  _poster: any
   _editButton: any
   _editing: boolean
   // Taking a channel off the radio: whose, how far, and why it couldn't be.
@@ -83,7 +95,9 @@ export default class ContactScreen {
     this._picking = null
     this.pick = new PicturePick(ui, (picture) => {
       const contact = this._picking!
-      return contact.channel ? this._share(contact, picture) : this._give(contact, picture)
+      return givenKey(contact) === null
+        ? this._share(contact, picture)
+        : this._give(contact, picture)
     })
 
     const leave = () => (opts.side ? this.ui.toggleInfo() : this.ui.back())
@@ -113,6 +127,18 @@ export default class ContactScreen {
     this._link = input('+ radio id or link, nick or npub1…')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._linkAddress())
+
+    this._post = input('message')
+    this._post.autoCorrect = true
+    this._post.autoCapitalize = 'sentences'
+    this._post.returnKeyType = 'send'
+    this._post.on('submit', () => this._publish())
+    this._poster = view({ gap: 14 }, [
+      label('post to this topic'),
+      this._post,
+      says('everyone following it gets this, and the server can read it.'),
+      button('post', () => this._publish(), primary())
+    ])
 
     this._body = scroll({ padding: 18, gap: 14 })
     this._editButton = view({})
@@ -199,24 +225,31 @@ export default class ContactScreen {
     ])
   }
 
-  // A machine's picture is yours to give, and stays on your devices. Null, or
-  // why it couldn't be: it may have been removed, or this device linked, since.
+  // A machine's picture, or a topic's, is yours to give, and stays on your
+  // devices. Null, or why it couldn't be: it may have been removed, or this
+  // device linked, since.
   _give(contact: Contact, picture: Uint8Array | null): string | null {
-    if (!contact.saved) return "this machine isn't in your contacts now"
+    const profiling = this.ui.profiling!
+    if (!profiling.has(contact)) {
+      return contact.channel
+        ? "you don't follow this topic now"
+        : "this machine isn't in your contacts now"
+    }
     if (this.ui.linking.role === 'linked') return 'set it on your phone'
-    this.ui.profiling!.profiles.machine(contact.machine!.key, picture)
+    profiling.profiles.give(givenKey(contact)!, picture)
     return null
   }
 
-  // Giving a machine a picture; a linked device leaves that to the phone.
-  _machinePicture(contact: Contact): void {
+  // Giving a machine or topic a picture; a linked device leaves that to the
+  // phone.
+  _givePicture(contact: Contact): void {
     const { profiling, linking } = this.ui
-    if (!contact.saved || profiling === null || linking.role === 'linked') return
+    if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
     const content = this._body.content
     if (this.pick.error !== null) {
       content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
     }
-    const set = (profiling.machine(contact)?.picture ?? null) !== null
+    const set = (profiling.given(contact)?.picture ?? null) !== null
     content.appendChild(
       this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
     )
@@ -396,6 +429,30 @@ export default class ContactScreen {
     content.appendChild(says(NOTIFY[now].what))
   }
 
+  // Writing to a topic, here rather than under its alerts: it's seldom done,
+  // and nobody's there to talk to. What's drawn so far goes above it.
+  _posting(content: any): void {
+    if (this._poster.parent === null) return content.appendChild(this._poster)
+    const above = content.children.filter((node: any) => node !== this._poster)
+    above.forEach((node: any, i: number) => content.insertChild(node, i))
+  }
+
+  // Words shared from another app, to post once they're looked over.
+  write(contact: Contact, words: string): void {
+    this._for = contact
+    this._post.value = words
+  }
+
+  _publish(): void {
+    const contact = this.ui.selected!
+    const words = this._post.value.trim()
+    if (words === '') return
+    this._post.value = ''
+    this.ui.messenger.send(contact, words)
+    // Back to its alerts, where it says how it went.
+    this.ui.select(contact)
+  }
+
   _mute(contact: Contact): void {
     this.ui.messenger.muteRoommate(contact)
     this.ui.show('chats')
@@ -467,7 +524,12 @@ export default class ContactScreen {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
           text(PROOF_NAMES[proof.path], {
-            color: colors[PROOF_COLORS[proof.path]],
+            color:
+              colors[
+                contact.nostr.length === 0 && machineRelays(contact).length > 0
+                  ? 'nostr'
+                  : PROOF_COLORS[proof.path]
+              ],
             fontSize: 12,
             fontWeight: 'bold',
             width: 44
@@ -528,7 +590,11 @@ export default class ContactScreen {
     // way to the conversation.
     this._back.style = { ...this._back.style, display: 'flex' }
     this._crumb.text = name
-    this._where.text = contact.channel ? '~/channels/' : '~/contacts/'
+    this._where.text = isTopic(contact)
+      ? '~/ntfy/'
+      : contact.channel
+        ? '~/channels/'
+        : '~/contacts/'
 
     clear(this._editButton)
     this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
@@ -541,9 +607,12 @@ export default class ContactScreen {
       this._same.value = ''
       this.pick.error = null
     }
+    // By id: a linked device gets each contact anew from the phone.
+    if (this._for?.id !== contact.id) this._post.value = ''
     this._for = contact
     const content = this._body.content
-    clear(content)
+    if (!isTopic(contact) || this.pick.cropping) detach(this._poster)
+    for (const node of [...content.children]) if (node !== this._poster) node.destroy()
     // Picked for a channel, and another's details opened meanwhile.
     if (this.pick.cropping && this._picking !== contact) this.pick.cancel()
     if (this.pick.show(this._body)) return
@@ -563,13 +632,14 @@ export default class ContactScreen {
       ])
     )
 
+    if (givenKey(contact) !== null) this._givePicture(contact)
+    else if (contact.channel) this._picture(contact, name)
     if (contact.channel) {
-      this._picture(contact, name)
       this._members(contact)
       this._invite(contact)
       this._notify(contact)
     }
-    if (contact.machine !== null) this._machinePicture(contact)
+    if (isTopic(contact)) this._posting(content)
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.
@@ -668,7 +738,7 @@ export default class ContactScreen {
       }
 
       if (isPlace(contact)) this._wrote(contact)
-      else this._present(contact)
+      else if (!isTopic(contact)) this._present(contact)
     } else {
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
@@ -680,8 +750,13 @@ export default class ContactScreen {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
       if (contact.machine !== null) {
-        const { host } = new URL(contact.machine.inbox)
-        content.appendChild(row('ntfy', host, 'private', colors.ntfy))
+        const inbox = inboxOf(contact)
+        if (inbox !== null) {
+          content.appendChild(row('ntfy', new URL(inbox).host, 'private', colors.ntfy))
+        } else {
+          const hosts = machineRelays(contact).map((url) => new URL(url).host)
+          content.appendChild(row('nostr', hosts.join(', '), 'private', colors.nostr))
+        }
         const parts = contact.saved ? machineStanding(this.ui, contact) : []
         for (const part of parts) content.appendChild(part)
       }
@@ -763,7 +838,8 @@ export default class ContactScreen {
         )
       }
     } else {
-      content.appendChild(button('message', () => this.ui.select(contact), primary()))
+      const open = isTopic(contact) ? 'see its alerts' : 'message'
+      content.appendChild(button(open, () => this.ui.select(contact), primary()))
       const pinned = this.ui.isPinned(contact)
       content.appendChild(
         button(
@@ -772,6 +848,10 @@ export default class ContactScreen {
           chip(pinned ? colors.muted : colors.accent)
         )
       )
+    }
+    if (isTopic(contact)) {
+      const unfollow = () => this.ui.actions.unfollowTopic(contact.id)
+      content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
     }
     if (contact.channel) this._leave(contact, name)
     if (!contact.channel) {

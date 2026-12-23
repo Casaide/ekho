@@ -1,3 +1,5 @@
+import type { Alert } from 'anypath'
+import { heading, level, saying } from './alerts.ts'
 import b4a from 'b4a'
 import { brief } from './brief.ts'
 import { withoutKeys } from './channel-link.ts'
@@ -212,7 +214,23 @@ export default class Notifier {
     // Through Do Not Disturb only when it's proven to be from someone you
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
+    if (msg.alert !== undefined) return this._alert(contact, msg.alert)
     this._show(contact, msg.from, msg.text, proven)
+  }
+
+  // An ntfy alert: its title first, then the topic. One its sender marked low
+  // is quiet. None gets through Do Not Disturb, however urgent, as anyone who
+  // can post to a topic can say it is.
+  _alert(contact: Contact, alert: Alert): void {
+    const count = (this._counts.get(contact.id) ?? 0) + 1
+    this._counts.set(contact.id, count)
+    const title = alert.title === undefined ? null : brief(heading(alert)!)
+    const name = displayName(contact)
+    this.sink.show(this.id(contact), {
+      title: (title === null ? name : title + ' · ' + name) + (count > 1 ? ' · ' + count : ''),
+      body: brief(saying(alert)),
+      quiet: level(alert) === 'low'
+    })
   }
 
   // Whether a message's wake-up was shown already, once each.
@@ -235,14 +253,17 @@ export default class Notifier {
   _gather(contact: Contact, msg: Message): void {
     const gathered = this._gathered.get(contact.id)
     if (gathered !== undefined) {
-      gathered.msg = msg
+      // An urgent alert isn't lost among minor ones after it.
+      if (urgency(msg) >= urgency(gathered.msg)) gathered.msg = msg
       this._counts.set(contact.id, (this._counts.get(contact.id) ?? 0) + 1)
       return
     }
     const timer = setTimeout(() => {
       const { msg } = this._gathered.get(contact.id)!
       this._gathered.delete(contact.id)
-      if (!this.foreground) this._show(contact, msg.from, msg.text, false)
+      if (this.foreground) return
+      if (msg.alert !== undefined) this._alert(contact, msg.alert)
+      else this._show(contact, msg.from, msg.text, false)
     }, this.gather)
     this._gathered.set(contact.id, { msg, timer })
   }
@@ -253,7 +274,9 @@ export default class Notifier {
     this._counts.set(contact.id, count)
 
     const name = displayName(contact)
-    const title = (contact.channel ? from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
+    // A topic's have nobody's name.
+    const who = contact.channel && from !== null ? from + ' in ' + name : name
+    const title = who + (count > 1 ? ' · ' + count : '')
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
@@ -282,6 +305,10 @@ export default class Notifier {
   _naming(contact: Contact, text: string): boolean {
     return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
+}
+
+function urgency(msg: Message): number {
+  return msg.alert?.priority ?? 3
 }
 
 // Whether a wake-up tells of a message: a long one's carries its start, cut

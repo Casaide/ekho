@@ -1,0 +1,425 @@
+import native from 'bare-native'
+import type Ui from './index.ts'
+import type { Contact, Message } from '../types.ts'
+import { displayName } from '../contacts.ts'
+import { heading, level, opens, pictureOf, saying, words } from '../alerts.ts'
+import { host, lines, links, site } from '../links.ts'
+import type { Preview } from '../links.ts'
+import { icon } from './icons.ts'
+import { image } from './image.ts'
+import { meaning } from './thread.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  button,
+  chip,
+  link,
+  press,
+  clear,
+  detach,
+  clock,
+  dayLabel,
+  dayIndex,
+  back,
+  topBar,
+  titled
+} from './kit.ts'
+
+const { Clipboard } = native
+
+// `~/alerts`: an ntfy topic, as a feed of its alerts, newest first. There's no
+// message box, as nobody's there to talk to: posting to the topic is in its
+// details (contact.ts).
+export default class Feed {
+  ui: Ui
+  root: any
+
+  _back: any
+  _title: any
+  _sub: any
+  _face: any
+  _faceKey: string
+  _list: any
+  _earlier: any
+  // The topic last drawn, how many of its latest alerts are shown, and the one
+  // opened with a tap.
+  _topic: string | null
+  _page: number
+  _open: number | null
+  // Each alert's view by what it shows, reused when the list is rebuilt.
+  _built: Map<string, any>
+  _shown: string
+  _width: number
+  // How many alerts there were, and the one at the top of what's being read,
+  // with how far below the top it starts: it stays there as others go in above.
+  _count: number
+  _anchor: { id: number; from: number } | null
+  _cards: Map<number, any>
+  // The pictures shown by themselves, by alert, the newest that fit (`BUDGET`).
+  _shows: Map<number, Preview>
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._back = back(() => this.ui.back())
+    this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
+    this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
+    this._face = view({})
+    this._faceKey = ''
+    this._list = scroll({ padding: PADDING, gap: 10 })
+    this._earlier = link('show earlier alerts', () => this._more(), {
+      color: colors.accent,
+      fontSize: 12,
+      textAlign: 'center'
+    })
+    this._topic = null
+    this._page = PAGE
+    this._open = null
+    this._built = new Map()
+    this._shown = ''
+    this._width = 390
+    this._count = 0
+    this._anchor = null
+    this._cards = new Map()
+    this._shows = new Map()
+
+    this._list.on('layout', (frame: { width: number }) => {
+      if (Math.abs(frame.width - this._width) < 1) return
+      this._width = frame.width
+      this.ui.schedule()
+    })
+    this._list.content.on('layout', () => this._stay())
+    // The reader moved on before it was laid out: from there, then.
+    this._list.on('scroll', () => {
+      if (this._anchor !== null) this._anchor = this._reading(this._list.contentOffset.y)
+    })
+
+    this.root = view({ flex: 1 }, [
+      topBar([
+        this._back,
+        press(
+          view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+            this._face,
+            titled(this._title, this._sub)
+          ]),
+          () => this.ui.toggleInfo()
+        ),
+        icon('info', () => this.ui.toggleInfo())
+      ]),
+      this._list
+    ])
+  }
+
+  // Opened anew: from the newest.
+  opened(): void {
+    this._topic = null
+  }
+
+  render(): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    const { messenger, translator } = this.ui
+
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    this._title.text = displayName(contact)
+    this._sub.text = host(contact.id)
+    const faceKey = contact.id + (this.ui.picture(contact) ?? '')
+    if (this._faceKey !== faceKey) {
+      this._faceKey = faceKey
+      clear(this._face)
+      this._face.appendChild(this.ui.face(contact, 36))
+    }
+
+    const fresh = this._topic !== contact.id
+    if (fresh) {
+      this._topic = contact.id
+      this._page = PAGE
+      this._open = null
+    }
+
+    const all = messenger.thread(contact)
+    // Reading further down, the page grows with what comes, so nothing being
+    // read goes off its end, unless that's a great many: Android can hold only
+    // so many views.
+    const { y } = this._list.contentOffset
+    const reading = !fresh && y > 4
+    if (reading && this._page < GROWN) {
+      this._page = Math.min(GROWN, this._page + Math.max(0, all.length - this._count))
+    }
+    this._count = all.length
+    // By when they were sent: one missed while ekho was closed can come after
+    // a newer one.
+    const recent = all.slice(-this._page).sort((a, b) => b.time - a.time)
+    const theirs = recent.filter((m) => m.state === 'received')
+    translator?.want(theirs.map(spoken))
+
+    this._shows = this._pictures(contact, recent)
+    const now = messenger.now()
+    const keys = recent.map((msg) => this._key(contact, msg))
+    const more = all.length > recent.length
+    const shown = [contact.id, dayIndex(now), more, ...keys].join('|')
+    if (shown === this._shown && !fresh) return
+    this._shown = shown
+
+    const built = new Map<string, any>()
+    const reuse = (key: string, make: () => any) => {
+      const node = this._built.get(key) ?? make()
+      built.set(key, node)
+      return node
+    }
+    const wanted: any[] = []
+    let day: number | null = null
+    recent.forEach((msg, i) => {
+      if (dayIndex(msg.time) !== day) {
+        day = dayIndex(msg.time)
+        const said = '── ' + dayLabel(msg.time, now) + ' ──'
+        wanted.push(
+          reuse('day\u0000' + day + said, () =>
+            text(said, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+          )
+        )
+      }
+      wanted.push(reuse(keys[i], () => this._alert(contact, msg)))
+    })
+    if (recent.length === 0) {
+      wanted.push(
+        reuse('none', () =>
+          text('nothing yet. alerts show here as they come.', { color: colors.muted, fontSize: 12 })
+        )
+      )
+    }
+    if (more) wanted.push(this._earlier)
+
+    this._anchor = reading ? this._reading(y) : null
+    this._cards = new Map(recent.map((msg, i) => [msg.id, built.get(keys[i])]))
+    this._built = built
+    this._fill(wanted)
+    if (fresh) this._list.contentOffset = { y: 0 }
+  }
+
+  _fill(wanted: any[]): void {
+    const { content } = this._list
+    const keep = new Set(wanted)
+    for (const child of [...content.children]) {
+      if (keep.has(child)) continue
+      if (child === this._earlier) detach(child)
+      else child.destroy()
+    }
+    wanted.forEach((node, i) => {
+      if (content.children[i] !== node) content.insertChild(node, i)
+    })
+  }
+
+  // The alert at the top of what's shown, and where it starts from there.
+  _reading(offset: number): { id: number; from: number } | null {
+    for (const [id, card] of this._cards) {
+      const { y, height } = card.measure()
+      if (y + height > offset) return { id, from: y - offset }
+    }
+    return null
+  }
+
+  // Laid out again: that alert back where it was, whatever changed above it.
+  _stay(): void {
+    const card = this._anchor === null ? undefined : this._cards.get(this._anchor.id)
+    if (card !== undefined) {
+      this._list.contentOffset = { y: card.measure().y - this._anchor!.from }
+    }
+    this._anchor = null
+  }
+
+  _more(): void {
+    this._page += PAGE
+    this.render()
+  }
+
+  // Everything an alert's view shows.
+  _key(contact: Contact, msg: Message): string {
+    const open = this._open === msg.id
+    return [
+      contact.id,
+      msg.id,
+      msg.state,
+      msg.reason,
+      // Opened, it says which day.
+      open ? 'open' + dayIndex(this.ui.messenger.now()) : '',
+      this._said(msg),
+      this._shows.get(msg.id)?.image,
+      Math.round(this._width)
+    ].join('\u0000')
+  }
+
+  // Its words, translated once they are.
+  _said(msg: Message): string {
+    const said = spoken(msg)
+    if (msg.state !== 'received') return said
+    const english = this.ui.translator?.translation(said) ?? said
+    return this.ui.originals && english !== said ? said + '\n' + english : english
+  }
+
+  // The alerts' pictures that are in, newest first, up to what a phone has the
+  // memory to draw: the others stay links. None with links not to be loaded.
+  _pictures(contact: Contact, recent: Message[]): Map<number, Preview> {
+    const found = new Map<number, Preview>()
+    const { previews } = this.ui
+    if (!this.ui.loadLinks || !previews) return found
+    let left = BUDGET
+    for (const msg of recent) {
+      const url = pictureOf(contact.id, msg.alert)
+      if (url === null) continue
+      const preview = previews.picture(url)
+      if (preview === null || preview.image === null) continue
+      left -= preview.bytes!
+      if (left < 0) break
+      found.set(msg.id, preview)
+    }
+    return found
+  }
+
+  _alert(contact: Contact, msg: Message): any {
+    const { alert } = msg
+    const how = level(alert)
+    const loud = how === 'urgent' || how === 'high'
+    const mine = msg.state !== 'received'
+    const title = alert === undefined ? null : heading(alert)
+    const said = this._said(msg)
+    const first = title ?? said
+    const open = this._open === msg.id
+
+    const when = [
+      ...(loud ? [how] : []),
+      ...(mine ? [msg.state === 'sending' ? 'posting…' : 'from you'] : []),
+      clock(msg.time)
+    ].join(' · ')
+    const card = view(
+      {
+        gap: 6,
+        paddingVertical: 12,
+        paddingHorizontal: INSIDE,
+        borderWidth: 1,
+        borderColor: how === 'urgent' ? colors.failed : colors.line,
+        borderRadius: 8,
+        backgroundColor: colors.panel,
+        cursor: 'pointer'
+      },
+      [
+        view({ flexDirection: 'row', alignItems: 'baseline', gap: 10 }, [
+          text(first, {
+            color: how === 'low' ? colors.muted : colors.text,
+            fontSize: 14,
+            lineHeight: 20,
+            flex: 1,
+            ...(title === null ? {} : { fontWeight: 'bold' })
+          }),
+          text(when, { color: loud ? colors.failed : colors.muted, fontSize: 11 })
+        ])
+      ]
+    )
+    if (title !== null && said !== '') {
+      card.appendChild(
+        text(said, {
+          color: how === 'low' ? colors.muted : colors.soft,
+          fontSize: 13,
+          lineHeight: 19
+        })
+      )
+    }
+
+    const url = pictureOf(contact.id, alert)
+    const shows = this._shows.get(msg.id)
+    if (shows !== undefined) {
+      const width = this._width - 2 * PADDING - 2 * INSIDE - 2
+      card.appendChild(
+        press(image(shows.image!, shows.turn, width, PICTURE, 'contain'), () =>
+          this.ui.actions.openUrl(url!)
+        )
+      )
+    }
+    for (const [label, to] of this._links(msg, shows !== undefined)) {
+      card.appendChild(
+        press(
+          view({ cursor: 'pointer', paddingVertical: 4 }, [
+            text(label + ' ›', { color: colors.accent, fontSize: 12 }, 1)
+          ]),
+          () => this.ui.openLink(to, contact, false)
+        )
+      )
+    }
+    if (msg.state === 'failed') {
+      card.appendChild(text(meaning(msg), { color: colors.failed, fontSize: 11 }))
+      card.appendChild(
+        button('post again', () => this.ui.messenger.send(contact, msg.text), chip(colors.text))
+      )
+    }
+    if (open) this._details(card, msg)
+    return press(card, () => {
+      this._open = open ? null : msg.id
+      this.render()
+    })
+  }
+
+  // What can be opened from it, each with where it goes: its own link, its
+  // file, and those in its words.
+  _links(msg: Message, pictured: boolean): [string, string][] {
+    const { alert } = msg
+    const found = new Map<string, string>()
+    if (alert?.click !== undefined && opens(alert.click)) found.set(alert.click, where(alert.click))
+    if (alert?.file !== undefined && !pictured && opens(alert.file.url)) {
+      found.set(alert.file.url, '📎 ' + site(alert.file.url) + ' · ' + alert.file.name)
+    }
+    for (const url of links(spoken(msg))) if (!found.has(url)) found.set(url, where(url))
+    return [...found].slice(0, LINKS).map(([url, label]) => [label, url])
+  }
+
+  // The rest, once tapped: when, its tags, its whole addresses, and copying it.
+  _details(card: any, msg: Message): void {
+    const { alert } = msg
+    const row = (name: string, value: string) =>
+      view({ flexDirection: 'row', gap: 10 }, [
+        text(name, { color: colors.muted, fontSize: 12, width: 56 }),
+        text(value, { color: colors.text, fontSize: 12, flex: 1 })
+      ])
+    const fits = Math.max(12, Math.floor((this._width - 2 * PADDING - 2 * INSIDE - 68) / 7.3) - 1)
+    const address = (name: string, url: string) => row(name, lines(url, fits).join('\n'))
+
+    const now = this.ui.messenger.now()
+    card.appendChild(view({ height: 1, backgroundColor: colors.line }))
+    card.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time)))
+    const tags = alert === undefined ? [] : words(alert)
+    if (tags.length > 0) card.appendChild(row('tags', tags.join(', ')))
+    if (alert?.click !== undefined) card.appendChild(address('link', alert.click))
+    if (alert?.file !== undefined) card.appendChild(address('file', alert.file.url))
+    const original = spoken(msg)
+    const translated = !this.ui.originals && this._said(msg) !== original
+    if (translated) card.appendChild(row('original', original))
+    if (alert?.buttons !== undefined) {
+      card.appendChild(
+        row('buttons', "it has some, which ekho doesn't offer: they can act on your network")
+      )
+    }
+    card.appendChild(button('copy', () => Clipboard.setString(msg.text), chip(colors.muted)))
+  }
+}
+
+// An alert's own words. Ones from before ekho kept its parts have only text.
+function spoken(msg: Message): string {
+  return msg.alert === undefined ? msg.text : saying(msg.alert)
+}
+
+// An address with its site first, so what's cut off is never whose it is.
+function where(url: string): string {
+  return site(url) + url.replace(/^https?:\/\/[^/\\?#]*/i, '').replace(/^\/$/, '')
+}
+
+const PADDING = 16
+const INSIDE = 14
+// How tall a picture is, and the most links under an alert.
+const PICTURE = 180
+const LINKS = 4
+// The most memory the pictures drawn at once may take, in bytes.
+const BUDGET = 200_000_000
+// Alerts shown at a time.
+const PAGE = 40
+// How many they grow to by themselves, as more come while reading.
+const GROWN = 200

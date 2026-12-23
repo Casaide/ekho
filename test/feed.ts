@@ -1,0 +1,365 @@
+import tap from 'bare-tap'
+import native from 'bare-native'
+import EventEmitter from 'bare-events'
+import Messenger from '../lib/messenger.ts'
+import Ui from '../lib/ui/index.ts'
+import { FakeNtfy } from './helpers.ts'
+
+const { test } = tap
+const { Window } = native
+
+const ALERTS = 'https://ntfy.example.org/alerts'
+const PHOTO = 'https://ntfy.example.org/file/abc.jpg'
+
+class FakePreviews extends EventEmitter {
+  found: Map<string, { image: string | null; bytes: number }>
+  asked: Set<string>
+
+  constructor() {
+    super()
+    this.found = new Map()
+    this.asked = new Set()
+  }
+
+  picture(url: string): { image: string | null } | null {
+    this.asked.add(url)
+    return this.found.get(url) ?? null
+  }
+
+  tried(url: string): boolean {
+    return this.found.has(url)
+  }
+}
+
+function setup(t: any, { compact = true } = {}) {
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [ALERTS] })
+  const previews = new FakePreviews()
+  const opened: string[] = []
+  const unfollowed: string[] = []
+  const actions = {
+    openUrl: (url: string) => opened.push(url),
+    unfollowTopic: (url: string) => {
+      unfollowed.push(url)
+      messenger.unfollowTopic(url)
+    }
+  }
+  const ui = new Ui(messenger, actions as never, { compact, previews: previews as never })
+  const window = new Window(compact ? 380 : 1200, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const alerts = messenger.contacts.get(ALERTS)!
+  return { ntfy, messenger, previews, opened, unfollowed, ui, alerts }
+}
+
+function texts(node: any): string[] {
+  const own = typeof node.text === 'string' ? [node.text] : []
+  return [...own, ...(node.children ?? []).flatMap(texts)]
+}
+
+// The innermost thing to press that says `label`, tapped.
+async function touch(node: any, label: string): Promise<boolean> {
+  const found = tapped(node, label)
+  // What a tap does runs once it's over.
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  return found
+}
+
+function tapped(node: any, label: string): boolean {
+  for (const child of node.children ?? []) if (tapped(child, label)) return true
+  if (!(node.listenerCount?.('pointerdown') > 0) || !texts(node).includes(label)) return false
+  node.emit('pointerdown', { x: 1, y: 1 })
+  node.emit('pointerup', { x: 1, y: 1 })
+  return true
+}
+
+function pictures(node: any): string[] {
+  const own = typeof node.source === 'string' ? [node.source] : []
+  return [...own, ...(node.children ?? []).flatMap(pictures)]
+}
+
+test('a topic is a feed: newest first, titles apart, and no message box', (t) => {
+  const { ntfy, messenger, ui, alerts } = setup(t)
+  ui.select(alerts)
+  t.ok(texts(ui.root).some((s) => s.startsWith('nothing yet')))
+
+  const now = Date.now()
+  ntfy.hear(ALERTS, 'Backup: done', now - 3000, { title: 'Backup', body: 'done', priority: 2 })
+  ntfy.hear(ALERTS, 'Freezer: warm', now - 1000, {
+    title: 'Freezer',
+    body: 'warm',
+    priority: 5,
+    tags: ['warning']
+  })
+  // Missed while ekho was closed, so it comes after a newer one.
+  ntfy.hear(ALERTS, 'from an older ekho', now - 2000)
+  ui.render()
+
+  const shown = texts(ui.root)
+  const at = (value: string) => shown.indexOf(value)
+  t.ok(at('⚠️ Freezer') !== -1 && at('⚠️ Freezer') < at('from an older ekho'))
+  t.ok(at('from an older ekho') < at('Backup'))
+  t.ok(shown.includes('warm'), 'its words under its title')
+  t.ok(shown.some((s) => s.startsWith('urgent · ')))
+  t.notOk(shown.includes('SEND'))
+  t.notOk(shown.includes('message'))
+  t.equal(messenger.unread(alerts), 0, 'read by being open')
+})
+
+test("an alert's links say where they go, and only a browser's open", async (t: any) => {
+  const { ntfy, ui, alerts, opened, previews } = setup(t)
+  ntfy.hear(ALERTS, 'see https://b.example/x', undefined, {
+    body: 'see https://b.example/x',
+    click: 'https://cam.example.org/front',
+    file: { name: 'log.txt', url: 'https://ntfy.example.org/file/a.txt', type: 'text/plain' },
+    tags: ['nas'],
+    buttons: 2
+  })
+  ntfy.hear(ALERTS, 'tap me', undefined, { body: 'tap me', click: 'tel:+15550100' })
+  ui.select(alerts)
+  ui.render()
+
+  t.ok(await touch(ui.root, 'cam.example.org/front ›'))
+  t.ok(await touch(ui.root, 'b.example/x ›'))
+  t.ok(await touch(ui.root, '📎 ntfy.example.org · log.txt ›'))
+  t.deepStrictEqual(opened, [
+    'https://cam.example.org/front',
+    'https://b.example/x',
+    'https://ntfy.example.org/file/a.txt'
+  ])
+  t.notOk(texts(ui.root).some((s) => s.includes('tel:') && s.endsWith('›')))
+  t.equal(previews.asked.size, 0, 'nothing is fetched for being there')
+
+  t.notOk(texts(ui.root).includes('nas'))
+  await touch(ui.root, 'see https://b.example/x')
+  ui.render()
+  t.ok(texts(ui.root).includes('nas'), 'its tags, once tapped')
+  t.ok(texts(ui.root).some((s) => s.includes("ekho doesn't offer")))
+  await touch(ui.root, 'see https://b.example/x')
+  ui.render()
+  t.notOk(texts(ui.root).includes('nas'), 'and put away again')
+})
+
+test("a picture on the topic's server shows by itself, unless links aren't loaded", (t) => {
+  const { ntfy, ui, alerts, previews } = setup(t)
+  const file = { name: 'front.jpg', url: PHOTO, type: 'image/jpeg' }
+  const elsewhere = { ...file, url: 'https://elsewhere.example/file/a.jpg' }
+  ntfy.hear(ALERTS, 'door', undefined, { body: 'door', file })
+  ntfy.hear(ALERTS, 'bait', undefined, { body: 'bait', file: elsewhere })
+  ui.setLoadLinks(false)
+  ui.select(alerts)
+  ui.render()
+  t.equal(previews.asked.size, 0)
+
+  ui.setLoadLinks(true)
+  ui.render()
+  t.deepStrictEqual([...previews.asked], [PHOTO], "only the topic's own is asked for")
+  t.ok(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'), 'a link until it comes')
+  previews.found.set(PHOTO, { image: '/tmp/front.jpg', bytes: 8_000_000 })
+  ui.render()
+  t.ok(pictures(ui.root).includes('/tmp/front.jpg'))
+  t.notOk(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'))
+  t.ok(texts(ui.root).includes('📎 elsewhere.example · front.jpg ›'))
+})
+
+test('posting to a topic is in its details, and shows in its feed', async (t: any) => {
+  const { ntfy, messenger, ui, alerts } = setup(t)
+  ui.select(alerts)
+  ui.toggleInfo()
+  t.equal(ui.page, 'contact')
+  const shown = texts(ui.root)
+  t.ok(shown.includes('// post to this topic'))
+  t.notOk(
+    shown.some((s) => s.includes('tap to message')),
+    'nobody is listed as in it'
+  )
+
+  const { _post } = (ui as any)._contact
+  await touch(ui.root, 'post')
+  t.equal(ntfy.sends.length, 0, 'nothing to post')
+  _post.value = 'bins out'
+  ui.render()
+  t.equal(_post.value, 'bins out', 'kept across a redraw')
+  await touch(ui.root, 'post')
+  t.equal(ntfy.sends[0].out.text, 'bins out')
+  t.equal(_post.value, '')
+  t.equal(ui.page, 'thread')
+  t.ok(texts(ui.root).includes('bins out'))
+  t.ok(texts(ui.root).some((s) => s.startsWith('from you · ')))
+  t.equal(ui.goBack(), true)
+  t.equal(ui.page, 'chats', 'one step back, not through its details')
+
+  const [msg] = messenger.thread(alerts)
+  msg.state = 'failed'
+  msg.reason = 'NTFY_UNREACHABLE'
+  ui.select(alerts)
+  t.ok(texts(ui.root).includes('not delivered: ntfy server unreachable'))
+  await touch(ui.root, 'post again')
+  t.equal(ntfy.sends.length, 2)
+})
+
+test('words shared from another app wait where a topic is posted to', (t) => {
+  const { ntfy, ui, alerts } = setup(t)
+  ui.receive({ text: 'look at this', files: [], left: 0, cut: false } as never)
+  ui.shareWith(alerts)
+  t.equal(ui.page, 'contact')
+  t.equal((ui as any)._contact._post.value, 'look at this')
+  t.equal(ntfy.sends.length, 0)
+  t.equal(ui.goBack(), true)
+  t.equal(ui.page, 'thread')
+})
+
+test('a topic is unfollowed from its details, and chats are as they were', async (t: any) => {
+  const { messenger, ui, alerts, unfollowed } = setup(t)
+  const lena = messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
+  ui.select(alerts)
+  ui.toggleInfo()
+  t.ok(await touch(ui.root, 'unfollow'))
+  ui.render()
+  t.deepStrictEqual(unfollowed, [ALERTS])
+  t.equal(ui.page, 'chats')
+
+  ui.select(lena)
+  t.ok(texts(ui.root).includes('SEND'), 'a person still has a message box')
+})
+
+test('beside its details on a desktop, posting leaves both open', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t, { compact: false })
+  ui.select(alerts)
+  ui.info = true
+  ui.render()
+  ;(ui as any)._side._post.value = 'from the desk'
+  await touch((ui as any)._side.root, 'post')
+  t.equal(ntfy.sends[0].out.text, 'from the desk')
+  t.equal(ui.page, 'thread')
+  t.ok(texts((ui as any)._feed.root).includes('from the desk'))
+})
+
+test('many alerts show a page at a time', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 50; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (50 - i) * 1000)
+  ui.select(alerts)
+  ui.render()
+  t.ok(texts(ui.root).includes('alert 49'))
+  t.notOk(texts(ui.root).includes('alert 9'))
+  await touch(ui.root, 'show earlier alerts')
+  ui.render()
+  t.ok(texts(ui.root).includes('alert 0'))
+  t.notOk(texts(ui.root).includes('show earlier alerts'))
+})
+
+test("an alert can't hide where its links go", async (t: any) => {
+  const { ntfy, ui, alerts, previews } = setup(t)
+  const file = (name: string, url: string) => ({ name, url, type: 'image/png' })
+  const hear = (body: string, alert: object) =>
+    ntfy.hear(ALERTS, body, undefined, { body, ...alert })
+  hear('a', { file: file('https://bank.example/' + ' '.repeat(150), 'https://evil.example/a') })
+  hear('b', { click: 'https://evil.example/\naaaaaaaaaaaaaaaaaaaaaa.bank.example/login' })
+  hear('c', { file: file('c', 'https://ntfy.example.org/file/..%2falerts/trigger') })
+  hear('d', { file: file('d', 'https://ntfy.example.org/file/a.png?x=1') })
+  ui.select(alerts)
+  const links = texts(ui.root).filter((s) => s.endsWith('›'))
+  t.ok(links.some((s) => s.startsWith('📎 evil.example · ')))
+  t.notOk(links.some((s) => s.includes('/login')))
+  t.equal(previews.asked.size, 0)
+})
+
+test('only as many pictures are drawn as a phone has memory for', (t) => {
+  const { ntfy, ui, alerts, previews } = setup(t)
+  for (const n of [1, 2, 3]) {
+    const url = 'https://ntfy.example.org/file/' + n + '.png'
+    previews.found.set(url, { image: '/tmp/' + n + '.png', bytes: 80_000_000 })
+    const file = { name: n + '.png', url, type: 'image/png' }
+    ntfy.hear(ALERTS, 'cam', Date.now() - (3 - n) * 1000, { body: 'cam', file })
+  }
+  ui.select(alerts)
+  t.deepStrictEqual(pictures(ui.root), ['/tmp/3.png', '/tmp/2.png'], 'the newest')
+  const url = 'https://ntfy.example.org/file/3.png'
+  for (let i = 0; i < 5; i++) {
+    const file = { name: '3.png', url, type: 'image/png' }
+    ntfy.hear(ALERTS, 'again', undefined, { body: 'again', file })
+  }
+  ui.render()
+  t.equal(pictures(ui.root).length, 2, 'the same one again takes as much again')
+  t.ok(texts(ui.root).includes('📎 ntfy.example.org · 1.png ›'))
+})
+
+test('what is being read stays put when alerts come, however many there are', async (t: any) => {
+  for (const count of [20, 40, 60]) {
+    const { ntfy, ui, alerts } = setup(t)
+    for (let i = 0; i < count; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)
+    ui.select(alerts)
+    const { _feed } = ui as any
+    await scrolled(_feed)
+    const at = _feed._reading(300)
+    let top = 300
+    for (const ago of [0, 30_000]) {
+      const before = top
+      ntfy.hear(ALERTS, 'another', Date.now() - ago)
+      ui.render()
+      await until(() => _feed._list.contentOffset.y > before)
+      top = _feed._list.contentOffset.y
+      t.ok(top > before, count + ' alerts')
+      t.ok(Math.abs(_feed._cards.get(at.id).measure().y - top - at.from) < 1, 'the same one there')
+    }
+  }
+})
+
+test('a flood while reading further down is not all drawn', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 40; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - 50_000 + i)
+  ui.select(alerts)
+  const { _feed } = ui as any
+  await scrolled(_feed)
+  for (let i = 0; i < 400; i++) ntfy.hear(ALERTS, 'flood ' + i)
+  ui.render()
+  t.equal(_feed._cards.size, 200)
+})
+
+test('writing a post goes on while the details are drawn again', async (t: any) => {
+  const { messenger, ui, alerts } = setup(t)
+  ui.select(alerts)
+  ui.toggleInfo()
+  const { _post, _poster } = (ui as any)._contact
+  const before = texts(ui.root)
+  let removed = 0
+  const { content } = (ui as any)._contact._body
+  const removeChild = content.removeChild
+  content.removeChild = function (node: any) {
+    if (node === _poster) removed++
+    return removeChild.call(this, node)
+  }
+  _post.value = 'bins'
+  messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
+  ui.render()
+  t.equal(removed, 0)
+  t.equal(_post.value, 'bins')
+  t.deepStrictEqual(texts(ui.root), before, 'all in the same order')
+})
+
+test('an alert in Bulgarian shows both with originals on', (t) => {
+  const { ntfy, ui, alerts } = setup(t)
+  ;(ui as any).translator = { want() {}, pending: () => false, translation: () => 'power is out' }
+  ntfy.hear(ALERTS, 'няма ток', undefined, { body: 'няма ток' })
+  ui.select(alerts)
+  t.ok(texts(ui.root).includes('power is out'))
+  ui.showOriginals(true)
+  ui.render()
+  t.ok(texts(ui.root).includes('няма ток\npower is out'))
+})
+
+// Laid out, which takes a slow machine a while, then read from further down.
+async function scrolled(feed: any): Promise<void> {
+  await until(() => feed._list.content.measure().height > 1000)
+  await until(() => {
+    feed._list.contentOffset = { y: 300 }
+    return feed._list.contentOffset.y === 300
+  })
+}
+
+async function until(done: () => boolean, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms
+  do await new Promise((resolve) => setTimeout(resolve, 20))
+  while (!done() && Date.now() < end)
+}

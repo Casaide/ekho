@@ -17,7 +17,20 @@ A message never goes two ways at once: a bridge copies one path onto the other, 
 
 ### ntfy
 
-If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background (or none, if you choose **nothing** in its info), and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-feed.png" width="230" align="right" alt="A weather topic as a feed: an urgent storm warning outlined in red, a picture from a webcam and a dimmed minor alert">
+
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). ekho follows none for you.
+
+- **A feed.** Each topic is a feed of its alerts in your chats, newest first, with their titles, emoji and pictures. Urgent ones are outlined in red, and minor ones are dimmed and notify without a sound. Tap an alert for its tags, its links in full and to copy it.
+- **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
+- **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **nothing** in the topic's info.
+- **Posting.** Tap the topic's name and write under **post to this topic**. **unfollow** is there too.
+- **A picture of its own.** Tap the topic's name, then **add picture** (on your phone). It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
+- **What you missed.** Alerts sent while ekho was closed come in when you next open it, as long as your server still keeps them (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it.
+
+ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
+
+<br clear="right">
 
 ### Places (Bitchat location channels)
 
@@ -44,7 +57,7 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
-Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine, or from a linked Mac, has to be short too.
+Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
 The three dots at its left have the rest: **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
@@ -106,11 +119,15 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
-IRC has no replies, so there one goes as text, written the way people on IRC asked for:
+Between people using ekho they show the same way over Nostr, Bluetooth and direct connections. The text says what's answered too, so other apps and older versions of ekho still make sense of it:
 
 ```
 ↩️ "lena: and the…": 👍
 ```
+
+IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
+
+Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
 ## Mentions
 

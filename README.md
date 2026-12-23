@@ -51,8 +51,15 @@ You write to a person. ekho sends it by the first of these that reaches them, an
   <img src="docs/screenshots/phone-channel-new.png" width="250" alt="A private radio channel just made, with contacts to send it to">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server asks whether to restart, and is answered">
+  &nbsp;
+  <img src="docs/screenshots/phone-feed.png" width="250" alt="Weather alerts from an ntfy topic as a feed, an urgent one outlined in red">
+</p>
+
 **With people**
 
+- **[Replies and reactions](https://github.com/Casaide/ekho/wiki/Messaging#replies-and-reactions)** whichever way a message travels. Tap a reply to go to the message it answers.
 - **[Positions](https://github.com/Casaide/ekho/wiki/Map#sending-a-position).** Send where you are, exactly or roughly, and see where someone is and how far.
 - **[Files](https://github.com/Casaide/ekho/wiki/Files)** of any size, straight from your phone to a contact's. On Android, share photos, links and words into a chat from other apps.
 - **[Links, pictures and videos](https://github.com/Casaide/ekho/wiki/Messaging#links-pictures-sound-and-video)** from your contacts show in the chat. A stranger's wait for your tap.
@@ -66,7 +73,8 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 
 **And the rest**
 
-- **[Machines](https://github.com/Casaide/ekho/wiki/Machines).** Your server or a script messages you, and you answer it. Give each a picture.
+- **[Machines](https://github.com/Casaide/ekho/wiki/Machines).** Your server or a script messages you privately, over Nostr or ntfy, and you answer it.
+- **[Alerts](https://github.com/Casaide/ekho/wiki/Messaging#ntfy)** from the ntfy topics you follow, as a feed with their titles, emoji and pictures.
 - **[Bitchat's public chats](https://github.com/Casaide/ekho/wiki/Messaging#places-bitchat-location-channels)** by area, and **[spam kept out](https://github.com/Casaide/ekho/wiki/Public-chats)** of every public chat.
 - **[Translation](https://github.com/Casaide/ekho/wiki/Translation)** on your phone: read Bulgarian in English, write in many languages.
 - **[A locked backup](https://github.com/Casaide/ekho/wiki/Backup)** in one file, to bring everything to a new phone.
@@ -110,7 +118,7 @@ Left in the background, ekho keeps listening. Swiped away, or closed by Android 
 | Way           | While ekho is closed                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Nostr         | You're still notified, and it's there when you open ekho.                                                          |
-| Your machines | You're still notified, through a push app.                                                                         |
+| Your machines | You're still notified: over ntfy through a push app, over Nostr by ekho itself.                                    |
 | Radio         | It waits on your radio until you open ekho.                                                                        |
 | Bluetooth     | It waits on their phone until you're close again.                                                                  |
 | IRC           | It's missed, unless an [always-on device](https://github.com/Casaide/ekho/wiki/Always-on-device) keeps it for you. |

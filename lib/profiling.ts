@@ -2,7 +2,8 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
-import Profiles, { machineKey, roomKey } from './profiles.ts'
+import { isTopic } from './messenger.ts'
+import Profiles, { machineKey, roomKey, topicKey } from './profiles.ts'
 import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
@@ -30,6 +31,13 @@ export interface ProfilingOptions {
   dir?: string
   // A device linked to a phone: profiles are the phone's, not set here.
   linked?: boolean
+}
+
+// Where the picture you give something is kept: a machine you have, or a topic
+// you follow. Null for anyone else, whose picture is theirs or the channel's.
+export function givenKey(contact: Contact): string | null {
+  if (contact.machine !== null) return machineKey(contact.machine.key)
+  return isTopic(contact) ? topicKey(contact.id) : null
 }
 
 // Profiles in the app: yours and your contacts', swapped on every proved
@@ -138,14 +146,15 @@ export default class Profiling {
     nearby.on('link', (conn, key) => this.links.add(conn, key))
   }
 
-  // Only saved contacts' keys are kept: a contact removed takes their
-  // profile with them.
+  // Only the keys of saved contacts and topics followed are kept: one removed
+  // takes its profile with it.
   _keep(): void {
     const keys = new Set<string>()
     for (const c of this._messenger.contacts.all()) {
-      if (!c.saved) continue
+      if (!c.saved && !isTopic(c)) continue
       for (const key of [...c.ble, ...c.nostr]) keys.add(key)
-      if (c.machine !== null) keys.add(machineKey(c.machine.key))
+      const given = givenKey(c)
+      if (given !== null) keys.add(given)
     }
     this.profiles.keep(keys)
   }
@@ -160,23 +169,30 @@ export default class Profiling {
     return { profile, via: phone ? 'phone' : 'nostr' }
   }
 
-  // The file of a person's picture, written when first wanted, or null.
-  // A newer picture replaces the older file once written.
+  // The file of a person's picture, or the one you gave a machine or topic,
+  // written when first wanted, or null. A newer picture replaces the older
+  // file once written.
   picture(contact: Contact): string | null {
-    if (contact.machine !== null) {
-      const set = this.machine(contact)
-      return set === null ? null : this._file('machine-' + contact.machine.key, set.v, set.picture)
+    const key = givenKey(contact)
+    if (key !== null) {
+      const set = this.given(contact)
+      return set === null ? null : this._file(hashed('given', key), set.v, set.picture)
     }
     const keys = contact.saved ? [...contact.ble, ...contact.nostr] : []
     const newest = this.profiles.of(keys)
     if (newest === null) return null
-    const key = keys.find((k) => this.profiles.get(k) === newest)!
-    return this._file(key, newest.v, newest.picture)
+    const from = keys.find((k) => this.profiles.get(k) === newest)!
+    return this._file(from, newest.v, newest.picture)
   }
 
-  // What you gave a machine you have: a picture, or none.
-  machine(contact: Contact): Profile | null {
-    return contact.saved ? this.profiles.get(machineKey(contact.machine!.key)) : null
+  // What you gave a machine or topic you have: a picture, or none.
+  given(contact: Contact): Profile | null {
+    return this.has(contact) ? this.profiles.get(givenKey(contact)!) : null
+  }
+
+  // Whether a machine is still in your contacts, or a topic still followed.
+  has(contact: Contact): boolean {
+    return isTopic(contact) ? this._messenger.contacts.get(contact.id) === contact : contact.saved
   }
 
   // The file of the picture on someone's card in a private channel.
@@ -188,9 +204,7 @@ export default class Profiling {
   room(contact: Contact): string | null {
     const key = roomKey(contact.id)
     const set = this.profiles.get(key)
-    // Hashed for the file: a room can be called anything.
-    const name = 'room-' + b4a.toString(sha256(b4a.from(key)), 'hex').slice(0, 32)
-    return set === null ? null : this._file(name, set.v, set.picture)
+    return set === null ? null : this._file(hashed('room', key), set.v, set.picture)
   }
 
   // Who set it (a Nostr key, hex) and when, or null for none.
@@ -244,6 +258,12 @@ export default class Profiling {
   toJSON() {
     return this.profiles.toJSON()
   }
+}
+
+// A file's name from a key that can hold anything, as a room's name or a
+// topic's URL does.
+function hashed(kind: string, key: string): string {
+  return kind + '-' + b4a.toString(sha256(b4a.from(key)), 'hex').slice(0, 32)
 }
 
 // Seal data to a key and wait for a relay to take it.

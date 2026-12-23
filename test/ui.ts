@@ -2680,9 +2680,10 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   window.show()
   t.teardown(() => window.hide())
 
-  const kinds: [string, string, string | null, string, string[]][] = [
+  // How it goes is by the message box, which a topic, a feed, has none of.
+  const kinds: [string, string, string | null, string | null, string[]][] = [
     ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
-    ['https://ntfy.example.org/alerts', 'ntfy topic', 'ntfy', 'goes over ntfy', ['ntfy']],
+    ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
     ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
@@ -2696,11 +2697,12 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.select(contact)
     const thread = texts(ui.root)
     t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
-    t.ok(
-      thread.some((v) => v.endsWith(route)),
+    t.equal(
+      thread.some((v) => route !== null && v.endsWith(route)),
+      route !== null,
       id + ': ' + route
     )
-    t.ok(thread.includes('not private'), id + ': not private')
+    t.equal(thread.includes('not private'), route !== null, id + ': not private')
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
@@ -4797,6 +4799,67 @@ test('translations coming in leave what is being read where it is', async (t) =>
   t.ok(Math.abs(now.from - reading.from) < 2)
 })
 
+test('a tap on what a reply answers goes to it, however far up, and lights it', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const hear = (text: string, more: object = {}) =>
+    radio.emit('message', {
+      from: '!a1b2c3d4',
+      name: 'ivan',
+      text,
+      snr: 1,
+      rssi: -90,
+      hops: 0,
+      direct: true,
+      ...more
+    })
+  for (let i = 0; i < 100; i++) hear('message ' + i, { id: 1000 + i })
+  hear('far up', { id: 2000, reply: 1010 })
+  hear('↩️ "ivan: far up": in words')
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  const original = messenger.thread(ivan)[10]
+  const thread = ui._thread as any
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  ui.select(ivan)
+  await wait(700)
+  t.notOk(thread._views.has(original.id), 'not among those shown')
+  t.ok(texts(ui.root).includes('in words'), 'the text without what it quotes')
+
+  hear('↩️ "ivan: far up": 🔥')
+  ui.render()
+  t.ok(texts(thread._list).includes('🔥'), 'an emoji in words is on the message')
+  t.equal(texts(thread._list).filter((s) => s.includes('far up')).length, 2, 'and no line')
+  await wait(400)
+
+  // In view already: only lit.
+  const end = thread._list.contentOffset.y
+  await pressOn(ui, '↩️ ivan: far up')
+  await wait(50)
+  t.equal(thread._list.contentOffset.y, end, 'stays')
+  t.ok(texts(thread._lit.node).includes('far up'))
+  t.equal(thread._open, null, 'its details stay shut')
+
+  await pressOn(ui, '↩️ ivan: message 10')
+  // Taken now: on a slow machine it's out again before the scroll is done.
+  const lit = thread._lit.node
+  t.equal(lit.style.backgroundColor, colors.line)
+  for (let i = 0; i < 100 && thread._anchor !== null; i++) await wait(50)
+  await wait(200)
+  const node = thread._views.get(original.id)
+  t.ok(thread._inView(node), 'on screen')
+  t.notOk(thread._stick, 'and stays there')
+  t.ok(texts(lit).includes('message 10'))
+  await wait(1700)
+  t.equal(lit.style.backgroundColor, colors.ground, 'only for a moment')
+  t.ok(thread._inView(node), 'and it is still there')
+})
+
 test('scrolling back loads older messages in place, and translates what is reached', async (t) => {
   // One person, slowly enough not to be a flood.
   let at = Date.now() - 3_600_000
@@ -5026,6 +5089,50 @@ test('back from another app, the keyboard opening again leaves the reader where 
   ui._keyboard(300)
   await until(() => thread._list.contentOffset.y > 200)
   t.ok(thread._list.contentOffset.y > 200, 'opened by the reader, it goes to the latest')
+})
+
+test('send shows the message at once, drawn a single time, and the list follows closely', async (t) => {
+  const { ui, thread, messenger, lena, type } = twoWays(t)
+  for (let i = 0; i < 40; i++) messenger.send(lena, 'line ' + i)
+  ui.render()
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  await wait(700)
+
+  let drawn = 0
+  const render = thread.render.bind(thread)
+  thread.render = () => {
+    drawn++
+    render()
+  }
+  type('on my way')
+  thread._send()
+  const sent = messenger.thread(lena).at(-1)!
+  t.equal(sent.text, 'on my way')
+  t.ok(thread._views.has(sent.id), 'there when the tap returns')
+  t.equal(thread._input.value, '')
+  t.equal(drawn, 1, 'drawn once, not again and again before it can show')
+  thread.render = render
+  await wait(700)
+
+  // Android's list grows a frame after its layout, and can't be scrolled to
+  // the new line until then: it's there within a frame or so of that.
+  // By the waits it asks for, not the clock, which a busy machine stretches.
+  const { _reach: reach } = thread
+  const waits: number[] = []
+  const { setTimeout: later } = globalThis
+  t.teardown(() => {
+    globalThis.setTimeout = later
+  })
+  thread._reach = () => Infinity
+  globalThis.setTimeout = ((fn: () => void, ms: number) => {
+    waits.push(ms)
+    return later(fn, ms)
+  }) as never
+  thread._toBottom()
+  globalThis.setTimeout = later
+  thread._reach = reach
+  t.equal(waits.length, 1, 'tried again')
+  t.ok(waits[0] <= 16, 'within a frame, not after ' + waits[0] + ' ms')
 })
 
 test('typed while private and private no more: send asks once, then goes', (t) => {
@@ -5532,6 +5639,66 @@ test('a link for a machine you have says where your answers would go', (t) => {
   ui.addMachine({ ...NAS, inbox: 'https://elsewhere.example.org/x' })
   t.ok(says('changes where'))
   t.ok(says('elsewhere.example.org/x'))
+})
+
+test('a machine on relays is added from its link the same way, and says how it stands', async (t) => {
+  const on: boolean[] = []
+  const { messenger, ui, machines } = withMachines(t, { setNostr: (yes: boolean) => on.push(yes) })
+  const says = (words: string) => texts(ui.root).some((s) => s.includes(words))
+  const { key, name } = NAS
+  const relays = ['wss://one.example.org', 'wss://two.example.org']
+  // No push app needed, nor a phone.
+  machines.here = false
+  messenger.nostr = new FakeNostr() as never
+  messenger.addMachine(NAS)
+  ui.setup.nostr = false
+  ui.open('machines')
+  ui._machines._link.value = invite({ key, relays, name })
+  ui._machines._link.emit('submit')
+  t.ok(says('one.example.org'))
+  t.ok(says('two.example.org'))
+  t.ok(says('changes where'), 'it was on ntfy')
+  t.ok(says('turns nostr on'))
+  ui._machines._add()
+  t.deepStrictEqual(on, [true])
+  const contact = messenger.contacts.byMachine(key)!
+  t.deepStrictEqual(contact.machine, { key, relays })
+  t.equal(ui.selected, contact)
+  t.ok(says('one.example.org, two.example.org'), 'its info names them')
+
+  machines.now = 'away'
+  ui.render()
+  t.ok(says('none of its relays is connected'))
+  machines.now = 'on'
+  ui.render()
+  t.ok(says('comes when you open it'), 'nothing here brings it while closed')
+  machines.now = 'telling'
+  ui.render()
+  t.notOk(says('ntfy server'))
+  machines.now = 'off'
+  ui.render()
+  await pressOn(ui, 'turn on nostr')
+  t.deepStrictEqual(on, [true, true])
+
+  // The same relays in another order go to the same place.
+  ui.addMachine({ key, relays: [...relays].reverse(), name })
+  t.notOk(says('changes where'))
+  ui.goBack()
+  // One on ntfy still needs a phone.
+  ui.addMachine(NAS)
+  t.ok(says('ntfy message a phone'))
+})
+
+test('a relay used for a machine alone goes with the machine', (t) => {
+  const nostr = Object.assign(new FakeNostr(), { publicKey: '8'.repeat(64) })
+  const messenger = new Messenger({ nostr: nostr as never })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  messenger.addMachine({ key: NAS.key, relays: ['wss://one.example.org'], name: 'nas' })
+  ui.setup.nostr = true
+  ui.setup.relays = []
+  ui.open('nostr')
+  t.ok(texts(ui.root).includes('only for messages with nas'))
+  t.notOk(texts(ui.root).includes('remove'))
 })
 
 test('a link opened during the first run waits for its end', (t) => {
