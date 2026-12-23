@@ -16,4 +16,4 @@ The Mac then shows "via your phone" with what the phone can send on, and your co
 
 ## The radio on the Mac
 
-A Mac on its own can hold the radio too. Plug the radio in over USB and tap **connect**: ekho uses USB when the radio is plugged in, and Bluetooth when it isn't. Your radio pairs with one device at a time, so disconnect it from the phone first.
+A Mac on its own can hold the radio too. Plug the radio in over USB and tap **connect**: ekho uses USB when the radio is plugged in, and Bluetooth when it isn't. With several radios it stays with the one you picked, even with another plugged in; **use another radio** changes it. Your radio pairs with one device at a time, so disconnect it from the phone first.

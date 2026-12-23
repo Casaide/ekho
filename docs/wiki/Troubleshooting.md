@@ -3,6 +3,9 @@
 **The radio won't connect.**
 Make sure the Meshtastic app isn't connected to it: the radio pairs with one phone at a time, and stops advertising while paired. Close the Meshtastic app, or turn Bluetooth off and on, and ekho tries again.
 
+**I have several radios. Which one does ekho use?**
+One at a time: the one named at the top of **settings** › **radio**. It never moves to another by itself, even when yours is off or far away. To change, tap **use another radio** there and pick from the list. The four letters and numbers at the end of each name are the last four of its node ID, as in the Meshtastic app. One missing from the list is off, or still connected to another app or phone.
+
 **It's slow getting the radio's list of radios.**
 A radio that has heard many others sends them one by one, and ekho shows the count as they come. It can take a few minutes the first time; keep the radio close. If it stops, ekho asks again, then starts over by itself. Still stuck: turn the radio off and on.
 

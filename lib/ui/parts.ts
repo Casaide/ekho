@@ -13,12 +13,14 @@ import {
   status,
   label,
   ago,
-  pathRow
+  pathRow,
+  press
 } from './kit.ts'
 import { server } from '../setup.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import type { Status } from '../messenger.ts'
+import type { Found } from '../radio-choice.ts'
 
 // The radio's card: state with a spinner while connecting, what we know of
 // the device once it's up, and the one button that fits. Shown on onboarding
@@ -75,24 +77,23 @@ export class DeviceCard {
   }
 
   render(): void {
-    const { radio, messenger } = this.ui
+    const { radio, messenger, choice } = this.ui
     const proxied = this.ui.proxied()
     if (proxied !== null) return this._renderProxied(proxied)
+    if (this.ui.choice.asking) return this._renderChoice()
 
     const info = this.ui.radioInfo
     const on = radio.state === 'on'
 
     clear(this._dot)
     this._dot.appendChild(dot(on))
-    this._title.text = on && info.longName ? info.longName : 'your radio'
+    this._title.text = on && info.longName ? info.longName : (choice.chosen?.name ?? 'your radio')
     this._roleIs(this.ui.role('lora'))
 
     const words: Record<string, string> = {
       off: 'not connected',
       connecting: radio.detail || 'connecting',
-      on:
-        'connected · ' +
-        (Bare.platform === 'android' || Bare.platform === 'ios' ? 'bluetooth' : 'usb'),
+      on: choice.via === null ? 'connected' : 'connected · ' + choice.via,
       waiting: radio.detail,
       failed: radio.detail
     }
@@ -117,6 +118,57 @@ export class DeviceCard {
         : busy
           ? button('cancel', () => this.ui.actions.disconnectRadio(), chip(colors.muted))
           : button('connect radio', () => this.ui.actions.connectRadio(), chip(colors.accent))
+    )
+    if (choice.chosen === null) return
+    this._buttons.appendChild(
+      button('use another radio', () => this.ui.actions.chooseRadio(), chip(colors.muted))
+    )
+  }
+
+  // The radios around, to tap the one to use. Nothing is connected
+  // meanwhile, as a radio in use can't be found.
+  _renderChoice(): void {
+    const { radio, choice, actions } = this.ui
+    clear(this._dot)
+    this._dot.appendChild(dot(false))
+    this._title.text = 'which radio?'
+    this._roleIs('off')
+    const none = 'looking: turn your radio on, and disconnect it from the Meshtastic app'
+    const looking = choice.found.length === 0 ? none : 'tap yours. ekho stays with it.'
+    // Bluetooth off or not allowed: said, as nothing more will turn up.
+    const failed = radio.state === 'failed' || radio.state === 'waiting'
+    status(this._state, this._wheel, radio, failed ? radio.detail : looking)
+
+    clear(this._details)
+    for (const found of choice.found) this._details.appendChild(this._found(found))
+
+    clear(this._buttons)
+    this._buttons.appendChild(button('cancel', () => actions.keepRadio(), chip(colors.muted)))
+  }
+
+  _found(found: Found): any {
+    const { choice, actions } = this.ui
+    const mine = choice.isChosen(found)
+    // What a port is called says little, but tells two apart.
+    const name = found.via === 'usb' ? found.id.replace('/dev/', '') : found.name
+    const how = found.via === 'usb' ? 'plugged in over usb' : 'bluetooth'
+    return press(
+      view(
+        {
+          gap: 2,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+          borderWidth: 1,
+          borderColor: mine ? colors.accent : colors.line,
+          borderRadius: 4,
+          cursor: 'pointer'
+        },
+        [
+          text(name ?? 'radio with no name', { color: colors.text, fontSize: 14 }, 1),
+          text(mine ? how + ' · used last' : how, { color: colors.muted, fontSize: 11 })
+        ]
+      ),
+      () => actions.pickRadio(found)
     )
   }
 

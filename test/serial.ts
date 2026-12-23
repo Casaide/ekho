@@ -93,6 +93,18 @@ test('serial: a port another app holds says what to do, and stops trying', async
   }
 })
 
+test('serial: another radio than the one wanted is let go as soon as it says who it is', async (t) => {
+  const port = new QuietPort()
+  const connecting = connectSerial('/dev/ttyACM0', () => port, { timeout: 5000, node: '!a7c3e91f' })
+  // Its node list never ends: not waited for.
+  port.emit('data', frame(fromRadio.myInfo(1)))
+  await connecting.then(
+    () => t.fail('connected to the wrong radio'),
+    (err: Error) => t.equal(err.message, 'another radio, !00000001')
+  )
+  t.ok(port.destroyed, 'closed')
+})
+
 test('serial: a radio unplugged while connecting is said plainly', async (t) => {
   const port = new QuietPort()
   const connecting = connectSerial('/dev/cu.usbmodem1101', () => port, { timeout: 5000 })

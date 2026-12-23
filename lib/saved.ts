@@ -59,6 +59,8 @@ const parts: Record<string, Check> = {
     ),
   geo: string,
   ble: string,
+  radio: (v) =>
+    object(v) && [v.ble, v.node, v.usb].every((s) => s === null || string(s)) && string(v.name),
   logs: object,
   direct: (v) => Number.isSafeInteger(v) && v >= 0,
   waking: object,
