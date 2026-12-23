@@ -2,15 +2,16 @@ import meshtastic from 'bare-meshtastic'
 import { batteryOf } from './battery.ts'
 import type { Battery } from './battery.ts'
 import { spotOf } from './where.ts'
-import { answer, extraOf } from './answers.ts'
+import { extraOf, textPacket } from './answers.ts'
 import type { Extra } from './answers.ts'
 import { giving, heardUser, nodeNum } from './radio-link.ts'
+import { radioLock } from './radio-lock.ts'
 import type { NodeUser } from './radio-link.ts'
 import ChannelWriter from './channel-writer.ts'
 import type { ChannelKey } from './channel-link.ts'
 import type { Timers } from './link.ts'
 
-const { Client } = meshtastic
+const { Client, nodeId } = meshtastic
 
 // bare-meshtastic's Client gives the whole sync one limit, 15 seconds, however
 // long the radio's node list. The wait is measured here instead, from the last
@@ -21,6 +22,10 @@ const NEVER = 2 ** 31 - 1
 // stopped.
 const QUIET = 5_000
 const LIMIT = 30_000
+
+// What our radio says when it couldn't lock a message as asked, and so didn't
+// send it.
+const CANT_LOCK = ['PKI_FAILED', 'PKI_SEND_FAIL_PUBLIC_KEY']
 
 // The count is said at most this often: a radio sends some 16 nodes a second.
 const COUNT = 1_000
@@ -50,7 +55,10 @@ export interface Sync {
 // `addChannel(channel)` and `dropChannel(index)` change its channels
 // (lib/channel-writer.ts), `channels` said each time they did.
 // Its messages carry what bare-meshtastic leaves out (lib/answers.ts), and
-// `send` takes a `reply`.
+// `send` takes a `reply`. One to somebody's radio goes locked to it whenever
+// that can be (lib/radio-lock.ts), and then only so; `refused` has the radios
+// ours couldn't do it for, until their key is heard or given again, and
+// `keys` is emitted when any of that changes.
 export default function sync(
   stream: any,
   opts: {
@@ -79,8 +87,24 @@ export default function sync(
   const client = new Client(stream, { syncTimeout: NEVER })
   client.on('message', (message: object) => Object.assign(message, extra))
   const plain = client.send.bind(client)
-  client.send = (text: string, opts: any = {}) =>
-    opts.reply === undefined ? plain(text, opts) : stream.write(answer(text, opts))
+  // Messages sent locked, by id, and whose radio each is for.
+  const locked = new Map<number, string>()
+  client.send = (text: string, opts: any = {}) => {
+    const node = opts.to === undefined ? null : nodeId(opts.to)
+    const lock = node === null ? null : radioLock(client, node).key
+    if (lock !== null) locked.set(opts.id, node!)
+    if (lock === null && opts.reply === undefined) return plain(text, opts)
+    return stream.write(textPacket(text, { ...opts, lock }))
+  }
+  client.refused = new Set()
+  client.on('ack', ({ id, reason }: { id: number; reason: string }) => {
+    const node = locked.get(id)
+    if (node === undefined) return
+    locked.delete(id)
+    if (!CANT_LOCK.includes(reason)) return
+    client.refused.add(node)
+    client.emit('keys')
+  })
   client.battery = null
   client.spots = new Map()
   client.users = new Map()
@@ -88,12 +112,14 @@ export default function sync(
   client.give = (user: NodeUser) => {
     stream.write(giving(user, client.nodeNum))
     client.given.set(user.id, user.key)
+    client.refused.delete(user.id)
     // It can be written to from now on. What the radio really kept, it says
     // the next time it sends its list.
     const num = nodeNum(user.id)
     const { id, longName, shortName } = user
     const known = client.nodes.get(num) ?? { num, snr: 0, hopsAway: null, user: null }
     client.nodes.set(num, { ...known, user: known.user ?? { id, longName, shortName } })
+    client.emit('keys')
   }
   const writer = new ChannelWriter(client, stream, timers)
   Object.assign(client, {
@@ -166,6 +192,8 @@ export default function sync(
       // The radio never takes another key for one it holds, whoever sends it.
       const held = client.users.get(user.id)
       client.users.set(user.id, { ...user, key: held?.key ?? user.key })
+      const again = client.refused.delete(user.id)
+      if (again || (held?.key ?? null) !== (held?.key ?? user.key)) client.emit('keys')
     }
     if (battery !== null) {
       client.battery = battery

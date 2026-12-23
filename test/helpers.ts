@@ -387,7 +387,14 @@ export const fromRadio = {
   text: (
     from: number,
     text: string,
-    opts: { id?: number; channel?: number; reply?: number; emoji?: boolean } = {}
+    // `key`: locked to our radio, with this key of the sender's.
+    opts: {
+      id?: number
+      channel?: number
+      reply?: number
+      emoji?: boolean
+      key?: Uint8Array
+    } = {}
   ) => {
     const data = b4a.concat([
       proto([
@@ -407,7 +414,15 @@ export const fromRadio = {
             [3, opts.channel ?? 0],
             [4, data]
           ]),
-          fixed32(6, opts.id ?? 1)
+          fixed32(6, opts.id ?? 1),
+          ...(opts.key === undefined
+            ? []
+            : [
+                proto([
+                  [16, opts.key],
+                  [17, 1]
+                ])
+              ])
         ])
       ]
     ])
@@ -497,8 +512,9 @@ export function fakeTimers() {
 
 // A connection between two devices, as the swarm would hand each its end.
 export function connect(a: Devices, b: Devices): { a: any; b: any } {
-  const one = new NoiseSecretStream(true, null, { keyPair: a.swarm.keyPair })
-  const two = new NoiseSecretStream(false, null, { keyPair: b.swarm.keyPair })
+  for (const devices of [a, b]) devices.need('linked')
+  const one = new NoiseSecretStream(true, null, { keyPair: a.keyPair })
+  const two = new NoiseSecretStream(false, null, { keyPair: b.keyPair })
   one.rawStream.pipe(two.rawStream).pipe(one.rawStream)
   one.on('open', () => {
     a.swarm.connections.add(one)

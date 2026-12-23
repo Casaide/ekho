@@ -48,7 +48,7 @@ The message box runs along the bottom. Under what you type, **private** or **not
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-private.png" width="230" align="right" alt="A conversation that stopped being private for one message, and is private again">
 
-ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key and anyone you reach by radio direct message have none.
+ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
 
 Inside a conversation it's about the next message. It sits at the left of the row under the message box: a solid green lock and **private**, or an open orange lock and **not private**. Tap it, or its ⓘ, for who can read it, which way it goes and, where there's something you can do about it, what.
 
@@ -56,20 +56,22 @@ A message goes by whichever way is up. When that stops being private, because No
 
 <br clear="right">
 
-| Lock        | Path                                                                      | Who can read it                                                       |
-| ----------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a direct connection, a private radio channel, a machine | Only the people in the conversation.                                  |
-| not private | IRC, a radio direct message, a public radio channel, places, ntfy         | The server, the bridge, or anyone listening: write as if it's public. |
+| Lock        | Path                                                                                              | Who can read it                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                  |
+| not private | IRC, a public radio channel, places, ntfy                                                         | The server, the bridge, or anyone listening: write as if it's public. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 
 A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it's not private.
 
-A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. If either radio is older, it goes under the channel's key instead. Your radio doesn't tell ekho which happened, so ekho doesn't call it private. A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
+A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **not private**, and a tap says why, for example that their radio runs an old version of Meshtastic. Before your radio is connected, it may say **can't tell yet**. Messages from before ekho kept this say nothing either way.
+
+A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
 
 ## What the labels mean
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation: a line where it stops being private, and a failed message">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation, and a message that failed">
 
 ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
 
@@ -114,7 +116,8 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
 - Previews are kept for a week, so they don't load again.
-- Only links from someone you added in person, sent in a way that proves it's them, load by themselves: loading one tells its site your internet address. For anyone else's, tap **show link**. Someone you chose to **always show** in a place counts too.
+- Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **show link**. The same goes for a message under a contact's name when something about it changed, such as another IRC login than their usual one, or their radio's key. Someone you chose to **always show** in a place counts as a contact here. To have every link wait for your tap, turn off **load links** in settings.
+- The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **play video**.
 - Only secure (`https`) links have previews.
 - A link to a point on a map shows as a position and opens on ekho's map: see [[Map]].
 

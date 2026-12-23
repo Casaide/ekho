@@ -89,7 +89,9 @@ export class LinkCard {
       this.root.appendChild(button('cancel', () => this.ui.actions.closeLink(), chip(colors.muted)))
     } else {
       this.root.appendChild(
-        note('all your messages on another device, such as a mac. link only your own.')
+        note(
+          'all your messages on another device, such as a mac. link only your own. they find each other over a public network, where others can see your internet address.'
+        )
       )
       this.root.appendChild(
         button('link a device ›', () => this.ui.actions.openLink(), chip(colors.accent))

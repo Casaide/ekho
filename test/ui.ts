@@ -1,4 +1,4 @@
-import tap from 'bare-tap'
+import { test } from './part.ts'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
@@ -54,7 +54,6 @@ import { contactLink } from '../lib/radio-link.ts'
 import { channelLink, invite as inviteTo } from '../lib/channel-link.ts'
 import { radioChannel } from '../lib/psk.ts'
 
-const { test } = tap
 const { Window } = native
 
 // Conversations as logs, as every device that isn't linked has them.
@@ -2770,7 +2769,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
-  t.ok(privacy(mesh, node, 'lora').says.includes('2.5 or later'), 'and when it is')
+  t.equal(privacy(mesh, node, 'lora').word, "can't tell yet", 'before the radio says')
   const both = privacyOf(mesh, node, { via: 'nostr', also: 'irc' })
   t.equal(both.locked, false, 'nor one that also came over irc')
   t.ok(both.says.includes('also came over irc'))
@@ -3002,7 +3001,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   t.ok(info.includes('split off'))
 })
 
-test('someone met in person: "not proven" on what is not, nothing on what is, and why', (t) => {
+test('who wrote it: nothing on an ordinary line, met or not, and what is known on a tap', (t) => {
   const nostr = new FakeNostr()
   const stream = new FakeStream()
   const messenger = new Messenger({ nostr: nostr as never })
@@ -3019,9 +3018,9 @@ test('someone met in person: "not proven" on what is not, nothing on what is, an
   ui.select(maya)
   ui.page = 'contact'
   ui.render()
-  t.ok(
-    texts(ui.root).some((s) => s.includes('not verified')),
-    'not met yet: says so'
+  t.notOk(
+    texts(ui.root).some((s) => /not (verified|proven|met)/.test(s)),
+    'not met yet: nothing against them'
   )
 
   messenger.met(maya, { nostr: key })
@@ -3035,29 +3034,65 @@ test('someone met in person: "not proven" on what is not, nothing on what is, an
   ui.render()
   const info = texts(ui.root)
   t.ok(
-    info.some((s) => s.includes('✓ met in person')),
-    'the badge on their info'
+    info.some((s) => s.includes('added in person')),
+    'a plain fact in their info'
   )
-  t.ok(info.includes("// what proves it's Maya"), 'and the keys that prove it')
+  t.ok(info.includes('// keys of Maya'), 'and the keys ekho knows them by')
+  t.notOk(
+    info.some((s) => s.includes('✓')),
+    'and no mark of it'
+  )
 
   ui.select(maya)
   ui.render()
   const shown = texts(ui.root)
-  t.equal(shown.filter((s) => s === 'not proven').length, 1, 'words on the one that is not')
+  t.notOk(shown.includes('not proven'), 'nothing on one by nick alone')
   t.notOk(shown.includes('✓'), 'nothing on the proven one')
   t.equal(shown.filter((s) => s === 'Maya').length, 1, 'named once, at the top')
 
   const [proven, line] = messenger.thread(maya)
   ui._thread._toggle(proven)
   t.ok(
-    texts(ui.root).some((s) => s.startsWith('Proven to be from Maya')),
+    texts(ui.root).some((s) => s.startsWith('From Maya: signed by their Nostr key')),
     'the proven one says so in its details'
   )
   ui._thread._toggle(line)
   t.ok(
-    texts(ui.root).some((s) => s.includes('anyone can use any name')),
-    'its details say why, in words'
+    texts(ui.root).some((s) => s.startsWith('From the nick of Maya')),
+    'the other how it is known'
   )
+})
+
+test('a radio chat says private when both radios have keys, and only a new key is marked', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new KeepingRadio()
+  const node = POCKET.id
+  radio.users.set(node, POCKET)
+  messenger.setRadio(radio as never)
+  const hear = (key: string) =>
+    radio.emit('message', { from: node, name: 'Ana', text: 'hi', direct: true, locked: true, key })
+  hear(POCKET.key)
+  const ana = messenger.contacts.byNode(node)!
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.select(ana)
+  t.equal(ui._thread._route.text, "can't tell yet", 'our radio has not said of itself')
+
+  radio.users.set(radio.id, { ...POCKET, id: radio.id, key: null as never })
+  radio.emit('keys')
+  ui.render()
+  t.equal(ui._thread._route.text, 'not private')
+  t.ok(ui._thread._privacy.text.includes('your radio has no key'))
+
+  radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
+  ui.render()
+  t.equal(ui._thread._route.text, 'private')
+  t.ok(ui._thread._privacy.text.startsWith('only you and Ana can read it'))
+  t.notOk(ui._thread._privacy.text.includes('in person'), 'nothing more to do')
+  t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
+
+  hear('3'.repeat(64))
+  ui.render()
+  t.ok(texts(ui.root).includes("their radio's key changed"))
 })
 
 test('a canned-looking line: "looks automated", still shown, and why on a tap', (t) => {
@@ -3243,7 +3278,7 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
   const row = composer._send.parent
   t.ok(
-    texts(row).some((v: string) => v.endsWith('private')),
+    texts(row).some((v: string) => v === "can't tell yet"),
     'how it goes sits in the row with send, not on a line of its own'
   )
 
@@ -3420,6 +3455,58 @@ test('both languages show together when asked: the Bulgarian, and the English un
   ui.render()
   shown = texts(ui.root)
   t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
+})
+
+test('with loading links off, even your own contacts wait for a tap', async (t) => {
+  const messenger = new Messenger({})
+  const fetched: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    loadLinks: false,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const maya = messenger.addContact({ nick: 'maya' })
+  messenger.send(maya, 'see https://a.example/page')
+
+  ui.select(maya)
+  ui.render()
+  t.ok(texts(ui.root).includes('show link'))
+  t.deepStrictEqual(fetched, [], 'no site is told anything')
+
+  let saved = 0
+  ui.on('loadLinks', () => saved++)
+  ui.back()
+  ui.open('settings')
+  const row = pressable(ui.root, 'each waits for your tap')!
+  row.emit('pointerdown', { x: 2, y: 2 })
+  row.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(saved, 1, 'kept')
+  ui.select(maya)
+  ui.render()
+  t.notOk(texts(ui.root).includes('show link'))
+  t.ok(fetched.includes('https://a.example/page'), 'turned on, it loads')
+
+  // Beside the settings on a wide window, the open chat follows at once.
+  ui.setWidth(1100)
+  ui.open('settings')
+  ui.select(maya)
+  t.notOk(texts(ui.root).includes('show link'))
+  ui.setLoadLinks(false)
+  t.ok(texts(ui.root).includes('show link'))
 })
 
 test('options by the text pick the language a chat goes out in, shown before it goes', async (t) => {
@@ -3711,7 +3798,12 @@ test('a card stands in for its link, once there is something to show', async (t)
   const video = 'https://example.test/clip.mp4'
   messenger.send(hills, 'the ridge today ' + video)
   draw()
-  t.ok(has('▶ play video'))
+  t.notOk(has('▶ play video'), 'its first frame is there, with no tap')
+  t.ok(
+    ui._thread._playing.get(video)!.player.html.includes('preload="metadata"'),
+    'not playing by itself'
+  )
+  t.notOk(has('■ stop'))
   t.ok(has('the ridge today'))
   t.notOk(has('https://'), 'a video: the player alone')
   await tap('the ridge today')
@@ -3751,7 +3843,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   known.set(page, null)
   draw()
   t.ok(has(page), 'nothing to show: the link')
-  t.notOk(has('↗'), 'and only that')
+  t.equal(texts(ui._thread._list).filter((s) => s === '↗').length, 1, "only that, and the video's")
   await tap(page)
   t.deepStrictEqual(opened, [page])
 
@@ -3769,6 +3861,88 @@ test('a card stands in for its link, once there is something to show', async (t)
     1,
     'a second link has a button, as a tap on the words opens the first'
   )
+})
+
+test("a contact's videos show without a tap, a stranger's or an open one's do not", (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const previews = { get: () => null, tried: () => true, on() {} }
+  const ui = new Ui(messenger, actions(), { compact: true, previews: previews as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const say = (text: string) => {
+    stream.serve(':bo!u@h PRIVMSG ana :' + text + '\r\n')
+    ui.render()
+  }
+  const count = (label: string) => texts(ui._thread._list).filter((s) => s === label).length
+  const players = () => [...ui._thread._playing.keys()]
+
+  stream.serve(':bo!u@h PRIVMSG ana :https://example.test/1.mp4\r\n')
+  const bo = messenger.contacts.byNick('bo')!
+  ui.select(bo)
+  ui.render()
+  t.equal(count('show link'), 1)
+  t.deepStrictEqual(players(), [], "a stranger's site hears nothing")
+
+  messenger.save(bo, true)
+  ui.render()
+  t.equal(count('show link'), 0, 'saved: shown right away')
+  t.deepStrictEqual(players(), ['https://example.test/1.mp4'])
+
+  say('http://example.test/open.mp4')
+  t.equal(count('▶ play video'), 1, 'not over an open connection')
+  t.equal(players().length, 1)
+
+  say('again https://example.test/1.mp4')
+  t.deepStrictEqual(players(), ['https://example.test/1.mp4'], 'said twice: the first keeps it')
+  t.ok(ui._thread._playing.get('https://example.test/1.mp4')!.player.html !== '', 'undisturbed')
+  t.equal(count('▶ play video'), 2)
+
+  const twice = 'https://example.test/twice.mp4'
+  say(twice + ' ' + twice)
+  t.equal(count('↗'), 2, 'twice in one message: one card')
+
+  for (let i = 2; i < 8; i++) say('https://example.test/' + i + '.mp4')
+  t.equal(players().length, 4, 'a few at most')
+
+  for (let i = 0; i < 40; i++) say('line ' + i)
+  t.deepStrictEqual(players(), [], 'off the page, let go')
+  ui._thread.earlier()
+  ui._thread._shown = ''
+  ui.render()
+  t.equal(players().length, 2, 'and back with it')
+
+  ui.setLoadLinks(false)
+  t.deepStrictEqual(players(), [], 'loading links turned off')
+  say('https://example.test/9.mp4')
+  t.deepStrictEqual(players(), [], 'nor any new one')
+  ui.setLoadLinks(true)
+
+  messenger.save(bo, false)
+  ui.render()
+  t.deepStrictEqual(players(), [])
+  messenger.save(bo, true)
+  ui.render()
+  t.equal(players().length, 2, 'saved again')
+
+  const a = 'https://example.test/a.mp4'
+  say(a)
+  say('https://example.test/b.mp4')
+  say('again ' + a)
+  const again = messenger.thread(bo).at(-1)!.id
+  ui._thread._play(a, 'video', again)
+  ui.render()
+  t.equal(count('■ stop'), 1, 'played in the last')
+  ui._thread._stop(a)
+  ui.render()
+  t.equal(count('■ stop'), 0)
+  const { player, id } = ui._thread._playing.get(a)!
+  t.equal(id, again)
+  t.ok(player.parent !== null, 'stopped: back to its first frame')
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {
@@ -5303,7 +5477,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   }
 
   t.ok(says('even when ekho is closed'))
-  t.ok(says('checked by its key'))
+  t.notOk(says('✓'))
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
   t.notOk(says('connect directly'))
@@ -5435,7 +5609,7 @@ test('a name in a place opens who they are, to join with someone you know', asyn
   await until(() => ui.page === 'contact')
   t.equal(ui.page, 'contact')
   let shown = texts(ui.root)
-  t.ok(shown.includes('on bitchat · not in your contacts · not verified'))
+  t.ok(shown.includes('on bitchat · not in your contacts'))
   t.notOk(shown.includes('message'), 'nothing to write to them alone')
   t.ok(shown.includes('open #sx2ty'))
 
@@ -5616,7 +5790,7 @@ test('a radio of someone you know is never added to whoever sends its link, or h
   t.notOk(has('add to'))
 })
 
-test("a radio's link says when it isn't proven who sent it, and what adding it changes", async (t) => {
+test("a radio's link says when anyone could have sent it, and what adding it changes", async (t) => {
   const { messenger, ui, stream, has, tap } = withLinks(t)
   const key = 'cc'.repeat(32)
   const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: [key] })
@@ -5625,7 +5799,7 @@ test("a radio's link says when it isn't proven who sent it, and what adding it c
   stream.serve(':ana!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
   ui.select(ana)
   await tap('Ana Pocket')
-  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('sent under the name of Ana'))
   t.ok(has('messages to Ana then go by radio whenever yours hears others'))
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
   t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
@@ -5655,7 +5829,7 @@ test("a radio's link signed by a key they hold is from them, met or not", async 
   })
   ui.select(lena)
   await tap('Ana Pocket')
-  t.notOk(has("it isn't proven"))
+  t.notOk(has('sent under the name of'))
   t.equal(pressable(ui.root, 'add to Lena')!.style.backgroundColor, colors.accent)
 })
 
@@ -6065,7 +6239,7 @@ test("a channel's link says when it isn't private, or not proven who sent it", a
   stream.serve(':ana!u@host PRIVMSG sam :' + inviteTo(open) + '\r\n')
   ui.select(ana)
   await tap('Open')
-  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('sent under the name of Ana'))
   t.ok(has('not private: anyone with a radio nearby can read it.'))
 })
 

@@ -256,15 +256,20 @@ export default class Linker extends EventEmitter {
     )
   }
 
-  // Suspends and resumes run one after the other, never two at once.
+  // Suspends and resumes run one after the other, never two at once. One that
+  // fails doesn't stop the next.
   suspend(): Promise<void> {
-    this._sleep = this._sleep.then(() => this.devices.suspend())
-    return this._sleep
+    return this._next(() => this.devices.suspend())
   }
 
   resume(): Promise<void> {
-    this._sleep = this._sleep.then(() => this.devices.resume())
-    return this._sleep
+    return this._next(() => this.devices.resume())
+  }
+
+  _next(turn: () => Promise<void>): Promise<void> {
+    const done = this._sleep.then(turn)
+    this._sleep = done.catch(noop)
+    return done
   }
 
   async destroy(): Promise<void> {

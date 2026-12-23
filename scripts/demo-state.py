@@ -136,6 +136,11 @@ said = [
 ]
 contacts = [mesh, crew, hills, topic, place, hike, lena, tomas, aiko, noor, jules, box]
 # As the Meshtastic app has them: an answer to a message, and emoji on one.
+# Both radios have keys, so what went by radio to one person went locked.
+for person_ in (lena, tomas):
+    for m in threads[person_['id']]:
+        if m['via'] == 'lora':
+            m['key'] = 'private'
 lena_said = threads[lena['id']]
 lena_said[3]['reply'] = {'packet': 1, 'name': 'Lena', 'text': lena_said[2]['text']}
 lena_said[4]['reactions'] = [{'emoji': '🎉', 'from': None, 'address': None, 'state': 'delivered'}]

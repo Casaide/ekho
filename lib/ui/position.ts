@@ -8,7 +8,7 @@ import type { Point } from '../map.ts'
 import { apart, far } from '../map.ts'
 import { positionLink, positionText, rough } from '../position.ts'
 import { displayName } from '../contacts.ts'
-import { privacy } from './privacy.ts'
+import { privacy, type Privacy } from './privacy.ts'
 import { colors, view, text, button, chip, lock, primary, ago } from './kit.ts'
 import { buttons, panel } from './map-panel.ts'
 
@@ -102,7 +102,7 @@ export default class Choosing {
   // `aim` is null from too far out to mean anywhere.
   panel(aim: Point | null, mine: Spot | null, render: () => void): any {
     const contact = this.contact!
-    const { locked, says } = this._privacy(contact)
+    const { locked, word, says } = this._privacy(contact)
     const cancel = button('cancel', () => this.ui.back(), chip(colors.text))
     const title = text(
       'send a position to ' + displayName(contact),
@@ -146,7 +146,7 @@ export default class Choosing {
           ]),
       view({ flexDirection: 'row', gap: 8 }, [
         lock(locked),
-        text((locked ? 'private: ' : 'not private: ') + says, {
+        text(word + ': ' + says, {
           color: locked ? colors.accent : colors.irc,
           fontSize: 12,
           lineHeight: 17,
@@ -170,7 +170,7 @@ export default class Choosing {
     this.ui.back()
   }
 
-  _privacy(contact: Contact): { locked: boolean; says: string } {
+  _privacy(contact: Contact): Privacy {
     const { messenger } = this.ui
     return privacy(messenger, contact, messenger.routeFor(contact))
   }

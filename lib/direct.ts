@@ -13,6 +13,14 @@ export interface Dht extends EventEmitter {
   connect(key: Uint8Array, opts: { keyPair: KeyPair }): Connection
 }
 
+// Where it comes from (lib/devices.ts): made once needed, as being on it shows
+// others our address, and let go of when it isn't.
+export interface Net {
+  dht: Dht | null
+  need(why: 'direct'): void
+  done(why: 'direct'): void
+}
+
 interface Server {
   listen(keyPair: KeyPair): Promise<unknown>
   close(): Promise<unknown>
@@ -82,10 +90,12 @@ export const FAILING = 4
 // someone couldn't be reached `FAILING` times in a row; active when whether
 // it connects at all changed; warning (err).
 export default class Direct extends EventEmitter {
-  dht: Dht
+  // Null until someone agreed.
+  dht: Dht | null
   // On screen or only just not, or holding on.
   active: boolean
 
+  _net: Net
   _people: () => { people: Person[]; pair: KeyPair }
   _wanted: () => string[]
   _now: () => number
@@ -107,12 +117,14 @@ export default class Direct extends EventEmitter {
   _wakes: number
   _closed: boolean
   _moved: () => void
+  _back: () => void
 
-  constructor(dht: Dht, opts: DirectOptions = {}) {
+  constructor(net: Net, opts: DirectOptions = {}) {
     super()
-    this.dht = dht
+    this.dht = null
     this.active = true
 
+    this._net = net
     this._people = opts.people!
     this._wanted = opts.wanted ?? (() => [])
     this._now = opts.now ?? Date.now
@@ -133,7 +145,8 @@ export default class Direct extends EventEmitter {
 
     // Another network: whoever couldn't be reached from the last may be.
     this._moved = () => this._tries.clear()
-    dht.on('network-change', this._moved)
+    // Awake again: nothing could be answered or dialled till now.
+    this._back = () => this.check()
   }
 
   // Contacts connected now, by id.
@@ -192,14 +205,26 @@ export default class Direct extends EventEmitter {
       if (person?.by !== link.person.by || !this.active) this._drop(key)
       else link.person = person
     }
-    this._turn(this.active && people.length > 0 ? pair : null)
-    if (this.active && !this.dht.suspended) this._dial(people)
+    const on = this.active && people.length > 0
+    if (on) this._use()
+    else this._net.done('direct')
+    this._turn(on ? pair : null)
+    if (on && !this.dht!.suspended) this._dial(people)
+  }
+
+  _use(): void {
+    this._net.need('direct')
+    if (this.dht !== null) return
+    this.dht = this._net.dht!
+    this.dht.on('network-change', this._moved)
+    this.dht.on('resume', this._back)
   }
 
   async close(): Promise<void> {
     this._closed = true
     clearInterval(this._tick)
-    this.dht.off('network-change', this._moved)
+    this.dht?.off('network-change', this._moved)
+    this.dht?.off('resume', this._back)
     for (const key of [...this._links.keys()]) this._drop(key)
     if (this._turning !== null) await this._turning
     await this._stop()
@@ -210,7 +235,7 @@ export default class Direct extends EventEmitter {
   // again.
   _turn(pair: KeyPair | null): void {
     const key = pair === null ? null : b4a.toString(pair.publicKey, 'hex')
-    if (key === this._answering || this._turning !== null || this.dht.suspended) return
+    if (key === this._answering || this._turning !== null || this.dht!.suspended) return
     this._turning = this._answer(pair, key)
       .catch((err) => {
         this._answering = null
@@ -224,7 +249,7 @@ export default class Direct extends EventEmitter {
   async _answer(pair: KeyPair | null, key: string | null): Promise<void> {
     await this._stop()
     if (pair === null || this._closed) return
-    this._server = this.dht.createServer(
+    this._server = this.dht!.createServer(
       { firewall: (remote) => !this._lets(remote) },
       (conn: Connection) => this._onconnection(conn)
     )
@@ -256,7 +281,7 @@ export default class Direct extends EventEmitter {
       if (person === undefined || this._links.has(person.key)) continue
       if ((this._tries.get(id)?.at ?? 0) > this._now()) continue
       dials++
-      const conn = this.dht.connect(b4a.from(person.key, 'hex'), { keyPair: person.pair })
+      const conn = this.dht!.connect(b4a.from(person.key, 'hex'), { keyPair: person.pair })
       conn.on('open', () => this._onopen(link))
       const link = this._add(conn, person, false)
     }

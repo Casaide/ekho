@@ -554,6 +554,18 @@ export function alone(contacts: Contact[], relays: string[]): Map<string, Contac
   return found
 }
 
+// The relays to connect to: everyone's, and those kept to with someone. None
+// before setup is done, as they see our address, and that's where they can be
+// turned off.
+export function relaysToUse(
+  setup: { nostr: boolean; relays: string[] },
+  contacts: Contact[],
+  onboarded: boolean
+): string[] {
+  if (!setup.nostr || !onboarded) return []
+  return [...setup.relays, ...alone(contacts, setup.relays).keys()]
+}
+
 // The relays it's about: the one wanted, and the last one kept to.
 function about(state: OnlyRelay | null): string[] {
   return [...new Set([state?.url ?? null, state?.was ?? null])].filter((url) => url !== null)

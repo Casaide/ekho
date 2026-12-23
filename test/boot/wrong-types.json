@@ -2,6 +2,7 @@
   "pinned": 5,
   "inBulgarian": ["#hilltops"],
   "originals": "yes",
+  "loadLinks": "yes",
   "where": [1],
   "shown": "everyone",
   "phone": { "status": { "radio": "on" }, "near": [] },

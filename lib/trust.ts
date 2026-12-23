@@ -1,12 +1,13 @@
 import type { Contact, Message, Proof } from './types.ts'
 
 // How far a received message is proven to come from the person it names.
-// `proven`: by a key you got from them in person. `unproven`: from someone
-// you met, over a path that can't tell who sent it (an IRC nick, a radio's
-// name, a bridge). Null when there's nothing to say: your own messages, and
-// people you've never met, who are unverified anyway. `suspect`: the IRC
-// server says someone else's account sent it, or nobody logged in, not the
-// account they gave you.
+// `proven`: by a key you got from them in person. `unproven`: from someone you
+// met, over a path that can't tell who sent it (an IRC nick, a bridge), said
+// only in a message's details, as it's nothing against them. Null when
+// there's nothing to say: your own messages, and people you've never met.
+// `suspect`, the only one with a word beside it: something isn't as before: the
+// IRC server that someone else's account sent it, or nobody logged in, not the
+// account they gave you, or their radio's key isn't the one it was.
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
 
 // The path whose keys prove a message that came over each carrier.
@@ -18,11 +19,33 @@ const PATH: Record<string, Proof['path']> = {
 
 export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.state !== 'received' || msg.notice === true) return null
-  if (sender === null || sender.verified === null) return null
+  if (sender === null) return null
+  if (msg.rekeyed === true) return 'suspect'
+  if (sender.verified === null) return null
   if (proves(sender, msg)) return 'proven'
+  return misnamed(sender, msg) ? 'suspect' : 'unproven'
+}
+
+// Whether the IRC server says it came from another account than the one they
+// gave you, or from nobody logged in.
+function misnamed(sender: Contact, msg: Message): boolean {
   const given = accounts(sender, msg)
-  if (given.length > 0 && !given.some((a) => same(a, named(msg)!))) return 'suspect'
-  return 'unproven'
+  return given.length > 0 && !given.some((a) => same(a, named(msg)!))
+}
+
+// Whether something says a message under their name isn't from them: their
+// radio's key isn't the one it was, another login than theirs, or a Nostr key
+// that isn't one of theirs.
+export function doubted(sender: Contact, msg: Message): boolean {
+  if (msg.rekeyed === true) return true
+  if (proves(sender, msg)) return false
+  if (misnamed(sender, msg)) return true
+  return msg.proof?.kind === 'key' && msg.proof.via === 'nostr' && !signed(sender, msg)
+}
+
+// Whether it came locked with the key our radio knows theirs by.
+function byRadio(msg: Message): boolean {
+  return msg.proof?.via === 'lora'
 }
 
 // Whether the IRC server says a message came from an account they gave you
@@ -73,11 +96,19 @@ export function proves(sender: Contact, msg: Message): boolean {
 // in person: it's from whoever you've been writing to by that name.
 export function signed(sender: Contact, msg: Message): boolean {
   if (proves(sender, msg)) return true
+  if (byRadio(msg)) return msg.rekeyed !== true
   const proof = msg.proof
   return proof?.kind === 'key' && proof.via === 'nostr' && sender.nostr.includes(proof.key)
 }
 
-// What a mark means, said once in plain words when it's tapped. `sender`,
+// What's different about a message, beside its time: the plain fact, and never
+// a doubt about who sent it. Null when nothing is.
+export function changed(trust: Trust, msg: Message): string | null {
+  if (trust !== 'suspect') return null
+  return msg.rekeyed === true ? "their radio's key changed" : 'not their usual login'
+}
+
+// The rest of it, in plain words when the message is tapped. `sender`,
 // for how their key came and what their IRC account says.
 export function explain(
   trust: Trust,
@@ -86,7 +117,14 @@ export function explain(
   sender: Contact | null = null
 ): string {
   if (trust === 'proven' && msg.proof!.via === 'ntfy-private') {
-    return 'Proven to be from ' + name + ': signed by its key, which you got when you added it.'
+    return 'From ' + name + ': signed by its key, which you got when you added it.'
+  }
+  if (msg.rekeyed === true) {
+    return (
+      'Locked with another key than the radio of ' +
+      name +
+      " used before. That's normal after it's reset or replaced."
+    )
   }
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
@@ -95,30 +133,22 @@ export function explain(
       key?.how === 'sent'
         ? ', which their phone sent you later, signed by the phone you met.'
         : ', which you got when you met.'
-    return 'Proven to be from ' + name + ': ' + PROVED[msg.proof!.via] + how
+    return 'From ' + name + ': ' + PROVED[msg.proof!.via] + how
   }
   const given = sender === null ? [] : accounts(sender, msg)
   if (trust === 'suspect' && msg.unnamed !== undefined) {
     return (
-      "The server says this nick isn't logged in, but " +
-      name +
-      ' gave you the account ' +
-      given[0] +
-      ' when you met. It may not be ' +
-      name +
-      '.'
+      'Sent without logging in to the server. ' + name + ' usually logs in as ' + given[0] + '.'
     )
   }
   if (trust === 'suspect') {
     return (
-      'The server says this came from the account ' +
+      'Sent logged in to the server as ' +
       msg.proof!.key +
-      ', not ' +
+      '. ' +
+      name +
+      ' usually logs in as ' +
       given[0] +
-      ', the one ' +
-      name +
-      ' gave you when you met. It may not be ' +
-      name +
       '.'
     )
   }
@@ -128,8 +158,11 @@ export function explain(
       name +
       "'s account: logged in as " +
       msg.proof!.key +
-      ", the one they gave you when you met. That's the server's word, not a check."
+      ', the one they gave you when you met.'
     )
+  }
+  if (trust === 'unproven' && byRadio(msg)) {
+    return 'From the radio of ' + name + ': only the radio with its key can have sent it.'
   }
   if (trust === 'unproven') return (UNPROVEN[msg.via] ?? UNPROVEN.irc).replace('NAME', name)
   return ''
@@ -140,13 +173,11 @@ const PROVED: Record<string, string> = {
   log: "written in their phone's log"
 }
 
-const ANYONE = ', where anyone can use any name, so this may not be NAME.'
-
 const UNPROVEN: Record<string, string> = {
-  irc: 'Sent over IRC' + ANYONE,
-  lora: 'Sent over the radio' + ANYONE,
-  geo: 'You said this Bitchat user is NAME. Nothing they sent proves it.',
-  ntfy: 'Sent to an ntfy topic' + ANYONE,
-  nostr: "Signed by a Nostr key you didn't get from NAME in person, so it may not be theirs.",
-  log: "Written in a log you didn't get from NAME in person, so it may not be theirs."
+  irc: 'From the nick of NAME.',
+  lora: 'From the radio of NAME, as it names itself.',
+  geo: 'From the Bitchat user you said is NAME.',
+  ntfy: 'Sent to an ntfy topic, which only goes by the name given.',
+  nostr: 'From NAME: signed by a Nostr key of theirs.',
+  log: "From NAME: written in their phone's log."
 }

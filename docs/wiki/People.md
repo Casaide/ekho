@@ -12,35 +12,31 @@ In **settings › you › profile** you set a picture, a name and a line about y
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. If you haven't met them in person, their info says **not met in person**, since anyone could use a friend's photo. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
-## Verified: people you met in person
+## When something about a message changed
 
-Anyone can use any IRC nick or radio name, so a name alone doesn't prove who wrote something. Add someone in person (see [[Bluetooth]]) and they become **verified**: their info shows **✓ met in person**, and lists **what proves it's them**, the keys their phone handed over (their Nostr key, their phone's key, their Bluetooth chat).
+Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more:
 
-From then on, their messages are expected to be proven theirs, signed by a key you got when you met (Nostr, or Bluetooth chat). In your chat with them, only what's out of the ordinary is marked:
+- **their radio's key changed.** Normal after a radio is reset or replaced. It shows once, on the first message with the new key.
+- **not their usual login.** On IRC, it was sent from another account than the one they gave you when you added them in person, or without logging in. This shows in channels too, on servers that say who's logged in (most modern ones do).
 
-- **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
-- **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
+## Add someone in person
 
-A message with neither is proven. Its details say how. Nothing said in a channel can be proven, so only the warning shows there.
+Adding someone in person (see [[Bluetooth]]) swaps keys between your phones, so ekho can tell their messages by them. Their info then says **added in person**, and lists those keys.
 
-People you haven't met show none of these: their info says **not verified**.
-
-If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never proves a message, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
-
-If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and their messages over it count as proven from then on. A key they stop using proves only what came before. A new phone can't vouch for itself: meet again.
+If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and ekho knows their messages by it from then on. A new phone can't vouch for itself: meet again.
 
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 
 ## Let someone through Do Not Disturb (Android)
 
-Messages proven to be from someone you met in person arrive as their own conversation, listed under **Conversations** in the notification shade. Messages that aren't proven, even from them, arrive as ordinary notifications, so nobody using their nick can get through. To let one person through Do Not Disturb:
+Messages that came with a key you got from someone in person arrive as their own conversation, listed under **Conversations** in the notification shade. Any other message, even from them, arrives as an ordinary notification, so nobody using their nick can get through. To let one person through Do Not Disturb:
 
 1. When a message from them arrives, long-press the notification and choose **Priority**.
 2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
 
-Nobody else, no channel, and no unproven message gets through. ekho doesn't need access to your phone's contacts for this.
+Nobody else, no channel, and no message without their key gets through. ekho doesn't need access to your phone's contacts for this.
 
 ## Connect with someone from IRC or the radio
 
@@ -48,7 +44,7 @@ Nobody else, no channel, and no unproven message gets through. ekho doesn't need
 
 You know someone from IRC or their radio, and you both use ekho? Open their info and tap **ask to connect on ekho**. They get a short message with your ekho contact, the way you already talk. In ekho it shows as a card: if they tap **connect** on it, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message. The card in your chat says whether they've said yes yet.
 
-Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Connecting doesn't prove who someone is, as anyone can use a nick or a radio name: they stay **not verified** until you meet. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
+Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Anyone can use a nick or a radio name, so be sure it's them. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
 
 ## Message requests
 
@@ -95,7 +91,7 @@ Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`.
 - If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it, or someone may be posing as them: ask before you replace it. Your radio can still refuse a new key.
 - A relay or a gateway that **doesn't take messages** can't be added, as nobody would read what you send it.
 
-Anyone can make a link with any name on it, so a radio added this way never makes someone **verified**.
+Anyone can make a link with any name on it, so add one only if you know whose it is.
 
 ## Share your radio
 
