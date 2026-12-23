@@ -343,6 +343,8 @@ export interface Message {
   // Over Nostr: the message's own id (its rumor's), the same on both
   // sides, so a copy that came another way is known as this one.
   rumor?: string
+  // Ours over Nostr: how many copies of it went into our log with them.
+  copies?: number
   // Received long after its sender wrote it (a relay held it): placed where
   // it was written, by `time`, not at the end.
   late?: boolean

@@ -7,7 +7,7 @@ import NoiseSecretStream from '@hyperswarm/secret-stream'
 import LogCarrier from 'anypath/log'
 import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
-import Messenger, { isWaiting } from '../lib/messenger.ts'
+import Messenger, { AGAIN, isWaiting } from '../lib/messenger.ts'
 import type { Contact } from '../lib/types.ts'
 import { FakeNostr, FakeRadio, clock } from './helpers.ts'
 
@@ -429,6 +429,36 @@ test('their ekho from before keeps the copy unread: not delivered, and it goes a
   unlink()
 })
 
+test('sent again to an ekho that never answers, at most three copies of it go in the log', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend } = await meet(mine, theirs)
+  const nostr = new FakeNostr()
+  mine.messenger.addPaths({ nostr: nostr as never, ntfy: null, geo: null })
+  mine.messenger.link(friend, { nostr: 'b'.repeat(64) })
+  nostr.relay(true)
+  theirs.messenger._onagain = () => {}
+  const msg = mine.messenger.send(friend, 'dinner at 8?')
+
+  let copies = 0
+  const { logs } = mine.messenger
+  const send = logs!.send.bind(logs)
+  logs!.send = (peer, out) => {
+    if (out.data?.type === AGAIN) copies++
+    return send(peer, out)
+  }
+  const unlink = await link(mine, theirs)
+  for (let run = 0; run < 5; run++) {
+    // As after a restart: what went this run is forgotten, the message kept.
+    mine.messenger._sentAgain.clear()
+    mine.messenger._sendAgain()
+  }
+  t.equal(copies, 3)
+  t.equal(msg.state, 'sent')
+  t.equal(mine.messenger.toJSON().threads[friend.id].at(-1)!.copies, 3, 'counted in what is saved')
+  unlink()
+})
+
 test('lines from before rumor ids: the copy finds its original by words and time, and shows once', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')
@@ -458,6 +488,10 @@ test('lines from before rumor ids: the copy finds its original by words and time
   t.equal(lines.length, 1, 'shown once')
   t.equal(shown, 0, 'and not told again')
   t.equal(lines[0].rumor, msg.rumor, 'known by its id from now on')
+
+  // The one the copy was of, held by a relay till now.
+  theirNostr.hear('a'.repeat(64), 'ok', msg.dated, msg.rumor)
+  t.equal(theirs.messenger.thread(me).length, 1, 'come late over Nostr, still once')
   unlink()
 })
 

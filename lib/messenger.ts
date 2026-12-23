@@ -176,6 +176,9 @@ export const AGAIN = 'ekho/again'
 export const AGAIN_GOT = 'ekho/again/got'
 const AGAIN_BACK = 2 * 24 * 60 * 60 * 1000
 const AGAIN_LINES = 50
+// How many copies of one go in the log at most: an ekho that never answers
+// would get another every run, in a log that never shrinks.
+const AGAIN_TRIES = 3
 // A line from before rumor ids is the original when its words match and it
 // came this close to when the copy says it was written.
 const AGAIN_NEAR = 10 * 60 * 1000
@@ -2450,6 +2453,7 @@ export default class Messenger extends EventEmitter {
     }
     const sent = carrier.send(this.peerOf(contact), out)
     // Its own id, to know a copy sent again another way as this one.
+    if (sent.ref !== msg.rumor) delete msg.copies
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
 
@@ -2613,7 +2617,11 @@ export default class Messenger extends EventEmitter {
       if (sent.state !== 'delivered' && sent.state !== 'failed') return
       this._again.delete(sent.via + ':' + sent.id)
       // Tried again at the next chance.
-      if (sent.state === 'failed') this._sentAgain.delete(again)
+      if (sent.state === 'failed') {
+        this._sentAgain.delete(again)
+        again.copies = again.copies! - 1
+        this.emit('update', again)
+      }
       return
     }
     if (sent.via === 'lora' && this._reacting.has(sent.id)) {
@@ -2894,12 +2902,17 @@ export default class Messenger extends EventEmitter {
         if (this.nostr === null) continue
         msg.rumor ??= this._refOf(contact, msg)
       } else if (msg.time < since || msg.state !== 'sent') continue
+      // Not one that waits: keeping to one relay, their ekho answers.
+      else if ((msg.copies ?? 0) >= AGAIN_TRIES) continue
       if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
       const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
       const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
       if (sent.state === 'failed') continue
       this._sentAgain.add(msg)
       this._again.set(sent.via + ':' + sent.id, msg)
+      msg.copies = (msg.copies ?? 0) + 1
+      // So the count is saved.
+      this.emit('update', msg)
     }
   }
 
