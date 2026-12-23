@@ -166,15 +166,9 @@ wrap
 check open 0
 one open
 
-# tap <words>: whatever starts with them on screen, or nothing.
-tap() {
-  at=$(shows "$1")
-  [ -n "$at" ] || return 0
-  adb shell input tap $at
-}
-
 # Where on screen something starting with these words is.
 shows() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
@@ -206,12 +200,14 @@ if adb shell dumpsys notification --noredact | grep "pkg=$app " | grep -q "tag=r
 fi
 adb shell cmd statusbar expand-notifications
 sleep 4
-tap Friend
+at=$(shows Friend)
+[ -z "$at" ] || adb shell input tap $at
 sleep 8
-if [ -n "$(shows 'See you at seven')" ] && [ -z "$(shows nostr)" ]; then
+# By the message box: only an open chat says who can read it.
+if [ -n "$at" ] && [ -n "$(shows 'See you at seven')" ] && [ -n "$(shows private)" ]; then
   echo "ok   tapped (opened the chat)"
 else
-  echo "FAIL tapped: the chat isn't open"
+  echo "FAIL tapped: the chat isn't open (notification at '$at')"
   adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40 || true
   failed=1
 fi

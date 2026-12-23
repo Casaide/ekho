@@ -3101,6 +3101,19 @@ test("a contact's line in a channel: its details say whose it is, how that is kn
   t.equal(ui.selected, maya)
   ui.back()
   t.equal(ui.selected, town, 'and back to the channel')
+
+  // The server says someone else sent it, under her nick.
+  messenger.met(maya, {})
+  maya.logins = [{ server: 'irc', account: 'maya', nick: 'mk_1', since: 0 }]
+  hers.proof = { via: 'irc', kind: 'server', key: 'zed', server: 'irc' }
+  ui._thread._open = null
+  ui._thread._toggle(hers)
+  t.ok(details().includes('Maya ›'), 'whose nick it is')
+  t.ok(details().some((s) => s.startsWith('Sent logged in to the server as zed')))
+  t.notOk(
+    details().some((s) => /in your contacts|on irc$/.test(s)),
+    'but not that it is her'
+  )
 })
 
 test('a radio chat says private when both radios have keys, and only a new key is marked', (t) => {

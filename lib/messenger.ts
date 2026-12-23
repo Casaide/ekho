@@ -2619,7 +2619,9 @@ export default class Messenger extends EventEmitter {
       // Tried again at the next chance.
       if (sent.state === 'failed') {
         this._sentAgain.delete(again)
-        again.copies = again.copies! - 1
+        if (again.copies !== undefined) again.copies--
+      } else {
+        // So the count is saved.
         this.emit('update', again)
       }
       return
@@ -2911,8 +2913,6 @@ export default class Messenger extends EventEmitter {
       this._sentAgain.add(msg)
       this._again.set(sent.via + ':' + sent.id, msg)
       msg.copies = (msg.copies ?? 0) + 1
-      // So the count is saved.
-      this.emit('update', msg)
     }
   }
 

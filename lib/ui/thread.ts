@@ -1186,10 +1186,15 @@ export default class Thread {
     // Under a nick or a radio's name in a channel: whose it is, if you saved
     // them, a tap from their info.
     if (contact.channel && sender?.saved) {
-      const whose = row('contact', displayName(sender) + ', in your contacts ›', colors.accent)
+      // Something says it isn't from them: only that the nick is theirs.
+      const doubt = doubted(sender, msg)
+      const name = displayName(sender)
+      const whose = doubt
+        ? row('nick of', name + ' ›')
+        : row('contact', name + ', in your contacts ›', colors.accent)
       whose.style = { ...whose.style, cursor: 'pointer' }
       this._detail.appendChild(press(whose, () => this.ui.showInfo(sender)))
-      const names = otherNames(sender, msg.from)
+      const names = doubt ? [] : otherNames(sender, msg.from)
       if (names.length > 0) this._detail.appendChild(row('also', names.join(' · ')))
     }
     if (sender !== null) {
