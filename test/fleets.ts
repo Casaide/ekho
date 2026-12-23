@@ -17,7 +17,8 @@ import {
   stands,
   stateOf,
   verdict,
-  beside
+  beside,
+  reads
 } from '../lib/describes.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
@@ -62,7 +63,8 @@ const ATTIC = {
     { name: 'photos', ok: 'up', busy: ['starting', 'restarting'] },
     { name: 'wifi', ok: ['up', 'idle'] },
     { name: 'door', label: 'door open', ok: false },
-    { name: 'floor' }
+    { name: 'floor' },
+    { name: 'details', display: 'details' }
   ]
 }
 
@@ -203,7 +205,9 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
     {
       words: ['playing', '86 moves'],
       bars: [{ label: 'new picture', progress: 0.25 }],
-      rows: [{ name: 'other', label: 'other', value: '1', is: 'plain' }]
+      rows: [{ name: 'other', label: 'other', value: '1', is: 'plain' }],
+      stats: [],
+      details: new Map()
     },
     'and what it never said how to draw'
   )
@@ -216,7 +220,9 @@ test('what is not well is said first, by name, and a command stands with what it
     about.commands.map((c) => c.on),
     ['photos', null]
   )
-  const now = (state: object) => stands(about, state as Record<string, unknown>).rows
+  const all = (state: object) => stands(about, state as Record<string, unknown>)
+  const now = (state: object) => all(state).rows
+  const said = (state: object) => verdict(all(state), 0)
   const well = { photos: 'up', wifi: 'up', door: false, floor: '2nd' }
   t.deepStrictEqual(
     now(well).map((r) => [r.label, r.value, r.is]),
@@ -227,20 +233,30 @@ test('what is not well is said first, by name, and a command stands with what it
       ['floor', '2nd', 'plain']
     ]
   )
-  t.deepStrictEqual(verdict(now(well)), { words: 'all well', is: 'ok', not: 0 })
-  t.deepStrictEqual(verdict(now({ ...well, photos: 'restarting', wifi: 'failed' })), {
+  t.deepStrictEqual(said(well), { words: 'all well', is: 'ok', not: 0 })
+  t.deepStrictEqual(said({ ...well, photos: 'restarting', wifi: 'failed' }), {
     words: 'wifi: failed · photos: restarting',
     is: 'wrong',
     not: 2
   })
-  t.equal(verdict(now({ ...well, photos: 'starting' }))!.is, 'busy')
-  t.equal(verdict(now({ photos: 'up', door: true }))!.words, 'door open: yes · wifi: not known')
-  t.equal(verdict(now({})), null, 'nothing said yet')
-  t.equal(verdict(now({ floor: '2nd' })), null, 'nor what never says what is well')
+  t.equal(said({ ...well, photos: 'starting' })!.is, 'busy')
+  t.equal(said({ photos: 'up', door: true })!.words, 'door open: yes · wifi: not known')
+  t.notEqual(said({})!.is, 'ok', 'nothing said yet is not all well')
+  const never = describes(
+    JSON.stringify({ state: [{ name: 'floor' }, { name: 'b', ok: [] }] }),
+    'x'
+  )
+  t.equal(verdict(stands(never, { floor: '2nd', b: 'x' }), 0), null)
+  const song = {
+    commands: [{ name: 'skip', on: 'song' }],
+    state: [{ name: 'song' }, { name: 'on', ok: true }]
+  }
+  const player = describes(JSON.stringify(song), 'player')
+  t.equal(verdict(stands(player, { on: true }), 0)!.is, 'ok', 'no song on is nothing wrong')
   const many = Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, ...up }))
-  const all = Object.fromEntries(many.map((f) => [f.name, 'stopped']))
+  const down = Object.fromEntries(many.map((f) => [f.name, 'stopped']))
   t.ok(
-    verdict(stands(describes(JSON.stringify({ state: many }), 'x'), all).rows)!.words.endsWith(
+    verdict(stands(describes(JSON.stringify({ state: many }), 'x'), down), 0)!.words.endsWith(
       's2: stopped · and 3 more'
     )
   )
@@ -252,13 +268,53 @@ test('what is not well is said first, by name, and a command stands with what it
   t.equal(beside('new telephotos', photos), 'new telephotos')
 })
 
+test('what it measures reads in plain words, and says when it is worth looking at', (t) => {
+  const now = 1_700_000_000_000
+  const at = now / 1000
+  const about = describes(
+    JSON.stringify({
+      state: [
+        { name: 'photos', ok: 'up' },
+        { name: 's', display: 'stats' },
+        { name: 'd', display: 'details' }
+      ]
+    }),
+    'attic'
+  )
+  const stats = [
+    { label: 'temperature', value: 48.5, unit: '°C', high: 75 },
+    { label: 'memory', value: 1.3e9, unit: 'bytes', of: 4e9 },
+    { label: 'swap', value: 5e6, unit: 'bytes', of: 1e9 },
+    { label: 'load', value: 12, unit: '%' },
+    { label: 'started', value: at - 3 * 86_400, unit: 'since' },
+    { label: 'why', value: 'a power cut' },
+    { label: 'nothing' },
+    null,
+    { label: 'one too many', value: 1 }
+  ]
+  const d = { photos: [{ label: 'started', value: at - 3600, unit: 'since' }], gone: 7 }
+  const read = (s: object) => stands(about, stateOf(JSON.stringify({ photos: 'up', s, d })))
+  const all = read(stats)
+  t.deepStrictEqual(
+    all.stats.map((r) => reads(r, now)),
+    ['48.5 °C', '1.3 of 4 GB', '5 MB of 1 GB', '12%', '3 days ago', 'a power cut']
+  )
+  t.deepStrictEqual([...all.details.keys()], ['photos'])
+  t.equal(reads(all.details.get('photos')![0], now), '1 hour ago')
+  t.equal(all.rows.length, 1, 'neither is a line of its own')
+  t.equal(verdict(all, now)!.words, 'all well')
+  const hot = read([{ label: 'temperature', value: 75, unit: '°C', high: 75 }])
+  t.deepStrictEqual(verdict(hot, now), { words: 'temperature: 75 °C', is: 'wrong', not: 1 })
+  t.deepStrictEqual(read({ odd: true }).stats, [])
+})
+
 test('only what can be drawn is kept of how it stands', (t) => {
   const deep = '['.repeat(20_000) + ']'.repeat(20_000)
   const state = stateOf(
     `{"deep":${deep},"on":true,"n":2,"__proto__":{"received":1,"total":2},"d":{"received":1,"total":4,"x":1},"none":null}`
   )
   t.deepStrictEqual(Object.keys(state), ['deep', 'on', 'n', '__proto__', 'd'])
-  t.deepStrictEqual(state.deep, {})
+  t.deepStrictEqual(state.deep, [])
   t.deepStrictEqual(state.d, { received: 1, total: 4 })
   t.ok(JSON.stringify(state).length < 200)
   const many = Object.fromEntries(Array.from({ length: 500 }, (_, i) => ['f' + i, i]))
@@ -280,7 +336,7 @@ test('a description out of shape shows what it can', (t) => {
     about.commands.map((c) => [c.name, c.args, c.ask]),
     [['go', [], '']]
   )
-  t.deepStrictEqual(stands(about, { on: { deep: true } }), { words: [], bars: [], rows: [] })
+  t.deepStrictEqual(stands(about, { on: { deep: true } }).rows, [])
   const huge = JSON.stringify({ label: 'big', state: 'x'.repeat(100_000) })
   t.equal(describes(huge, 'box').name, 'box', 'too long to be one: not read')
 })
@@ -508,6 +564,20 @@ test('a record without end is cut short', async (t) => {
   t.notOk(JSON.stringify(fleets).includes('xx'), 'what is no key is not kept')
 })
 
+test('back on, what a thing said before it went off is not shown as now', async (t) => {
+  const { fleets, key, at, say, puzzle, describe } = await room(t)
+  at.state = { playing: true }
+  fleets.use([key])
+  await until(() => fleets.things(key)[0]?.state.playing === true)
+  // Its Master Control tells what it knew of one that's off too.
+  say('subsystem', describe({ online: false }))
+  say('state', { key: puzzle, state: '{"playing":true}', ts: 0 })
+  say('subsystem', describe({ caps: JSON.stringify({ ...PUZZLE, label: 'back' }) }))
+  await until(() => fleets.things(key)[0].about.name === 'back')
+  t.ok(fleets.things(key)[0].online)
+  t.deepStrictEqual(fleets.things(key)[0].state, {})
+})
+
 test('things nobody approved take no room from those that are', async (t) => {
   const { fleets, key, say, describe } = await room(t)
   fleets.use([key])
@@ -619,12 +689,63 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
   await until(() => asked.length === 1)
   t.equal(asked[0][0], 'restart-photos')
 
+  // The first of what's known of it is under its name, the rest at a tap.
+  const known = (label: string, value: string) => ({ label, value })
+  const details = {
+    photos: [known('exit code', '1'), known('memory', 'none'), known('tried', '3 times')],
+    wifi: [known('channel', '6')]
+  }
+  say('state', { key: puzzle, state: JSON.stringify({ ...state, details }), ts: 0 })
+  await until(() => shown().includes('exit code 1 · memory none'))
+  t.ok(shown().includes('channel 6'))
+  t.notOk(shown().includes('tried'))
+  await press(ui, 'photos ›')
+  t.ok(shown().includes('tried') && shown().includes('3 times'))
+  await press(ui, 'photos')
+  t.notOk(shown().includes('tried'))
+
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
   await until(() => fleets.things(key)[0].state.wifi === 'failed')
   t.equal(ui.reachLine(contact), '2 not well')
   say('subsystem', describe({ caps: JSON.stringify(ATTIC), online: false }))
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')
+})
+
+test('many buttons for one part all fit on a phone', async (t) => {
+  const { fleets, key, say, describe } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  fleets.use([key])
+  const window = new Window(360, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  await until(() => fleets.things(key).length === 1)
+  const names = ['start', 'stop', 'restart', 'open its whole log and clear it', 'back up']
+  const commands = names.map((name) => ({ name, on: 'photos' }))
+  const caps = JSON.stringify({ commands, state: [{ name: 'photos', ok: 'up' }] })
+  say('subsystem', describe({ caps }))
+  await until(() => fleets.things(key)[0].about.commands.length === 5)
+  ui.select(contact)
+  await press(ui, 'controls')
+  await until(() => names.every((name) => texts(ui._screenFor(ui.page).root).includes(name)))
+  // None beside its name, and never more than two in a row.
+  const rows: string[][] = []
+  const look = (node: any) => {
+    const children = [...(node.children ?? [])]
+    if (node.style?.flexDirection === 'row') {
+      rows.push(children.flatMap(texts).filter((s) => s === 'photos' || names.includes(s)))
+    }
+    children.forEach(look)
+  }
+  look(ui._screenFor(ui.page).root)
+  t.deepStrictEqual(
+    rows.filter((r) => r.length > 0),
+    [['photos'], ['start', 'stop'], ['restart'], [names[3]], ['back up']]
+  )
 })
 
 test('a room added by its key: its controls, what asks first, and the line on reset', async (t) => {

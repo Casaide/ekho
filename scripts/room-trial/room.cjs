@@ -12,6 +12,7 @@
 //   POST /remove     and not any more
 //   POST /run/NAME   the admin runs one of the puzzle's commands
 //   POST /unplug     the puzzle goes off, or comes back
+//   POST /fill       the attic's disk fills up
 //   POST /turn/NAME  something in the attic stops, or starts: wifi, photos
 const [, , folder, dir, given = '9080', where] = Bare.argv
 const port = Number(given)
@@ -94,6 +95,7 @@ async function main() {
       link = null
       await old.close()
     },
+    fill: () => attic.fill(),
     turn: (name) => attic.turn(name),
     run: (name) => admin.command(puzzle, name, {})
   }

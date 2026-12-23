@@ -1,8 +1,8 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Thing } from '../fleets.ts'
-import type { Command, Row, Standing } from '../describes.ts'
-import { argsOf, asks, beside, labelOf, stands, verdict } from '../describes.ts'
+import type { Command, Reading, Row, Standing } from '../describes.ts'
+import { argsOf, asks, beside, isHigh, labelOf, reads, stands, verdict } from '../describes.ts'
 import { displayName } from '../contacts.ts'
 import {
   colors,
@@ -14,6 +14,7 @@ import {
   detach,
   rule,
   dot,
+  press,
   back,
   button,
   chip,
@@ -50,6 +51,8 @@ export default class ControlsScreen {
   _list: any
   _sheet: any
   _asked: Asked | null
+  // The one part of a thing whose every detail is shown.
+  _open: string | null
   _drawn: string
 
   constructor(ui: Ui) {
@@ -61,6 +64,7 @@ export default class ControlsScreen {
     this._body = scroll({ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 24 })
     this._sheet = view({ display: 'none' })
     this._asked = null
+    this._open = null
     this._drawn = ''
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
@@ -96,8 +100,14 @@ export default class ControlsScreen {
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.
     const drawn = JSON.stringify([
       contact.id,
+      displayName(contact),
       this.ui.picture(contact),
       role,
+      fleets.error,
+      fleets.identity,
+      this._open,
+      // Some of it is said as how long ago.
+      Math.floor(this.ui.messenger.now() / 60_000),
       things.map((t) => [t, [...t.runs], [...t.about.events]])
     ])
     if (drawn === this._drawn) return
@@ -144,8 +154,10 @@ export default class ControlsScreen {
   // it that can be run where it stands, and what else it can do.
   _thing(contact: Contact, thing: Thing, role: string | null): any {
     const { about, state, online } = thing
-    const { words, bars, rows } = online ? stands(about, state) : NOTHING
-    const well = verdict(rows)
+    const now = this.ui.messenger.now()
+    const all = online ? stands(about, state) : NOTHING
+    const { words, bars, rows, stats, details } = all
+    const well = verdict(all, now)
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
@@ -160,38 +172,85 @@ export default class ControlsScreen {
     }
     if (words.length > 0) top.appendChild(says(words.join(' · '), colors.soft))
     const box = view({ gap: 16, paddingTop: 14, paddingBottom: 18 }, [top])
-    for (const one of bars) box.appendChild(bar(one))
-
-    const can = online && (role === 'admin' || role === 'user')
-    const press = (command: Command, label: string, style: object = {}) =>
-      this._button(contact, thing, command, label, can, style)
-    const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
-    const busy = rows.filter((r) => r.is === 'plain' || at(r).length > 0)
-    if (busy.length > 0) {
-      const lines = busy.map((r) =>
-        line(
-          r,
-          at(r).map((c) => press(c, beside(label(c, state), r))),
-          at(r).flatMap((c) => ended(thing, c))
+    if (stats.length > 0) {
+      box.appendChild(
+        columns(
+          stats.map((r) => stat(r, now)),
+          16
         )
       )
+    }
+    for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
+
+    const can = online && (role === 'admin' || role === 'user')
+    const run = (command: Command, label: string, style: object = {}) =>
+      this._button(contact, thing, command, label, can, style)
+    const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
+    const known = (row: Row, most: number) => this._details(thing, row, details, most, now)
+
+    const lines = rows.filter((r) => r.is === 'plain' || at(r).length > 0)
+    if (lines.length > 0) {
+      const drawn = lines.map((r) => {
+        const named = (c: Command) => beside(labelled(c, state), r)
+        const buttons = at(r)
+        const short = buttons.length === 1 && named(buttons[0]).length <= BESIDE
+        return line(r, known(r, 2), {
+          beside: short ? run(buttons[0], named(buttons[0])) : null,
+          below: [
+            ...(buttons.length > 0 && !short ? [paired(buttons, named, run)] : []),
+            ...buttons.flatMap((c) => ended(thing, c))
+          ]
+        })
+      })
       box.appendChild(
         view(
           {},
-          lines.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
+          drawn.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
         )
       )
     }
-    const quiet = rows.filter((r) => !busy.includes(r))
-    if (quiet.length > 0) box.appendChild(grid(quiet))
+    const quiet = rows.filter((r) => !lines.includes(r))
+    if (quiet.length > 0) box.appendChild(grid(quiet.map((r) => ({ row: r, more: known(r, 1) }))))
 
-    const rest = about.commands.filter((c) => !busy.some((r) => at(r).includes(c)))
+    const rest = about.commands.filter((c) => !lines.some((r) => c.on === r.name))
     if (online && rest.length > 0) {
-      box.appendChild(paired(rest, (c) => label(c, state), press))
+      box.appendChild(paired(rest, (c) => labelled(c, state), run))
     }
-    const ends = (online ? rest : about.commands).flatMap((c) => ended(thing, c))
+    const ends = rest.flatMap((c) => ended(thing, c))
     if (ends.length > 0) box.appendChild(view({ gap: 6 }, ends))
     return box
+  }
+
+  // What's known of one part of a thing: the first of it under its name, and
+  // all of it at a tap where there's more.
+  _details(
+    thing: Thing,
+    row: Row,
+    details: Map<string, Reading[]>,
+    most: number,
+    now: number
+  ): More {
+    const known = details.get(row.name) ?? []
+    const id = thing.key + ' ' + row.name
+    const open = this._open === id
+    const more = known.length > most
+    return {
+      caption: open
+        ? ''
+        : known
+            .slice(0, most)
+            .map((r) => r.label + ' ' + reads(r, now))
+            .join(' · '),
+      high: known.slice(0, most).some(isHigh),
+      closed: more && !open,
+      all: open ? known.map((r) => fact(r, now)) : [],
+      onpress: more
+        ? () => {
+            this._open = open ? null : id
+            this.render()
+          }
+        : null
+    }
   }
 
   _button(
@@ -307,10 +366,11 @@ export function wellbeing(ui: Ui, contact: Contact): { words: string; wrong: boo
   const words = standing(ui, contact)
   if (words !== 'connected') return { words, wrong: false }
   const things = ui.fleets!.things(contact.fleet!)
+  const now = ui.messenger.now()
   const off = things.filter((t) => !t.online).map((t) => t.about.name + ' is off')
   const wells = things
     .filter((t) => t.online)
-    .map((t) => verdict(stands(t.about, t.state).rows))
+    .map((t) => verdict(stands(t.about, t.state), now))
     .filter((well) => well !== null)
   const not = wells.filter((well) => well.is !== 'ok')
   const count = off.length + not.reduce((sum, well) => sum + well.not, 0)
@@ -321,7 +381,7 @@ export function wellbeing(ui: Ui, contact: Contact): { words: string; wrong: boo
   }
 }
 
-const NOTHING: Standing = { words: [], bars: [], rows: [] }
+const NOTHING: Standing = { words: [], bars: [], rows: [], stats: [], details: new Map() }
 
 const COLORS: Record<Row['is'], () => string> = {
   ok: () => colors.accent,
@@ -335,75 +395,137 @@ function light(is: Row['is']): any {
   return dot(is !== 'unknown', is === 'busy' ? colors.muted : COLORS[is]())
 }
 
+// What's known of one part of a thing, as drawn beside its name.
+interface More {
+  caption: string
+  high: boolean
+  // Whether there's more of it, at a tap.
+  closed: boolean
+  all: any[]
+  onpress: (() => void) | null
+}
+
+// The name of a part and, under it, how it is where that isn't well, and
+// what's known of it.
+function named(row: Row, more: More, style: object, value: string): any {
+  const box = view({ flex: 1, gap: 2 }, [
+    text(row.label + (more.closed ? ' ›' : ''), { fontSize: 14, lineHeight: 20, ...style })
+  ])
+  if (value !== '') {
+    box.appendChild(text(value, { color: COLORS[row.is](), fontSize: 13, lineHeight: 19 }))
+  }
+  if (more.caption !== '') {
+    const color = more.high ? colors.failed : colors.muted
+    box.appendChild(text(more.caption, { color, fontSize: 12, lineHeight: 17 }))
+  }
+  if (more.onpress === null) return box
+  box.style = { ...box.style, cursor: 'pointer' }
+  return press(box, more.onpress)
+}
+
 // One part of it, with what can be run on it. Where it's well, the light says
 // so alone.
-function line(row: Row, buttons: any[], ends: any[]): any {
-  const words = view({ flex: 1, gap: 2 }, [
-    text(row.label, {
-      color: row.is === 'plain' && buttons.length === 0 ? colors.muted : colors.text,
-      fontSize: 14,
-      lineHeight: 20
-    })
-  ])
-  const across: any[] = row.is === 'plain' ? [words] : [light(row.is), words]
-  if (row.is !== 'ok' && row.value !== '') {
-    const value = text(row.value, { color: COLORS[row.is](), fontSize: 13, lineHeight: 19 })
-    // Beside a button there's little room left: under its name.
-    if (buttons.length > 0) words.appendChild(value)
-    else {
-      value.style = { ...value.style, flex: 1, textAlign: 'right' }
-      across.push(value)
-    }
+function line(row: Row, more: More, runs: { beside: any; below: any[] }): any {
+  // Its value stands across from its name where nothing else is there.
+  const across = row.is === 'plain' && runs.beside === null
+  const words = named(
+    row,
+    more,
+    { color: across ? colors.muted : colors.text },
+    row.is === 'ok' || across ? '' : row.value
+  )
+  const all = row.is === 'plain' ? [words] : [light(row.is), words]
+  if (across) {
+    const style = { color: colors.text, fontSize: 13, lineHeight: 19, flex: 1, textAlign: 'right' }
+    all.push(text(row.value, style))
   }
-  return view({ paddingVertical: buttons.length > 0 ? 8 : 10, gap: 6 }, [
-    view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [...across, ...buttons]),
-    ...ends
+  if (runs.beside !== null) all.push(runs.beside)
+  return view({ paddingVertical: runs.beside === null ? 10 : 8, gap: 8 }, [
+    view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, all),
+    ...more.all,
+    ...runs.below
   ])
 }
 
-// Those that only say whether they're well, two beside each other.
-function grid(rows: Row[]): any {
-  const cell = (row: Row) =>
+// Those that only say whether they're well, two beside each other, what's
+// opened of one under both.
+function grid(cells: { row: Row; more: More }[]): any {
+  const cell = ({ row, more }: { row: Row; more: More }) =>
     view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }, [
       light(row.is),
-      text(row.label + (row.is === 'ok' ? '' : ': ' + (row.value || 'not known')), {
-        color: row.is === 'ok' ? colors.soft : COLORS[row.is](),
-        fontSize: 13,
-        lineHeight: 19,
-        flex: 1
-      })
+      named(
+        row,
+        more,
+        { color: row.is === 'ok' ? colors.soft : colors.text, fontSize: 13, lineHeight: 19 },
+        row.is === 'ok' ? '' : row.value
+      )
     ])
   return view(
     { gap: 12 },
-    pairs(rows, () => true).map((two) =>
-      view({ flexDirection: 'row', gap: 12 }, [
-        ...two.map(cell),
-        ...(two.length === 1 ? [view({ flex: 1 })] : [])
-      ])
-    )
+    pairs(cells, () => true).flatMap((two) => [
+      columns(two.map(cell)),
+      ...two.flatMap(({ more }) => more.all)
+    ])
   )
 }
 
-// What it can do, two buttons beside each other where their words fit.
-function paired(
-  commands: Command[],
-  named: (c: Command) => string,
-  press: (c: Command, label: string, style: object) => any
-): any {
-  const style = { flex: 1, alignItems: 'center' }
+function columns(cells: any[], gap = 12): any {
   return view(
-    { gap: 8 },
-    pairs(commands, (c) => named(c).length <= HALF).map((some) =>
+    { gap },
+    pairs(cells, () => true).map((two) =>
       view(
-        { flexDirection: 'row', gap: 8 },
-        some.map((c) => press(c, named(c), style))
+        { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+        two.length === 1 ? [two[0], view({ flex: 1 })] : two
       )
     )
   )
 }
 
-// The most characters on a button half as wide as a phone.
-const HALF = 17
+// One thing a machine measures of itself.
+function stat(reading: Reading, now: number): any {
+  const { label, value, of } = reading
+  const color = isHigh(reading) ? colors.failed : colors.text
+  const box = view({ flex: 1, gap: 3 }, [
+    text(label, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+    text(reads(reading, now), { color, fontSize: 14, lineHeight: 20 })
+  ])
+  if (of !== null && typeof value === 'number') {
+    box.appendChild(track(value / of, isHigh(reading) ? colors.failed : colors.accent))
+  }
+  return box
+}
+
+// One thing known of a part of it, once opened.
+function fact(reading: Reading, now: number): any {
+  const color = isHigh(reading) ? colors.failed : colors.soft
+  return view({ flexDirection: 'row', gap: 12, paddingLeft: 17 }, [
+    text(reading.label, { color: colors.muted, fontSize: 12, lineHeight: 17, flex: 1 }),
+    text(reads(reading, now), { color, fontSize: 12, lineHeight: 17, flex: 1, textAlign: 'right' })
+  ])
+}
+
+// What it can do, two buttons beside each other where their words fit.
+function paired(
+  commands: Command[],
+  said: (c: Command) => string,
+  run: (c: Command, label: string, style: object) => any
+): any {
+  const style = { flex: 1, alignItems: 'center' }
+  return view(
+    { gap: 8 },
+    pairs(commands, (c) => said(c).length <= HALF).map((some) =>
+      view(
+        { flexDirection: 'row', gap: 8 },
+        some.map((c) => run(c, said(c), style))
+      )
+    )
+  )
+}
+
+// The most characters on a button half as wide as a phone, with ` …` as it
+// runs, and on one beside a name.
+const HALF = 15
+const BESIDE = 12
 
 function pairs<T>(all: T[], fits: (one: T) => boolean): T[][] {
   const made: T[][] = []
@@ -415,7 +537,7 @@ function pairs<T>(all: T[], fits: (one: T) => boolean): T[][] {
   return made
 }
 
-function label(command: Command, state: Record<string, any>): string {
+function labelled(command: Command, state: Record<string, any>): string {
   const more = command.args.length > 0 && command.toggle === null
   return labelOf(command, state) + (more ? ' ›' : '')
 }
@@ -428,17 +550,21 @@ function ended(thing: Thing, command: Command): any[] {
   return [text(command.label + ': ' + run.why, { color, fontSize: 12, lineHeight: 17 })]
 }
 
-function bar({ label, progress }: Standing['bars'][number]): any {
-  const part = progress === null ? '' : ' · ' + Math.round(progress * 100) + '%'
+function part(progress: number | null): string {
+  return progress === null ? '' : ' · ' + Math.round(progress * 100) + '%'
+}
+
+function bar(label: string, share: number): any {
   return view({ gap: 6 }, [
-    text(label + part, { color: colors.soft, fontSize: 12 }),
-    view({ height: 4, backgroundColor: colors.well }, [
-      view({
-        height: 4,
-        width: Math.round((progress ?? 0) * 100) + '%',
-        backgroundColor: colors.accent
-      })
-    ])
+    text(label, { color: colors.soft, fontSize: 12 }),
+    track(share, colors.accent)
+  ])
+}
+
+function track(share: number, color: string): any {
+  const width = Math.round(Math.min(1, Math.max(0, share)) * 100) + '%'
+  return view({ height: 4, backgroundColor: colors.well }, [
+    view({ height: 4, width, backgroundColor: color })
   ])
 }
 
