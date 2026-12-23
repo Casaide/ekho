@@ -44,7 +44,7 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 ## What else it does
 
 <p align="center">
-  <img src="docs/screenshots/features.gif" width="300" alt="ekho in use: a reply, a mention and reactions in a group, weather alerts, a link and a position from a contact, making a private radio channel, and answering a home server with a tap">
+  <img src="docs/screenshots/features.gif" width="300" alt="ekho in use: a reply, a mention and reactions in a group, weather alerts, a link and a position from a contact, making a private radio channel, answering a home server with a tap, and Claude saying it needs an answer">
 </p>
 
 <p align="center">
