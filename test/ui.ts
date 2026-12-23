@@ -4582,12 +4582,19 @@ test('a message that came late, or both ways, says so only in its details', (t) 
   t.ok(said().includes('bluetooth + nostr'))
 })
 
-test('a copy of a Nostr message over their log is no change of path', (t) => {
+test('a private message whose copy came an open way is a bar, named for that way', (t) => {
   const { ui, messenger, lena } = twoWays(t)
   for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
-  Object.assign(messenger.thread(lena)[1], { also: 'log', link: 'bluetooth' })
+  const now = () => texts(ui.root).filter((s) => s.startsWith('now over'))
+  const two = messenger.thread(lena)[1]
+  Object.assign(two, { also: 'log', link: 'bluetooth' })
+  messenger.emit('update', two)
   ui.render()
-  t.notOk(texts(ui.root).some((s) => s.startsWith('now over')))
+  t.deepStrictEqual(now(), [], 'a private copy: nothing to say')
+  two.also = 'irc'
+  messenger.emit('update', two)
+  ui.render()
+  t.deepStrictEqual(now(), ['now over irc · not private', 'now over nostr · private again'])
 })
 
 test('after one still waiting in their log, going public is said', (t) => {

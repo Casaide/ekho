@@ -1312,7 +1312,7 @@ export default class Thread {
       const looks = this.ui.messenger.lookalike(contact, msg)
       const proven = this.ui.messenger.trust(msg)
       // In a channel, people you saved stand out. It says you know the name,
-      // not that it's them: only the check says that.
+      // not that it's them.
       const known = sender?.saved === true && proven !== 'suspect' && looks === null
       // With one person, the top of the chat names them, so their lines don't.
       if (contact.channel) {
@@ -1328,17 +1328,15 @@ export default class Thread {
             : name
         )
       }
-      // Whether it's proven to be them, for someone you met: in a channel a
-      // check on what is, as most lines there aren't; in your conversation
-      // with them only words on what isn't, as most lines are. Someone else's account under their
-      // nick is a warning everywhere. Tapping the message says why.
       // A stranger named like someone you saved.
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      if (proven === 'proven' && contact.channel) {
-        head.push(text('✓', { color: colors.accent, fontSize: 11 }))
-      } else if (proven === 'suspect') {
+      // For someone you met, only what's not proven to be them is marked, in
+      // your conversation with them: channels are public, and full of such
+      // lines. Someone else's account under their nick is a warning
+      // everywhere. Tapping the message says why.
+      if (proven === 'suspect') {
         head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
       } else if (proven === 'unproven' && !contact.channel) {
         head.push(text('not proven', { color: colors.muted, fontSize: 11 }))

@@ -23,13 +23,13 @@ From then on, their messages are expected to be proven theirs, signed by a key y
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
 - **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
 
-In channels it's the other way round, as most lines there can't be proven: **✓** beside a name marks a message that is, and only the warning shows otherwise. Tap any message to see whether it's proven, and why.
+A message with neither is proven. Tap it to see how. Nothing said in a channel can be proven, so only the warning shows there.
 
 People you haven't met show none of these: their info says **not verified**.
 
-If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
+If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never proves a message, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
 
-If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and their messages over it get the check from then on. A key they stop using proves only what came before. A new phone can't vouch for itself: meet again.
+If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and their messages over it count as proven from then on. A key they stop using proves only what came before. A new phone can't vouch for itself: meet again.
 
 If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
 
@@ -69,7 +69,7 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
-4. From then on, the same message from them over both paths within two minutes shows once, labelled `[lora + irc]`.
+4. From then on, the same message from them over both paths within two minutes shows once. Tap it to see that it came both ways.
 
 It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 
@@ -135,4 +135,4 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 Under a person's name, in their conversation and in search, ekho says **online** or **offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
-In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them: only the **✓** is.
+In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them.
