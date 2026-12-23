@@ -84,12 +84,14 @@ test('what you call someone never goes out', (t) => {
 })
 
 test('an address only you know is theirs never goes out', (t) => {
-  const { messenger, radio, people } = hills()
+  const { messenger, presence, radio, people } = hills()
+  presence.node({ id: '!5b0d2c44', longName: 'Hilltop', shortName: 'HT' })
+  presence.joined('#hills', 'secret')
   const hill = messenger.addContact({ nodes: ['!5b0d2c44'], nicks: ['secret'] })
   hill.saved = true
   radio.emit('message', {
     from: '!5b0d2c44',
-    name: 'Hilltop',
+    name: 'HT',
     text: 'hi',
     snr: 1,
     rssi: 1,
@@ -97,9 +99,20 @@ test('an address only you know is theirs never goes out', (t) => {
     direct: false,
     channel: 1
   })
-  t.equal(people()[0].label, 'Hilltop')
+  t.equal(people()[0].label, 'Hilltop', 'by their full name, not the short one a line has')
   t.equal(fill('@Hilltop hi', people, 'lora'), '@!5b0d2c44 hi')
   t.equal(fill('@Hilltop hi', people, 'irc'), '@[Hilltop] hi')
+})
+
+test('someone who wrote through a bridge is still a radio once irc is down', (t) => {
+  const { presence, say, people } = hills()
+  say('Root_Node|mt', 'hi')
+  presence.clearIrc()
+  t.deepStrictEqual(
+    people().map((p) => p.label),
+    ['Root Node']
+  )
+  t.equal(fill('@Root Node hi', people, 'lora'), '@!0e8666a6 hi')
 })
 
 test('someone muted is not offered', (t) => {

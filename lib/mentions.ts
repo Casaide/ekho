@@ -27,7 +27,8 @@ export interface Somebody {
 
 // Everyone in a channel or a place: those who wrote, latest first, then
 // whoever else is there. Nobody in a private chat or a topic. Each by the
-// address they're here with, never another you know them by: others may not.
+// address they're here with, never another you know them by: others may not,
+// so someone you joined from two is here as both.
 export function mentionable(
   messenger: Messenger,
   presence: Presence,
@@ -40,7 +41,7 @@ export function mentionable(
 
   const add = (who: Mentioned, person: Contact | null) => {
     const saved = person !== null && !isPassing(person) ? person : null
-    const keys = [who.node, who.nick?.toLowerCase(), saved?.id].filter((key) => !!key) as string[]
+    const keys = [who.node, who.nick?.toLowerCase()].filter((key) => !!key) as string[]
     const before = keys.map((key) => taken.get(key)).find((one) => one !== undefined)
     if (before !== undefined) {
       // Here by radio and on IRC both: each path has its own way to them.
@@ -72,9 +73,14 @@ export function mentionable(
     if (messenger.isMuted(msg)) continue
     if (msg.via === 'lora') {
       const node = msg.address!
-      add({ node, nick: nickOf.get(node), name: msg.from }, messenger.sender(msg))
+      // A line has their short name, or only their node.
+      const name = presence.nodeName(node) ?? msg.from
+      add({ node, nick: nickOf.get(node), name }, messenger.sender(msg))
     } else {
-      const node = nodeOf.get(msg.from.toLowerCase())
+      const nick = msg.from.toLowerCase()
+      // Known by name still, where IRC no longer says who's there.
+      if (!nodeOf.has(nick)) nodeOf.set(nick, presence.nodeOf(msg.from) ?? undefined)
+      const node = nodeOf.get(nick)
       const name = node === undefined ? null : presence.nodeName(node)
       add({ node, nick: msg.from, name }, messenger.sender(msg))
     }

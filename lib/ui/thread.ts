@@ -1924,7 +1924,16 @@ export default class Thread {
   _people(): Somebody[] {
     const contact = this.ui.selected
     if (contact === null) return []
-    return [...(this._picked.get(contact.id) ?? []), ...this._around(contact).people]
+    const { people } = this._around(contact)
+    const picked = (this._picked.get(contact.id) ?? []).map((one) => {
+      const { node, nick } = one.who
+      // As they are now, if they're still here, by the name picked.
+      const now = people.find(
+        ({ who }) => (node && who.node === node) || (nick && who.nick === nick)
+      )
+      return now === undefined ? one : { ...now, label: one.label }
+    })
+    return [...picked, ...people]
   }
 
   // Text as it goes out now, its mentions as the path has them.
@@ -2577,7 +2586,10 @@ export default class Thread {
   _follow(): void {
     const contact = this.ui.selected
     if (contact === null) return
-    if (this._input.value === '') return this._mean(null)
+    if (this._input.value === '') {
+      this._picked.delete(contact.id)
+      return this._mean(null)
+    }
     const seen = this._drawn?.id === contact.id && this._drawn.locked
     if (seen || this._locked(contact)) this._mean('private')
   }
@@ -2720,7 +2732,6 @@ export default class Thread {
 
   // What's typed, gone; what it answers has its own cancel.
   _clearDraft(): void {
-    if (this.ui.selected !== null) this._picked.delete(this.ui.selected.id)
     this._input.value = ''
     this.renderCompose()
   }
@@ -2986,7 +2997,6 @@ export default class Thread {
         ? this.ui.messenger.send(contact, value, wrote)
         : this.ui.messenger.reply(this._replyTo, value, wrote)
     this._input.value = ''
-    this._picked.delete(contact.id)
     this._reply(null)
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
