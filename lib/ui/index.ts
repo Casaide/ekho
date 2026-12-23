@@ -213,6 +213,10 @@ const UNRELEASED = '0.1.0'
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
 
+// How long after coming back on screen the keyboard opening is Android
+// putting it back.
+const RETURNING = 1000
+
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
@@ -273,6 +277,8 @@ export default class Ui extends EventEmitter {
   compact: boolean
   // On screen: off while Android has the app paused.
   visible: boolean
+  // When it last came back on screen.
+  _returned: number
   wide: boolean
   // The info pane beside a conversation, as the user last set it; null
   // until then, when it follows the window's width.
@@ -420,6 +426,7 @@ export default class Ui extends EventEmitter {
     this.setup = opts.setup ?? fresh()
     this.compact = opts.compact ?? false
     this.visible = true
+    this._returned = 0
     this.wide = false
     this.info = null
     this.onboarded = opts.onboarded !== false
@@ -470,14 +477,7 @@ export default class Ui extends EventEmitter {
     // moved by both, the row with the lock and send ends up under the keys.
     // Before Android 15 it hears of the keyboard only edge to edge
     // (EdgeToEdge.java).
-    Keyboard.on('change', ({ height }: { height: number }) => {
-      this.root.style = {
-        ...this.root.style,
-        paddingBottom: height > 0 ? height : 'env(safe-area-inset-bottom)'
-      }
-      // Typing a reply: the conversation moves up with the keyboard.
-      if (height > 0 && this.page === 'thread') this._thread.toEnd()
-    })
+    Keyboard.on('change', ({ height }: { height: number }) => this._keyboard(height))
 
     // Events come in bursts (a busy channel, people joining and leaving the
     // bridge): redraw once for each burst, not once for each event.
@@ -533,6 +533,18 @@ export default class Ui extends EventEmitter {
     })
 
     this.render()
+  }
+
+  _keyboard(height: number): void {
+    this.root.style = {
+      ...this.root.style,
+      paddingBottom: height > 0 ? height : 'env(safe-area-inset-bottom)'
+    }
+    // Typing a reply: the conversation moves up with the keyboard. Just back
+    // on screen, Android opened it again, not the reader: they stay where
+    // they were reading.
+    const typing = Date.now() - this._returned > RETURNING
+    if (height > 0 && typing && this.page === 'thread') this._thread.toEnd()
   }
 
   // Every screen and the frame around them, built in the theme's colours.
@@ -1092,6 +1104,7 @@ export default class Ui extends EventEmitter {
 
   // Back on screen, the open conversation's new messages are read.
   setVisible(visible: boolean): void {
+    if (visible && !this.visible) this._returned = Date.now()
     this.visible = visible
     // Nobody looks at the map now; back on it, it's asked for again.
     if (!visible) this.watching?.stop()
