@@ -3442,7 +3442,6 @@ export default class Messenger extends EventEmitter {
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
         if (msg.key !== undefined && twin.key === undefined) twin.key = msg.key
-        if (msg.rekeyed) twin.rekeyed = true
         this.emit('update', twin)
         return
       }
