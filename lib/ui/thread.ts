@@ -5,7 +5,7 @@ import { displayName, isPassing, onlyRelay } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { explain, signed } from '../trust.ts'
+import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
 import type { AskStands } from '../messenger.ts'
@@ -1177,8 +1177,7 @@ export default class Thread {
     if (proven !== null) {
       const sender = this.ui.messenger.sender(msg)!
       const why = explain(proven, displayName(sender), msg, sender)
-      const color = proven === 'suspect' ? colors.failed : colors.text
-      this._detail.appendChild(row('who', why, color))
+      this._detail.appendChild(row('who', why))
     }
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
@@ -1367,11 +1366,9 @@ export default class Thread {
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      // Marked only where something says it may not be them, everywhere.
-      // Tapping the message says why.
-      if (proven === 'suspect') {
-        head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
-      }
+      // Another key or login than theirs before; tapping the message says more.
+      const change = changed(proven, msg)
+      if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
         head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))

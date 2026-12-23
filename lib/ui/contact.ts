@@ -470,10 +470,7 @@ export default class ContactScreen {
     }
     if (contact.machine !== null) return
     content.appendChild(
-      text(
-        '// ekho knows their messages by these, and warns you when something says one may not be theirs.',
-        { color: colors.muted, fontSize: 11 }
-      )
+      text('// ekho knows their messages by these.', { color: colors.muted, fontSize: 11 })
     )
     // Their IRC login: no check, only a warning when it's someone else's.
     for (const login of contact.logins) {
@@ -482,7 +479,7 @@ export default class ContactScreen {
           text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
           view({ flex: 1, gap: 2 }, [
             text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
-            text("ekho warns you if someone else's account uses their nick", {
+            text('their usual login', {
               color: colors.muted,
               fontSize: 11
             })

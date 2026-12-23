@@ -231,7 +231,7 @@ export interface Login {
   server: string
   account: string
   // The nick they use it with: a line from that nick logged in as someone
-  // else may not be them. Their other nicks (a bridge's `name|mt`) log in
+  // else isn't their usual login. Their other nicks (a bridge's `name|mt`) log in
   // as whoever runs them.
   nick: string
   since: number

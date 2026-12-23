@@ -12,10 +12,10 @@ import type { Radio } from './types.ts'
 // - `unknown`: our radio hasn't said, as before it's connected;
 // - `ours`: ours has no key, being older than 2.5;
 // - `ham` and `their-ham`: one set up for licensed use, which never encrypts;
-// - `key`: ours doesn't have the key of theirs, from never having heard it
-//   or as theirs has none;
+// - `old`: ours heard who theirs is, with no key, so it's older than 2.5;
+// - `key`: ours hasn't heard who theirs is yet, or its key;
 // - `refused`: ours has said it can't use the key.
-export type Unlocked = 'unknown' | 'ours' | 'ham' | 'their-ham' | 'key' | 'refused'
+export type Unlocked = 'unknown' | 'ours' | 'ham' | 'their-ham' | 'old' | 'key' | 'refused'
 
 export type RadioLock = { key: string; why: null } | { key: null; why: Unlocked }
 
@@ -30,7 +30,7 @@ export function radioLock(radio: LockingRadio, node: string): RadioLock {
   if (theirs?.licensed === true) return not('their-ham')
   // The last it was given comes before what it said it had.
   const key = radio.given?.get(node) ?? theirs?.key ?? null
-  if (key === null) return not('key')
+  if (key === null) return not(theirs === undefined ? 'key' : 'old')
   if (radio.refused?.has(node) === true) return not('refused')
   return { key, why: null }
 }

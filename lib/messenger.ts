@@ -3106,7 +3106,7 @@ export default class Messenger extends EventEmitter {
   _copied(contact: Contact, msg: Message): boolean {
     const from = who(msg.from!)
     if (from === 'anon') return false
-    // Never a line that may not be them: its warning would be lost.
+    // Never one with another login or key: what it says of that would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (sender !== null && trust(sender, msg) === 'suspect') return false
     const mine = this._names().includes(from)
@@ -3415,7 +3415,7 @@ export default class Messenger extends EventEmitter {
     // The same words from the same person over the other path, just now:
     // one message, marked as having come both ways. Only for people you've
     // joined across both paths, so it's never a guess.
-    // Never a line that may not be them: its warning would be lost.
+    // Never one with another login or key: what it says of that would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (
       sender !== null &&

@@ -5,7 +5,7 @@ import type { Contact, Message, Proof } from './types.ts'
 // met, over a path that can't tell who sent it (an IRC nick, a bridge), said
 // only in a message's details, as it's nothing against them. Null when
 // there's nothing to say: your own messages, and people you've never met.
-// `suspect`, the only one marked: something says it may not be them: the
+// `suspect`, the only one with a word beside it: something isn't as before: the
 // IRC server that someone else's account sent it, or nobody logged in, not the
 // account they gave you, or their radio's key isn't the one it was.
 export type Trust = 'proven' | 'unproven' | 'suspect' | null
@@ -86,7 +86,14 @@ export function signed(sender: Contact, msg: Message): boolean {
   return proof?.kind === 'key' && proof.via === 'nostr' && sender.nostr.includes(proof.key)
 }
 
-// What a mark means, said once in plain words when it's tapped. `sender`,
+// What's different about a message, beside its time: the plain fact, and never
+// a doubt about who sent it. Null when nothing is.
+export function changed(trust: Trust, msg: Message): string | null {
+  if (trust !== 'suspect') return null
+  return msg.rekeyed === true ? "their radio's key changed" : 'not their usual login'
+}
+
+// The rest of it, in plain words when the message is tapped. `sender`,
 // for how their key came and what their IRC account says.
 export function explain(
   trust: Trust,
@@ -98,11 +105,7 @@ export function explain(
     return 'From ' + name + ': signed by its key, which you got when you added it.'
   }
   if (msg.rekeyed === true) {
-    return (
-      'The radio of ' +
-      name +
-      " has a new key. That's normal after it's reset or replaced. If they don't know of it, someone else may be using its name."
-    )
+    return name + "'s radio has a new key. That's normal after it's reset or replaced."
   }
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.
@@ -116,25 +119,17 @@ export function explain(
   const given = sender === null ? [] : accounts(sender, msg)
   if (trust === 'suspect' && msg.unnamed !== undefined) {
     return (
-      "The server says this nick isn't logged in, but " +
-      name +
-      ' gave you the account ' +
-      given[0] +
-      ' when you met. It may not be ' +
-      name +
-      '.'
+      'Sent without logging in to the server. ' + name + ' usually logs in as ' + given[0] + '.'
     )
   }
   if (trust === 'suspect') {
     return (
-      'The server says this came from the account ' +
+      'Sent logged in to the server as ' +
       msg.proof!.key +
-      ', not ' +
+      '. ' +
+      name +
+      ' usually logs in as ' +
       given[0] +
-      ', the one ' +
-      name +
-      ' gave you when you met. It may not be ' +
-      name +
       '.'
     )
   }

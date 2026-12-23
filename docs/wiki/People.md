@@ -14,12 +14,12 @@ Your saved contacts get it privately: straight from your phone when you're close
 
 Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
-## When a message may not be from them
+## When something about a message changed
 
-Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It speaks up only when something says a message may not be from who it seems, with **⚠ may not be them** on that message. Tap it to see why:
+Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more:
 
-- **Someone else's login.** On IRC, the server says another account sent it, or that nobody logged in, though they gave you their account when you added them in person. This shows in channels too, on servers that say who's logged in (most modern ones do).
-- **A new radio key.** Their radio's key isn't the one it was. That's normal after a radio is reset or replaced, so ask them. It shows once, on the first message with the new key.
+- **their radio's key changed.** Normal after a radio is reset or replaced. It shows once, on the first message with the new key.
+- **not their usual login.** On IRC, it was sent from another account than the one they gave you when you added them in person, or without logging in. This shows in channels too, on servers that say who's logged in (most modern ones do).
 
 ## Add someone in person
 

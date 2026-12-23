@@ -65,7 +65,7 @@ A single message carries its own lock only when it differs from the conversation
 
 A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it's not private.
 
-A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **not private**, and a tap says what's missing. Before your radio is connected, it may say **can't tell yet**. Messages from before ekho kept this say nothing either way.
+A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **not private**, and a tap says why, for example that their radio runs an old version of Meshtastic. Before your radio is connected, it may say **can't tell yet**. Messages from before ekho kept this say nothing either way.
 
 A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
 

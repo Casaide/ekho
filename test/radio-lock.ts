@@ -3,7 +3,7 @@ import Messenger from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Irc from '../lib/irc.ts'
-import { explain, signed } from '../lib/trust.ts'
+import { changed, explain, signed } from '../lib/trust.ts'
 import { radioLock } from '../lib/radio-lock.ts'
 import { privacy, privacyOf, wentPrivate, allPrivate } from '../lib/ui/privacy.ts'
 import { FakeLog, FakeRadio, FakeStream, settle } from './helpers.ts'
@@ -57,7 +57,7 @@ test('radio lock: only between two radios with keys, neither set up for licensed
   t.equal(radioLock(radio as never, LENA).why, 'refused')
 
   t.equal(radioLock(new LockingRadio(null) as never, LENA).why, 'ours')
-  t.equal(radioLock(new LockingRadio(OURS, null) as never, LENA).why, 'key')
+  t.equal(radioLock(new LockingRadio(OURS, null) as never, LENA).why, 'old', 'heard, with no key')
   t.equal(radioLock(new LockingRadio() as never, '!00000001').why, 'key', 'never heard of')
   t.equal(radioLock(new FakeRadio() as never, LENA).why, 'unknown')
   const ham = new LockingRadio()
@@ -80,8 +80,8 @@ test('a chat by radio is private when both radios have keys, and says why when n
     t.equal(said.locked, false)
     return said.says
   }
-  t.ok(why(new LockingRadio(null)).includes('your radio has no key'))
-  t.ok(why(new LockingRadio(OURS, null)).includes("doesn't have the key of Lena's yet"))
+  t.ok(why(new LockingRadio(null)).includes('your radio runs an old version'))
+  t.ok(why(new LockingRadio(OURS, null)).includes("Lena's radio runs an old version of meshtastic"))
   radio.refused.add(LENA)
   t.ok(why(radio).includes("couldn't use the key"))
 })
@@ -197,10 +197,12 @@ test('a locked radio message is from their radio, met or not, and a new key is m
   t.equal(messenger.trust(messenger.thread(lena).at(-1)!), 'unproven')
 
   hear('new radio, who dis', { locked: true, key: '4'.repeat(64) })
-  const changed = messenger.thread(lena).at(-1)!
-  t.equal(messenger.trust(changed), 'suspect')
-  t.notOk(signed(lena, changed))
-  t.ok(explain('suspect', 'Lena', changed).includes('has a new key'))
+  const rekeyed = messenger.thread(lena).at(-1)!
+  t.equal(messenger.trust(rekeyed), 'suspect')
+  t.notOk(signed(lena, rekeyed))
+  t.ok(explain('suspect', 'Lena', rekeyed).includes('has a new key'))
+  t.equal(changed('suspect', rekeyed), "their radio's key changed")
+  t.equal(changed('unproven', first), null)
   hear('still me', { locked: true, key: '4'.repeat(64) })
   t.equal(messenger.trust(messenger.thread(lena).at(-1)!), 'unproven', 'the one since')
 })

@@ -141,16 +141,17 @@ function byRadio(name: string, lock: Lock): Privacy {
   if (lock === 'unsaid') {
     return open("ekho didn't note whether this one was locked to a radio.")
   }
-  return open('other radios nearby may be able to read it: ' + WHY[lock].replaceAll('NAME', name))
+  return open(WHY[lock].replaceAll('NAME', name) + ' others on the same radio channel can read it.')
 }
 
 const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
-  channel: "it went with a channel's key.",
-  ours: 'your radio has no key of its own. meshtastic 2.5 or later gives it one.',
-  ham: 'your radio is set up for licensed (ham) use, which locks nothing.',
-  'their-ham': "NAME's radio is set up for licensed (ham) use, which locks nothing.",
-  key: "your radio doesn't have the key of NAME's yet. it gets it when it next hears that radio say who it is, if that one has meshtastic 2.5 or later.",
-  refused: "your radio couldn't use the key it has for NAME's."
+  channel: "it wasn't locked to one radio.",
+  ours: 'your radio runs an old version of meshtastic. from 2.5 on, it can be private.',
+  ham: 'your radio is set up for licensed (ham) use, which is always open.',
+  'their-ham': "NAME's radio is set up for licensed (ham) use, which is always open.",
+  old: "NAME's radio runs an old version of meshtastic. from 2.5 on, it can be private.",
+  key: "your radio doesn't have the key of NAME's radio yet. it comes by itself.",
+  refused: "your radio couldn't use the key it has for NAME's radio."
 }
 
 function locked(says: string): Privacy {
