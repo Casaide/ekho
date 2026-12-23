@@ -60,6 +60,6 @@ It goes as a link to OpenStreetMap, so anyone can open it, with ekho or without.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position-map.png" width="260" alt="The same position on the map">
 
-A position someone sends shows the town it's near and how far it is from your radio. Tap it to see it on the map, and **open in maps** for the way there. Links to a point from Google Maps and Apple Maps work the same.
+A position someone sends shows the town it's near and how far it is from your radio. Tap it to see it on the map, and **open in maps** for the way there. Most links to a point from Google Maps and Apple Maps work the same. Google's short ones (`maps.app.goo.gl`) don't say where they point, so they open like any link.
 
 The Meshtastic app on an iPhone sends the position apart from the message, by radio only. If your radio heard it, ekho shows it under the message. If the message came over IRC and your radio is out of reach, there's no position to show, and ekho says so.

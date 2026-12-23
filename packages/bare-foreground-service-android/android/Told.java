@@ -104,10 +104,7 @@ final class Told {
       Pattern.compile("https://www\\.openstreetmap\\.org/\\?mlat=-?[\\d.]+&mlon=-?[\\d.]+");
 
   private static String withoutPositions(String text) {
-    String said = POSITION.matcher(text).replaceAll("");
-    if (said.equals(text)) return text;
-    said = said.trim().replaceAll("(\\s*📍|:)$", "");
-    return said.isEmpty() ? "📍 a position" : said;
+    return POSITION.matcher(text).replaceAll("a position");
   }
 
   private static String shorten(String text) {

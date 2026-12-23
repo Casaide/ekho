@@ -14,6 +14,10 @@ import { buttons, panel } from './map-panel.ts'
 
 const { Clipboard } = native
 
+// How soon after a chat stops being private a tap on send is taken for one
+// made before.
+const QUICK = 600
+
 // The town a position is near, as chats and the map say it: the biggest one
 // within a few km, so never said to be in it.
 export function placeOf(ui: Ui, at: Point): string {
@@ -58,8 +62,9 @@ export default class Choosing {
   // What was asked for; null goes by who can read it.
   exact: boolean | null
 
-  // Whether it was private as last shown.
+  // Whether it was private as last shown, and when it stopped being.
   _locked: boolean
+  _opened: number
   _done: boolean
 
   constructor(ui: Ui, contact: Contact) {
@@ -67,6 +72,7 @@ export default class Choosing {
     this.to = contact.id
     this.exact = null
     this._locked = false
+    this._opened = -Infinity
     this._done = false
   }
 
@@ -77,7 +83,8 @@ export default class Choosing {
   // What would be sent for the middle of the map, or your radio when that's
   // where it is.
   position(aim: Point, mine: Spot | null): Position {
-    if (mine === null || !this._fine(mine)) return rough({ ...(mine ?? aim), about: 0 })
+    if (mine === null) return rough({ ...aim, about: 0 })
+    if (!this._fine(mine)) return rough(mine)
     return { lat: mine.lat, lon: mine.lon, about: 0 }
   }
 
@@ -85,7 +92,13 @@ export default class Choosing {
   panel(aim: Point | null, mine: Spot | null, render: () => void): any {
     const contact = this.contact!
     const { locked, says } = this._privacy(contact)
+    // Others can read it from now on: exact only if that's chosen again.
+    if (this._locked && !locked) {
+      this.exact = null
+      this._opened = this.ui.messenger.now()
+    }
     this._locked = locked
+    const cancel = button('cancel', () => this.ui.back(), chip(colors.text))
     const title = text(
       'send a position to ' + displayName(contact),
       { color: colors.text, fontSize: 16, fontWeight: 'bold' },
@@ -94,7 +107,11 @@ export default class Choosing {
     const line = (value: string) =>
       text(value, { color: colors.soft, fontSize: 12, lineHeight: 17 })
     if (aim === null && mine === null) {
-      return panel([title, line("your radio hasn't said where it is. zoom in to pick an area.")])
+      return panel([
+        title,
+        line("your radio hasn't said where it is. zoom in to pick an area."),
+        buttons([cancel])
+      ])
     }
     const at = this.position(aim!, mine)
     const fine = at.about === 0
@@ -131,10 +148,7 @@ export default class Choosing {
           flex: 1
         })
       ]),
-      buttons([
-        button('send', () => this._send(at, render), primary()),
-        button('cancel', () => this.ui.back(), chip(colors.text))
-      ])
+      buttons([button('send', () => this._send(at, render), primary()), cancel])
     ])
   }
 
@@ -144,6 +158,8 @@ export default class Choosing {
     if (contact === null || this._done) return
     // Others can read it by now, which the screen didn't say: said first.
     if (this._locked && !this._privacy(contact).locked) return render()
+    // The second of two quick taps doesn't answer that.
+    if (Math.abs(this.ui.messenger.now() - this._opened) < QUICK) return
     this._done = true
     this.ui.messenger.send(contact, positionText(at))
     this.ui.back()

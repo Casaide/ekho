@@ -654,6 +654,8 @@ export default class Ui extends EventEmitter {
   // Navigation.
 
   open(page: Page): void {
+    // Opened to look at, whatever was being chosen on it.
+    if (page === 'map' && this.page === 'map') this._map.left()
     if (TABS.includes(page)) {
       this.tab = page
       this._history = []
@@ -1415,8 +1417,9 @@ export default class Ui extends EventEmitter {
   // Picking a position on the map, to send in a conversation.
   choosePosition(contact: Contact): void {
     this.say(null)
+    this.open('map')
     this._map.choose(contact)
-    this._openMap()
+    this.render()
   }
 
   _openMap(): void {
@@ -1428,7 +1431,7 @@ export default class Ui extends EventEmitter {
   // bridge by what IRC says of the nick, else by its name.
   radioFrom(contact: Contact, msg: Message): string | null {
     if (msg.via === 'lora') return msg.address?.startsWith('!') === true ? msg.address : null
-    const nick = contact.channel ? msg.from : (contact.nicks[0] ?? null)
+    const nick = contact.channel ? msg.from : msg.address
     if (msg.via !== 'irc' || nick === null) return null
     return this.radioOf(nick)?.id ?? this.presence.nodeOf(nick)
   }
@@ -1634,7 +1637,7 @@ export default class Ui extends EventEmitter {
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'map') {
       this.watching?.stop()
-      this._map.choosing = null
+      this._map.left()
     }
     // Left some other way than back, with no way back to it.
     const asking = this.page === 'share' || this._history.some(({ page }) => page === 'share')

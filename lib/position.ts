@@ -29,7 +29,8 @@ const OTHERS = [
     '^https?://(?:www\\.)?google\\.[a-z.]+/maps[^?#]*\\?(?:[^#]*&)?(?:q|query)=(?:loc:)?' + PAIR,
     'i'
   ),
-  new RegExp('^https?://maps\\.apple\\.com/[^?#]*\\?(?:[^#]*&)?(?:ll|q)=' + PAIR, 'i')
+  new RegExp('^https?://maps\\.apple\\.com/[^?#]*\\?(?:[^#]*&)?(?:ll|q|coordinate)=' + PAIR, 'i'),
+  new RegExp('^https?://(?:www\\.)?google\\.[a-z.]+/maps/(?:place/|search/|@)' + PAIR, 'i')
 ]
 // What goes before one.
 export const PIN = '📍'
@@ -48,15 +49,17 @@ export function parsePosition(url: string): Position | null {
   return null
 }
 
-// The same position to about a kilometre, as it's read once sent.
-export function rough({ lat, lon }: Position): Position {
-  const cut = (n: number) => Number(n.toFixed(COARSE))
-  return { lat: cut(lat), lon: cut(lon), about: off(COARSE) }
+// The same position to about a kilometre, or to as near as it's known where
+// that's less, as it's read once sent.
+export function rough({ lat, lon, about }: Position): Position {
+  const digits = about > 0 ? Math.min(COARSE, Math.floor(digitsOf(about) + 0.01)) : COARSE
+  const cut = (n: number) => Number(n.toFixed(Math.max(0, digits)))
+  return { lat: cut(lat), lon: cut(lon), about: off(Math.max(0, digits)) }
 }
 
 // A link that opens on any phone, with ekho or without.
 export function positionLink({ lat, lon, about }: Position): string {
-  const digits = about > 0 ? COARSE : FINE
+  const digits = about > 0 ? Math.max(0, Math.round(digitsOf(about))) : FINE
   return (
     'https://www.openstreetmap.org/?mlat=' + lat.toFixed(digits) + '&mlon=' + lon.toFixed(digits)
   )
@@ -66,25 +69,18 @@ export function positionText(position: Position): string {
   return PIN + ' ' + positionLink(position)
 }
 
-// A message without the links that its positions are, which say nothing to
-// someone reading.
+// A message with its positions said in words, for where it's read rather than
+// opened.
 export function withoutPositions(text: string): string {
   if (!links(text).some((url) => parsePosition(url) !== null)) return text
-  return said(text) || PIN + ' a position'
+  return parts(text)
+    .map((p) => (p.url !== null && parsePosition(p.url) !== null ? 'a position' : p.text))
+    .join('')
 }
 
 // Whether a message is an iPhone's saying a position went out beside it.
 export function saysShared(text: string): boolean {
   return SHARED.test(text.trim())
-}
-
-function said(text: string): string {
-  return parts(text)
-    .filter((p) => p.url === null || parsePosition(p.url) === null)
-    .map((p) => p.text)
-    .join('')
-    .trim()
-    .replace(/(?:\s*📍|:)$/u, '')
 }
 
 function read(lat: string | undefined, lon: string | undefined): Position | null {
@@ -105,4 +101,9 @@ function decimals(value: string): number {
 // How far off something cut to this many decimals may be.
 function off(digits: number): number {
   return Math.round((DEGREE / 2) * 10 ** -digits)
+}
+
+// How many decimals leave it that far off: the way back.
+function digitsOf(about: number): number {
+  return -Math.log10((2 * about) / DEGREE)
 }

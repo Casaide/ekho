@@ -1627,8 +1627,10 @@ export default class Thread {
     const id = this.ui.radioFrom(contact, msg)
     const spot = id === null ? undefined : this.ui.where.spots.get(id)
     if (spot === undefined) return { id: null, words: "your radio hasn't heard the position" }
-    // Only an earlier one: the one it's about didn't get here.
-    const old = msg.time - spot.at > BESIDE
+    // Not the one it's about, which didn't get here or has been moved on
+    // from. A linked device knows only the hour.
+    const off = BESIDE + (this.ui.messenger.mirrored ? 3_600_000 : 0)
+    const old = Math.abs(msg.time - spot.at) > off
     const when =
       spot.at === 0
         ? 'earlier position'
@@ -2709,7 +2711,7 @@ const CYRILLIC = /[\u0400-\u04FF]/
 // padding, and the most lines it grows to before scrolling.
 // A page's preview card's height: its place is kept while it's fetched.
 const CARD = 86
-// How long before its line a position may have come and be the one it's about.
+// How long before or after its line a position may have come and be the one it's about.
 const BESIDE = 10 * 60_000
 
 // Scrolling has stopped after this long without moving, in milliseconds.

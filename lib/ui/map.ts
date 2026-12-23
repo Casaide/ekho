@@ -302,12 +302,14 @@ export default class MapScreen {
 
   // A position someone sent, from its chat.
   showSent(position: Position, by: string | null): void {
+    this.choosing = null
     this.picked = { kind: 'sent', position, by }
     this._lookAt(position)
   }
 
   // Where a radio is, from a chat.
   showRadio(id: string): void {
+    this.choosing = null
     this.picked = { kind: 'radio', id }
     this._lookAt(this.ui.where.spots.get(id) ?? null)
   }
@@ -317,6 +319,14 @@ export default class MapScreen {
     this.picked = null
     this.choosing = new Choosing(this.ui, contact)
     this._lookAt(this.me)
+  }
+
+  // Off screen: what a chat opened it for is done with.
+  left(): void {
+    if (this.choosing === null && this.picked?.kind !== 'sent') return
+    this.choosing = null
+    this.picked = null
+    this._lookAt(null)
   }
 
   _lookAt(aim: Point | null): void {
