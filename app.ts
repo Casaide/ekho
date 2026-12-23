@@ -2740,21 +2740,7 @@ setTimeout(async () => {
     timed(th, 'render', 'render')
     timed(th, 'renderCompose', 'compose')
     timed(u, 'render', 'ui')
-    const slow = th._chase.bind(th)
-    const quick = () => {
-      th._scroll(Number.MAX_SAFE_INTEGER)
-      if (th._reach() - th._list.contentOffset.y < 1 || th._tries-- === 0) return
-      th._timers = [setTimeout(() => th._chase(), 5)]
-    }
     for (let k = 0; k < 16; k++) {
-      const way = k % 2 ? quick : slow
-      let there = false
-      th._chase = () => {
-        way()
-        const gap = Math.round(th._reach() - th._list.contentOffset.y)
-        if (!there) note('chase' + gap)
-        if (gap < 1) there = true
-      }
       th._input.value = 'hello there, number ' + k
       await wait(500)
       lines.length = 0
@@ -2762,9 +2748,16 @@ setTimeout(async () => {
       th._send()
       note('js')
       queueMicrotask(() => note('laid'))
-      setTimeout(() => note('next'), 0)
+      let there = false
+      const look = setInterval(() => {
+        const gap = th._reach() - th._list.contentOffset.y
+        if (there || gap >= 1) return
+        there = true
+        note('SEEN')
+      }, 3)
       await wait(2500)
-      say((k % 2 ? 'quick ' : 'slow ') + lines.splice(0).join(' '))
+      clearInterval(look)
+      say(lines.splice(0).join(' '))
     }
   } catch (err) {
     say('failed ' + (err as Error).stack)
