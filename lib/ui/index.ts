@@ -268,6 +268,9 @@ export default class Ui extends EventEmitter {
   // A translated message shows both: the Bulgarian, and the English under
   // it, to learn from. Saved (`originals`).
   originals: boolean
+  // Links people send show what they lead to by themselves, which tells each
+  // site our address; off, each waits for a tap. Saved (`loadLinks`).
+  loadLinks: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   // Direct connections over the internet, on a device with paths of its own.
@@ -401,6 +404,7 @@ export default class Ui extends EventEmitter {
       code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
+      loadLinks?: boolean
       where?: Where
       watching?: Watching
       nearby?: Nearby
@@ -428,6 +432,7 @@ export default class Ui extends EventEmitter {
     this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
+    this.loadLinks = opts.loadLinks ?? true
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
@@ -1084,6 +1089,12 @@ export default class Ui extends EventEmitter {
     this._thread.showOriginals()
     this.emit('originals')
     this.schedule()
+  }
+
+  setLoadLinks(on: boolean): void {
+    this.loadLinks = on
+    this.emit('loadLinks')
+    this.render()
   }
 
   isPinned(contact: Contact): boolean {

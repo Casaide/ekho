@@ -543,7 +543,7 @@ function tellKeys() {
 }
 starts.run('your keys for contacts', tellKeys, undefined)
 // Contacts you agreed with to connect directly over the internet, and those
-// connections: over the DHT the linking swarm has, on a key of their own. A
+// connections: over the DHT linking uses too, on a key of their own. A
 // linked device leaves both to its phone.
 const agreements = starts.run(
   'direct connections',
@@ -574,8 +574,10 @@ if (onlyRelays !== null) {
   }
 }
 // The relays this device connects to: yours, and those kept to with someone.
+// None before setup is done, as they see our address: it's where they're
+// turned off.
 function relaysWanted(): string[] {
-  return setup.nostr
+  return setup.nostr && onboarded
     ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
     : []
 }
@@ -585,7 +587,7 @@ const direct =
     : starts.run(
         'direct connections',
         () =>
-          new Direct(linker.devices.swarm.dht, {
+          new Direct(linker.devices, {
             people: () => ({ people: agreements.people(), pair: agreements.pair }),
             wanted: wantedDirect,
             busy: () => files?.moving === true
@@ -823,6 +825,7 @@ function state() {
     pinned: ui.pinned,
     writesIn: ui.writesIn,
     originals: ui.originals,
+    loadLinks: ui.loadLinks,
     where,
     link: linker.devices.saved,
     nostr: b4a.toString(nostrSecret, 'hex'),
@@ -1294,6 +1297,7 @@ const ui = new Ui(
     finishOnboarding() {
       onboarded = true
       saveNow()
+      syncRelays()
       askToNotify()
       if (setup.bluetooth) {
         startBluetooth().catch((err: Error) => log.warn('bluetooth: ' + err.message))
@@ -1464,6 +1468,7 @@ const ui = new Ui(
     pinned: saved?.pinned ?? [],
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
+    loadLinks: saved?.loadLinks ?? true,
     where,
     watching,
     translator: translates ? translator : undefined,
@@ -1513,6 +1518,7 @@ ui.on('clear', save)
 ui.on('pin', save)
 ui.on('writesIn', save)
 ui.on('originals', save)
+ui.on('loadLinks', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()

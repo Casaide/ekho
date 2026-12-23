@@ -3178,6 +3178,50 @@ test('both languages show together when asked: the Bulgarian, and the English un
   t.ok(shown.includes('Добро утро') && shown.includes('Good morning'))
 })
 
+test('with loading links off, even your own contacts wait for a tap', async (t) => {
+  const messenger = new Messenger({})
+  const fetched: string[] = []
+  const previews = {
+    get: (url: string) => {
+      fetched.push(url)
+      return null
+    },
+    tried: () => false,
+    on: () => {}
+  }
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    loadLinks: false,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const maya = messenger.addContact({ nick: 'maya' })
+  messenger.send(maya, 'see https://a.example/page')
+
+  ui.select(maya)
+  ui.render()
+  t.ok(texts(ui.root).includes('show link'))
+  t.deepStrictEqual(fetched, [], 'no site is told anything')
+
+  let saved = 0
+  ui.on('loadLinks', () => saved++)
+  ui.back()
+  ui.open('settings')
+  const row = pressable(ui.root, 'each waits for your tap')!
+  row.emit('pointerdown', { x: 2, y: 2 })
+  row.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(saved, 1, 'kept')
+  ui.select(maya)
+  ui.render()
+  t.notOk(texts(ui.root).includes('show link'))
+  t.ok(fetched.includes('https://a.example/page'), 'turned on, it loads')
+})
+
 test('options by the text pick the language a chat goes out in, shown before it goes', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills', '#travel'] })
   const languages = new Languages((code) => new FakeInto(code) as never, {

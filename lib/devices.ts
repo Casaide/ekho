@@ -112,6 +112,14 @@ const REQUEST_MAX = 2048
 // that often has a worse problem.
 const PAST_MAX = 8
 
+// How long the network is kept once nothing needs it: what was announced is
+// taken back over it, and what's turned off may be turned on again at once.
+const LINGER = 30 * 1000
+
+// What can need the network: devices linked, a code shown, one being used,
+// and someone agreed with to connect directly (lib/direct.ts).
+export type Need = 'linked' | 'code' | 'join' | 'direct'
+
 // How long a linking code works for, and how long a device waits for an
 // answer to one.
 const OPEN = 10 * 60 * 1000
@@ -140,12 +148,19 @@ const OPEN = 10 * 60 * 1000
 // peer, mirror or blind peer without the key sees only ciphertext. The keys
 // sit in the app's own storage, with the cores.
 //
+// The network, a Hyperswarm, shows strangers' computers this device's internet
+// address, so it's made only once something needs it (`need`), and quiet
+// again once nothing does (`done`).
+//
 // Events: linked (device), as the hub; renewed (device), as the hub, when one
 // that keeps IRC started its history afresh; closed, when a code stops working;
 // change, when what's saved changed.
 export default class Devices extends EventEmitter {
   saved: Saved
   store: any
+  // This device's address there, whether or not the network is made.
+  keyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
+  // Null until something needs them.
   swarm: any
   // For a ble-swarm: never the swarm's key pair.
   bleKeyPair: { publicKey: Uint8Array; secretKey: Uint8Array }
@@ -166,9 +181,23 @@ export default class Devices extends EventEmitter {
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
   _replicating: WeakSet<object>
+  _bootstrap: unknown[] | undefined
+  _needs: Set<Need>
+  _linger: number
+  // Until it's let go, once nothing needs the network.
+  _letting: ReturnType<typeof setTimeout> | null
+  // Asleep with the app.
+  _asleep: boolean
+  // The network going quiet and coming back, one after the other.
+  _turning: Promise<void>
 
-  // `bootstrap`: DHT nodes to use instead of the public ones, for tests.
-  constructor(dir: string, saved: Saved | null = null, opts: { bootstrap?: unknown[] } = {}) {
+  // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
+  // how long the network is kept, in ms, for tests.
+  constructor(
+    dir: string,
+    saved: Saved | null = null,
+    opts: { bootstrap?: unknown[]; linger?: number } = {}
+  ) {
     super()
     const old = saved !== null && saved.version !== VERSION
     this.dropped = old && ((saved.hub ?? null) !== null || (saved.devices?.length ?? 0) > 0)
@@ -178,12 +207,9 @@ export default class Devices extends EventEmitter {
     this.store = new Corestore(dir)
     const seed = b4a.from(this.saved.seed, 'hex')
     this.bleKeyPair = crypto.keyPair(crypto.hash([b4a.from('ekho ble key pair'), seed]))
-    this.swarm = new Hyperswarm({
-      keyPair: crypto.keyPair(seed),
-      bootstrap: opts.bootstrap
-    })
-    // Poll often: someone is waiting, code in hand.
-    this.pairing = new BlindPairing(this.swarm, { poll: 5000 })
+    this.keyPair = crypto.keyPair(seed)
+    this.swarm = null
+    this.pairing = null
     // Named for the version: version 1's cores were in the clear.
     this.feed = this.store.get({
       name: 'feed-' + VERSION,
@@ -202,7 +228,49 @@ export default class Devices extends EventEmitter {
     this._member = null
     this._expiry = null
     this._replicating = new WeakSet()
+    this._bootstrap = opts.bootstrap
+    this._needs = new Set()
+    this._linger = opts.linger ?? LINGER
+    this._letting = null
+    this._asleep = false
+    this._turning = Promise.resolve()
 
+    this._needLinks()
+  }
+
+  // The DHT, once something needed the network.
+  get dht(): any {
+    return this.swarm === null ? null : this.swarm.dht
+  }
+
+  // Something needs the network now: made the first time, woken after.
+  need(why: Need): void {
+    this._needs.add(why)
+    if (this._letting !== null) clearTimeout(this._letting)
+    this._letting = null
+    if (this.swarm === null) this._connect()
+    this._turn()
+  }
+
+  // It doesn't any more: with nothing else that does, the network goes quiet
+  // in a moment.
+  done(why: Need): void {
+    if (!this._needs.delete(why) || this._needs.size > 0) return
+    this._letting = setTimeout(() => {
+      this._letting = null
+      this._turn()
+    }, this._linger)
+  }
+
+  _needLinks(): void {
+    if (this.saved.devices.length > 0 || this.saved.hub !== null) this.need('linked')
+    else this.done('linked')
+  }
+
+  _connect(): void {
+    this.swarm = new Hyperswarm({ keyPair: this.keyPair, bootstrap: this._bootstrap })
+    // Poll often: someone is waiting, code in hand.
+    this.pairing ??= new BlindPairing(this.swarm, { poll: 5000 })
     // Replicate with devices we know, and the hub; pairing has its own
     // channel on the same connections.
     this.swarm.on('connection', (conn: any) => {
@@ -211,6 +279,18 @@ export default class Devices extends EventEmitter {
       conn.on('error', noop)
       this._replicate(conn)
     })
+  }
+
+  // The network awake only while something needs it and the app is, by when
+  // its turn comes.
+  _turn(): Promise<void> {
+    this._turning = this._turning.then(async () => {
+      if (this.swarm === null || this.swarm.destroyed) return
+      const wanted = !this._asleep && (this._needs.size > 0 || this._letting !== null)
+      if (wanted) await this.swarm.resume()
+      else await this.swarm.suspend()
+    })
+    return this._turning
   }
 
   async ready(): Promise<void> {
@@ -226,6 +306,7 @@ export default class Devices extends EventEmitter {
   // `keeper`: it's for a device that keeps IRC, and any other is refused.
   open(opts: { keeper?: boolean } = {}): string {
     this.close()
+    this.need('code')
 
     const code = format(crypto.randomBytes(10))
     const { seed, key } = keys(parse(code)!)
@@ -260,6 +341,7 @@ export default class Devices extends EventEmitter {
 
         used = true
         this.saved.devices = [...this.saved.devices.filter((d) => d.swarm !== device.swarm), device]
+        this._needLinks()
         this.swarm.join(this.feed.discoveryKey)
         this._replicateAll()
         // Used up, so shown no more. Still listened on until it runs out, to
@@ -286,6 +368,7 @@ export default class Devices extends EventEmitter {
     if (this._member === null) return
     this._member.close()
     this._member = null
+    this.done('code')
     this.emit('closed')
   }
 
@@ -296,6 +379,19 @@ export default class Devices extends EventEmitter {
     code: string,
     name: string,
     opts: { timeout?: number; keeps?: string[] } = {}
+  ): Promise<void> {
+    this.need('join')
+    try {
+      await this._join(code, name, opts)
+    } finally {
+      this.done('join')
+    }
+  }
+
+  async _join(
+    code: string,
+    name: string,
+    opts: { timeout?: number; keeps?: string[] }
   ): Promise<void> {
     const timeout = opts.timeout ?? OPEN
     const { seed, key } = keys(code)
@@ -312,7 +408,7 @@ export default class Devices extends EventEmitter {
       JSON.stringify({
         name: name.slice(0, 40),
         outbox: remote(outbox, outboxKey),
-        swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
+        swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
         ...(opts.keeps === undefined
           ? {}
@@ -336,7 +432,7 @@ export default class Devices extends EventEmitter {
     }).finally(() => clearTimeout(timer!))
     // Signed with the invite's key, which only the code gives: blind-pairing
     // checks that before this. And sealed to this device.
-    const feed = unseal<any>(this.swarm.keyPair, b4a.toString(result.data, 'base64'))
+    const feed = unseal<any>(this.keyPair, b4a.toString(result.data, 'base64'))
     if (feed === null) throw new Error('the other device runs another version of ekho')
 
     // Linked to another before: that one is let go only now.
@@ -356,6 +452,7 @@ export default class Devices extends EventEmitter {
     }
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
+    this._needLinks()
     this.emit('change')
     this._replicateAll()
     await this._follow()
@@ -402,7 +499,7 @@ export default class Devices extends EventEmitter {
   async _answer(device: Device): Promise<object> {
     const shared = {
       topic: b4a.toString(this.feed.discoveryKey, 'hex'),
-      swarm: b4a.toString(this.swarm.keyPair.publicKey, 'hex'),
+      swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
       ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
     }
     if (!keepsIrc(device)) {
@@ -444,6 +541,7 @@ export default class Devices extends EventEmitter {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
     this._drop(device.swarm)
     if (this.saved.devices.length === 0) this.swarm.leave(this.feed.discoveryKey)
+    this._needLinks()
     this.emit('change')
   }
 
@@ -509,6 +607,7 @@ export default class Devices extends EventEmitter {
     }
     this.saved.hub = null
     this.hubFeed = null
+    this._needLinks()
     this.emit('change')
   }
 
@@ -516,19 +615,26 @@ export default class Devices extends EventEmitter {
   // app the OS has paused mustn't hold sockets and storage open. Storage is
   // let go first, as the OS may stop the app at any moment, then the network.
   async suspend(): Promise<void> {
+    this._asleep = true
     await this.store.suspend()
-    await this.swarm.suspend()
+    await this._turn()
   }
 
   async resume(): Promise<void> {
+    this._asleep = false
     await this.store.resume()
-    await this.swarm.resume()
+    await this._turn()
   }
 
   async destroy(): Promise<void> {
     this.close()
-    await this.pairing.close()
-    await this.swarm.destroy()
+    if (this._letting !== null) clearTimeout(this._letting)
+    this._letting = null
+    await this._turning
+    if (this.swarm !== null) {
+      await this.pairing.close()
+      await this.swarm.destroy()
+    }
     await this.store.close()
   }
 

@@ -169,7 +169,7 @@ export default class AlwaysOn extends EventEmitter {
     await this._history()
     // Forked as it started: whatever comes next is for the next run.
     if (this.renewed) return
-    const keeping = new Keeping(this.devices.hubFeed!, this.devices.swarm.keyPair, {
+    const keeping = new Keeping(this.devices.hubFeed!, this.devices.keyPair, {
       applied: this._state.applied,
       setup: this._state.setup,
       push: this._state.push ?? null,
