@@ -4916,6 +4916,45 @@ test('back from another app, the keyboard opening again leaves the reader where 
   t.ok(thread._list.contentOffset.y > 200, 'opened by the reader, it goes to the latest')
 })
 
+test('send shows the message at once, drawn a single time, and the list follows closely', async (t) => {
+  const { ui, thread, messenger, lena, type } = twoWays(t)
+  for (let i = 0; i < 40; i++) messenger.send(lena, 'line ' + i)
+  ui.render()
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  await wait(700)
+
+  let drawn = 0
+  const render = thread.render.bind(thread)
+  thread.render = () => {
+    drawn++
+    render()
+  }
+  type('on my way')
+  thread._send()
+  const sent = messenger.thread(lena).at(-1)!
+  t.equal(sent.text, 'on my way')
+  t.ok(thread._views.has(sent.id), 'there when the tap returns')
+  t.equal(thread._input.value, '')
+  t.equal(drawn, 1, 'drawn once, not again and again before it can show')
+  thread.render = render
+  await wait(700)
+
+  // Android's list grows a frame after its layout, and can't be scrolled to
+  // the new line until then: it's there within a frame or so of that.
+  const { _reach: reach } = thread
+  let tries = 0
+  const from = Date.now()
+  let at = 0
+  thread._reach = () => {
+    if (++tries < 4) return Infinity
+    at ||= Date.now()
+    return reach.call(thread)
+  }
+  thread._toBottom()
+  await wait(400)
+  t.ok(at - from < 100, 'three tries later in ' + (at - from) + ' ms')
+})
+
 test('typed while private and private no more: send asks once, then goes', (t) => {
   const { thread, type, relays, later, said, ui } = twoWays(t)
   type('the door code is 4821')
