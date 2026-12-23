@@ -94,7 +94,7 @@ import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
-import { lastExit } from './lib/last-exit.ts'
+import { isFault, lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
 import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
@@ -2773,8 +2773,8 @@ if (service !== null) {
         const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
         if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
         const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
-        if (exit.reason === 'closed') log.info(said)
-        else log.error(said)
+        if (isFault(exit)) log.error(said)
+        else log.info(said)
       })
     }
   })

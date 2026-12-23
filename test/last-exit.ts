@@ -1,6 +1,6 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
-import { lastExit } from '../lib/last-exit.ts'
+import { isFault, lastExit } from '../lib/last-exit.ts'
 import { bytes, varint } from '../lib/raw.ts'
 
 const { test } = tap
@@ -68,4 +68,14 @@ test('one with nothing more written of it is a line', (t) => {
   const exit = { ...EXIT, reason: 'low memory' }
   t.equal(lastExit(exit, null).split('\n').length, 1)
   t.equal(lastExit({ ...exit, reason: 'native crash' }, b4a.from('')).split('\n').length, 1)
+})
+
+test('Android taking back a process beside the main one is no fault', (t) => {
+  const main = { ...EXIT, reason: 'low memory' }
+  t.ok(isFault(main))
+  t.ok(isFault({ ...main, reason: 'other' }))
+  t.notOk(isFault({ ...main, process: 'app:pick' }))
+  t.notOk(isFault({ ...main, process: 'app:pick', reason: 'other' }))
+  t.ok(isFault({ ...main, process: 'app:pick', reason: 'native crash' }))
+  t.notOk(isFault({ ...main, reason: 'closed' }))
 })

@@ -21,6 +21,13 @@ export interface Exit {
 // The most lines of a stack: past that it's the system's own.
 const DEEP = 25
 
+// Whether it's an error, or only worth a line. One beside the main process
+// (`app:pick`) is Android's to take back once it's idle.
+export function isFault({ process, reason }: Exit): boolean {
+  if (reason === 'closed') return false
+  return !process.includes(':') || (reason !== 'low memory' && reason !== 'other')
+}
+
 // `trace`: what Android wrote of it, a tombstone for a native crash, text for
 // a freeze.
 export function lastExit(exit: Exit, trace: Uint8Array | null): string {
