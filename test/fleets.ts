@@ -12,6 +12,7 @@ import { PROTOCOL, RECORD, messages } from '../lib/fleet-codec.ts'
 import { describes, asks, argsOf, labelOf, shows } from '../lib/describes.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
+import { portable } from '../lib/restore.ts'
 import { press, settle, texts } from './helpers.ts'
 
 const { test } = tap
@@ -140,6 +141,18 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
     puzzle
   }
 }
+
+test('a backup keeps who we are in a room, and how far we had read', (t) => {
+  const fleets = { words: 'some words', places: { ab: { epoch: 'e', since: 4 } } }
+  const messenger = new Messenger()
+  messenger.addFleet('ab'.repeat(32), 'the workshop')
+  const backup = portable(JSON.parse(JSON.stringify({ messenger, fleets })))
+  t.deepStrictEqual(backup.fleets, fleets)
+  t.equal(
+    new Messenger({ state: backup.messenger }).contacts.get('fleet:' + 'ab'.repeat(32))?.fleet,
+    'ab'.repeat(32)
+  )
+})
 
 test('what a subsystem says of itself, read into what is drawn', (t) => {
   const about = describes(JSON.stringify(PUZZLE), 'tile-puzzle')

@@ -99,8 +99,9 @@ const LASTING = 30_000
 // vouches for it.
 //
 // Events: change (key); happened (key, what) when something in it says so, or
-// someone ran something; place once there's more of its record had; ran (key, thing, name) once it answered; identity once there is
-// one to save; warning (err).
+// someone ran something; place once more of its record was had; ran (key,
+// thing, name) once it answered, or didn't; identity once there is one to
+// save; warning (err).
 export default class Fleets extends EventEmitter {
   words: string | null
   // By Master Control.
