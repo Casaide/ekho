@@ -146,7 +146,7 @@ function byRadio(name: string, lock: Lock): Privacy {
 
 const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
   channel: "it wasn't locked to one radio.",
-  ours: 'your radio has no key: it runs an old version of meshtastic, from before 2.5, or its region isn't set.',
+  ours: "your radio has no key: it runs an old version of meshtastic, from before 2.5, or its region isn't set.",
   ham: 'your radio is set up for licensed (ham) use, which is always open.',
   'their-ham': "NAME's radio is set up for licensed (ham) use, which is always open.",
   old: "NAME's radio looks to be on an old version of meshtastic, as it sent no key. from 2.5 on, it can be private.",
