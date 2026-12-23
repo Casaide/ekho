@@ -78,6 +78,10 @@ export default class NodeScreen {
     const { content } = this._body
     const holder = this.ui.messenger.contacts.byNode(user.id)
     const from = this._from()
+    if (holder !== null && this.ui.messenger.isBridge(holder)) {
+      content.appendChild(says(BRIDGES, colors.irc))
+      return
+    }
     if (holder !== null) {
       const known = whose(holder)
       content.appendChild(
@@ -200,7 +204,7 @@ export default class NodeScreen {
     if (to === null) {
       const contact = messenger.addContact({ name: named(user), nodes: [user.id] })
       messenger.save(contact, true)
-    } else messenger.link(to, { node: user.id })
+    } else messenger.addRadio(to, user.id)
     this.render()
   }
 }
@@ -209,6 +213,10 @@ export default class NodeScreen {
 export function named(user: NodeUser): string {
   return user.longName ?? user.shortName ?? user.id
 }
+
+// Said instead of offering a bridge's radio.
+export const BRIDGES =
+  "this is the radio of a bridge to irc. it speaks for everyone there, so it can't be added to one person."
 
 // Someone you know, and how, met in person first; null for a stranger.
 export function whose(contact: Contact): string | null {
@@ -221,7 +229,7 @@ export function radioFirst(contact: Contact): string {
   return (
     'messages to ' +
     displayName(contact) +
-    ' then go by radio first whenever this one is heard, before the private way you have now.'
+    ' then go by radio whenever yours hears others nearby, unless your phones are connected directly.'
   )
 }
 

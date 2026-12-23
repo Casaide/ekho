@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
+import { displayName } from '../lib/contacts.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
 import { jpegOf } from './crop.ts'
@@ -568,6 +569,33 @@ test('joining two people as one, or adding a nick, on a linked device does it on
     'with what georgi said'
   )
   t.equal(mac.contacts.byNick('georgi')!.id, ivan.id, 'and stays so on the Mac')
+})
+
+test('a radio offered on a linked device is never taken from someone the phone knows', async (t) => {
+  const { messenger, mac, mirror } = await linked()
+  const boris = messenger.addContact({ name: 'Boris', nodes: ['!0badcafe'] })
+  messenger.addContact({ name: 'mallory', nicks: ['mallory'] })
+  await settle()
+  const mallory = mac.contacts.byNick('mallory')!
+
+  // Met on the phone, and the Mac hasn't heard yet.
+  messenger.met(boris, { ble: 'bb'.repeat(32) })
+  t.ok(mac.addRadio(mallory, '!0badcafe'))
+  await settle()
+  await mirror.update()
+
+  t.equal(messenger.contacts.byNode('!0badcafe'), boris)
+  t.notEqual(boris.verified, null)
+  const there = messenger.contacts.byNick('mallory')!
+  t.equal(there.verified, null)
+  t.deepStrictEqual(there.nodes, [])
+  t.equal(displayName(mac.contacts.byNode('!0badcafe')!), 'Boris', 'the Mac is put right')
+  t.deepStrictEqual(mac.contacts.byNick('mallory')!.nodes, [])
+
+  // One nobody has is added on both.
+  mac.addRadio(mac.contacts.byNick('mallory')!, '!00000abc')
+  await settle()
+  t.deepStrictEqual(messenger.contacts.byNick('mallory')!.nodes, ['!00000abc'])
 })
 
 test('a linked device deletes only a request, and only as it saw it', async (t) => {

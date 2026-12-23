@@ -15,7 +15,7 @@ import { SUGGESTED_RELAYS } from '../setup.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import { parseLink } from '../radio-link.ts'
-import { joinElsewhere, radioFirst, whose } from './node.ts'
+import { BRIDGES, joinElsewhere, radioFirst, whose } from './node.ts'
 import {
   colors,
   view,
@@ -327,6 +327,10 @@ export default class ContactScreen {
       return
     }
     const holder = messenger.contacts.byNode(radio.id)
+    if (holder !== null && messenger.isBridge(holder)) {
+      content.appendChild(says(BRIDGES))
+      return
+    }
     const known = holder === null ? null : whose(holder)
     content.appendChild(says('irc says ' + nick + ' is a radio too.'))
     // Never theirs by a nick: they'd take that person's checks and keys.
@@ -338,7 +342,7 @@ export default class ContactScreen {
       button(
         'add radio ' + radio.id,
         () => {
-          this.ui.selected = messenger.link(contact, { node: radio.id })
+          messenger.addRadio(contact, radio.id)
           this.render()
         },
         chip(colors.lora)

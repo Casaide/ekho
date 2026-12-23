@@ -5095,16 +5095,37 @@ test("a radio's link says when it isn't proven who sent it, and what adding it c
   ui.select(ana)
   await tap('Ana Pocket')
   t.ok(has("it isn't proven that Ana sent this"))
-  t.ok(has('messages to Ana then go by radio first'))
+  t.ok(has('messages to Ana then go by radio whenever yours hears others'))
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
   t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
 
-  const msg = messenger.thread(ana)[0]
-  msg.proof = { kind: 'key', key, via: 'nostr' } as never
-  ui.back()
+  // What it says of the way it goes is so, with only someone else heard.
+  const radio = new KeepingRadio()
+  Object.assign(radio, { nodes: new Map([[0x0badcafe, { user: { id: POCKET.id } }]]) })
+  messenger.setRadio(radio as never)
+  radio.emit('position', { from: '!00000fed' })
+  t.notEqual(messenger.routeFor(ana), 'lora')
+  await tap('add to Ana')
+  t.equal(messenger.routeFor(ana), 'lora')
+})
+
+test("a radio's link signed by a key they hold is from them, met or not", async (t) => {
+  const { messenger, ui, has, tap } = withLinks(t)
+  const key = 'cc'.repeat(32)
+  const nostr = new FakeNostr()
+  messenger.addPaths({ nostr: nostr as never })
+  const lena = messenger.addContact({ name: 'Lena', nostr: [key] })
+  messenger.save(lena, true)
+  nostr.emit('message', {
+    via: 'nostr',
+    from: key,
+    text: contactLink(POCKET),
+    proof: { kind: 'key', key }
+  })
+  ui.select(lena)
   await tap('Ana Pocket')
   t.notOk(has("it isn't proven"))
-  t.equal(filled('add to Ana'), colors.accent)
+  t.equal(pressable(ui.root, 'add to Lena')!.style.backgroundColor, colors.accent)
 })
 
 test("a link a bridge's radio repeats is never added to the bridge", (t) => {
@@ -5113,6 +5134,13 @@ test("a link a bridge's radio repeats is never added to the bridge", (t) => {
   ui.openLink(contactLink(POCKET), bridge)
   t.notOk(has('add to irc'))
   t.ok(has('add as someone new'))
+
+  // Nor is the bridge added to whoever sends its link.
+  const mallory = messenger.addContact({ nicks: ['mallory'] })
+  ui.openLink(contactLink({ ...POCKET, id: '!00000def' }), mallory)
+  t.ok(has('the radio of a bridge'))
+  t.notOk(has('add to'))
+  t.equal(messenger.addRadio(mallory, '!00000def'), false)
 })
 
 test('a gateway, or your own radio, is never offered as someone to write to', (t) => {

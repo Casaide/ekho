@@ -88,7 +88,7 @@ If the nick belongs to someone's radio, shown on IRC by a bridge, ekho asks by i
 
 Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into the search on **chats** or into someone's info. Then:
 
-- **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, their radio goes first once it's heard.
+- **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, messages go by radio instead whenever yours hears others nearby, unless your phones are connected directly.
 - If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know and join them under **same person as…**.
 - **give my radio its key** hands the radio's key to yours. Your radio can then encrypt what you send to that radio alone, without having heard it first. It's sent over Bluetooth or USB, so do it on the device your radio is connected to.
 - If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it, or someone may be posing as them: ask before you replace it. Your radio can still refuse a new key.

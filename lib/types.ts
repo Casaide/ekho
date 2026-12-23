@@ -455,8 +455,16 @@ export type Command =
     }
   // A machine added there, from the address it shows.
   | { type: 'machine'; key: string; inbox: string; name: string }
-  | { type: 'address'; contact: string; node: string | null; nick: string | null }
-  | { type: 'join'; contact: string; other: string }
+  // `offered`: a radio from a link or a whois, never to take from someone the
+  // phone knows, whatever the linked device had seen by then.
+  | {
+      type: 'address'
+      contact: string
+      node: string | null
+      nick: string | null
+      offered?: true
+    }
+  | { type: 'join'; contact: string; other: string; offered?: true }
   // Read up to a message, by its id.
   | { type: 'read'; contact: string; id: number }
   // A sender in public chats hidden or shown again, or always shown or not,
