@@ -579,11 +579,47 @@ test('an answer typed counts too, for the last question alone', async (t) => {
   await s.say('and wipe it?\n\nAnswer: yes / no', YES_NO)
   const [first, second] = s.messenger.thread(contact)
   s.time.tick(1000)
-  const typed = s.messenger.send(contact, ' Yes')
+  s.messenger.send(contact, ' Yes')
   t.equal(s.messenger.choices(second), null)
   t.ok(s.messenger.choices(first), 'it was not for that one')
-  typed.state = 'failed'
-  t.ok(s.messenger.choices(second), 'one that never went answers nothing')
+  await settle()
+  t.deepStrictEqual(s.heard, [' Yes'])
+  t.deepStrictEqual(s.named, [s.messenger.thread(contact)[1].rumor], 'and it says so')
+})
+
+test('an answer that failed brings the buttons back, and sent later is for its own question', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  const id = await s.say(ASKED, YES_NO)
+  s.net.get(RELAY)!.refuses = true
+  const typed = s.messenger.send(contact, 'yes')
+  await settle()
+  const [first] = s.messenger.thread(contact)
+  t.equal(typed.state, 'failed')
+  t.ok(s.messenger.choices(first), 'one that never went answers nothing')
+  s.net.get(RELAY)!.refuses = false
+  s.time.tick(1000)
+  await s.say('and wipe it?\n\nAnswer: yes / no', YES_NO)
+  s.messenger.retry(typed)
+  await settle()
+  t.equal(s.messenger.choices(first), null)
+  t.deepStrictEqual(s.named, [id])
+  const wipe = s.messenger.thread(contact).find((m) => m.text.startsWith('and wipe'))!
+  t.ok(s.messenger.choices(wipe), 'not for the newer one')
+})
+
+test('a reply to what the machine said of its question answers it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  s.time.tick(1000)
+  await s.say('Please answer one of: yes / no')
+  const [asked, prompt] = s.messenger.thread(contact)
+  t.ok(s.messenger.choices(asked))
+  s.messenger.reply(prompt, 'yes')
+  t.equal(s.messenger.choices(asked), null)
 })
 
 test('too late, or removed, there is nothing left to tap', async (t) => {

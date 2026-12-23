@@ -861,7 +861,7 @@ export default class Thread {
         recent
           .slice(-30)
           .filter((m) => m.state === 'received' && m.notice !== true)
-          .map((m) => m.text)
+          .map((m) => this._question(m))
       )
     }
     const views = new Map<number, any>()
@@ -1014,7 +1014,7 @@ export default class Thread {
   _ask(messages: Message[]): void {
     const translator = this.ui.translator ?? null
     if (translator === null) return
-    const texts = messages.filter((m) => m.notice !== true).map((m) => m.text)
+    const texts = messages.filter((m) => m.notice !== true).map((m) => this._question(m))
     const before = texts.filter((text) => translator.pending(text)).length
     translator.want(texts)
     if (texts.filter((text) => translator.pending(text)).length > before) this._late = true
@@ -1320,9 +1320,11 @@ export default class Thread {
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
     }
-    const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
     const report = mine ? null : parseReport(msg.text)
-    if (report === null && english !== null && english !== msg.text) {
+    if (report === null && english !== null && english !== this._question(msg)) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     } else if (this.ui.messenger.askStands(contact, msg) !== null) {
       this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
@@ -1386,16 +1388,16 @@ export default class Thread {
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
     if (!mine && report === null && translator !== null && translator.state === 'on') {
-      const english = translator.translation(msg.text)
+      const english = translator.translation(this._question(msg))
       if (english === null) {
         actions.push(
           button(
             'translate',
-            () => this._act(() => translator.translate(msg.text)),
+            () => this._act(() => translator.translate(this._question(msg))),
             chip(colors.text)
           )
         )
-      } else if (english !== msg.text && !this.ui.originals) {
+      } else if (english !== this._question(msg) && !this.ui.originals) {
         const original = this._original.has(msg.id)
         actions.push(
           button(
@@ -1568,11 +1570,16 @@ export default class Thread {
     // in its details, on hold.
     // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
     // the original of theirs.
-    const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
     // How well someone was heard: numbers, put in one quiet line of our own.
     const report = mine ? null : parseReport(msg.text)
     const translated =
-      report === null && english !== null && english !== msg.text && !this._original.has(msg.id)
+      report === null &&
+      english !== null &&
+      english !== this._question(msg) &&
+      !this._original.has(msg.id)
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
@@ -2369,7 +2376,7 @@ export default class Thread {
 
   // Whether its translation is on its way.
   _coming(msg: Message): boolean {
-    return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
+    return msg.state === 'received' && this.ui.translator?.pending(this._question(msg)) === true
   }
 
   // Which player a message holds for a link, if any.
@@ -2395,7 +2402,8 @@ export default class Thread {
                     ? 'x'
                     : '-') + this._playerKey(url, msg.id)
           )
-    const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
+    const english =
+      msg.state === 'received' ? this.ui.translator?.translation(this._question(msg)) : null
     return [
       contact.id,
       msg.id,
