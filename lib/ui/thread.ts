@@ -60,7 +60,8 @@ import {
   lock as padlock,
   topBar,
   titled,
-  fitOnApple
+  fitOnApple,
+  primary
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -518,7 +519,9 @@ export default class Thread {
       thread.every((m) => m.state === 'received')
     const cell = isPlace(contact) ? contact.id.slice(contact.id.indexOf(':') + 1) : null
     const ask = this.ui.setup.nostr ? messenger.asking(contact) : null
-    const asking = ask !== null && !this._later.has(contact.id)
+    // The newest message has its button on its card: said here too once others
+    // came after it.
+    const asking = ask !== null && ask !== thread.at(-1) && !this._later.has(contact.id)
     // Not while a file of theirs waits: saying yes to that says yes to this.
     const direct =
       !asking && standing(contact) === 'asks' && this.ui.attachments?.offered(contact) !== true
@@ -1857,8 +1860,11 @@ export default class Thread {
   // asked and how it stands. The line itself, with its key and code, is in the
   // details.
   _invitation(contact: Contact, msg: Message, ask: AskStands): any {
+    const { messenger } = this.ui
     const mine = msg.state !== 'received'
     const name = displayName(contact)
+    // Yours to answer, with this very line.
+    const yours = this._answerable(contact, msg)
     const how = {
       yes: 'connected. you can chat privately now',
       waiting: mine
@@ -1866,13 +1872,31 @@ export default class Thread {
           ? 'it may not have arrived'
           : 'waiting for ' + name + ' to say yes in ekho'
         : this.ui.setup.nostr
-          ? 'waiting for you to say yes'
+          ? yours
+            ? whatConnects(messenger, msg)
+            : 'waiting for you to say yes'
           : 'turn on nostr in settings to say yes',
       open: null
     }[ask]
-    const card = view(
+    const words = view({ gap: 3, cursor: 'pointer' }, [
+      text(mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately', {
+        color: colors.text,
+        fontSize: 13,
+        fontWeight: 'bold'
+      }),
+      ...(how === null
+        ? []
+        : [
+            text(how, {
+              color: ask === 'yes' ? colors.accent : colors.muted,
+              fontSize: 11,
+              lineHeight: 16
+            })
+          ])
+    ])
+    return view(
       {
-        gap: 3,
+        gap: 8,
         padding: 8,
         width: '100%',
         maxWidth: 300,
@@ -1880,28 +1904,23 @@ export default class Thread {
         borderWidth: 1,
         borderColor: colors.line,
         borderRadius: 6,
-        backgroundColor: colors.panel,
-        cursor: 'pointer'
+        backgroundColor: colors.panel
       },
+      // Beside the words, so a tap on it doesn't open the details too.
       [
-        text(
-          mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately',
-          {
-            color: colors.text,
-            fontSize: 13,
-            fontWeight: 'bold'
-          }
+        press(
+          words,
+          () => this._toggle(msg),
+          () => this._hold(msg)
         ),
-        ...(how === null
-          ? []
-          : [text(how, { color: ask === 'yes' ? colors.accent : colors.muted, fontSize: 11 })])
+        ...(yours ? [button('connect', () => messenger.connect(contact, msg), primary())] : [])
       ]
     )
-    return press(
-      card,
-      () => this._toggle(msg),
-      () => this._hold(msg)
-    )
+  }
+
+  // Whether a line asking to connect is the one a yes would answer.
+  _answerable(contact: Contact, msg: Message): boolean {
+    return this.ui.setup.nostr && this.ui.messenger.asking(contact) === msg
   }
 
   // A radio or its channel from a Meshtastic link, or a position: nothing to
@@ -2034,7 +2053,9 @@ export default class Thread {
   // What the card of a line asking to connect says, '' for any other line.
   _stands(contact: Contact, msg: Message): string {
     const ask = this.ui.messenger.askStands(contact, msg)
-    return ask === null ? '' : [ask, displayName(contact), this.ui.setup.nostr].join()
+    if (ask === null) return ''
+    const yours = this._answerable(contact, msg) ? whatConnects(this.ui.messenger, msg) : ''
+    return [ask, displayName(contact), this.ui.setup.nostr, yours].join()
   }
 
   // Whether its translation is on its way.

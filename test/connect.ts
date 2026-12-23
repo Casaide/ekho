@@ -283,6 +283,11 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   ui.select(toBo)
   ui.render()
   const asks = () => texts(ui.root).includes('bo wants to connect on ekho')
+  t.notOk(asks(), 'said once, by its card')
+  // Further up once they write again.
+  bo.messenger.send(bo.messenger.contacts.byNick('ana')!, 'are you there?')
+  deliver(bo, ana)
+  ui.render()
   t.ok(asks())
   await press(ui, 'not now')
   t.notOk(asks())
@@ -318,15 +323,35 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   theirs.select(toAna)
   theirs.render()
   t.ok(list(theirs).includes('ana asked to chat privately'))
-  t.ok(list(theirs).includes('waiting for you to say yes'))
+  t.ok(list(theirs).includes(whatConnects(bo.messenger, bo.messenger.asking(toAna)!)))
+  t.notOk(list(ui).includes('connect'), 'nothing for the one who asked to tap')
 
-  yes(bo)
+  await press(theirs, 'connect')
+  t.deepStrictEqual(toAna.nostr, [ANA])
   relay(bo, ana)
   ui.render()
   theirs.render()
   t.ok(list(ui).includes('connected. you can chat privately now'))
   t.ok(list(theirs).includes('connected. you can chat privately now'))
   t.notOk(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.notOk(list(theirs).includes('connect'), 'answered')
+})
+
+test('only the last of two asks has the button, and none with nostr off', (t) => {
+  const { ana, bo, toBo } = pair()
+  const toAna = bo.messenger.contacts.add({ nick: 'ana' })
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  bo.messenger.connect(toAna)
+  bo.messenger.connect(toAna)
+  deliver(bo, ana)
+  ui.render()
+  const buttons = () => texts(ui._thread._list).filter((s) => s === 'connect').length
+  t.equal(buttons(), 1)
+  ui.setup.nostr = false
+  ui.render()
+  t.equal(buttons(), 0)
+  t.ok(texts(ui._thread._list).includes('turn on nostr in settings to say yes'))
 })
 
 test('the card says they said yes with the radio still the way to them', (t) => {
