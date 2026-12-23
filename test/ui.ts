@@ -6002,8 +6002,10 @@ test('exact chosen while private is not kept once others can read it', async (t)
   ui.choosePosition(lena)
   await laidOut(ui._map)
   await tap('exact')
+  const ring = ui._map._cross.style.width
   messenger.routeFor = () => 'irc'
   t.ok(has('not private: '), 'drawn again before any tap')
+  t.ok(ui._map._cross.style.width > ring, 'and the ring is as wide as the area')
   await new Promise((r) => setTimeout(r, 650))
   await tap('send')
   t.ok(messenger.thread(lena).at(-1)!.text.endsWith('?mlat=46.36&mlon=14.11'))

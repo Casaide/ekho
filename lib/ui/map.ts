@@ -458,6 +458,7 @@ export default class MapScreen {
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     // Whoever it was for is gone.
     if (this.choosing !== null && this.choosing.contact === null) this.choosing = null
+    this.choosing?.check()
     const look = (this.look ??= this._first())
     if (this._live === null) this._drawLand(look)
     this._place(this._live ?? look)

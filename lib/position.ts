@@ -22,7 +22,8 @@ const PAIR = NUMBER + '(?:,|%2C)(?:\\+|%20)?' + NUMBER + '(?![\\d.])'
 const OSM = /^https?:\/\/(?:www\.)?(?:openstreetmap|osm)\.org\/?[^?#]*\?/i
 const LAT = new RegExp('[?&]mlat=' + NUMBER + '(?![\\d.])', 'i')
 const LON = new RegExp('[?&]mlon=' + NUMBER + '(?![\\d.])', 'i')
-// The other maps people send a point from.
+// The other maps people send a point from. Not Google's /maps/@, which is only
+// where someone was looking, or a street's picture.
 const OTHERS = [
   new RegExp('^https?://maps\\.google\\.[a-z.]+/(?:maps/?)?\\?(?:[^#]*&)?q=(?:loc:)?' + PAIR, 'i'),
   new RegExp(
@@ -30,7 +31,7 @@ const OTHERS = [
     'i'
   ),
   new RegExp('^https?://maps\\.apple\\.com/[^?#]*\\?(?:[^#]*&)?(?:ll|q|coordinate)=' + PAIR, 'i'),
-  new RegExp('^https?://(?:www\\.)?google\\.[a-z.]+/maps/(?:place/|search/|@)' + PAIR, 'i')
+  new RegExp('^https?://(?:www\\.)?google\\.[a-z.]+/maps/(?:place/|search/)' + PAIR, 'i')
 ]
 // What goes before one.
 export const PIN = '📍'

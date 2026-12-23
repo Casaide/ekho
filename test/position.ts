@@ -51,8 +51,7 @@ test('points from other maps are read too, and other links left alone', (t) => {
     'https://www.google.com/maps/search/?api=1&query=46.3612,14.1100',
     'https://maps.apple.com/?ll=46.3612,14.1100&q=Hut',
     'https://maps.apple.com/place?coordinate=46.3612,14.1100&name=Hut',
-    'https://www.google.com/maps/place/46.3612,14.1100',
-    'https://www.google.com/maps/@46.3612,14.1100,15z'
+    'https://www.google.com/maps/place/46.3612,14.1100'
   ]) {
     const position = parsePosition(url)
     t.ok(position !== null && near(position.lat, 46.3612) && near(position.lon, 14.11), url)
@@ -62,6 +61,8 @@ test('points from other maps are read too, and other links left alone', (t) => {
     'https://www.openstreetmap.org/?mlat=96.3612&mlon=14.1100',
     'https://www.openstreetmap.org/?mlat=0.0&mlon=0.0',
     'https://maps.google.com/?q=Bled',
+    'https://www.google.com/maps/@46.3612,14.1100,15z',
+    'https://www.google.com/maps/@46.3612,14.1100,3a,75y,90h,90t/data=x',
     'https://example.org/?mlat=46.3612&mlon=14.1100',
     'https://example.org/maps.google.com/?q=46.3612,14.1100'
   ]) {

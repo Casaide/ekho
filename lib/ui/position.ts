@@ -88,16 +88,21 @@ export default class Choosing {
     return { lat: mine.lat, lon: mine.lon, about: 0 }
   }
 
-  // `aim` is null from too far out to mean anywhere.
-  panel(aim: Point | null, mine: Spot | null, render: () => void): any {
-    const contact = this.contact!
-    const { locked, says } = this._privacy(contact)
-    // Others can read it from now on: exact only if that's chosen again.
+  // Before anything of it is drawn. Once others can read it, it's exact only if
+  // that's chosen again.
+  check(): void {
+    const { locked } = this._privacy(this.contact!)
     if (this._locked && !locked) {
       this.exact = null
       this._opened = this.ui.messenger.now()
     }
     this._locked = locked
+  }
+
+  // `aim` is null from too far out to mean anywhere.
+  panel(aim: Point | null, mine: Spot | null, render: () => void): any {
+    const contact = this.contact!
+    const { locked, says } = this._privacy(contact)
     const cancel = button('cancel', () => this.ui.back(), chip(colors.text))
     const title = text(
       'send a position to ' + displayName(contact),
