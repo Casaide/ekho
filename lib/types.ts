@@ -372,6 +372,9 @@ export interface Message {
   // On a line asking to connect (lib/connect.ts): our nick or node it was
   // sent to, which a yes to it answers as.
   asked?: string
+  // On our own such line: answered, but by the key of someone you know, so
+  // joined to nobody without you.
+  answered?: true
   // Others who said the same words since, folded into this one.
   repeats?: number
   // Received from someone not proven, and looking automated: what gave it

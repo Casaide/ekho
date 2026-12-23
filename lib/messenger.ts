@@ -189,6 +189,9 @@ function same(text: string): string {
 // the mesh.
 const BRIDGE = 'irc'
 
+// Where a line asking to connect has got to (Messenger.askStands).
+export type AskStands = 'yes' | 'waiting' | 'open'
+
 // The core of ekho: one thread per person, LoRa first, IRC when no LoRa node
 // has been heard. The radio is a bare-meshtastic Client and the IRC side an
 // Irc; either is attached when it connects.
@@ -818,6 +821,24 @@ export default class Messenger extends EventEmitter {
     return this.thread(contact).findLast((m) => this._invitation(m) !== null) ?? null
   }
 
+  // How a line asking to connect stands, ours or theirs; null for any other,
+  // or one that asks nothing of either of you. `open`: there's nothing to
+  // wait for, as when they have another key already, or a linked device,
+  // which leaves it to the phone.
+  askStands(contact: Contact, msg: Message): AskStands | null {
+    const ask = contact.channel ? null : invited(msg.text)
+    if (ask === null) return null
+    if (msg.state === 'received') {
+      if (this._invitation(msg) === null) return null
+      if (contact.nostr.includes(ask.key)) return 'yes'
+      return this.canConnect(contact) ? 'waiting' : 'open'
+    }
+    // A linked device doesn't have the phone's key.
+    if (this.relay === null && ask.key !== this._mine.nostr) return null
+    if (contact.nostr.length > 0) return 'yes'
+    return contact.verified !== null || msg.answered === true ? 'open' : 'waiting'
+  }
+
   // Who has the key someone asks with already, if it's someone you know.
   askedAs(ask: Message): Contact | null {
     return this._holder(invited(ask.text)!.key)
@@ -906,7 +927,10 @@ export default class Messenger extends EventEmitter {
     })
     if (contact === undefined || !goesBy(contact, as)) return
     const holder = this._holder(m.from)
-    if (holder !== null) return this._sameAs(contact, holder)
+    if (holder !== null) {
+      for (const ask of this._asks(contact)) ask.answered = true
+      return this._sameAs(contact, holder)
+    }
     this._connect(contact, m.from)
     this.emit('connected', m.from)
   }

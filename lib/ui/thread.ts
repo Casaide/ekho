@@ -8,6 +8,7 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, site, media, lines, without } from '../links.ts'
@@ -769,6 +770,7 @@ export default class Thread {
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
+      ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
       ...this._unhidden,
@@ -1176,6 +1178,8 @@ export default class Thread {
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
+    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
+      this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
     }
     // In full, as its card doesn't say it. A radio's or channel's is only to
     // copy: a channel's holds its key.
@@ -1452,7 +1456,9 @@ export default class Thread {
     const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
     // Its card says which channel, where there's one for each link.
     const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
-    const shownText = translated && !both ? unlinked(english!) : sent
+    // Asking to connect: a card says it, and how it stands.
+    const ask = this.ui.messenger.askStands(contact, msg)
+    const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1581,6 +1587,7 @@ export default class Thread {
             : 'radio channel'
           return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
+    if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
@@ -1846,6 +1853,57 @@ export default class Thread {
     this.ui.openLink(url, theirs ? from : null, proven)
   }
 
+  // A line asking to connect on ekho (lib/connect.ts), ours or theirs: who
+  // asked and how it stands. The line itself, with its key and code, is in the
+  // details.
+  _invitation(contact: Contact, msg: Message, ask: AskStands): any {
+    const mine = msg.state !== 'received'
+    const name = displayName(contact)
+    const how = {
+      yes: 'connected. you can chat privately now',
+      waiting: mine
+        ? msg.state === 'failed'
+          ? 'it may not have arrived'
+          : 'waiting for ' + name + ' to say yes in ekho'
+        : this.ui.setup.nostr
+          ? 'waiting for you to say yes'
+          : 'turn on nostr in settings to say yes',
+      open: null
+    }[ask]
+    const card = view(
+      {
+        gap: 3,
+        padding: 8,
+        width: '100%',
+        maxWidth: 300,
+        alignSelf: mine ? 'flex-end' : 'flex-start',
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderRadius: 6,
+        backgroundColor: colors.panel,
+        cursor: 'pointer'
+      },
+      [
+        text(
+          mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately',
+          {
+            color: colors.text,
+            fontSize: 13,
+            fontWeight: 'bold'
+          }
+        ),
+        ...(how === null
+          ? []
+          : [text(how, { color: ask === 'yes' ? colors.accent : colors.muted, fontSize: 11 })])
+      ]
+    )
+    return press(
+      card,
+      () => this._toggle(msg),
+      () => this._hold(msg)
+    )
+  }
+
   // A radio or its channel from a Meshtastic link, or a position: nothing to
   // fetch, as the link itself says what it is.
   _card(what: string, name: string, mine: boolean, open: () => void, hold: () => void): any {
@@ -1973,6 +2031,12 @@ export default class Thread {
     )
   }
 
+  // What the card of a line asking to connect says, '' for any other line.
+  _stands(contact: Contact, msg: Message): string {
+    const ask = this.ui.messenger.askStands(contact, msg)
+    return ask === null ? '' : [ask, displayName(contact), this.ui.setup.nostr].join()
+  }
+
   // Whether its translation is on its way.
   _coming(msg: Message): boolean {
     return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
@@ -2019,6 +2083,7 @@ export default class Thread {
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
+      this._stands(contact, msg),
       this._positionKey(contact, msg),
       Math.round(this._width)
     ].join('\u0000')
