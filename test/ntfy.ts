@@ -183,9 +183,15 @@ test('a low alert caught up on later is quiet too, and no key is shown', async (
   await new Promise((resolve) => setTimeout(resolve, 20))
   t.deepStrictEqual(shown, [{ title: 'Old · alerts', body: 'low', quiet: true }])
 
+  ntfy.hear(ALERTS, 'hot', Date.now() - 600_000, { body: 'hot', priority: 5 })
+  ntfy.hear(ALERTS, 'saved', Date.now() - 500_000, { body: 'saved', priority: 1 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.equal(shown[1].body, 'hot', 'the urgent one, not the last')
+  t.equal(shown[1].quiet, false)
+
   const link = 'https://meshtastic.org/e/#' + 'CgMSAQESDAgBOAFA'.repeat(3)
   ntfy.hear(ALERTS, link, undefined, { title: 'join', body: link })
-  t.equal(shown[1].body, brief(link))
+  t.equal(shown[2].body, brief(link))
 })
 
 test('an alert keeps its parts over a restart', (t) => {

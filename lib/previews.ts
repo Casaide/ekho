@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import { preview, host, rawImage, oembed } from './links.ts'
 import type { Preview } from './links.ts'
 import { jpegTurn } from './jpeg.ts'
-import { pixels } from './pixels.ts'
+import { drawn } from './drawn.ts'
 
 // The slice of fetch that previews use.
 export type Fetch = (
@@ -52,8 +52,9 @@ const FRESH_NONE = 24 * 60 * 60 * 1000
 const PAGE = 512 * 1024
 const IMAGE = 5 * 1024 * 1024
 const TIMEOUT = 8000
-// The most pixels a picture may have: 96 MB drawn, under what Android can.
-const PIXELS = 24_000_000
+// The most memory a picture may take once drawn: Android can't draw one over
+// 104,857,600 bytes. A phone's 24 megapixel photo fits.
+const DRAWN = 104_000_000
 
 // The most times a link may send us on to another.
 const HOPS = 5
@@ -89,8 +90,9 @@ export default class Previews extends EventEmitter {
   _pending: Set<string>
   // The picture of each preview fetched this session, to keep with it.
   _pictures: Map<string, { bytes: Uint8Array; ext: string }>
-  // How far each picture's file is to be turned, and its pixels.
-  _drawn: Map<string, { turn: number; pixels: number }>
+  // How far each picture's file is to be turned, and the
+  // memory it takes.
+  _drawn: Map<string, { turn: number; bytes: number }>
 
   // Without `save`, previews have no images; without `kept`, they last the
   // session.
@@ -116,7 +118,7 @@ export default class Previews extends EventEmitter {
   get(url: string): Preview | null {
     const known = this._known.get(url)
     if (known !== undefined) return known
-    if (!this._pending.has(url)) this._load(url, () => this._preview(url))
+    if (!this._pending.has(url)) this._load(url, HOPS)
     return null
   }
 
@@ -125,19 +127,20 @@ export default class Previews extends EventEmitter {
   picture(url: string): Preview | null {
     const known = this._known.get(url)
     if (known !== undefined) return known
-    if (!this._pending.has(url)) this._load(url, () => this._pictured(url, 0))
+    if (!this._pending.has(url)) this._load(url, 0)
     return null
   }
 
-  async _load(url: string, fetched: () => Promise<Preview | null>): Promise<void> {
+  // With no `hops`, only a picture.
+  async _load(url: string, hops: number): Promise<void> {
     this._pending.add(url)
     let result: Preview | null = null
     try {
-      const kept = await this._fromKept(url)
+      const kept = await this._fromKept(url, hops)
       if (kept !== undefined) {
         result = kept
       } else {
-        result = await fetched()
+        result = hops === 0 ? await this._pictured(url) : await this._preview(url)
         await this._keepFor(url, result)
       }
     } catch {
@@ -172,8 +175,8 @@ export default class Previews extends EventEmitter {
     return found
   }
 
-  async _pictured(url: string, hops: number): Promise<Preview | null> {
-    const image = await this._image(url, hops)
+  async _pictured(url: string): Promise<Preview | null> {
+    const image = await this._image(url, 0)
     if (image === null) return null
     return { url, site: host(url), title: null, description: null, imageUrl: url, image }
   }
@@ -217,7 +220,7 @@ export default class Previews extends EventEmitter {
 
   // A preview kept from before, if fresh: its picture written back to a
   // file to show. Undefined if there's none to use.
-  async _fromKept(url: string): Promise<Preview | null | undefined> {
+  async _fromKept(url: string, hops: number): Promise<Preview | null | undefined> {
     if (this.kept === null) return undefined
     const kept = await this.kept.get(url)
     if (kept === null) return undefined
@@ -230,7 +233,7 @@ export default class Previews extends EventEmitter {
     } else if (found.imageUrl !== null) {
       // Too big to keep: fetched again.
       try {
-        found.image = await this._image(found.imageUrl)
+        found.image = await this._image(found.imageUrl, hops)
       } catch {}
     }
     return found.title === null && found.image === null ? null : found
@@ -297,10 +300,10 @@ export default class Previews extends EventEmitter {
   // A picture's file to show, and which way up it is: null for one too big to
   // draw, one kept from before too.
   async _write(url: string, ext: string, bytes: Uint8Array): Promise<string | null> {
-    const count = pixels(bytes)
-    if (count === null || count > PIXELS) return null
+    const size = drawn(bytes)
+    if (size === null || size > DRAWN) return null
     const file = await this.save!(name(url) + '.' + ext, bytes)
-    this._drawn.set(file, { turn: jpegTurn(bytes), pixels: count })
+    this._drawn.set(file, { turn: jpegTurn(bytes), bytes: size })
     return file
   }
 }

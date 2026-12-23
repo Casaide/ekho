@@ -57,8 +57,8 @@ export default class Feed {
   _count: number
   _anchor: { id: number; from: number } | null
   _cards: Map<number, any>
-  // The pictures shown by themselves, the newest that fit (`BUDGET`).
-  _shows: Map<string, Preview>
+  // The pictures shown by themselves, by alert, the newest that fit (`BUDGET`).
+  _shows: Map<number, Preview>
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -90,6 +90,10 @@ export default class Feed {
       this.ui.schedule()
     })
     this._list.content.on('layout', () => this._stay())
+    // The reader moved on before it was laid out: from there, then.
+    this._list.on('scroll', () => {
+      if (this._anchor !== null) this._anchor = this._reading(this._list.contentOffset.y)
+    })
 
     this.root = view({ flex: 1 }, [
       topBar([
@@ -136,10 +140,13 @@ export default class Feed {
 
     const all = messenger.thread(contact)
     // Reading further down, the page grows with what comes, so nothing being
-    // read goes off its end.
+    // read goes off its end, unless that's a great many: Android can hold only
+    // so many views.
     const { y } = this._list.contentOffset
     const reading = !fresh && y > 4
-    if (reading) this._page += Math.max(0, all.length - this._count)
+    if (reading && this._page < GROWN) {
+      this._page = Math.min(GROWN, this._page + Math.max(0, all.length - this._count))
+    }
     this._count = all.length
     // By when they were sent: one missed while ekho was closed can come after
     // a newer one.
@@ -230,7 +237,6 @@ export default class Feed {
   // Everything an alert's view shows.
   _key(contact: Contact, msg: Message): string {
     const open = this._open === msg.id
-    const url = pictureOf(contact.id, msg.alert)
     return [
       contact.id,
       msg.id,
@@ -239,7 +245,7 @@ export default class Feed {
       // Opened, it says which day.
       open ? 'open' + dayIndex(this.ui.messenger.now()) : '',
       this._said(msg),
-      url === null ? '' : this._shows.get(url)?.image,
+      this._shows.get(msg.id)?.image,
       Math.round(this._width)
     ].join('\u0000')
   }
@@ -254,19 +260,19 @@ export default class Feed {
 
   // The alerts' pictures that are in, newest first, up to what a phone has the
   // memory to draw: the others stay links. None with links not to be loaded.
-  _pictures(contact: Contact, recent: Message[]): Map<string, Preview> {
-    const found = new Map<string, Preview>()
+  _pictures(contact: Contact, recent: Message[]): Map<number, Preview> {
+    const found = new Map<number, Preview>()
     const { previews } = this.ui
     if (!this.ui.loadLinks || !previews) return found
     let left = BUDGET
     for (const msg of recent) {
       const url = pictureOf(contact.id, msg.alert)
-      if (url === null || found.has(url)) continue
+      if (url === null) continue
       const preview = previews.picture(url)
       if (preview === null || preview.image === null) continue
-      left -= preview.pixels!
+      left -= preview.bytes!
       if (left < 0) break
-      found.set(url, preview)
+      found.set(msg.id, preview)
     }
     return found
   }
@@ -321,7 +327,7 @@ export default class Feed {
     }
 
     const url = pictureOf(contact.id, alert)
-    const shows = url === null ? undefined : this._shows.get(url)
+    const shows = this._shows.get(msg.id)
     if (shows !== undefined) {
       const width = this._width - 2 * PADDING - 2 * INSIDE - 2
       card.appendChild(
@@ -411,7 +417,9 @@ const INSIDE = 14
 // How tall a picture is, and the most links under an alert.
 const PICTURE = 180
 const LINKS = 4
-// The most pixels of pictures drawn at once, four bytes each.
-const BUDGET = 48_000_000
+// The most memory the pictures drawn at once may take, in bytes.
+const BUDGET = 200_000_000
 // Alerts shown at a time.
 const PAGE = 40
+// How many they grow to by themselves, as more come while reading.
+const GROWN = 200

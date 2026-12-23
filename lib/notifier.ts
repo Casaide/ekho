@@ -253,7 +253,8 @@ export default class Notifier {
   _gather(contact: Contact, msg: Message): void {
     const gathered = this._gathered.get(contact.id)
     if (gathered !== undefined) {
-      gathered.msg = msg
+      // An urgent alert isn't lost among minor ones after it.
+      if (urgency(msg) >= urgency(gathered.msg)) gathered.msg = msg
       this._counts.set(contact.id, (this._counts.get(contact.id) ?? 0) + 1)
       return
     }
@@ -304,6 +305,10 @@ export default class Notifier {
   _naming(contact: Contact, text: string): boolean {
     return this.messenger.notifies(contact) !== 'none' && names(text, this.names())
   }
+}
+
+function urgency(msg: Message): number {
+  return msg.alert?.priority ?? 3
 }
 
 // Whether a wake-up tells of a message: a long one's carries its start, cut

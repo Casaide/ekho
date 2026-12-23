@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import Previews from '../lib/previews.ts'
 import { settle } from './helpers.ts'
 import { jpegOf, jpegHeld } from './crop.ts'
-import { pngOf } from './pixels.ts'
+import { pngOf } from './drawn.ts'
 
 const { test } = tap
 
@@ -360,5 +360,27 @@ test("a stranger's picture is only a picture, from only there", async (t) => {
   t.deepStrictEqual(asked, links)
   t.equal(previews.picture(links[0]), null)
   t.equal(previews.picture(links[1]), null)
-  t.equal(previews.picture(links[2])!.pixels, 64 * 48)
+  t.equal(previews.picture(links[2])!.bytes, 64 * 48 * 4)
+})
+
+test("a stranger's picture too big to keep is fetched again from only there", async (t) => {
+  const kept = keeper()
+  const asked: string[] = []
+  let moved = false
+  const big = b4a.concat([pngOf(64, 48), b4a.alloc(100_000)])
+  const fetch = async (url: string) => {
+    asked.push(url)
+    return moved ? redirect('https://other.example/') : photo(big, 'image/png')
+  }
+  const save = async (name: string) => '/cache/' + name
+  const url = 'https://a.bg/file/a.png'
+  for (const now of [false, true]) {
+    moved = now
+    const previews = new Previews(fetch, { save, kept })
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.picture(url)
+    await ready
+    t.equal(previews.picture(url) === null, moved)
+  }
+  t.deepStrictEqual(asked, [url, url])
 })

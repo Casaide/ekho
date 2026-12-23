@@ -1,23 +1,25 @@
-import { jpegWithin, jpegSize } from './jpeg.ts'
+import { jpegSizes } from './jpeg.ts'
 
-// How many pixels a picture fills once drawn, by its own headers, or null for
-// one that isn't a PNG, JPEG, GIF or WebP, whatever it was sent as. A few
+// The memory a picture takes once drawn, in bytes, by its own headers, or null
+// for one that isn't a PNG, JPEG, GIF or WebP, whatever it was sent as. A few
 // kilobytes can say they're a picture of any size, and Android ends the app
-// that draws one over 100 MB, four bytes to a pixel.
-export function pixels(data: Uint8Array): number | null {
+// that draws one over 100 MB.
+export function drawn(data: Uint8Array): number | null {
   const size = png(data) ?? gif(data) ?? webp(data) ?? jpeg(data)
-  return size === null ? null : size.width * size.height
+  return size === null ? null : size.width * size.height * (size.deep ? 8 : 4)
 }
 
 interface Size {
   width: number
   height: number
+  // More than 8 bits a colour, which Android draws in twice the memory.
+  deep?: boolean
 }
 
 function png(data: Uint8Array): Size | null {
   const starts = says(data, 0, '\x89PNG\r\n\x1a\n') && says(data, 12, 'IHDR')
-  if (!starts || data.length < 24) return null
-  return { width: big(data, 16), height: big(data, 20) }
+  if (!starts || data.length < 25) return null
+  return { width: big(data, 16), height: big(data, 20), deep: data[24] > 8 }
 }
 
 // Its canvas, or its first frame where that reaches past it, as decoders make
@@ -57,11 +59,17 @@ function webp(data: Uint8Array): Size | null {
   return { width: little(data, 26, 2) & 0x3fff, height: little(data, 28, 2) & 0x3fff }
 }
 
-// With those put inside it, as brightness maps are, no wider or taller.
+// The biggest in it: a brightness map put inside is drawn too.
 function jpeg(data: Uint8Array): Size | null {
-  const size = jpegSize(data)
-  if (size === null || !jpegWithin(data, Math.max(size.width, size.height))) return null
-  return size
+  const sizes = jpegSizes(data) ?? []
+  return sizes.reduce<Size | null>(
+    (most, size) => (most && area(most) > area(size) ? most : size),
+    null
+  )
+}
+
+function area({ width, height }: Size): number {
+  return width * height
 }
 
 function says(data: Uint8Array, at: number, text: string): boolean {

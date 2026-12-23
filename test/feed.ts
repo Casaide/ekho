@@ -12,7 +12,7 @@ const ALERTS = 'https://ntfy.example.org/alerts'
 const PHOTO = 'https://ntfy.example.org/file/abc.jpg'
 
 class FakePreviews extends EventEmitter {
-  found: Map<string, { image: string | null; pixels: number }>
+  found: Map<string, { image: string | null; bytes: number }>
   asked: Set<string>
 
   constructor() {
@@ -156,7 +156,7 @@ test("a picture on the topic's server shows by itself, unless links aren't loade
   ui.render()
   t.deepStrictEqual([...previews.asked], [PHOTO], "only the topic's own is asked for")
   t.ok(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'), 'a link until it comes')
-  previews.found.set(PHOTO, { image: '/tmp/front.jpg', pixels: 2_000_000 })
+  previews.found.set(PHOTO, { image: '/tmp/front.jpg', bytes: 8_000_000 })
   ui.render()
   t.ok(pictures(ui.root).includes('/tmp/front.jpg'))
   t.notOk(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'))
@@ -269,12 +269,19 @@ test('only as many pictures are drawn as a phone has memory for', (t) => {
   const { ntfy, ui, alerts, previews } = setup(t)
   for (const n of [1, 2, 3]) {
     const url = 'https://ntfy.example.org/file/' + n + '.png'
-    previews.found.set(url, { image: '/tmp/' + n + '.png', pixels: 20_000_000 })
+    previews.found.set(url, { image: '/tmp/' + n + '.png', bytes: 80_000_000 })
     const file = { name: n + '.png', url, type: 'image/png' }
     ntfy.hear(ALERTS, 'cam', Date.now() - (3 - n) * 1000, { body: 'cam', file })
   }
   ui.select(alerts)
   t.deepStrictEqual(pictures(ui.root), ['/tmp/3.png', '/tmp/2.png'], 'the newest')
+  const url = 'https://ntfy.example.org/file/3.png'
+  for (let i = 0; i < 5; i++) {
+    const file = { name: '3.png', url, type: 'image/png' }
+    ntfy.hear(ALERTS, 'again', undefined, { body: 'again', file })
+  }
+  ui.render()
+  t.equal(pictures(ui.root).length, 2, 'the same one again takes as much again')
   t.ok(texts(ui.root).includes('📎 ntfy.example.org · 1.png ›'))
 })
 
@@ -297,6 +304,19 @@ test('what is being read stays put when alerts come, however many there are', as
       t.ok(Math.abs(_feed._cards.get(at.id).measure().y - top - at.from) < 1, 'the same one there')
     }
   }
+})
+
+test('a flood while reading further down is not all drawn', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 40; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - 50_000 + i)
+  ui.select(alerts)
+  const { _feed } = ui as any
+  await laid()
+  _feed._list.contentOffset = { y: 300 }
+  await laid()
+  for (let i = 0; i < 400; i++) ntfy.hear(ALERTS, 'flood ' + i)
+  ui.render()
+  t.equal(_feed._cards.size, 200)
 })
 
 test('writing a post goes on while the details are drawn again', async (t: any) => {
