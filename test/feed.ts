@@ -291,16 +291,16 @@ test('what is being read stays put when alerts come, however many there are', as
     for (let i = 0; i < count; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)
     ui.select(alerts)
     const { _feed } = ui as any
-    await laid()
-    _feed._list.contentOffset = { y: 300 }
-    await laid()
+    await scrolled(_feed)
     const at = _feed._reading(300)
-    for (const ago of [0, 50_000]) {
+    let top = 300
+    for (const ago of [0, 30_000]) {
+      const before = top
       ntfy.hear(ALERTS, 'another', Date.now() - ago)
       ui.render()
-      await laid()
-      const top = _feed._list.contentOffset.y
-      t.ok(top > 300, count + ' alerts')
+      await until(() => _feed._list.contentOffset.y > before)
+      top = _feed._list.contentOffset.y
+      t.ok(top > before, count + ' alerts')
       t.ok(Math.abs(_feed._cards.get(at.id).measure().y - top - at.from) < 1, 'the same one there')
     }
   }
@@ -311,9 +311,7 @@ test('a flood while reading further down is not all drawn', async (t: any) => {
   for (let i = 0; i < 40; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - 50_000 + i)
   ui.select(alerts)
   const { _feed } = ui as any
-  await laid()
-  _feed._list.contentOffset = { y: 300 }
-  await laid()
+  await scrolled(_feed)
   for (let i = 0; i < 400; i++) ntfy.hear(ALERTS, 'flood ' + i)
   ui.render()
   t.equal(_feed._cards.size, 200)
@@ -323,7 +321,6 @@ test('writing a post goes on while the details are drawn again', async (t: any) 
   const { messenger, ui, alerts } = setup(t)
   ui.select(alerts)
   ui.toggleInfo()
-  await laid()
   const { _post, _poster } = (ui as any)._contact
   const before = texts(ui.root)
   let removed = 0
@@ -352,6 +349,17 @@ test('an alert in Bulgarian shows both with originals on', (t) => {
   t.ok(texts(ui.root).includes('няма ток\npower is out'))
 })
 
-function laid(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 100))
+// Laid out, which takes a slow machine a while, then read from further down.
+async function scrolled(feed: any): Promise<void> {
+  await until(() => feed._list.content.measure().height > 1000)
+  await until(() => {
+    feed._list.contentOffset = { y: 300 }
+    return feed._list.contentOffset.y === 300
+  })
+}
+
+async function until(done: () => boolean, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms
+  do await new Promise((resolve) => setTimeout(resolve, 20))
+  while (!done() && Date.now() < end)
 }

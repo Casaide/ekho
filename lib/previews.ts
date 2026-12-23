@@ -90,8 +90,7 @@ export default class Previews extends EventEmitter {
   _pending: Set<string>
   // The picture of each preview fetched this session, to keep with it.
   _pictures: Map<string, { bytes: Uint8Array; ext: string }>
-  // How far each picture's file is to be turned, and the
-  // memory it takes.
+  // How far each picture's file is to be turned, and the memory it takes.
   _drawn: Map<string, { turn: number; bytes: number }>
 
   // Without `save`, previews have no images; without `kept`, they last the
