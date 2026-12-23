@@ -356,6 +356,16 @@ A person's radio turns up in two places besides the air: a Meshtastic contact li
 
 **Not done:** counting a key scanned in person as a proof. That needs the radio to say which direct messages were encrypted with it (`pki_encrypted`), which bare-meshtastic drops too.
 
+## Sending a position
+
+**A position is a map link** (`lib/position.ts`): `📍 https://www.openstreetmap.org/?mlat=…&mlon=…`, one message by whichever way the chat goes, that opens on any phone. Meshtastic's own way, a position packet, was left out: it says where the sender's radio is, so it can't carry another place, only the radio takes it, and with a line beside it that's two packets. Points in links from Google and Apple maps are read too. How exact one is is in the number of decimals: two is a rough area (within about 600 m), four or more a point, so nothing extra has to be sent and a rough one gives nothing finer away.
+
+**From the radio, never the phone.** The start is where our radio says it is; ekho still doesn't ask for the phone's location. Moved off it, or with no position from the radio, only a rough area can be sent, as the map has no streets to aim by. Adding the phone's location (#173) is open. It starts exact in a chat that's private and rough where others can read it, says which, and if the chat stops being private under the tap it says that first rather than sending.
+
+**In a chat it's a card** with the town it's near and how far that is, and the link is left out of the words. Nothing is fetched for it, so it isn't held back from strangers as other links are. In lists and notifications it says "a position" (`lib/brief.ts`, and `Told.java`).
+
+**An iPhone's line** ("… has shared their position with you") is only words: the Meshtastic app sends the position in a packet of its own right after, which a bridge doesn't copy to IRC. Under such a line ekho shows where that radio is by our own radio, with when if it's from before the line, or that ours hasn't heard it. The radio is the packet's sender, or for a bridged nick what whois says, else the one by that name.
+
 ## Making private radio channels
 
 ekho makes a private channel on the connected radio and hands it to people; the rest is what private channels already have: a chat of its own, a picture, who's there. Its messages go by radio only.

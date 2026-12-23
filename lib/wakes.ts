@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
-import { withoutKeys } from './channel-link.ts'
+import { brief } from './brief.ts'
 import type { Caps, CarrierState, Incoming, Peer, Seen, Sent } from 'anypath'
 import type { Log, Record } from 'anypath/history'
 import { send, topic } from 'anypath/push'
@@ -257,7 +257,7 @@ export default class Wakes extends EventEmitter {
       if (this.states.get(device) === 'gone') continue
       const wake = wakes(message, setup)
       if (wake === null) continue
-      const said = withoutKeys(message.text)
+      const said = brief(message.text)
       const text = said.length > TEXT ? said.slice(0, TEXT) + '…' : said
       const next: Wake = {
         v: 1,

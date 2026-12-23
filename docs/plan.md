@@ -139,6 +139,12 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [ ] Tried on a real radio: a key it didn't have, and one it had another of
 - [ ] A key scanned in person as a proof, once direct messages say which key encrypted them
 
+## Sending a position
+
+- [x] A position in a chat shown on the map, and yours sent from your radio's or picked roughly
+- [ ] Tried on a phone: the way there in its own maps app, and an iPhone's position heard by radio
+- [ ] The phone's own location, asked for only when tapped (#173)
+
 ## Keeping to one relay
 
 - [x] Agreed by both, started once each was heard through it, messages waiting while it's away

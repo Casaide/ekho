@@ -68,6 +68,8 @@ import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
 import Where from './lib/where.ts'
+import { positionLink } from './lib/position.ts'
+import type { Position } from './lib/position.ts'
 import type { Spot } from './lib/where.ts'
 import Previews from './lib/previews.ts'
 import type { KeptPreview } from './lib/previews.ts'
@@ -1275,6 +1277,18 @@ const ui = new Ui(
       } catch (err) {
         log.warn('app: could not open ' + url + ': ' + (err as Error).message)
       }
+    },
+
+    openMaps(position: Position) {
+      if (Bare.platform === 'android' && openUrl !== null) {
+        const at = position.lat + ',' + position.lon
+        try {
+          return openUrl('geo:' + at + '?q=' + at)
+        } catch {
+          // No maps app: in the browser.
+        }
+      }
+      this.openUrl(positionLink(position))
     },
 
     finishOnboarding() {

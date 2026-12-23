@@ -1,0 +1,172 @@
+import native from 'bare-native'
+import { encode } from 'anypath/geohash'
+import type Ui from './index.ts'
+import type { Contact } from '../types.ts'
+import type { Spot } from '../where.ts'
+import type { Position } from '../position.ts'
+import type { Point } from '../map.ts'
+import { apart, far } from '../map.ts'
+import { positionLink, positionText, rough } from '../position.ts'
+import { displayName } from '../contacts.ts'
+import { privacy } from './privacy.ts'
+import { colors, view, text, button, chip, lock, primary, ago } from './kit.ts'
+import { buttons, panel } from './map-panel.ts'
+
+const { Clipboard } = native
+
+// The town a position is near, as chats and the map say it: the biggest one
+// within a few km, so never said to be in it.
+export function placeOf(ui: Ui, at: Point): string {
+  const town = ui.messenger.towns?.name(encode(at.lat, at.lon, 5)) ?? null
+  if (town !== null) return town.startsWith('near ') ? town : 'near ' + town
+  return at.lat.toFixed(2) + ', ' + at.lon.toFixed(2)
+}
+
+// How far it is from you, empty if your radio doesn't say where you are.
+export function awayOf(ui: Ui, at: Point): string {
+  const me = ui.where.spots.get(ui.presence.self.node ?? ui.where.own ?? '')
+  return me === undefined ? '' : far(apart(me, at)) + ' away'
+}
+
+// One someone sent, on the map. `by` is who, as the chat has them.
+export function sentPosition(ui: Ui, position: Position, by: string | null): any {
+  const said = [...(by === null ? [] : ['sent by ' + by]), awayOf(ui, position)]
+  return panel([
+    text(placeOf(ui, position), { color: colors.text, fontSize: 16, fontWeight: 'bold' }, 1),
+    text(said.filter((s) => s !== '').join(' · '), { color: colors.text, fontSize: 13 }),
+    ...(position.about > 0
+      ? [
+          text('somewhere within ' + far(position.about) + ' of the middle', {
+            color: colors.soft,
+            fontSize: 12
+          })
+        ]
+      : []),
+    buttons([
+      button('open in maps', () => ui.actions.openMaps(position), primary()),
+      button('copy link', () => Clipboard.setString(positionLink(position)), chip(colors.text))
+    ])
+  ])
+}
+
+// Choosing a position to send in a conversation: your radio's, or wherever
+// the map is moved to, which is only ever rough as the map has no streets.
+export default class Choosing {
+  ui: Ui
+  // The conversation, by id.
+  to: string
+  // What was asked for; null goes by who can read it.
+  exact: boolean | null
+
+  // Whether it was private as last shown.
+  _locked: boolean
+  _done: boolean
+
+  constructor(ui: Ui, contact: Contact) {
+    this.ui = ui
+    this.to = contact.id
+    this.exact = null
+    this._locked = false
+    this._done = false
+  }
+
+  get contact(): Contact | null {
+    return this.ui.messenger.contacts.get(this.to)
+  }
+
+  // What would be sent for the middle of the map, or your radio when that's
+  // where it is.
+  position(aim: Point, mine: Spot | null): Position {
+    if (mine === null || !this._fine(mine)) return rough({ ...(mine ?? aim), about: 0 })
+    return { lat: mine.lat, lon: mine.lon, about: 0 }
+  }
+
+  // `aim` is null from too far out to mean anywhere.
+  panel(aim: Point | null, mine: Spot | null, render: () => void): any {
+    const contact = this.contact!
+    const { locked, says } = this._privacy(contact)
+    this._locked = locked
+    const title = text(
+      'send a position to ' + displayName(contact),
+      { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+      1
+    )
+    const line = (value: string) =>
+      text(value, { color: colors.soft, fontSize: 12, lineHeight: 17 })
+    if (aim === null && mine === null) {
+      return panel([title, line("your radio hasn't said where it is. zoom in to pick an area.")])
+    }
+    const at = this.position(aim!, mine)
+    const fine = at.about === 0
+    const choice = (label: string, on: boolean, exact: boolean) =>
+      button(
+        label,
+        () => {
+          this.exact = exact
+          render()
+        },
+        chip(on ? colors.accent : colors.muted)
+      )
+    return panel([
+      title,
+      text(
+        placeOf(this.ui, at) + (mine === null ? '' : ' · ' + whose(mine)),
+        { color: colors.text, fontSize: 13 },
+        1
+      ),
+      ...(mine === null || !precise(mine)
+        ? [line('a rough area, within ' + far(at.about))]
+        : [
+            view({ flexDirection: 'row', gap: 10 }, [
+              choice('exact', fine, true),
+              choice('rough area', !fine, false)
+            ])
+          ]),
+      view({ flexDirection: 'row', gap: 8 }, [
+        lock(locked),
+        text((locked ? 'private: ' : 'not private: ') + says, {
+          color: locked ? colors.accent : colors.irc,
+          fontSize: 12,
+          lineHeight: 17,
+          flex: 1
+        })
+      ]),
+      buttons([
+        button('send', () => this._send(at, render), primary()),
+        button('cancel', () => this.ui.back(), chip(colors.text))
+      ])
+    ])
+  }
+
+  _send(at: Position, render: () => void): void {
+    const { contact } = this
+    // Gone meanwhile, or the second of two quick taps.
+    if (contact === null || this._done) return
+    // Others can read it by now, which the screen didn't say: said first.
+    if (this._locked && !this._privacy(contact).locked) return render()
+    this._done = true
+    this.ui.messenger.send(contact, positionText(at))
+    this.ui.back()
+  }
+
+  _privacy(contact: Contact): { locked: boolean; says: string } {
+    const { messenger } = this.ui
+    return privacy(messenger, contact, messenger.routeFor(contact))
+  }
+
+  // Where strangers may read it, rough until you say otherwise.
+  _fine(mine: Spot): boolean {
+    return precise(mine) && (this.exact ?? this._privacy(this.contact!).locked)
+  }
+}
+
+// Whether your radio's own place is any finer than a rough one.
+function precise({ about }: Spot): boolean {
+  return about === 0
+}
+
+function whose({ at }: Spot): string {
+  if (at === 0) return 'where your radio last was'
+  const old = Date.now() - at
+  return old < 600_000 ? 'where your radio is' : 'where your radio was ' + ago(old)
+}

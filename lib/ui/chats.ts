@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
-import { withoutKeys } from '../channel-link.ts'
+import { brief } from '../brief.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
@@ -336,9 +336,7 @@ export default class Chats {
     const name = displayName(contact)
 
     const preview =
-      msg === null
-        ? ''
-        : (msg.from && contact.channel ? msg.from + ': ' : '') + withoutKeys(msg.text)
+      msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + brief(msg.text)
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const tag = contact.channel ? roomOf(messenger, contact).tag : null

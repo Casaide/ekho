@@ -16,6 +16,8 @@ import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import { parseLink, whoisRadio } from '../radio-link.ts'
+import { parsePosition } from '../position.ts'
+import type { Position } from '../position.ts'
 import type { NodeUser } from '../radio-link.ts'
 import { parseChannels } from '../channel-link.ts'
 import { isWhois } from '../irc.ts'
@@ -135,6 +137,8 @@ export interface UiActions {
   forgetDevice(name: string): void
   // Open a link in the browser.
   openUrl(url: string): void
+  // A position in the phone's own maps app, or a map in the browser.
+  openMaps(position: Position): void
   // Being woken while ekho is closed (lib/waking.ts): the push app to use,
   // or off.
   pushOn(): void
@@ -523,9 +527,10 @@ export default class Ui extends EventEmitter {
       this.schedule()
     })
     this.presence.on('change', () => this.schedule())
-    // Only while it's looked at: a busy mesh says where it is all day.
+    // Only while it shows: a busy mesh says where it is all day.
     this.where.on('change', () => {
-      if (this.page === 'map') this.schedule()
+      const shows = this.page === 'map' || (this.page === 'thread' && this._thread.placed)
+      if (shows) this.schedule()
     })
     this.languages?.on('change', () => this._thread.renderCompose())
     this.languages?.on('translated', () => this._thread.renderCompose())
@@ -1380,6 +1385,8 @@ export default class Ui extends EventEmitter {
   openLink(url: string, from: Contact | null = null, proven = true): void {
     const channels = parseChannels(url)
     if (channels !== null) return this.openChannels({ channels, from: from?.id ?? null, proven })
+    const position = parsePosition(url)
+    if (position !== null) return this.showPosition(position)
     const user = parseLink(url)
     if (user === null) return this.actions.openUrl(url)
     const adds =
@@ -1391,6 +1398,39 @@ export default class Ui extends EventEmitter {
     this.link = { user, from: adds ? from.id : null, proven }
     if (this.page === 'node') this.render()
     else this.open('node')
+  }
+
+  // A position on the map: one someone sent, `by` them as the chat says it.
+  showPosition(position: Position, by: string | null = null): void {
+    this._map.showSent(position, by)
+    this._openMap()
+  }
+
+  // Where a radio last said it was.
+  showRadio(id: string): void {
+    this._map.showRadio(id)
+    this._openMap()
+  }
+
+  // Picking a position on the map, to send in a conversation.
+  choosePosition(contact: Contact): void {
+    this.say(null)
+    this._map.choose(contact)
+    this._openMap()
+  }
+
+  _openMap(): void {
+    if (this.page === 'map') this.render()
+    else this.open('map')
+  }
+
+  // The radio a message came from: over the radio by its number, and over a
+  // bridge by what IRC says of the nick, else by its name.
+  radioFrom(contact: Contact, msg: Message): string | null {
+    if (msg.via === 'lora') return msg.address?.startsWith('!') === true ? msg.address : null
+    const nick = contact.channel ? msg.from : (contact.nicks[0] ?? null)
+    if (msg.via !== 'irc' || nick === null) return null
+    return this.radioOf(nick)?.id ?? this.presence.nodeOf(nick)
   }
 
   // The radio channel screen: to make one, to put one from a link on the
@@ -1592,7 +1632,10 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
-    if (this.page !== 'map') this.watching?.stop()
+    if (this.page !== 'map') {
+      this.watching?.stop()
+      this._map.choosing = null
+    }
     // Left some other way than back, with no way back to it.
     const asking = this.page === 'share' || this._history.some(({ page }) => page === 'share')
     if (this.onboarded && !asking) this._unshare()

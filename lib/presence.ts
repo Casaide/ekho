@@ -68,6 +68,12 @@ export default class Presence extends EventEmitter {
     return this._nodes.get(id)?.shortName ?? null
   }
 
+  // The radio a bridge's nick is of, by its name: null for any other nick.
+  nodeOf(nick: string): string | null {
+    const { name, network } = split(nick)
+    return network === 'meshtastic' ? this._match(name) : null
+  }
+
   names(channel: string, nicks: string[]): void {
     this._channels.set(channel, new Set(nicks))
     this.emit('change')
