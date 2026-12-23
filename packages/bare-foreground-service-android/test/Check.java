@@ -119,56 +119,67 @@ public class Check {
     java.util.Map<String, String> names = new java.util.HashMap<>();
     names.put(ana, "Ana");
     names.put(ivo, "Ivo");
+    java.util.Map<String, Integer> ids = new java.util.HashMap<>();
+    ids.put(ana, 7);
     java.util.Set<String> muted = java.util.Set.of(hushed);
     long now = 1_800_000_000L;
 
     Told told = new Told();
-    expect("own copy", Told.NOTHING == told.add(new Sealed(me, 14, "hi", now), me, names, muted, now));
-    expect("a file", Told.NOTHING == told.add(new Sealed(ana, 15, "https://f", now), me, names, muted, now));
-    expect("app data", Told.NOTHING == told.add(new Sealed(ana, 30078, "{}", now), me, names, muted, now));
-    expect("written long ago", Told.NOTHING == told.add(new Sealed(ana, 14, "old", now - 4 * 86_400), me, names, muted, now));
-    expect("empty", Told.NOTHING == told.add(new Sealed(ana, 14, "  ", now), me, names, muted, now));
-    expect("muted stranger", Told.NOTHING == told.add(new Sealed(hushed, 14, "buy now", now), me, names, muted, now));
-    expect("nothing yet", told.messages == 0 && told.strangers == 0);
+    expect("own copy", Told.NOTHING == told.add(new Sealed(me, 14, "hi", now), me, names, ids, muted, now));
+    expect("a file", Told.NOTHING == told.add(new Sealed(ana, 15, "https://f", now), me, names, ids, muted, now));
+    expect("app data", Told.NOTHING == told.add(new Sealed(ana, 30078, "{}", now), me, names, ids, muted, now));
+    expect("written long ago", Told.NOTHING == told.add(new Sealed(ana, 14, "old", now - 4 * 86_400), me, names, ids, muted, now));
+    expect("empty", Told.NOTHING == told.add(new Sealed(ana, 14, "  ", now), me, names, ids, muted, now));
+    expect("muted stranger", Told.NOTHING == told.add(new Sealed(hushed, 14, "buy now", now), me, names, ids, muted, now));
+    expect("nothing yet", told.talks.isEmpty() && told.strangers == 0);
 
-    expect("stranger", Told.STRANGER == told.add(new Sealed(stranger, 14, "secret words", now), me, names, muted, now));
-    expect("stranger counted, not said", told.strangers == 1 && told.messages == 0);
+    expect("stranger", Told.STRANGER == told.add(new Sealed(stranger, 14, "secret words", now), me, names, ids, muted, now));
+    expect("stranger counted, not said", told.strangers == 1 && told.talks.isEmpty());
     expect("stranger title", told.strangersTitle().equals("Someone new wrote to you"));
 
-    told.add(new Sealed(ana, 14, "are you up?", now), me, names, muted, now);
-    told.add(new Sealed(ana, 14, "ok: call at one", now - 2 * 86_400), me, names, muted, now);
-    expect("one person: titled by name", told.title().equals("Ana"));
-    expect("one person: a tap opens their chat", ana.equals(told.chat()));
-    expect("one person: their words", told.text().equals("ok: call at one"));
-    expect("one person: lines alone", told.lines().equals(java.util.List.of("are you up?", "ok: call at one")));
+    told.add(new Sealed(ana, 14, "are you up?", now), me, names, ids, muted, now);
+    told.add(new Sealed(ana, 14, "ok: call at one", now - 2 * 86_400), me, names, ids, muted, now);
+    Told.Talk anas = told.talks.get(7);
+    expect("under ekho's own id, by name", told.talks.size() == 1 && anas.name.equals("Ana"));
+    expect("a tap opens their chat", ana.equals(anas.from));
+    expect("their words", java.util.List.copyOf(anas.lines).equals(java.util.List.of("are you up?", "ok: call at one")));
+    expect("each dated as it came", anas.times.peekFirst() == now * 1000);
+    anas.fresh = false;
 
-    told.add(new Sealed(ivo, 14, "/me waves", now), me, names, muted, now);
-    expect("several: counted", told.title().equals("3 new messages"));
-    expect("several: by name", told.text().equals("Ivo: * waves"));
-    expect("several: a tap opens no one chat", told.chat() == null);
-    for (int i = 0; i < 4; i++) told.add(new Sealed(ivo, 14, "line " + i, now), me, names, muted, now);
-    expect("several: still, though the last few are one person's", told.chat() == null);
-    expect("newest five", told.lines().size() == 5 && told.lines().get(4).equals("Ivo: line 3"));
-    expect("all counted", told.messages == 7);
+    told.add(new Sealed(ivo, 14, "/me waves", now), me, names, ids, muted, now);
+    Told.Talk ivos = told.talks.get(ivo.hashCode());
+    expect("someone else apart, without an id too", told.talks.size() == 2 && ivos.name.equals("Ivo"));
+    expect("an action", ivos.lines.peekLast().equals("* waves"));
+    expect("only theirs is told again", ivos.fresh && !anas.fresh);
+    for (int i = 0; i < 6; i++) told.add(new Sealed(ivo, 14, "line " + i, now), me, names, ids, muted, now);
+    expect("newest five", ivos.lines.size() == 5 && ivos.times.size() == 5 && ivos.lines.peekLast().equals("line 5"));
+    expect("all counted", ivos.messages == 7 && anas.messages == 2);
+
+    // One person's two keys are one chat.
+    String anaToo = "05".repeat(32);
+    names.put(anaToo, "Ana");
+    ids.put(anaToo, 7);
+    told.add(new Sealed(anaToo, 14, "new key", now), me, names, ids, muted, now);
+    expect("two keys, one chat", told.talks.size() == 2 && anas.messages == 3 && anas.fresh);
 
     String link = "https://meshtastic.org/e/?add=true#CgkSAQEaBEh1dHM";
     told.clear();
-    told.add(new Sealed(ana, 14, "join my private radio channel Huts: " + link, now), me, names, muted, now);
-    expect("a channel, never its key", told.text().equals("join my private radio channel Huts"));
-    told.add(new Sealed(ana, 14, link, now), me, names, muted, now);
-    expect("only a channel", told.text().equals("a radio channel"));
+    told.add(new Sealed(ana, 14, "join my private radio channel Huts: " + link, now), me, names, ids, muted, now);
+    expect("a channel, never its key", told.talks.get(7).lines.peekLast().equals("join my private radio channel Huts"));
+    told.add(new Sealed(ana, 14, link, now), me, names, ids, muted, now);
+    expect("only a channel", told.talks.get(7).lines.peekLast().equals("a radio channel"));
 
     String map = "https://www.openstreetmap.org/?mlat=46.36&mlon=-14.11";
-    told.add(new Sealed(ana, 14, "📍 " + map, now), me, names, muted, now);
-    expect("a position, not its link", told.text().equals("📍 a position"));
-    told.add(new Sealed(ana, 14, "meet here: " + map, now), me, names, muted, now);
-    expect("words with a position", told.text().equals("meet here: a position"));
+    told.add(new Sealed(ana, 14, "📍 " + map, now), me, names, ids, muted, now);
+    expect("a position, not its link", told.talks.get(7).lines.peekLast().equals("📍 a position"));
+    told.add(new Sealed(ana, 14, "meet here: " + map, now), me, names, ids, muted, now);
+    expect("words with a position", told.talks.get(7).lines.peekLast().equals("meet here: a position"));
 
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
-    told.add(new Sealed(ana, 14, emoji, now), me, names, muted, now);
-    expect("cut whole", told.text().equals("x".repeat(299) + "👋…"));
-    expect("cleared", told.strangers == 0 && told.messages == 1 && told.title().equals("Ana"));
+    told.add(new Sealed(ana, 14, emoji, now), me, names, ids, muted, now);
+    expect("cut whole", told.talks.get(7).lines.peekLast().equals("x".repeat(299) + "👋…"));
+    expect("cleared", told.strangers == 0 && told.talks.size() == 1 && told.talks.get(7).messages == 1);
   }
 
   // The vectors give the second key as a secret.

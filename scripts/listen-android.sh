@@ -8,6 +8,7 @@
 #   data        ekho's own data while closed (a profile): no word
 #   swiped      swiped from recents: ekho's process ends, the listener's not,
 #               and a saved contact's message is told with their name
+#   conversation  as ekho itself tells it: its channel, their conversation
 #   stranger    someone not saved: told apart, with no words of theirs
 #   reopened    opening ekho clears it
 #   replayed    a relay drops and sends its 70 stored again: nothing told
@@ -32,8 +33,8 @@ app=casa.cassidy.ekho
 files=/data/data/$app/files
 port=7777
 relay=http://127.0.0.1:$port
-# ListenService.NEW_ID and STRANGER_ID
-told_id=1701537907
+# notificationId('friend') in lib/notifier.ts, and ListenService.STRANGER_ID
+told_id=708150742
 stranger_id=1701537908
 
 node scripts/fake-relay.cjs $port > /tmp/fake-relay.log 2>&1 &
@@ -95,7 +96,7 @@ one() {
 
 # The title of what's told: the friend's name.
 titled() {
-  adb shell dumpsys notification --noredact | grep -A40 "id=$told_id" |
+  adb shell dumpsys notification --noredact | grep -A60 "id=$told_id" |
     grep -c "android.title=String (Friend)" || true
 }
 
@@ -185,7 +186,7 @@ s = json.load(sys.stdin)
 s['setup'].update({'irc': False, 'lora': False, 'nostr': True, 'relays': ['ws://10.0.2.2:$port'], 'ntfy': [], 'places': []})
 # The relay's friend, saved: told by name.
 friend = dict(next(c for c in s['messenger']['contacts'] if not c['channel']))
-friend.update({'id': 'friend', 'name': 'Friend', 'alias': None, 'nodes': [], 'nicks': [], 'nostr': ['$friend'], 'ble': [], 'conversations': [], 'channel': False, 'places': [], 'placeNames': {}, 'saved': True})
+friend.update({'id': 'friend', 'name': 'Friend', 'alias': None, 'nodes': [], 'nicks': [], 'nostr': ['$friend'], 'ble': [], 'conversations': [], 'channel': False, 'places': [], 'placeNames': {}, 'saved': True, 'verified': 1, 'proofs': [{'path': 'nostr', 'key': '$friend', 'how': 'met', 'since': 1}]})
 s['messenger']['contacts'].append(friend)
 s['messenger']['threads']['friend'] = []
 json.dump(s, sys.stdout)
@@ -209,20 +210,25 @@ one open
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service
 # with no runtime in it: a new pid is a swipe that worked.
+# Tried again when it's still there, as recents can be slow to open and the
+# fling lands on what's under it; one more than that is a failure.
 swipe() {
   before=$(main_pid)
-  adb shell input keyevent KEYCODE_APP_SWITCH
-  sleep 3
   size=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
   w=${size%x*}
   h=${size#*x}
-  adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 10)) 150
-  sleep 5
-  adb shell input keyevent KEYCODE_HOME
-  if [ -n "$before" ] && [ "$(main_pid)" = "$before" ]; then
-    echo "FAIL $1: couldn't swipe ekho away here (still running), not ekho's fault"
-    failed=1
-  fi
+  for _ in 1 2 3; do
+    adb shell input keyevent KEYCODE_APP_SWITCH
+    sleep 3
+    adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 10)) 150
+    sleep 5
+    adb shell input keyevent KEYCODE_HOME
+    if [ -z "$before" ] || [ "$(main_pid)" != "$before" ]; then return 0; fi
+    echo "still running, swiped again"
+    sleep 2
+  done
+  echo "FAIL $1: couldn't swipe ekho away here (still running), not ekho's fault"
+  failed=1
 }
 
 swipe swiped
@@ -240,6 +246,18 @@ if [ "$(titled)" -gt 0 ]; then
 else
   echo "FAIL named: not told as from Friend"
   adb shell dumpsys notification --noredact | grep -A3 "id=$told_id" | head -20 || true
+  failed=1
+fi
+# As ekho shows it, so what the user chose for this person holds: on ekho's
+# own channel, and as their conversation.
+record=$(adb shell dumpsys notification --noredact |
+  awk "/NotificationRecord\(/ { on = /id=$told_id / } on" || true)
+if echo "$record" | grep -q "channel=messages shortcut=friend " &&
+  ! echo "$record" | grep -q "found valid? false"; then
+  echo "ok   conversation (ekho's channel, the friend's conversation)"
+else
+  echo "FAIL conversation: not told as ekho tells it"
+  echo "$record" | grep -i -E "channel|shortcut" | head -20 || true
   failed=1
 fi
 curl -s -X POST $relay/stranger > /dev/null

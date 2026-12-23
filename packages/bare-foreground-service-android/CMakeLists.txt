@@ -59,6 +59,7 @@ add_dex(
     android/Opened.java
     android/Sealed.java
     android/Told.java
+    android/Chat.java
   INCLUDE_JARS
     ${android_jar}
 )

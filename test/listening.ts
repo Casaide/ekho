@@ -1,5 +1,6 @@
 import tap from 'bare-tap'
 import { listenFor } from '../lib/listening.ts'
+import { notificationId } from '../lib/notifier.ts'
 import type { Contact } from '../lib/types.ts'
 
 const { test } = tap
@@ -31,6 +32,8 @@ function contact(fields: Partial<Contact>): Contact {
     places: [],
     placeNames: {},
     saved: true,
+    verified: null,
+    proofs: [],
     ...fields
   } as Contact
 }
@@ -41,6 +44,7 @@ test('listening: the key, its secret and relays, sorted so a reorder changes not
     secret,
     relays: ['wss://other.example.net', 'wss://relay.example.org'],
     names: {},
+    chats: {},
     muted: []
   })
 })
@@ -84,4 +88,35 @@ test('listening: saved contacts by name, never strangers or channels; muted stra
   t.deepStrictEqual(config?.names, { [a]: 'Mum', [b]: 'Mum', [d]: 'Ivo' })
   t.deepStrictEqual(config?.muted, [c])
   t.deepStrictEqual(Object.keys(config!.names), [a, b, d], 'sorted by key')
+})
+
+test('listening: each contact told as ekho tells of them, a conversation only by a key got in person', (t) => {
+  const a = '01'.repeat(32)
+  const b = '02'.repeat(32)
+  const c = '03'.repeat(32)
+  const d = '04'.repeat(32)
+  const config = listenFor({
+    ...on,
+    contacts: [
+      // Met, with a key from then, one since retired and one only added.
+      contact({
+        id: 'ana',
+        verified: 1,
+        nostr: [a, b, c],
+        proofs: [
+          { path: 'nostr', key: a },
+          { path: 'nostr', key: b, retired: 5 }
+        ] as Contact['proofs']
+      }),
+      contact({ id: 'ivo', nostr: [d], proofs: [{ path: 'nostr', key: d }] as Contact['proofs'] })
+    ],
+    picture: (who) => '/pictures/' + who.id
+  })
+  const apart = notificationId('ana unproven')
+  t.deepStrictEqual(config?.chats, {
+    [a]: { id: notificationId('ana'), person: 'ana', picture: '/pictures/ana' },
+    [b]: { id: apart, person: null, picture: null },
+    [c]: { id: apart, person: null, picture: null },
+    [d]: { id: notificationId('ivo'), person: null, picture: null }
+  })
 })
