@@ -210,20 +210,25 @@ one open
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service
 # with no runtime in it: a new pid is a swipe that worked.
+# Tried again when it's still there, as recents can be slow to open and the
+# fling lands on what's under it; one more than that is a failure.
 swipe() {
   before=$(main_pid)
-  adb shell input keyevent KEYCODE_APP_SWITCH
-  sleep 3
   size=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
   w=${size%x*}
   h=${size#*x}
-  adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 10)) 150
-  sleep 5
-  adb shell input keyevent KEYCODE_HOME
-  if [ -n "$before" ] && [ "$(main_pid)" = "$before" ]; then
-    echo "FAIL $1: couldn't swipe ekho away here (still running), not ekho's fault"
-    failed=1
-  fi
+  for _ in 1 2 3; do
+    adb shell input keyevent KEYCODE_APP_SWITCH
+    sleep 3
+    adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 10)) 150
+    sleep 5
+    adb shell input keyevent KEYCODE_HOME
+    if [ -z "$before" ] || [ "$(main_pid)" != "$before" ]; then return 0; fi
+    echo "still running, swiped again"
+    sleep 2
+  done
+  echo "FAIL $1: couldn't swipe ekho away here (still running), not ekho's fault"
+  failed=1
 }
 
 swipe swiped
