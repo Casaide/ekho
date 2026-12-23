@@ -1,5 +1,5 @@
 import { displayName } from '../contacts.ts'
-import { NOBODY } from './role.ts'
+import { LOADING, NOBODY } from './role.ts'
 import { said } from '../battery.ts'
 import type Ui from './index.ts'
 import {
@@ -26,11 +26,17 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
-// ready, none and faded when off.
+// ready, one while loading, none and faded when off.
 function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
   const echo = new Echo(24)
   const lit =
-    state === 'in use' ? 3 : state === 'ready' || state === 'on' ? 2 : state === NOBODY ? 1 : 0
+    state === 'in use'
+      ? 3
+      : state === 'ready' || state === 'on'
+        ? 2
+        : state === NOBODY || state === LOADING
+          ? 1
+          : 0
   echo.paint(lit === 0 ? colors.muted : color, lit, {
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'

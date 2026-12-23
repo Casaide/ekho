@@ -98,6 +98,29 @@ test('sync: a long node list over a slow link finishes, however long it takes', 
   t.deepStrictEqual(stalls, [], 'nothing waits once it finished')
 })
 
+test('sync: a fast list says how far it is once a second, not for every radio', async (t) => {
+  const { radio, timers, said, ready } = setup()
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  await settle()
+  // As a T1000-E sends them over Bluetooth: one every 60 ms, for 6 seconds.
+  for (let i = 0; i < 100; i++) {
+    timers.tick(60)
+    radio.push(fromRadio.node(1000 + i, 'node ' + i))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  t.equal(said[0], 'getting its list of radios: 1 so far', 'the first at once')
+  t.ok(said.length >= 5 && said.length <= 7, said.length + ' said for 100 radios')
+  timers.tick(1_000)
+  t.equal(said.at(-1), 'getting its list of radios: 100 so far', 'and the last of them')
+  const before = said.length
+  radio.push(fromRadio.complete(radio.asked))
+  await settle()
+  t.ok(ready())
+  timers.tick(5_000)
+  t.equal(said.length, before, 'nothing more once it has them all')
+})
+
 test('sync: a read that goes unanswered is asked again, and the list carries on', async (t) => {
   const { radio, timers, said, stalls, ready } = setup()
   await settle()
