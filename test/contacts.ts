@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import Contacts, { onlyRelay } from '../lib/contacts.ts'
+import Contacts, { onlyRelay, otherNames } from '../lib/contacts.ts'
 
 const { test } = tap
 
@@ -61,4 +61,24 @@ test('keeping to one relay loads, and damaged it is as if never', (t) => {
   t.equal(load({ ...kept, said: null }).onlyRelay, null)
   t.equal(load({ ...kept, theirs: { on: true } }).onlyRelay, null)
   t.equal(load(7).onlyRelay, null)
+})
+
+test('what else someone goes by, each with where, without the name already said', (t) => {
+  const contacts = new Contacts()
+  const maya = contacts.add({
+    name: 'Maya K',
+    nodes: ['!a7c3e91f'],
+    nicks: ['maya', 'maya_'],
+    nostr: 'a'.repeat(64)
+  })
+  t.deepStrictEqual(otherNames(maya, 'maya'), ['maya_ on irc', '!a7c3e91f on lora', 'nostr'])
+
+  maya.alias = 'Sis'
+  t.deepStrictEqual(otherNames(maya, 'maya_'), [
+    'Maya K',
+    'maya on irc',
+    '!a7c3e91f on lora',
+    'nostr'
+  ])
+  t.deepStrictEqual(otherNames(contacts.add({ nick: 'ivan' }), 'ivan'), [])
 })

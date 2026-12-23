@@ -3063,6 +3063,46 @@ test('who wrote it: nothing on an ordinary line, met or not, and what is known o
   )
 })
 
+test("a contact's line in a channel: its details say whose it is, how that is known, and open them", async (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const town = messenger.addContact({ nicks: ['#town'], channel: true })
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['mk_1', 'maya'], saved: true })
+  messenger.addContact({ name: 'pat', nicks: ['pat'] })
+  stream.serve(':mk_1!u@h PRIVMSG #town :anyone up the hill?\r\n')
+  stream.serve(':pat!u@h PRIVMSG #town :me\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(town)
+  ui.render()
+
+  const [hers, pats] = messenger.thread(town)
+  const details = () => texts(ui._thread._detail)
+  ui._thread._toggle(pats)
+  t.notOk(
+    details().some((s) => /contacts|From the/.test(s)),
+    'nothing about a stranger'
+  )
+
+  ui._thread._toggle(hers)
+  t.ok(details().includes('mk_1'), 'the nick it came from')
+  t.ok(details().includes('maya on irc'), 'what else they go by')
+  t.ok(details().includes('From the nick of Maya.'), 'how it is known, though never met')
+  const whose = pressable(ui._thread._detail, 'Maya, in your contacts ›')
+  whose.emit('pointerdown', { x: 5, y: 5 })
+  whose.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.page, 'contact')
+  t.equal(ui.selected, maya)
+  ui.back()
+  t.equal(ui.selected, town, 'and back to the channel')
+})
+
 test('a radio chat says private when both radios have keys, and only a new key is marked', (t) => {
   const messenger = new Messenger({ mesh: true })
   const radio = new KeepingRadio()

@@ -1,11 +1,11 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
-import { displayName, isPassing, onlyRelay } from '../contacts.ts'
+import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { changed, explain, signed } from '../trust.ts'
+import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
 import type { AskStands } from '../messenger.ts'
@@ -1182,11 +1182,23 @@ export default class Thread {
     const late = msg.late === true ? ' · reached you later' : ''
     this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
-    const proven = this.ui.messenger.trust(msg)
-    if (proven !== null) {
-      const sender = this.ui.messenger.sender(msg)!
-      const why = explain(proven, displayName(sender), msg, sender)
-      this._detail.appendChild(row('who', why))
+    const sender = mine ? null : this.ui.messenger.sender(msg)
+    // Under a nick or a radio's name in a channel: whose it is, if you saved
+    // them, a tap from their info.
+    if (contact.channel && sender?.saved) {
+      const whose = row('contact', displayName(sender) + ', in your contacts ›', colors.accent)
+      whose.style = { ...whose.style, cursor: 'pointer' }
+      this._detail.appendChild(press(whose, () => this.ui.showInfo(sender)))
+      const names = otherNames(sender, msg.from)
+      if (names.length > 0) this._detail.appendChild(row('also', names.join(' · ')))
+    }
+    if (sender !== null) {
+      // One you never met has no key to go by, but how it's known is as true.
+      const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
+      const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
+      if (proven !== null) {
+        this._detail.appendChild(row('who', explain(proven, displayName(sender), msg, sender)))
+      }
     }
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
