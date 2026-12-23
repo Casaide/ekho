@@ -15,10 +15,11 @@ files=/data/data/$app/files
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-adb root > /dev/null
+# A just booted emulator can drop off while it restarts adb: asked again then.
 for _ in $(seq 30); do
   [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
-  sleep 1
+  adb root > /dev/null 2>&1 || true
+  sleep 2
 done
 
 mkdir "$work/photos" "$work/classes"
