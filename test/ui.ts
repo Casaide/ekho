@@ -5062,6 +5062,11 @@ test('/join offers irc channels, never a radio channel’s own name', async (t) 
   messenger.setRadio(new FakeRadio() as never)
   messenger.setRadioChannels([{ index: 1, name: 'Trail crew', role: 2, private: true }])
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  // In a window, as a box has no cursor to move before that on a Mac.
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
   ui.select(messenger.contacts.get('#hills')!)
   ui._thread._input.value = '/join '
   ui._thread.renderCompose()
@@ -5090,6 +5095,11 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
   presence.node({ id: '!0e8666a6', longName: 'Root Node', shortName: 'RT' })
   presence.names('#hills', ['ana', 'lena', 'Root_Node|mt'])
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh(), presence })
+  // In a window, as a box has no cursor to move before that on a Mac.
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
   ui.select(messenger.contacts.get('#hills')!)
   const thread = ui._thread
   const offered = () => texts(thread.offers.root).filter((words) => words !== '')
