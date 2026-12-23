@@ -69,13 +69,12 @@ A radio direct message is encrypted to their radio by Meshtastic 2.5 and later. 
 
 ## What the labels mean
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation: lines where the path changes, and a failed message">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation: a line where it stops being private, and a failed message">
 
-ekho marks only what differs from the status line, so a quiet conversation has no labels at all.
+ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
 
 | Label                                   | Meaning                                                                                                                                                                    |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `── now over nostr ──`                  | The messages below came or went another way, just as private (or not) as before.                                                                                           |
 | `now over irc · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
 | `now over nostr · private again`        | From here on, only the two of you can.                                                                                                                                     |
 | `delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
@@ -83,7 +82,6 @@ ekho marks only what differs from the status line, so a quiet conversation has n
 | `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
 | `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
 | `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
-| `[lora + irc]`                          | The same message from someone you've joined across both paths (see [[People]]).                                                                                            |
 | `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                                                                        |
 | `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |

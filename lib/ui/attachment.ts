@@ -39,18 +39,18 @@ export function standing(r: FileRecord, now: Now): string {
       return 'getting it ready · ' + size(r.have)
     case 'offered':
       if (r.way === 'in') return now.connects ? ADDRESS : ''
-      return 'waiting for ' + name + ' to say yes'
+      return 'waiting for ' + name + ' to download it'
     case 'wanted':
       if (r.problem === 'space') return 'not enough space: it needs ' + size(room(r)) + ' free'
       if (r.problem === 'save') return "couldn't save it"
-      if (r.problem === 'broken') return "what's here of it can't be read. try again from the start"
+      if (r.problem === 'broken') return 'the download is damaged. try again from the start'
       if (now.saving) return 'saving'
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
       if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
       if (now.asked) return 'waiting for ' + name + ' to allow connecting directly'
       if (now.failing) return "can't connect right now. it keeps trying"
-      return (r.have > 0 ? share + ' · ' : '') + 'goes on when you both have ekho open'
+      return (r.have > 0 ? share + ' · ' : '') + 'continues when you both have ekho open'
     case 'done':
       return r.way === 'in' ? 'in your downloads' : name + ' has it'
     case 'refused':
@@ -58,7 +58,7 @@ export function standing(r: FileRecord, now: Now): string {
     case 'stopped':
       return 'stopped'
     case 'expired':
-      return 'nobody moved it for a week, so it was let go'
+      return 'not finished within a week, so it was cancelled'
     default:
       if (r.problem === 'space') return 'not enough space here'
       return r.way === 'in' ? "it wasn't the file that was offered" : "couldn't read the file"
@@ -141,7 +141,7 @@ function connects(r: FileRecord, now: Now): boolean {
 function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): any[] {
   if (r.state === 'offered' && r.way === 'in') {
     return [
-      button('get it', get, chip(colors.accent)),
+      button('download', get, chip(colors.accent)),
       button('no thanks', stop, chip(colors.muted))
     ]
   }

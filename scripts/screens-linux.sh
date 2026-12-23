@@ -108,7 +108,7 @@ shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,
 # Asked by someone from IRC to connect.
 shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
 # A radio's link in a chat, and whose it is on tapping its card.
-shot docs/screenshots/phone-radio-link.png 390x844 '100,535' '--radio-link irc:jules'
+shot docs/screenshots/phone-radio-link.png 390x844 '100,508' '--radio-link irc:jules'
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.
