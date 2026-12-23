@@ -26,6 +26,7 @@ export interface Listen {
   secret: string
   relays: string[]
   names: Record<string, string>
+  chats: Record<string, { id: number; person: string | null; picture: string | null }>
   muted: string[]
 }
 export function listen(config: Listen | null, bound?: boolean): void

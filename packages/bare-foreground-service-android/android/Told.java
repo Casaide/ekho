@@ -1,8 +1,7 @@
 package bare.foreground.service.android;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -18,20 +17,27 @@ final class Told {
   // Older than the furthest back a relay is asked, and then some.
   static final long OLDEST = 3 * 86_400;
 
-  int messages = 0;
+  // One contact's messages, for a notification of their own.
+  static final class Talk {
+    // Whoever wrote last, by key: whose chat a tap opens.
+    String from;
+    String name;
+    int messages = 0;
+    final ArrayDeque<String> lines = new ArrayDeque<>();
+    // Something in it isn't on the notification yet.
+    boolean fresh = false;
+  }
+
   int strangers = 0;
-  private final ArrayDeque<String[]> lines = new ArrayDeque<>();
-  private String only = null;
-  private boolean mixed = false;
-  // Whoever wrote all of it, by key, or null: names can be shared.
-  private String from = null;
+  // By the chat's notification id.
+  final Map<Integer, Talk> talks = new LinkedHashMap<>();
 
   static final int NOTHING = 0;
   static final int CONTACT = 1;
   static final int STRANGER = 2;
 
   // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
-  int add(Sealed message, String pub, Map<String, String> names, Set<String> muted, long now) {
+  int add(Sealed message, String pub, Map<String, String> names, Map<String, Integer> ids, Set<String> muted, long now) {
     // Chat only (kind 14): ekho shows nothing else that's sealed (its own
     // data, files) as a message.
     if (message.kind != 14) return NOTHING;
@@ -46,54 +52,29 @@ final class Told {
     String text = withoutPositions(withoutKeys(message.content.trim()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
-    from = messages == 0 || message.from.equals(from) ? message.from : null;
-    if (only == null) only = name;
-    else if (!only.equals(name)) mixed = true;
-    lines.addLast(new String[] {name, shorten(text)});
-    while (lines.size() > LINES) lines.removeFirst();
-    messages++;
+    // Without an id, ekho wrote the list before it gave them: by the key.
+    Integer id = ids.get(message.from);
+    if (id == null) id = message.from.hashCode();
+    Talk talk = talks.get(id);
+    if (talk == null) talks.put(id, talk = new Talk());
+    talk.from = message.from;
+    talk.name = name;
+    talk.lines.addLast(shorten(text));
+    while (talk.lines.size() > LINES) talk.lines.removeFirst();
+    talk.messages++;
+    talk.fresh = true;
     return CONTACT;
   }
 
   void clear() {
-    messages = 0;
     strangers = 0;
-    lines.clear();
-    only = null;
-    mixed = false;
-    from = null;
-  }
-
-  // Whose chat a tap opens, by key, or null when several wrote.
-  String chat() {
-    return from;
-  }
-
-  String title() {
-    return single() ? lines.peekLast()[0] : messages + " new messages";
-  }
-
-  String text() {
-    String[] last = lines.peekLast();
-    return single() ? last[1] : last[0] + ": " + last[1];
-  }
-
-  List<String> lines() {
-    List<String> out = new ArrayList<>();
-    boolean single = single();
-    for (String[] line : lines) out.add(single ? line[1] : line[0] + ": " + line[1]);
-    return out;
+    talks.clear();
   }
 
   String strangersTitle() {
     return strangers == 1
         ? "Someone new wrote to you"
         : strangers + " messages from people you haven’t saved";
-  }
-
-  // Every message told came from the same name: titled by it.
-  private boolean single() {
-    return !mixed;
   }
 
   // A radio channel's link holds its key, which is no thing to show on a lock

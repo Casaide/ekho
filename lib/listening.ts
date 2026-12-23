@@ -1,4 +1,5 @@
 import type { Contact } from './types.ts'
+import { notificationId } from './notifier.ts'
 import { displayName, machineRelays, nostrKeys } from './contacts.ts'
 
 // What the listener for messages while ekho is closed watches (Android, in
@@ -17,8 +18,20 @@ export interface Listen {
   relays: string[]
   // Saved contacts' keys, by name to show.
   names: Record<string, string>
+  // The same keys, with how ekho itself notifies of that contact.
+  chats: Record<string, Chat>
   // Keys muted and not saved: nothing from them is told.
   muted: string[]
+}
+
+// A contact's notification, as `Notifier` shows it: the same id, and as their
+// conversation (`person`, its key) when the Nostr key is one that proves a
+// message is theirs, so what the user chose for it, such as Do Not Disturb,
+// holds while ekho is closed too.
+export interface Chat {
+  id: number
+  person: string | null
+  picture: string | null
 }
 
 export function listenFor(opts: {
@@ -31,6 +44,8 @@ export function listenFor(opts: {
   contacts: Contact[]
   // Muted senders, as Messenger keys them (`nostr:<key>` for Nostr).
   muted: string[]
+  // The image file for a contact, or null.
+  picture?: (contact: Contact) => string | null
 }): Listen | null {
   if (!opts.onboarded || opts.linked || !opts.nostr || opts.pub === null || opts.secret === null) {
     return null
@@ -39,6 +54,7 @@ export function listenFor(opts: {
   const relays = [...new Set(opts.relays.filter((url) => /^wss?:\/\/[^/]/.test(url)))].sort()
   if (relays.length === 0) return null
   const names: Record<string, string> = {}
+  const chats: Record<string, Chat> = {}
   const removed: string[] = []
   for (const contact of opts.contacts) {
     if (contact.channel) continue
@@ -47,7 +63,15 @@ export function listenFor(opts: {
       if (machineRelays(contact).length > 0) removed.push(contact.machine!.key)
       continue
     }
-    for (const key of nostrKeys(contact)) names[key] = displayName(contact)
+    for (const key of nostrKeys(contact)) {
+      names[key] = displayName(contact)
+      const met = proven(contact, key)
+      chats[key] = {
+        id: notificationId(contact.id),
+        person: met ? contact.id : null,
+        picture: met ? (opts.picture?.(contact) ?? null) : null
+      }
+    }
   }
   const muted = [
     ...new Set(
@@ -59,7 +83,26 @@ export function listenFor(opts: {
     )
   ].sort()
   // Sorted, so the same contacts in another order change nothing.
-  const sorted: Record<string, string> = {}
-  for (const key of Object.keys(names).sort()) sorted[key] = names[key]
-  return { pub: opts.pub, secret: opts.secret, relays, names: sorted, muted }
+  return {
+    pub: opts.pub,
+    secret: opts.secret,
+    relays,
+    names: sort(names),
+    chats: sort(chats),
+    muted
+  }
+}
+
+// As lib/trust.ts has it for a message that just came over Nostr.
+function proven(contact: Contact, key: string): boolean {
+  if (contact.verified === null) return false
+  return contact.proofs.some(
+    (p) => (p.path === 'nostr' || p.path === 'machine') && p.key === key && p.retired === undefined
+  )
+}
+
+function sort<T>(map: Record<string, T>): Record<string, T> {
+  const sorted: Record<string, T> = {}
+  for (const key of Object.keys(map).sort()) sorted[key] = map[key]
+  return sorted
 }

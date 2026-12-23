@@ -2745,7 +2745,8 @@ if (service !== null) {
       secret: nostr === null ? null : b4a.toString(nostrSecret, 'hex'),
       relays: relaysWanted(),
       contacts: messenger.contacts.all(),
-      muted: messenger.muted().map((sender) => sender.key)
+      muted: messenger.muted().map((sender) => sender.key),
+      picture: facePicture
     })
   const listen = () => {
     let on = false
