@@ -195,9 +195,9 @@ jobs:
         if: env.TO_PLAY == 'true'
         env:
           PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          # A repository variable: alpha (Play's name for closed testing) once
-          # Google has approved the closed test; until then internal testing.
-          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+          # alpha is Play's name for closed testing. A repository variable sends
+          # releases elsewhere, such as internal.
+          TRACK: ${{ vars.PLAY_TRACK || 'alpha' }}
           # Another: draft until the app's first release on Play.
           RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
           LC_ALL: C.UTF-8
