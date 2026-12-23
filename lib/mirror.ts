@@ -142,6 +142,7 @@ export default class Mirror extends EventEmitter {
       this.notifies = entry.around.notifies === true
       messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})
+      messenger.locks = entry.around.locks ?? {}
       this.emit('around', entry.around)
       if (entry.around.where !== undefined) this.emit('where', entry.around.where)
     } else if (entry.type === 'read' || entry.type === 'hidden') {

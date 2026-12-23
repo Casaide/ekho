@@ -5,7 +5,7 @@ import { displayName, isPassing, onlyRelay } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { explain, signed } from '../trust.ts'
+import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
 import type { AskStands } from '../messenger.ts'
@@ -88,6 +88,11 @@ const REASONS: Record<string, string> = {
   TIMEOUT: 'timed out',
   RADIO_OFFLINE: 'radio not connected',
   NO_NODE: "their radio hasn't been heard",
+  NO_LOCK: "your radio can't lock it to theirs now, and it was private",
+  PKI_FAILED: "your radio couldn't lock it to theirs, so it wasn't sent",
+  PKI_SEND_FAIL_PUBLIC_KEY: "your radio doesn't have their radio's key yet",
+  PKI_UNKNOWN_PUBKEY: "their radio didn't have your radio's key: try again in a minute",
+  NO_CHANNEL: 'the radios have no channel or key in common',
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',
@@ -785,7 +790,8 @@ export default class Thread {
       // Saving someone, or getting their key, opens up their links.
       ...thread.slice(-this._page).map((m) => this._plain(contact, m)),
       ...this._unhidden,
-      ...this._unlocked
+      ...this._unlocked,
+      this.ui.loadLinks
     ].join('|')
     const kept = this._kept
     this._kept = false
@@ -876,7 +882,7 @@ export default class Thread {
       if (went !== null) {
         if (sealed !== null && went !== sealed && contact.places.length === 0) {
           // One that came both ways is as open as its open copy: named for it.
-          const by = !went && SEALED.includes(msg.via) ? msg.also! : msg.via
+          const by = !went && this.ui.messenger.sealed(msg) ? msg.also! : msg.via
           const now = 'now over ' + over(msg, by)
           wanted.push(reuse(['via', msg.id, now, went].join('\u0000'), () => turn(now, went)))
         }
@@ -1180,9 +1186,7 @@ export default class Thread {
     if (proven !== null) {
       const sender = this.ui.messenger.sender(msg)!
       const why = explain(proven, displayName(sender), msg, sender)
-      const color =
-        proven === 'proven' ? colors.accent : proven === 'suspect' ? colors.failed : colors.text
-      this._detail.appendChild(row('who', why, color))
+      this._detail.appendChild(row('who', why))
     }
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
@@ -1225,7 +1229,7 @@ export default class Thread {
     if (msg.state === 'failed' && msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          SEALED.includes(msg.via) ? 'retry privately' : 'retry on lora',
+          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
           () => this._act(() => this.ui.messenger.retry(msg)),
           chip(colors.text)
         )
@@ -1235,7 +1239,7 @@ export default class Thread {
       if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
         actions.push(
           button(
-            SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
+            this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
             () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
             chip(colors.irc)
           )
@@ -1371,15 +1375,9 @@ export default class Thread {
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      // For someone you met, only what's not proven to be them is marked, in
-      // your conversation with them: channels are public, and full of such
-      // lines. Someone else's account under their nick is a warning
-      // everywhere. Tapping the message says why.
-      if (proven === 'suspect') {
-        head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
-      } else if (proven === 'unproven' && !contact.channel) {
-        head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
-      }
+      // Another key or login than theirs before; tapping the message says more.
+      const change = changed(proven, msg)
+      if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
         head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))
@@ -2091,13 +2089,14 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Whether a line's links show as words, until opened up. A radio's link
-  // opens no page, so there's nothing to hold back.
+  // Whether a line's links show as words, until opened up: anyone's, with
+  // loading them turned off. A radio's link opens no page, so there's nothing
+  // to hold back.
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
       links(msg.text).some((url) => !opensHere(url)) &&
-      !this.ui.messenger.opensLinks(contact, msg)
+      !(this.ui.loadLinks && this.ui.messenger.opensLinks(contact, msg))
     )
   }
 
@@ -2306,7 +2305,7 @@ export default class Thread {
       const sealed = contact.nostr.length > 0 || contact.conversations.length > 0
       if (sealed && via === 'lora') why = 'their radio was heard, so it goes by radio.'
       else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
-      else {
+      else if (via !== 'lora' || messenger.radioLock(contact) !== 'locked') {
         if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
         why += 'add ' + displayName(contact) + ' in person to talk privately.'
       }

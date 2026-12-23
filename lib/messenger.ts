@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import { joined } from './only-relay.ts'
+import { radioLock, type Unlocked } from './radio-lock.ts'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
@@ -261,6 +262,9 @@ export default class Messenger extends EventEmitter {
   // On a linked device: saved contacts whose phone the phone holding the
   // paths has linked over Bluetooth now, by contact id.
   near: Set<string>
+  // On a linked device: whether the phone's radio locks messages to each
+  // person's, by id, or why not, as it last said.
+  locks: Record<string, 'locked' | Unlocked>
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
@@ -354,6 +358,7 @@ export default class Messenger extends EventEmitter {
     this.towns = opts.towns ?? null
     this._bridges = new Map()
     this.near = new Set()
+    this.locks = {}
     this.across = new Set()
     this._mine = { seq: 0, nostr: null, ble: null, irc: null }
     this._own = null
@@ -568,6 +573,7 @@ export default class Messenger extends EventEmitter {
       message: (m: RadioMessage) => this._onradio(m),
       position: (p: { from: string }) => this._mark(p.from),
       telemetry: (t: { from: string }) => this._mark(t.from),
+      keys: () => this.emit('status'),
       close: () => {
         this.radio = null
         this._unradio!()
@@ -1363,7 +1369,7 @@ export default class Messenger extends EventEmitter {
   // apps do. IRC has no such thing, so elsewhere it's in the text, the way
   // motaba's own app writes it, as mirco suggested: ↩️, then who said it
   // and the first two words, then the answer: `↩️ "mirco: and the…": 👍`.
-  reply(msg: Message, text: string, opts: { wrote?: string } = {}): Message {
+  reply(msg: Message, text: string, opts: { wrote?: string; sealed?: true } = {}): Message {
     const contact = this.contacts.get(msg.contact)!
     const packet = this._answerable(contact, msg)
     if (packet !== null) {
@@ -1371,7 +1377,7 @@ export default class Messenger extends EventEmitter {
     }
     const prefix = this.replyTo(msg)
     const wrote = opts.wrote === undefined ? {} : { wrote: prefix + opts.wrote }
-    return this.send(contact, prefix + text, wrote)
+    return this.send(contact, prefix + text, { ...opts, ...wrote })
   }
 
   // What goes before a reply's text where the text has to say it. The name
@@ -1381,8 +1387,8 @@ export default class Messenger extends EventEmitter {
   // who's answered.
   replyTo(msg: Message): string {
     const quoted = this._quote(msg, 0)
-    const open = SEALED.includes(msg.via) && !SEALED.includes(this.routeFor(this._of(msg)))
-    return open ? '↩️ ' + unlinked(quoted.name) + ': ' : written(quoted)
+    const open = this.sealed(msg) && !this.sealsNow(this._of(msg))
+    return open ? answering(quoted) : written(quoted)
   }
 
   _of(msg: Message): Contact {
@@ -1415,7 +1421,12 @@ export default class Messenger extends EventEmitter {
     const others = (msg.reactions ?? []).filter((r) => r.address !== null || r.emoji !== emoji)
     msg.reactions = [...others, reaction]
     if (this.relay !== null) {
-      this.relay({ type: 'react', ref: msg.ref!, emoji })
+      this.relay({
+        type: 'react',
+        ref: msg.ref!,
+        emoji,
+        ...(this.sealsNow(contact) ? { sealed: true as const } : {})
+      })
     } else {
       const answers = { id: packet, reaction: true }
       const sent = this.lora.send(this.peerOf(contact), { text: emoji, answers })
@@ -1890,6 +1901,39 @@ export default class Messenger extends EventEmitter {
     return live.includes('log') ? 'log' : 'nostr'
   }
 
+  // Whether a radio message to someone goes locked to their radio alone now,
+  // or why not (lib/radio-lock.ts). Before our radio is connected nothing can
+  // go, and the last that did says: one shown as private is sent only so.
+  radioLock(contact: Contact): 'locked' | Unlocked {
+    if (this.relay !== null) return this.locks[contact.id] ?? 'unknown'
+    if (this.radio === null) {
+      const last = this.thread(contact).findLast((m) => m.via === 'lora' && m.key !== undefined)
+      return last?.key === 'private' ? 'locked' : 'unknown'
+    }
+    const node = this.lora.best(contact.nodes)
+    return node === null ? 'unknown' : (radioLock(this.radio, node).why ?? 'locked')
+  }
+
+  // The same for everyone with a radio, for linked devices.
+  radioLocks(): Record<string, 'locked' | Unlocked> {
+    const people = this.contacts.all().filter((c) => !c.channel && c.nodes.length > 0)
+    return Object.fromEntries(people.map((c) => [c.id, this.radioLock(c)]))
+  }
+
+  // Whether what's sent to someone now goes by a way only the two of you can
+  // read.
+  sealsNow(contact: Contact): boolean {
+    const via = this.routeFor(contact)
+    if (via !== 'lora') return SEALED.includes(via)
+    return !contact.channel && this.radioLock(contact) === 'locked'
+  }
+
+  // Whether a message between two people went, or was to go, by such a way.
+  sealed(msg: Message): boolean {
+    if (msg.via !== 'lora') return SEALED.includes(msg.via)
+    return msg.key === 'private' && !this._of(msg).channel
+  }
+
   // On a linked device, the way the phone will take, from what it said can
   // send now: the first of those with a way to them. The phone decides;
   // its answer replaces this.
@@ -1983,6 +2027,8 @@ export default class Messenger extends EventEmitter {
       // What it answers, and that message's number in the feed (`reply`).
       reply?: Quote
       ref?: number
+      // Only by a way nobody else can read: a linked device showed it so.
+      sealed?: true
     } = {}
   ): Message {
     const msg: Message = {
@@ -1999,6 +2045,12 @@ export default class Messenger extends EventEmitter {
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
     if (opts.reply !== undefined) msg.reply = opts.reply
+    if (opts.sealed && !SEALED.includes(msg.via)) {
+      msg.via = 'lora'
+      msg.key = 'private'
+    }
+    const sealed = msg.via === 'lora' && this.sealsNow(contact)
+    if (sealed) msg.key = 'private'
 
     this._push(contact, msg)
 
@@ -2011,7 +2063,8 @@ export default class Messenger extends EventEmitter {
         via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
-        ...(opts.wrote === undefined ? {} : { wrote: opts.wrote })
+        ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
+        ...(sealed ? { sealed: true as const } : {})
       })
     } else {
       this._dispatch(contact, msg)
@@ -2206,8 +2259,12 @@ export default class Messenger extends EventEmitter {
       this.sendWaiting()
       return
     }
-    if (!SEALED.includes(msg.via)) msg.via = 'lora'
-    else if (SEALED.includes(now)) msg.via = now
+    if (!this.sealed(msg)) msg.via = 'lora'
+    else if (SEALED.includes(now)) {
+      msg.via = now
+      // Only the radio says what it answers apart from the text.
+      if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -2221,20 +2278,33 @@ export default class Messenger extends EventEmitter {
       return
     }
     // The words it answers were private too, and aren't ours to show.
-    if (SEALED.includes(msg.via)) {
+    const sealed = this.sealed(msg)
+    if (sealed) {
       msg.text = unquoted(msg.text)
       if (msg.wrote !== undefined) msg.wrote = unquoted(msg.wrote)
     }
     msg.via = 'irc'
     // What it answers goes in the text now.
-    if (msg.reply !== undefined && this.relay === null) {
-      const prefix = written(msg.reply)
-      msg.text = prefix + msg.text
-      if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
-      delete msg.reply
+    if (this.relay === null) {
+      this._withQuote(msg, (quoted) => {
+        const contact = this._of(msg)
+        const answered = this._byPacket(contact, quoted.packet)
+        // One no longer kept may have been private.
+        const secret = !contact.channel && (answered === null || this.sealed(answered))
+        return sealed || secret ? answering(quoted) : written(quoted)
+      })
     }
     if (this.relay !== null) this._relayed(msg, { type: 'irc', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
+  }
+
+  // What a message answers over the radio, put in its text for another way.
+  _withQuote(msg: Message, prefixOf: (quoted: Quote) => string): void {
+    if (msg.reply === undefined) return
+    const prefix = prefixOf(msg.reply)
+    msg.text = prefix + msg.text
+    if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+    delete msg.reply
   }
 
   _relayed(msg: Message, command: Command): void {
@@ -2344,7 +2414,16 @@ export default class Messenger extends EventEmitter {
   }
 
   _carry(contact: Contact, msg: Message): void {
+    // Said to be private, so never under a channel's key instead.
+    const sealed = this.sealed(msg)
     this._noteKey(contact, msg)
+    if (sealed && !this.sealed(msg)) {
+      msg.key = 'private'
+      msg.state = 'failed'
+      msg.reason = 'NO_LOCK'
+      this.emit('update', msg)
+      return
+    }
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
@@ -2582,8 +2661,27 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       time: this.now(),
       ...(m.id ? { packet: m.id } : {}),
+      ...(m.direct ? this._lockOf(contact, m) : {}),
       ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  // How a radio message to us alone came: locked to our radio or not, if ours
+  // says, and by whose key. Only the radio with that key can have made it. A
+  // radio keeps the first key it hears for another, so a new one means ours
+  // forgot it, or theirs was reset, or it's somebody else's.
+  _lockOf(contact: Contact, m: RadioMessage): Pick<Message, 'key' | 'proof' | 'rekeyed'> {
+    if (m.locked === undefined) return {}
+    if (!m.locked) return { key: 'public' }
+    if (!m.key) return { key: 'private' }
+    const before = this.thread(contact).findLast(
+      (msg) => msg.proof?.via === 'lora' && msg.address === m.from
+    )
+    return {
+      key: 'private',
+      proof: { kind: 'key', key: m.key, via: 'lora' },
+      ...(before !== undefined && before.proof!.key !== m.key ? { rekeyed: true } : {})
+    }
   }
 
   _byPacket(contact: Contact, packet: number): Message | null {
@@ -3011,7 +3109,7 @@ export default class Messenger extends EventEmitter {
   _copied(contact: Contact, msg: Message): boolean {
     const from = who(msg.from!)
     if (from === 'anon') return false
-    // Never a line that may not be them: its warning would be lost.
+    // Never one with another login or key: what it says of that would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (sender !== null && trust(sender, msg) === 'suspect') return false
     const mine = this._names().includes(from)
@@ -3256,9 +3354,18 @@ export default class Messenger extends EventEmitter {
     if (after === undefined) this.emit('hidden', contact)
   }
 
-  // Whether the radio channel a message is on has its own key, as it is now.
+  // Whether the radio channel a message is on has its own key, as it is now;
+  // for one of ours to a person, whether it goes locked to their radio. One of
+  // theirs said so itself.
   _noteKey(contact: Contact, msg: Message): void {
-    if (!contact.channel || msg.via !== 'lora') return
+    if (!contact.channel) {
+      if (msg.state === 'received') return
+      const lock = msg.via === 'lora' ? this.radioLock(contact) : 'unknown'
+      if (lock === 'unknown') delete msg.key
+      else msg.key = lock === 'locked' ? 'private' : 'public'
+      return
+    }
+    if (msg.via !== 'lora') return
     const index = this.radioChannel(contact)
     const key = index === null ? null : this.radioChannelKey(index)
     if (key === null) delete msg.key
@@ -3311,7 +3418,7 @@ export default class Messenger extends EventEmitter {
     // The same words from the same person over the other path, just now:
     // one message, marked as having come both ways. Only for people you've
     // joined across both paths, so it's never a guess.
-    // Never a line that may not be them: its warning would be lost.
+    // Never one with another login or key: what it says of that would be lost.
     const sender = msg.state === 'received' ? this._senderOf(contact, msg) : null
     if (
       sender !== null &&
@@ -3337,6 +3444,7 @@ export default class Messenger extends EventEmitter {
         linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
+        if (msg.key !== undefined && twin.key === undefined) twin.key = msg.key
         this.emit('update', twin)
         return
       }
@@ -3476,6 +3584,7 @@ function take(ours: Message, msg: Message): void {
   if (msg.reply === undefined) delete ours.reply
   if (msg.reactions === undefined) delete ours.reactions
   if (msg.link === undefined) delete ours.link
+  if (msg.key === undefined) delete ours.key
   // Read or not here is this device's own to say.
   const { unseen: _unseen, ...rest } = msg
   Object.assign(ours, rest)
@@ -3509,7 +3618,8 @@ export function isWaiting(msg: Message): boolean {
   return msg.state === 'sending' && msg.reason === WAITING
 }
 
-// The ways only the two people talking can read, whatever radio they have.
+// The ways only the two people talking can read, whatever radio they have. A
+// radio message is one too when it's locked to their radio (`sealed`).
 export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
 
 // A reply as text, for where nothing else says what it answers.
@@ -3519,7 +3629,12 @@ function written(quoted: Quote): string {
   return '↩️ "' + said.replaceAll('"', "'") + '": '
 }
 
-// A reply as text with only who it answers, not what they said.
+// The same with only who it answers, not what they said.
+function answering(quoted: Quote): string {
+  return '↩️ ' + unlinked(quoted.name) + ': '
+}
+
+// A reply as text cut down to that.
 function unquoted(text: string): string {
   return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
 }

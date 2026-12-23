@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import OnlyRelays, { TYPE, alone, hear, say, standing } from '../lib/only-relay.ts'
+import OnlyRelays, { TYPE, alone, hear, relaysToUse, say, standing } from '../lib/only-relay.ts'
 import Messenger, { isWaiting } from '../lib/messenger.ts'
 import { onlyThis } from '../lib/ui/contact.ts'
 import Ui from '../lib/ui/index.ts'
@@ -695,4 +695,11 @@ test('someone joined into another after a restore still hears it is over', (t) =
   ana.only.settle()
   talk(ana, bo)
   t.equal(standing(anas()), 'asked')
+})
+
+test('no relay is connected to before setup is done, or with nostr off', (t) => {
+  const setup = fresh()
+  t.deepStrictEqual(relaysToUse(setup, [], false), [], 'none has seen our address yet')
+  t.deepStrictEqual(relaysToUse(setup, [], true), setup.relays)
+  t.deepStrictEqual(relaysToUse({ ...setup, nostr: false }, [], true), [])
 })

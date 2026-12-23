@@ -264,6 +264,102 @@ test('sync: a message that makes no sense is an error, never a crash', async (t)
   t.ok(errors.length >= 1)
 })
 
+test('sync: a message says whether it came locked to our radio, and by whose key', async (t) => {
+  const { radio, client } = setup()
+  const heard: any[] = []
+  client.on('message', (m: any) => heard.push(m))
+  await settle()
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(fromRadio.text(7, 'locked', { key: b4a.alloc(32, 5) }))
+  radio.push(fromRadio.text(7, 'not'))
+  await settle()
+  t.equal(heard[0].locked, true)
+  t.equal(heard[0].key, '05'.repeat(32))
+  t.equal(heard[1].locked, false)
+  t.equal(heard[1].key, null)
+})
+
+test('sync: a message to a radio with a key goes locked with it, or not at all', async (t) => {
+  const { radio, client } = setup()
+  await settle()
+  const sent: Uint8Array[] = []
+  const write = radio.write.bind(radio)
+  radio.write = (c, message) => {
+    sent.push(message)
+    write(c, message)
+  }
+  let changed = 0
+  client.on('keys', () => changed++)
+  const user = (num: number, key: Uint8Array | null) =>
+    proto([
+      [
+        4,
+        proto([
+          [1, num],
+          [
+            2,
+            proto([
+              [2, b4a.from('radio ' + num)],
+              ...((key === null ? [] : [[8, key]]) as [number, Uint8Array][])
+            ])
+          ]
+        ])
+      ]
+    ])
+  const last = () => {
+    const packet = field(sent.at(-1)!, 1)!
+    const key = field(packet, 16)
+    return { flag: number(packet, 17), key: key === null ? null : b4a.toString(key, 'hex') }
+  }
+  const theirs = b4a.alloc(32, 7)
+
+  radio.push(fromRadio.myInfo(OWN))
+  radio.push(user(7, theirs))
+  await settle()
+  client.send('ours has said no key', { to: 7, id: 1 })
+  await settle()
+  t.deepStrictEqual(last(), { flag: null, key: null }, 'an older radio would ignore it')
+
+  radio.push(user(OWN, b4a.alloc(32, 9)))
+  radio.push(user(8, null))
+  await settle()
+  t.ok(changed > 0, 'said as keys come')
+  client.send('hi', { to: 7, id: 2 })
+  await settle()
+  t.deepStrictEqual(last(), { flag: 1, key: '07'.repeat(32) })
+  t.equal(b4a.toString(field(field(field(sent.at(-1)!, 1)!, 4)!, 2)!), 'hi')
+  t.equal(fixed(field(field(sent.at(-1)!, 1)!, 4)!, 7), null, 'answering nothing')
+  client.send('yes', { to: 7, id: 3, reply: { id: 2 } })
+  await settle()
+  t.deepStrictEqual(last(), { flag: 1, key: '07'.repeat(32) }, 'an answer too')
+  client.send('hi', { to: 8, id: 4 })
+  await settle()
+  t.equal(last().flag, null, 'not to one with no key')
+  client.send('hi all', { id: 5 })
+  await settle()
+  t.equal(last().flag, null, 'nor on a channel')
+
+  // It couldn't: said, and not tried again until its key is heard again.
+  const ack = b4a.concat([
+    proto([
+      [1, 5],
+      [2, proto([[3, 34]])]
+    ]),
+    b4a.from([(6 << 3) | 5, 2, 0, 0, 0])
+  ])
+  radio.push(proto([[2, b4a.concat([b4a.from([13, 7, 0, 0, 0]), proto([[4, ack]])])]]))
+  await settle()
+  t.ok(client.refused.has('!00000007'))
+  client.send('hi', { to: 7, id: 6 })
+  await settle()
+  t.equal(last().flag, null)
+  radio.push(user(7, theirs))
+  await settle()
+  client.send('hi', { to: 7, id: 7 })
+  await settle()
+  t.equal(last().flag, 1)
+})
+
 test('sync: what the radio keeps of each radio, its key too, and giving it one from a link', async (t) => {
   const { radio, client } = setup()
   await settle()

@@ -428,22 +428,12 @@ export default class ContactScreen {
     }
   }
 
-  // What proves a message is theirs, in words: the keys from meeting them,
-  // or how to get them.
+  // The keys got from meeting them, or from adding a machine: a plain list.
+  // Nothing for anyone else, as having none is nothing against them.
   _proofs(contact: Contact, name: string): void {
     const content = this._body.content
-    if (contact.verified === null) {
-      content.appendChild(
-        text(
-          '// not verified: anyone can use a nick or a radio name. meet ' +
-            name +
-            ' in person (add in person, from chats) and ekho can tell which messages are theirs.',
-          { color: colors.muted, fontSize: 11 }
-        )
-      )
-      return
-    }
-    content.appendChild(label("what proves it's " + name))
+    if (contact.verified === null) return
+    content.appendChild(label('keys of ' + name))
     for (const proof of contact.proofs.filter((p) => p.retired === undefined)) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
@@ -468,7 +458,7 @@ export default class ContactScreen {
                 ? 'from adding it'
                 : proof.how === 'met'
                   ? 'from meeting ' + name
-                  : 'sent later by ' + name + ', proven',
+                  : 'sent later by ' + name,
               {
                 color: colors.muted,
                 fontSize: 11
@@ -480,10 +470,7 @@ export default class ContactScreen {
     }
     if (contact.machine !== null) return
     content.appendChild(
-      text(
-        '// messages signed or written with these are proven theirs. any other says not proven. their nick and node only say where to reach them: anyone can use those.',
-        { color: colors.muted, fontSize: 11 }
-      )
+      text('// ekho knows their messages by these.', { color: colors.muted, fontSize: 11 })
     )
     // Their IRC login: no check, only a warning when it's someone else's.
     for (const login of contact.logins) {
@@ -492,28 +479,12 @@ export default class ContactScreen {
           text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
           view({ flex: 1, gap: 2 }, [
             text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
-            text(
-              "the server's word, not a check: warns if someone else's account uses their nick",
-              {
-                color: colors.muted,
-                fontSize: 11
-              }
-            )
+            text('their usual login', {
+              color: colors.muted,
+              fontSize: 11
+            })
           ])
         ])
-      )
-    }
-    const unchecked = contact.nostr.filter(
-      (key) => !contact.proofs.some((p) => p.path === 'nostr' && p.key === key)
-    )
-    if (unchecked.length > 0) {
-      content.appendChild(
-        text(
-          '// their nostr key wasn\'t checked when you met, so their nostr messages show "not proven". meet ' +
-            name +
-            ' again (add in person) to check it.',
-          { color: colors.muted, fontSize: 11 }
-        )
       )
     }
   }
@@ -556,8 +527,8 @@ export default class ContactScreen {
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : this.ui.reachLine(contact) + ' · ' + known(contact) + ' · ' + verifiedText(contact),
-            { color: contact.verified === null ? colors.muted : colors.accent, fontSize: 11 }
+              : [this.ui.reachLine(contact), known(contact), ...added(contact)].join(' · '),
+            { color: colors.muted, fontSize: 11 }
           )
         ])
       ])
@@ -588,9 +559,8 @@ export default class ContactScreen {
           'profile ' +
             (via === 'phone' ? 'from their phone' : 'from them over nostr') +
             ' · ' +
-            dayLabel(profile.v, messenger.now()) +
-            (contact.verified === null ? ' · not met in person' : ''),
-          { color: contact.verified === null ? colors.irc : colors.muted, fontSize: 11 }
+            dayLabel(profile.v, messenger.now()),
+          { color: colors.muted, fontSize: 11 }
         )
       )
     }
@@ -1087,13 +1057,13 @@ function known(contact: Contact): string {
   return contact.room === null ? 'not in your contacts' : 'in ' + contact.room + ' with you'
 }
 
-// Met in person, and when, or not.
-function verifiedText(contact: Contact): string {
-  if (contact.machine !== null) return '✓ checked by its key'
-  if (contact.verified === null) return 'not verified'
-  if (contact.verified === 0) return '✓ met in person'
+// Added in person, and when: a fact like any other, no mark of trust. Saving
+// someone is that.
+function added(contact: Contact): string[] {
+  if (contact.machine !== null || contact.verified === null) return []
+  if (contact.verified === 0) return ['added in person']
   const date = new Date(contact.verified)
-  return '✓ met in person · ' + date.getDate() + ' ' + MONTHS[date.getMonth()]
+  return ['added in person ' + date.getDate() + ' ' + MONTHS[date.getMonth()]]
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

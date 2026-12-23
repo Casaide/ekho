@@ -219,9 +219,9 @@ export default class ChannelScreen {
         proven
           ? says('from ' + displayName(sender))
           : says(
-              "it isn't proven that " +
+              'sent under the name of ' +
                 displayName(sender) +
-                ' sent this: anyone could have used their name.',
+                ', which anyone can use: ask them first.',
               colors.irc
             )
       )

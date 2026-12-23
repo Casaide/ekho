@@ -116,7 +116,7 @@ export default class NodeScreen {
     }
   }
 
-  // The main button only when it's proven they sent it.
+  // The main button only when it came with a key of theirs.
   _addTo(from: Contact, holder: Contact | null): void {
     const { content } = this._body
     const { proven } = this.ui.link!
@@ -124,7 +124,7 @@ export default class NodeScreen {
     if (!proven) {
       content.appendChild(
         says(
-          "it isn't proven that " + name + ' sent this: anyone could have used their name.',
+          'sent under the name of ' + name + ', which anyone can use: ask them first.',
           colors.irc
         )
       )

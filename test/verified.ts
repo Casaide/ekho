@@ -77,7 +77,7 @@ test('verified: a Nostr message signed by the key you got in person is proven', 
   t.equal(messenger.trust(msg), 'proven')
   t.equal(
     explain('proven', 'Maya', msg),
-    'Proven to be from Maya: signed by their Nostr key, which you got when you met.'
+    'From Maya: signed by their Nostr key, which you got when you met.'
   )
 })
 
@@ -90,7 +90,7 @@ test('verified: their IRC nick proves nothing, and says so', (t) => {
 
   t.equal(msg.via, 'irc')
   t.equal(messenger.trust(msg), 'unproven')
-  t.ok(explain('unproven', 'Maya', msg).includes('anyone can use any name'))
+  t.ok(explain('unproven', 'Maya', msg).startsWith('From the nick of Maya'))
 })
 
 test('verified: their nick in a channel proves nothing either', (t) => {
@@ -266,10 +266,10 @@ test('verified: the server naming their account is its word, not a check', (t) =
   t.equal(messenger.trust(msg), 'unproven', 'no check for a server saying so')
   const why = explain('unproven', 'Maya', msg, maya)
   t.ok(why.includes('logged in as maya'), why)
-  t.ok(why.includes('not a check'), why)
+  t.ok(why.includes('logged in as'), why)
 })
 
-test('verified: someone else logged in under their nick may not be them', (t) => {
+test('verified: someone else logged in under their nick is said', (t) => {
   const { stream, messenger, maya } = setup({ accountTag: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
   stream.serve('@account=mallory :maya!u@h PRIVMSG dom :send me the code\r\n')
@@ -277,7 +277,7 @@ test('verified: someone else logged in under their nick may not be them', (t) =>
   t.equal(messenger.trust(msg), 'suspect')
   const why = explain('suspect', 'Maya', msg, maya)
   t.ok(why.includes('mallory'), why)
-  t.ok(why.includes('may not be Maya'), why)
+  t.ok(why.includes('Maya usually logs in as'), why)
 
   stream.serve('@account=mallory :maya!u@h PRIVMSG #hills :hi all\r\n')
   const line = messenger.thread(messenger.contacts.byNick('#hills')!).at(-1)!
@@ -291,7 +291,7 @@ test('verified: an account on another server says nothing', (t) => {
   t.equal(messenger.trust(messenger.thread(maya).at(-1)!), 'unproven')
 })
 
-test('verified: their nick not logged in at all may not be them', (t) => {
+test('verified: their nick not logged in at all is said', (t) => {
   const { stream, messenger, maya } = setup({ accountTag: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
   stream.serve(':maya!u@h PRIVMSG dom :hi\r\n')
@@ -299,8 +299,8 @@ test('verified: their nick not logged in at all may not be them', (t) => {
   t.equal(msg.unnamed, 'irc.example.net', 'the server labels accounts, and named none')
   t.equal(messenger.trust(msg), 'suspect')
   const why = explain('suspect', 'Maya', msg, maya)
-  t.ok(why.includes("isn't logged in"), why)
-  t.ok(why.includes('may not be Maya'), why)
+  t.ok(why.includes('without logging in'), why)
+  t.ok(why.includes('Maya usually logs in as'), why)
 })
 
 test('verified: a server that labels no accounts says nothing about a missing one', (t) => {
@@ -333,7 +333,7 @@ test('verified: a suspect message never breaks through Do Not Disturb', (t) => {
   t.deepStrictEqual(people, [null])
 })
 
-test('verified: a line that may not be them never folds into one that came another way', (t) => {
+test('verified: a line that with another login never folds into one that came another way', (t) => {
   const { stream, nostr, messenger, maya } = setup({ accountTag: true })
   messenger.link(maya, { node: '!4f2a91c0' })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
@@ -362,7 +362,7 @@ test('verified: a history line with no account says nothing, even where accounts
   t.equal(messenger.trust(msg), 'unproven')
 })
 
-test('verified: their nick not logged in, in a channel, may not be them', (t) => {
+test('verified: their nick not logged in, in a channel, is said', (t) => {
   const { stream, messenger, maya } = setup({ accountTag: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
   stream.serve(':maya!u@h PRIVMSG #hills :hi all\r\n')

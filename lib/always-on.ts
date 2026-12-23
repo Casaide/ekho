@@ -127,6 +127,7 @@ export default class AlwaysOn extends EventEmitter {
     })
 
     this.devices.on('change', () => this._save())
+    this.devices.on('warning', (err: any) => this.emit('log', 'network: ' + err.message))
     this._watch()
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
@@ -169,7 +170,7 @@ export default class AlwaysOn extends EventEmitter {
     await this._history()
     // Forked as it started: whatever comes next is for the next run.
     if (this.renewed) return
-    const keeping = new Keeping(this.devices.hubFeed!, this.devices.swarm.keyPair, {
+    const keeping = new Keeping(this.devices.hubFeed!, this.devices.keyPair, {
       applied: this._state.applied,
       setup: this._state.setup,
       push: this._state.push ?? null,

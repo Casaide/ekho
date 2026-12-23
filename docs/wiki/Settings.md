@@ -46,6 +46,7 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 ## Messages
 
 - **translate**: messages translated on this device. See [[Translation]].
+- **load links**: whether links show their previews by themselves. Loading one tells its site your internet address; turned off, every link, your contacts' included, waits for you to tap **show link**. Each device has its own switch.
 
 ## About
 
