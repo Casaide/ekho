@@ -862,9 +862,10 @@ export default class Messenger extends EventEmitter {
     }
     const { key, code } = invited(ask.text)!
     this._answer(key, code, ask.asked ?? '')
-    // Saved under whoever you know that has the key already.
+    // Saved under whoever you know that has the key already. That's them on the
+    // second of two quick taps.
     const holder = this.askedAs(ask)
-    if (holder !== null) {
+    if (holder !== null && holder !== contact) {
       this.join(holder, contact)
       this.save(holder, true)
       return holder
@@ -965,6 +966,8 @@ export default class Messenger extends EventEmitter {
   // Mark two contacts as one person: `other`'s addresses and messages move
   // into `contact`, and `other` goes away.
   join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
+    // Joined already, as by a second tap: going on would remove them.
+    if (contact === other) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)

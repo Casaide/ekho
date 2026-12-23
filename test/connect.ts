@@ -337,6 +337,23 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   t.notOk(list(theirs).includes('connect'), 'answered')
 })
 
+test('two quick taps on connect say yes once, and keep the chat', (t) => {
+  const { ana, bo, toBo } = pair()
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  const { messenger } = bo
+  const toAna = messenger.contacts.byNick('ana')!
+  const ask = messenger.asking(toAna)!
+  t.equal(messenger.connect(toAna, ask), toAna)
+  t.equal(messenger.connect(toAna, ask), toAna)
+  t.equal(messenger.contacts.get(toAna.id), toAna)
+  t.deepStrictEqual(toAna.nostr, [ANA])
+  t.ok(messenger.thread(toAna).includes(ask))
+  t.deepStrictEqual(relay(bo, ana), ['ekho/connect'])
+  messenger.join(toAna, toAna)
+  t.ok(messenger.thread(toAna).includes(ask), 'nor is anyone joined to themselves')
+})
+
 test('only the last of two asks has the button, and none with nostr off', (t) => {
   const { ana, bo, toBo } = pair()
   const toAna = bo.messenger.contacts.add({ nick: 'ana' })
