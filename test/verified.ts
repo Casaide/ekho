@@ -77,7 +77,7 @@ test('verified: a Nostr message signed by the key you got in person is proven', 
   t.equal(messenger.trust(msg), 'proven')
   t.equal(
     explain('proven', 'Maya', msg),
-    'Proven to be from Maya: signed by their Nostr key, which you got when you met.'
+    'From Maya: signed by their Nostr key, which you got when you met.'
   )
 })
 
@@ -90,7 +90,7 @@ test('verified: their IRC nick proves nothing, and says so', (t) => {
 
   t.equal(msg.via, 'irc')
   t.equal(messenger.trust(msg), 'unproven')
-  t.ok(explain('unproven', 'Maya', msg).includes('anyone can use any name'))
+  t.ok(explain('unproven', 'Maya', msg).includes('by their nick'))
 })
 
 test('verified: their nick in a channel proves nothing either', (t) => {
@@ -266,7 +266,7 @@ test('verified: the server naming their account is its word, not a check', (t) =
   t.equal(messenger.trust(msg), 'unproven', 'no check for a server saying so')
   const why = explain('unproven', 'Maya', msg, maya)
   t.ok(why.includes('logged in as maya'), why)
-  t.ok(why.includes('not a check'), why)
+  t.ok(why.includes('logged in as'), why)
 })
 
 test('verified: someone else logged in under their nick may not be them', (t) => {

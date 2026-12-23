@@ -17,6 +17,9 @@ export interface Radio extends EventEmitter {
   // the key it was given for each (lib/sync.ts).
   readonly users?: Map<string, NodeUser>
   readonly given?: Map<string, string | null>
+  // Those it said it couldn't lock a message to (lib/radio-lock.ts). It emits
+  // `keys` when what it can lock to changed.
+  readonly refused?: Set<string>
   give?(user: NodeUser): void
   // Its channels with their keys, by slot, and changing them
   // (lib/channel-writer.ts). It emits `channels` once they did.
@@ -70,6 +73,10 @@ export interface RadioMessage {
   id?: number
   reply?: number | null
   emoji?: boolean
+  // Whether it came locked to our radio alone, and the key of the one that
+  // sent it.
+  locked?: boolean
+  key?: string | null
 }
 
 export interface RadioAck {
@@ -318,7 +325,8 @@ export interface Message {
   packet?: number
   // On a radio channel, whether it had a key of its own when this was sent
   // or received: it can be changed later, and this stays as readable as it
-  // was. Left out when not known.
+  // was. By radio to one person, whether it went locked to their radio alone
+  // (`private`) or under a channel's key. Left out when not known.
   key?: 'private' | 'public'
   // What it answers, over LoRa, where a reply names the packet: who said
   // it, and how it starts. Elsewhere that's written in the text itself.
@@ -360,6 +368,8 @@ export interface Message {
   also?: Via
   // Received: what proved who sent it, if anything did (lib/trust.ts).
   proof?: SenderProof
+  // Received from their radio locked with another key than the one before.
+  rekeyed?: true
   // Ours, written on the other side of a bridge and copied here by it, as
   // our words in a place showing up in the channel it's bridged to: where
   // we wrote it (`bitchat bansko`, `#bansko`).
@@ -429,6 +439,8 @@ export type Command =
       wrote?: string
       // The message it answers, which `text` then doesn't say.
       reply?: number
+      // Shown as private when it was sent: by a private way, or not at all.
+      sealed?: true
     }
   // An emoji on a message.
   | { type: 'react'; ref: number; emoji: string }

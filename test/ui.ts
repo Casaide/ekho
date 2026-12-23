@@ -2577,7 +2577,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.ok(privacy(mesh, mesh.channel!, 'lora').says.includes('anyone with a radio'))
   const node = mesh.contacts.add({ node: '!abcd1234', name: 'Ivo' })
   t.equal(privacy(mesh, node, 'lora').locked, false, 'nor a direct message: no telling')
-  t.ok(privacy(mesh, node, 'lora').says.includes('2.5 or later'), 'and when it is')
+  t.equal(privacy(mesh, node, 'lora').word, "can't tell yet", 'before the radio says')
   const both = privacyOf(mesh, node, { via: 'nostr', also: 'irc' })
   t.equal(both.locked, false, 'nor one that also came over irc')
   t.ok(both.says.includes('also came over irc'))
@@ -2809,7 +2809,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   t.ok(info.includes('split off'))
 })
 
-test('someone met in person: "not proven" on what is not, nothing on what is, and why', (t) => {
+test('who wrote it: nothing on an ordinary line, met or not, and what is known on a tap', (t) => {
   const nostr = new FakeNostr()
   const stream = new FakeStream()
   const messenger = new Messenger({ nostr: nostr as never })
@@ -2826,9 +2826,9 @@ test('someone met in person: "not proven" on what is not, nothing on what is, an
   ui.select(maya)
   ui.page = 'contact'
   ui.render()
-  t.ok(
-    texts(ui.root).some((s) => s.includes('not verified')),
-    'not met yet: says so'
+  t.notOk(
+    texts(ui.root).some((s) => /not (verified|proven|met)/.test(s)),
+    'not met yet: nothing against them'
   )
 
   messenger.met(maya, { nostr: key })
@@ -2842,29 +2842,65 @@ test('someone met in person: "not proven" on what is not, nothing on what is, an
   ui.render()
   const info = texts(ui.root)
   t.ok(
-    info.some((s) => s.includes('✓ met in person')),
-    'the badge on their info'
+    info.some((s) => s.includes('added in person')),
+    'a plain fact in their info'
   )
-  t.ok(info.includes("// what proves it's Maya"), 'and the keys that prove it')
+  t.ok(info.includes('// keys of Maya'), 'and the keys ekho knows them by')
+  t.notOk(
+    info.some((s) => s.includes('✓')),
+    'and no mark of it'
+  )
 
   ui.select(maya)
   ui.render()
   const shown = texts(ui.root)
-  t.equal(shown.filter((s) => s === 'not proven').length, 1, 'words on the one that is not')
+  t.notOk(shown.includes('not proven'), 'nothing on one by nick alone')
   t.notOk(shown.includes('✓'), 'nothing on the proven one')
   t.equal(shown.filter((s) => s === 'Maya').length, 1, 'named once, at the top')
 
   const [proven, line] = messenger.thread(maya)
   ui._thread._toggle(proven)
   t.ok(
-    texts(ui.root).some((s) => s.startsWith('Proven to be from Maya')),
+    texts(ui.root).some((s) => s.startsWith('From Maya: signed by their Nostr key')),
     'the proven one says so in its details'
   )
   ui._thread._toggle(line)
   t.ok(
-    texts(ui.root).some((s) => s.includes('anyone can use any name')),
-    'its details say why, in words'
+    texts(ui.root).some((s) => s.startsWith('From the nick of Maya')),
+    'the other how it is known'
   )
+})
+
+test('a radio chat says private when both radios have keys, and only a new key is marked', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const radio = new KeepingRadio()
+  const node = POCKET.id
+  radio.users.set(node, POCKET)
+  messenger.setRadio(radio as never)
+  const hear = (key: string) =>
+    radio.emit('message', { from: node, name: 'Ana', text: 'hi', direct: true, locked: true, key })
+  hear(POCKET.key)
+  const ana = messenger.contacts.byNode(node)!
+  const ui = new Ui(messenger, actions(), { compact: true })
+  ui.select(ana)
+  t.equal(ui._thread._route.text, "can't tell yet", 'our radio has not said of itself')
+
+  radio.users.set(radio.id, { ...POCKET, id: radio.id, key: null as never })
+  radio.emit('keys')
+  ui.render()
+  t.equal(ui._thread._route.text, 'not private')
+  t.ok(ui._thread._privacy.text.includes('your radio has no key of its own'))
+
+  radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
+  ui.render()
+  t.equal(ui._thread._route.text, 'private')
+  t.ok(ui._thread._privacy.text.startsWith('only you and Ana can read it'))
+  t.notOk(ui._thread._privacy.text.includes('in person'), 'nothing more to do')
+  t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
+
+  hear('3'.repeat(64))
+  ui.render()
+  t.ok(texts(ui.root).includes('⚠ may not be them'))
 })
 
 test('a canned-looking line: "looks automated", still shown, and why on a tap', (t) => {
@@ -3050,7 +3086,7 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
   const row = composer._send.parent
   t.ok(
-    texts(row).some((v: string) => v.endsWith('private')),
+    texts(row).some((v: string) => v === "can't tell yet"),
     'how it goes sits in the row with send, not on a line of its own'
   )
 
@@ -5110,7 +5146,7 @@ test("a machine's info says how it stands, and what to do", (t) => {
   }
 
   t.ok(says('even when ekho is closed'))
-  t.ok(says('checked by its key'))
+  t.notOk(says('✓'))
   t.notOk(says("doesn't need this app"), 'none of what is for people')
   t.notOk(says('same person as'))
   t.notOk(says('connect directly'))
@@ -5242,7 +5278,7 @@ test('a name in a place opens who they are, to join with someone you know', asyn
   await until(() => ui.page === 'contact')
   t.equal(ui.page, 'contact')
   let shown = texts(ui.root)
-  t.ok(shown.includes('on bitchat · not in your contacts · not verified'))
+  t.ok(shown.includes('on bitchat · not in your contacts'))
   t.notOk(shown.includes('message'), 'nothing to write to them alone')
   t.ok(shown.includes('open #sx2ty'))
 

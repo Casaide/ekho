@@ -7,6 +7,7 @@ import type { Seen } from './presence.ts'
 import type { Whois } from './irc.ts'
 import type { Battery } from './battery.ts'
 import type { Spot } from './where.ts'
+import type { Unlocked } from './radio-lock.ts'
 import { cleanName } from 'anypath/ways'
 import { readCommand, writeEntry } from './older.ts'
 import { lastKnown } from './messenger.ts'
@@ -47,6 +48,9 @@ export interface Around extends Seen {
   near?: string[]
   // Those connected to it directly over the internet instead, by id.
   across?: string[]
+  // Whether a radio message to each person goes locked to their radio alone
+  // now, by id, or why not (missing from an older phone).
+  locks?: Record<string, 'locked' | Unlocked>
   // The phone's radio's battery, once it said.
   battery?: Battery | null
   // Where radios last said they were (lib/where.ts), only when that changed.
@@ -430,15 +434,18 @@ export default class Hub extends EventEmitter {
       this._local = command.local
       const answered = command.reply === undefined ? null : this._find(command.reply)
       if (answered !== null && answered.contact === contact.id) {
-        const wrote = command.wrote === undefined ? {} : { wrote: command.wrote }
-        messenger.reply(answered, command.text, wrote)
+        messenger.reply(answered, command.text, {
+          ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
+          ...(command.sealed === true ? { sealed: true } : {})
+        })
         this._local = null
         return
       }
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
-        ...(command.wrote === undefined ? {} : { wrote: command.wrote })
+        ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
+        ...(command.sealed === true ? { sealed: true } : {})
       })
       this._local = null
       return
@@ -558,6 +565,7 @@ function valid(command: any): boolean {
         ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
+      (command.sealed === undefined || command.sealed === true) &&
       (command.wrote === undefined ||
         (typeof command.wrote === 'string' && command.wrote.length <= 1000))
     )

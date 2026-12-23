@@ -1,5 +1,6 @@
 import type Messenger from '../messenger.ts'
 import type { Contact, Message, Via } from '../types.ts'
+import type { Unlocked } from '../radio-lock.ts'
 import { displayName, waysTo } from '../contacts.ts'
 import { saysPrivate } from '../radio-rooms.ts'
 import { roomOf } from './room.ts'
@@ -9,7 +10,8 @@ import { roomOf } from './room.ts'
 // and who can read it in one plain sentence on tap.
 export interface Privacy {
   locked: boolean
-  // `private` or `not private`, beside the lock.
+  // `private` or `not private`, beside the lock; `can't tell yet` before our
+  // radio has said.
   word: string
   says: string
 }
@@ -30,7 +32,7 @@ export function lineLock(
 // Whether a message went privately. Null is not known: nothing is claimed
 // either way about one from before its key was kept.
 export function wentPrivate(messenger: Messenger, contact: Contact, msg: Line): boolean | null {
-  if (msg.via === 'lora' && contact.channel && keyOf(messenger, contact, msg) === null) return null
+  if (msg.via === 'lora' && keyOf(messenger, contact, msg) === null) return null
   return privacyOf(messenger, contact, msg).locked
 }
 
@@ -40,16 +42,22 @@ type Line = Pick<Message, 'via' | 'also' | 'key'>
 // only as private as the open one.
 export function privacyOf(messenger: Messenger, contact: Contact, msg: Line): Privacy {
   const key = keyOf(messenger, contact, msg)
-  const first = path(contact, msg.via, key)
+  const first = path(contact, msg.via, key, asWent(key))
   if (msg.also === undefined || !first.locked) return first
-  const second = path(contact, msg.also, key)
+  const second = path(contact, msg.also, key, asWent(key))
   if (second.locked) return first
   return open('the same words also came over ' + msg.also + ': ' + second.says)
 }
 
 // Who could read what's sent on a path now.
 export function privacy(messenger: Messenger, contact: Contact, via: Via): Privacy {
-  return path(contact, via, keyNow(messenger, contact))
+  return path(contact, via, keyNow(messenger, contact), messenger.radioLock(contact))
+}
+
+// How a radio message to one person went, from what was kept with it.
+function asWent(key: Key): Lock {
+  if (key === null) return 'unsaid'
+  return key === 'private' ? 'locked' : 'channel'
 }
 
 // Whether every way a chat has is private, so whatever is said in it is: a
@@ -68,6 +76,10 @@ export function allPrivate(messenger: Messenger, contact: Contact): boolean {
 
 type Key = 'private' | 'public' | null
 
+// By radio to one person: locked to their radio, or why not. One that went
+// is `channel`, under a channel's key, or `unsaid`, from before that was kept.
+type Lock = 'locked' | 'channel' | 'unsaid' | Unlocked
+
 // Whether a radio channel has a key of its own now, null if not known.
 function keyNow(messenger: Messenger, contact: Contact): Key {
   const index = messenger.radioChannel(contact)
@@ -85,7 +97,7 @@ function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
   return now === 'private' && !saysPrivate(contact) ? null : now
 }
 
-function path(contact: Contact, via: Via, key: Key): Privacy {
+function path(contact: Contact, via: Via, key: Key, lock: Lock): Privacy {
   if (via === 'nostr' || via === 'log') {
     const says = 'only you and ' + displayName(contact) + ' can read it.'
     if (via === 'log') return locked(says)
@@ -99,13 +111,7 @@ function path(contact: Contact, via: Via, key: Key): Privacy {
     )
   }
   if (via === 'lora') {
-    if (!contact.channel) {
-      // An older radio at either end uses the channel's key instead, and
-      // the radio doesn't say which it was: no lock on what isn't known.
-      return open(
-        'radios nearby may be able to read it, unless both of yours run meshtastic 2.5 or later.'
-      )
-    }
+    if (!contact.channel) return byRadio(displayName(contact), lock)
     if (key === 'private') return locked("only people with this channel's key can read it.")
     if (key === 'public') return open('anyone with a radio nearby can read it.')
     return open('anyone with a radio nearby may be able to read it.')
@@ -119,6 +125,32 @@ function path(contact: Contact, via: Via, key: Key): Privacy {
   }
   if (via === 'ntfy') return open('anyone following this topic can read it, and so can the server.')
   return open('anyone following this place can read it.')
+}
+
+function byRadio(name: string, lock: Lock): Privacy {
+  if (lock === 'locked') {
+    return locked('only you and ' + name + " can read it: it's locked with the key of their radio.")
+  }
+  if (lock === 'unknown') {
+    return {
+      locked: false,
+      word: "can't tell yet",
+      says: 'ekho says who can read it once your radio is connected.'
+    }
+  }
+  if (lock === 'unsaid') {
+    return open("ekho didn't note whether this one was locked to a radio.")
+  }
+  return open('other radios nearby may be able to read it: ' + WHY[lock].replaceAll('NAME', name))
+}
+
+const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
+  channel: "it went with a channel's key.",
+  ours: 'your radio has no key of its own. meshtastic 2.5 or later gives it one.',
+  ham: 'your radio is set up for licensed (ham) use, which locks nothing.',
+  'their-ham': "NAME's radio is set up for licensed (ham) use, which locks nothing.",
+  key: "your radio doesn't have the key of NAME's yet. it gets it when it next hears that radio say who it is, if that one has meshtastic 2.5 or later.",
+  refused: "your radio couldn't use the key it has for NAME's."
 }
 
 function locked(says: string): Privacy {

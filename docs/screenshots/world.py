@@ -113,7 +113,9 @@ def config(asked):
     for kept in slots:
         out += frame(data(10, kept))
     for node, (name, short) in NODES.items():
-        user = data(1, '!%08x' % node) + data(2, name) + data(3, short)
+        # Each with a key, as from Meshtastic 2.5, so messages to one are locked.
+        key = hashlib.sha256(short.encode()).digest()
+        user = data(1, '!%08x' % node) + data(2, name) + data(3, short) + data(8, key)
         full = data(6, num(1, 87)) if node == ME else b''
         out += frame(data(4, num(1, node) + data(2, user) + full))
     return out + frame(num(7, asked))

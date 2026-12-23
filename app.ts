@@ -2053,6 +2053,7 @@ function tellLinked() {
     ...presence.toJSON(),
     heard,
     bridges: messenger.bridges(),
+    locks: messenger.radioLocks(),
     near: ui.closeBy().map((c) => c.id),
     across: [...messenger.across],
     battery:

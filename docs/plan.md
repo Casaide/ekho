@@ -45,7 +45,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Keys added later, signed by the phone you met (a Nostr key, an IRC login), and Nostr keys retired
 - [ ] Their radio's public key on the card; forgetting that someone was met
 - [ ] Retiring a key (a lost phone) and un-verifying someone: retired keys kept as such, so they stop proving
-- [ ] LoRa direct messages proven by the radio's PKI, once bare-meshtastic reports `pki_encrypted` and the sender's public key
+- [x] Radio direct messages: locked to their radio whenever both can, said per person before sending, and known to be from their radio when they came locked; untested on real radios
 - [ ] Hand a conversation's logs to your other devices and theirs (laptop, always-on), and existing contacts their keys over Nostr
 - [ ] Rooms of many over Bluetooth: a room started in person, every member following every log
 - [ ] A typed code as a fallback for adding in person
@@ -82,7 +82,7 @@ Upstream, in bare-meshtastic (see `docs/design.md` for detail):
 - [ ] An event for every packet received, on any port
 - [ ] `from` on `ack`
 - [ ] An event when a packet is sent over the air
-- [ ] Whether a packet was encrypted per contact
+- [ ] Whether a packet was encrypted per contact, and asking for it (done here meanwhile)
 
 - [x] ekho never dies on start: each feature starts on its own, saved state checked part by part and kept aside when it won't load, errors kept in a file, and every PR boots the Linux build with old, damaged and wrong-typed state (an Android emulator does the same by hand before a store release)
 
