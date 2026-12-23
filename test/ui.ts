@@ -3494,6 +3494,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   known.set(page, null)
   draw()
   t.ok(has(page), 'nothing to show: the link')
+  t.notOk(has('↗'), 'and only that')
   await tap(page)
   t.deepStrictEqual(opened, [page])
 
@@ -3501,6 +3502,16 @@ test('a card stands in for its link, once there is something to show', async (t)
   failed.state = 'failed'
   draw()
   t.ok(has(video), 'a failed one is as it was written')
+
+  const other = 'https://example.test/map'
+  known.set(other, null)
+  messenger.send(hills, page + ' and ' + other)
+  draw()
+  t.equal(
+    texts(ui._thread._list).filter((s) => s === '↗ example.test').length,
+    1,
+    'a second link has a button, as a tap on the words opens the first'
+  )
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {

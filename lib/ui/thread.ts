@@ -1448,6 +1448,8 @@ export default class Thread {
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
     }
+    // What a tap on the words opens: that one needs no button of its own.
+    const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
     // Its card says which channel, where there's one for each link.
     const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
     const shownText = translated && !both ? unlinked(english!) : sent
@@ -1536,8 +1538,7 @@ export default class Thread {
       // message's details and actions are a hold away. A failed one still
       // opens its choices.
       () => {
-        const url = urls.find((u) => !carded.includes(u))
-        if (url !== undefined && !failed && !plain) this._openLink(url, contact, msg)
+        if (opens !== undefined) this._openLink(opens, contact, msg)
         else this._toggle(msg)
       },
       () => this._hold(msg)
@@ -1563,7 +1564,8 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).map((url) => {
+      : urls.slice(0, 2).flatMap((url) => {
+          if (url === opens) return []
           const hold = () => this._hold(msg)
           const radio = parseLink(url)
           const open = () => this._openLink(url, contact, msg)
@@ -1747,7 +1749,7 @@ export default class Thread {
     return fragment
   }
 
-  // A link to open: its preview once fetched, else just where it goes. A
+  // A link's card: its preview once fetched, else just where it goes. A
   // sound or a video plays in place instead.
   // `mine`: on the right, under one of ours.
   _link(url: string, mine: boolean, hold: () => void): any {
