@@ -1314,6 +1314,41 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   t.equal(shown().at(-1)!.text, 'one more')
 })
 
+test('a chat with nothing said yet is its name alone, with no empty line under it', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const [said, quiet] = ['#sofia', '#varna'].map((id) => messenger.contacts.get(id)!)
+  messenger._push(said, {
+    id: 1,
+    contact: said.id,
+    from: 'ivan',
+    text: 'going up',
+    via: 'irc',
+    state: 'received',
+    reason: null,
+    address: 'ivan'
+  } as never)
+  ui.render()
+  // The name's line, and the one under it if there is one.
+  const under = (contact: any) => {
+    const walk = (node: any): number | null => {
+      const kids = node.children ?? []
+      const at = kids.findIndex((k: any) =>
+        (k.children ?? []).some((c: any) => c.text === contact.name)
+      )
+      if (at !== -1) return kids.length - at - 1
+      for (const kid of kids) {
+        const found = walk(kid)
+        if (found !== null) return found
+      }
+      return null
+    }
+    return walk(ui._chats._row(contact))
+  }
+  t.equal(under(said), 1)
+  t.equal(under(quiet), 0)
+})
+
 test('a message in rebuilds its own row on chats, not the others', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

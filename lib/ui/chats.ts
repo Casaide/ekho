@@ -381,13 +381,20 @@ export default class Chats {
                 : view({}),
               text(msg ? when(msg.time, messenger.now()) : '', look.time)
             ]),
-            view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-              view({ flex: 1, flexDirection: 'row' }, [
-                failed ? text('failed · ', { ...look.preview, color: colors.failed }) : view({}),
-                text(preview, { ...look.preview, flex: 1 }, 1)
-              ]),
-              unread > 0 ? count() : view({})
-            ])
+            // Nothing said yet: the name alone, level with the face.
+            ...(msg === null
+              ? []
+              : [
+                  view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+                    view({ flex: 1, flexDirection: 'row' }, [
+                      failed
+                        ? text('failed · ', { ...look.preview, color: colors.failed })
+                        : view({}),
+                      text(preview, { ...look.preview, flex: 1 }, 1)
+                    ]),
+                    unread > 0 ? count() : view({})
+                  ])
+                ])
           ])
         ]),
         view(look.divider)
