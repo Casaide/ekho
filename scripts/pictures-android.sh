@@ -46,8 +46,9 @@ failed=0
 
 # middle <attribute> <start of it>: the middle of the first thing with that.
 middle() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml | python3 -c '
+  adb shell cat /sdcard/ui.xml 2> /dev/null | python3 -c '
 import re, sys
 for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     said = re.search(" " + sys.argv[1] + r"=\"([^\"]*)\"", node)
@@ -68,17 +69,34 @@ press() {
   return 1
 }
 
-# pick: opens the system's picker and picks what's in it. Asked again when no
-# photo shows, as the picker can be slow to hear of a new one, or a tap missed;
-# what was started says which.
+# photo: where the first photo in the system's picker is, on Android 14 or 16.
+photo() {
+  at=$(middle resource-id 'icon_thumbnail|media_item')
+  [ -n "$at" ] || at=$(middle content-desc '^Photo taken')
+  echo "$at"
+}
+
+# pick: opens the system's picker and picks what's in it. A slow emulator
+# misses taps, and its picker can be slow to hear of a new photo, so it's asked
+# again: what was started says which.
 pick() {
   for _ in 1 2 3; do
     press text '^add picture|^change picture' || return 1
     sleep 5
-    press resource-id 'icon_thumbnail|media_item' && return 0
-    echo "no photo to pick; what was started:"
+    tapped=
+    for _ in $(seq 8); do
+      at=$(photo)
+      if [ -n "$at" ]; then
+        adb shell input tap $at
+        tapped=1
+      elif [ -n "$tapped" ]; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "no photo picked; what was started:"
     adb logcat -d -s ActivityTaskManager:I | grep -E 'START|Displayed' | tail -4 | cut -c1-250
-    adb shell cat /sdcard/ui.xml | grep -q 'text="~/contacts/"' || adb shell input keyevent BACK
+    [ -n "$(middle text '^~/contacts/')" ] || adb shell input keyevent BACK
     sleep 2
   done
   return 1
