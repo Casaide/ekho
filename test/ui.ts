@@ -3,6 +3,8 @@ import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
 import Ui from '../lib/ui/index.ts'
+import RadioChoice from '../lib/radio-choice.ts'
+import type { Found } from '../lib/radio-choice.ts'
 import Languages from '../lib/languages.ts'
 import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
@@ -65,6 +67,9 @@ function actions(own = {}) {
   return {
     connectRadio() {},
     disconnectRadio() {},
+    chooseRadio() {},
+    pickRadio() {},
+    keepRadio() {},
     connectIrc() {},
     logOutIrc() {},
     setPaths() {},
@@ -1621,6 +1626,52 @@ test('settings: nostr turned off shows off, and its screen turns it back on', (t
 
   ui.open('settings')
   t.ok(texts(ui.root).includes('private messages over the internet'), 'off, with what it is')
+})
+
+test('the radio card lists the radios around, takes the one tapped, and offers another later', async (t) => {
+  const choice = new RadioChoice()
+  const calls: string[] = []
+  const ui = new Ui(
+    new Messenger(),
+    actions({
+      chooseRadio: () => calls.push('choose'),
+      pickRadio: (radio: Found) => calls.push('pick ' + radio.id),
+      keepRadio: () => calls.push('keep')
+    }),
+    { compact: true, choice }
+  )
+  choice.on('change', () => ui.render())
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('radio')
+  t.notOk(texts(ui.root).includes('use another radio'), 'nothing to change yet')
+
+  choice.ask()
+  t.ok(texts(ui.root).includes('which radio?'))
+  choice.look(() => t.fail('taken without asking'))
+  choice.hear('aa', 'Hill_1f2e')
+  choice.hear('bb', null)
+  choice.plugged(['/dev/ttyACM0'])
+  const shown = texts(ui.root)
+  for (const name of ['Hill_1f2e', 'radio with no name', 'ttyACM0']) t.ok(shown.includes(name))
+  await pressOn(ui, 'Hill_1f2e')
+  await pressOn(ui, 'cancel')
+  t.deepStrictEqual(calls, ['pick aa', 'keep'])
+
+  choice.pick(choice.found[0])
+  choice.connected({ node: '!00001f2e', name: 'Hilltop', ble: 'aa', via: 'bluetooth' })
+  t.ok(texts(ui.root).includes('Hilltop'), 'which one it is, connected or not')
+  await pressOn(ui, 'use another radio')
+  t.equal(calls.at(-1), 'choose')
+
+  choice.ask()
+  choice.hear('aa', 'Hill_1f2e')
+  t.ok(texts(ui.root).includes('bluetooth · used last'))
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('choose your radio'), 'on settings')
 })
 
 test('the radio screen shows or hides the radio channels', (t) => {

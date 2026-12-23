@@ -47,6 +47,7 @@ import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
+import RadioChoice, { connectChosen } from './lib/radio-choice.ts'
 import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
@@ -241,6 +242,8 @@ let wanted: { radio: boolean; irc: boolean } = {
   radio: saved?.wanted?.radio ?? false,
   irc: saved?.wanted?.irc ?? canConnect(setup)
 }
+// Which radio is this device's, once one was picked or connected.
+const choice = new RadioChoice(saved?.radio ?? null)
 // Set once the first-run page is done; until then ekho opens on it.
 let onboarded: boolean = saved?.onboarded ?? false
 let serverChannels: { name: string; users: number; topic: string }[] | null = null
@@ -811,6 +814,7 @@ function state() {
     messenger,
     setup,
     wanted,
+    radio: choice.chosen,
     onboarded,
     // The open conversation too, to reopen on start.
     open: ui.reading,
@@ -1009,39 +1013,33 @@ function radioPortsHere(): string[] {
   }
 }
 
-// Over USB when the radio is plugged in, else over Bluetooth: whichever
-// way it's connected, it just works. A USB port that turns out not to be a
-// radio falls back to Bluetooth; one another app holds says so.
+// The radio chosen, over USB or Bluetooth (lib/radio-choice.ts).
 function connectAny(
   onstatus: (status: string) => void,
   stopping: Stopping
 ): Promise<RadioConnection> {
-  const bluetooth = () =>
-    // Asked first; refused, connecting fails and says how to allow it.
-    allowNearby().then(() =>
-      connectRadio({ onstatus, stopping, onlog: (line) => log.info('radio:', line) })
-    )
-  const ports = radioPortsHere()
-  if (ports.length === 0) return bluetooth()
-  onstatus('found a radio on usb')
-  // Each port in turn: another USB device may come first.
-  const next = (i: number): Promise<RadioConnection> => {
-    if (i === ports.length) return bluetooth()
-    return import('bare-serialport')
-      .then(({ default: SerialPort }) =>
-        connectSerial(ports[i], (path, opts) => new SerialPort(path, opts), { onstatus, stopping })
+  const onlog = (line: string) => log.info('radio:', line)
+  return connectChosen(choice, {
+    ports: radioPortsHere(),
+    stopping,
+    onlog,
+    usb(port, node) {
+      onstatus('found a radio on usb')
+      return import('bare-serialport').then(({ default: SerialPort }) =>
+        connectSerial(port, (path, opts) => new SerialPort(path, opts), {
+          onstatus,
+          stopping,
+          node
+        })
       )
-      .catch((err: Error & { fatal?: boolean }) => {
-        if (err.fatal || stopping.stopped) throw err
-        log.info('radio: usb ' + ports[i] + ': ' + err.message)
-        return next(i + 1)
-      })
-  }
-  return next(0)
+    },
+    // Asked first; refused, connecting fails and says how to allow it.
+    bluetooth: () => allowNearby().then(() => connectRadio(choice, { onstatus, stopping, onlog }))
+  })
 }
 
 function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<RadioConnection> {
-  detail('looking for your radio: keep it close and on, or plug it in')
+  detail('looking for ' + (choice.chosen?.name ?? 'your radio') + ': keep it close and on')
   return connectAny((status) => {
     log.info('radio:', status)
     detail(status)
@@ -1092,6 +1090,12 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
 
     const self = state.nodes.get(state.nodeNum)?.user ?? null
     radioNames = [self?.longName, self?.shortName].filter((n): n is string => !!n)
+    choice.connected({
+      node: client.id,
+      name: self?.longName ?? null,
+      ble: connection.ble,
+      via: connection.via
+    })
     ui.setRadioInfo({
       longName: self?.longName ?? null,
       shortName: self?.shortName ?? null,
@@ -1125,6 +1129,10 @@ function nodeOf(node: {
 // Kept from one connection to the next, so a drain is counted across them.
 const batteryLog = new BatteryLog()
 const radioLink = new Link('radio', openRadio)
+choice.on('change', () => {
+  save()
+  ui.render()
+})
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
   // Linked, it's the phone's radio's that shows.
@@ -1190,7 +1198,30 @@ const ui = new Ui(
       radioLink.start()
     },
 
+    chooseRadio() {
+      choice.ask()
+      radioLink.stop()
+      radioLink.start()
+    },
+
+    pickRadio(radio) {
+      choice.pick(radio)
+      want('radio', true)
+      // Over again, whatever it was looking for.
+      radioLink.stop()
+      radioLink.start()
+    },
+
+    // Back to the radio it was on, or to none.
+    keepRadio() {
+      if (choice.chosen === null || !wanted.radio) return ui.actions.disconnectRadio()
+      choice.keep()
+      radioLink.stop()
+      radioLink.start()
+    },
+
     disconnectRadio() {
+      choice.keep()
       want('radio', false)
       radioLink.stop()
     },
@@ -1395,6 +1426,7 @@ const ui = new Ui(
       setup.irc = paths.irc
       // A path turned off lets go of its link.
       if (!paths.lora) {
+        choice.keep()
         want('radio', false)
         radioLink.stop()
       }
@@ -1455,6 +1487,7 @@ const ui = new Ui(
     log,
     onboarded,
     radio: radioLink,
+    choice,
     irc: ircLink,
     presence,
     // Preview images go in a cache folder: the image view reads files.
@@ -2131,6 +2164,7 @@ linker.on('joined', () => guard('rooms', () => sharing?.close()))
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   if (role === 'linked') {
+    choice.keep()
     radioLink.stop()
     ircTurn.want(false)
     stopRelays()

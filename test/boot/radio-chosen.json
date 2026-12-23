@@ -1,0 +1,5 @@
+{
+  "onboarded": true,
+  "wanted": { "radio": true, "irc": false },
+  "radio": { "ble": "00:00:00:00:1F:2E", "node": "!00001f2e", "usb": null, "name": "Hilltop" }
+}

@@ -66,6 +66,8 @@ import type { WakingStatus } from '../waking.ts'
 import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type Nearby from '../nearby.ts'
+import RadioChoice from '../radio-choice.ts'
+import type { Found } from '../radio-choice.ts'
 import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
 import type Backups from '../backups.ts'
@@ -99,6 +101,11 @@ export interface UiActions {
   // go that small.
   cropPicture(picture: Uint8Array, square: Square): Promise<Uint8Array | null>
   connectRadio(): void
+  // Lists the radios around to pick from; one picked; or the list closed,
+  // staying with the one already chosen.
+  chooseRadio(): void
+  pickRadio(radio: Found): void
+  keepRadio(): void
   disconnectRadio(): void
   connectIrc(opts: { server: Server; nick: string; password: string; register: boolean }): void
   logOutIrc(): void
@@ -246,6 +253,8 @@ export default class Ui extends EventEmitter {
   actions: UiActions
   log: Log
   radio: Link
+  // Which radio is this device's, and those to pick from.
+  choice: RadioChoice
   irc: Link
   presence: Presence
   // Link previews, where links can be fetched; null in tests and offline.
@@ -390,6 +399,7 @@ export default class Ui extends EventEmitter {
       log?: Log
       onboarded?: boolean
       radio?: Link
+      choice?: RadioChoice
       irc?: Link
       presence?: Presence
       previews?: Previews
@@ -417,6 +427,7 @@ export default class Ui extends EventEmitter {
     this.log = opts.log ?? new Log()
     // Idle links stand in where none are given.
     this.radio = opts.radio ?? new Link('radio', () => new Promise(() => {}))
+    this.choice = opts.choice ?? new RadioChoice()
     this.irc = opts.irc ?? new Link('irc', () => new Promise(() => {}))
     this.presence = opts.presence ?? new Presence(messenger.heard)
     this.previews = opts.previews ?? null
@@ -1192,6 +1203,7 @@ export default class Ui extends EventEmitter {
       .map((c) => LABELS[c.name] ?? c.name)
     return overview({
       radio: this.radio.state,
+      choosing: this.choice.asking,
       irc: this.irc.state,
       lora: paths.get('lora')!.live(),
       ircLive: own || via !== null,

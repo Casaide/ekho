@@ -23,6 +23,8 @@ export interface Overview {
 
 export interface Local {
   radio: LinkState
+  // Waiting for the user to pick which radio is theirs.
+  choosing?: boolean
   irc: LinkState
   // Whether each carrier can send now, as anypath says.
   lora: boolean
@@ -77,13 +79,17 @@ function route(local: Local): Overview {
     if (local.radio === 'on') {
       return { tone: 'irc', head: 'irc', why: via + 'no other radios heard', action: null }
     }
+    if (local.choosing) {
+      return { tone: 'irc', head: 'irc', why: via + 'choose your radio', action: 'radio' }
+    }
     if (busy(local.radio)) {
       return { tone: 'irc', head: 'irc', why: via + 'connecting to the radio', action: null }
     }
     return { tone: 'irc', head: 'irc', why: via + 'radio off', action: 'radio' }
   }
 
-  if (busy(local.radio)) return { tone: 'busy', head: 'connecting', why: 'radio', action: null }
+  if (busy(local.radio) && !local.choosing)
+    return { tone: 'busy', head: 'connecting', why: 'radio', action: null }
   if (busy(local.irc)) return { tone: 'busy', head: 'connecting', why: 'irc', action: null }
 
   const head = local.others.length > 0 ? local.others.join(' · ') : null
@@ -91,7 +97,8 @@ function route(local: Local): Overview {
   if (local.radio === 'on') {
     return { tone, head: head ?? 'offline', why: 'no radios heard, irc off', action: 'setup' }
   }
-  return { tone, head: head ?? 'offline', why: 'no radio, irc off', action: 'radio' }
+  const why = local.choosing ? 'choose your radio' : 'no radio, irc off'
+  return { tone, head: head ?? 'offline', why, action: 'radio' }
 }
 
 // A device linked to a phone: the phone's route, said once.

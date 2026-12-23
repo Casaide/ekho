@@ -1,0 +1,5 @@
+{
+  "onboarded": true,
+  "wanted": { "radio": true, "irc": false },
+  "radio": { "ble": 7, "node": ["!00001f2e"], "name": null }
+}

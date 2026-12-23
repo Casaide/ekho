@@ -47,7 +47,14 @@ export type Open = (path: string, opts: { baudRate: number }) => any
 export default function connectSerial(
   path: string,
   open: Open,
-  opts: { onstatus?: (status: string) => void; timeout?: number; stopping?: Stopping } = {}
+  opts: {
+    onstatus?: (status: string) => void
+    timeout?: number
+    stopping?: Stopping
+    // The only radio wanted, by node ID: any other is let go as soon as it
+    // says who it is, however long its node list.
+    node?: string | null
+  } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
   const timeout = opts.timeout ?? TIMEOUT
@@ -94,18 +101,27 @@ export default function connectSerial(
     // Before it's ready these fail the attempt; after, they end the
     // connection, and the client's close tells the link.
     port.on('error', (err: Error) => (settled ? close() : fail(err)))
-    syncing = sync(new Framed(port), {
+    const framed = new Framed(port)
+    syncing = sync(framed, {
       onstatus: status,
       onstall: fail,
       first: { ms: timeout, reason: 'no meshtastic radio answered on ' + path }
     })
     client = syncing.client
+    // After the client's own listener, so it knows its own number by now.
+    const node = opts.node ?? null
+    framed.on('data', () => {
+      if (node === null || settled || client.nodeNum === 0 || client.id === node) return
+      fail(new Error('another radio, ' + client.id))
+    })
     client.once('ready', () => {
       if (settled) return
       settled = true
       status('synced')
       resolve({
         client,
+        via: 'usb',
+        ble: null,
         close,
         on: (event: 'close', fn: () => void) => client.on(event, fn)
       })

@@ -4,6 +4,8 @@ import type { Radio } from './types.ts'
 import { FatalError } from './link.ts'
 import type { Stopping } from './link.ts'
 import scan from './scan.ts'
+import type RadioChoice from './radio-choice.ts'
+import type { Via } from './radio-choice.ts'
 import sync from './sync.ts'
 import type { Sync } from './sync.ts'
 
@@ -26,7 +28,7 @@ const FIRST = {
   reason: "the radio didn't answer: if your phone asked for its PIN, type it next time"
 }
 
-// Scan for the first Meshtastic radio over Bluetooth, connect, and resolve
+// Scan for the radio chosen (lib/radio-choice.ts) over Bluetooth, connect, and resolve
 // with a bare-meshtastic Client once its node database has synced. Follows
 // the BLE example in the bare-meshtastic README, plus what it leaves out:
 // picking the Meshtastic service by UUID (Android lists them all), and the
@@ -43,15 +45,21 @@ const FIRST = {
 // and `close` is emitted when the radio goes, asked or not.
 export interface RadioConnection {
   client: Radio
+  via: Via
+  // What the system calls it over Bluetooth; null over USB.
+  ble: string | null
   close(): void
   on(event: 'close', fn: () => void): unknown
 }
 
 export default function connectRadio(
+  choice: RadioChoice,
   opts: {
     onstatus?: (status: string) => void
     onlog?: (line: string) => void
     stopping?: Stopping
+    // The system's Bluetooth; tests bring their own.
+    central?: () => any
   } = {}
 ): Promise<RadioConnection> {
   const status = opts.onstatus ?? (() => {})
@@ -61,11 +69,13 @@ export default function connectRadio(
   return new Promise((resolve, reject) => {
     let central: any = null
     let peripheral: any = null
-    let found = false
     let client: any = null
     let syncing: Sync | null = null
     let hint: ReturnType<typeof setTimeout> | null = null
     let stopLooking: (() => void) | null = null
+    let stopChoosing: (() => void) | null = null
+    // Heard so far, by id, as `connect` takes them.
+    const heard = new Map<string, any>()
     let settled = false
 
     // Hangs up the radio and ends the Bluetooth central, once. The client's
@@ -90,6 +100,7 @@ export default function connectRadio(
       if (hint !== null) clearTimeout(hint)
       hint = null
       stopLooking?.()
+      stopChoosing?.()
       if (syncing !== null) syncing.stop()
       if (client !== null) client.destroy()
       if (central !== null) hangUp()
@@ -134,7 +145,7 @@ export default function connectRadio(
     if (opts.stopping) opts.stopping.onstop = () => fail(new Error('stopped'))
 
     step(() => {
-      central = new Central()
+      central = opts.central?.() ?? new Central()
 
       central.on('error', lost)
 
@@ -151,18 +162,23 @@ export default function connectRadio(
           stopLooking = scan(central, meshtastic.SERVICE_UUID, { onfail: fail })
         })
         if (settled) return
-        status('scanning for a meshtastic radio')
+        const wanted = choice.chosen?.name ?? null
+        status(wanted === null ? 'scanning for a meshtastic radio' : 'looking for ' + wanted)
         hint = setTimeout(
-          () => status('still looking: is the radio on, and disconnected from the Meshtastic app?'),
+          () =>
+            status(
+              'still looking: is ' +
+                (wanted ?? 'the radio') +
+                ' on, and disconnected from the Meshtastic app?'
+            ),
           HINT_AFTER
         )
       })
 
-      // A radio is often reported more than once as the scan stops; connecting
-      // twice fails on Android with GATT error 133.
-      central.on('discover', (discovered: any) => {
-        if (found || settled) return
-        found = true
+      // Told once: a radio is often reported again as the scan stops, and
+      // connecting twice fails on Android with GATT error 133.
+      stopChoosing = choice.look((id) => {
+        const discovered = heard.get(id)
         clearTimeout(hint!)
         hint = null
         stopLooking!()
@@ -171,6 +187,12 @@ export default function connectRadio(
           central.stopScan()
           central.connect(discovered)
         })
+      })
+
+      central.on('discover', (discovered: any) => {
+        if (settled) return
+        heard.set(discovered.id, discovered)
+        choice.hear(discovered.id, discovered.name)
       })
 
       central.on('connect', (connected: any) => {
@@ -232,6 +254,8 @@ export default function connectRadio(
               status('synced')
               resolve({
                 client,
+                via: 'bluetooth',
+                ble: peripheral.id,
                 close: disconnect,
                 on: (event: 'close', fn: () => void) => client.on(event, fn)
               })

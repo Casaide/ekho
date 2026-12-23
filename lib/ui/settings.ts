@@ -300,6 +300,7 @@ export default class Settings {
   // The radio by its name once connected, with how many it hears.
   _radio(): string {
     const { radio, messenger } = this.ui
+    if (this.ui.choice.asking) return 'choose your radio'
     if (radio.state === 'off') return 'not connected'
     if (radio.state !== 'on') return radio.detail || radio.state
     const name = this.ui.radioInfo.longName ?? 'connected'

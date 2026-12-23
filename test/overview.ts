@@ -119,6 +119,19 @@ test("a linked device shows the phone's route", (t) => {
   )
 })
 
+test('with radios to pick from, the line asks which, and opens the radio', (t) => {
+  const asking = { ...quiet, radio: 'connecting' as const, choosing: true }
+  t.deepStrictEqual(overview(asking), {
+    tone: 'off',
+    head: 'offline',
+    why: 'choose your radio',
+    action: 'radio'
+  })
+  const irc = overview({ ...asking, irc: 'on', ircLive: true })
+  t.equal(irc.why, 'choose your radio')
+  t.equal(irc.action, 'radio')
+})
+
 test('contacts close by over bluetooth are said beside the route', (t) => {
   const line = overview({ ...quiet, radio: 'on', lora: true, heard: 2, near: 1 })
   t.equal(line.tone, 'lora', 'bluetooth never sets the route')
