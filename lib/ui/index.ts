@@ -1257,7 +1257,7 @@ export default class Ui extends EventEmitter {
         online: this._phoneShows(),
         remote: this._phoneStatus(),
         battery: this.battery,
-        held: this._phoneShows() && (!this.linking.online || this.messenger.remote === null),
+        held: this._phoneShows() && !this.linking.online,
         loading: this._phoneLoading()
       })
     }
@@ -1328,7 +1328,8 @@ export default class Ui extends EventEmitter {
 
   // Ways shown as up on the phone that it says aren't yet.
   _phoneLoading(): string[] {
-    const now = this.messenger.remote?.live ?? []
+    // Online with nothing new said, what was saved still stands.
+    const now = (this.messenger.remote ?? this.phone?.status)?.live ?? []
     return (this._phoneStatus()?.live ?? []).filter((way) => !now.includes(way)) as string[]
   }
 

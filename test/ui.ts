@@ -1430,6 +1430,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   time.tick(120_000)
   t.equal(ui.reachLine(ana), 'online')
   t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, undefined, 'the phone is there')
 
   // Its radio drops and is coming back: the line stays, and what a message
   // would take is as the phone says.

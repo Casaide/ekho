@@ -1035,7 +1035,7 @@ const steady = new Steady({
   // One look for phones close by takes 10 seconds, and linking a few more.
   graces: { near: 25_000 },
   grace: graceOf(linkedAtStart),
-  ways: [...WAYS, 'phone']
+  ways: [...WAYS, 'log', 'phone']
 })
 steady.on('change', () => settled())
 messenger.coming = () => WAYS.filter((way) => steady.coming(way))
