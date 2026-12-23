@@ -2682,6 +2682,8 @@ setTimeout(() => {
   const every = setInterval(() => {
     i++
     ;(radioLink as any)._set('connecting', 'getting its list of radios: ' + i + ' so far')
+    if (i === 400) ui.select(messenger.contacts.all().find((c) => messenger.thread(c).length > 3)!)
+    ui.render()
     if (i % 5 === 0) log.warn('redraws', i, renders, 'held', (ndkBinding as any).registrySize())
     if (i === 1000) clearInterval(every)
   }, 60)
