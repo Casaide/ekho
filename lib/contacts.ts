@@ -51,6 +51,10 @@ export default class Contacts {
     const channel = entry.channel ?? false
     const conversations = entry.conversations ?? []
     const machine = isMachine(entry.machine) ? entry.machine : null
+    // A machine has one name, and it's yours to change: one saved as an alias
+    // before that, or by an older linked device, is that name.
+    const alias = entry.alias ?? null
+    const renamed = machine === null ? null : alias
 
     const contact: Contact = {
       id:
@@ -61,12 +65,13 @@ export default class Contacts {
             : 'machine:' + machine.key
         ),
       name:
+        renamed ??
         entry.name ??
         nodes[0] ??
         nicks[0] ??
         geo[0]?.name ??
         npubish(nostr[0] ?? ble[0] ?? machine?.key),
-      alias: entry.alias ?? null,
+      alias: renamed === null ? alias : null,
       nodes,
       nicks,
       nostr,

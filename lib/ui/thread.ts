@@ -52,6 +52,7 @@ import { image } from './image.ts'
 import type { Now } from './attachment.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
+import { wordsOf } from '../source.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
@@ -1293,6 +1294,7 @@ export default class Thread {
     const late = msg.late === true ? ' · reached you later' : ''
     this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    if (msg.source !== undefined) this._detail.appendChild(row('sent by', msg.source))
     const sender = mine ? null : this.ui.messenger.sender(msg)
     // Under a nick or a radio's name in a channel: whose it is, if you saved
     // them, a tap from their info.
@@ -1427,7 +1429,7 @@ export default class Thread {
       this._detail.appendChild(this._emoji)
     }
     actions.push(
-      button('copy', () => this._act(() => Clipboard.setString(msg.text)), chip(colors.muted))
+      button('copy', () => this._act(() => Clipboard.setString(wordsOf(msg))), chip(colors.muted))
     )
     if (urls.length > 0 && msg.text.trim() !== urls[0]) {
       const all = urls.join('\n')
@@ -1504,6 +1506,10 @@ export default class Thread {
             ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
             : name
         )
+      }
+      // One machine sends for several things: which this is.
+      if (msg.source !== undefined) {
+        head.push(text(msg.source, { color: colors.text, fontSize: 11, fontWeight: 'bold' }))
       }
       // A stranger named like someone you saved.
       if (looks !== null) {
@@ -1598,7 +1604,8 @@ export default class Thread {
     // the text says it, it isn't written out twice.
     const original = this.ui.messenger.original(msg)
     const unlinked = (value: string) => {
-      const words = original === null || msg.reply !== undefined ? value : answer(value)
+      const alone = wordsOf(msg, value)
+      const words = original === null || msg.reply !== undefined ? alone : answer(alone)
       const rest = without(words, (url) => carded.includes(url))
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
@@ -1675,7 +1682,7 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(name, read(original.text)?.answer ?? original.text, 18)
+            answers(name, read(original.text)?.answer ?? wordsOf(original), 18)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
@@ -1878,7 +1885,7 @@ export default class Thread {
   // Who said what a reply answers: as we know them, whatever the reply says.
   _saidBy(contact: Contact, msg: Message): string {
     if (msg.state !== 'received') return 'you'
-    return contact.channel ? this._named(contact, msg) : displayName(contact)
+    return contact.channel ? this._named(contact, msg) : (msg.source ?? displayName(contact))
   }
 
   // Who a received line shows as from.

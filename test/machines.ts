@@ -10,6 +10,7 @@ import Messenger from '../lib/messenger.ts'
 import Notifier from '../lib/notifier.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
+import Contacts from '../lib/contacts.ts'
 import { clean } from '../lib/saved.ts'
 import { portable } from '../lib/restore.ts'
 import { wentPrivate, allPrivate } from '../lib/ui/privacy.ts'
@@ -401,7 +402,34 @@ test('the machine is told again only when its address changes', async (t) => {
   s.messenger.addMachine({ ...s.address, name: 'renamed' })
   await settle()
   t.equal(s.topics.posts.length, 3)
-  t.equal(contact.alias, 'the box')
+  t.equal(contact.name, 'the box', 'the name you gave it stays')
+  t.equal(contact.alias, null)
+})
+
+test('a machine saved with an alias goes by that name alone', (t) => {
+  const { key } = keys()
+  const machine = { key, inbox: INBOX }
+  const contacts = new Contacts([{ name: 'claude', alias: 'Mac', machine, saved: true }])
+  const contact = contacts.byMachine(key)!
+  t.equal(contact.name, 'Mac')
+  t.equal(contact.alias, null)
+  const [ana] = new Contacts([{ name: 'ana', alias: 'Ana B', nick: 'ana' }]).all()
+  t.equal(ana.name, 'ana', 'a person keeps both')
+  t.equal(ana.alias, 'Ana B')
+})
+
+test('a machine says what on it a message is from', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  const phone = { channel: false, addresses: { 'ntfy-private': [s.phone.key] } }
+  s.server.send(phone, { text: 'backup: done', source: 'backup' })
+  s.server.send(phone, { text: 'hi' })
+  await settle()
+  const [first, second] = s.messenger.thread(contact)
+  t.equal(first.source, 'backup')
+  t.equal(first.text, 'backup: done')
+  t.notOk('source' in second)
 })
 
 test('told again each day, as its server may have dropped it', async (t) => {

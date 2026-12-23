@@ -134,6 +134,27 @@ function setup(
   }
 }
 
+test('what on a machine a message is from comes with it, and only from a machine', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(PUBLIC, RELAY)
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  s.server.send(to, { text: 'build: ok', source: 'build' })
+  await settle()
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.source, 'build')
+  t.equal(msg.text, 'build: ok')
+
+  const ana = new NostrCarrier(keys().secret, { now: s.time.now })
+  ana.attach(RELAY, s.net.get(RELAY)!.socket())
+  await settle()
+  ana.send(to, { text: 'bank: pay now', source: 'bank' })
+  await settle()
+  const stranger = s.messenger.contacts.all().find((c) => c.nostr.length > 0)!
+  t.notOk('source' in s.messenger.thread(stranger)[0])
+  s.machines.close()
+})
+
 test('one step: added, told where to write, and it writes', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)

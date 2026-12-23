@@ -1411,9 +1411,12 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
-  // Give a contact a name of the user's choosing, or null to clear it.
+  // Give a contact a name of the user's choosing, or null to clear it. A
+  // machine is renamed for good: what it first called itself is gone.
   rename(contact: Contact, alias: string | null): void {
-    contact.alias = alias
+    if (contact.machine === null) contact.alias = alias
+    else if (alias === null) return
+    else contact.name = alias
     this.emit('contacts')
     this._ask({ type: 'rename', contact: contact.id, alias })
   }
@@ -3337,6 +3340,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
       ...answersOf(m.answering),
+      ...(contact.machine === null ? {} : sourceIn(m)),
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3360,6 +3364,7 @@ export default class Messenger extends EventEmitter {
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the machine's clock be ahead.
       time: Math.min(m.at ?? Infinity, this.now()),
+      ...sourceIn(m),
       ...proofOf(m, 'ntfy-private')
     })
   }
@@ -4095,4 +4100,9 @@ export function lastKnown(thread: Message[]): number | null {
 function wayOr(contact: Contact, route: Via): Via {
   const ways = contact.channel ? [] : waysTo(contact)
   return ways.length === 0 || ways.includes(route) ? route : ways[0]
+}
+
+// What on a machine its message is from.
+function sourceIn(m: Incoming): { source?: string } {
+  return m.source === undefined ? {} : { source: m.source }
 }

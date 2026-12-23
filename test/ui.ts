@@ -5924,6 +5924,47 @@ test("a machine's info says how it stands, and what to do", (t) => {
   now('broken')
 })
 
+function tapped(node: any) {
+  node.emit('pointerdown', { x: 10, y: 10 })
+  node.emit('pointerup', { x: 10, y: 10 })
+}
+
+test('a machine is renamed for good, with no alias beside another name', (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  ui.showInfo(contact)
+  tapped(pressable(ui.root, 'rename')!)
+  t.equal(ui._contact._alias.value, NAS.name, 'starting from the name it has')
+  t.notOk(texts(ui.root).some((s) => s.includes('alias')))
+  ui._contact._alias.value = ' Mac '
+  ui._contact._alias.emit('submit')
+  t.equal(contact.name, 'Mac')
+  t.equal(contact.alias, null)
+  t.notOk(texts(ui.root).includes(NAS.name), 'the old name is gone')
+
+  tapped(pressable(ui.root, 'rename')!)
+  ui._contact._alias.value = ''
+  ui._contact._alias.emit('submit')
+  t.equal(contact.name, 'Mac', 'never left without one')
+})
+
+test('what on a machine a message is from shows over it, not in it', (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  const came = { via: 'ntfy-private', from: NAS.key, id: 'a' }
+  messenger._onmachine({ ...came, text: 'build: all pass', source: 'build' } as never)
+  messenger._onmachine({ ...came, id: 'b', text: 'note: no source' } as never)
+  ui.open('chats')
+  ui.select(contact)
+  const shown = texts(ui.root)
+  t.ok(shown.includes('build'))
+  t.ok(shown.includes('all pass'))
+  t.notOk(shown.includes('build: all pass'), 'said once')
+  t.ok(shown.includes('note: no source'), 'words that only look like one stay')
+  const [first] = messenger.thread(contact)
+  t.equal(first.text, 'build: all pass', 'whole for lists and notifications')
+})
+
 test("a machine's conversation is private, and says how it goes", (t) => {
   const { messenger, ui } = withMachines(t)
   const contact = messenger.addMachine(NAS)

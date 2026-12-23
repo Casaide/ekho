@@ -334,6 +334,9 @@ export interface Message {
   // or `origin`), where its path carries one: only its sender's word. The text
   // says it too.
   answers?: string
+  // From a machine: what on it sent this (a program, a job), as it says. The
+  // text starts with it too, for lists and notifications (lib/source.ts).
+  source?: string
   // Emoji people put on it over LoRa. Elsewhere they're messages, shown on
   // it all the same (`Messenger.reactions`).
   reactions?: Reaction[]
