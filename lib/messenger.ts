@@ -1496,19 +1496,34 @@ export default class Messenger extends EventEmitter {
     if (msg.choices === undefined || contact.machine === null || !contact.saved) return null
     const name = nameOf(msg)
     const thread = this.thread(contact)
-    // The words alone answer the question before them, not an earlier one.
-    const after = thread.slice(thread.indexOf(msg) + 1)
+    // By its name: a linked device has every message anew once it hears all.
+    const at = thread.findIndex((m) => m === msg || (name !== undefined && nameOf(m) === name))
+    // The words alone answer the question before them, not an earlier one, and
+    // so do they as a reply to what the machine said of it since.
+    const after = thread.slice(at + 1)
     const next = after.findIndex((m) => m.choices !== undefined)
-    const plain = next === -1 ? after : after.slice(0, next)
+    const about = next === -1 ? after : after.slice(0, next)
+    const since = (answers: string) => about.some((m) => nameOf(m) === answers)
     const done = (m: Message) => {
       const named = m.answers !== undefined && m.answers === name
       if (m.state === 'received') return named
-      if (m.state === 'failed' || !(named || (m.answers === undefined && plain.includes(m)))) {
+      if (m.state === 'failed') return false
+      if (!named && !(about.includes(m) && (m.answers === undefined || since(m.answers)))) {
         return false
       }
       return msg.choices!.some((choice) => sameWords(choice, m.text))
     }
     return thread.some(done) ? null : msg.choices
+  }
+
+  // The question that words typed to a machine answer: the last thing it said,
+  // if it waits for just those. What it said since may ask something else.
+  _answered(contact: Contact, text: string): string | undefined {
+    if (contact.machine === null) return undefined
+    const asked = this.thread(contact).findLast((m) => m.state === 'received')
+    if (asked?.choices === undefined) return undefined
+    const waits = this.choices(asked)?.some((choice) => sameWords(choice, text)) ?? false
+    return waits ? nameOf(asked) : undefined
   }
 
   // Of those that begin as a reply quotes, the ones it may mean, no further
@@ -2286,7 +2301,9 @@ export default class Messenger extends EventEmitter {
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
     if (opts.reply !== undefined) msg.reply = opts.reply
-    if (opts.answers !== undefined) msg.answers = opts.answers
+    // Named, so sent again later it can't answer a newer question.
+    const answers = opts.answers ?? this._answered(contact, text)
+    if (answers !== undefined) msg.answers = answers
     if (opts.sealed && !SEALED.includes(msg.via)) {
       msg.via = 'lora'
       msg.key = 'private'
@@ -2305,7 +2322,7 @@ export default class Messenger extends EventEmitter {
         via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
-        ...(opts.answers === undefined ? {} : { answers: opts.answers }),
+        ...(answers === undefined ? {} : { answers }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })

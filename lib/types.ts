@@ -338,7 +338,7 @@ export interface Message {
   // waits for one (`Messenger.choices`). The text lists them too.
   choices?: string[]
   // From a machine: what on it sent this (a program, a job), as it says. The
-  // text starts with it too, for lists and notifications (lib/source.ts).
+  // text starts with it too, for lists and notifications.
   source?: string
   // Emoji people put on it over LoRa. Elsewhere they're messages, shown on
   // it all the same (`Messenger.reactions`).
