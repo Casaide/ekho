@@ -80,7 +80,7 @@ Joining is only your word for it, so it never makes a message proven to be their
 
 In a person's info, tap **whois** beside their nick. The server's answer shows underneath: real name, host, account, channels, how long they've been idle. Typing `/whois nick` does the same (see [[IRC commands]]).
 
-If the nick belongs to someone's radio, shown on IRC by a bridge, ekho asks by itself when you open their info. When IRC says which radio it is, **add radio** puts it in their info with one tap, and you reach them both ways. ekho never adds it for you, as anyone can take a nick. If that radio is a relay that takes no messages, it says so instead.
+If the nick belongs to someone's radio, shown on IRC by a bridge, ekho asks by itself when you open their info. When IRC says which radio it is, **add radio** puts it in their info with one tap, and you reach them both ways. ekho never adds it for you, as anyone can take a nick, and doesn't offer a radio that someone you know already has. If that radio is a relay that takes no messages, it says so instead.
 
 ## Add a radio from its link
 
@@ -88,7 +88,8 @@ If the nick belongs to someone's radio, shown on IRC by a bridge, ekho asks by i
 
 Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into the search on **chats** or into someone's info. Then:
 
-- **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact.
+- **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, their radio goes first once it's heard.
+- If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know and join them under **same person as…**.
 - **give my radio its key** hands the radio's key to yours. Your radio can then encrypt what you send to that radio alone, without having heard it first. It's sent over Bluetooth or USB, so do it on the device your radio is connected to.
 - If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it, or someone may be posing as them: ask before you replace it. Your radio can still refuse a new key.
 - A relay or a gateway that **doesn't take messages** can't be added, as nobody would read what you send it.

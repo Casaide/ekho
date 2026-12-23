@@ -5039,6 +5039,8 @@ test("a radio's link as someone new, or joining two, said first", async (t) => {
   t.ok(pocket.saved)
   t.equal(displayName(pocket), 'Ana Pocket')
 
+  // Only heard by the radio: nobody you know.
+  messenger.save(pocket, false)
   const ana = messenger.addContact({ nicks: ['ana'] })
   ui.openLink(contactLink(POCKET), ana)
   t.ok(has('this joins ana and Ana Pocket into one person'))
@@ -5046,6 +5048,71 @@ test("a radio's link as someone new, or joining two, said first", async (t) => {
   await tap('add to ana')
   t.equal(messenger.contacts.get(pocket.id), null)
   t.deepStrictEqual(ana.nodes, ['!0badcafe'])
+})
+
+test('a radio of someone you know is never added to whoever sends its link, or has a nick for it', async (t) => {
+  const { messenger, ui, stream, has, tap } = withLinks(t)
+  const boris = messenger.addContact({ name: 'Boris', nodes: [POCKET.id] })
+  messenger.met(boris, { ble: 'bb'.repeat(32) })
+  stream.serve(':mallory!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
+  const mallory = messenger.contacts.byNick('mallory')!
+  ui.select(mallory)
+  await tap('Ana Pocket')
+  t.ok(has('Boris, who you met in person, already has this radio.'))
+  t.notOk(has('add to'))
+  t.notOk(has('add as someone new'))
+
+  // The same by a nick a bridge says is that radio.
+  const nick = messenger.addContact({ nicks: ['Ana_Pocket|mt'] })
+  ui.showInfo(nick)
+  ui.render()
+  stream.serve(
+    ':s 311 dom Ana_Pocket|mt X 0badcafe.meshtastic.mesh * :Ana Pocket (!0badcafe, client)\r\n'
+  )
+  stream.serve(':s 318 dom Ana_Pocket|mt :End of /WHOIS list.\r\n')
+  t.ok(has('Boris, who you met in person, already has that radio.'))
+  t.notOk(has('add radio'))
+
+  t.equal(messenger.contacts.get(boris.id), boris)
+  t.equal(mallory.verified, null)
+  t.equal(nick.verified, null)
+
+  // Only saved, never met: still someone you know.
+  const lena = messenger.addContact({ name: 'Lena', nodes: ['!00000abc'] })
+  messenger.save(lena, true)
+  ui.openLink(contactLink({ ...POCKET, id: '!00000abc' }), mallory)
+  t.ok(has('Lena, in your contacts, already has this radio.'))
+  t.notOk(has('add to'))
+})
+
+test("a radio's link says when it isn't proven who sent it, and what adding it changes", async (t) => {
+  const { messenger, ui, stream, has, tap } = withLinks(t)
+  const key = 'cc'.repeat(32)
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: [key] })
+  messenger.save(ana, true)
+  messenger.met(ana, { nostr: key })
+  stream.serve(':ana!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
+  ui.select(ana)
+  await tap('Ana Pocket')
+  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('messages to Ana then go by radio first'))
+  const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
+  t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
+
+  const msg = messenger.thread(ana)[0]
+  msg.proof = { kind: 'key', key, via: 'nostr' } as never
+  ui.back()
+  await tap('Ana Pocket')
+  t.notOk(has("it isn't proven"))
+  t.equal(filled('add to Ana'), colors.accent)
+})
+
+test("a link a bridge's radio repeats is never added to the bridge", (t) => {
+  const { messenger, ui, has } = withLinks(t)
+  const bridge = messenger.addContact({ name: 'irc', nodes: ['!00000def'] })
+  ui.openLink(contactLink(POCKET), bridge)
+  t.notOk(has('add to irc'))
+  t.ok(has('add as someone new'))
 })
 
 test('a gateway, or your own radio, is never offered as someone to write to', (t) => {

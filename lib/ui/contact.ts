@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { displayName, knownFrom, onlyInPlaces } from '../contacts.ts'
+import { displayName, hasPrivateWay, knownFrom, onlyInPlaces } from '../contacts.ts'
 import type { Contact, Message, Notify } from '../types.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
@@ -15,6 +15,7 @@ import { SUGGESTED_RELAYS } from '../setup.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import { parseLink } from '../radio-link.ts'
+import { joinElsewhere, radioFirst, whose } from './node.ts'
 import {
   colors,
   view,
@@ -326,7 +327,13 @@ export default class ContactScreen {
       return
     }
     const holder = messenger.contacts.byNode(radio.id)
+    const known = holder === null ? null : whose(holder)
     content.appendChild(says('irc says ' + nick + ' is a radio too.'))
+    // Never theirs by a nick: they'd take that person's checks and keys.
+    if (holder !== null && known !== null) {
+      content.appendChild(says(known + ' already has that radio. ' + joinElsewhere(holder)))
+      return
+    }
     content.appendChild(
       button(
         'add radio ' + radio.id,
@@ -337,6 +344,7 @@ export default class ContactScreen {
         chip(colors.lora)
       )
     )
+    if (hasPrivateWay(contact)) content.appendChild(says(radioFirst(contact)))
     if (holder !== null) {
       content.appendChild(
         says('this joins them with ' + displayName(holder) + ' into one person, with one chat.')

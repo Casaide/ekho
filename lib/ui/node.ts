@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { NodeUser } from '../radio-link.ts'
-import { displayName } from '../contacts.ts'
+import { displayName, hasPrivateWay, knownFrom } from '../contacts.ts'
 import {
   colors,
   view,
@@ -72,47 +72,68 @@ export default class NodeScreen {
     this._key(user)
   }
 
-  // To whoever sent the link, or as someone new.
+  // To whoever sent the link, or as someone new. Never to them when it's
+  // someone else you know: they'd take that person's checks and keys with it.
   _adding(user: NodeUser): void {
     const { content } = this._body
-    const { contacts } = this.ui.messenger
-    const holder = contacts.byNode(user.id)
+    const holder = this.ui.messenger.contacts.byNode(user.id)
     const from = this._from()
     if (holder !== null) {
-      content.appendChild(says('this is how ekho reaches ' + displayName(holder) + '.'))
+      const known = whose(holder)
+      content.appendChild(
+        known === null
+          ? says('this is how ekho reaches ' + displayName(holder) + '.')
+          : says(known + ' already has this radio.', colors.text)
+      )
       content.appendChild(
         button('open ' + displayName(holder), () => this.ui.showInfo(holder), chip(colors.accent))
       )
-    }
-    if (from !== null && from !== holder) {
-      const name = displayName(from)
-      content.appendChild(button('add to ' + name, () => this._add(from), primary()))
-      if (holder !== null) {
-        content.appendChild(
-          says(
-            'this joins ' +
-              name +
-              ' and ' +
-              displayName(holder) +
-              ' into one person, with one chat.',
-            colors.irc
-          )
-        )
+      if (from === holder || (from !== null && known !== null)) {
+        if (from !== holder) content.appendChild(says(joinElsewhere(holder)))
+        return
       }
     }
+    if (from !== null) this._addTo(from, holder)
     if (holder === null) {
       content.appendChild(
         button(
           'add as someone new',
           () => this._add(null),
-          from === null ? primary() : chip(colors.accent)
+          from === null || !this.ui.link!.proven ? primary() : chip(colors.accent)
         )
       )
     }
-    if (holder === null || (from !== null && from !== holder)) {
+    if (holder === null || from !== null) {
       content.appendChild(
         says(
           'anyone can make a link like this with any name, so add it only if you know whose it is.'
+        )
+      )
+    }
+  }
+
+  // The main button only when it's proven they sent it.
+  _addTo(from: Contact, holder: Contact | null): void {
+    const { content } = this._body
+    const { proven } = this.ui.link!
+    const name = displayName(from)
+    if (!proven) {
+      content.appendChild(
+        says(
+          "it isn't proven that " + name + ' sent this: anyone could have used their name.',
+          colors.irc
+        )
+      )
+    }
+    content.appendChild(
+      button('add to ' + name, () => this._add(from), proven ? primary() : chip(colors.accent))
+    )
+    if (hasPrivateWay(from)) content.appendChild(says(radioFirst(from), colors.irc))
+    if (holder !== null) {
+      content.appendChild(
+        says(
+          'this joins ' + name + ' and ' + displayName(holder) + ' into one person, with one chat.',
+          colors.irc
         )
       )
     }
@@ -187,6 +208,30 @@ export default class NodeScreen {
 // What a radio is called, or its ID when its link has no name.
 export function named(user: NodeUser): string {
   return user.longName ?? user.shortName ?? user.id
+}
+
+// Someone you know, and how, met in person first; null for a stranger.
+export function whose(contact: Contact): string | null {
+  const known = contact.verified === null ? knownFrom(contact) : 'who you met in person'
+  return known === null ? null : displayName(contact) + ', ' + known + ','
+}
+
+// What adding a radio changes for someone you can write to privately.
+export function radioFirst(contact: Contact): string {
+  return (
+    'messages to ' +
+    displayName(contact) +
+    ' then go by radio first whenever this one is heard, before the private way you have now.'
+  )
+}
+
+// Two people you know are joined only by hand.
+export function joinElsewhere(holder: Contact): string {
+  return (
+    "if they're the same person, open " +
+    displayName(holder) +
+    ' and join them under "same person as".'
+  )
 }
 
 function short(key: string): string {

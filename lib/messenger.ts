@@ -774,8 +774,18 @@ export default class Messenger extends EventEmitter {
       !contact.channel &&
       contact.verified === null &&
       contact.nostr.length === 0 &&
-      (contact.nicks.length > 0 ||
-        (contact.nodes.length > 0 && contact.name.toLowerCase() !== BRIDGE))
+      (contact.nicks.length > 0 || contact.nodes.length > 0) &&
+      !this.isBridge(contact)
+    )
+  }
+
+  // Whether someone is only a bridge's radio, which speaks for everyone on
+  // IRC.
+  isBridge(contact: Contact): boolean {
+    return (
+      contact.nicks.length === 0 &&
+      contact.nodes.length > 0 &&
+      contact.name.toLowerCase() === BRIDGE
     )
   }
 

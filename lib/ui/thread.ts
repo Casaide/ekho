@@ -5,7 +5,7 @@ import { displayName, isPassing, onlyRelay } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { explain } from '../trust.ts'
+import { explain, proves, vouched } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
@@ -1700,7 +1700,8 @@ export default class Thread {
   _openLink(url: string, contact: Contact, msg: Message): void {
     const theirs = msg.state === 'received'
     const from = contact.channel ? this.ui.messenger.sender(msg) : contact
-    this.ui.openLink(url, theirs ? from : null)
+    const proven = theirs && from !== null && (proves(from, msg) || vouched(from, msg))
+    this.ui.openLink(url, theirs ? from : null, proven)
   }
 
   // A radio, from its Meshtastic link: nothing to fetch, as the link itself

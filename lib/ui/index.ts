@@ -297,8 +297,9 @@ export default class Ui extends EventEmitter {
   // being added, until you say yes.
   machines: Machines | null
   adding: Invite | null
-  // The radio in a Meshtastic link that's open, and who sent it, by id.
-  link: { user: NodeUser; from: string | null } | null
+  // The radio in a Meshtastic link that's open, who sent it, by id, and
+  // whether that's proven.
+  link: { user: NodeUser; from: string | null; proven: boolean } | null
   // Shared from another app, until you say who it's for.
   incoming: Shared | null
   // This build's version; a build that isn't a release has none to give.
@@ -1345,11 +1346,16 @@ export default class Ui extends EventEmitter {
 
   // A link in a message, or typed: a radio's shows here whose it is, and any
   // other opens in the browser. `from`: who sent it.
-  openLink(url: string, from: Contact | null = null): void {
+  openLink(url: string, from: Contact | null = null, proven = true): void {
     const user = parseLink(url)
     if (user === null) return this.actions.openUrl(url)
-    const adds = from !== null && !from.channel && from.machine === null && !onlyInPlaces(from)
-    this.link = { user, from: adds ? from.id : null }
+    const adds =
+      from !== null &&
+      !from.channel &&
+      from.machine === null &&
+      !onlyInPlaces(from) &&
+      !this.messenger.isBridge(from)
+    this.link = { user, from: adds ? from.id : null, proven }
     if (this.page === 'node') this.render()
     else this.open('node')
   }
