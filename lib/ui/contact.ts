@@ -872,9 +872,12 @@ export default class ContactScreen {
     }
     if (contact.channel) this._leave(contact, name)
     if (contact.fleet !== null) {
-      content.appendChild(
-        button('remove this room', () => this._remove(contact), chip(colors.failed))
-      )
+      // Where it's controlled: elsewhere it would be back in a moment.
+      if (this.ui.linking.role !== 'linked') {
+        content.appendChild(
+          button('remove this room', () => this._remove(contact), chip(colors.failed))
+        )
+      }
     } else if (!contact.channel) {
       content.appendChild(
         contact.saved
@@ -1225,7 +1228,11 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
   return all
     .filter(
       (c) =>
-        c !== contact && !c.channel && c.machine === null && names(c).some((n) => n.includes(typed))
+        c !== contact &&
+        !c.channel &&
+        c.machine === null &&
+        c.fleet === null &&
+        names(c).some((n) => n.includes(typed))
     )
     .sort(
       (a, b) =>

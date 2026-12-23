@@ -2490,7 +2490,18 @@ if (fleets !== null) {
   const sync = () =>
     guard('controls', () => fleets.use(linker.linked ? [] : ui.roomContacts().map((c) => c.fleet!)))
   messenger.on('contacts', sync)
-  linker.on('role', sync)
+  // Unlinked, the rooms of the phone this was linked to are not its own:
+  // nobody there let this device in.
+  let was = linkedAtStart
+  linker.on('role', (role: string) => {
+    if (was && role !== 'linked') {
+      guard('controls: unlinked', () => {
+        for (const contact of ui.roomContacts()) messenger.forget(contact)
+      })
+    }
+    was = role === 'linked'
+    sync()
+  })
   linked.then(sync, sync)
   fleets.on('identity', save)
   fleets.on('place', save)
@@ -2500,8 +2511,8 @@ if (fleets !== null) {
       const contact = messenger.contacts.get('fleet:' + key)
       if (contact !== null) messenger.happened(contact, text, { change, at })
     })) as never)
-  Bare.on('suspend', () => fleets.onScreen(false))
-  Bare.on('resume', () => fleets.onScreen(true))
+  Bare.on('suspend', () => guard('controls', () => fleets.onScreen(false)))
+  Bare.on('resume', () => guard('controls', () => fleets.onScreen(true)))
 }
 
 // A machine's code scanned with the camera, or its link tapped, opens ekho:

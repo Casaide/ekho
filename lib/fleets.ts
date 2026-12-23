@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
 import Protomux from 'protomux'
 import c from 'compact-encoding'
-import { describes, parse } from './describes.ts'
+import { describes, labelOf, parse, stateOf } from './describes.ts'
 import type { Description } from './describes.ts'
 import { PROTOCOL, RECORD, messages } from './fleet-codec.ts'
 import type { Fields } from './fleet-codec.ts'
@@ -26,8 +26,8 @@ export interface Run {
 export interface Thing {
   key: string
   online: boolean
-  // Approved by an admin: until then nothing it says is taken.
-  adopted: boolean
+  // Whether it has said what it is yet: its room may know it only by its key.
+  described: boolean
   about: Description
   state: Record<string, any>
   // The last run of each command.
@@ -47,10 +47,23 @@ export interface Happened {
 export interface Place {
   epoch: string
   since: number
+  // From where on what's there of a thing is still to be said, as we don't
+  // know yet what it means: it hadn't been described since its room started.
+  missing?: Record<string, number>
 }
 
 // What a Master Control lets us do, or null while there's no connection.
 export type Role = 'admin' | 'user' | 'pending'
+
+// A command on its way. With `label`, it's for us to say in the chat that you
+// ran it; `told` once an event was said to be yours, which says it already.
+interface Asked {
+  thing: Thing
+  name: string
+  label: string | null
+  told: boolean
+  timer: ReturnType<typeof setTimeout>
+}
 
 interface Fleet {
   key: string
@@ -65,6 +78,12 @@ interface Fleet {
   // By thing, the command an event has just been said to be by: its own line,
   // which comes once it's over, would say it twice.
   told: Map<string, string>
+  // What came of things not described yet, in order.
+  held: Record<string, any>[]
+  // Its record as we last asked for it: whether an answer is due, and its
+  // newest then, up to which what comes was missed.
+  asked: boolean
+  last: number
   tries: number
   // When it last let us in, to tell a connection that lasts from one that
   // comes and goes.
@@ -72,7 +91,7 @@ interface Fleet {
   // Each thing's events said lately, by when.
   said: Map<string, number[]>
   timer: ReturnType<typeof setTimeout> | null
-  pending: Map<number, { thing: Thing; name: string; timer: ReturnType<typeof setTimeout> }>
+  pending: Map<number, Asked>
 }
 
 export interface FleetsOptions {
@@ -86,6 +105,8 @@ export interface FleetsOptions {
 const MOST_THINGS = 100
 // Events said in the chat for one thing in a minute: past it, it's broken.
 const MOST_EVENTS = 30
+// Of what was missed, the newest this many in a room's record are read.
+const MOST_MISSED = 1000
 // How long a connection has to last before the next try is soon again, in ms.
 const LASTING = 30_000
 
@@ -117,6 +138,8 @@ export default class Fleets extends EventEmitter {
   _waits: number[]
   _screen: boolean
   _nextId: number
+  // Whether it's the words themselves that are no good.
+  _wrong: boolean
   _now: () => number
   _proving: Promise<{ keyPair: any; proof: Uint8Array }> | null
 
@@ -137,6 +160,7 @@ export default class Fleets extends EventEmitter {
     this._waits = opts.waits ?? [1_000, 5_000, 15_000, 60_000]
     this._screen = true
     this._nextId = 1
+    this._wrong = false
     this._now = opts.now ?? Date.now
     this._proving = null
   }
@@ -150,6 +174,14 @@ export default class Fleets extends EventEmitter {
       delete this.places[key]
       this._drop(fleet)
     }
+    // Words that are none are nobody anywhere: with no room left, the next
+    // one makes new ones.
+    if (keys.length === 0 && this._wrong) {
+      this._wrong = false
+      this.error = null
+      this.words = null
+      this._proving = null
+    }
     for (const key of keys) {
       if (this._fleets.has(key)) continue
       this._fleets.set(key, {
@@ -161,6 +193,9 @@ export default class Fleets extends EventEmitter {
         send: null,
         follow: null,
         told: new Map(),
+        held: [],
+        asked: false,
+        last: 0,
         tries: 0,
         since: 0,
         said: new Map(),
@@ -186,9 +221,9 @@ export default class Fleets extends EventEmitter {
     return this._fleets.get(key)?.role ?? null
   }
 
-  // Those approved, in the order it named them.
+  // Those approved there, in the order it named them.
   things(key: string): Thing[] {
-    return [...(this._fleets.get(key)?.things.values() ?? [])].filter((t) => t.adopted)
+    return [...(this._fleets.get(key)?.things.values() ?? [])]
   }
 
   // Runs it once. False when it can't be asked for now: nothing waits to be
@@ -196,24 +231,24 @@ export default class Fleets extends EventEmitter {
   run(key: string, thing: string, name: string, args: Record<string, unknown>): boolean {
     const fleet = this._fleets.get(key)
     const on = fleet?.things.get(thing)
-    if (fleet === undefined || on === undefined || !on.online || !on.adopted) return false
+    if (fleet === undefined || on === undefined || !on.online) return false
     if (fleet.send === null || fleet.role === null || fleet.role === 'pending') return false
     if (on.runs.get(name)?.state === 'running') return false
+    const command = on.about.commands.find((one) => one.name === name)
+    if (command === undefined) return false
     const id = this._nextId++
     const timer = setTimeout(() => {
       fleet.pending.delete(id)
-      this._ended(fleet, on, name, { state: 'unknown', why: 'no answer. it may have run.' })
+      this._ended(fleet, asked, { state: 'unknown', why: 'no answer. it may have run.' })
     }, this._timeout)
-    fleet.pending.set(id, { thing: on, name, timer })
+    // One that keeps a record says it itself, to all your devices.
+    const label = fleet.follow === null ? labelOf(command, on.state) : null
+    const asked: Asked = { thing: on, name, label, told: false, timer }
+    fleet.pending.set(id, asked)
     on.runs.set(name, { state: 'running', why: '' })
     fleet.send({ id, key: b4a.from(thing, 'hex'), name, args: JSON.stringify(args) })
     this.emit('change', key)
     return true
-  }
-
-  // Whether a room says itself what was run in it, and by whom.
-  records(key: string): boolean {
-    return (this._fleets.get(key)?.follow ?? null) !== null
   }
 
   toJSON(): { words: string; places: Record<string, Place> } | null {
@@ -235,7 +270,15 @@ export default class Fleets extends EventEmitter {
     }
   }
 
-  async _dial(fleet: Fleet): Promise<void> {
+  _dial(fleet: Fleet): void {
+    this._connect(fleet).catch((err) => {
+      this.emit('warning', err)
+      if (fleet.conn !== null) return fleet.conn.destroy()
+      this._again(fleet)
+    })
+  }
+
+  async _connect(fleet: Fleet): Promise<void> {
     fleet.dialing = true
     let mine
     try {
@@ -262,7 +305,11 @@ export default class Fleets extends EventEmitter {
       this._again(fleet)
     })
 
-    const channel = Protomux.from(conn).createChannel({ protocol: PROTOCOL })
+    const channel = Protomux.from(conn).createChannel({
+      protocol: PROTOCOL,
+      // Without it nothing is said or heard, whatever the connection does.
+      onclose: () => conn.destroy()
+    })
     const on: Record<string, (m: Fields) => void> = {
       hello: (m) => this._onhello(fleet, m),
       subsystem: (m) => this._onsubsystem(fleet, m),
@@ -281,13 +328,19 @@ export default class Fleets extends EventEmitter {
       send[name] = (m) => type.send(m)
     }
     channel.open()
+    let kept = false
     // Opened before saying who we are, so it knows which way to say things.
     const record = Protomux.from(conn).createChannel({
       protocol: RECORD,
       onopen: () => {
         if (fleet.conn !== conn) return
+        kept = true
         fleet.follow = (m) => said.send(JSON.stringify(m))
         this._follow(fleet)
+      },
+      // An older one never opens it, and is no worse for it.
+      onclose: () => {
+        if (kept) conn.destroy()
       }
     })
     const said = record.addMessage({
@@ -325,6 +378,8 @@ export default class Fleets extends EventEmitter {
     fleet.send = null
     fleet.follow = null
     fleet.told.clear()
+    fleet.held = []
+    fleet.asked = false
     fleet.role = null
     // One that ends as soon as it starts, as when another device of ours takes
     // its place, isn't tried at once each time.
@@ -336,9 +391,9 @@ export default class Fleets extends EventEmitter {
     }
     const cut = [...fleet.pending.values()]
     fleet.pending.clear()
-    for (const { thing, name, timer } of cut) {
-      clearTimeout(timer)
-      this._ended(fleet, thing, name, { state: 'unknown', why: 'no answer. it may have run.' })
+    for (const asked of cut) {
+      clearTimeout(asked.timer)
+      this._ended(fleet, asked, { state: 'unknown', why: 'no answer. it may have run.' })
     }
     this.emit('change', fleet.key)
   }
@@ -355,35 +410,51 @@ export default class Fleets extends EventEmitter {
 
   _onsubsystem(fleet: Fleet, m: Fields): void {
     const key = b4a.toString(m.key, 'hex')
+    // Until an admin there approves it, nothing it says is taken.
+    if (!m.adopted) {
+      if (fleet.things.delete(key)) this.emit('change', fleet.key)
+      return
+    }
     const known = fleet.things.get(key)
-    if (known === undefined && fleet.things.size >= MOST_THINGS) return
+    if (known === undefined && fleet.things.size >= MOST_THINGS) {
+      const off = [...fleet.things.values()].find((one) => !one.online)
+      if (off === undefined) return
+      fleet.things.delete(off.key)
+    }
     fleet.things.set(key, {
       key,
       online: m.online,
-      adopted: m.adopted,
+      described: Object.keys(parse(m.caps)).length > 0,
       about: describes(m.caps, m.appId),
       state: m.online ? (known?.state ?? {}) : {},
       runs: known?.runs ?? new Map()
     })
+    this._unhold(fleet, key)
     this.emit('change', fleet.key)
   }
 
   _onstate(fleet: Fleet, m: Fields): void {
     const thing = fleet.things.get(b4a.toString(m.key, 'hex'))
     if (thing === undefined) return
-    thing.state = parse(m.state)
+    thing.state = stateOf(m.state)
     this.emit('change', fleet.key)
   }
 
   _onevent(fleet: Fleet, m: Fields): void {
     const thing = fleet.things.get(b4a.toString(m.key, 'hex'))
     const event = thing?.about.events.get(m.name)
-    if (thing === undefined || event === undefined || !thing.adopted) return
-    this._say(fleet, thing, { text: event.label, change: event.change, at: null })
+    if (thing === undefined || event === undefined) return
+    // Only by its own name can it be told to be from what you just ran.
+    const mine = [...fleet.pending.values()].find(
+      (one) => one.label !== null && one.name === m.name && one.thing.key === thing.key
+    )
+    if (mine !== undefined) mine.told = true
+    const text = event.label + (mine === undefined ? '' : ' · you')
+    this._say(fleet, thing, { text, change: event.change, at: null })
   }
 
   _say(fleet: Fleet, thing: Thing, what: Happened): void {
-    const now = what.at ?? this._now()
+    const now = this._now()
     const said = (fleet.said.get(thing.key) ?? []).filter((at) => now - at < 60_000)
     fleet.said.set(thing.key, said)
     if (said.length >= MOST_EVENTS) return
@@ -394,12 +465,18 @@ export default class Fleets extends EventEmitter {
   // Once it lets us in and the record is there, whichever comes last.
   _follow(fleet: Fleet): void {
     if (fleet.follow === null || fleet.role === null || fleet.role === 'pending') return
-    fleet.follow({ type: 'follow', ...(this.places[fleet.key] ?? { epoch: '', since: 0 }) })
+    const place = this.places[fleet.key] ?? { epoch: '', since: 0 }
+    const since = Math.min(place.since, ...Object.values(place.missing ?? {}).map((s) => s - 1))
+    fleet.asked = true
+    fleet.follow({ type: 'follow', epoch: place.epoch, since })
   }
 
   _onrecord(fleet: Fleet, m: Record<string, any>): void {
     if (m.type === 'followed') {
       if (typeof m.epoch !== 'string' || m.epoch.length > 100 || !Number.isInteger(m.last)) return
+      if (!fleet.asked) return
+      fleet.asked = false
+      fleet.last = m.last
       const at = this.places[fleet.key]
       if (at?.epoch === m.epoch && m.last >= at.since) return
       this.places[fleet.key] = { epoch: m.epoch, since: 0 }
@@ -408,11 +485,59 @@ export default class Fleets extends EventEmitter {
     }
     const place = this.places[fleet.key]
     if (m.type !== 'happened' || place === undefined) return
-    if (!Number.isInteger(m.seq) || m.seq <= place.since) return
-    place.since = m.seq
+    if (!Number.isInteger(m.seq) || typeof m.key !== 'string') return
+    const missing = place.missing?.[m.key]
+    if (m.seq <= place.since && (missing === undefined || m.seq < missing)) return
+    place.since = Math.max(place.since, m.seq)
     this.emit('place')
-    const thing = fleet.things.get(m.key)
-    if (thing === undefined || !thing.adopted) return
+    if (fleet.things.get(m.key)?.described === true) {
+      this._caught(place, m)
+      this._tell(fleet, m)
+    } else this._hold(fleet, place, m)
+  }
+
+  // Of a thing that hasn't said what it is: kept until it does, now or the
+  // next time ekho runs.
+  _hold(fleet: Fleet, place: Place, m: Record<string, any>): void {
+    place.missing ??= {}
+    if (place.missing[m.key] === undefined) {
+      if (Object.keys(place.missing).length >= MOST_THINGS) return
+      place.missing[m.key] = m.seq
+    }
+    if (fleet.held.some((one) => one.seq === m.seq)) return
+    fleet.held.push(m)
+    if (fleet.held.length > MOST_MISSED) fleet.held.shift()
+  }
+
+  _unhold(fleet: Fleet, key: string): void {
+    const place = this.places[fleet.key]
+    if (place === undefined || !fleet.things.get(key)!.described) return
+    const held = fleet.held.filter((m) => m.key === key)
+    if (held.length === 0) return
+    fleet.held = fleet.held.filter((m) => m.key !== key)
+    for (const m of held) {
+      this._caught(place, m)
+      this._tell(fleet, m)
+    }
+    this.emit('place')
+  }
+
+  // What was missing of a thing is said up to here.
+  _caught(place: Place, m: Record<string, any>): void {
+    if (place.missing?.[m.key] === undefined) return
+    if (m.seq < place.since) place.missing[m.key] = m.seq + 1
+    else delete place.missing[m.key]
+  }
+
+  // One line of a record, in the chat's words.
+  _tell(fleet: Fleet, m: Record<string, any>): void {
+    if (m.seq <= fleet.last - MOST_MISSED) return
+    const thing = fleet.things.get(m.key)!
+    const say = (what: Happened) => {
+      // Missed ones come at once, however long they took to happen.
+      if (m.seq <= fleet.last) this.emit('happened', fleet.key, what)
+      else this._say(fleet, thing, what)
+    }
     const at = Number.isInteger(m.ts) ? Math.min(m.ts * 1000, this._now()) : this._now()
     if (m.kind === 'event') {
       const event = thing.about.events.get(m.name)
@@ -421,7 +546,7 @@ export default class Fleets extends EventEmitter {
       const who = m.during?.name === m.name ? this._who(m.during.by) : null
       if (who !== null) fleet.told.set(m.key, m.name)
       const text = event.label + (who === null ? '' : ' · ' + who)
-      return this._say(fleet, thing, { text, change: event.change, at })
+      return say({ text, change: event.change, at })
     }
     if (m.kind !== 'run') return
     const told = fleet.told.get(m.key)
@@ -431,9 +556,8 @@ export default class Fleets extends EventEmitter {
     const who = this._who(m.by)
     const command = thing.about.commands.find((one) => one.name === m.name)
     if (command === undefined) return
-    const end = ok === true ? '' : ok === false ? " · didn't run" : ' · no answer'
-    const text = (who ?? 'someone') + ': ' + command.label + end
-    this._say(fleet, thing, { text, change: false, at })
+    const state = ok === true ? 'done' : ok === false ? 'failed' : 'unknown'
+    say({ text: ran(who ?? 'someone', command.label, state), change: false, at })
   }
 
   // Someone in a room as its Master Control names them: us, by what we're
@@ -454,16 +578,23 @@ export default class Fleets extends EventEmitter {
     fleet.pending.delete(id)
     this._ended(
       fleet,
-      asked.thing,
-      asked.name,
+      asked,
       ok ? { state: 'done', why: '' } : { state: 'failed', why: "didn't run: " + refusal(result) }
     )
   }
 
   // By key: it may have been described again since it was asked.
-  _ended(fleet: Fleet, thing: Thing, name: string, run: Run): void {
+  _ended(fleet: Fleet, { thing, name, label, told }: Asked, run: Run): void {
     thing.runs.set(name, run)
     this.emit('change', fleet.key)
+    // An event of that name was said to be yours already.
+    if (label !== null && !(told && run.state === 'done')) {
+      this.emit('happened', fleet.key, {
+        text: ran('you', label, run.state),
+        change: false,
+        at: null
+      })
+    }
     this.emit('ran', fleet.key, fleet.things.get(thing.key) ?? thing, name)
   }
 
@@ -477,7 +608,13 @@ export default class Fleets extends EventEmitter {
     const { default: IdentityKey } = await import('keet-identity-key')
     this.words ??= IdentityKey.generateMnemonic() as string
     const keyPair = crypto.keyPair()
-    const id = await IdentityKey.from({ mnemonic: this.words })
+    let id
+    try {
+      id = await IdentityKey.from({ mnemonic: this.words })
+    } catch (err) {
+      this._wrong = true
+      throw err
+    }
     try {
       this.identity = b4a.toString(id.identityPublicKey, 'hex')
       return { keyPair, proof: await id.bootstrap(keyPair.publicKey) }
@@ -486,6 +623,12 @@ export default class Fleets extends EventEmitter {
       this.emit('identity')
     }
   }
+}
+
+// Someone ran something, and how it went.
+function ran(who: string, label: string, state: Run['state']): string {
+  const end = state === 'failed' ? " · didn't run" : state === 'unknown' ? ' · no answer' : ''
+  return who + ': ' + label + end
 }
 
 // Why it wouldn't, as Master Control or the subsystem says it.

@@ -20,6 +20,13 @@ test('a saved state of the right shape comes through whole', (t) => {
   t.deepStrictEqual(clean(state), { state, dropped: [] })
 })
 
+test('a part whose inside is missing is dropped, never thrown on', (t) => {
+  t.deepStrictEqual(clean({ fleets: { words: 'x', places: null } }).dropped, ['fleets'])
+  t.deepStrictEqual(clean({ fleets: { words: 'x', places: { a: null } } }).dropped, ['fleets'])
+  const missing = { a: { epoch: 'e', since: 4, missing: { b: 2 } } }
+  t.deepStrictEqual(clean({ fleets: { words: 'x', places: missing } }).dropped, [])
+})
+
 test('parts of the wrong shape are dropped and named, the rest kept', (t) => {
   const { state, dropped } = clean({
     setup: 5,

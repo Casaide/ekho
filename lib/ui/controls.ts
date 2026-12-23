@@ -27,6 +27,7 @@ interface Asked {
   thing: string
   command: Command
   args: Record<string, unknown>
+  label: string
   title: string
   says: string
   fields: { name: string; type: 'string' | 'number' | 'bool'; input: any }[]
@@ -195,12 +196,13 @@ export default class ControlsScreen {
     const ask = asks(command, thing.state)
     const label = labelOf(command, thing.state)
     const fill = command.toggle === null ? command.args : []
-    if (ask === null && fill.length === 0) return this._run(contact, key, command, args, label)
+    if (ask === null && fill.length === 0) return this._run(contact, key, command, args)
     this._asked = {
       contact: contact.id,
       thing: key,
       command,
       args,
+      label,
       title: thing.about.name + ': ' + label + '?',
       says: ask ?? '',
       fields: fill.map(({ name, type }) => ({
@@ -230,7 +232,7 @@ export default class ControlsScreen {
     if (wrong !== '') inside.appendChild(says(wrong, colors.failed))
     inside.appendChild(
       view({ flexDirection: 'row', gap: 8 }, [
-        button(asked.command.label, () => this._yes(asked), { ...primary(), fontSize: 13 }),
+        button(asked.label, () => this._yes(asked), { ...primary(), fontSize: 13 }),
         button('cancel', () => this.cancel(), { ...chip(colors.muted), fontSize: 13 })
       ])
     )
@@ -249,24 +251,12 @@ export default class ControlsScreen {
       args[name] = value
     }
     this.cancel()
-    if (contact !== null) {
-      this._run(contact, asked.thing, asked.command, args, asked.command.label)
-    }
+    if (contact !== null) this._run(contact, asked.thing, asked.command, args)
   }
 
-  _run(
-    contact: Contact,
-    key: string,
-    command: Command,
-    args: Record<string, unknown>,
-    label: string
-  ): void {
-    // Gone meanwhile: it isn't run later, and the screen says it's off.
-    if (!this.ui.fleets!.run(contact.fleet!, key, command.name, args)) return this.ui.render()
-    // One that keeps a record says it itself, to all your devices.
-    if (!this.ui.fleets!.records(contact.fleet!)) {
-      this.ui.messenger.happened(contact, 'you: ' + label)
-    }
+  // Gone meanwhile, it isn't run later, and the screen says it's off.
+  _run(contact: Contact, key: string, command: Command, args: Record<string, unknown>): void {
+    if (!this.ui.fleets!.run(contact.fleet!, key, command.name, args)) this.ui.render()
   }
 }
 

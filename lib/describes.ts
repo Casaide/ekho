@@ -10,7 +10,8 @@ export interface Command {
   // What to say before running it, or null to run at a tap. One that doesn't
   // say is asked about: running it by mistake may matter.
   ask: string | null
-  // Asked only while this is so, by the name of a yes or no in its state.
+  // Not asked while this is known not to be so, by the name of a yes or no in
+  // its state.
   askWhen: string | null
   // One that turns something on and off: which, and its label for each.
   toggle: { arg: string; field: string; on: string; off: string } | null
@@ -40,6 +41,7 @@ export interface Description {
 export type Shown = { label: string; progress: number | null } | { words: string }
 
 const MOST = 40
+const MOST_FIELDS = 2 * MOST
 const WORDS = 80
 const SENTENCES = 240
 // More than anything has to say, in characters: past it, it's not read.
@@ -79,7 +81,7 @@ export function argsOf(command: Command, state: Record<string, any>): Record<str
 // What to ask before running it now, or null.
 export function asks(command: Command, state: Record<string, any>): string | null {
   if (command.ask === null) return null
-  return command.askWhen === null || state[command.askWhen] === true ? command.ask : null
+  return command.askWhen !== null && state[command.askWhen] === false ? null : command.ask
 }
 
 // How it stands, in the order it says: words for its line, and a bar for
@@ -112,6 +114,23 @@ function undeclared(about: Description, state: Record<string, any>): Field[] {
     .filter((name) => name !== '' && !about.state.some((f) => f.name === name))
     .slice(0, MOST)
     .map((name) => ({ name, label: plain(name), display: 'text' }))
+}
+
+// How it stands, as it reports it: only what can be drawn is kept.
+export function stateOf(json: string): Record<string, any> {
+  const kept: [string, unknown][] = []
+  for (const [name, value] of Object.entries(parse(json))) {
+    if (kept.length === MOST_FIELDS) break
+    if (name.length > WORDS) continue
+    if (typeof value === 'boolean' || typeof value === 'number') kept.push([name, value])
+    else if (typeof value === 'string') kept.push([name, value.slice(0, SENTENCES)])
+    else if (typeof value === 'object' && value !== null) {
+      const { received, total } = value
+      const known = Number.isFinite(received) && Number.isFinite(total)
+      kept.push([name, known ? { received, total } : {}])
+    }
+  }
+  return Object.fromEntries(kept)
 }
 
 export function parse(json: string): Record<string, any> {

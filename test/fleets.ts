@@ -9,7 +9,7 @@ import IdentityKey from 'keet-identity-key'
 import Fleets from '../lib/fleets.ts'
 import type { Happened } from '../lib/fleets.ts'
 import { PROTOCOL, RECORD, messages } from '../lib/fleet-codec.ts'
-import { describes, asks, argsOf, labelOf, shows } from '../lib/describes.ts'
+import { describes, asks, argsOf, labelOf, shows, stateOf } from '../lib/describes.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { portable } from '../lib/restore.ts'
@@ -164,6 +164,7 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
   t.deepStrictEqual(argsOf(hints, { hints: true }), { on: false })
   t.equal(asks(reset, { playing: true }), 'they lose their progress.')
   t.equal(asks(reset, { playing: false }), null)
+  t.equal(asks(reset, {}), 'they lose their progress.', 'not known: it may matter')
   t.equal(video.label, 'play video', 'no label: its name, in words')
   t.equal(asks(video, {}), '', "doesn't say, so it asks")
   t.deepStrictEqual([...about.events.keys()], ['reset'], 'only what it has words for')
@@ -183,6 +184,19 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
     ],
     'and what it never said how to draw'
   )
+})
+
+test('only what can be drawn is kept of how it stands', (t) => {
+  const deep = '['.repeat(20_000) + ']'.repeat(20_000)
+  const state = stateOf(
+    `{"deep":${deep},"on":true,"n":2,"__proto__":{"received":1,"total":2},"d":{"received":1,"total":4,"x":1},"none":null}`
+  )
+  t.deepStrictEqual(Object.keys(state), ['deep', 'on', 'n', '__proto__', 'd'])
+  t.deepStrictEqual(state.deep, {})
+  t.deepStrictEqual(state.d, { received: 1, total: 4 })
+  t.ok(JSON.stringify(state).length < 200)
+  const many = Object.fromEntries(Array.from({ length: 500 }, (_, i) => ['f' + i, i]))
+  t.equal(Object.keys(stateOf(JSON.stringify(many))).length, 80)
 })
 
 test('a description out of shape shows what it can', (t) => {
@@ -220,6 +234,7 @@ test('a room says who is in it and how it stands; a tap runs once', async (t) =>
   t.notOk(fleets.run(key, thing, 'showHints', { on: true }), 'not twice while it runs')
   await until(() => fleets.things(key)[0].runs.get('showHints')?.state === 'done')
   t.deepStrictEqual(asked, [['showHints', { on: true }]])
+  t.deepStrictEqual(happened.splice(0), [{ text: 'you: show hints', change: false, at: null }])
 
   say('event', { key: puzzle, name: 'moved', payload: '{}', ts: 0 })
   say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
@@ -307,7 +322,6 @@ test('what was missed comes once, with who did it', async (t) => {
     { text: 'reset for the next team · Ana', change: true, at: 1_003_000 },
     { text: 'its console: show hints', change: false, at: 1_005_000 }
   ])
-  t.ok(fleets.records(key))
 
   // Cut off, and something happened meanwhile: only that.
   add(7, 'run', 'playVideo', { key: fleets.identity, name: null }, { ok: null })
@@ -329,6 +343,88 @@ test('what was missed comes once, with who did it', async (t) => {
   r.say('hello', { role: 'pending' })
   await until(() => fleets.role(key) === 'pending')
   t.equal(fleets.things(key).length, 0)
+})
+
+test('what was missed of a thing not described yet waits until it is', async (t) => {
+  const record: any[] = []
+  const { fleets, key, thing, say, describe, conns, follows, tell } = await room(t, {}, record)
+  const other = 'cd'.repeat(32)
+  const line = (seq: number, of = thing) => ({
+    type: 'happened',
+    seq,
+    key: of,
+    kind: 'run',
+    name: 'signIn',
+    payload: { ok: true },
+    ts: seq,
+    by: { key: null, name: 'Ana' + seq }
+  })
+  const happened: string[] = []
+  fleets.on('happened', ((_k: string, { text }: Happened) => happened.push(text)) as never)
+  record.push(line(1), line(2, other), line(3))
+  fleets.use([key])
+  await until(() => happened.length === 2)
+  t.deepStrictEqual(fleets.toJSON()!.places[key], {
+    epoch: 'one',
+    since: 3,
+    missing: { [other]: 2 }
+  })
+
+  // Cut off before it said what it is: asked for again, and what was said
+  // isn't said twice.
+  conns[0].destroy()
+  await until(() => follows.length === 2)
+  t.equal(follows[1].since, 1)
+  await until(() => fleets.things(key)[0].online)
+  tell(line(4, other))
+  await until(() => fleets.toJSON()!.places[key].since === 4)
+  t.equal(happened.length, 2)
+  say('subsystem', describe({ key: b4a.from(other, 'hex'), caps: '{}' }))
+  await until(() => fleets.things(key).length === 2)
+  t.equal(happened.length, 2)
+  say('subsystem', describe({ key: b4a.from(other, 'hex') }))
+  await until(() => happened.length === 4)
+  t.deepStrictEqual(
+    happened,
+    [1, 3, 2, 4].map((n) => 'Ana' + n + ': sign in')
+  )
+  t.deepStrictEqual(fleets.toJSON()!.places[key], { epoch: 'one', since: 4, missing: {} })
+})
+
+test('of a long record only the newest is read, all at once', async (t) => {
+  const record: any[] = []
+  const { fleets, key, thing } = await room(t, {}, record)
+  for (let seq = 1; seq <= 1500; seq++) {
+    const by = { key: null, name: 'n' + seq }
+    const run = { type: 'happened', seq, key: thing, kind: 'run', name: 'signIn', ts: seq * 60 }
+    record.push({ ...run, payload: { ok: true }, by })
+  }
+  const happened: string[] = []
+  fleets.on('happened', ((_k: string, { text }: Happened) => happened.push(text)) as never)
+  fleets.use([key])
+  await until(() => fleets.toJSON()?.places[key]?.since === 1500)
+  t.equal(happened.length, 1000)
+  t.equal(happened[0], 'n501: sign in')
+})
+
+test('things nobody approved take no room from those that are', async (t) => {
+  const { fleets, key, say, describe } = await room(t)
+  fleets.use([key])
+  await until(() => fleets.things(key).length === 1)
+  for (let i = 0; i < 150; i++) {
+    say('subsystem', describe({ key: b4a.alloc(32, i), adopted: false }))
+  }
+  say('subsystem', describe({ key: b4a.alloc(32, 200) }))
+  await until(() => fleets.things(key).length === 2)
+})
+
+test('one that stops talking but stays connected is let go of', async (t) => {
+  const { fleets, key, said, conns } = await room(t)
+  fleets.use([key])
+  await until(() => fleets.role(key) === 'user')
+  for (const channel of Protomux.from(conns[0])) channel.close()
+  await until(() => said.length === 2)
+  await until(() => fleets.role(key) === 'user')
 })
 
 test('one that never stops saying things is cut short', async (t) => {
@@ -354,6 +450,12 @@ test('words that are not any say so, and break nothing else', async (t) => {
   t.equal(typeof fleets.error, 'string')
   t.equal(fleets.role(key), null)
   t.equal(fleets.toJSON()!.words, 'not the words', 'kept, as they may be mended')
+
+  fleets.use([])
+  t.equal(fleets.error, null)
+  fleets.use([key])
+  await until(() => fleets.role(key) === 'user')
+  t.ok(fleets.toJSON()!.words !== 'not the words', 'with no room left, the next makes new ones')
 })
 
 test('off screen it lets go, and comes back', async (t) => {
@@ -380,7 +482,7 @@ test('its words are kept, so it is known as the same after a restart', async (t)
 })
 
 test('a room added by its key: its controls, what asks first, and the line on reset', async (t) => {
-  const { fleets, key, at, asked, say, puzzle } = await room(t)
+  const { fleets, key, thing, at, asked, say, puzzle } = await room(t)
   at.state = { playing: true, moves: 86, hints: false }
   const messenger = new Messenger()
   const ui = new Ui(messenger, {} as never, { compact: true })
@@ -401,6 +503,8 @@ test('a room added by its key: its controls, what asks first, and the line on re
   await press(ui, 'add')
   t.equal(ui.page, 'thread')
   const contact = messenger.contacts.get('fleet:' + key)!
+  fleets.on('happened', ((_k: string, { text, change }: Happened) =>
+    messenger.happened(contact, text, { change })) as never)
   await until(() => fleets.things(key).length === 1)
   t.equal(ui._thread._composer.root.style.display, 'none', 'nobody there to write to')
 
@@ -421,10 +525,9 @@ test('a room added by its key: its controls, what asks first, and the line on re
   ui._controls._asked!.fields[0].input.value = 'https://example.org/a.mp4'
   await press(ui, 'play video')
   await until(() => asked.length === 2)
+  await until(() => messenger.thread(contact).length === 2)
   t.deepStrictEqual(asked[1], ['playVideo', { link: 'https://example.org/a.mp4' }])
 
-  fleets.on('happened', ((_k: string, { text, change }: Happened) =>
-    messenger.happened(contact, text, { change })) as never)
   say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
   await until(() => messenger.thread(contact).at(-1)?.change === true)
   t.deepStrictEqual(
@@ -437,6 +540,22 @@ test('a room added by its key: its controls, what asks first, and the line on re
   const kept = new Messenger({ state: JSON.parse(JSON.stringify(messenger)) } as never)
   t.equal(kept.contacts.get(contact.id)!.fleet, key)
   t.equal(messenger.unread(contact), 0)
+
+  // What didn't happen isn't said to have.
+  at.answers = false
+  fleets.run(key, thing, 'signIn', {})
+  await until(() => asked.length === 3)
+  say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
+  say('result', { id: 3, ok: false, result: '"not authorised"' })
+  await until(() => messenger.thread(contact).length === 5)
+  t.equal(messenger.thread(contact).at(-1)!.text, "you: sign in · didn't run")
+  fleets.run(key, thing, 'reset', {})
+  await until(() => asked.length === 4)
+  say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
+  say('result', { id: 4, ok: true, result: '"ok"' })
+  await until(() => fleets.things(key)[0].runs.get('reset')?.state === 'done')
+  t.equal(messenger.thread(contact).length, 6, 'said once')
+  t.equal(messenger.thread(contact).at(-1)!.text, 'reset for the next team · you')
 
   ui.showInfo(contact)
   t.notOk(shown().includes('save to contacts'))

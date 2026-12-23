@@ -95,9 +95,18 @@ const parts: Record<string, Check> = {
     object(v) &&
     string(v.words) &&
     (v.places === undefined ||
-      (object(v.places) &&
+      (v.places !== null &&
+        object(v.places) &&
         Object.values<any>(v.places).every(
-          (p) => p !== null && object(p) && string(p.epoch) && Number.isInteger(p.since)
+          (p) =>
+            p !== null &&
+            object(p) &&
+            string(p.epoch) &&
+            Number.isInteger(p.since) &&
+            (p.missing === undefined ||
+              (p.missing !== null &&
+                object(p.missing) &&
+                Object.values(p.missing).every(Number.isInteger)))
         ))),
   machines: (v) =>
     object(v) &&
@@ -122,6 +131,15 @@ const parts: Record<string, Check> = {
       (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey)))
 }
 
+// A check that throws found it out of shape too.
+function fits(check: (v: any) => boolean, value: unknown): boolean {
+  try {
+    return check(value)
+  } catch {
+    return false
+  }
+}
+
 export function clean(saved: unknown): { state: any; dropped: string[] } {
   if (saved === null || saved === undefined) return { state: null, dropped: [] }
   if (!object(saved)) return { state: null, dropped: ['everything'] }
@@ -129,7 +147,7 @@ export function clean(saved: unknown): { state: any; dropped: string[] } {
   const dropped: string[] = []
   for (const [name, value] of Object.entries(saved as Record<string, unknown>)) {
     const check = parts[name]
-    if (value === null || value === undefined || check === undefined || check(value)) {
+    if (value === null || value === undefined || check === undefined || fits(check, value)) {
       state[name] = value
     } else {
       dropped.push(name)
