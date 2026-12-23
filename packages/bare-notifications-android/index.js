@@ -10,6 +10,7 @@ class Notifications extends EventEmitter {
     super()
     this._ready = false
     this._asking = Promise.resolve()
+    this._opened = null
   }
 
   // Set up the channel, named as the user sees it in the app's settings.
@@ -19,9 +20,20 @@ class Notifications extends EventEmitter {
     this._ready = true
     binding.init(
       channel,
-      (id) => this.emit('open', id),
+      (id) => {
+        // Tapped before anyone listens, as when it started the app.
+        if (!this.emit('open', id)) this._opened = id
+      },
       (granted) => this.emit('permission', granted)
     )
+  }
+
+  // The one tapped before anyone listened, once, or null.
+  opened() {
+    this.ready()
+    const id = this._opened
+    this._opened = null
+    return id
   }
 
   get granted() {

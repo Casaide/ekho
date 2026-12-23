@@ -21,8 +21,11 @@ import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
 import type { Quoted } from 'anypath/replies'
+import { read as readMentions, write as writeMention } from 'anypath/mentions'
+import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
+import { unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -195,6 +198,9 @@ export const AGAIN = 'ekho/again'
 export const AGAIN_GOT = 'ekho/again/got'
 const AGAIN_BACK = 2 * 24 * 60 * 60 * 1000
 const AGAIN_LINES = 50
+// How many copies of one go in the log at most: an ekho that never answers
+// would get another every run, in a log that never shrinks.
+const AGAIN_TRIES = 3
 // A line from before rumor ids is the original when its words match and it
 // came this close to when the copy says it was written.
 const AGAIN_NEAR = 10 * 60 * 1000
@@ -352,6 +358,8 @@ export default class Messenger extends EventEmitter {
   // The names others know us by, as the app has them: our nick though IRC is
   // down or another device holds it, and our radio's.
   names: () => (string | null)[]
+  // Who a node is, as the app has them, to name them where nodes say nothing.
+  who: (node: string) => Mentioned
   // On a linked device, the phone's Nostr key, once it said.
   phone: string | null
   _unradio: (() => void) | null
@@ -392,9 +400,10 @@ export default class Messenger extends EventEmitter {
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
-    this.coming = () => []
     this.names = () => []
+    this.who = (node) => ({ node })
     this._quotables = new WeakMap()
+    this.coming = () => []
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
@@ -2630,6 +2639,7 @@ export default class Messenger extends EventEmitter {
 
   _dispatch(contact: Contact, msg: Message): void {
     this._waiting.delete(msg)
+    if (msg.via === 'irc') this._nameNodes(msg)
     // Behind what already waits for the one relay, so they go in order.
     // Otherwise each is tried, as a copy may reach them meanwhile.
     const only = msg.via === 'nostr' && this._oneWay(contact)
@@ -2642,6 +2652,20 @@ export default class Messenger extends EventEmitter {
     // What waits for a relay is told first, so they read in order.
     if (msg.via === 'log') this._sendAgainTo(contact)
     this._carry(contact, msg)
+  }
+
+  // A mention by node, where it was to go by radio, by nick or name for IRC.
+  // What a reply quotes stays, as that's how the message it answers is known.
+  _nameNodes(msg: Message): void {
+    const named = (text: string) => {
+      const answer = readReply(text)?.answer ?? text
+      const parts = readMentions(answer).map((part) =>
+        part.node === null ? part.text : writeMention(this.who(part.node), 'irc') || part.text
+      )
+      return text.slice(0, text.length - answer.length) + parts.join('')
+    }
+    msg.text = named(msg.text)
+    if (msg.action !== undefined) msg.action = named(msg.action)
   }
 
   _carry(contact: Contact, msg: Message): void {
@@ -2690,6 +2714,7 @@ export default class Messenger extends EventEmitter {
       return
     }
     // Its own id, to know a copy sent again another way as this one.
+    if (sent.ref !== msg.rumor) delete msg.copies
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
     // In a log it's known once written: said as it's delivered.
@@ -2872,7 +2897,13 @@ export default class Messenger extends EventEmitter {
       if (sent.state !== 'delivered' && sent.state !== 'failed') return
       this._again.delete(sent.via + ':' + sent.id)
       // Tried again at the next chance.
-      if (sent.state === 'failed') this._sentAgain.delete(again)
+      if (sent.state === 'failed') {
+        this._sentAgain.delete(again)
+        if (again.copies !== undefined) again.copies--
+      } else {
+        // So the count is saved.
+        this.emit('update', again)
+      }
       return
     }
     if (sent.via === 'lora' && this._reacting.has(sent.id)) {
@@ -3155,6 +3186,8 @@ export default class Messenger extends EventEmitter {
         if (this.nostr === null) continue
         msg.rumor ??= this._refOf(contact, msg)
       } else if (msg.time < since || msg.state !== 'sent') continue
+      // Not one that waits: keeping to one relay, their ekho answers.
+      else if ((msg.copies ?? 0) >= AGAIN_TRIES) continue
       if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
       const body = JSON.stringify({
         id: msg.rumor,
@@ -3166,6 +3199,7 @@ export default class Messenger extends EventEmitter {
       if (sent.state === 'failed') continue
       this._sentAgain.add(msg)
       this._again.set(sent.via + ':' + sent.id, msg)
+      msg.copies = (msg.copies ?? 0) + 1
     }
   }
 
@@ -3949,14 +3983,6 @@ function answersOf(name: unknown): { answers?: string } {
 function isReaction(msg: Message): boolean {
   const quoted = readReply(msg.text)
   return quoted !== null && isEmoji(quoted.answer)
-}
-
-// A name without what a bridge (`ana_b|mt`) or a place (`ana#cc3e`) adds.
-function unmarked(name: string): string {
-  return name
-    .replace(/(\|[a-z]+|#[0-9a-f]{4})$/i, '')
-    .replaceAll(' ', '_')
-    .toLowerCase()
 }
 
 // Links as a word: what's quoted goes out as ours, and theirs aren't.

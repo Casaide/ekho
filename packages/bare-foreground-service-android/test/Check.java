@@ -138,13 +138,16 @@ public class Check {
     told.add(new Sealed(ana, 14, "are you up?", now), me, names, muted, now);
     told.add(new Sealed(ana, 14, "ok: call at one", now - 2 * 86_400), me, names, muted, now);
     expect("one person: titled by name", told.title().equals("Ana"));
+    expect("one person: a tap opens their chat", ana.equals(told.chat()));
     expect("one person: their words", told.text().equals("ok: call at one"));
     expect("one person: lines alone", told.lines().equals(java.util.List.of("are you up?", "ok: call at one")));
 
     told.add(new Sealed(ivo, 14, "/me waves", now), me, names, muted, now);
     expect("several: counted", told.title().equals("3 new messages"));
     expect("several: by name", told.text().equals("Ivo: * waves"));
+    expect("several: a tap opens no one chat", told.chat() == null);
     for (int i = 0; i < 4; i++) told.add(new Sealed(ivo, 14, "line " + i, now), me, names, muted, now);
+    expect("several: still, though the last few are one person's", told.chat() == null);
     expect("newest five", told.lines().size() == 5 && told.lines().get(4).equals("Ivo: line 3"));
     expect("all counted", told.messages == 7);
 

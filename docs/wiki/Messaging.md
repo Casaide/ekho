@@ -131,7 +131,19 @@ Tap the line above a reply to go to the message it answers, which lights up for 
 
 ## Mentions
 
-`@[name]` (from MeshCore) and `@!0e8666a6` (from Meshtastic's Android app) show as a bold **@name**, amber when it's you. A channel line mentioning you notifies you, unless you set that channel to **nothing**; you can also have every message notify you: see [[Channels]].
+Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. A tap anywhere else puts the list away.
+
+They get it the way their own app knows it, so it works for people without ekho too:
+
+| Where                 | What goes out                                    |
+| --------------------- | ------------------------------------------------ |
+| Radio                 | `@!0e8666a6`, as Meshtastic's Android app has it |
+| IRC, Bitchat places   | `@nick`                                          |
+| Someone from MeshCore | `@[name]`                                        |
+
+In ekho they all show as a bold **@name**, amber when it's you. Any app, bot or script that writes `@[name]` or `@!node` shows the same way.
+
+A channel line mentioning you notifies you, unless you set that channel to **nothing**; you can also have every message notify you: see [[Channels]].
 
 ## Links, pictures, sound and video
 

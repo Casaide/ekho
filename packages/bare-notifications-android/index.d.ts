@@ -15,6 +15,7 @@ interface Notifications extends EventEmitter {
     }
   ): void
   cancel(id?: number): void
+  opened(): number | null
   on(event: 'open', listener: (id: number) => void): this
   on(event: 'permission', listener: (granted: boolean) => void): this
 }

@@ -272,6 +272,22 @@ export function displayName(contact: Contact): string {
   return contact.alias ?? contact.name
 }
 
+// What else they go by, beside the name shown and `but`, each with where, and
+// the private ways to them, which have no name.
+export function otherNames(contact: Contact, but: string | null = null): string[] {
+  const names = contact.nicks.filter((nick) => nick !== but).map((nick) => nick + ' on irc')
+  for (const node of contact.nodes) names.push(node + ' on lora')
+  for (const place of contact.geo) {
+    if (place.name !== but) names.push(place.name + ' in bitchat #' + place.cell)
+  }
+  if (contact.alias !== null && contact.alias !== contact.name && contact.name !== but) {
+    if (!contact.nicks.includes(contact.name)) names.unshift(contact.name)
+  }
+  if (contact.nostr.length > 0) names.push('nostr')
+  if (contact.conversations.length > 0) names.push('bluetooth')
+  return names
+}
+
 // How you know them, in words, or null for a stranger. Someone met in person
 // is known though you took them off your contacts.
 export function knownFrom(contact: Contact): string | null {

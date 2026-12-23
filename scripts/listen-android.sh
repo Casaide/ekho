@@ -15,6 +15,11 @@
 #   asleep      the phone idle (Doze, forced): still told
 #   rebooted    after a restart of the phone
 #   updated     after the APK is installed again
+#   tapped-closed  the friend's notification from then, tapped, starts ekho
+#               in their chat
+#   tapped      ekho off screen, left on another chat: a tap on its message's
+#               notification opens the one who wrote, as Android didn't fold
+#               it with the lasting one (its tap would only open ekho)
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
@@ -105,6 +110,44 @@ wrap() {
     [ "$(told)" -gt 0 ] && break
   done
   return 0
+}
+
+# Where on screen something starting with these words is.
+shows() {
+  adb shell rm -f /sdcard/ui.xml
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys
+for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
+    if text.startswith(sys.argv[1]):
+        a, b, c, d = map(int, re.findall(r"\d+", box))
+        print((a + c) // 2, (b + d) // 2)
+        break
+' "$1"
+}
+
+# tapped <name> <words>: the friend's notification, tapped, opens their chat.
+tapped() {
+  if adb shell dumpsys notification --noredact | grep "pkg=$app " | grep -q "tag=ranker_group"; then
+    echo "note $1: Android folded notifications together"
+  fi
+  # Not while it still drops down over the screen: it moves as that ends.
+  sleep 10
+  adb shell cmd statusbar expand-notifications
+  sleep 4
+  at=$(shows Friend)
+  [ -z "$at" ] || adb shell input tap $at
+  sleep 20
+  # By the message box: only an open chat says who can read it.
+  if [ -n "$at" ] && [ -n "$(shows "$2")" ] && [ -n "$(shows private)" ]; then
+    echo "ok   $1 (opened the chat)"
+  else
+    echo "FAIL $1: the chat isn't open (notification at '$at', ekho pid '$(main_pid)')"
+    adb shell dumpsys notification --noredact | grep "NotificationRecord" | grep "pkg=$app " || true
+    adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -40 || true
+    failed=1
+  fi
+  adb shell cmd statusbar collapse
 }
 
 failed=0
@@ -252,6 +295,26 @@ adb install -r "$apk"
 sleep 20
 wrap
 check updated 1
+
+# Closed by the install, with only the friend's notification up.
+tapped tapped-closed hello
+adb shell input keyevent KEYCODE_BACK
+sleep 5
+
+# Left on another chat, then off screen.
+at=$(shows Lena)
+if [ -n "$at" ]; then
+  adb shell input tap $at
+else
+  echo "FAIL tapped: couldn't open another chat first"
+  failed=1
+fi
+sleep 5
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
+sleep 8
+tapped tapped 'See you at seven'
 
 adb shell am force-stop $app
 sleep 3

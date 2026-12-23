@@ -2479,8 +2479,10 @@ if (Bare.platform === 'android' && openUrl !== null) {
       if (url === null) return
       const invite = machineLink(url)
       if (invite !== null) return ui.addMachine(invite)
-      // A machine's notification, tapped.
-      const contact = messenger.contacts.byMachine(url.slice('anypath://chat/'.length))
+      // A notification from while ekho was closed, tapped: a machine's, or a
+      // contact's over Nostr.
+      const key = url.slice('anypath://chat/'.length)
+      const contact = messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
       if (contact !== null && onboarded) ui.select(contact)
     })
   linked.then(look, look)
@@ -2523,6 +2525,7 @@ const notifications = await starts.wait(
   null
 )
 messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
+messenger.who = (node) => presence.who(node)
 const notifier =
   notifications === null
     ? null
@@ -2543,11 +2546,18 @@ const notifier =
       )
 
 if (notifications !== null && notifier !== null) {
-  notifications.on('open', (id: number) => {
+  const open = (id: number) => {
     const contact = notifier.contact(id)
     if (contact !== null) ui.select(contact)
     else if (notifier.isRequests(id)) ui.showRequests(true)
     window.show()
+  }
+  guard('notifications: opened', () => {
+    notifications.on('open', (id: number) => guard('notifications: opened', () => open(id)))
+    if (Bare.platform !== 'android') return
+    // Tapped while ekho was closed.
+    const id = (notifications as unknown as { opened: () => number | null }).opened()
+    if (id !== null) open(id)
   })
   ui.on('requests', () => notifier.clearRequests())
 

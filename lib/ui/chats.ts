@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
+import { withoutReport } from '../signal-report.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
@@ -335,8 +336,13 @@ export default class Chats {
     const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
     const name = displayName(contact)
 
+    // A report first: its name is only known in the brackets it came in.
+    const said = msg?.state === 'received' ? withoutReport(msg.text) : (msg?.text ?? '')
     const preview =
-      msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + brief(msg.text)
+      msg === null
+        ? ''
+        : (msg.from && contact.channel ? msg.from + ': ' : '') +
+          brief(said, (node) => this.ui.presence.nodeName(node))
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const tag = contact.channel ? roomOf(messenger, contact).tag : null
@@ -381,13 +387,20 @@ export default class Chats {
                 : view({}),
               text(msg ? when(msg.time, messenger.now()) : '', look.time)
             ]),
-            view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-              view({ flex: 1, flexDirection: 'row' }, [
-                failed ? text('failed · ', { ...look.preview, color: colors.failed }) : view({}),
-                text(preview, { ...look.preview, flex: 1 }, 1)
-              ]),
-              unread > 0 ? count() : view({})
-            ])
+            // Nothing said yet: the name alone, level with the face.
+            ...(msg === null
+              ? []
+              : [
+                  view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+                    view({ flex: 1, flexDirection: 'row' }, [
+                      failed
+                        ? text('failed · ', { ...look.preview, color: colors.failed })
+                        : view({}),
+                      text(preview, { ...look.preview, flex: 1 }, 1)
+                    ]),
+                    unread > 0 ? count() : view({})
+                  ])
+                ])
           ])
         ]),
         view(look.divider)

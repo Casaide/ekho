@@ -2,6 +2,7 @@ import type { Alert } from 'anypath'
 import { heading, level, saying } from './alerts.ts'
 import b4a from 'b4a'
 import { brief } from './brief.ts'
+import { withoutReport } from './signal-report.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, Message, Reaction } from './types.ts'
@@ -280,7 +281,7 @@ export default class Notifier {
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
-    this.sink.show(id, { title, body: brief(text), ...person })
+    this.sink.show(id, { title, body: this._brief(text), ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
@@ -289,7 +290,7 @@ export default class Notifier {
     const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
     this.sink.show(REQUESTS, {
       title,
-      body: displayName(contact) + ': ' + brief(msg.text),
+      body: displayName(contact) + ': ' + this._brief(msg.text),
       quiet: true
     })
   }
@@ -299,6 +300,11 @@ export default class Notifier {
     if (this._requests === 0) return
     this._requests = 0
     this.sink.cancel(REQUESTS)
+  }
+
+  _brief(text: string): string {
+    // A report first: its name is only known in the brackets it came in.
+    return brief(withoutReport(text), (node) => this.messenger.who(node).name ?? null)
   }
 
   // Whether a channel's line names us, where that notifies.

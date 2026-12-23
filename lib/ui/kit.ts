@@ -38,9 +38,20 @@ export function view(style: object, children: any[] = []): any {
 export function text(value: string, style: object, lines = 0): any {
   letGo?.add(WORDS)
   const t = new Text(value)
-  t.style = { fontFamily: font, ...style }
+  t.style = { fontFamily: font, ...(lines ? lined(value, style) : {}), ...style }
   if (lines) t.numberOfLines = lines
   return t
+}
+
+const TALL = /[\u0590-\u1cff\ua800-\ufdff]/
+
+// Words cut to fewer lines than they'd fill get the average line's height from
+// bare-native on Android, which leaves out the room the last one needs, and
+// cuts the ends off letters like g and y. A line height of their own keeps it.
+// Taller scripts (Arabic, Thai) keep the font's own.
+function lined(value: string, style: { fontSize?: number }): object {
+  if (Bare.platform !== 'android' || style.fontSize === undefined || TALL.test(value)) return {}
+  return { lineHeight: Math.ceil(style.fontSize * 1.3) }
 }
 
 export function input(

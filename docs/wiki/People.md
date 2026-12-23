@@ -56,6 +56,8 @@ Someone in a private radio channel with you isn't a stranger, so their message c
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.
 
+Hold a message in a channel for its details. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
+
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
 ## One person, two paths

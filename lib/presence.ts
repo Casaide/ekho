@@ -66,6 +66,13 @@ export default class Presence extends EventEmitter {
     return node ? (node.longName ?? node.shortName) : null
   }
 
+  // Everything a node goes by: its name, and its nick through a bridge.
+  who(id: string): { node: string; name: string | null; nick: string | null } {
+    const nicks = [...this._channels.values()].flatMap((members) => [...members])
+    const nick = nicks.find((n) => this.nodeOf(n) === id) ?? null
+    return { node: id, name: this.nodeName(id), nick }
+  }
+
   // The short name a radio's owner chose (up to four letters), if known.
   shortName(id: string): string | null {
     return this._nodes.get(id)?.shortName ?? null

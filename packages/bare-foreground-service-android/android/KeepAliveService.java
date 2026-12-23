@@ -16,6 +16,9 @@ import android.os.PowerManager;
 public class KeepAliveService extends Service {
   static final String CHANNEL = "service";
   static final int ID = 0x656b686f;
+  // A group of its own, or Android folds it with a message into one line,
+  // and a tap on that opens the app but not the chat.
+  static final String GROUP = "service";
   static final int STOPPED_ID = 0x656b6870;
   // Its own channel, heard: a stopped app is something to act on, unlike the
   // quiet one that says it's running.
@@ -55,6 +58,7 @@ public class KeepAliveService extends Service {
             .setContentTitle(intent.getStringExtra("title"))
             .setContentText(intent.getStringExtra("body"))
             .setOngoing(true)
+            .setGroup(GROUP)
             .setContentIntent(launch(this))
             .build();
 
@@ -167,6 +171,7 @@ public class KeepAliveService extends Service {
     }
     Notification notification =
         new Notification.Builder(context, STOPPED_CHANNEL)
+            .setGroup(GROUP)
             .setSmallIcon(ServiceBridge.icon(context))
             .setContentTitle(context.getApplicationInfo().loadLabel(context.getPackageManager()))
             .setContentText(text)
