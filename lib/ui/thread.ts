@@ -7,7 +7,7 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isTopic, isWaiting, quotedIn, SEALED } from '../messenger.ts'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
@@ -262,6 +262,10 @@ export default class Thread {
   _locks: Map<number, { node: any; locked: boolean | null }>
   // Null once it's there.
   _anchor: { id: number; from: number } | null
+  // What lights up in a message's view when a reply leads to it, and what's
+  // lit now, with the colour it goes back to.
+  _bubbles: WeakMap<any, any>
+  _lit: { node: any; was: any; timer: ReturnType<typeof setTimeout> } | null
   // How many more times to try, while the platform's own list is too short.
   _tries: number
   // Runs once scrolling stops; a translation that came in meanwhile waits
@@ -357,6 +361,8 @@ export default class Thread {
     this._quiet = 0
     this._put = 0
     this._scrolled = 0
+    this._bubbles = new WeakMap()
+    this._lit = null
     this._placing = false
     this._views = new Map()
     this._locks = new Map()
@@ -1053,6 +1059,52 @@ export default class Thread {
     this.render()
   }
 
+  // From a reply to the message it answers, however far up: brought into view
+  // unless it's all there already, and lit for a moment.
+  _leadTo(msg: Message): void {
+    const contact = this.ui.selected!
+    const thread = this.ui.messenger.thread(contact)
+    const at = thread.indexOf(msg)
+    // Gone since: only so many are kept.
+    if (at === -1) return
+    const node = this._views.get(msg.id)
+    if (node === undefined || !this._inView(node)) {
+      this._drop()
+      while (this._page < thread.length - at) this._page += PAGE
+      this._shown = ''
+      this._stick = false
+      this._settling = 0
+      this._late = false
+      this.render()
+      // Gone to once it's laid out (`_stay`), with some of what came before
+      // it above.
+      this._anchor = { id: msg.id, from: this._viewHeight / 4 }
+    }
+    this._light(this._views.get(msg.id))
+  }
+
+  _inView(node: any): boolean {
+    const { y, height } = node.measure()
+    const top = this._list.contentOffset.y
+    return y >= top && y + height <= top + this._viewHeight
+  }
+
+  _light(whole: any): void {
+    this._unlight()
+    const node = this._bubbles.get(whole) ?? whole
+    const was = node.style.backgroundColor
+    node.style = { ...node.style, borderRadius: 6, backgroundColor: colors.line }
+    this._lit = { node, was, timer: setTimeout(() => this._unlight(), LIT) }
+  }
+
+  _unlight(): void {
+    if (this._lit === null) return
+    const { node, was, timer } = this._lit
+    this._lit = null
+    clearTimeout(timer)
+    if (!node.destroyed) node.style = { ...node.style, backgroundColor: was }
+  }
+
   // To the latest message, as on opening, or when the keyboard opens and the
   // list shrinks: the offset stays put, which would leave older messages in
   // view.
@@ -1068,6 +1120,7 @@ export default class Thread {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
     this._drop()
+    this._unlight()
     if (this._typing !== null) clearTimeout(this._typing)
     this._typing = null
   }
@@ -1457,8 +1510,12 @@ export default class Thread {
     const both = (translated || coming) && this.ui.originals
     // A link its card shows isn't written out too.
     const carded = this._carded(contact, msg)
+    // What a reply answers goes above it, and a tap there leads to it. Where
+    // the text says it, it isn't written out twice.
+    const original = this.ui.messenger.original(msg)
     const unlinked = (value: string) => {
-      const rest = without(value, (url) => carded.includes(url))
+      const words = original === null ? value : (quotedIn(value)?.answer ?? value)
+      const rest = without(words, (url) => carded.includes(url))
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
     }
@@ -1513,19 +1570,30 @@ export default class Thread {
               mine ? [words, bar] : [bar, words]
             )
           ]
-    if (msg.reply !== undefined) {
-      children.unshift(
-        text(
-          '↩️ ' + msg.reply.name + ': ' + msg.reply.text,
-          {
-            color: colors.muted,
-            fontSize: 12,
-            paddingHorizontal: 12,
-            textAlign: mine ? 'right' : 'left'
-          },
-          1
+    const above = [top]
+    const answers = (name: string, said: string, paddingHorizontal: number) =>
+      text(
+        '↩️ ' + name + ': ' + said,
+        {
+          color: colors.muted,
+          fontSize: 12,
+          paddingHorizontal,
+          textAlign: mine ? 'right' : 'left'
+        },
+        1
+      )
+    if (original !== null) {
+      // Beside the message, not in it, so a tap here isn't one on that too.
+      const name = msg.reply?.name ?? quotedIn(msg.text)!.name
+      above.push(
+        press(
+          view({ paddingVertical: 6, cursor: 'pointer' }, [answers(name, original.text, 18)]),
+          () => this._leadTo(original),
+          () => this._hold(msg)
         )
       )
+    } else if (msg.reply !== undefined) {
+      children.unshift(answers(msg.reply.name, msg.reply.text, 12))
     }
     if (msg.reactions !== undefined) children.push(reactions(msg.reactions, mine))
     if (msg.repeats !== undefined) {
@@ -1601,9 +1669,13 @@ export default class Thread {
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
-    if (children.length > 0) return view(whole, [top, bubble, ...cards])
+    if (children.length > 0) {
+      const node = view(whole, [...above, bubble, ...cards])
+      this._bubbles.set(node, bubble)
+      return node
+    }
     const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
-    return view({ ...whole, ...marked }, [top, ...cards])
+    return view({ ...whole, ...marked }, [...above, ...cards])
   }
 
   // The links whose cards stand in for them. Not one with nothing to show, nor
@@ -2147,6 +2219,7 @@ export default class Thread {
       msg.link,
       msg.repeats,
       msg.reply?.packet,
+      this.ui.messenger.original(msg)?.id,
       reacted(msg),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
@@ -2865,6 +2938,8 @@ const REST = 120
 // can be there at once as more come in.
 const VIDEOS = 2
 const LIVE = 4
+// How long a message a reply led to stays lit, in milliseconds.
+const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
 // Around what's in the list.

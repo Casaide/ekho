@@ -232,3 +232,42 @@ test('what counts as an emoji', (t) => {
   for (const yes of ['👍', '👍🏽', '❤️', '👨‍👩‍👧', '🇧🇬', '1️⃣', '‼️']) t.ok(isEmoji(yes), yes)
   for (const no of ['', 'ok', 'да', '👍 ok']) t.notOk(isEmoji(no), no || 'nothing')
 })
+
+test('a reply leads to what it answers, by its packet or by the words in it', (t) => {
+  const { messenger, hear } = setup()
+  hear('are you coming on saturday?', { id: 11 })
+  const lena = messenger.contacts.byNode(LENA)!
+  const [asked] = messenger.thread(lena)
+  const sent = messenger.reply(asked, 'yes!')
+  t.equal(messenger.original(sent), asked, 'over the radio, by its packet')
+  t.equal(messenger.original(asked), null, 'no reply')
+
+  hear('↩️ "ana: yes!": great')
+  t.equal(messenger.original(messenger.thread(lena).at(-1)!), sent, 'in words, whatever name')
+  hear('↩️ "ana: see you…": great')
+  t.equal(messenger.original(messenger.thread(lena).at(-1)!), null, 'to something not here')
+})
+
+test('in a channel, a reply in words leads only to who it names', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  const say = (nick: string, text: string) => {
+    stream.serve(':' + nick + '!u@h PRIVMSG #hills :' + text + '\r\n')
+    return messenger.thread(hills).at(-1)!
+  }
+  say('ivo', 'the "old" hut is open')
+  const other = say('mila', 'the "old" road is shut')
+  const again = say('ivo', 'the "old" hut is open now')
+  t.equal(messenger.original(messenger.reply(other, 'nice')), other)
+  t.equal(messenger.original(say('petar', '↩️ "ivo: the \'old\'…": good')), again, 'their latest')
+  t.equal(messenger.original(say('petar', '↩️ "lena: the \'old\'…": good')), null, 'nobody here')
+
+  const radio = say('Hill_Top|mt', 'snow up here')
+  t.equal(messenger.original(say('petar', '↩️ "Hill Top: snow up…": wow')), radio, 'as bridged')
+  const mine = messenger.send(hills, 'on my way up')
+  t.equal(messenger.original(say('petar', '↩️ "ana: on my…": ok')), mine, 'ours')
+  t.equal(messenger.original(say('petar', '↩️ "me: on my…": ok')), null, 'me is who wrote it')
+})

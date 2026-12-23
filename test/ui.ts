@@ -4685,6 +4685,60 @@ test('translations coming in leave what is being read where it is', async (t) =>
   t.ok(Math.abs(now.from - reading.from) < 2)
 })
 
+test('a tap on what a reply answers goes to it, however far up, and lights it', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const hear = (text: string, more: object = {}) =>
+    radio.emit('message', {
+      from: '!a1b2c3d4',
+      name: 'ivan',
+      text,
+      snr: 1,
+      rssi: -90,
+      hops: 0,
+      direct: true,
+      ...more
+    })
+  for (let i = 0; i < 100; i++) hear('message ' + i, { id: 1000 + i })
+  hear('far up', { id: 2000, reply: 1010 })
+  hear('↩️ "ivan: far up": in words')
+  const ivan = messenger.contacts.byNode('!a1b2c3d4')!
+  const original = messenger.thread(ivan)[10]
+  const thread = ui._thread as any
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  ui.select(ivan)
+  await wait(700)
+  t.notOk(thread._views.has(original.id), 'not among those shown')
+  t.ok(texts(ui.root).includes('in words'), 'the text without what it quotes')
+
+  // In view already: only lit.
+  const end = thread._list.contentOffset.y
+  await pressOn(ui, '↩️ ivan: far up')
+  await wait(50)
+  t.equal(thread._list.contentOffset.y, end, 'stays')
+  t.ok(texts(thread._lit.node).includes('far up'))
+  t.equal(thread._open, null, 'its details stay shut')
+
+  await pressOn(ui, '↩️ ivan: message 10')
+  for (let i = 0; i < 100 && thread._anchor !== null; i++) await wait(50)
+  await wait(200)
+  const node = thread._views.get(original.id)
+  t.ok(thread._inView(node), 'on screen')
+  t.notOk(thread._stick, 'and stays there')
+  const lit = thread._lit.node
+  t.ok(texts(lit).includes('message 10'))
+  t.equal(lit.style.backgroundColor, colors.line)
+  await wait(1700)
+  t.equal(lit.style.backgroundColor, colors.ground, 'only for a moment')
+  t.ok(thread._inView(node), 'and it is still there')
+})
+
 test('scrolling back loads older messages in place, and translates what is reached', async (t) => {
   // One person, slowly enough not to be a flood.
   let at = Date.now() - 3_600_000

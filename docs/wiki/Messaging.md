@@ -104,6 +104,8 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 ↩️ "lena: and the…": 👍
 ```
 
+In ekho a reply shows the message it answers above it, whichever way it came. Tap that line to go to the original: it lights up for a moment. If the original is no longer there, or nothing in the chat matches what an IRC reply quotes, the line is only words.
+
 ## Mentions
 
 `@[name]` (from MeshCore) and `@!0e8666a6` (from Meshtastic's Android app) show as a bold **@name**, amber when it's you. A channel line mentioning you notifies you, unless you set that channel to **nothing**; you can also have every message notify you: see [[Channels]].

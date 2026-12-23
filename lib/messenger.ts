@@ -1391,6 +1391,41 @@ export default class Messenger extends EventEmitter {
     return open ? answering(quoted) : written(quoted)
   }
 
+  // The message a reply answers, if it's still here: by its packet over LoRa,
+  // else the latest before it with the name and words quoted in the text. In
+  // a direct conversation the words are enough, as what each calls the other
+  // can differ; in a channel the name has to be right too, as the wrong
+  // message is worse than none.
+  original(msg: Message): Message | null {
+    const contact = this._of(msg)
+    if (msg.reply !== undefined) {
+      const found = this._byPacket(contact, msg.reply.packet)
+      return found === msg ? null : found
+    }
+    const quoted = quotedIn(msg.text)
+    if (quoted === null) return null
+    const thread = this.thread(contact)
+    const before = thread.slice(0, thread.indexOf(msg)).filter((m) => m.notice !== true)
+    const said = (m: Message) => quotable(m.text) === quoted.words
+    const named = before.findLast((m) => this._goesAs(contact, m, msg, quoted.name) && said(m))
+    return named ?? (contact.channel ? null : (before.findLast(said) ?? null))
+  }
+
+  // Whether `name`, quoted in `reply`, is who sent this one. `me` is whoever
+  // wrote the reply (`_quote`).
+  _goesAs(contact: Contact, msg: Message, reply: Message, name: string): boolean {
+    const mine = msg.state !== 'received'
+    if (name === 'me') {
+      return mine === (reply.state !== 'received') && msg.from === reply.from
+    }
+    const names = mine
+      ? [this.irc?.nick, this.geo?.nick]
+      : msg.from === null
+        ? [...contact.nicks, contact.name]
+        : [msg.from]
+    return names.some((n) => n && unmarked(n) === unmarked(name))
+  }
+
   _of(msg: Message): Contact {
     return this.contacts.get(msg.contact)!
   }
@@ -3637,6 +3672,27 @@ function answering(quoted: Quote): string {
 // A reply as text cut down to that.
 function unquoted(text: string): string {
   return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
+}
+
+// What a reply as text says it answers, and the answer itself; null for any
+// other text.
+export function quotedIn(text: string): { name: string; words: string; answer: string } | null {
+  const match = /^↩\uFE0F? "([^"]*?): ([^"]*)": /.exec(text)
+  if (match === null) return null
+  return { name: match[1], words: match[2], answer: text.slice(match[0].length) }
+}
+
+// A message's words as a reply quotes them.
+function quotable(text: string): string {
+  return quote(unlinked(text.slice(0, QUOTED))).replaceAll('"', "'")
+}
+
+// A name without what a bridge (`ana_b|mt`) or a place (`ana#cc3e`) adds.
+function unmarked(name: string): string {
+  return name
+    .replace(/(\|[a-z]+|#[0-9a-f]{4})$/i, '')
+    .replaceAll(' ', '_')
+    .toLowerCase()
 }
 
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
