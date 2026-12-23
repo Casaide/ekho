@@ -124,6 +124,9 @@ export type Need = 'linked' | 'code' | 'join' | 'direct'
 // answer to one.
 const OPEN = 10 * 60 * 1000
 
+// How long until waking the network is tried again.
+const RETRY = 5 * 1000
+
 // The P2P side of linking devices: a Corestore with this device's feed and
 // outbox, a Hyperswarm to reach the others, and blind-pairing to link one by
 // a short code. The code keys the pairing on both sides, so the other device
@@ -189,15 +192,20 @@ export default class Devices extends EventEmitter {
   _letting: ReturnType<typeof setTimeout> | null
   // Asleep with the app.
   _asleep: boolean
+  // It couldn't be woken last time, and until the next try.
+  _broken: boolean
+  _retry: number
+  _retrying: ReturnType<typeof setTimeout> | null
   // The network going quiet and coming back, one after the other.
   _turning: Promise<void>
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
-  // how long the network is kept, in ms, for tests.
+  // how long the network is kept, and `retry`: how long until waking it is
+  // tried again, in ms, for tests.
   constructor(
     dir: string,
     saved: Saved | null = null,
-    opts: { bootstrap?: unknown[]; linger?: number } = {}
+    opts: { bootstrap?: unknown[]; linger?: number; retry?: number } = {}
   ) {
     super()
     const old = saved !== null && saved.version !== VERSION
@@ -234,6 +242,9 @@ export default class Devices extends EventEmitter {
     this._linger = opts.linger ?? LINGER
     this._letting = null
     this._asleep = false
+    this._broken = false
+    this._retry = opts.retry ?? RETRY
+    this._retrying = null
     this._turning = Promise.resolve()
 
     this._needLinks()
@@ -293,11 +304,46 @@ export default class Devices extends EventEmitter {
     const turn = this._turning.then(async () => {
       if (this.swarm === null || this.swarm.destroyed) return
       const wanted = !this._asleep && (this._needs.size > 0 || this._letting !== null)
-      if (wanted) await this.swarm.resume()
+      if (this._broken) await this._repair()
+      if (wanted) await this._wake()
       else await this.swarm.suspend()
     })
     this._turning = turn.catch(noop)
     return turn
+  }
+
+  async _wake(): Promise<void> {
+    try {
+      await this.swarm.resume()
+    } catch (err) {
+      this._broken = true
+      this._again()
+      throw err
+    }
+  }
+
+  // After a wake that found no socket, the DHT says it's awake and keeps the
+  // failure for good, so waking it again does nothing. Forget the failure and
+  // put it properly to sleep, to be woken from there.
+  async _repair(): Promise<void> {
+    const { dht } = this.swarm
+    dht.io._binding = null
+    try {
+      await dht.suspend()
+    } catch (err) {
+      this._again()
+      throw err
+    }
+    this._broken = false
+  }
+
+  // Nothing else may ask for the network again, as with only a linked device.
+  _again(): void {
+    if (this._retrying !== null) clearTimeout(this._retrying)
+    this._retrying = setTimeout(() => {
+      this._retrying = null
+      this._turnSoon()
+    }, this._retry)
   }
 
   async ready(): Promise<void> {
@@ -638,6 +684,8 @@ export default class Devices extends EventEmitter {
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
     await this._turning
+    if (this._retrying !== null) clearTimeout(this._retrying)
+    this._retrying = null
     if (this.swarm !== null) {
       await this.pairing.close()
       await this.swarm.destroy()

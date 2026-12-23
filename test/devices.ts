@@ -301,6 +301,57 @@ test('a time it could not go quiet does not stop the next', async (t) => {
   t.pass()
 })
 
+test('a wake that finds no socket is tried again until one is found', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('no-socket'), null, { bootstrap, linger: 20, retry: 100 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  const warnings: string[] = []
+  devices.on('warning', (err: any) => warnings.push(err.message))
+  devices.need('linked')
+  await devices.dht.fullyBootstrapped()
+  await devices.suspend()
+
+  const allow = noSockets(devices.dht, 2)
+  await t.rejects(devices.resume(), /no socket/)
+  await until(() => warnings.length > 0)
+  t.deepStrictEqual(warnings, ['no socket'], 'tried again, and still none')
+  await until(() => devices.swarm.suspended === false)
+  allow()
+  t.notOk(devices.dht.suspended)
+  await devices.dht.findNode(devices.dht.id ?? devices.keyPair.publicKey).finished()
+  t.pass('and it can ask the network things')
+})
+
+test('no longer needed after a wake that failed, the network is quiet', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('no-socket-quiet'), null, { bootstrap, linger: 20, retry: 100 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  devices.need('direct')
+  await devices.dht.fullyBootstrapped()
+  await devices.suspend()
+  const allow = noSockets(devices.dht, 1)
+  await t.rejects(devices.resume(), /no socket/)
+  devices.done('direct')
+  await until(() => devices.dht.suspended)
+  allow()
+  t.ok(devices.swarm.suspended)
+})
+
+// The next `times` the DHT asks the system for its sockets, there are none.
+function noSockets(dht: any, times: number): () => void {
+  const { io } = dht
+  const bind = io._bindSockets
+  io._bindSockets = () => {
+    if (times-- > 0) return Promise.reject(new Error('no socket'))
+    return bind.call(io)
+  }
+  return () => {
+    io._bindSockets = bind
+  }
+}
+
 async function net() {
   const testnet = await createTestnet(3)
   return { testnet, bootstrap: testnet.bootstrap }
