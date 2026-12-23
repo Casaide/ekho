@@ -1193,12 +1193,12 @@ export default class Thread {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
     }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
-    if (english !== null && english !== msg.text) {
+    const report = mine ? null : parseReport(msg.text)
+    if (report === null && english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     } else if (this.ui.messenger.askStands(contact, msg) !== null) {
       this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
     }
-    const report = mine ? null : parseReport(msg.text)
     if (report !== null) {
       this._detail.appendChild(row('signal', reportSignal(report)))
       // Every radio it came through too, as they sent it.
@@ -1257,7 +1257,7 @@ export default class Thread {
     // Any message of theirs can be translated, or shown as written again:
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
-    if (!mine && translator !== null && translator.state === 'on') {
+    if (!mine && report === null && translator !== null && translator.state === 'on') {
       const english = translator.translation(msg.text)
       if (english === null) {
         actions.push(

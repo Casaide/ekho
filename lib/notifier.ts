@@ -1,5 +1,6 @@
 import b4a from 'b4a'
 import { brief } from './brief.ts'
+import { withoutReport } from './signal-report.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, Message, Reaction } from './types.ts'
@@ -257,7 +258,7 @@ export default class Notifier {
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
-    this.sink.show(id, { title, body: brief(text), ...person })
+    this.sink.show(id, { title, body: withoutReport(brief(text)), ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
@@ -266,7 +267,7 @@ export default class Notifier {
     const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
     this.sink.show(REQUESTS, {
       title,
-      body: displayName(contact) + ': ' + brief(msg.text),
+      body: displayName(contact) + ': ' + withoutReport(brief(msg.text)),
       quiet: true
     })
   }

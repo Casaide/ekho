@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
+import { withoutReport } from '../signal-report.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
@@ -335,8 +336,10 @@ export default class Chats {
     const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
     const name = displayName(contact)
 
+    const said = msg === null ? '' : brief(msg.text)
     const preview =
-      msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + brief(msg.text)
+      (msg?.from && contact.channel ? msg.from + ': ' : '') +
+      (msg?.state === 'received' ? withoutReport(said) : said)
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const tag = contact.channel ? roomOf(messenger, contact).tag : null

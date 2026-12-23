@@ -16,15 +16,16 @@ export interface Report {
   snr: number | null
 }
 
-// As a MeshCore app writes it, "@Ana, ack: SNR -1.0 dB, RSSI -113 dBm, 2 hops
-// via F878, CD36", its name in brackets as sent and without over a bridge.
-const APP = /^(?:@(?:\[([^\]]{1,40})\]|([^[].{0,39}?))[,:]? |, ?)?ack: (.+)$/i
+// As a MeshCore app writes it: "@[Ana], ack: SNR -1.0 dB, RSSI -113 dBm, 2
+// hops via F878, CD36". A name only in its brackets (lib/mentions.ts): bare, it
+// can't be told from words someone typed.
+const APP = /^(?:@\[([^\]]{1,40})\],? |, ?)?ack: (.+)$/i
 // As test bots do: "ack @[Ana] | 01,5f (2 hops) | SNR: 15 dB | RSSI: -120 dBm
 // | Received at: 21:25:45", or "@[Ana] | 2 hops | snr 6.5 | heard 2x".
-const BOT = /^(?:ack )?@(?:\[([^\]]{1,40})\]|([^[].{0,39}?)) \| (.+)$/i
+const BOT = /^(?:ack )?@\[([^\]]{1,40})\] \| (.+)$/i
 
-// The radios it came through, which a bridge may cut short anywhere.
-const VIA = / via(?: [0-9a-f, ]*)?$/i
+// The radios it came through, in capitals, which a bridge may cut short.
+const VIA = / via(?: ?| (?:[0-9A-F]{2}){1,3}(?:, (?:[0-9A-F]{2}){1,3})*(?:, ?[0-9A-F]{0,5})?)$/
 
 const RSSI = /^RSSI:? ?(-\d{1,3}) ?dBm$/i
 const SNR = /^SNR:? ?(-?\d{1,2}(?:\.\d{1,2})?)(?: ?dB)?$/i
@@ -37,9 +38,9 @@ export function parseReport(text: string): Report | null {
   const app = APP.exec(line)
   const said = app ?? BOT.exec(line)
   if (said === null) return null
-  const parts = app !== null ? said[3].replace(VIA, '').split(', ') : said[3].split(' | ')
+  const parts = app !== null ? said[2].replace(VIA, '').split(', ') : said[2].split(' | ')
 
-  const report: Report = { who: said[1] ?? said[2] ?? null, hops: null, rssi: null, snr: null }
+  const report: Report = { who: said[1] ?? null, hops: null, rssi: null, snr: null }
   for (const part of parts) {
     const rssi = RSSI.exec(part)
     const snr = SNR.exec(part)
@@ -66,7 +67,7 @@ export function reportSignal({ hops, rssi, snr }: Report): string {
   const said = []
   if (rssi !== null) said.push(rssi + ' dBm')
   if (snr !== null) said.push('SNR ' + snr + ' dB')
-  const from = hops === null || hops === 0 ? '' : ', from the last radio it came through'
+  const from = hops === 0 ? '' : ', from the last radio it came through'
   return said.join(', ') + from
 }
 

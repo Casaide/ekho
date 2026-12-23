@@ -3135,7 +3135,7 @@ test('a signal report shows as one quiet line, with the numbers and radios on a 
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   stream.serve(':dom!u@h JOIN #hills\r\n')
-  const sent = '@Ana, ack: SNR -1.0 dB, RSSI -113 dBm, 10 hops via AA01, BB02, CC03'
+  const sent = '@[Ana], ack: SNR -1.0 dB, RSSI -113 dBm, 10 hops via AA01, BB02, CC03'
   stream.serve(':Ivo|mc!u@h PRIVMSG #hills :' + sent + '\r\n')
   stream.serve(':Ivo|mc!u@h PRIVMSG #hills :' + sent + ', nice one\r\n')
   const ui = new Ui(messenger, actions(), { compact: true })
