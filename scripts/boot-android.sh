@@ -34,6 +34,7 @@ for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTI
   adb shell pm grant $app android.permission.$permission
 done
 
+adb shell dumpsys deviceidle whitelist +$app
 states=$(mktemp -d)
 : > "$states/none"
 python3 scripts/demo-state.py > "$states/current.json"
@@ -73,6 +74,7 @@ for state in "$states"/*; do
   sleep "$wait"
   # The background service restarts a process that died, so a new pid, or
   # anything in the crash buffer, is a death too.
+  adb shell dumpsys activity activities | grep -i 'ResumedActivity' || true
   now=$(adb shell pidof $app | tr -d '\r')
   crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
   # A restart moves the first run's errors to errors.previous.log.

@@ -881,7 +881,7 @@ messenger.on('message', save)
 // ekho has left.
 function saveAndSend(): void {
   saveNow()
-  if (!messenger.unsent) return
+  if (!(messenger as any).unsent) return
   guard('messages', () => messenger.sendNow())
   saveNow()
 }
@@ -2763,7 +2763,7 @@ setTimeout(async () => {
       }, 3)
       await wait(2500)
       clearInterval(look)
-      say(lines.splice(0).join(' '))
+      say('via ' + m.thread(c).at(-1).via + ' ' + m.thread(c).at(-1).state + ' visible ' + shownUi?.visible + ' ' + lines.splice(0).join(' '))
     }
   } catch (err) {
     say('failed ' + (err as Error).stack)
