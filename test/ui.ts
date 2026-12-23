@@ -5924,16 +5924,17 @@ test("a machine's info says how it stands, and what to do", (t) => {
   now('broken')
 })
 
-function tapped(node: any) {
+async function tapped(node: any) {
   node.emit('pointerdown', { x: 10, y: 10 })
   node.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
 }
 
-test('a machine is renamed for good, with no alias beside another name', (t) => {
+test('a machine is renamed for good, with no alias beside another name', async (t) => {
   const { messenger, ui } = withMachines(t)
   const contact = messenger.addMachine(NAS)
   ui.showInfo(contact)
-  tapped(pressable(ui.root, 'rename')!)
+  await tapped(pressable(ui.root, 'rename')!)
   t.equal(ui._contact._alias.value, NAS.name, 'starting from the name it has')
   t.notOk(texts(ui.root).some((s) => s.includes('alias')))
   ui._contact._alias.value = ' Mac '
@@ -5942,7 +5943,7 @@ test('a machine is renamed for good, with no alias beside another name', (t) => 
   t.equal(contact.alias, null)
   t.notOk(texts(ui.root).includes(NAS.name), 'the old name is gone')
 
-  tapped(pressable(ui.root, 'rename')!)
+  await tapped(pressable(ui.root, 'rename')!)
   ui._contact._alias.value = ''
   ui._contact._alias.emit('submit')
   t.equal(contact.name, 'Mac', 'never left without one')
@@ -5961,6 +5962,11 @@ test('what on a machine a message is from shows over it, not in it', (t) => {
   t.ok(shown.includes('all pass'))
   t.notOk(shown.includes('build: all pass'), 'said once')
   t.ok(shown.includes('note: no source'), 'words that only look like one stay')
+  const asked = { source: 'backup', choices: ['yes', 'no'] }
+  const text = 'backup: Again?\n\nAnswer: yes / no'
+  messenger._onmachine({ ...came, id: 'c', text, ...asked } as never)
+  ui.render()
+  t.ok(texts(ui.root).includes('Again?'), 'beside its answers too')
   const [first] = messenger.thread(contact)
   t.equal(first.text, 'build: all pass', 'whole for lists and notifications')
 })
@@ -5977,6 +5983,49 @@ test("a machine's conversation is private, and says how it goes", (t) => {
   const [msg] = messenger.thread(contact)
   t.equal(msg.state, 'failed', 'with nothing to send it')
   t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
+})
+
+test("a machine's question shows its answers as buttons, until one is given", async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  const carrier: any = messenger.machines ?? new EventEmitter()
+  const outs: any[] = []
+  Object.assign(carrier, {
+    name: 'ntfy-private',
+    state: 'on',
+    caps: { data: true, private: true, text: 2282 },
+    live: () => true,
+    reaches: () => 'now',
+    peers: () => [],
+    send: (_: any, out: any) => {
+      outs.push(out)
+      return { id: 1, via: 'ntfy-private', state: 'sent', reason: null, address: NAS.key, next: [] }
+    }
+  })
+  messenger.setMachines(carrier)
+  const ask = (id: string, text: string, choices: string[]) => {
+    carrier.emit('message', {
+      via: 'ntfy-private',
+      from: NAS.key,
+      id,
+      text: text + '\n\nAnswer: ' + choices.join(' / '),
+      choices
+    })
+  }
+  ask('a'.repeat(64), 'restart tonight?', ['yes', 'no'])
+  ui.select(contact)
+  const says = (words: string) => texts(ui.root).includes(words)
+  t.ok(says('restart tonight?'), 'the answers are not written out too')
+  t.ok(says('yes') && says('no'))
+
+  await pressOn(ui, 'yes')
+  t.deepStrictEqual(outs, [{ text: 'yes', answering: 'a'.repeat(64) }])
+  t.notOk(says('no'), 'nothing left to tap')
+  t.ok(says('↩️ nas: restart tonight?'), 'and what was answered')
+  t.equal(messenger.thread(contact).length, 2)
+  const [asked] = messenger.thread(contact)
+  ui._thread._choose(asked, 'no')
+  t.equal(outs.length, 1, 'a second tap answers nothing')
 })
 
 test('a link for a machine you have says where your answers would go', (t) => {

@@ -334,6 +334,9 @@ export interface Message {
   // or `origin`), where its path carries one: only its sender's word. The text
   // says it too.
   answers?: string
+  // Received from a machine: the answers it takes, shown as buttons while it
+  // waits for one (`Messenger.choices`). The text lists them too.
+  choices?: string[]
   // From a machine: what on it sent this (a program, a job), as it says. The
   // text starts with it too, for lists and notifications (lib/source.ts).
   source?: string
@@ -348,8 +351,8 @@ export interface Message {
   wrote?: string
   // Ours, sent as an action (`/me`): what was done. Its text is `* nick does`.
   action?: string
-  // Over Nostr: the message's own id (its rumor's), the same on both
-  // sides, so a copy that came another way is known as this one.
+  // Over Nostr, or from a machine over ntfy: the message's own id (its
+  // rumor's), the same on both sides, so a copy that came another way is known as this one.
   rumor?: string
   // Ours over Nostr: how many copies of it went into our log with them.
   copies?: number

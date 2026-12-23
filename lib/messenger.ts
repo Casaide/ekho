@@ -1124,7 +1124,7 @@ export default class Messenger extends EventEmitter {
       // nothing here.
       if (machine !== null) {
         if (!machine.saved || m.data !== undefined) return
-        this._takeNostr(machine, m)
+        this._takeNostr(machine, m, besideIn(m))
         this.emit('machine-wrote', machine)
         return
       }
@@ -1487,6 +1487,28 @@ export default class Messenger extends EventEmitter {
     const said = before.filter((m) => this._quotable(m) === quoted.words)
     const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
+  }
+
+  // The answers a machine's question still waits for one of, or null: once you
+  // gave one, tapped or written, or it said it's too late.
+  choices(msg: Message): string[] | null {
+    const contact = this._of(msg)
+    if (msg.choices === undefined || contact.machine === null || !contact.saved) return null
+    const name = nameOf(msg)
+    const thread = this.thread(contact)
+    // The words alone answer the question before them, not an earlier one.
+    const after = thread.slice(thread.indexOf(msg) + 1)
+    const next = after.findIndex((m) => m.choices !== undefined)
+    const plain = next === -1 ? after : after.slice(0, next)
+    const done = (m: Message) => {
+      const named = m.answers !== undefined && m.answers === name
+      if (m.state === 'received') return named
+      if (m.state === 'failed' || !(named || (m.answers === undefined && plain.includes(m)))) {
+        return false
+      }
+      return msg.choices!.some((choice) => sameWords(choice, m.text))
+    }
+    return thread.some(done) ? null : msg.choices
   }
 
   // Of those that begin as a reply quotes, the ones it may mean, no further
@@ -3313,7 +3335,7 @@ export default class Messenger extends EventEmitter {
     this._takeNostr(contact ?? this.contacts.add({ nostr: m.from }), m)
   }
 
-  _takeNostr(contact: Contact, m: Incoming): void {
+  _takeNostr(contact: Contact, m: Incoming, more: Partial<Message> = {}): void {
     // Come already: over their log, sent again when this didn't get here, or
     // over another relay.
     if (m.id !== undefined) {
@@ -3340,7 +3362,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
       ...answersOf(m.answering),
-      ...(contact.machine === null ? {} : sourceIn(m)),
+      ...more,
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3361,10 +3383,12 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: m.from,
+      ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...answersOf(m.answering),
+      ...besideIn(m),
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the machine's clock be ahead.
       time: Math.min(m.at ?? Infinity, this.now()),
-      ...sourceIn(m),
       ...proofOf(m, 'ntfy-private')
     })
   }
@@ -3984,6 +4008,21 @@ function answersOf(name: unknown): { answers?: string } {
   return isName(name) ? { answers: name } : {}
 }
 
+// However they were spaced or capitalised, as a machine reads them.
+function sameWords(a: string, b: string): boolean {
+  const tidy = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+  return tidy(a) === tidy(b)
+}
+
+// What a machine says beside its text: the answers its question takes, and
+// what on it this is from.
+function besideIn(m: Incoming): { choices?: string[]; source?: string } {
+  return {
+    ...(m.choices === undefined ? {} : { choices: m.choices }),
+    ...(m.source === undefined ? {} : { source: m.source })
+  }
+}
+
 // Only an emoji, on what its text quotes.
 function isReaction(msg: Message): boolean {
   const quoted = readReply(msg.text)
@@ -4100,9 +4139,4 @@ export function lastKnown(thread: Message[]): number | null {
 function wayOr(contact: Contact, route: Via): Via {
   const ways = contact.channel ? [] : waysTo(contact)
   return ways.length === 0 || ways.includes(route) ? route : ways[0]
-}
-
-// What on a machine its message is from.
-function sourceIn(m: Incoming): { source?: string } {
-  return m.source === undefined ? {} : { source: m.source }
 }

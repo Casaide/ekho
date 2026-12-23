@@ -50,7 +50,7 @@ noor = person('ble:' + 'b2' * 32, 'Noor', ble=['b2' * 32])
 # that changes. Only in the state that opens her chat.
 anna = person('nostr:' + 'c3' * 32, 'Anna', nostr=['c3' * 32], nicks=['anna'])
 # A server at home that writes over ntfy.
-BOX = 'd4' * 32
+BOX = '2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4'
 box = {**met(person('machine:' + BOX, 'home server'), machine=BOX),
        'machine': {'key': BOX, 'inbox': 'https://ntfy.example.net/box'}}
 jules = person('irc:jules', 'jules', nicks=['jules'], saved=False)
@@ -64,6 +64,12 @@ place = room('geo:u10j0', '#u10j0')
 # In Bulgarian, for the translation screenshot: shown in English with
 # --translations=scripts/demo-translations.json.
 hike = room('#hiking')
+
+# An alert on the topic, as ntfy sends it.
+def alert(title, body, ago, **more):
+    m = msg(topic['id'], title + '\n' + body, 'ntfy', 'received', ago, address=topic['id'])
+    m['alert'] = {'title': title, 'body': body, **more}
+    return m
 
 threads = {
     lena['id']: [
@@ -93,9 +99,12 @@ threads = {
     ],
     box['id']: [
         msg(box['id'], 'backup finished, 212 GB in 41 min', 'ntfy-private', 'received', 640, key=BOX),
-        msg(box['id'], 'updates are ready. restart tonight? yes / no', 'ntfy-private', 'received', 22, key=BOX),
-        msg(box['id'], 'yes', 'ntfy-private', 'sent', 21),
-        msg(box['id'], 'ok, at 03:00', 'ntfy-private', 'received', 20, key=BOX),
+        {**msg(box['id'], 'the disk is 91% full. clear old logs?\n\nAnswer: yes / no', 'ntfy-private', 'received', 62, key=BOX),
+         'rumor': 'e5' * 32, 'choices': ['yes', 'no']},
+        {**msg(box['id'], 'yes', 'ntfy-private', 'sent', 61), 'answers': 'e5' * 32},
+        msg(box['id'], 'done, 38 GB freed', 'ntfy-private', 'received', 60, key=BOX),
+        {**msg(box['id'], 'updates are ready. restart tonight?\n\nAnswer: yes / no', 'ntfy-private', 'received', 20, key=BOX),
+         'rumor': 'e6' * 32, 'choices': ['yes', 'no']},
     ],
     jules['id']: [
         msg(jules['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='jules'),
@@ -113,7 +122,11 @@ threads = {
         msg(hills['id'], 'meetup moved to the hut, 10:00', 'irc', 'received', 60, sender='ana', address='#hilltops'),
     ],
     topic['id']: [
-        msg(topic['id'], 'wind 40 km/h on the ridge after 14:00', 'ntfy', 'received', 50, address=topic['id']),
+        alert('Weather station', 'battery at 80%', 400, priority=2, tags=['battery']),
+        alert('Ridge webcam', 'clear above the hut', 130, tags=['camera'], file={
+            'name': 'hut.jpg', 'type': 'image/jpeg', 'url': topic['id'].replace('trail-weather', 'file/hut.jpg')}),
+        alert('Wind on the ridge', '40 km/h after 14:00', 90, tags=['wind_face']),
+        alert('Storm warning', 'be off the ridge by 16:00', 50, priority=5, tags=['warning', 'ridge']),
     ],
     place['id']: [
         msg(place['id'], 'anyone at the market? stall 12 has antennas', 'geo', 'received', 15, sender='kit', address='#u10j0'),
@@ -163,9 +176,14 @@ if '--channel-link' in sys.argv:
     link = 'https://meshtastic.org/e/?add=true#CiwSIEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gGghodXQga2V5cw'
     threads[aiko['id']].append(msg(aiko['id'], 'join my private radio channel hut keys: ' + link, 'nostr', 'received', 3, address=AIKO, key=AIKO))
 
+# A contact sends a link, its preview kept by docs/screenshots/previews.ts.
+if '--link' in sys.argv:
+    threads[aiko['id']].append(msg(aiko['id'], 'this is where we sleep on saturday https://trails.example.org/ridge-hut', 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[aiko['id']].append(msg(aiko['id'], 'looks perfect, count me in', 'nostr', 'sent', 2, address=AIKO))
+
 # A contact sends where they are, and someone in a channel does from an iPhone.
 if '--position' in sys.argv:
-    threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.52410&mlon=-0.07140', 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.53620&mlon=-0.05080', 'nostr', 'received', 3, address=AIKO, key=AIKO))
     threads[aiko['id']].append(msg(aiko['id'], 'coming! I am near here: https://www.openstreetmap.org/?mlat=51.50&mlon=-0.12', 'nostr', 'sent', 2, address=AIKO))
     threads[mesh['id']].append(msg(mesh['id'], '📍 Ridge relay has shared their position with you.', 'lora', 'received', 6, sender='Ridge relay', hops=1, address='!51d6e0aa'))
 
