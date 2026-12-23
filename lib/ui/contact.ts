@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
+import { standing as roomStanding } from './controls.ts'
 import {
   displayName,
   hasPrivateWay,
@@ -753,6 +754,16 @@ export default class ContactScreen {
       for (const key of contact.nostr) {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
+      if (contact.fleet !== null) {
+        content.appendChild(
+          row(
+            'room',
+            contact.fleet.slice(0, 12) + '…',
+            roomStanding(this.ui, contact),
+            colors.accent
+          )
+        )
+      }
       if (contact.machine !== null) {
         const inbox = inboxOf(contact)
         if (inbox !== null) {
@@ -802,7 +813,9 @@ export default class ContactScreen {
         }
       }
       for (const nick of contact.nicks) this._radioOf(contact, nick)
-      if (contact.machine !== null) {
+      if (contact.fleet !== null) {
+        // Only what it can do, and nothing to join it with.
+      } else if (contact.machine !== null) {
         this._proofs(contact, name)
       } else {
         if (!placed) {
@@ -842,7 +855,7 @@ export default class ContactScreen {
         )
       }
     } else {
-      const open = isTopic(contact) ? 'see its alerts' : 'message'
+      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
       content.appendChild(button(open, () => this.ui.select(contact), primary()))
       const pinned = this.ui.isPinned(contact)
       content.appendChild(

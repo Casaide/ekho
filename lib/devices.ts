@@ -118,7 +118,7 @@ const LINGER = 30 * 1000
 
 // What can need the network: devices linked, a code shown, one being used,
 // and someone agreed with to connect directly (lib/direct.ts).
-export type Need = 'linked' | 'code' | 'join' | 'direct'
+export type Need = 'linked' | 'code' | 'join' | 'direct' | 'controls'
 
 // How long a linking code works for, and how long a device waits for an
 // answer to one.

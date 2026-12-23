@@ -15,6 +15,7 @@ import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
+import Fleets from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
@@ -506,10 +507,18 @@ let openUrl: ((url: string) => void) | null = null
 // device holds the radio and IRC, and this one mirrors it (lib/linker.ts).
 const linkerName =
   Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
+// `--dht=49737` uses the DHT on that port of this computer instead of the
+// public one, for trying things with nothing reaching the network.
+const dhtArg = Bare.argv.map((a) => /^--dht=(\d+)$/.exec(a)).find((m) => m !== null)
+const bootstrap = dhtArg ? [{ host: '127.0.0.1', port: Number(dhtArg[1]) }] : undefined
 const linker = part(
   'linked devices',
-  () => new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, { name: linkerName }),
-  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName })
+  () =>
+    new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
+      name: linkerName,
+      bootstrap
+    }),
+  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName, bootstrap })
 )
 
 // Phones close by: conversations met in person as replicated logs (anypath's
@@ -629,6 +638,12 @@ const direct =
           }),
         null
       )
+// The rooms you control: connected to while ekho is on screen.
+const fleets = starts.run(
+  'controls',
+  () => new Fleets(linker.devices, saved?.fleets?.words ?? null),
+  null
+)
 // Who to connect to: whoever's chat is open, then those with messages
 // waiting in their log.
 // Files between contacts, once started below.
@@ -878,7 +893,8 @@ function state() {
     logs: logs?.toJSON(),
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
-    machines: machines?.toJSON() ?? saved?.machines ?? null
+    machines: machines?.toJSON() ?? saved?.machines ?? null,
+    fleets: fleets?.toJSON() ?? saved?.fleets ?? null
   }
 }
 
@@ -2468,6 +2484,25 @@ if (machines !== null) {
   })
   Bare.on('suspend', () => current.onScreen(false))
   Bare.on('resume', () => current.onScreen(true))
+}
+
+// Rooms you control: which there are, and what happens in them, said in their
+// chats. A linked device has none: it's the phone that's let in.
+if (fleets !== null) {
+  ui.setFleets(fleets)
+  const sync = () =>
+    guard('controls', () => fleets.use(linker.linked ? [] : ui.roomContacts().map((c) => c.fleet!)))
+  messenger.on('contacts', sync)
+  linker.on('role', sync)
+  linked.then(sync, sync)
+  fleets.on('identity', save)
+  fleets.on('happened', ((key: string, _thing: unknown, label: string, change: boolean) =>
+    guard('controls', () => {
+      const contact = messenger.contacts.get('fleet:' + key)
+      if (contact !== null) messenger.happened(contact, label, { change })
+    })) as never)
+  Bare.on('suspend', () => fleets.onScreen(false))
+  Bare.on('resume', () => fleets.onScreen(true))
 }
 
 // A machine's code scanned with the camera, or its link tapped, opens ekho:

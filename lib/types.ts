@@ -156,6 +156,9 @@ export interface Contact {
   // A server, a script or a home that writes to you over ntfy
   // (lib/machines.ts), or null for anyone else.
   machine: MachineAddress | null
+  // A room with things to control (lib/fleets.ts): the key of its Master
+  // Control, hex, or null for anyone else.
+  fleet: string | null
   // For a channel: what in it notifies you, or null until the user chooses
   // (`Messenger.notifies` says what that means).
   notify: Notify | null
@@ -424,6 +427,9 @@ export interface Message {
   // Something that happened in the conversation, not words of theirs: a key
   // they added later. Never unread, never notified.
   notice?: true
+  // A notice after which things start afresh, as when a puzzle is reset: a
+  // line across the chat.
+  change?: true
 }
 
 export interface Quote {
