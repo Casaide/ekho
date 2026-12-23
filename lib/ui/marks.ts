@@ -120,9 +120,9 @@ export default class Marks {
       this._shown = ''
       this._value = null
     }
-    // Pasted over, it's lost, though the same name may be in what's pasted.
+    // Typed or pasted over, its colour is lost, or left on what's there now.
     this._input.on('keypress', ({ start, end }: Spot) => {
-      if (this._spots.some((spot) => start <= spot.start && end >= spot.end)) this._shown = ''
+      if (this._spots.some((spot) => start <= spot.start && end >= spot.end)) this._stale = true
     })
   }
 }

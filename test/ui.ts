@@ -5309,6 +5309,11 @@ test('a field with colours of its own is written to only when the names change',
   t.equal(written.length, 3, 'nor has text pasted over it')
   marks.show('@lena you', [])
   t.equal(written.length, 3, 'someone leaving halfway a word leaves the box alone')
+
+  field.emit('keypress', { text: 'you', start: 0, end: 5 })
+  marks.show('you you', [])
+  await wait(700)
+  t.deepStrictEqual(written.splice(3), ['you you|'], 'what replaces a name has no colour')
 })
 
 test('a mention stays in a message that goes out translated', (t) => {
