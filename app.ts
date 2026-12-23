@@ -876,7 +876,7 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
 
 messenger.on('message', save)
 function leave(): void {
-  guard('messages', () => messenger.sendNow())
+  
   saveNow()
 }
 Bare.on('suspend', leave)

@@ -1077,15 +1077,14 @@ export default class Thread {
   // the reader moves on.
   _toBottom(): void {
     this._drop()
-    this._tries = TRIES + EARLY
+    this._tries = TRIES
     this._chase()
   }
 
   _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
     if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
-    // Closely at first: a line just added is out of view until it's there.
-    this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
+    this._timers = [setTimeout(() => this._chase(), 50)]
   }
 
   // How far down the list can be scrolled. Android's leaves out the padding
@@ -2767,11 +2766,11 @@ export default class Thread {
         ? this.ui.messenger.send(contact, value, wrote)
         : this.ui.messenger.reply(this._replyTo, value, wrote)
     this._input.value = ''
-    this._replyTo = null
+    this._reply(null)
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
-    this._open = sent.state === 'failed' && sent.reason === 'NO_NODE' ? sent : null
-    // Once: until it's drawn, the tap has done nothing.
+    if (sent.state === 'failed' && sent.reason === 'NO_NODE') this._open = sent
+    this.renderCompose()
     this.render()
   }
 }
@@ -2868,8 +2867,6 @@ const VIDEOS = 2
 const LIVE = 4
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
-// How many more come before those, 5 milliseconds apart, going to the end.
-const EARLY = 20
 // Around what's in the list.
 const PADDING = 16
 // How soon after SEND asks another tap is taken for the same one.
