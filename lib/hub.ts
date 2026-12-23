@@ -444,6 +444,7 @@ export default class Hub extends EventEmitter {
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
+        ...(command.answers === undefined ? {} : { answers: command.answers }),
         ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
         ...(command.sealed === true ? { sealed: true } : {})
       })
@@ -568,6 +569,8 @@ function valid(command: any): boolean {
       (command.via === null ||
         ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
+      (command.answers === undefined ||
+        (typeof command.answers === 'string' && command.answers.length <= 100)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.sealed === undefined || command.sealed === true) &&
       (command.wrote === undefined ||

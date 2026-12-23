@@ -4717,6 +4717,12 @@ test('a tap on what a reply answers goes to it, however far up, and lights it', 
   t.notOk(thread._views.has(original.id), 'not among those shown')
   t.ok(texts(ui.root).includes('in words'), 'the text without what it quotes')
 
+  hear('↩️ "ivan: far up": 🔥')
+  ui.render()
+  t.ok(texts(thread._list).includes('🔥'), 'an emoji in words is on the message')
+  t.equal(texts(thread._list).filter((s) => s.includes('far up')).length, 2, 'and no line')
+  await wait(400)
+
   // In view already: only lit.
   const end = thread._list.contentOffset.y
   await pressOn(ui, '↩️ ivan: far up')

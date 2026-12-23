@@ -98,13 +98,15 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
-IRC has no replies, so there one goes as text, written the way people on IRC asked for:
+Between people using ekho they show the same way over Nostr, Bluetooth and direct connections. The text says what's answered too, so other apps and older versions of ekho still make sense of it:
 
 ```
 ↩️ "lena: and the…": 👍
 ```
 
-In ekho a reply shows the message it answers above it, whichever way it came. Tap that line to go to the original: it lights up for a moment. If the original is no longer there, or nothing in the chat matches what an IRC reply quotes, the line is only words.
+IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
+
+Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
 ## Mentions
 

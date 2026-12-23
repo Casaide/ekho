@@ -16,6 +16,7 @@ import Contacts, {
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
+import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { holdsKey } from './channel-link.ts'
@@ -288,6 +289,8 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
+  // Each message's words as a reply quotes them, while its text stays.
+  _quotables: WeakMap<Message, { text: string; words: string }>
   // Your last yes to each key that asked to connect: when to try it again,
   // how long the wait is after, and what it's sent as once it's on its way.
   _answers: Map<
@@ -357,6 +360,7 @@ export default class Messenger extends EventEmitter {
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
+    this._quotables = new WeakMap()
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
@@ -1369,15 +1373,19 @@ export default class Messenger extends EventEmitter {
   // apps do. IRC has no such thing, so elsewhere it's in the text, the way
   // motaba's own app writes it, as mirco suggested: ↩️, then who said it
   // and the first two words, then the answer: `↩️ "mirco: and the…": 👍`.
+  // Beside that goes the name both ends know the message by, where they share
+  // one and the path carries it.
   reply(msg: Message, text: string, opts: { wrote?: string; sealed?: true } = {}): Message {
     const contact = this.contacts.get(msg.contact)!
     const packet = this._answerable(contact, msg)
     if (packet !== null) {
       return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
     }
-    const prefix = this.replyTo(msg)
-    const wrote = opts.wrote === undefined ? {} : { wrote: prefix + opts.wrote }
-    return this.send(contact, prefix + text, { ...opts, ...wrote })
+    const before = this.replyTo(msg)
+    const wrote = opts.wrote === undefined ? {} : { wrote: before + opts.wrote }
+    const name = nameOf(msg)
+    const answers = name === undefined ? {} : { answers: name }
+    return this.send(contact, before + text, { ...opts, ...wrote, ...answers })
   }
 
   // What goes before a reply's text where the text has to say it. The name
@@ -1392,23 +1400,86 @@ export default class Messenger extends EventEmitter {
   }
 
   // The message a reply answers, if it's still here: by its packet over LoRa,
-  // else the latest before it with the name and words quoted in the text. In
-  // a direct conversation the words are enough, as what each calls the other
-  // can differ; in a channel the name has to be right too, as the wrong
-  // message is worse than none.
+  // or the name both ends know it by; else the one before it with the name and
+  // words its text quotes. Of several that said just the same, the latest; none
+  // of several that only begin alike, as the wrong one is worse than none.
   original(msg: Message): Message | null {
-    const contact = this._of(msg)
     if (msg.reply !== undefined) {
-      const found = this._byPacket(contact, msg.reply.packet)
+      const found = this._byPacket(this._of(msg), msg.reply.packet)
       return found === msg ? null : found
     }
-    const quoted = quotedIn(msg.text)
-    if (quoted === null) return null
+    const named = this._named(msg)
+    if (named !== null) return named
+    const quoted = this._quotedBy(msg)
+    return quoted.every((m) => m.text === quoted[0].text) ? (quoted.at(-1) ?? null) : null
+  }
+
+  // By the name it gives, which only says what its sender says.
+  _named(msg: Message): Message | null {
+    if (msg.answers === undefined) return null
+    const thread = this.thread(this._of(msg))
+    return thread.find((m) => m !== msg && nameOf(m) === msg.answers) ?? null
+  }
+
+  // Those its text may mean. In a direct conversation the words are enough, as
+  // what each calls the other can differ; in a channel the name has to be
+  // right too.
+  _quotedBy(msg: Message): Message[] {
+    const quoted = readReply(msg.text)
+    if (quoted === null) return []
+    const contact = this._of(msg)
     const thread = this.thread(contact)
-    const before = thread.slice(0, thread.indexOf(msg)).filter((m) => m.notice !== true)
-    const said = (m: Message) => quotable(m.text) === quoted.words
-    const named = before.findLast((m) => this._goesAs(contact, m, msg, quoted.name) && said(m))
-    return named ?? (contact.channel ? null : (before.findLast(said) ?? null))
+    const said = thread
+      .slice(0, thread.indexOf(msg))
+      .filter((m) => m.notice !== true && this._quotable(m) === quoted.words)
+    const named = said.filter((m) => this._goesAs(contact, m, msg, quoted.name))
+    return named.length > 0 || contact.channel ? named : said
+  }
+
+  // The message a line is only an emoji on, or null for any other line: one
+  // still to be sent again is a line, to say so. Named, or the only one it can
+  // mean.
+  reactsTo(msg: Message): Message | null {
+    if (msg.state === 'failed' || isWaiting(msg) || !isReaction(msg)) return null
+    const quoted = this._quotedBy(msg)
+    const on = this._named(msg) ?? (quoted.length === 1 ? quoted[0] : null)
+    // One on a line that isn't shown as one would be lost.
+    return on === null || isReaction(on) ? null : on
+  }
+
+  // Everywhere but over LoRa an emoji on a message is a message of its own,
+  // shown on the one it's on instead: those, and the lines they are.
+  reactions(contact: Contact): { on: Map<Message, Reaction[]>; lines: Set<Message> } {
+    const on = new Map<Message, Reaction[]>()
+    const lines = new Set<Message>()
+    for (const msg of this.thread(contact)) {
+      const to = this.reactsTo(msg)
+      if (to === null) continue
+      const mine = msg.state !== 'received'
+      const emoji = readReply(msg.text)!.answer
+      const from = mine ? null : (msg.from ?? displayName(contact))
+      const address = mine ? null : (msg.from ?? contact.id)
+      const known = on.get(to) ?? []
+      const all = [...(to.reactions ?? []), ...known]
+      const theirs = all.filter((r) => r.address === address)
+      if (!theirs.some((r) => r.emoji === emoji)) {
+        // Too many: it stays a line.
+        if (theirs.length >= EACH || all.length >= REACTIONS) continue
+        on.set(to, [...known, { emoji, from, address, ...(mine ? { state: msg.state } : {}) }])
+      }
+      lines.add(msg)
+    }
+    return { on, lines }
+  }
+
+  // A message's words as a reply quotes them, kept while its text stays: they
+  // are asked for over a whole conversation, each time it's drawn.
+  _quotable(msg: Message): string {
+    const known = this._quotables.get(msg)
+    if (known?.text === msg.text) return known.words
+    const quoted = words(unlinked(msg.text.slice(0, QUOTED)))
+    this._quotables.set(msg, { text: msg.text, words: quoted })
+    return quoted
   }
 
   // Whether `name`, quoted in `reply`, is who sent this one. `me` is whoever
@@ -2062,6 +2133,8 @@ export default class Messenger extends EventEmitter {
       // What it answers, and that message's number in the feed (`reply`).
       reply?: Quote
       ref?: number
+      // The same by the name both ends know it by, which the text says too.
+      answers?: string
       // Only by a way nobody else can read: a linked device showed it so.
       sealed?: true
     } = {}
@@ -2080,6 +2153,7 @@ export default class Messenger extends EventEmitter {
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
     if (opts.reply !== undefined) msg.reply = opts.reply
+    if (opts.answers !== undefined) msg.answers = opts.answers
     if (opts.sealed && !SEALED.includes(msg.via)) {
       msg.via = 'lora'
       msg.key = 'private'
@@ -2098,6 +2172,7 @@ export default class Messenger extends EventEmitter {
         via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
+        ...(opts.answers === undefined ? {} : { answers: opts.answers }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })
@@ -2336,9 +2411,9 @@ export default class Messenger extends EventEmitter {
   // What a message answers over the radio, put in its text for another way.
   _withQuote(msg: Message, prefixOf: (quoted: Quote) => string): void {
     if (msg.reply === undefined) return
-    const prefix = prefixOf(msg.reply)
-    msg.text = prefix + msg.text
-    if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+    const before = prefixOf(msg.reply)
+    msg.text = before + msg.text
+    if (msg.wrote !== undefined) msg.wrote = before + msg.wrote
     delete msg.reply
   }
 
@@ -2462,6 +2537,7 @@ export default class Messenger extends EventEmitter {
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
+    if (msg.answers !== undefined) out.answering = msg.answers
     const carrier = this._carrierFor(msg.via)
     // Never turned on here: the only way to someone can be one of those.
     if (carrier === null) {
@@ -2479,6 +2555,8 @@ export default class Messenger extends EventEmitter {
     // Its own id, to know a copy sent again another way as this one.
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
+    // In a log it's known once written: said as it's delivered.
+    delete msg.origin
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -2658,6 +2736,7 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     linked(msg, sent)
+    if (sent.via === 'log' && sent.ref !== undefined) msg.origin = sent.ref
     const contact = this.contacts.get(msg.contact)
     if (contact !== null) this._await(contact, msg)
 
@@ -2822,6 +2901,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       time: m.at ?? this.now(),
       ...(m.id === undefined ? {} : { origin: m.id }),
+      ...answersOf(m.answering),
       ...linkOf(m),
       ...proofOf(m, 'log')
     })
@@ -2922,7 +3002,12 @@ export default class Messenger extends EventEmitter {
         msg.rumor ??= this._refOf(contact, msg)
       } else if (msg.time < since || msg.state !== 'sent') continue
       if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
-      const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
+      const body = JSON.stringify({
+        id: msg.rumor,
+        text: msg.text,
+        at: msg.time,
+        answers: msg.answers
+      })
       const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
       if (sent.state === 'failed') continue
       this._sentAgain.add(msg)
@@ -2936,13 +3021,14 @@ export default class Messenger extends EventEmitter {
     if (contact.nostr.length === 0) return String(msg.id)
     const written = (msg.dated ??= this._datedAt(contact, msg))
     const action = msg.action === undefined ? {} : { action: msg.action }
-    return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action })
+    const answers = msg.answers === undefined ? {} : { answering: msg.answers }
+    return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action, ...answers })
   }
 
   // A copy over their log of what they sent over Nostr: folded into the
   // original if that came, else theirs now, where they wrote it.
   _onagain(contact: Contact, m: Incoming): void {
-    let copy: { id: unknown; text: unknown; at: unknown }
+    let copy: { id: unknown; text: unknown; at: unknown; answers?: unknown }
     try {
       copy = JSON.parse(m.data!.body)
     } catch {
@@ -2986,6 +3072,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       rumor: id,
+      ...answersOf(copy.answers),
       // When they wrote it, by their word, as over Nostr: their own line.
       ...when(at, this.now()),
       ...linkOf(m),
@@ -3059,6 +3146,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...answersOf(m.answering),
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3325,7 +3413,8 @@ export default class Messenger extends EventEmitter {
     const why = this.shield.judge(contact.id, senderKey(msg), standing, { text: msg.text, old })
     if (why !== null) return this._hide(contact, msg, why)
 
-    if (foldable(msg.text)) {
+    // An emoji on a message is one from each person, however alike they read.
+    if (foldable(msg.text) && !isReaction(msg)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3657,34 +3746,32 @@ export function isWaiting(msg: Message): boolean {
 // radio message is one too when it's locked to their radio (`sealed`).
 export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
 
-// A reply as text, for where nothing else says what it answers.
-// Only our own quote marks in it, so `unquoted` can tell where it ends.
+// A reply as text (anypath/replies), for where nothing else says what it
+// answers.
 function written(quoted: Quote): string {
-  const said = unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text))
-  return '↩️ "' + said.replaceAll('"', "'") + '": '
+  return prefix(unlinked(quoted.name), unlinked(quoted.text))
 }
 
 // The same with only who it answers, not what they said.
 function answering(quoted: Quote): string {
-  return '↩️ ' + unlinked(quoted.name) + ': '
+  return prefix(unlinked(quoted.name), null)
 }
 
-// A reply as text cut down to that.
-function unquoted(text: string): string {
-  return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
+// The name both ends know a message by, where they share one: its id on
+// Nostr, or its place in a log.
+function nameOf(msg: Message): string | undefined {
+  return msg.rumor ?? msg.origin
 }
 
-// What a reply as text says it answers, and the answer itself; null for any
-// other text.
-export function quotedIn(text: string): { name: string; words: string; answer: string } | null {
-  const match = /^↩\uFE0F? "([^"]*?): ([^"]*)": /.exec(text)
-  if (match === null) return null
-  return { name: match[1], words: match[2], answer: text.slice(match[0].length) }
+// What a message says it answers: a name, no longer than one is.
+function answersOf(name: unknown): { answers?: string } {
+  return typeof name === 'string' && name.length <= 100 ? { answers: name } : {}
 }
 
-// A message's words as a reply quotes them.
-function quotable(text: string): string {
-  return quote(unlinked(text.slice(0, QUOTED))).replaceAll('"', "'")
+// Only an emoji, on what its text quotes.
+function isReaction(msg: Message): boolean {
+  const quoted = readReply(msg.text)
+  return quoted !== null && isEmoji(quoted.answer)
 }
 
 // A name without what a bridge (`ana_b|mt`) or a place (`ana#cc3e`) adds.
@@ -3707,13 +3794,6 @@ function unlinked(text: string): string {
 export function isEmoji(text: string): boolean {
   if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
   return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
-}
-
-// What a reply quotes: two words, marked as cut if there were more.
-function quote(text: string): string {
-  const words = text.trim().split(/\s+/)
-  const two = words.slice(0, 2).join(' ').slice(0, 20)
-  return words.length > 2 || two.length < words.slice(0, 2).join(' ').length ? two + '…' : two
 }
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a

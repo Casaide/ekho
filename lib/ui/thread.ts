@@ -7,7 +7,8 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, isTopic, isWaiting, quotedIn, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
@@ -265,6 +266,9 @@ export default class Thread {
   // What lights up in a message's view when a reply leads to it, and what's
   // lit now, with the colour it goes back to.
   _bubbles: WeakMap<any, any>
+  // Emoji sent as lines of their own, by the message they're on, and those
+  // lines, which aren't shown.
+  _reacted: { on: Map<Message, Reaction[]>; lines: Set<Message> }
   _lit: { node: any; was: any; timer: ReturnType<typeof setTimeout> } | null
   // How many more times to try, while the platform's own list is too short.
   _tries: number
@@ -362,6 +366,7 @@ export default class Thread {
     this._put = 0
     this._scrolled = 0
     this._bubbles = new WeakMap()
+    this._reacted = { on: new Map(), lines: new Set() }
     this._lit = null
     this._placing = false
     this._views = new Map()
@@ -757,7 +762,8 @@ export default class Thread {
     }
     this._renderRequest(contact)
 
-    const thread = this.ui.messenger.thread(contact)
+    this._reacted = this.ui.messenger.reactions(contact)
+    const thread = this._lines(contact)
     const now = this.ui.messenger.now()
     // A reply belongs to its conversation.
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
@@ -784,7 +790,9 @@ export default class Thread {
       // Each line's lock is against the chat's, which follows the route: the
       // place is kept as they change, and every message's view is reused.
       this._via(contact),
-      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      ...thread.map(
+        (m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(this._reactions(m))
+      ),
       // How each went, which can be known only later.
       ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
       // Joining two people renames their lines.
@@ -846,7 +854,7 @@ export default class Thread {
     const inView = new Set(recent.map((m) => m.id))
     const inThread = new Set(thread.map((m) => m.id))
     for (const m of this.ui.messenger.hidden(contact)) {
-      const after = m.after ?? null
+      const after = this._shownBefore(contact, m.after ?? null)
       const at = after !== null && inView.has(after) ? String(after) : ''
       if (at === '' && after !== null && inThread.has(after)) continue
       hidden.set(at, [...(hidden.get(at) ?? []), m])
@@ -955,7 +963,7 @@ export default class Thread {
     if (this.ui.page !== 'thread') return
     const contact = this.ui.selected
     if (contact === null || this._list.destroyed) return
-    const thread = this.ui.messenger.thread(contact)
+    const thread = this._lines(contact)
     const top = this._list.contentOffset.y
     const here = thread.slice(-this._page).filter((m) => {
       const node = this._views.get(m.id)
@@ -1030,6 +1038,24 @@ export default class Thread {
     })
   }
 
+  // What the conversation shows as lines: all but the emoji shown on others.
+  _lines(contact: Contact): Message[] {
+    return this.ui.messenger.thread(contact).filter((m) => !this._reacted.lines.has(m))
+  }
+
+  // That message, or if it's an emoji shown on another, the line before it.
+  _shownBefore(contact: Contact, id: number | null): number | null {
+    const thread = this.ui.messenger.thread(contact)
+    let at = thread.findIndex((m) => m.id === id)
+    if (at === -1) return id
+    while (at >= 0 && this._reacted.lines.has(thread[at])) at--
+    return at === -1 ? null : thread[at].id
+  }
+
+  _reactions(msg: Message): Reaction[] {
+    return [...(msg.reactions ?? []), ...(this._reacted.on.get(msg) ?? [])]
+  }
+
   // Whether it's this conversation that was last drawn here.
   shows(contact: Contact): boolean {
     return this._playingIn === contact.id
@@ -1063,10 +1089,11 @@ export default class Thread {
   // unless it's all there already, and lit for a moment.
   _leadTo(msg: Message): void {
     const contact = this.ui.selected!
-    const thread = this.ui.messenger.thread(contact)
-    const at = thread.indexOf(msg)
+    const thread = this._lines(contact)
+    const at = thread.indexOf(this.ui.messenger.reactsTo(msg) ?? msg)
     // Gone since: only so many are kept.
     if (at === -1) return
+    msg = thread[at]
     const node = this._views.get(msg.id)
     if (node === undefined || !this._inView(node)) {
       this._drop()
@@ -1259,7 +1286,7 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
-    for (const [emoji, who] of byEmoji(msg.reactions ?? [])) {
+    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
       const names = who.map((r) =>
         r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
       )
@@ -1514,7 +1541,7 @@ export default class Thread {
     // the text says it, it isn't written out twice.
     const original = this.ui.messenger.original(msg)
     const unlinked = (value: string) => {
-      const words = original === null ? value : (quotedIn(value)?.answer ?? value)
+      const words = original === null || msg.reply !== undefined ? value : answer(value)
       const rest = without(words, (url) => carded.includes(url))
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
@@ -1584,7 +1611,7 @@ export default class Thread {
       )
     if (original !== null) {
       // Beside the message, not in it, so a tap here isn't one on that too.
-      const name = msg.reply?.name ?? quotedIn(msg.text)!.name
+      const name = msg.reply?.name ?? read(msg.text)?.name ?? this._saidBy(contact, original)
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [answers(name, original.text, 18)]),
@@ -1595,7 +1622,8 @@ export default class Thread {
     } else if (msg.reply !== undefined) {
       children.unshift(answers(msg.reply.name, msg.reply.text, 12))
     }
-    if (msg.reactions !== undefined) children.push(reactions(msg.reactions, mine))
+    const on = this._reactions(msg)
+    if (on.length > 0) children.push(reactions(on, mine))
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -1777,6 +1805,12 @@ export default class Thread {
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
     this.ui.showInfo(contact)
+  }
+
+  // Who said it, above a reply whose text doesn't.
+  _saidBy(contact: Contact, msg: Message): string {
+    if (msg.state !== 'received') return 'you'
+    return contact.channel ? this._named(contact, msg) : displayName(contact)
   }
 
   // Who a received line shows as from.
@@ -2220,7 +2254,7 @@ export default class Thread {
       msg.repeats,
       msg.reply?.packet,
       this.ui.messenger.original(msg)?.id,
-      reacted(msg),
+      reacted(this._reactions(msg)),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
       // Who it's from, which joining two people changes.
@@ -2918,8 +2952,8 @@ function byEmoji(all: Reaction[]): [string, Reaction[]][] {
   return [...by]
 }
 
-function reacted(msg: Message): string {
-  return (msg.reactions ?? []).map((r) => r.emoji + (r.state ?? '')).join()
+function reacted(all: Reaction[]): string {
+  return all.map((r) => r.emoji + (r.state ?? '')).join()
 }
 
 // Written in Cyrillic already, so not English to translate.
