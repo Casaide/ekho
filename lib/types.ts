@@ -5,6 +5,7 @@ import type { Tell } from './automated.ts'
 import type { NodeUser } from './radio-link.ts'
 import type { ChannelKey } from './channel-link.ts'
 import type EventEmitter from 'bare-events'
+import type { Alert } from 'anypath'
 import type { Remote } from './devices.ts'
 
 // The slice of a bare-meshtastic Client that ekho uses.
@@ -401,6 +402,9 @@ export interface Message {
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.
   unnamed?: string
+  // On an ntfy topic: its title, how urgent it is and the rest, as sent
+  // (lib/alerts.ts). Its text has the title and words together.
+  alert?: Alert
   // A file (lib/files.ts), which its text names.
   file?: SentFile
   // Something that happened in the conversation, not words of theirs: a key

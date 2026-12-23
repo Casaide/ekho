@@ -2680,9 +2680,10 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   window.show()
   t.teardown(() => window.hide())
 
-  const kinds: [string, string, string | null, string, string[]][] = [
+  // How it goes is by the message box, which a topic, a feed, has none of.
+  const kinds: [string, string, string | null, string | null, string[]][] = [
     ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
-    ['https://ntfy.example.org/alerts', 'ntfy topic', 'ntfy', 'goes over ntfy', ['ntfy']],
+    ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
     ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
   ]
   for (const [id, reach, tag, route, paths] of kinds) {
@@ -2696,11 +2697,12 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.select(contact)
     const thread = texts(ui.root)
     t.ok(thread.includes(reach), id + ': ' + reach + ' under its name')
-    t.ok(
-      thread.some((v) => v.endsWith(route)),
+    t.equal(
+      thread.some((v) => route !== null && v.endsWith(route)),
+      route !== null,
       id + ': ' + route
     )
-    t.ok(thread.includes('not private'), id + ': not private')
+    t.equal(thread.includes('not private'), route !== null, id + ': not private')
     t.notOk(id !== '#sofia' && thread.includes('irc only'), id + ': never irc only')
 
     ui.open('contact')
