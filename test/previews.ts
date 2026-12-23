@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import b4a from 'b4a'
 import Previews from '../lib/previews.ts'
 import { settle } from './helpers.ts'
+import { jpegOf, jpegHeld } from './crop.ts'
 
 const { test } = tap
 
@@ -170,6 +171,31 @@ test('a preview is kept, with its small picture, and the next session needs no f
   t.equal(hut.title, 'hut')
   t.ok(hut.image!.startsWith('/cache/'), 'its picture, from what was kept')
   t.equal(fetches, 2, 'nothing fetched')
+})
+
+test('a photo taken with the camera turned says how far to turn it, kept or not', async (t) => {
+  const kept = keeper()
+  const photo = (bytes: Uint8Array) => ({ ...page('', 'image/jpeg'), body: chunks(bytes) })
+  const fetch = async (url: string) => {
+    if (url === 'https://a.bg/down.jpg') return photo(jpegHeld(3))
+    if (url === 'https://a.bg/up.jpg') return photo(jpegOf(640, 480))
+    return page('<title>hut</title><meta property="og:image" content="/down.jpg">')
+  }
+  const save = async (name: string) => '/cache/' + name
+
+  for (const session of ['fetched', 'kept']) {
+    const previews = new Previews(fetch, { save, kept })
+    for (const [url, turn] of [
+      ['https://a.bg/down.jpg', 180],
+      ['https://a.bg/hut', 180],
+      ['https://a.bg/up.jpg', undefined]
+    ] as const) {
+      const ready = new Promise((resolve) => previews.once('preview', resolve))
+      previews.get(url)
+      await ready
+      t.equal(previews.get(url)!.turn, turn, url + ' ' + session)
+    }
+  }
 })
 
 test('a kept preview is fetched again once it is a week old', async (t) => {

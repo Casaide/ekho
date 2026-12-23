@@ -3282,6 +3282,45 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(thread._input.placeholder, 'message')
 })
 
+test('a photo taken with the camera turned is stood upright in its preview', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const turns: Record<string, number | undefined> = { up: undefined, down: 180, side: 90 }
+  const previews = {
+    get: (url: string) => ({
+      site: 'example.test',
+      title: null,
+      description: null,
+      image: '/nowhere/' + url.split('/').pop(),
+      turn: turns[url.split('/').pop()!]
+    }),
+    tried: () => true,
+    on() {}
+  }
+  const ui = new Ui(messenger, actions({}), { compact: true, previews: previews as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  for (const name of Object.keys(turns)) messenger.send(hills, 'https://example.test/' + name)
+  ui.select(hills)
+  ui.render()
+
+  const find = (node: any, file: string): any =>
+    node.source === file ? node : (node.children ?? []).map((c: any) => find(c, file)).find(Boolean)
+  const style = (name: string) => find(ui.root, '/nowhere/' + name).style
+  // Apple's image views turn it themselves.
+  const apple = Bare.platform === 'darwin' || Bare.platform === 'ios'
+  t.equal(style('up').transform, undefined)
+  t.deepStrictEqual(style('down').transform, apple ? undefined : [{ rotate: '180deg' }])
+  t.deepStrictEqual(style('side').transform, apple ? undefined : [{ rotate: '90deg' }])
+  t.equal(style('side').width, apple ? 232 : 174, 'on its side, it still fits its box')
+  t.equal(style('side').height, apple ? 174 : 232)
+})
+
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const opened: string[] = []

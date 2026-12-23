@@ -1666,7 +1666,7 @@ export default class Thread {
       const inside =
         preview === null
           ? view({ width: 232, height: 174 })
-          : picture(preview.image!, 232, 174, 'contain')
+          : picture(preview.image!, preview.turn, 232, 174, 'contain')
       return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open, hold)
     }
 
@@ -1692,7 +1692,9 @@ export default class Thread {
       },
       [about]
     )
-    if (preview?.image) row.insertBefore(picture(preview.image, 56, 56, 'cover'), about)
+    if (preview?.image) {
+      row.insertBefore(picture(preview.image, preview.turn, 56, 56, 'cover'), about)
+    }
     return press(row, open, hold)
   }
 
@@ -2618,15 +2620,32 @@ function lockColor(locked: boolean): string {
 // A picture in a box of a fixed size it never draws outside of. bare-native
 // doesn't clip a view's contents (as on the web), and on Android a picture
 // filling its box (cover) is drawn larger than the box, over everything
-// around it; the box clips it.
-function picture(file: string, width: number, height: number, fit: 'cover' | 'contain'): any {
+// around it; the box clips it. Turned to stand upright by `turn` degrees
+// (Preview.turn), on its side in the box when that's a quarter.
+function picture(
+  file: string,
+  turn: number | undefined,
+  width: number,
+  height: number,
+  fit: 'cover' | 'contain'
+): any {
   const image = new Image()
-  image.style = { width, height, resizeMode: fit }
+  image.style = { width, height, resizeMode: fit, ...turned(turn, width, height) }
   image.source = file
   fitOnApple(image)
   // Undecodable: an empty box.
   image.on('error', () => {})
   return view({ width, height, borderRadius: 4, overflow: 'hidden' }, [image])
+}
+
+// The style that turns a picture upright in a box of this size. Apple's image
+// views do it themselves; Android's and GTK's show it as the camera kept it.
+function turned(turn: number | undefined, width: number, height: number): any {
+  if (!turn || Bare.platform === 'darwin' || Bare.platform === 'ios') return {}
+  const transform = [{ rotate: turn + 'deg' }]
+  if (turn === 180) return { transform }
+  const over = (width - height) / 2
+  return { position: 'absolute', left: over, top: -over, width: height, height: width, transform }
 }
 
 // The file a link names, as written: `100%.mp3` is fine in a message, but
