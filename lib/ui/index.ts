@@ -535,17 +535,26 @@ export default class Ui extends EventEmitter {
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
-    this.radio.on('change', () => this.schedule())
+    // A new state shows at once, as it's often a button just tapped; how far
+    // it is, in its turn.
+    let radio = this.radio.state
+    this.radio.on('change', () => {
+      const changed = this.radio.state !== radio
+      radio = this.radio.state
+      if (changed) this.render()
+      else this.schedule()
+    })
     // Connected anew, perhaps to another server: nicks may be others there.
-    let online = this.irc.state === 'on'
+    let irc = this.irc.state
     this.irc.on('change', () => {
-      const on = this.irc.state === 'on'
-      if (on && !online) {
+      const changed = this.irc.state !== irc
+      irc = this.irc.state
+      if (changed && irc === 'on') {
         this._radios.clear()
         this._asked.clear()
       }
-      online = on
-      this.schedule()
+      if (changed) this.render()
+      else this.schedule()
     })
     this.presence.on('change', () => this.schedule())
     // Only while it shows: a busy mesh says where it is all day.
@@ -565,7 +574,8 @@ export default class Ui extends EventEmitter {
       this.schedule()
     })
     this.log.on('entry', () => {
-      if (this.page === 'setup') this._setup.render()
+      // Its log shows there to developers; a server says hundreds of lines.
+      if (this.page === 'setup' && this.developer) this.schedule()
     })
 
     this.render()

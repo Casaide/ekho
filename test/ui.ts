@@ -378,6 +378,14 @@ test('a radio sending its list: settings says loading, and is not drawn again fo
   t.ok(texts(ui.root).includes('loading'), 'the radio is loading, not off')
   t.ok(seen.size > 1 && seen.size <= 9, seen.size + ' drawings for 50 radios in 3 seconds')
 
+  // A button tapped meanwhile shows at once.
+  say('getting its list of radios: 51 so far')
+  radio.stop()
+  t.notOk(texts(ui.root).includes('loading'), 'turned off, it says so at once')
+  radio.start()
+  t.ok(texts(ui.root).includes('loading'))
+  say('getting its list of radios: 50 so far')
+
   // What came last still shows, a moment after.
   await new Promise((r) => setTimeout(r, 1100))
   t.ok(texts(ui.root).some((v) => v.includes('50 so far')))
@@ -387,6 +395,38 @@ test('a radio sending its list: settings says loading, and is not drawn again fo
   open(connection)
   await new Promise((r) => setTimeout(r, 1100))
   t.notOk(texts(ui.root).includes('loading'), 'not once it has connected')
+})
+
+test('the irc screen is not drawn again for every line the server says', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true, developer: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.open('setup')
+  const count = (developer: boolean) => {
+    ui.developer = developer
+    let drawn = 0
+    const render = ui._setup.render
+    ui._setup.render = function () {
+      drawn++
+      render.call(this)
+    }
+    for (let i = 0; i < 200; i++) ui.log.info('irc: < :irc.example.net 322 dom #room' + i)
+    return new Promise<number>((resolve) =>
+      setTimeout(() => {
+        ui._setup.render = render
+        resolve(drawn)
+      }, 300)
+    )
+  }
+  t.equal(await count(true), 1, 'once for 200 lines, where the log shows')
+  t.ok(
+    texts(ui.root).some((v) => v.includes('#room199')),
+    'with the last of them'
+  )
+  t.equal(await count(false), 0, 'not at all where it does not')
 })
 
 test('a conversation is read once open, and the chats tab counts what is not', (t) => {
