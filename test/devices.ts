@@ -254,6 +254,23 @@ test('someone unknown we reach is hung up on', { timeout: 60_000 }, async (t) =>
   t.equal(phone.swarm.connections.size, 0)
 })
 
+test(
+  'someone who can not be reached costs only that connection',
+  { timeout: 60_000 },
+  async (t) => {
+    const { bootstrap, testnet } = await net()
+    const phone = new Devices(dir('phone'), null, { bootstrap })
+    t.teardown(() => phone.destroy().then(() => testnet.destroy()))
+    await phone.ready()
+    phone.need('linked')
+    const { dht } = phone.swarm
+    const stream = dht.createRawStream()
+    const failed = new Promise((resolve) => stream.on('error', resolve))
+    stream.connect(dht.socket, 1, 1234, 'nowhere')
+    t.ok(await failed)
+  }
+)
+
 test('a code lets a few unknown ones in, until it closes', { timeout: 60_000 }, async (t) => {
   const { bootstrap, testnet } = await net()
   const phone = new Devices(dir('phone'), null, { bootstrap, strangers: { max: 2 } })

@@ -6,9 +6,11 @@
 import HyperDHT from 'hyperdht'
 import Fleets from '../../lib/fleets.ts'
 import type { Happened } from '../../lib/fleets.ts'
+import unreachable from '../../lib/unreachable.ts'
 
 const key = Bare.argv[2]
 const dht = new HyperDHT()
+unreachable(dht)
 const fleets = new Fleets({ dht, need() {}, done() {} }, null)
 const started = Date.now()
 const said: string[] = []

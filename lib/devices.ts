@@ -11,6 +11,7 @@ import { format, parse } from './code.ts'
 import { open as unseal, seal } from './seal.ts'
 import Strangers from './strangers.ts'
 import type { StrangersOptions } from './strangers.ts'
+import unreachable from './unreachable.ts'
 import type { Entry } from './hub.ts'
 import type { KeepEntry } from './keep.ts'
 import type { Log } from './mirror.ts'
@@ -308,6 +309,8 @@ export default class Devices extends EventEmitter {
 
   _connect(): void {
     this.swarm = new Hyperswarm({ keyPair: this.keyPair, bootstrap: this._bootstrap })
+    // For everything on this DHT: direct connections and rooms to control too.
+    unreachable(this.swarm.dht)
     // Anyone not linked is refused before they're connected, unless linking:
     // by the server alone, as Hyperswarm's own firewall option bans them.
     const { server } = this.swarm
