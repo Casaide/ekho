@@ -1,0 +1,44 @@
+name: Close check (temporary)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  close:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      - run: sh scripts/build-addons.sh darwin
+      - run: npm install
+      - name: Build with and without the fix
+        run: |
+          sh scripts/build-macos.sh && mkdir -p /tmp/fixed && mv build/macos/ekho.app /tmp/fixed/
+          perl -0pi -e 's/  translator\.close\(\)\n  languages\.close\(\)\n//' app.ts && git diff --stat
+          sh scripts/build-macos.sh && mkdir -p /tmp/before && mv build/macos/ekho.app /tmp/before/
+      - name: Quit each
+        run: |
+          for which in before fixed; do for translate in true false; do
+            home=$(mktemp -d); mkdir -p "$home/.ekho"
+            echo "{\"translate\":$translate}" > "$home/.ekho/state.json"
+            HOME=$home /tmp/$which/ekho.app/Contents/MacOS/ekho > "$home/out.txt" 2>&1 &
+            pid=$!
+            if [ $translate = true ]; then
+              for _ in $(seq 60); do [ -f "$home/.ekho/models/bg-en/files.json" ] && break; sleep 1; done
+              ls "$home/.ekho/models/bg-en" || find "$home/.ekho" -maxdepth 2
+            fi
+            sleep 10
+            osascript -e "tell application \"System Events\" to click (first button of window 1 of (first process whose unix id is $pid) whose subrole is \"AXCloseButton\")" || osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid).terminate"
+            gone=no
+            for i in $(seq 20); do kill -0 $pid 2>/dev/null || { gone="yes, ${i}s"; break; }; sleep 1; done
+            echo "RESULT $which translate=$translate ended: $gone"
+            if [ "$gone" = no ]; then sample $pid 1 2>/dev/null | grep -E "teardown|uv_run|kevent|terminate:|Scheduler" | head; kill -9 $pid; fi
+            wait $pid; echo "exit $?"; tail -5 "$home/out.txt"; cat "$home/.ekho/errors.log" 2>/dev/null | tail -5
+          done; done
