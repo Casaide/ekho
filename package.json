@@ -12,6 +12,10 @@
     "#dimmed": {
       "darwin": "./lib/dimmed/darwin.ts",
       "default": "./lib/dimmed/none.ts"
+    },
+    "#spans": {
+      "android": "./lib/spans/android.ts",
+      "default": "./lib/spans/none.ts"
     }
   },
   "files": [

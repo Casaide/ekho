@@ -33,12 +33,13 @@ import {
   ourNames,
   pick,
   shownAs,
+  spots,
   suggest
 } from '../mentions.ts'
 import { unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
 import { nameSeed } from '../sigil.ts'
-import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
+import { command, goesOut, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Part as Mention } from 'anypath/mentions'
@@ -2870,6 +2871,7 @@ export default class Thread {
   // What completes the command or the mention being typed.
   _renderCompletions(): void {
     const typed = this._input.value
+    this._mark(typed)
     const contact = this.ui.selected
     if (contact === null) return this.offers.show([])
     const people = suggest(typed, () => this._around(contact).people)
@@ -2878,6 +2880,14 @@ export default class Thread {
       ...this._commands(typed, contact),
       ...people.map((one) => this._offered(one, contact, one === first))
     ])
+  }
+
+  // The names in the box in their colour, as they'll be once sent. A command
+  // has none, and a desktop's one line that's moved along can't show them.
+  _mark(typed: string): void {
+    const phone = this._input.multiline
+    const named = goesOut(typed) && (phone || typed.length <= this._perLine)
+    this._composer.marks.show(typed, named ? spots(typed, () => this._people()) : [])
   }
 
   _commands(typed: string, contact: Contact): Offer[] {

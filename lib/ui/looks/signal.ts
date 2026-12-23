@@ -229,6 +229,37 @@ export default {
     }
   },
 
+  // Names mentioned, drawn over the message box's text on a desktop: as the
+  // text is, in the colour they have once sent, hiding what's under them.
+  marks: {
+    layer() {
+      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' }
+    },
+    over() {
+      const word = { fontSize: 15, flexShrink: 0 }
+      return {
+        row: {
+          position: 'absolute',
+          left: 8,
+          top: 0,
+          // A little above the middle, as the field has it.
+          bottom: 2,
+          flexDirection: 'row',
+          alignItems: 'center'
+        },
+        before: { ...word, opacity: 0 },
+        name: {
+          ...word,
+          color: colors.lora,
+          backgroundColor: colors.panel,
+          // Over the last of the letter under it, wherever pixels round to.
+          marginLeft: -1,
+          paddingLeft: 1
+        }
+      }
+    }
+  },
+
   // Where a conversation is private again, or, the loudest thing in the chat,
   // not private from here on.
   turn(sealed: boolean) {
