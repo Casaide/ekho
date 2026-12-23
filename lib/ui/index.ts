@@ -6,7 +6,7 @@ import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence, { networkOf } from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
-import { NOBODY } from './role.ts'
+import { LOADING, NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import type { Battery } from '../battery.ts'
 import type Watching from '../watching.ts'
@@ -234,6 +234,11 @@ const ASK_AGAIN = 60_000
 // putting it back.
 const RETURNING = 1000
 
+// How soon something new is drawn, and the longest it waits while more keeps
+// coming, both in ms.
+const SOON = 100
+const SLOWEST = 1000
+
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
 // Wide enough for the contact beside the conversation.
@@ -363,6 +368,9 @@ export default class Ui extends EventEmitter {
   _panes: any
   _hint: any
   _pending: ReturnType<typeof setTimeout> | null
+  // How long the last scheduled redraw waited, and when it was drawn.
+  _gap: number
+  _drawn: number
   _redraw: () => void
 
   // Built by _build too.
@@ -483,6 +491,8 @@ export default class Ui extends EventEmitter {
     this.reading = null
     this._depth = 0
     this._pending = null
+    this._gap = 0
+    this._drawn = 0
     this._redraw = () => this.render()
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
@@ -1252,6 +1262,7 @@ export default class Ui extends EventEmitter {
     if (name === 'log') return this._bluetoothRole()
     const carrier = this.messenger.paths.get(name)
     if (name === 'lora' && this.messenger.radio !== null && !carrier!.live()) return NOBODY
+    if (name === 'lora' && this.radio.state === 'connecting' && !this.choice.asking) return LOADING
     if (carrier === null || !carrier.live()) return 'off'
     return this.messenger.route() === name ? 'in use' : 'ready'
   }
@@ -1627,13 +1638,21 @@ export default class Ui extends EventEmitter {
 
   // Drawing.
 
-  // Redraw soon, once, however many times this is called meanwhile.
+  // Redraw soon, once, however many times this is called meanwhile. While
+  // it keeps being called, each redraw waits twice as long as the last, up to
+  // a second. A redraw builds the screen anew, and Android ends an app that
+  // holds too many views (51,200 references) before the old ones are
+  // collected: a radio sending its list, settings open, once redrew 16 times
+  // a second and closed ekho.
   schedule(): void {
     if (this._pending !== null) return
+    const quiet = Date.now() - this._drawn > SLOWEST
+    this._gap = quiet ? SOON : Math.min(SLOWEST, this._gap * 2)
     this._pending = setTimeout(() => {
       this._pending = null
+      this._drawn = Date.now()
       this.render()
-    }, 100)
+    }, this._gap)
   }
 
   // On a screen where a backup is restored: left, it's called off, so none

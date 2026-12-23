@@ -348,6 +348,47 @@ test('the radio and IRC sections follow their links through every state', async 
   ui.show('chats')
 })
 
+test('a radio sending its list: settings says loading, and is not drawn again for each one', async (t) => {
+  let say = (_text: string) => {}
+  let open = (_connection: unknown) => {}
+  const radio = new Link('radio', (detail) => {
+    say = detail
+    return new Promise<any>((resolve) => (open = resolve))
+  })
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { radio, compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    radio.stop()
+    window.hide()
+  })
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('loading'), 'off until it is wanted')
+
+  radio.start()
+  // Each drawing builds the rows anew, so a new row is a new drawing.
+  const seen = new Set<unknown>()
+  for (let i = 1; i <= 50; i++) {
+    say('getting its list of radios: ' + i + ' so far')
+    await new Promise((r) => setTimeout(r, 60))
+    seen.add(pressable(ui.root, 'radio'))
+  }
+  t.ok(texts(ui.root).includes('loading'), 'the radio is loading, not off')
+  t.ok(seen.size > 1 && seen.size <= 9, seen.size + ' drawings for 50 radios in 3 seconds')
+
+  // What came last still shows, a moment after.
+  await new Promise((r) => setTimeout(r, 1100))
+  t.ok(texts(ui.root).some((v) => v.includes('50 so far')))
+
+  const connection = new EventEmitter() as EventEmitter & { close(): void }
+  connection.close = () => {}
+  open(connection)
+  await new Promise((r) => setTimeout(r, 1100))
+  t.notOk(texts(ui.root).includes('loading'), 'not once it has connected')
+})
+
 test('a conversation is read once open, and the chats tab counts what is not', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })

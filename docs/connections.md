@@ -36,6 +36,8 @@ Now IRC stays connected through a pause. The system keeps the socket and buffers
 - A connect function rejects with `FatalError` for what only the user can fix; anything else is retried.
 - Retrying starts over only once a connection has stayed up 30 s. A server that takes the connection and hangs up at once keeps backing off: a Nostr relay doing that, with its first retry immediate, once kept the app redrawing flat out and drew nothing on the first run.
 
+- **Progress is drawn at a pace, never once per step.** Each drawing builds the screen anew, and Android closes an app holding over 51,200 references to views not yet collected. A radio sending its list with settings open once drew it 16 times a second, and ekho closed. So the count is said once a second (`lib/sync.ts`), links are drawn only through `Ui.schedule`, and that waits longer, up to a second, while more keeps coming.
+
 What's wanted is saved (`wanted.radio`, `wanted.irc` in `state.json`). Connecting or logging in sets it, disconnecting or logging out clears it, and on start ekho brings back what was wanted.
 
 ## IRC
