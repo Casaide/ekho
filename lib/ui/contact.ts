@@ -597,7 +597,8 @@ export default class ContactScreen {
         : '~/contacts/'
 
     clear(this._editButton)
-    this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
+    const edit = contact.machine === null ? 'edit' : 'rename'
+    this._editButton.appendChild(barButton(this._editing ? 'done' : edit, () => this._edit()))
 
     detach(this._alias)
     detach(this._link)
@@ -666,8 +667,11 @@ export default class ContactScreen {
     }
 
     if (this._editing) {
-      this._alias.value = contact.alias ?? ''
-      content.appendChild(label('alias · press done to save'))
+      // A machine has one name, yours to change; a person's own stays theirs.
+      const machine = contact.machine !== null
+      this._alias.placeholder = machine ? 'name' : 'alias, optional'
+      this._alias.value = (machine ? contact.name : contact.alias) ?? ''
+      content.appendChild(label((machine ? 'name' : 'alias') + ' · press done to save'))
       content.appendChild(this._alias)
     }
 
@@ -1082,7 +1086,7 @@ export default class ContactScreen {
     ].slice(0, MATCHES)
   }
 
-  // Edit, or done: done saves the alias as typed.
+  // Edit, or done: done saves the name as typed; a machine's emptied stays.
   _edit(): void {
     if (this._editing) {
       const alias = this._alias.value.trim()

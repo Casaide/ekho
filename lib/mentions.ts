@@ -7,6 +7,7 @@ import type { Contact } from './types.ts'
 import { displayName, isPassing } from './contacts.ts'
 import { bare, unmarked } from './nicks.ts'
 import { ircLower } from './irc.ts'
+import { goesOut } from './commands.ts'
 
 // Who can be mentioned in a chat, and `@name` as it's typed turned into what
 // the path writes (anypath/mentions): the message box keeps the name, and only
@@ -151,7 +152,7 @@ export function pick(text: string, label: string): string {
 }
 
 function typing(text: string): string | null {
-  if (text.startsWith('/') && !/^\/(me |\/)/i.test(text)) return null
+  if (!goesOut(text)) return null
   return /(?:^|[\s(])@([^\s@]*)$/.exec(text)?.[1] ?? null
 }
 
@@ -179,6 +180,25 @@ export function lead(text: string, people: () => Somebody[]): [string, string] {
     }
   }
   return [text.slice(0, at), text.slice(at)]
+}
+
+// Where a text's mentions stand.
+export interface Spot {
+  start: number
+  end: number
+}
+
+// Those in the box to show as mentions while it's typed: whole names, once
+// there's something after them, as until then it may be a longer one.
+export function spots(text: string, people: () => Somebody[]): Spot[] {
+  if (!text.includes('@')) return []
+  let end = 0
+  const found = split(text, people()).flatMap((part) => {
+    const start = end
+    end += typeof part === 'string' ? part.length : part.label.length + 1
+    return typeof part === 'string' ? [] : [{ start, end }]
+  })
+  return found.filter((spot) => spot.end < text.length)
 }
 
 // Those in it, by their labels.

@@ -8,6 +8,8 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { question } from 'anypath/choices'
+import { withoutSource } from 'anypath/source'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
@@ -33,12 +35,13 @@ import {
   ourNames,
   pick,
   shownAs,
+  spots,
   suggest
 } from '../mentions.ts'
 import { unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
 import { nameSeed } from '../sigil.ts'
-import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
+import { command, goesOut, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Part as Mention } from 'anypath/mentions'
@@ -502,6 +505,7 @@ export default class Thread {
       if (perLine === this._perLine) return
       this._perLine = perLine
       this._grow()
+      this._mark(this._input.value)
     })
     this.menu = new MessageOptions(this.ui)
     this.offers = new Offers()
@@ -860,7 +864,7 @@ export default class Thread {
         recent
           .slice(-30)
           .filter((m) => m.state === 'received' && m.notice !== true)
-          .map((m) => m.text)
+          .map((m) => this._question(m))
       )
     }
     const views = new Map<number, any>()
@@ -1013,7 +1017,7 @@ export default class Thread {
   _ask(messages: Message[]): void {
     const translator = this.ui.translator ?? null
     if (translator === null) return
-    const texts = messages.filter((m) => m.notice !== true).map((m) => m.text)
+    const texts = messages.filter((m) => m.notice !== true).map((m) => this._question(m))
     const before = texts.filter((text) => translator.pending(text)).length
     translator.want(texts)
     if (texts.filter((text) => translator.pending(text)).length > before) this._late = true
@@ -1293,6 +1297,7 @@ export default class Thread {
     const late = msg.late === true ? ' · reached you later' : ''
     this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    if (msg.source !== undefined) this._detail.appendChild(row('sent by', msg.source))
     const sender = mine ? null : this.ui.messenger.sender(msg)
     // Under a nick or a radio's name in a channel: whose it is, if you saved
     // them, a tap from their info.
@@ -1319,9 +1324,11 @@ export default class Thread {
     if (!mine && msg.automated !== undefined) {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
     }
-    const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
     const report = mine ? null : parseReport(msg.text)
-    if (report === null && english !== null && english !== msg.text) {
+    if (report === null && english !== null && english !== this._question(msg)) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     } else if (this.ui.messenger.askStands(contact, msg) !== null) {
       this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
@@ -1385,16 +1392,16 @@ export default class Thread {
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
     if (!mine && report === null && translator !== null && translator.state === 'on') {
-      const english = translator.translation(msg.text)
+      const english = translator.translation(this._question(msg))
       if (english === null) {
         actions.push(
           button(
             'translate',
-            () => this._act(() => translator.translate(msg.text)),
+            () => this._act(() => translator.translate(this._question(msg))),
             chip(colors.text)
           )
         )
-      } else if (english !== msg.text && !this.ui.originals) {
+      } else if (english !== this._question(msg) && !this.ui.originals) {
         const original = this._original.has(msg.id)
         actions.push(
           button(
@@ -1427,7 +1434,11 @@ export default class Thread {
       this._detail.appendChild(this._emoji)
     }
     actions.push(
-      button('copy', () => this._act(() => Clipboard.setString(msg.text)), chip(colors.muted))
+      button(
+        'copy',
+        () => this._act(() => Clipboard.setString(this._question(msg))),
+        chip(colors.muted)
+      )
     )
     if (urls.length > 0 && msg.text.trim() !== urls[0]) {
       const all = urls.join('\n')
@@ -1505,6 +1516,10 @@ export default class Thread {
             : name
         )
       }
+      // One machine sends for several things: which this is.
+      if (msg.source !== undefined) {
+        head.push(text(msg.source, { color: colors.text, fontSize: 11, fontWeight: 'bold' }))
+      }
       // A stranger named like someone you saved.
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
@@ -1567,11 +1582,16 @@ export default class Thread {
     // in its details, on hold.
     // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
     // the original of theirs.
-    const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
     // How well someone was heard: numbers, put in one quiet line of our own.
     const report = mine ? null : parseReport(msg.text)
     const translated =
-      report === null && english !== null && english !== msg.text && !this._original.has(msg.id)
+      report === null &&
+      english !== null &&
+      english !== this._question(msg) &&
+      !this._original.has(msg.id)
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
@@ -1606,7 +1626,8 @@ export default class Thread {
     // What a tap on the words opens: that one needs no button of its own.
     const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
     // Its card says which channel, where there's one for each link.
-    const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
+    const asked = this._question(msg)
+    const sent = plain || urls.length > 2 ? unlinked(asked) : withoutKeys(unlinked(asked))
     // Asking to connect: a card says it, and how it stands.
     const ask = this.ui.messenger.askStands(contact, msg)
     const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
@@ -1675,7 +1696,7 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(name, read(original.text)?.answer ?? original.text, 18)
+            answers(name, read(original.text)?.answer ?? this._question(original), 18)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
@@ -1759,6 +1780,8 @@ export default class Thread {
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
+    const choices = this.ui.messenger.choices(msg)
+    if (choices !== null) cards.push(this._choices(msg, choices))
     if (children.length > 0) {
       const node = view(whole, [...above, bubble, ...cards])
       this._bubbles.set(node, bubble)
@@ -1766,6 +1789,37 @@ export default class Thread {
     }
     const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
     return view({ ...whole, ...marked }, [...above, ...cards])
+  }
+
+  // A machine's question without the answers it lists: they're its buttons.
+  _question(msg: Message): string {
+    const { text, choices, source } = msg
+    const alone = source === undefined ? text : withoutSource(text, source)
+    return choices === undefined ? alone : question(alone, choices)
+  }
+
+  // Under a machine's question, the answers it takes: a tap sends one. All
+  // look alike, as nothing says which is the safe one.
+  _choices(msg: Message, choices: string[]): any {
+    return view(
+      { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 6 },
+      choices.map((choice) =>
+        button(choice, () => this._choose(msg, choice), {
+          ...chip(colors.accent),
+          fontSize: 14,
+          paddingHorizontal: 20,
+          paddingVertical: 13,
+          maxWidth: '100%'
+        })
+      )
+    )
+  }
+
+  // Once: the second of two quick taps answers nothing.
+  _choose(msg: Message, choice: string): void {
+    if (this.ui.messenger.choices(msg) === null) return
+    this.ui.messenger.reply(msg, choice)
+    this.render()
   }
 
   // The links whose cards stand in for them. Not one with nothing to show, nor
@@ -1878,7 +1932,7 @@ export default class Thread {
   // Who said what a reply answers: as we know them, whatever the reply says.
   _saidBy(contact: Contact, msg: Message): string {
     if (msg.state !== 'received') return 'you'
-    return contact.channel ? this._named(contact, msg) : displayName(contact)
+    return contact.channel ? this._named(contact, msg) : (msg.source ?? displayName(contact))
   }
 
   // Who a received line shows as from.
@@ -2336,7 +2390,7 @@ export default class Thread {
 
   // Whether its translation is on its way.
   _coming(msg: Message): boolean {
-    return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
+    return msg.state === 'received' && this.ui.translator?.pending(this._question(msg)) === true
   }
 
   // Which player a message holds for a link, if any.
@@ -2362,7 +2416,8 @@ export default class Thread {
                     ? 'x'
                     : '-') + this._playerKey(url, msg.id)
           )
-    const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
+    const english =
+      msg.state === 'received' ? this.ui.translator?.translation(this._question(msg)) : null
     return [
       contact.id,
       msg.id,
@@ -2373,6 +2428,7 @@ export default class Thread {
       msg.link,
       msg.repeats,
       msg.reply?.packet,
+      this.ui.messenger.choices(msg)?.join('\n'),
       this._answered(contact, msg),
       reacted(this._reactions(msg)),
       msg.automated?.kind,
@@ -2870,6 +2926,7 @@ export default class Thread {
   // What completes the command or the mention being typed.
   _renderCompletions(): void {
     const typed = this._input.value
+    this._mark(typed)
     const contact = this.ui.selected
     if (contact === null) return this.offers.show([])
     const people = suggest(typed, () => this._around(contact).people)
@@ -2878,6 +2935,14 @@ export default class Thread {
       ...this._commands(typed, contact),
       ...people.map((one) => this._offered(one, contact, one === first))
     ])
+  }
+
+  // The names in the box in their colour, as they'll be once sent. A command
+  // has none, and a desktop's one line that's moved along can't show them.
+  _mark(typed: string): void {
+    const phone = this._input.multiline
+    const named = goesOut(typed) && (phone || typed.length <= this._perLine)
+    this._composer.marks.show(typed, named ? spots(typed, () => this._people()) : [])
   }
 
   _commands(typed: string, contact: Contact): Offer[] {

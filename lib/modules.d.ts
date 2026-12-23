@@ -7,6 +7,7 @@ declare module 'blind-pairing'
 declare module 'hypercore-crypto'
 declare module 'hyperdht/testnet'
 declare module 'bare-fetch'
+declare module 'bare-jpeg'
 declare module 'sodium-universal'
 declare module 'tt-native'
 

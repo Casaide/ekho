@@ -28,6 +28,10 @@ on:
         description: Check sharing into ekho from another app, open and closed, instead of booting
         type: boolean
         default: false
+      pictures:
+        description: Check picking big photos, HEIC and motion photos as a picture, instead of booting
+        type: boolean
+        default: false
       film:
         description: Film messages arriving while ekho is closed, for Google Play, instead of booting
         type: boolean
@@ -129,6 +133,11 @@ jobs:
       # The checks with a relay or a machine on the host make messages there.
       - if: inputs.listen || inputs.machine || inputs.film
         run: npm install --ignore-scripts --no-audit --no-fund
+      # What scripts/test-pictures.py makes its photos with.
+      - if: inputs.pictures
+        run: |
+          python3 -m pip install --break-system-packages pillow==13.0.0 pillow-heif==1.9.0 numpy
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Hardware acceleration for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -142,4 +151,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.film && 'film' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.film && 'film' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

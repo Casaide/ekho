@@ -3,13 +3,11 @@ package bare.foreground.service.android;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Network;
-import android.net.Uri;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -41,12 +39,12 @@ import org.json.JSONObject;
 // it, and messages from then on are told.
 public class ListenService extends Service implements Relay.Listener {
   static final String CHANNEL = "listening";
-  static final String NEW_CHANNEL = "closed";
+  // What messages told here had before they shared ekho's own channel.
+  static final String OLD_CHANNEL = "closed";
   // The same as ekho's own service (KeepAliveService.ID): one lasting
   // notification for the app, whichever is running. While ekho runs, its
   // own words show; once it's gone, the listener's.
   static final int ID = KeepAliveService.ID;
-  static final int NEW_ID = 0x656b6873;
   static final int STRANGER_ID = 0x656b6874;
   static final String STRANGER_CHANNEL = "requests";
   // ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING: allowed to start
@@ -70,6 +68,9 @@ public class ListenService extends Service implements Relay.Listener {
   private String pub = null;
   private byte[] secret = null;
   private final Map<String, String> names = new HashMap<>();
+  // How ekho notifies of each: by key, { id, person, picture }.
+  private JSONObject chats = null;
+  private final Map<String, Integer> ids = new HashMap<>();
   private final java.util.Set<String> muted = new java.util.HashSet<>();
   private final Told told = new Told();
   // Wraps taken and not yet noted or told: awake until there are none.
@@ -101,7 +102,7 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(context.getFilesDir(), "listen.json");
   }
 
-  // { pub, secret, relays, names, muted } as ekho wrote it, or null for off.
+  // { pub, secret, relays, names, chats, muted } as ekho wrote it, or null for off.
   static JSONObject config(Context context) {
     try {
       File file = configFile(context);
@@ -132,6 +133,11 @@ public class ListenService extends Service implements Relay.Listener {
     thread = new HandlerThread("listen");
     thread.start();
     handler = new Handler(thread.getLooper());
+    try {
+      getSystemService(NotificationManager.class).deleteNotificationChannel(OLD_CHANNEL);
+    } catch (Throwable e) {
+      // Only an unused line in the app's settings.
+    }
   }
 
   @Override
@@ -221,6 +227,12 @@ public class ListenService extends Service implements Relay.Listener {
         String k = keys.next();
         names.put(k, named.optString(k));
       }
+    }
+    chats = config.optJSONObject("chats");
+    ids.clear();
+    for (String k : names.keySet()) {
+      JSONObject chat = chats == null ? null : chats.optJSONObject(k);
+      if (chat != null) ids.put(k, chat.optInt("id"));
     }
     muted.clear();
     JSONArray mutes = config.optJSONArray("muted");
@@ -339,7 +351,7 @@ public class ListenService extends Service implements Relay.Listener {
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
             long now = System.currentTimeMillis() / 1000;
-            int said = told.add(message, pub, names, muted, now);
+            int said = told.add(message, pub, names, ids, muted, now);
             if (said == Told.CONTACT) tellSoon();
             if (said == Told.STRANGER) strangersSoon();
           } finally {
@@ -378,7 +390,7 @@ public class ListenService extends Service implements Relay.Listener {
                 telling = false;
                 if (destroyed || bound > 0) return;
                 toldAt = SystemClock.elapsedRealtime();
-                if (told.messages > 0) tell();
+                tell();
               } finally {
                 awake(-1);
               }
@@ -403,43 +415,21 @@ public class ListenService extends Service implements Relay.Listener {
         wait);
   }
 
-  // One notification for contacts, however many write: it sounds once, then
-  // counts, showing the newest lines.
+  // One for each contact who wrote, as ekho itself would show it.
   private void tell() {
-    NotificationManager manager = getSystemService(NotificationManager.class);
-    if (manager.getNotificationChannel(NEW_CHANNEL) == null) {
-      manager.createNotificationChannel(
-          new NotificationChannel(
-              NEW_CHANNEL, "Messages while ekho is closed", NotificationManager.IMPORTANCE_HIGH));
+    for (Map.Entry<Integer, Told.Talk> entry : told.talks.entrySet()) {
+      Told.Talk talk = entry.getValue();
+      if (!talk.fresh) continue;
+      // One that can't be shown stays to be tried with the next, and holds up
+      // nobody else's.
+      try {
+        Chat.show(
+            this, entry.getKey(), talk, chats == null ? null : chats.optJSONObject(talk.from));
+        talk.fresh = false;
+      } catch (RuntimeException e) {
+        Log.w(Relay.TAG, "tell: " + e);
+      }
     }
-    Notification.InboxStyle style = new Notification.InboxStyle();
-    for (String line : told.lines()) style.addLine(line);
-    if (told.messages > told.lines().size()) style.setSummaryText(told.messages + " new messages");
-    Notification notification =
-        new Notification.Builder(this, NEW_CHANNEL)
-            .setSmallIcon(ServiceBridge.icon(this))
-            .setContentTitle(told.title())
-            .setContentText(told.text())
-            .setStyle(style)
-            .setNumber(told.messages)
-            .setCategory(Notification.CATEGORY_MESSAGE)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setContentIntent(chat(told.chat()))
-            .build();
-    manager.notify(NEW_ID, notification);
-  }
-
-  // Opens ekho at the chat of whoever wrote, as a link does
-  // (bare-open-url-android), or where it was when several did.
-  private PendingIntent chat(String from) {
-    if (from == null) return KeepAliveService.launch(this);
-    Intent intent =
-        new Intent(Intent.ACTION_VIEW, Uri.parse("anypath://chat/" + from))
-            .setClassName(this, "bare.open.url.android.LinkActivity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    return PendingIntent.getActivity(
-        this, NEW_ID, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
   // People not saved: quiet, with no words of theirs, as ekho keeps their
@@ -558,9 +548,9 @@ public class ListenService extends Service implements Relay.Listener {
         () -> {
           bound++;
           unbound = false;
-          told.clear();
           NotificationManager manager = getSystemService(NotificationManager.class);
-          manager.cancel(NEW_ID);
+          Chat.clear(manager);
+          told.clear();
           manager.cancel(STRANGER_ID);
         });
   }

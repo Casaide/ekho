@@ -276,6 +276,13 @@ async function press(ui: any, words: string): Promise<void> {
   ui.render()
 }
 
+// A picture picked, once it's there to cut.
+async function addPicture(ui: any): Promise<void> {
+  await press(ui, 'add picture')
+  await until(() => ui._contact.pick.cropping)
+  ui.render()
+}
+
 test('a room’s picture is set in its details, shown there and in chats', async (t) => {
   const { messenger, ui, profiling } = screen(t)
   const sharing = new Sharing(profiling.profiles, ANA)
@@ -292,7 +299,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.select(home)
   ui.open('contact')
   ui.render()
-  await press(ui, 'add picture')
+  await addPicture(ui)
   t.ok(texts(ui.root).includes('drag to choose what shows'))
   t.ok(texts(ui.root).includes('everyone in Home who uses ekho will see it'))
   // Back while choosing stays in its details.
@@ -301,7 +308,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   t.equal(ui.page, 'contact')
   t.equal(profiling.room(home), null)
 
-  await press(ui, 'add picture')
+  await addPicture(ui)
   await press(ui, 'use this')
   t.deepStrictEqual(sharing.rooms.get(id, 'picture', { shared: true })!.data, GREY)
   t.deepStrictEqual(pictures((ui as any)._contact.root), [profiling.room(home)])
@@ -383,7 +390,7 @@ test('a channel lost while its picture is being cut says so', async (t) => {
   ui.select(messenger.contacts.get(id)!)
   ui.open('contact')
   ui.render()
-  await press(ui, 'add picture')
+  await addPicture(ui)
   sharing.set([])
   await press(ui, 'use this')
   t.ok(texts(ui.root).includes("this channel isn't a private one on your radio now"))

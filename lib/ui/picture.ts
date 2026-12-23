@@ -1,20 +1,40 @@
 import type Ui from './index.ts'
 import Crop from '../crop.ts'
+import { filtering, NONE } from '../filtering.ts'
+import type Filtering from '../filtering.ts'
 import { jpegSize } from '../jpeg.ts'
-import { colors, view, text, clear, link, button, primary, drag, fitOnApple } from './kit.ts'
+import { colors, view, text, clear, link, button, primary, press, drag, fitOnApple } from './kit.ts'
 import native from 'bare-native'
 
 const { Image } = native
 
 // The box the picture is shown in while choosing its square, and the zoom
-// slider's track, in points.
-const STAGE = 280
+// slider's track, in points. Any bigger and the buttons are off the smallest
+// phone's screen.
+const STAGE = 240
 const TRACK = 240
 const KNOB = 22
+// A filter to tap, and its small picture: narrower on a small phone, so all
+// of them stay in one row and what's under them on the screen.
+const CHOICE = 48
+const THUMB = 36
+
+// The picture being cut, in the filter chosen.
+interface Picked {
+  picture: Uint8Array
+  // The file showing it.
+  file: string | null
+  // The square so far.
+  crop: Crop
+  // Null when there are none to choose from.
+  filters: Filtering | null
+  filter: string
+  thumbs: { name: string; file: string | null }[]
+}
 
 // Picking a picture and choosing its square, for a profile or a room: the
-// system's picker first, then the picture whole with a square to drag and a
-// slider to zoom. The screen using it shows `root` in place of its scroll
+// system's picker first, then the picture whole with a square to drag, a
+// slider to zoom and colour filters to tap. The screen using it shows `root` in place of its scroll
 // view while `cropping`: inside one, a drag up or down would scroll instead.
 export default class PicturePick {
   ui: Ui
@@ -27,17 +47,19 @@ export default class PicturePick {
   // Called with the square, small enough to send; what it returns is said
   // as the error.
   _used: (picture: Uint8Array) => string | null
-  // The picture being cut, the file showing it, and the square so far.
-  _picked: { picture: Uint8Array; file: string | null; crop: Crop } | null
+  _picked: Picked | null
   // The pieces moved as the square moves, without a redraw under the finger.
   _frame: any
   _shades: any[]
   _knob: any
+  _image: any
+  // The box round each filter's small picture and the name under it, by name.
+  _boxes: Map<string, { box: any; label: any }>
   _stage: { scale: number; along: (zoom: number) => number; most: number } | null
 
   constructor(ui: Ui, used: (picture: Uint8Array) => string | null) {
     this.ui = ui
-    this.root = view({ flex: 1, padding: 18, gap: 14, alignItems: 'center' })
+    this.root = view({ flex: 1, padding: 18, gap: 10, alignItems: 'center' })
     this.error = null
     this.note = null
 
@@ -46,6 +68,8 @@ export default class PicturePick {
     this._frame = null
     this._shades = []
     this._knob = null
+    this._image = null
+    this._boxes = new Map()
     this._stage = null
   }
 
@@ -69,19 +93,30 @@ export default class PicturePick {
     let picture: Uint8Array | null = null
     try {
       picture = await this.ui.actions.pickPicture()
-    } catch {
-      this.error = "couldn't open your pictures here"
+    } catch (err) {
+      // What Android said of it, for the log.
+      console.warn('pictures: ' + (err as Error).message)
+      this.error =
+        (err as { code?: string }).code === 'UNREADABLE'
+          ? "that picture couldn't be read"
+          : "couldn't open your pictures here"
     }
     if (picture !== null) {
       const size = jpegSize(picture)
       if (size === null) {
         this.error = "that picture couldn't be read"
       } else {
+        const filters = await filtering(picture)
         this._picked = {
           picture,
-          // Its own file: a picked square not yet saved keeps showing.
-          file: this.ui.profiling?.preview(picture, 'whole') ?? null,
-          crop: new Crop(size.width, size.height)
+          file: this._file(picture, 'whole'),
+          crop: new Crop(size.width, size.height),
+          filters,
+          filter: NONE,
+          thumbs: (filters?.choices ?? []).map(({ name, thumb }) => ({
+            name,
+            file: this._file(thumb, 'filter-' + name)
+          }))
         }
       }
     }
@@ -111,7 +146,65 @@ export default class PicturePick {
     this.ui.schedule()
   }
 
-  // The picture whole, a square over it to drag, and a slider to zoom.
+  // The picture in a filter's colours, its square as it was. Changed in
+  // place: built again, the picture would blink.
+  choose(name: string): void {
+    const picked = this._picked
+    // Cancelled before the tap landed.
+    if (picked === null) return
+    picked.filter = name
+    picked.picture = picked.filters!.whole(name)
+    picked.file = this._file(picked.picture, 'whole')
+    if (picked.file !== null) this._image.source = picked.file
+    this._mark()
+  }
+
+  // Its own file for each `slot`: a picked square not yet saved keeps showing.
+  _file(picture: Uint8Array, slot: string): string | null {
+    return this.ui.profiling?.preview(picture, slot) ?? null
+  }
+
+  // Each filter as this picture would look in it.
+  _choices(): any {
+    this._boxes = new Map()
+    const choices = this._picked!.thumbs.map(({ name, file }) => {
+      const image = new Image()
+      image.style = { width: THUMB, height: THUMB, resizeMode: 'cover' }
+      if (file !== null) image.source = file
+      fitOnApple(image)
+      const box = view({ borderWidth: 2, padding: 1 }, [image])
+      const label = text(name, { fontSize: 10 }, 1)
+      this._boxes.set(name, { box, label })
+      return press(
+        view({ flex: 1, maxWidth: CHOICE, alignItems: 'center', gap: 3, cursor: 'pointer' }, [
+          box,
+          label
+        ]),
+        () => this.choose(name)
+      )
+    })
+    this._mark()
+    return view(
+      {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignSelf: 'stretch',
+        marginHorizontal: -14
+      },
+      choices
+    )
+  }
+
+  _mark(): void {
+    for (const [name, { box, label }] of this._boxes) {
+      const on = name === this._picked!.filter
+      box.style = { ...box.style, borderColor: on ? colors.accent : colors.ground }
+      label.style = { ...label.style, color: on ? colors.accent : colors.muted }
+    }
+  }
+
+  // The picture whole, a square over it to drag, a slider to zoom, and the
+  // filters.
   _render(): void {
     const { file, crop } = this._picked!
     const scale = STAGE / Math.max(crop.width, crop.height)
@@ -122,6 +215,7 @@ export default class PicturePick {
     image.style = { position: 'absolute', left: 0, top: 0, width, height, resizeMode: 'cover' }
     if (file !== null) image.source = file
     fitOnApple(image)
+    this._image = image
     // Dimmed around the square: above, below, left and right of it.
     const shade = () => view({ position: 'absolute', backgroundColor: colors.ground, opacity: 0.6 })
     this._shades = [shade(), shade(), shade(), shade()]
@@ -200,6 +294,7 @@ export default class PicturePick {
         ])
       )
     }
+    if (this._picked!.thumbs.length > 0) shown.appendChild(this._choices())
     if (this.note !== null) {
       shown.appendChild(text(this.note, { color: colors.muted, fontSize: 11 }))
     }

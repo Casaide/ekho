@@ -46,6 +46,7 @@ add_dex(
   bare_foreground_service_android_classes
   SOURCES
     android/ServiceBridge.java
+    android/LastExit.java
     android/CheckReceiver.java
     android/KeepAliveService.java
     android/RestartReceiver.java
@@ -58,6 +59,7 @@ add_dex(
     android/Opened.java
     android/Sealed.java
     android/Told.java
+    android/Chat.java
   INCLUDE_JARS
     ${android_jar}
 )

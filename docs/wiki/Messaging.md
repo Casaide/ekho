@@ -25,7 +25,7 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 - **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
 - **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **nothing** in the topic's info.
 - **Posting.** Tap the topic's name and write under **post to this topic**. **unfollow** is there too.
-- **A picture of its own.** Tap the topic's name, then **add picture** (on your phone). It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
+- **A picture of its own.** Tap the topic's name, then **add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
 - **What you missed.** Alerts sent while ekho was closed come in when you next open it, as long as your server still keeps them (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it.
 
 ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
@@ -131,7 +131,7 @@ Tap the line above a reply to go to the message it answers, which lights up for 
 
 ## Mentions
 
-Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. A tap anywhere else puts the list away.
+Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. The name turns green in the box, so you know it's a mention (not on a Mac yet). A tap anywhere else puts the list away.
 
 They get it the way their own app knows it, so it works for people without ekho too:
 
