@@ -61,7 +61,7 @@ const MATCHES = 8
 export default class ContactScreen {
   ui: Ui
   root: any
-  // Picking a channel's picture, or one for a machine or topic.
+  // Picking a channel's picture, or one for a machine, topic or room.
   pick: PicturePick
 
   _back: any
@@ -226,7 +226,7 @@ export default class ContactScreen {
     ])
   }
 
-  // A machine's picture, or a topic's, is yours to give, and stays on your
+  // A machine's picture, a topic's or a room's to control is yours to give, and stays on your
   // devices. Null, or why it couldn't be: it may have been removed, or this
   // device linked, since.
   _give(contact: Contact, picture: Uint8Array | null): string | null {
@@ -234,14 +234,16 @@ export default class ContactScreen {
     if (!profiling.has(contact)) {
       return contact.channel
         ? "you don't follow this topic now"
-        : "this machine isn't in your contacts now"
+        : contact.fleet !== null
+          ? 'this room was removed'
+          : "this machine isn't in your contacts now"
     }
     if (this.ui.linking.role === 'linked') return 'set it on your phone'
     profiling.profiles.give(givenKey(contact)!, picture)
     return null
   }
 
-  // Giving a machine or topic a picture; a linked device leaves that to the
+  // Giving a machine, a topic or a room to control a picture; a linked device leaves that to the
   // phone.
   _givePicture(contact: Contact): void {
     const { profiling, linking } = this.ui

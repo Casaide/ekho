@@ -110,8 +110,10 @@ const KEY = /^[0-9a-f]{64}$/
 const MOST_EVENTS = 30
 // Lines of what was missed said at once; more come no faster than new ones.
 const MOST_MISSED = 1000
-// More than one line of a record takes, in characters: past it, it's not read.
-const LONGEST_LINE = 16_000
+// More than one message of a record takes, in characters, with what an event
+// carries, and more than a name in it does: past it, it's not read.
+const LONGEST_CARRIED = 1_000_000
+const LONGEST_NAME = 200
 // How long a connection has to last before the next try is soon again, in ms.
 const LASTING = 30_000
 
@@ -352,8 +354,7 @@ export default class Fleets extends EventEmitter {
     const said = record.addMessage({
       encoding: c.string,
       onmessage: (json: string) => {
-        if (fleet.conn !== conn || json.length > LONGEST_LINE) return
-        this._onrecord(fleet, parse(json))
+        if (fleet.conn === conn) this._onrecord(fleet, lineOf(json))
       }
     })
     record.open()
@@ -438,7 +439,8 @@ export default class Fleets extends EventEmitter {
       online: m.online,
       described: m.caps !== '' && m.caps !== '{}',
       about: describes(m.caps, m.appId),
-      state: m.online ? (known?.state ?? {}) : {},
+      // Back on, what it said before may be so no longer.
+      state: m.online && known?.online === true ? known.state : {},
       runs: known?.runs ?? new Map()
     })
     this._unhold(fleet, key)
@@ -447,7 +449,8 @@ export default class Fleets extends EventEmitter {
 
   _onstate(fleet: Fleet, m: Fields): void {
     const thing = fleet.things.get(b4a.toString(m.key, 'hex'))
-    if (thing === undefined) return
+    // Of one that's off, it's what it said last.
+    if (thing === undefined || !thing.online) return
     thing.state = stateOf(m.state)
     this.emit('change', fleet.key)
   }
@@ -561,7 +564,9 @@ export default class Fleets extends EventEmitter {
       if (m.seq > fleet.last || fleet.missed++ >= MOST_MISSED) this._say(fleet, thing, what)
       else this.emit('happened', fleet.key, what)
     }
-    const at = Number.isInteger(m.ts) ? Math.min(m.ts * 1000, this._now()) : this._now()
+    // One cut off by a restart there is told after it: it began before.
+    const when = m.payload.ok === null ? (m.began ?? m.ts) : m.ts
+    const at = Number.isInteger(when) ? Math.min(when * 1000, this._now()) : this._now()
     if (m.kind === 'event') {
       const event = thing.about.events.get(m.name)
       if (event === undefined) return
@@ -646,6 +651,30 @@ export default class Fleets extends EventEmitter {
       this.emit('identity')
     }
   }
+}
+
+// One message of a record, only what's read of it: not what an event carries,
+// but how a run ended.
+function lineOf(json: string): Record<string, any> {
+  const m = parse(json, LONGEST_CARRIED)
+  const { type, epoch, last, seq, key, kind, name, ts, began, payload, by, during } = m
+  const line = { type, epoch, last, seq, key, kind, name: short(name) }
+  return {
+    ...line,
+    ts: Number.isInteger(ts) ? ts : null,
+    began: Number.isInteger(began) ? began : null,
+    payload: { ok: typeof payload?.ok === 'boolean' ? payload.ok : null },
+    by: whoOf(by),
+    during: during?.by === undefined ? null : { name: short(during.name), by: whoOf(during.by) }
+  }
+}
+
+function whoOf(by: any): object | null {
+  return typeof by === 'object' && by !== null ? { key: short(by.key), name: short(by.name) } : null
+}
+
+function short(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= LONGEST_NAME ? value : null
 }
 
 // Someone ran something, and how it went.

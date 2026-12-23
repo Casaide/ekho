@@ -3,7 +3,7 @@ import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { isTopic } from './messenger.ts'
-import Profiles, { machineKey, roomKey, topicKey } from './profiles.ts'
+import Profiles, { fleetKey, machineKey, roomKey, topicKey } from './profiles.ts'
 import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
@@ -37,6 +37,7 @@ export interface ProfilingOptions {
 // you follow. Null for anyone else, whose picture is theirs or the channel's.
 export function givenKey(contact: Contact): string | null {
   if (contact.machine !== null) return machineKey(contact.machine.key)
+  if (contact.fleet !== null) return fleetKey(contact.fleet)
   return isTopic(contact) ? topicKey(contact.id) : null
 }
 

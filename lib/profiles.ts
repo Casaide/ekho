@@ -61,6 +61,13 @@ export function topicKey(url: string): string {
   return TOPIC + url
 }
 
+// And one for a room you control, by its Master Control's key: yours alone.
+const FLEET = 'fleet:'
+
+export function fleetKey(key: string): string {
+  return FLEET + key
+}
+
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
 
@@ -225,10 +232,10 @@ export default class Profiles extends EventEmitter {
     this._leave((key) => key.startsWith(ROOM))
   }
 
-  // Forget the pictures given to machines and topics here, as when linking:
+  // Forget the pictures given to machines, topics and rooms you control here, as when linking:
   // the phone's count from now on, older ones and none at all too.
   leaveGiven(): void {
-    this._leave((key) => isMachineKey(key) || key.startsWith(TOPIC))
+    this._leave((key) => [MACHINE, TOPIC, FLEET].some((kind) => key.startsWith(kind)))
   }
 
   _leave(which: (key: string) => boolean): void {

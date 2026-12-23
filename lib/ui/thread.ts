@@ -4,6 +4,7 @@ import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
+import { wellbeing } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
@@ -802,7 +803,12 @@ export default class Thread {
     this._composer.root.style = { ...this._composer.root.style, display: room ? 'none' : 'flex' }
     this._sub.style = {
       ...this._sub.style,
-      color: !contact.channel && this.ui.isOnline(contact) ? colors.accent : colors.muted
+      color:
+        room && wellbeing(this.ui, contact).wrong
+          ? colors.failed
+          : !contact.channel && this.ui.isOnline(contact)
+            ? colors.accent
+            : colors.muted
     }
     this._renderRequest(contact)
 
@@ -3154,8 +3160,6 @@ export default class Thread {
   }
 }
 
-// Where who can read it changes, with the lock: a bar across the chat once
-// others can, green when private again.
 // Something that happened, not something said. In a room it's all there is, so
 // each says when.
 function happened(contact: Contact, msg: Message): any {
@@ -3177,6 +3181,8 @@ function afresh(msg: Message): any {
   ])
 }
 
+// Where who can read it changes, with the lock: a bar across the chat once
+// others can, green when private again.
 function turn(now: string, sealed: boolean): any {
   const look = style.turn(sealed)
   const words = now + (sealed ? ' · private again' : ' · not private')
