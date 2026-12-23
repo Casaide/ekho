@@ -1,4 +1,4 @@
-import tap from 'bare-tap'
+import { test } from './part.ts'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
@@ -51,7 +51,6 @@ import { contactLink } from '../lib/radio-link.ts'
 import { channelLink, invite as inviteTo } from '../lib/channel-link.ts'
 import { radioChannel } from '../lib/psk.ts'
 
-const { test } = tap
 const { Window } = native
 
 // Conversations as logs, as every device that isn't linked has them.
