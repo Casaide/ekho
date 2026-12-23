@@ -2482,6 +2482,7 @@ const notifications = await starts.wait(
   null
 )
 messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
+messenger.who = (node) => presence.who(node)
 const notifier =
   notifications === null
     ? null

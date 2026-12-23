@@ -225,7 +225,11 @@ A line in the message box starting with `/` is a command, not a message, so noth
 
 ## Mentions
 
-Each network writes a mention its own way, and the bridge passes them on as text. MeshCore writes `@[Root 👾]`. Meshtastic's Android app writes `@!0e8666a6`, the node's ID, so it survives a rename. IRC has none: a nick in the line is the convention. ekho shows both written forms as `@name` in bold (a node's ID by the node's name, when the radio knows it), and in another colour when the mention is us: our nick, our radio's names, or our node's ID (`lib/mentions.ts`). A channel line mentioning us by any of these notifies. Sending mentions, each in the form its path expects, is not built yet.
+Each network writes a mention its own way, and the bridge passes them on as text. MeshCore writes `@[Root 👾]`. Meshtastic's Android app writes `@!0e8666a6`, the node's ID, so it survives a rename. IRC has none: a nick in the line is the convention. ekho shows both written forms as `@name` in bold (a node's ID by the node's name, when the radio knows it), and in another colour when the mention is us: our nick, our radio's names, or our node's ID (`lib/mentions.ts`). A channel line mentioning us by any of these notifies. On IRC and in a place a bare `@lena` is one too, when it's the name of someone in the chat or ours, or has a bridge's mark or a place's (`@lena|mt`, `@kuku#cc3e`).
+
+Writing one: `@` in the message box of a channel or a place offers who's there, whoever wrote last first (`lib/mentions.ts`). The box keeps `@` and the name as you know them, and what goes out has what the path expects (`anypath/mentions`): the node by radio, the nick on IRC and in a place, `@[name]` for someone from MeshCore. Nothing marks what was picked: a name typed in full does the same, and a draft needs nothing kept beside it. What you call someone (their alias) is never sent. A radio message sent over IRC instead has its nodes put as nicks, as nobody there can read a node. In a message that goes out translated, the mentions it starts with are kept from the translator, and one it changes further in is put at the start, so whoever was meant is still called.
+
+It's all in the text, with nothing beside it, so any app, bot or script that writes `@[name]` or `@!node` shows as a mention in ekho.
 
 ## First P2P step, built: a linked Mac mirrors the phone
 

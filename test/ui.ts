@@ -4939,6 +4939,90 @@ test('/join offers irc channels, never a radio channel’s own name', (t) => {
   t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
 })
 
+test('@ offers who is here, and the one picked goes out as the path has it', async (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':Root_Node|mt!u@h PRIVMSG #hills :morning @ana\r\n')
+  stream.serve(':lena!u@h PRIVMSG #hills :hi @Root_Node|mt, @[Hill 👾] and @nobody\r\n')
+  const presence = new Presence(messenger.heard)
+  presence.node({ id: '!0e8666a6', longName: 'Root Node', shortName: 'RT' })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh(), presence })
+  ui.select(messenger.contacts.get('#hills')!)
+  const thread = ui._thread
+
+  const said = texts(thread._list)
+  for (const name of ['@ana', '@Root_Node', '@Hill 👾']) t.ok(said.includes(name), name)
+  t.notOk(said.includes('@nobody'))
+
+  thread._input.value = 'ok @'
+  thread.renderCompose()
+  t.deepStrictEqual(texts(thread._complete), ['@lena', '@Root Node'])
+  thread._input.value = 'ok @ro'
+  thread.renderCompose()
+  const chosen = pressable(thread._complete, '@Root Node')
+  chosen.emit('pointerdown', { x: 2, y: 2 })
+  chosen.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(thread._input.value, 'ok @Root Node ')
+  t.deepStrictEqual(texts(thread._complete), [], 'nothing more to pick')
+  thread._input.value += 'up?'
+  thread.renderCompose()
+  thread._send()
+  t.ok(stream.lines.includes('PRIVMSG #hills :ok @Root_Node|mt up?'))
+})
+
+test('a mention stays in a message that goes out translated', (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':lena!u@h PRIVMSG #hills :hi\r\n')
+  const known: Record<string, string> = {
+    'see you': 'до скоро',
+    'ask @lena there': 'питай @лена там'
+  }
+  const asked: string[] = []
+  const to = Object.assign(new EventEmitter(), {
+    state: 'on',
+    progress: 1,
+    error: null,
+    translate: (text: string) => asked.push(text),
+    translation: (text: string) => known[text] ?? null
+  })
+  const languages = Object.assign(new EventEmitter(), {
+    codes: ['bg'],
+    to: () => to,
+    list() {},
+    start() {}
+  })
+  const ui = new Ui(messenger, actions(), {
+    compact: true,
+    setup: fresh(),
+    languages: languages as never
+  })
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  ui.languageOf = () => 'bg'
+  const thread = ui._thread
+
+  thread._input.value = '@lena see you'
+  thread._translateNow()
+  t.deepStrictEqual(asked, ['see you'], 'the name is not translated')
+  thread._send()
+  t.equal(messenger.thread(hills).at(-1)!.text, '@lena до скоро')
+  t.equal(messenger.thread(hills).at(-1)!.wrote, '@lena see you')
+
+  thread._input.value = 'ask @lena there'
+  thread._send()
+  t.equal(messenger.thread(hills).at(-1)!.text, '@lena питай @лена там', 'one it changed is kept')
+})
+
 test("a stranger's direct message loads nothing until its link is asked for", (t) => {
   const messenger = new Messenger()
   const fetched: string[] = []
