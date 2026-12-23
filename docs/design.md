@@ -356,6 +356,20 @@ A person's radio turns up in two places besides the air: a Meshtastic contact li
 
 **Not done:** counting a key scanned in person as a proof. That needs the radio to say which direct messages were encrypted with it (`pki_encrypted`), which bare-meshtastic drops too.
 
+## Making private radio channels
+
+ekho makes a private channel on the connected radio and hands it to people; the rest is what private channels already have: a chat of its own, a picture, who's there. Its messages go by radio only.
+
+**The link** (`lib/channel-link.ts`) is Meshtastic's own, `https://meshtastic.org/e/?add=true#` and a `ChannelSet` in base64url, so stock apps take it and there's no format of ours. It holds the key, so the invitation is a plain message sent only by a way the two of you alone can read (`Messenger.sendPrivately`): it waits or fails rather than go by IRC or the radio. Where a message is only read (its bubble, the chats list, a notification), the link is left out. A link that's damaged, or has a name or key no radio would keep as it is, is no channel. Its radio settings are never read: ekho doesn't change a radio's region or preset.
+
+**Writing it** (`lib/channel-writer.ts`) is a `set_channel` admin message to our own radio, which saves it without a restart. It goes in the first free slot, read just before as another app may have used it, and read back after, since a radio locked to changes ignores it without a word. The first channel is never touched: which radios hear each other can hang on its name. bare-meshtastic's `setChannel` only ever writes a channel that's off, so the message is written by hand. Not tried on a real radio yet.
+
+**Only on a tap.** Anyone can send a link, so opening one shows what it is, who sent it and whether that's proven, and says when the channel isn't private.
+
+**Leaving** clears the slot. Nobody is told, as there's nobody to tell but by radio, and nobody can be put out of a channel: whoever has the key can read it. Putting someone out means a new channel for the rest.
+
+**Later:** a private group that goes over the internet too, for people out of the radio's range.
+
 ## Direct connections: contacts over the internet
 
 Two contacts' phones can connect straight to each other over the internet, by hole punching, with nothing in between: their conversation's log, profiles and shared rooms go over it as they do over Bluetooth (`lib/direct.ts`), and files will. Connecting shows each the other's internet address, so it's off until both say yes (`lib/agreements.ts`), with a switch in a contact's info and an offer in the chat of whoever is asked.

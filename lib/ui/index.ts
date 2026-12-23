@@ -17,6 +17,7 @@ import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
 import { parseLink, whoisRadio } from '../radio-link.ts'
 import type { NodeUser } from '../radio-link.ts'
+import { parseChannels } from '../channel-link.ts'
 import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
@@ -50,6 +51,8 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import MachinesScreen from './machines.ts'
 import NodeScreen from './node.ts'
+import ChannelScreen from './channel.ts'
+import type { Channels } from './channel.ts'
 import type Machines from '../machines.ts'
 import type { Invite } from 'anypath/ways'
 import PlacesScreen from './places.ts'
@@ -163,6 +166,7 @@ const PAGES = [
   'ntfy',
   'machines',
   'node',
+  'channel',
   'places',
   'map',
   'bluetooth',
@@ -196,6 +200,8 @@ interface Below {
   contact: string | null
   // The radio's link that was open.
   link?: Ui['link']
+  // What the radio channel screen was for.
+  channel?: Channels
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -306,6 +312,8 @@ export default class Ui extends EventEmitter {
   // The radio in a Meshtastic link that's open, who sent it, by id, and
   // whether that's proven.
   link: { user: NodeUser; from: string | null; proven: boolean } | null
+  // What the radio channel screen is for.
+  channel: Channels
   // Shared from another app, until you say who it's for.
   incoming: Shared | null
   // This build's version; a build that isn't a release has none to give.
@@ -357,6 +365,7 @@ export default class Ui extends EventEmitter {
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
   _node!: NodeScreen
+  _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
   _meet!: MeetScreen
@@ -439,6 +448,7 @@ export default class Ui extends EventEmitter {
     this.machines = null
     this.adding = null
     this.link = null
+    this.channel = null
     this._radios = new Map()
     this._asked = new Map()
     this.incoming = null
@@ -564,6 +574,7 @@ export default class Ui extends EventEmitter {
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
     this._node = new NodeScreen(this)
+    this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
@@ -739,6 +750,7 @@ export default class Ui extends EventEmitter {
     }
     this.page = below?.page ?? this.tab
     if (below?.link !== undefined) this.link = below.link
+    if (below?.channel !== undefined) this.channel = below.channel
     if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
   }
 
@@ -758,7 +770,12 @@ export default class Ui extends EventEmitter {
   _here(): Below {
     const about = this.page === 'thread' || this.page === 'contact'
     const contact = about ? (this.selected?.id ?? null) : null
-    return { page: this.page, contact, ...(this.page === 'node' ? { link: this.link } : {}) }
+    return {
+      page: this.page,
+      contact,
+      ...(this.page === 'node' ? { link: this.link } : {}),
+      ...(this.page === 'channel' ? { channel: this.channel } : {})
+    }
   }
 
   // Someone's info over whatever is open, without opening their conversation:
@@ -798,6 +815,7 @@ export default class Ui extends EventEmitter {
       while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
       if (below?.link !== undefined) this.link = below.link
+      if (below?.channel !== undefined) this.channel = below.channel
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
     this._thread.opened()
@@ -1360,6 +1378,8 @@ export default class Ui extends EventEmitter {
   // A link in a message, or typed: a radio's shows here whose it is, and any
   // other opens in the browser. `from`: who sent it.
   openLink(url: string, from: Contact | null = null, proven = true): void {
+    const channels = parseChannels(url)
+    if (channels !== null) return this.openChannels({ channels, from: from?.id ?? null, proven })
     const user = parseLink(url)
     if (user === null) return this.actions.openUrl(url)
     const adds =
@@ -1371,6 +1391,30 @@ export default class Ui extends EventEmitter {
     this.link = { user, from: adds ? from.id : null, proven }
     if (this.page === 'node') this.render()
     else this.open('node')
+  }
+
+  // The radio channel screen: to make one, to put one from a link on the
+  // radio, or to hand on the one of a conversation.
+  openChannels(channel: Channels): void {
+    this.channel = channel
+    this._channel.opened()
+    if (this.page === 'channel') this.render()
+    else this.open('channel')
+  }
+
+  // A channel just put on the radio has its chat, and only it: turning the
+  // radio's channels on for it leaves the others hidden.
+  showChannel(index: number): Contact | null {
+    const { messenger } = this
+    const id = messenger.roomId(index)!
+    if (!this.setup.mesh) {
+      for (const room of messenger.radioRooms()) {
+        if (room.id !== id && room.channel !== null) this.actions.showRoom(room.id, false)
+      }
+      this.actions.setMesh(true)
+    }
+    this.actions.showRoom(id, true)
+    return messenger.contacts.get(id)
   }
 
   // Whether anyone reads what's sent to a radio, as it says itself or as
@@ -1645,6 +1689,7 @@ export default class Ui extends EventEmitter {
       this._ntfy,
       this._machines,
       this._node,
+      this._channel,
       this._places,
       this._map,
       this._bluetooth,
@@ -1670,6 +1715,7 @@ export default class Ui extends EventEmitter {
       ntfy: this._ntfy,
       machines: this._machines,
       node: this._node,
+      channel: this._channel,
       places: this._places,
       map: this._map,
       bluetooth: this._bluetooth,

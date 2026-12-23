@@ -13,7 +13,8 @@ import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
-import type { NodeUser } from '../radio-link.ts'
+import { parseChannels, withoutKeys } from '../channel-link.ts'
+import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
 import { mentions } from '../mentions.ts'
 import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
@@ -1418,7 +1419,9 @@ export default class Thread {
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
-    const shownText = translated && !both ? english! : msg.text
+    // Its card says which channel, where there's one for each link.
+    const sent = plain || urls.length > 2 ? msg.text : withoutKeys(msg.text)
+    const shownText = translated && !both ? english! : sent
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1529,8 +1532,16 @@ export default class Thread {
       : urls.slice(0, 2).map((url) => {
           const hold = () => this._hold(msg)
           const radio = parseLink(url)
-          if (radio === null) return this._link(url, mine, hold)
-          return this._radio(radio, mine, () => this._openLink(url, contact, msg), hold)
+          const open = () => this._openLink(url, contact, msg)
+          if (radio !== null) {
+            return this._radio('radio · ' + radio.id, named(radio), mine, open, hold)
+          }
+          const channels = parseChannels(url)
+          if (channels === null) return this._link(url, mine, hold)
+          const kind = channels.every((c) => isPrivate(c.psk))
+            ? 'private radio channel'
+            : 'radio channel'
+          return this._radio(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
     return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
       top,
@@ -1731,9 +1742,9 @@ export default class Thread {
     this.ui.openLink(url, theirs ? from : null, proven)
   }
 
-  // A radio, from its Meshtastic link: nothing to fetch, as the link itself
-  // says whose it is.
-  _radio(user: NodeUser, mine: boolean, open: () => void, hold: () => void): any {
+  // A radio or its channel, from a Meshtastic link: nothing to fetch, as the
+  // link itself says what it is.
+  _radio(what: string, name: string, mine: boolean, open: () => void, hold: () => void): any {
     const card = view(
       {
         gap: 3,
@@ -1748,8 +1759,8 @@ export default class Thread {
         cursor: 'pointer'
       },
       [
-        text('radio · ' + user.id, { color: colors.lora, fontSize: 11 }, 1),
-        text(named(user), { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
+        text(what, { color: colors.lora, fontSize: 11 }, 1),
+        text(name, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
       ]
     )
     return press(card, open, hold)
@@ -1853,7 +1864,7 @@ export default class Thread {
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
-      links(msg.text).some((url) => parseLink(url) === null) &&
+      links(msg.text).some((url) => !opensHere(url)) &&
       !this.ui.messenger.opensLinks(contact, msg)
     )
   }
@@ -1872,7 +1883,7 @@ export default class Thread {
           .slice(0, 2)
           .map(
             (url) =>
-              (parseLink(url) !== null
+              (opensHere(url)
                 ? 'r'
                 : this.ui.previews?.get(url)
                   ? 'p'
@@ -2729,4 +2740,9 @@ function pathColor(via: Via): string {
   if (via === 'ntfy' || via === 'ntfy-private') return colors.ntfy
   if (via === 'geo') return colors.geo
   return colors.lora
+}
+
+// A radio's link, or a radio channel's: ekho shows it itself.
+function opensHere(url: string): boolean {
+  return parseLink(url) !== null || parseChannels(url) !== null
 }

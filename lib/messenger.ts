@@ -1985,6 +1985,16 @@ export default class Messenger extends EventEmitter {
     return msg
   }
 
+  // By a way only the two of you can read, whichever way messages go now: it
+  // waits or fails rather than go by another. For someone with such a way.
+  sendPrivately(contact: Contact, text: string): Message {
+    const options = this.paths.options(this.peerOf(contact))
+    const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier as Via)
+    const via =
+      now.find((way) => SEALED.includes(way)) ?? (contact.nostr.length > 0 ? 'nostr' : 'log')
+    return this.send(contact, text, { via })
+  }
+
   // A bridged IRC channel of its own, such as a regional one. The mesh
   // channel stays `channel`; these are reached over IRC only.
   addChannel(name: string): Contact {

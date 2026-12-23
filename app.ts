@@ -1052,10 +1052,20 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
 
     // What the radio knows: its channels, paired with IRC ones by name;
     // the nodes it has heard of, by name, for contacts; and itself.
-    const channels = [...state.channels.values()]
-    radioChannels = channels.map(radioChannel)
-    messenger.setRadioChannels(radioChannels)
-    guard('rooms', () => shareRooms(channels))
+    const readChannels = () => {
+      const channels = [...state.channels.values()]
+      radioChannels = channels.map(radioChannel)
+      messenger.setRadioChannels(radioChannels)
+      guard('rooms', () => shareRooms(channels))
+    }
+    readChannels()
+    // One added or taken off, here or by another app.
+    client.on('channels', () => {
+      readChannels()
+      ui.setRadioInfo({ ...ui.radioInfo, channels: radioChannels })
+      tellLinked()
+      save()
+    })
     presence.self.node = client.id
     where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))

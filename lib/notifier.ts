@@ -1,4 +1,5 @@
 import b4a from 'b4a'
+import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
@@ -255,14 +256,18 @@ export default class Notifier {
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
-    this.sink.show(id, { title, body: text, ...person })
+    this.sink.show(id, { title, body: withoutKeys(text), ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
     this._requests++
     const people = this.messenger.requests().length
     const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
-    this.sink.show(REQUESTS, { title, body: displayName(contact) + ': ' + msg.text, quiet: true })
+    this.sink.show(REQUESTS, {
+      title,
+      body: displayName(contact) + ': ' + withoutKeys(msg.text),
+      quiet: true
+    })
   }
 
   // Seen: the requests were opened.

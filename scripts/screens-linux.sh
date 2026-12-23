@@ -109,6 +109,10 @@ shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,
 shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
 # A radio's link in a chat, and whose it is on tapping its card.
 shot docs/screenshots/phone-radio-link.png 390x844 '100,508' '--radio-link irc:jules'
+# A private radio channel sent in a chat, and one just made, to hand on.
+aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
+shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
+shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,306 100,670 150,140 type:rangers 45,237' ''
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.

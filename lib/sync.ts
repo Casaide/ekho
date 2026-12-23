@@ -6,6 +6,8 @@ import { answer, extraOf } from './answers.ts'
 import type { Extra } from './answers.ts'
 import { giving, heardUser, nodeNum } from './radio-link.ts'
 import type { NodeUser } from './radio-link.ts'
+import ChannelWriter from './channel-writer.ts'
+import type { ChannelKey } from './channel-link.ts'
 import type { Timers } from './link.ts'
 
 const { Client } = meshtastic
@@ -41,6 +43,8 @@ export interface Sync {
 // says it is, emitting `spot` (id, spot) for those and each heard after.
 // `users` has each radio's names, key and whether it takes messages, by id,
 // and `give(user)` hands the radio one to keep, `given` saying which.
+// `addChannel(channel)` and `dropChannel(index)` change its channels
+// (lib/channel-writer.ts), `channels` said each time they did.
 // Its messages carry what bare-meshtastic leaves out (lib/answers.ts), and
 // `send` takes a `reply`.
 export default function sync(
@@ -85,6 +89,11 @@ export default function sync(
     const known = client.nodes.get(num) ?? { num, snr: 0, hopsAway: null, user: null }
     client.nodes.set(num, { ...known, user: known.user ?? { id, longName, shortName } })
   }
+  const writer = new ChannelWriter(client, (data) => stream.write(data), timers)
+  Object.assign(client, {
+    addChannel: (channel: ChannelKey) => writer.add(channel),
+    dropChannel: (index: number) => writer.drop(index)
+  })
   let watching = true
   let nodes = 0
   let quiet = 0

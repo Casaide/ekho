@@ -15,6 +15,8 @@ import { SUGGESTED_RELAYS } from '../setup.ts'
 import { whoisText } from './whois.ts'
 import { toKey, shortNpub } from '../npub.ts'
 import { parseLink } from '../radio-link.ts'
+import { isRadioRoom } from '../radio-rooms.ts'
+import { why } from './channel.ts'
 import { BRIDGES, joinElsewhere, radioFirst, whose } from './node.ts'
 import {
   colors,
@@ -66,6 +68,8 @@ export default class ContactScreen {
   _link: any
   _editButton: any
   _editing: boolean
+  // Taking a channel off the radio: whose, how far, and why it couldn't be.
+  _leaving: { of: string; busy: boolean; error: string | null } | null
   // Whois answers asked from here, by nick: shown under their IRC rows.
   _whois: Map<string, string>
 
@@ -73,6 +77,7 @@ export default class ContactScreen {
   constructor(ui: Ui, opts: { side?: boolean } = {}) {
     this.ui = ui
     this._editing = false
+    this._leaving = null
     this._whois = new Map()
 
     this._picking = null
@@ -266,6 +271,70 @@ export default class ContactScreen {
           this.ui.schedule()
         }
       )
+    )
+  }
+
+  // Its slot on the radio we're connected to, if it can be changed there: not
+  // the first, which other radios are heard by.
+  _slot(contact: Contact): number | null {
+    const { messenger } = this.ui
+    const index = isRadioRoom(contact) ? messenger.radioChannel(contact) : null
+    const can = messenger.relay === null && messenger.radio?.dropChannel !== undefined
+    return can && index !== null && index > 0 ? index : null
+  }
+
+  _invite(contact: Contact): void {
+    const index = this._slot(contact)
+    if (index === null || !this.ui.messenger.radio!.channels!.get(index)?.name) return
+    this._body.content.appendChild(
+      button('+ add people', () => this.ui.openChannels({ of: contact.id }), chip(colors.accent))
+    )
+  }
+
+  // Off your radio, after a second tap: with nobody else in it, its key is
+  // gone for good.
+  _leave(contact: Contact, name: string): void {
+    const index = this._slot(contact)
+    if (index === null) return
+    const { content } = this._body
+    const leaving = this._leaving?.of === contact.id ? this._leaving : null
+    const step = (next: ContactScreen['_leaving']) => {
+      this._leaving = next
+      this.ui.render()
+    }
+    if (leaving === null) {
+      const ask = () => step({ of: contact.id, busy: false, error: null })
+      content.appendChild(button('leave ' + name, ask, chip(colors.failed)))
+      return
+    }
+    if (leaving.busy) {
+      content.appendChild(says('taking it off your radio…'))
+      return
+    }
+    content.appendChild(
+      says(
+        'this takes the channel off your radio. nobody is told. to come back, someone in it has to send it to you again.'
+      )
+    )
+    if (leaving.error !== null) {
+      content.appendChild(text(leaving.error, { color: colors.failed, fontSize: 11 }))
+    }
+    const drop = () => {
+      step({ of: contact.id, busy: true, error: null })
+      this.ui.messenger.radio!.dropChannel!(index).then(
+        () => {
+          this._leaving = null
+          if (this.ui.page === 'contact' && this.ui.selected === contact) this.ui.open('chats')
+          else this.ui.render()
+        },
+        (err) => step({ of: contact.id, busy: false, error: why(err) })
+      )
+    }
+    content.appendChild(
+      view({ flexDirection: 'row', gap: 10 }, [
+        button('take it off my radio', drop, chip(colors.failed)),
+        button('stay', () => step(null), chip(colors.muted))
+      ])
     )
   }
 
@@ -494,6 +563,7 @@ export default class ContactScreen {
     if (contact.channel) {
       this._picture(contact, name)
       this._members(contact)
+      this._invite(contact)
       this._notify(contact)
     }
 
@@ -700,6 +770,7 @@ export default class ContactScreen {
         )
       )
     }
+    if (contact.channel) this._leave(contact, name)
     if (!contact.channel) {
       content.appendChild(
         contact.saved

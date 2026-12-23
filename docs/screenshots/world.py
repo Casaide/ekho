@@ -96,12 +96,22 @@ def packet(sender, to, port, payload, request=0):
     return frame(data(2, heard + num(9, 2) + num(15, 3)))
 
 
+# A channel, as the radio keeps it in each of its eight slots.
+def slot(index, name, key, role):
+    return num(1, index) + data(2, data(2, key) + data(3, name)) + num(3, role)
+
+
+slots = []
+
+
 def config(asked):
     out = frame(data(3, num(1, ME)))
     # EU_868 on LONG_FAST.
     out += frame(data(5, data(6, num(1, 1) + num(7, 3) + num(8, 3))))
-    for index, (name, key, role) in enumerate([('', b'\x01', 1), (*CREW, 2)]):
-        out += frame(data(10, num(1, index) + data(2, data(2, key) + data(3, name)) + num(3, role)))
+    # The channels as they start: what a run changed is gone in the next.
+    slots[:] = [slot(0, '', b'\x01', 1), slot(1, *CREW, 2)] + [slot(i, '', b'', 0) for i in range(2, 8)]
+    for kept in slots:
+        out += frame(data(10, kept))
     for node, (name, short) in NODES.items():
         user = data(1, '!%08x' % node) + data(2, name) + data(3, short)
         full = data(6, num(1, 87)) if node == ME else b''
@@ -122,6 +132,13 @@ def radio(loop):
     buffer = b''
     talking = False
 
+    # A change to its channels, or what's in a slot, as ekho asks.
+    def admin(asked):
+        if 33 in asked:
+            slots[read(asked[33]).get(1, 0)] = asked[33]
+        elif 1 in asked:
+            os.write(ours, packet(ME, ME, 6, data(2, slots[asked[1] - 1])))
+
     def heard():
         nonlocal buffer, talking
         buffer += os.read(ours, 4096)
@@ -137,6 +154,10 @@ def radio(loop):
             elif 1 in message:
                 # Whatever is sent is acknowledged by who it's for.
                 sent = read(message[1])
+                said = read(sent[4])
+                if said[1] == 6:
+                    admin(read(said[2]))
+                    continue
                 to, id = (struct.unpack('<I', sent[f])[0] for f in (2, 6))
                 by = ME if to == 0xFFFFFFFF else to
                 os.write(ours, packet(by, ME, 5, num(3, 0), id))
