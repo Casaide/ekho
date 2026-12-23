@@ -247,7 +247,7 @@ test('settings open the privacy policy', (t) => {
   const row = pressable(ui.root, 'what ekho sends, and who sees it')
   row.emit('pointerdown', { x: 5, y: 5 })
   row.emit('pointerup', { x: 5, y: 5 })
-  t.alike(opened, [PRIVACY])
+  t.deepStrictEqual(opened, [PRIVACY])
 })
 
 test('the log is for developers: seven taps on the name show it, seven more hide it', (t) => {
