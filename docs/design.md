@@ -187,6 +187,15 @@ Some senders answer with canned replies: the same question again and again, a li
 - **Why no model.** qvac's `decide()` runs a small model on the device (a 449 MB download) and judges one input at a time; the tells are counts across lines, which we'd have to work out and hand it anyway. Kept for later, as something to turn on, if the counts miss what people see.
 - **The numbers** are first guesses, tuned so a stretch of canned replies stands out (a quarter of its lines) and an ordinary chat has none marked.
 
+## Signal reports
+
+"Do you hear me?" gets answered with numbers: MeshCore apps have a button that writes them, test bots answer by themselves, and a bridge brings both here as text ("@Ana, ack: SNR -1.0 dB, RSSI -113 dBm, 10 hops via F878, CD36, …"). ekho shows such a line small and grey, in words: "heard Ana · 10 hops · -113 dBm" (`lib/signal-report.ts`), in lists and notifications too. The numbers and the line as sent, with every radio in it, are in the message's details.
+
+- **Only when every word of it is a report's.** One word more and it stays as written, so nothing anyone said is ever left out. Two shapes are read: the MeshCore apps' and the common test bots'. Bots set up with words of their own stay as they write them.
+- **It says nothing of who wrote it.** A person tapped a button as often as a bot answered, so it's no "looks automated".
+- **How strong it was is the last radio's,** not the sender's, unless they were heard directly, and the details say so.
+- **A lone emoji from a bridge** may be a reaction whose message the bridge left out. It stays an emoji: guessing which message it meant would be wrong too often.
+
 ## Links
 
 Links in a message are marked, and each gets a card beside the message (up to two): the page's title, site and description from its Open Graph tags. Tapping a card opens the link in the browser, through ekho's own small addons for Android (an `ACTION_VIEW` intent) and macOS (`NSWorkspace`). Cards sit beside the message rather than in it, so a tap on a link doesn't also open the message's details.
