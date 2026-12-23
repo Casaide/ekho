@@ -1,5 +1,6 @@
 package bare.foreground.service.android;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 // A direct message (NIP-17) opened: the gift wrap under a one-off key, the
@@ -10,17 +11,27 @@ import org.json.JSONObject;
 final class Sealed {
   static final java.util.regex.Pattern HEX64 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
 
+  // What an app says to itself on another device (NIP-78).
+  static final int DATA = 30078;
+
   final String from;
   final int kind;
   final String content;
   // When its sender wrote it, by their clock (seconds).
   final long at;
+  // What app data is, by its first `d` tag; null for anything else.
+  final String type;
 
   Sealed(String from, int kind, String content, long at) {
+    this(from, kind, content, at, null);
+  }
+
+  Sealed(String from, int kind, String content, long at, String type) {
     this.from = from;
     this.kind = kind;
     this.content = content;
     this.at = at;
+    this.type = type;
   }
 
   // What a wrap is known by: a hash of its one-off key and its sealed bytes,
@@ -42,6 +53,14 @@ final class Sealed {
     StringBuilder out = new StringBuilder();
     for (byte b : hash) out.append(String.format("%02x", b));
     return out.toString();
+  }
+
+  private static String typeOf(JSONArray tags) {
+    for (int i = 0; tags != null && i < tags.length(); i++) {
+      JSONArray tag = tags.optJSONArray(i);
+      if (tag != null && "d".equals(tag.opt(0))) return tag.optString(1, null);
+    }
+    return null;
   }
 
   // Null for anything that isn't a wrap sealed to `secret` as NIP-59 says.
@@ -81,7 +100,9 @@ final class Sealed {
       Object kind = rumor.opt("kind");
       Object at = rumor.opt("created_at");
       if (!(kind instanceof Integer) || !(at instanceof Number)) return null;
-      return new Sealed(from, (Integer) kind, rumor.optString("content", ""), ((Number) at).longValue());
+      String type = (Integer) kind == DATA ? typeOf(rumor.optJSONArray("tags")) : null;
+      return new Sealed(
+          from, (Integer) kind, rumor.optString("content", ""), ((Number) at).longValue(), type);
     } catch (Throwable e) {
       return null;
     }

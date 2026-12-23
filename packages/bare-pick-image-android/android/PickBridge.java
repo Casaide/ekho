@@ -7,7 +7,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 
 // Between the addon and PickActivity: starts a pick, makes the picture small,
@@ -15,10 +18,15 @@ import java.io.IOException;
 public class PickBridge {
   static native void nativeOnPicked(byte[] jpeg, String problem);
 
+  static native void nativeOnShrunk(int id, String problem);
+
   private static Application app;
   // Set once the addon is loaded and its native method registered: a
   // process the system started again just to deliver a pick has neither.
   private static volatile boolean registered = false;
+  // The most pixels read: a phone's largest photos fit.
+  private static final long MOST_JPEG = 250_000_000;
+  private static final long MOST = 64_000_000;
   static int size = 640;
   static int max = 300 * 1024;
 
@@ -40,6 +48,14 @@ public class PickBridge {
     if (registered) nativeOnPicked(jpeg, problem);
   }
 
+  // A small copy of the picture at `from`, a path or an address, written to the
+  // path `to`: nativeOnShrunk says `id` and what went wrong, or null.
+  public static void shrink(int id, String from, String to, int size, int max) {
+    Uri uri = from.startsWith("content:") ? Uri.parse(from) : Uri.fromFile(new File(from));
+    new Handler(Looper.getMainLooper())
+        .post(() -> Shrinking.copy(app, uri, to, size, max, (jpeg, problem) -> nativeOnShrunk(id, problem)));
+  }
+
   // The whole picture, fitted within `size` by `size`, as a JPEG of at most
   // `max` bytes, lowering the quality until it fits; null if it never does.
   // ImageDecoder turns the picture the way its camera said it was held, and
@@ -52,6 +68,10 @@ public class PickBridge {
             (decoder, info, s) -> {
               int w = info.getSize().getWidth();
               int h = info.getSize().getHeight();
+              // A few kilobytes can say they're a picture of any size, and only
+              // a JPEG is read a part at a time.
+              long most = "image/jpeg".equals(info.getMimeType()) ? MOST_JPEG : MOST;
+              if ((long) w * h > most) throw new IllegalArgumentException("too large: " + w + "x" + h);
               float scale = Math.min(1f, (float) size / Math.max(w, h));
               decoder.setTargetSize(
                   Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));

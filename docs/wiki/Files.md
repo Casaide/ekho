@@ -8,7 +8,7 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 
 1. In a private chat, tap the three dots beside the message box, then **send a file**.
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
-3. They see its name and size, and choose **download** or **no thanks**. Nothing is sent before they say yes.
+3. If it's a photo, it shows in your chat. They see its name and size, and choose **download** or **no thanks**. Nothing is sent before they say yes.
 
 ## From another app
 
@@ -26,6 +26,12 @@ Links and words can go to any chat, though radio and IRC only take short ones. F
 
 Tap **download** on the file in the chat. It's saved to your phone's downloads, where **open** opens it. While it comes in you need twice its size free, and about 200 MB to spare.
 
+A photo shows right in the chat once it's downloaded. Tap it to see it large, and **open** there opens it in your photos app.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-photos.png" width="230" alt="A photo received and one sent, in a chat">
+
+If ekho is closed when a file is offered to you, a notification says so, as long as you use Nostr on that phone.
+
 Only people in your contacts can offer you files. A file's name is whatever they called it, so open only what you expect.
 
 ## How it travels
@@ -38,4 +44,4 @@ Only people in your contacts can offer you files. A file's name is whatever they
 
 ## Not yet
 
-A notification for a file offered while ekho is closed (it's in the chat when you open ekho), files in channels, sending from a linked Mac (you see that there was one; the file is on your phone), and pictures shown in the chat itself.
+Files in channels, and sending from a linked Mac (you see that there was one; the file, and a photo's picture, are on your phone).

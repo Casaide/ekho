@@ -1891,12 +1891,15 @@ export default class Thread {
   _file(contact: Contact, msg: Message): any {
     const { attachments, messenger } = this.ui
     const record = attachments?.of(msg) ?? null
-    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, {
+    const photo = attachments?.photo(msg) ?? null
+    const doing = {
       get: () => attachments!.get(record!),
       stop: () => attachments!.files.stop(record!),
       connect: () => attachments!.allow(contact),
-      open: () => this.ui.openFile(record!)
-    })
+      open: () => this.ui.openFile(record!),
+      look: () => this.ui.showPhoto(msg, photo!)
+    }
+    return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, doing, photo)
   }
 
   // Files on their way: how far they got, written over what's drawn.
@@ -2383,6 +2386,15 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
+  // A photo can be shown, by its file's id: taller than the line it was, as
+  // with previews.
+  pictured(id: string): void {
+    const contact = this.ui.selected
+    if (contact === null) return
+    const recent = this.ui.messenger.thread(contact).slice(-3)
+    if (this._stick && recent.some((m) => m.file?.id === id)) this._settling = Date.now() + 400
+  }
+
   // Whether a line's links show as words, until opened up: anyone's, with
   // loading them turned off. A radio's link opens no page, so there's nothing
   // to hold back.
@@ -2478,7 +2490,8 @@ export default class Thread {
 
   _fileKey(contact: Contact, msg: Message): string {
     const record = this.ui.attachments?.of(msg) ?? null
-    return attachmentKey(record, this._fileNow(contact, record))
+    const photo = this.ui.attachments?.photo(msg) ?? null
+    return attachmentKey(record, this._fileNow(contact, record), photo)
   }
 
   // Hold a message for what to do with it: reply, react, copy, retry.

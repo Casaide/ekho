@@ -238,6 +238,21 @@ if '--files' in sys.argv:
             'key': id * 2, 'encryption': id * 2, 'folder': None, 'state': is_, 'at': now, 'moved': now,
             'told': True, 'said': now, 'saving': None, 'saved': 'x' if is_ == 'done' else None, 'problem': None
         })
+# `--photos`: a photo each way instead, shown in the chat (scripts/screens-linux.sh
+# puts them in ekho's folder).
+if '--photos' in sys.argv:
+    jules['saved'] = True
+    jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
+    for n, (way, name, is_) in enumerate([('in', 'IMG_2041.jpg', 'done'), ('out', 'IMG_0377.jpg', 'offered')]):
+        id = ('%d' % (n + 3)) * 32
+        m = msg(jules['id'], '📎 ' + name, 'nostr', 'received' if way == 'in' else 'sent', 9 - n)
+        m['file'] = {'id': id, 'name': name, 'size': 3_400_000}
+        threads[jules['id']].append(m)
+        records.append({
+            'id': id, 'contact': jules['id'], 'way': way, 'name': name, 'size': 3_400_000, 'have': 0,
+            'key': id * 2, 'encryption': id * 2, 'folder': None, 'state': is_, 'at': now, 'moved': now,
+            'told': True, 'said': now, 'saving': None, 'saved': 'x' if is_ == 'done' else None, 'problem': None
+        })
 if '--records' in sys.argv:
     print(json.dumps(records))
     sys.exit()

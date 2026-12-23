@@ -13,7 +13,8 @@ import Ui from '../lib/ui/index.ts'
 import { size } from '../lib/sizes.ts'
 import { shared } from '../lib/shared.ts'
 import type { Contact } from '../lib/types.ts'
-import { FakeNostr, press, texts } from './helpers.ts'
+import Photos from '../lib/photos.ts'
+import { FakeNostr, plainJpeg, press, shrink, texts } from './helpers.ts'
 
 const { test } = tap
 
@@ -60,8 +61,10 @@ function person(t: any, key: string, other: string, name: string) {
     return { name: 'trip.jpg', size: bytes.byteLength, chunks, close: () => {} }
   }
   const opened: string[] = []
-  known = new Attachments(messenger, files, { pick, open: (ref) => opened.push(ref) })
+  const photos = new Photos(path.join(root, 'photos'), shrink)
+  known = new Attachments(messenger, files, { pick, open: (ref) => opened.push(ref), photos })
   const ui = new Ui(messenger, {} as never, { compact: true })
+  known.on('photo', (id: any) => ui.pictured(id))
   ui.attachments = known
   ui.select(contact)
   ui.render()
@@ -76,6 +79,7 @@ function person(t: any, key: string, other: string, name: string) {
     contact,
     files,
     attachments: known,
+    photos,
     picks,
     opened,
     ui,
@@ -140,6 +144,103 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   talk(ana, bo)
   t.ok(shows(ana).includes('stopped'), 'they had said yes')
   t.ok(shows(bo).includes('stopped'))
+})
+
+// The node showing the picture in `file`.
+const showing = (p: Person, file: string) => {
+  p.ui.render()
+  const find = (node: any): any =>
+    node.source === file ? node : (node.children ?? []).map(find).find(Boolean)
+  return find(p.ui.root)
+}
+
+test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const { id } = ana.files.records[0]
+  await until(() => ana.photos.get('out', id) !== null)
+  const { file, large } = ana.photos.get('out', id)!
+  const node = showing(ana, file)
+  t.deepStrictEqual(
+    [node.style.width, node.style.height],
+    [232, 116],
+    'whole, as wide as it can be'
+  )
+  t.notOk(shows(ana).includes('trip.jpg'), 'in place of its name')
+  t.ok(shows(ana).includes('waiting for bo to download it'), 'and how it stands')
+
+  talk(ana, bo)
+  t.ok(shows(bo).includes('trip.jpg'), 'theirs asks first, by name')
+  t.ok(shows(bo).includes(size(ana.files.records[0].size)), 'with its size')
+  t.ok(shows(bo).includes('download'))
+
+  node.parent.parent.emit('pointerdown', { x: 2, y: 2 })
+  node.parent.parent.emit('pointerup', { x: 2, y: 2 })
+  await settle()
+  t.equal(ana.ui.page, 'photo')
+  t.ok(showing(ana, large), 'the large one')
+  t.ok(shows(ana).includes('you'))
+  t.ok(shows(ana).includes('trip.jpg'))
+  t.notOk(shows(ana).includes('open'), 'ours is not kept')
+  ana.ui.goBack()
+  t.equal(ana.ui.page, 'thread')
+  t.equal(
+    fs.readdirSync(ana.photos.dir).filter((name: any) => name.endsWith('.copy')).length,
+    0,
+    'the copy it was made from is gone'
+  )
+})
+
+test('a photo got shows in the chat once it is here, and opens from its own screen', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(plainJpeg(300, 900))
+  await ana.attachments.send(ana.contact)
+  talk(ana, bo)
+  // As it is once it came across (test/files.ts).
+  const record = bo.files.records[0]
+  const saved = path.join(bo.files.root, 'trip.jpg')
+  fs.mkdirSync(bo.files.root, { recursive: true })
+  fs.writeFileSync(saved, plainJpeg(300, 900))
+  Object.assign(record, { state: 'done', have: record.size, saved })
+  shows(bo)
+  await until(() => bo.photos.get('in', record.id) !== null)
+  const { file, large } = bo.photos.get('in', record.id)!
+  const node = showing(bo, file)
+  t.deepStrictEqual([node.style.width, node.style.height], [97, 290])
+  t.notOk(shows(bo).includes('in your downloads'), 'nothing but the picture')
+  t.notOk(shows(bo).includes('open'))
+  bo.ui.showPhoto(bo.messenger.thread(bo.contact)[0], bo.photos.get('in', record.id)!)
+  t.ok(showing(bo, large))
+  t.ok(shows(bo).includes('ana'))
+  await press(bo.ui, 'open')
+  t.deepStrictEqual(bo.opened, [saved])
+
+  bo.ui.goBack()
+  fs.rmSync(saved)
+  t.ok(showing(bo, file), 'still here once the file is moved')
+  // Its record is let go long before its line.
+  bo.files.records = []
+  t.ok(showing(bo, file))
+  bo.messenger.forget(bo.contact)
+  t.equal(bo.photos.get('in', record.id), null, 'gone with the chat')
+})
+
+test('a file that only says it is a photo stays a file', async (t: any) => {
+  const { ana, bo } = couple(t)
+  const warned: string[] = []
+  ana.attachments.on('warning', (err: any) => warned.push(err.message))
+  ana.picks.push(crypto.randomBytes(5000))
+  await ana.attachments.send(ana.contact)
+  await until(() => warned.length > 0)
+  t.ok(shows(ana).includes('trip.jpg'))
+  talk(ana, bo)
+  const record = bo.files.records[0]
+  const saved = path.join(bo.files.root, 'gone.jpg')
+  Object.assign(record, { state: 'done', have: record.size, saved })
+  shows(bo)
+  await settle()
+  t.ok(shows(bo).includes('open'), 'and one gone from the downloads')
 })
 
 test('nothing picked, an empty file and nobody to send to', async (t: any) => {

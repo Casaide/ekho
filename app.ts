@@ -22,6 +22,7 @@ import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
+import Photos from './lib/photos.ts'
 import Backups from './lib/backups.ts'
 import { portable, takeOver } from './lib/restore.ts'
 import Logbook from './lib/logbook.ts'
@@ -1760,6 +1761,12 @@ async function picker() {
   return pick
 }
 
+// Small copies of the photos in chats, made where the picker makes its own.
+async function shrink(from: string, to: string, opts: { size: number; max: number }) {
+  const pick = await picker()
+  await pick.shrink(from, to, opts)
+}
+
 // The rooms you share with others: found through each private channel's name
 // and key, so what's set in one reaches everyone in it (lib/rooms.ts). In a
 // file of its own and started apart, like profiles, which show its pictures.
@@ -1949,7 +1956,10 @@ function wireFiles({ place, pick, open }: Saved) {
   // Some of them wrong: left out, with all of it kept aside.
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
-  known = new Attachments(messenger, files, { pick, open, near })
+  const photos = starts.run('photos', () => new Photos(path.join(DATA, 'photos'), shrink), null)
+  known = new Attachments(messenger, files, { pick, open, near, photos })
+  known.on('photo', (id) => ui.pictured(id as string))
+  known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
   const link = (conn: unknown, by: unknown, kind: LinkKind) =>
     guard('files', () => known!.link(conn, by as string, kind))
   for (const [conn, by] of nearby?.links() ?? []) link(conn, by, 'bluetooth')

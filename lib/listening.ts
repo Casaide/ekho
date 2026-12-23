@@ -32,6 +32,8 @@ export interface Chat {
   id: number
   person: string | null
   picture: string | null
+  // Whether ekho takes a file they offer with this key (lib/attachments.ts).
+  files: boolean
 }
 
 export function listenFor(opts: {
@@ -72,7 +74,8 @@ export function listenFor(opts: {
           met || contact.verified === null ? contact.id : contact.id + ' unproven'
         ),
         person: met ? contact.id : null,
-        picture: met ? (opts.picture?.(contact) ?? null) : null
+        picture: met ? (opts.picture?.(contact) ?? null) : null,
+        files: met || contact.verified === null
       }
     }
   }

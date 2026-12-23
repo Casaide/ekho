@@ -8,6 +8,7 @@
 //   POST /wrap        a message from the friend (?n=70 for 70, ?text= for its words)
 //   POST /stranger    a message from someone else
 //   POST /data        the friend's app data (a profile), not a message
+//   POST /file        the friend's offer of a photo, as ekho makes one
 //   POST /drop        every connection closed
 //   GET /friend       the friend's public key
 //   GET /subscribers  how many are subscribed now
@@ -27,7 +28,7 @@ let sent = 0
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://relay')
   const n = Number(url.searchParams.get('n') || 1)
-  if (req.method === 'POST' && ['/wrap', '/stranger', '/data'].includes(url.pathname)) {
+  if (req.method === 'POST' && ['/wrap', '/stranger', '/data', '/file'].includes(url.pathname)) {
     const from = url.pathname === '/stranger' ? generateSecretKey() : friend
     let count = 0
     for (const pub of new Set([...subscribers].map((sub) => sub.pub))) {
@@ -35,8 +36,10 @@ const server = http.createServer((req, res) => {
         publish(
           pub,
           url.pathname === '/data'
-            ? data(from, pub)
-            : message(from, pub, url.searchParams.get('text'))
+            ? data(from, pub, 'profile', '{}')
+            : url.pathname === '/file'
+              ? data(from, pub, 'ekho/file', offer())
+              : message(from, pub, url.searchParams.get('text'))
         )
         count++
       }
@@ -60,9 +63,16 @@ function message(from, pub, text) {
 }
 
 // As ekho seals its own data: application data (kind 30078) in a seal.
-function data(from, pub) {
-  const rumor = nip59.createRumor({ kind: 30078, content: '{}', tags: [['d', 'profile']] }, from)
+function data(from, pub, type, content) {
+  const rumor = nip59.createRumor({ kind: 30078, content, tags: [['d', type]] }, from)
   return nip59.createWrap(nip59.createSeal(rumor, from, pub), pub)
+}
+
+// A photo, as lib/files.ts offers it.
+function offer() {
+  const hex = (bytes) => crypto.randomBytes(bytes).toString('hex')
+  const file = { name: 'IMG_1.jpg', size: 3_400_000, key: hex(32), encryption: hex(32) }
+  return JSON.stringify({ v: 1, id: hex(16), is: 'offer', at: Date.now(), ...file })
 }
 
 function publish(pub, event) {

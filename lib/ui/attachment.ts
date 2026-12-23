@@ -1,8 +1,10 @@
 import { room } from '../files.ts'
+import type { Photo } from '../photos.ts'
 import type { FileRecord } from '../files.ts'
 import type { Message } from '../types.ts'
 import { size } from '../sizes.ts'
-import { view, text, button, chip, colors } from './kit.ts'
+import { image } from './image.ts'
+import { view, text, button, press, chip, colors } from './kit.ts'
 
 // What a file's line needs to know about it besides what the file says.
 export interface Now {
@@ -25,7 +27,15 @@ export interface Doing {
   stop(): void
   connect(): void
   open(): void
+  // At a photo, large.
+  look(): void
 }
+
+// The most room a photo takes in a chat, and the least, for one so long and
+// thin it would be hard to tap.
+const WIDE = 232
+const TALL = 290
+const LEAST = 48
 
 const EACH = "so you'll each see the other's internet address."
 const ADDRESS = 'it comes straight from their phone, ' + EACH
@@ -67,8 +77,11 @@ export function standing(r: FileRecord, now: Now): string {
 
 // Whether it needs drawing anew. How far it got is only written over
 // (`progress`), so a tap on its buttons while it moves isn't lost.
-export function attachmentKey(r: FileRecord | null, now: Now): string {
-  return r === null ? 'none' : [r.state, r.problem, now.saving, connects(r, now)].join()
+export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | null): string {
+  const shown = photo?.file ?? ''
+  return r === null
+    ? 'none' + shown
+    : [r.state, r.problem, now.saving, connects(r, now), shown].join()
 }
 
 // How far it got, on one already drawn.
@@ -82,21 +95,26 @@ export function progress(node: any, r: FileRecord, now: Now): void {
 }
 
 // A file in a chat: its name, how big it is, how far it got, and what can be
-// done with it. `r` is null on a linked device, and for one long over.
+// done with it. `r` is null on a linked device, and for one long over. A photo
+// that can be shown is, in place of its name.
 export function attachment(
   msg: Message,
   r: FileRecord | null,
   now: Now,
   linked: boolean,
-  doing: Doing
+  doing: Doing,
+  photo: Photo | null = null
 ): any {
   const { name, size: bytes } = msg.file!
-  const lines = [
-    view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
-      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
-    ])
-  ]
+  const lines =
+    photo === null
+      ? [
+          view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
+            ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
+          ])
+        ]
+      : [picture(photo, doing.look)]
   const words = r === null ? (linked ? 'the file is on your phone' : '') : standing(r, now)
   let across: any = null
   let left: any = null
@@ -113,15 +131,19 @@ export function attachment(
     fontSize: 12,
     lineHeight: 17
   })
-  if (words !== '') lines.push(said)
-  const actions = r === null ? [] : choices(r, now, doing)
+  // One of theirs shown needs no words: opening it is on its own screen.
+  const shows = photo !== null && r?.way !== 'out'
+  if (words !== '' && !shows) lines.push(said)
+  const actions = r === null || shows ? [] : choices(r, now, doing)
   if (actions.length > 0) {
     lines.push(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
   }
   const root = view(
     {
       gap: 8,
-      padding: 12,
+      ...(photo === null
+        ? { padding: 12 }
+        : { padding: 4, maxWidth: '100%', alignSelf: side(msg) }),
       borderRadius: 6,
       borderWidth: 1,
       borderColor: colors.edge,
@@ -130,6 +152,20 @@ export function attachment(
     lines
   )
   return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
+}
+
+function side(msg: Message): string {
+  return msg.state === 'received' ? 'flex-start' : 'flex-end'
+}
+
+function picture({ file, width, height }: Photo, look: () => void): any {
+  const scale = Math.min(WIDE / width, TALL / height, 1)
+  const across = Math.max(LEAST, Math.round(width * scale))
+  const down = Math.max(LEAST, Math.round(height * scale))
+  return press(
+    view({ cursor: 'pointer', alignSelf: 'flex-start' }, [image(file, 0, across, down, 'contain')]),
+    look
+  )
 }
 
 // Whether agreeing to connect is what it waits for.

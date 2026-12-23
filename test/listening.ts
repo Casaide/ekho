@@ -114,9 +114,9 @@ test('listening: each contact told as ekho tells of them, a conversation only by
   })
   const apart = notificationId('ana unproven')
   t.deepStrictEqual(config?.chats, {
-    [a]: { id: notificationId('ana'), person: 'ana', picture: '/pictures/ana' },
-    [b]: { id: apart, person: null, picture: null },
-    [c]: { id: apart, person: null, picture: null },
-    [d]: { id: notificationId('ivo'), person: null, picture: null }
+    [a]: { id: notificationId('ana'), person: 'ana', picture: '/pictures/ana', files: true },
+    [b]: { id: apart, person: null, picture: null, files: false },
+    [c]: { id: apart, person: null, picture: null, files: false },
+    [d]: { id: notificationId('ivo'), person: null, picture: null, files: true }
   })
 })
