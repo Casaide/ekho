@@ -2300,16 +2300,7 @@ export default class Messenger extends EventEmitter {
     const next = this._unsent.shift()
     if (next === undefined) return
     // They may have been joined into someone else meanwhile.
-    const { msg } = next
-    try {
-      this._dispatch(this.contacts.get(msg.contact) ?? next.contact, msg)
-    } catch (err) {
-      // Said on the message, to try again: its words have left the box, and
-      // the ones after it still go.
-      msg.state = 'failed'
-      msg.reason = (err as Error).message
-      this.emit('update', msg)
-    }
+    this._dispatch(this.contacts.get(next.msg.contact) ?? next.contact, next.msg)
   }
 
   // By a way only the two of you can read, whichever way messages go now: it
@@ -2686,7 +2677,17 @@ export default class Messenger extends EventEmitter {
       out.written = msg.dated ??= this._datedAt(contact, msg)
       this._copiedTo.set(msg, this._copiesTo(contact))
     }
-    const sent = carrier.send(this.peerOf(contact), out)
+    let sent: Sent
+    try {
+      sent = carrier.send(this.peerOf(contact), out)
+    } catch (err) {
+      // Said on the message, to try again: its words have left the box, and
+      // the ones after it still go.
+      msg.state = 'failed'
+      msg.reason = (err as Error).message
+      this.emit('update', msg)
+      return
+    }
     // Its own id, to know a copy sent again another way as this one.
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
