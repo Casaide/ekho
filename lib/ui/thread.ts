@@ -321,7 +321,6 @@ export default class Thread {
   _asked: string
   _askedOf: Translator | null
   _typing: ReturnType<typeof setTimeout> | null
-  // While a command is typed: what could complete it, above the box.
   // Who can be mentioned in the conversation, and which names are someone's:
   // worked out when first needed, until someone comes, goes or writes.
   _here: { contact: Contact; last: Message | null; people: Somebody[]; knows: Knows } | null
@@ -481,11 +480,11 @@ export default class Thread {
     this._perLine = 0
     this._input.on('submit', () => this._return())
     this._input.on('change', (value: string) => {
-      // The cursor is theirs again, not put back where it was left.
-      this._input.selection = null
       // A message is one line: Return sends, on a phone too.
       if (value.includes('\n')) {
         this._input.value = value.replace(/\n$/, '').replace(/\n/g, ' ')
+        // The last letter can come with the Return, or the text around it.
+        this._renderCompletions()
         return this._return()
       }
       this._follow()
@@ -2898,9 +2897,12 @@ export default class Thread {
   _take(line: string): void {
     this._input.value = line
     this._input.focus()
-    // Setting the text leaves the cursor before it.
+    // Setting the text leaves the cursor before it. Only moved, not kept: a
+    // kept one is put back on every focus, and Android throws where the text
+    // is shorter by then.
     const end = line.length
     this._input.selection = { start: end, end }
+    this._input.selection = null
     this.renderCompose()
   }
 

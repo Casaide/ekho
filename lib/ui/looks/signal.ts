@@ -196,7 +196,7 @@ export default {
         bottom: above,
         justifyContent: 'flex-end',
         paddingHorizontal: 8,
-        paddingTop: 64,
+        paddingTop: 8,
         paddingBottom: 8
       }
     },

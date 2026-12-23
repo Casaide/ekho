@@ -5031,6 +5031,7 @@ test('the names offered float over the chat, clear of the box, until one is take
   t.deepStrictEqual(names(), ['milo'])
   box.emit('submit')
   t.equal(box.value, 'ok @milo ', 'Return takes the first')
+  t.equal(box._selection, null, 'no cursor kept, to be put past a shorter text later')
   t.notOk(offers.open)
   t.notOk(
     stream.lines.some((line) => line.startsWith('PRIVMSG')),
@@ -5043,9 +5044,27 @@ test('the names offered float over the chat, clear of the box, until one is take
   t.equal(ui.page, 'thread')
   await type('@may')
   t.notOk(offers.open, 'and it stays away for that name')
+  thread._toggleMenu()
+  thread._toggleMenu()
+  await type('@may')
+  t.notOk(offers.open, 'nor do the options bring it back')
   await type('@may ')
   await type('@may @l')
   t.deepStrictEqual(names(), ['lena'])
+
+  // As a phone's Return comes: a new line in the text, wherever it is.
+  await type('@le')
+  box.value = '@l\ne'
+  box.emit('change', box.value)
+  t.ok(stream.lines.includes('PRIVMSG #hills :@l e'), 'one inside the word sends')
+  await type('@mil')
+  box.value = '@milo\n'
+  box.emit('change', box.value)
+  t.ok(stream.lines.includes('PRIVMSG #hills :@milo'), 'with its last letter, sends')
+  await type('@mil')
+  box.value = '@mil\n'
+  box.emit('change', box.value)
+  t.equal(box.value, '@milo ')
 
   await type('@lena')
   box.emit('submit')

@@ -139,7 +139,9 @@ export function suggest(text: string, people: () => Somebody[]): Somebody[] {
 // a name is there in full, so the message goes.
 export function nearest(text: string, offered: Somebody[]): Somebody | null {
   const query = typing(text)?.toLowerCase()
-  if (!query || offered.some(({ label }) => label.toLowerCase() === query)) return null
+  const inFull = ({ label, who }: Somebody) =>
+    label.toLowerCase() === query || who.nick?.toLowerCase() === query
+  if (!query || offered.some(inFull)) return null
   return offered[0] ?? null
 }
 

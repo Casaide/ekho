@@ -74,7 +74,8 @@ export default class Offers {
   }
 
   dismiss(): void {
-    this._away = this.open
+    if (!this.open) return
+    this._away = true
     this.show(this.offers)
   }
 
