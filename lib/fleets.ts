@@ -438,7 +438,7 @@ export default class Fleets extends EventEmitter {
       key,
       online: m.online,
       described: m.caps !== '' && m.caps !== '{}',
-      about: describes(m.caps, m.appId),
+      about: describes(m.caps, m.appId || key.slice(0, 12)),
       // Back on, what it said before may be so no longer.
       state: m.online && known?.online === true ? known.state : {},
       runs: known?.runs ?? new Map()
@@ -564,7 +564,8 @@ export default class Fleets extends EventEmitter {
       if (m.seq > fleet.last || fleet.missed++ >= MOST_MISSED) this._say(fleet, thing, what)
       else this.emit('happened', fleet.key, what)
     }
-    // One cut off by a restart there is told after it: it began before.
+    // One nobody answered, such as one cut off by a restart there, is told
+    // after it: it began before.
     const when = m.payload.ok === null ? (m.began ?? m.ts) : m.ts
     const at = Number.isInteger(when) ? Math.min(when * 1000, this._now()) : this._now()
     if (m.kind === 'event') {
@@ -658,9 +659,14 @@ export default class Fleets extends EventEmitter {
 function lineOf(json: string): Record<string, any> {
   const m = parse(json, LONGEST_CARRIED)
   const { type, epoch, last, seq, key, kind, name, ts, began, payload, by, during } = m
-  const line = { type, epoch, last, seq, key, kind, name: short(name) }
   return {
-    ...line,
+    type: short(type),
+    epoch: short(epoch),
+    last,
+    seq,
+    key: short(key),
+    kind: short(kind),
+    name: short(name),
     ts: Number.isInteger(ts) ? ts : null,
     began: Number.isInteger(began) ? began : null,
     payload: { ok: typeof payload?.ok === 'boolean' ? payload.ok : null },

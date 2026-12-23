@@ -241,7 +241,7 @@ test('what is not well is said first, by name, and a command stands with what it
   })
   t.equal(said({ ...well, photos: 'starting' })!.is, 'busy')
   t.equal(said({ photos: 'up', door: true })!.words, 'door open: yes · wifi: not known')
-  t.notEqual(said({})!.is, 'ok', 'nothing said yet is not all well')
+  t.equal(said({})!.words, 'not known yet', 'which is not all well')
   const never = describes(
     JSON.stringify({ state: [{ name: 'floor' }, { name: 'b', ok: [] }] }),
     'x'
@@ -306,6 +306,17 @@ test('what it measures reads in plain words, and says when it is worth looking a
   const hot = read([{ label: 'temperature', value: 75, unit: '°C', high: 75 }])
   t.deepStrictEqual(verdict(hot, now), { words: 'temperature: 75 °C', is: 'wrong', not: 1 })
   t.deepStrictEqual(read({ odd: true }).stats, [])
+  const odd = [
+    { label: 'a', value: 48.312000000000005, unit: '°C' },
+    { label: 'b', value: at * 1000, unit: 'since' },
+    { label: 'c', value: 0, unit: 'since' },
+    { label: 'd', value: -5e9, unit: 'bytes' }
+  ]
+  t.deepStrictEqual(
+    read(odd).stats.map((r) => reads(r, now)),
+    ['48.31 °C'],
+    'nor what cannot be'
+  )
 })
 
 test('only what can be drawn is kept of how it stands', (t) => {
@@ -707,6 +718,11 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
   await until(() => fleets.things(key)[0].state.wifi === 'failed')
   t.equal(ui.reachLine(contact), '2 not well')
+  // Several on their way are no fault.
+  const busy = { photos: 'starting', wifi: 'up' }
+  say('state', { key: puzzle, state: JSON.stringify(busy), ts: 0 })
+  await until(() => fleets.things(key)[0].state.photos === 'starting')
+  t.equal(ui.reachLine(contact), 'connected')
   say('subsystem', describe({ caps: JSON.stringify(ATTIC), online: false }))
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')

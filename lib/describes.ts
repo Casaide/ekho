@@ -160,7 +160,8 @@ export function stands(about: Description, state: Record<string, any>): Standing
       const known = Number.isFinite(received) && total > 0
       bars.push({ label, progress: known ? Math.min(1, Math.max(0, received / total)) : null })
     } else if (own) {
-      rows.push({ name, label, value: said(value), is: standing(field, value) })
+      const is = standing(field, value)
+      rows.push({ name, label, value: said(value) || 'not known', is })
     } else if (typeof value === 'boolean') {
       if (value) words.push(label)
     } else if (display === 'count' && Number.isFinite(value)) {
@@ -198,8 +199,13 @@ export function reads({ value, unit, of }: Reading, now: number): string {
     const same = part.split(' ')[1] === whole.split(' ')[1]
     return (same ? part.split(' ')[0] : part) + ' of ' + whole
   }
-  const said = value + (of === null ? '' : ' of ' + of)
+  const said = short(value) + (of === null ? '' : ' of ' + short(of))
   return unit === '' ? said : said + (unit === '%' ? '' : ' ') + unit
+}
+
+// As measured, without a dozen decimals.
+function short(n: number): string {
+  return String(Number(n.toFixed(2)))
 }
 
 function past(ms: number): string {
@@ -231,6 +237,9 @@ export function verdict({ rows, stats }: Standing, now: number): Verdict | null 
   const not = [...wrong, ...rows.filter((r) => r.is === 'busy' || r.is === 'unknown')]
   if (not.length === 0 && rows.every((r) => r.is === 'plain')) return null
   if (not.length === 0) return { words: 'all well', is: 'ok', not: 0 }
+  if (rows.every((r) => r.is === 'plain' || r.is === 'unknown') && wrong.length === 0) {
+    return { words: 'not known yet', is: 'busy', not: not.length }
+  }
   const named = not.slice(0, MOST_NAMED).map((r) => r.label + ': ' + r.value)
   const more = not.length - named.length
   return {
@@ -287,7 +296,7 @@ function readings(list: any[]): Reading[] {
   for (const one of list.slice(0, MOST_READINGS)) {
     const label = words(one?.label, WORDS)
     const value = Number.isFinite(one?.value) ? one.value : words(one?.value, WORDS)
-    if (label === null || value === null) continue
+    if (label === null || value === null || !plausible(value, one.unit)) continue
     made.push({
       label,
       value,
@@ -297,6 +306,14 @@ function readings(list: any[]): Reading[] {
     })
   }
   return made
+}
+
+// Whether a number can be what its unit says: a moment that has been (give or
+// take a clock a day out), or a size.
+function plausible(value: string | number, unit: unknown): boolean {
+  if (typeof value === 'string') return true
+  if (unit === 'since') return value > 0 && value < Date.now() / 1000 + 86_400
+  return unit !== 'bytes' || (value >= 0 && value < 1e18)
 }
 
 export function parse(json: string, longest = LONGEST): Record<string, any> {
