@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
 import { displayName, hasPrivateWay, knownFrom, onlyInPlaces } from '../contacts.ts'
+import { givenKey } from '../profiling.ts'
 import type { Contact, Message, Notify } from '../types.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
@@ -52,7 +53,7 @@ const MATCHES = 8
 export default class ContactScreen {
   ui: Ui
   root: any
-  // Picking a channel's picture, or a machine's.
+  // Picking a channel's picture, or one for a machine or topic.
   pick: PicturePick
 
   _back: any
@@ -83,7 +84,9 @@ export default class ContactScreen {
     this._picking = null
     this.pick = new PicturePick(ui, (picture) => {
       const contact = this._picking!
-      return contact.channel ? this._share(contact, picture) : this._give(contact, picture)
+      return givenKey(contact) === null
+        ? this._share(contact, picture)
+        : this._give(contact, picture)
     })
 
     const leave = () => (opts.side ? this.ui.toggleInfo() : this.ui.back())
@@ -199,24 +202,31 @@ export default class ContactScreen {
     ])
   }
 
-  // A machine's picture is yours to give, and stays on your devices. Null, or
-  // why it couldn't be: it may have been removed, or this device linked, since.
+  // A machine's picture, or a topic's, is yours to give, and stays on your
+  // devices. Null, or why it couldn't be: it may have been removed, or this
+  // device linked, since.
   _give(contact: Contact, picture: Uint8Array | null): string | null {
-    if (!contact.saved) return "this machine isn't in your contacts now"
+    const profiling = this.ui.profiling!
+    if (!profiling.has(contact)) {
+      return contact.channel
+        ? "you don't follow this topic now"
+        : "this machine isn't in your contacts now"
+    }
     if (this.ui.linking.role === 'linked') return 'set it on your phone'
-    this.ui.profiling!.profiles.machine(contact.machine!.key, picture)
+    profiling.profiles.give(givenKey(contact)!, picture)
     return null
   }
 
-  // Giving a machine a picture; a linked device leaves that to the phone.
-  _machinePicture(contact: Contact): void {
+  // Giving a machine or topic a picture; a linked device leaves that to the
+  // phone.
+  _givePicture(contact: Contact): void {
     const { profiling, linking } = this.ui
-    if (!contact.saved || profiling === null || linking.role === 'linked') return
+    if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
     const content = this._body.content
     if (this.pick.error !== null) {
       content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
     }
-    const set = (profiling.machine(contact)?.picture ?? null) !== null
+    const set = (profiling.given(contact)?.picture ?? null) !== null
     content.appendChild(
       this._pictureLinks(contact, set, 'only you will see it', () => this._give(contact, null))
     )
@@ -563,13 +573,13 @@ export default class ContactScreen {
       ])
     )
 
+    if (givenKey(contact) !== null) this._givePicture(contact)
+    else if (contact.channel) this._picture(contact, name)
     if (contact.channel) {
-      this._picture(contact, name)
       this._members(contact)
       this._invite(contact)
       this._notify(contact)
     }
-    if (contact.machine !== null) this._machinePicture(contact)
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.

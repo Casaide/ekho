@@ -53,6 +53,14 @@ export function isMachineKey(key: string): boolean {
   return key.startsWith(MACHINE)
 }
 
+// An ntfy topic's too, by its URL: nothing can be shared through a topic, so
+// its picture is yours alone, like a machine's.
+const TOPIC = 'topic:'
+
+export function topicKey(url: string): string {
+  return TOPIC + url
+}
+
 // No picture goes as an empty one.
 const NONE = new Uint8Array(0)
 
@@ -201,9 +209,9 @@ export default class Profiles extends EventEmitter {
     this.emit('update', key)
   }
 
-  // A machine's picture as you set it, or none.
-  machine(key: string, picture: Uint8Array | null): void {
-    this.room(machineKey(key), picture, '', this.now())
+  // The picture you give a machine or a topic (its key here), or none.
+  give(key: string, picture: Uint8Array | null): void {
+    this.room(key, picture, '', this.now())
   }
 
   // The rooms with a picture here, or that had one, by conversation id.

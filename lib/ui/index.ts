@@ -1711,10 +1711,11 @@ export default class Ui extends EventEmitter {
 
   // The file of someone's picture, if they're saved and sent one, else the one
   // on their card in a private channel you share, or of the one set for
-  // everyone in a channel; null for none.
+  // everyone in a channel, or the one you gave a machine or topic; null for
+  // none.
   picture(contact: Contact): string | null {
     if (this.profiling === null) return null
-    if (contact.channel) return this.profiling.room(contact)
+    if (contact.channel && !isTopic(contact)) return this.profiling.room(contact)
     const theirs = this.profiling.picture(contact)
     if (theirs !== null || this.sharing === null) return theirs
     for (const key of contact.nostr) {
