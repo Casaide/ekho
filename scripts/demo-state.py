@@ -99,9 +99,12 @@ threads = {
     ],
     box['id']: [
         msg(box['id'], 'backup finished, 212 GB in 41 min', 'ntfy-private', 'received', 640, key=BOX),
-        msg(box['id'], 'updates are ready. restart tonight? yes / no', 'ntfy-private', 'received', 22, key=BOX),
-        msg(box['id'], 'yes', 'ntfy-private', 'sent', 21),
-        msg(box['id'], 'ok, at 03:00', 'ntfy-private', 'received', 20, key=BOX),
+        {**msg(box['id'], 'the disk is 91% full. clear old logs?\n\nAnswer: yes / no', 'ntfy-private', 'received', 62, key=BOX),
+         'rumor': 'e5' * 32, 'choices': ['yes', 'no']},
+        {**msg(box['id'], 'yes', 'ntfy-private', 'sent', 61), 'answers': 'e5' * 32},
+        msg(box['id'], 'done, 38 GB freed', 'ntfy-private', 'received', 60, key=BOX),
+        {**msg(box['id'], 'updates are ready. restart tonight?\n\nAnswer: yes / no', 'ntfy-private', 'received', 20, key=BOX),
+         'rumor': 'e6' * 32, 'choices': ['yes', 'no']},
     ],
     jules['id']: [
         msg(jules['id'], 'saw your node on the map, nice coverage', 'irc', 'received', 300, address='jules'),
