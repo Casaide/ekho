@@ -94,5 +94,15 @@ test('a picked picture comes in every filter, small and whole', async (t) => {
   t.equal(pink.height, 48)
   t.ok(at(pink, 48, 20)[0] > at(pink, 48, 20)[1])
 
+  // White edges, a dim middle: as light once tapped as it was shown small.
+  const framed = shades(120, 40, 255, 255)
+  for (let y = 0; y < 40; y++) {
+    for (let x = 40; x < 80; x++) framed.data.fill(30 + x, (y * 120 + x) * 4, (y * 120 + x) * 4 + 3)
+  }
+  const bars = (await filtering(jpeg.encode(framed)))!
+  const shown = at(jpeg.decode(bars.choices[1].thumb), 44, 44)
+  const tapped = at(jpeg.decode(bars.whole('green')), 60, 20)
+  t.ok(Math.abs(sum(shown) - sum(tapped)) < 40, sum(shown) + ' and ' + sum(tapped))
+
   t.equal(await filtering(new Uint8Array([0xff, 0xd8, 0xff])), null, 'no filters for a broken one')
 })

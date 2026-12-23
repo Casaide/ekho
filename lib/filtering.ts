@@ -1,5 +1,5 @@
-import { filters, filtered, small } from './filters.ts'
-import type { Pixels } from './filters.ts'
+import { filters, filtered, small, toneOf } from './filters.ts'
+import type { Pixels, Tone } from './filters.ts'
 
 // What the picture as it was picked is listed as.
 export const NONE = 'none'
@@ -28,6 +28,9 @@ export default class Filtering {
   _jpeg: Jpegs
   _picture: Uint8Array
   _pixels: Pixels
+  // From the middle, which is what's kept unless the square is moved: a
+  // picture's white edges don't darken it, and the small ones match it.
+  _tone: Tone
 
   // Throws if the picture can't be read.
   constructor(jpeg: Jpegs, picture: Uint8Array) {
@@ -36,18 +39,21 @@ export default class Filtering {
     this._pixels = jpeg.decode(picture)
 
     const middle = small(this._pixels, THUMB)
+    this._tone = toneOf(middle)
     this.choices = [
       { name: NONE, thumb: this._encode(middle) },
       ...filters.map((filter) => ({
         name: filter.name,
-        thumb: this._encode(filtered(middle, filter))
+        thumb: this._encode(filtered(middle, filter, this._tone))
       }))
     ]
   }
 
   whole(name: string): Uint8Array {
     const filter = filters.find((f) => f.name === name)
-    return filter === undefined ? this._picture : this._encode(filtered(this._pixels, filter))
+    return filter === undefined
+      ? this._picture
+      : this._encode(filtered(this._pixels, filter, this._tone))
   }
 
   _encode(pixels: Pixels): Uint8Array {

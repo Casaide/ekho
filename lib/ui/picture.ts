@@ -9,8 +9,9 @@ import native from 'bare-native'
 const { Image } = native
 
 // The box the picture is shown in while choosing its square, and the zoom
-// slider's track, in points.
-const STAGE = 280
+// slider's track, in points. Any bigger and the buttons are off the smallest
+// phone's screen.
+const STAGE = 240
 const TRACK = 240
 const KNOB = 22
 // A filter to tap, and its small picture: narrower on a small phone, so all

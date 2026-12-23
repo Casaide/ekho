@@ -37,6 +37,14 @@ const DETAIL = 0.5
 // Around this share of the longer side counts as detail.
 const FINE = 1 / 80
 
+// What of a picture is drawn darkest and brightest, and the power that
+// brings its average to MOOD between them.
+export interface Tone {
+  low: number
+  high: number
+  power: number
+}
+
 // As the picker lists them.
 export const filters: Filter[] = [
   filter('green', '#0A0D0C', '#164A2A', '#5CF29B', '#E8FFEE'),
@@ -47,13 +55,20 @@ export const filters: Filter[] = [
   filter('gold', '#0D0B07', '#54400F', '#F2C04E', '#FFF7E0')
 ]
 
-// The picture in one filter's colours; the one given is left as it was.
-export function filtered(picture: Pixels, filter: Filter): Pixels {
+export function toneOf(picture: Pixels): Tone {
+  const light = lightness(picture.data)
+  const { low, high } = ends(light)
+  return { low, high, power: bend(light, low, high) }
+}
+
+// The picture in one filter's colours; the one given is left as it was. By
+// another picture's `tone`, it comes out as light or dark as that one.
+export function filtered(picture: Pixels, filter: Filter, tone = toneOf(picture)): Pixels {
   const { width, height } = picture
   const light = lightness(picture.data)
   const soft = blurred(light, width, height, Math.round(Math.max(width, height) * FINE))
-  const { low, high } = ends(light)
-  const table = colours(filter, bend(light, low, high))
+  const { low, high, power } = tone
+  const table = colours(filter, power)
 
   const data = new Uint8Array(picture.data.byteLength)
   for (let i = 0; i < light.length; i++) {

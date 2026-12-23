@@ -550,8 +550,10 @@ test('on the smallest phone, every colour and the button under them still show',
   ui.render()
   const { pick } = (ui as any)._profile.form
   pick.note = 'who sees it, said in words that take up two whole lines here'
-  picked.push(grey(64, 48))
+  // Big enough to zoom, so the slider is there too.
+  picked.push(grey(640, 480))
   await pick.open()
+  pick.error = "couldn't make that picture small enough"
   ui.render()
   const row = pick._boxes.get('gold').box.parent.parent
   // Laid out when the window next draws.
@@ -588,13 +590,13 @@ test('choosing the square: drag to move it, the slider to zoom, cancel to keep y
   await screen.pick.open()
   ui.render()
 
-  // A picture 640 wide shows 280 wide: dragging 35 points left moves the
+  // A picture 640 wide shows 240 wide: dragging 30 points left moves the
   // square 80 pixels, to the left edge.
   const stage = screen.pick._frame.parent
   const touch = stage.children[stage.children.length - 1]
   touch.emit('pointerdown', { x: 100, y: 100 })
-  touch.emit('pointermove', { x: 65, y: 100 })
-  touch.emit('pointerup', { x: 65, y: 100 })
+  touch.emit('pointermove', { x: 70, y: 100 })
+  touch.emit('pointerup', { x: 70, y: 100 })
   t.deepStrictEqual(screen.pick._picked.crop.square(), { x: 0, y: 0, side: 480 })
   t.equal(Math.round(screen.pick._frame.style.left), 0, 'the square shown where it is')
 
