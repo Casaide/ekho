@@ -51,6 +51,7 @@ export default class Contacts {
     const channel = entry.channel ?? false
     const conversations = entry.conversations ?? []
     const machine = isMachine(entry.machine) ? entry.machine : null
+    const fleet = isFleet(entry.fleet) ? entry.fleet : null
     // A machine has one name, and it's yours to change: one saved as an alias
     // before that, or by an older linked device, is that name.
     const alias = entry.alias ?? null
@@ -60,9 +61,11 @@ export default class Contacts {
       id:
         entry.id ??
         this._free(
-          machine === null
-            ? (nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], geo[0], channel))
-            : 'machine:' + machine.key
+          fleet !== null
+            ? 'fleet:' + fleet
+            : machine === null
+              ? (nodes[0] ?? idOf(nicks[0], nostr[0], ble[0], geo[0], channel))
+              : 'machine:' + machine.key
         ),
       name:
         renamed ??
@@ -70,7 +73,7 @@ export default class Contacts {
         nodes[0] ??
         nicks[0] ??
         geo[0]?.name ??
-        npubish(nostr[0] ?? ble[0] ?? machine?.key),
+        npubish(nostr[0] ?? ble[0] ?? machine?.key ?? fleet),
       alias: renamed === null ? alias : null,
       nodes,
       nicks,
@@ -91,6 +94,7 @@ export default class Contacts {
       direct: isDirect(entry.direct) ? entry.direct : null,
       onlyRelay: isOnlyRelay(entry.onlyRelay) ? entry.onlyRelay : null,
       machine,
+      fleet,
       notify: isNotify(entry.notify) ? entry.notify : null
     }
 
@@ -263,6 +267,7 @@ export interface ContactEntry extends Omit<Address, 'nostr' | 'ble' | 'geo'> {
   direct?: DirectState | null
   onlyRelay?: OnlyRelay | null
   machine?: MachineAddress | null
+  fleet?: string | null
   notify?: Notify | null
 }
 
@@ -404,6 +409,12 @@ export function isMachine(m: any): m is MachineAddress {
   } catch {
     return false
   }
+}
+
+// The key of a room's Master Control, hex: any 32 bytes, as it's on another
+// curve than a Nostr key.
+export function isFleet(key: unknown): key is string {
+  return typeof key === 'string' && /^[0-9a-f]{64}$/.test(key)
 }
 
 // A key, short enough to read as a name until they're given one.

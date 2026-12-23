@@ -208,6 +208,8 @@ export default class Thread {
   // The lock by it, as in chats: every way it has is private.
   _code: any
   _private: any
+  _controls: any
+  _about: any
   _sub: any
   _face: any
   _faceKey: string
@@ -527,6 +529,8 @@ export default class Thread {
     for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
+    this._about = icon('info', () => this.ui.toggleInfo())
+    this._controls = button('controls', () => this.ui.open('controls'), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -546,7 +550,8 @@ export default class Thread {
           ]),
           () => this.ui.toggleInfo()
         ),
-        icon('info', () => this.ui.toggleInfo())
+        this._controls,
+        this._about
       ]),
       this._request,
       this._list,
@@ -786,6 +791,15 @@ export default class Thread {
       this._face.appendChild(this.ui.face(contact, 36))
     }
     this._sub.text = this.ui.reachLine(contact)
+    // A room has things to run, and nobody to write to.
+    const room = contact.fleet !== null
+    this._controls.style = {
+      ...this._controls.style,
+      display: room && this.ui.linking.role !== 'linked' ? 'flex' : 'none'
+    }
+    // Its info is a tap on its name, as everyone's is.
+    this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }
+    this._composer.root.style = { ...this._composer.root.style, display: room ? 'none' : 'flex' }
     this._sub.style = {
       ...this._sub.style,
       color: !contact.channel && this.ui.isOnline(contact) ? colors.accent : colors.muted
@@ -916,7 +930,7 @@ export default class Thread {
       if (msg.notice === true) {
         wanted.push(
           reuse('notice\u0000' + msg.id, () =>
-            text(msg.text, { color: colors.muted, fontSize: 11, textAlign: 'center' })
+            msg.change === true ? afresh(msg) : happened(contact, msg)
           )
         )
         continue
@@ -3129,6 +3143,27 @@ export default class Thread {
 
 // Where who can read it changes, with the lock: a bar across the chat once
 // others can, green when private again.
+// Something that happened, not something said. In a room it's all there is, so
+// each says when.
+function happened(contact: Contact, msg: Message): any {
+  const words = contact.fleet === null ? msg.text : clock(msg.time) + '  ' + msg.text
+  return text(words, {
+    color: contact.fleet === null ? colors.muted : colors.soft,
+    fontSize: contact.fleet === null ? 11 : 13,
+    textAlign: contact.fleet === null ? 'center' : 'left'
+  })
+}
+
+// Things start afresh from here.
+function afresh(msg: Message): any {
+  const look = style.change()
+  return view(look.box, [
+    view(look.line),
+    text(msg.text + ' · ' + clock(msg.time), look.words),
+    view(look.line)
+  ])
+}
+
 function turn(now: string, sealed: boolean): any {
   const look = style.turn(sealed)
   const words = now + (sealed ? ' · private again' : ' · not private')

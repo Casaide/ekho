@@ -17,6 +17,7 @@ import fetch from 'bare-fetch'
 import tcp from 'bare-tcp'
 import os from 'bare-os'
 import path from 'bare-path'
+import safetyCatch from 'safety-catch'
 import AlwaysOn from './lib/always-on.ts'
 import { parse } from './lib/code.ts'
 
@@ -39,6 +40,14 @@ if (typed !== null && typed.startsWith('-')) {
   console.error('Unknown option: ' + typed)
   console.error(USAGE)
   Bare.exit(1)
+}
+
+// npm keeps the one an older install had, which can end the process.
+if (!safetyCatch.logs) {
+  console.error(
+    'This install is out of date and may stop by itself. To fix it, in this folder run:'
+  )
+  console.error('  rm -r node_modules package-lock.json && npm install')
 }
 
 const keeper = new AlwaysOn(

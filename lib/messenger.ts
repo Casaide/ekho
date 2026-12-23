@@ -1024,6 +1024,7 @@ export default class Messenger extends EventEmitter {
     if (contact === other) return contact
     // A machine is nobody else: what's for a person would go to its relays.
     if (contact.machine !== null || other.machine !== null) return contact
+    if (contact.fleet !== null || other.fleet !== null) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -1183,6 +1184,40 @@ export default class Messenger extends EventEmitter {
     }
     this._ask({ type: 'machine', ...address, name })
     return contact
+  }
+
+  // A room to control, by the key of its Master Control: saved, as you chose
+  // it. There's no writing to it, only running what it can do (lib/fleets.ts).
+  addFleet(key: string, name: string): Contact {
+    const contact =
+      this.contacts.get('fleet:' + key) ?? this.contacts.add({ name, fleet: key, saved: true })
+    contact.saved = true
+    contact.name = name
+    this.emit('contacts')
+    return contact
+  }
+
+  // Something that happened there, or that you did: a line in its chat, or
+  // one across it where things start afresh.
+  happened(
+    contact: Contact,
+    text: string,
+    opts: { change?: boolean; at?: number | null } = {}
+  ): void {
+    this._push(contact, {
+      id: randomId(),
+      contact: contact.id,
+      from: null,
+      text,
+      // Straight to it, as with any device of a contact's.
+      via: 'log',
+      state: 'received',
+      reason: null,
+      address: null,
+      time: opts.at ?? this.now(),
+      notice: true,
+      ...(opts.change === true ? { change: true as const } : {})
+    })
   }
 
   // A conversation with them as replicated logs, from meeting them in

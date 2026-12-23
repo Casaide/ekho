@@ -37,7 +37,7 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 - [[Linking a Mac]]: your phone's chats on your Mac
 - [[Always-on device]]: a small computer that keeps IRC, so nothing said while your phone sleeps is lost
-- [[Machines]]: a server or a script that messages you, and that you answer
+- [[Machines]]: a server or a script that messages you, and that you answer, and rooms you control
 - [[Backup]]: a locked copy of everything, to bring back on another phone
 
 ## More

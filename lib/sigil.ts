@@ -43,7 +43,7 @@ export default function sigil(seed: string): number[] {
 // differently. A channel, place or topic by its name.
 export function seedOf(contact: Contact): string {
   if (contact.channel) return roomSeed(contact.id)
-  const key = contact.ble[0] ?? contact.nostr[0] ?? contact.machine?.key ?? null
+  const key = contact.ble[0] ?? contact.nostr[0] ?? contact.machine?.key ?? contact.fleet
   if (key !== null) return 'key:' + key
   return nameSeed(contact.nicks[0] ?? contact.nodes[0] ?? contact.name)
 }

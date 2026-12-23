@@ -75,6 +75,11 @@ export default class Languages extends EventEmitter {
     const translator = this.to(code)
     if (translator.state === 'off' || translator.state === 'failed') translator.start()
   }
+
+  // For when ekho ends (Translator.close).
+  close(): void {
+    for (const translator of this._translators.values()) translator.close()
+  }
 }
 
 export function languageName(code: string): string {

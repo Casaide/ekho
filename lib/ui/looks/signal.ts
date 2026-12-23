@@ -260,6 +260,16 @@ export default {
     }
   },
 
+  // Where things start afresh, as a puzzle reset: a line across the chat.
+  change() {
+    return {
+      box: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+      // However much is said, some of the line shows at each side.
+      line: { flex: 1, minWidth: 24, height: 1, backgroundColor: colors.accent, opacity: 0.6 },
+      words: { color: colors.accent, fontSize: 12, flexShrink: 1, textAlign: 'center' }
+    }
+  },
+
   // Where a conversation is private again, or, the loudest thing in the chat,
   // not private from here on.
   turn(sealed: boolean) {

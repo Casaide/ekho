@@ -204,6 +204,31 @@ test('a linked device sees the phone’s channels, people and nodes', async (t) 
   hub.close()
 })
 
+test('a linked device too old to know a room can make nobody of it', async (t) => {
+  const { hub, feed, messenger: phone, outbox } = await linked()
+  const contact = phone.addFleet('ab'.repeat(32), 'the workshop')
+  const ana = phone.contacts.byNick('georgi')!
+  phone.happened(contact, 'you: reset')
+  await settle()
+  const tried = [
+    { type: 'join', contact: ana.id, other: contact.id },
+    { type: 'address', contact: contact.id, node: null, nick: 'ana' },
+    { type: 'save', contact: contact.id, saved: false },
+    { type: 'forget', contact: contact.id, last: null }
+  ]
+  for (const command of tried) {
+    const at = feed.length
+    await outbox.append(command as never)
+    await settle()
+    t.ok(feed.length > at, 'told how it is: ' + command.type)
+  }
+  t.equal(phone.contacts.get(contact.id), contact)
+  t.ok(contact.saved)
+  t.deepStrictEqual(contact.nicks, [])
+  t.equal(phone.thread(contact).length, 1)
+  hub.close()
+})
+
 test('where radios are is written only when one moved, and again with the whole state', async (t) => {
   const { hub, feed, mirror } = await linked()
   hub.around(around({ '#bulgaria': ['dom'] }))

@@ -44,6 +44,8 @@ export default class Translator extends EventEmitter {
   error: string | null
 
   _model: Model | null
+  // Every model not unloaded yet, one being turned off included.
+  _loaded: Set<Model>
   _known: Map<string, string>
   _queue: string[]
   // Looked for among those kept already; and those with the model now.
@@ -76,6 +78,7 @@ export default class Translator extends EventEmitter {
     this.progress = 0
     this.error = null
     this._model = null
+    this._loaded = new Set()
     this._known = new Map()
     this._queue = []
     this._looked = new Set()
@@ -96,7 +99,8 @@ export default class Translator extends EventEmitter {
       if (this._turn !== turn) return
       this._set('loading')
       const model = await this.open(files)
-      if (this._turn !== turn) return void (await model.unload())
+      this._loaded.add(model)
+      if (this._turn !== turn) return void (await this._unload(model))
       this._model = model
       this._set('on')
       this._run()
@@ -129,7 +133,24 @@ export default class Translator extends EventEmitter {
     if (model === null) return
     // Unloaded under it, a batch might never come back.
     await this._batch?.catch(() => {})
-    await model.unload()
+    await this._unload(model)
+  }
+
+  // For when ekho ends: every model is told to unload before this returns, as
+  // no timer or I/O runs after. One left loaded keeps the process waiting for
+  // it for good, its window gone. Unloading ends a batch under way, which
+  // nobody is told of: there's no screen left to show it on.
+  close(): void {
+    this.removeAllListeners()
+    this._turn++
+    this._model = null
+    this._queue = []
+    for (const model of this._loaded) this._unload(model).catch(() => {})
+  }
+
+  // Once each, whoever asks: turned off, then closed before that was done.
+  async _unload(model: Model): Promise<void> {
+    if (this._loaded.delete(model)) await model.unload()
   }
 
   // The translation of a text: ready, or null while it's on its way
