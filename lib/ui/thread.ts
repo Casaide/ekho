@@ -793,7 +793,10 @@ export default class Thread {
     this._sub.text = this.ui.reachLine(contact)
     // A room has things to run, and nobody to write to.
     const room = contact.fleet !== null
-    this._controls.style = { ...this._controls.style, display: room ? 'flex' : 'none' }
+    this._controls.style = {
+      ...this._controls.style,
+      display: room && this.ui.linking.role !== 'linked' ? 'flex' : 'none'
+    }
     // Its info is a tap on its name, as everyone's is.
     this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }
     this._composer.root.style = { ...this._composer.root.style, display: room ? 'none' : 'flex' }

@@ -65,7 +65,7 @@ export default class ShareScreen {
     const last = (c: Contact) => messenger.thread(c).at(-1)?.time ?? 0
     const rows = messenger.contacts
       .all()
-      .filter((c) => !messenger.isRequest(c) && !onlyInPlaces(c))
+      .filter((c) => !messenger.isRequest(c) && !onlyInPlaces(c) && c.fleet === null)
       .filter((c) => displayName(c).toLowerCase().includes(typed))
       .sort((a, b) => last(b) - last(a))
       .map((contact) => ({ contact, why: this._why(contact) }))

@@ -100,11 +100,15 @@ export default class ControlsScreen {
     this._face.appendChild(this.ui.face(contact, 36))
     const { content } = this._body
     clear(content)
-    if (role === null) {
+    if (fleets.error !== null) {
+      content.appendChild(says('controls did not start: ' + fleets.error, colors.failed))
+    } else if (role === null) {
       content.appendChild(says('nothing can be run until it answers. ekho keeps trying.'))
     }
     if (role === 'pending') this._waiting(contact, content)
-    if (role !== null && things.length === 0) content.appendChild(says('nothing in it yet.'))
+    if (role !== null && role !== 'pending' && things.length === 0) {
+      content.appendChild(says('nothing in it yet.'))
+    }
     for (const thing of things) content.appendChild(this._thing(contact, thing, role))
   }
 
@@ -112,7 +116,7 @@ export default class ControlsScreen {
   _waiting(contact: Contact, content: any): void {
     content.appendChild(
       says(
-        'you can look, not touch, until whoever runs ' +
+        'nothing can be run until whoever runs ' +
           displayName(contact) +
           ' lets you in. on its console you are:'
       )
@@ -259,12 +263,17 @@ export default class ControlsScreen {
   ): void {
     // Gone meanwhile: it isn't run later, and the screen says it's off.
     if (!this.ui.fleets!.run(contact.fleet!, key, command.name, args)) return this.ui.render()
-    this.ui.messenger.happened(contact, 'you: ' + label)
+    // One that keeps a record says it itself, to all your devices.
+    if (!this.ui.fleets!.records(contact.fleet!)) {
+      this.ui.messenger.happened(contact, 'you: ' + label)
+    }
   }
 }
 
 // How it stands with a room, under its name.
 export function standing(ui: Ui, contact: Contact): string {
+  if (ui.linking.role === 'linked') return 'controlled from your phone'
+  if (ui.fleets === null || ui.fleets.error !== null) return "can't be controlled here"
   const role = ui.fleets?.role(contact.fleet!) ?? null
   if (role === null) return 'not connected'
   return role === 'pending' ? 'waiting to be let in' : 'connected'

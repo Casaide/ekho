@@ -29,6 +29,17 @@ const { buffer, string, bool, uint, fixed32: key } = cenc
 
 export const PROTOCOL = 'mcp/fleet'
 
+// Beside it, on a Master Control that keeps what happened and who did it: each
+// message a JSON object. An older one refuses the channel, and says events on
+// the other instead.
+//
+//   follow { epoch, since }     what we last had, or "" and 0
+//   followed { epoch, last }    another epoch is another record, read anew
+//   happened { seq, key, kind: event | run, name, payload, ts, by, during }
+//                              by: who ran it; during: what was running as an
+//                              event came, and by whom
+export const RECORD = 'mcp/messages'
+
 export const messages: [string, ReturnType<typeof fields>][] = [
   ['attestation', fields({ proof: buffer })],
   ['hello', fields({ role: string })],

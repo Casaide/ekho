@@ -16,6 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Fleets from './lib/fleets.ts'
+import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
@@ -639,11 +640,7 @@ const direct =
         null
       )
 // The rooms you control: connected to while ekho is on screen.
-const fleets = starts.run(
-  'controls',
-  () => new Fleets(linker.devices, saved?.fleets?.words ?? null),
-  null
-)
+const fleets = starts.run('controls', () => new Fleets(linker.devices, saved?.fleets ?? null), null)
 // Who to connect to: whoever's chat is open, then those with messages
 // waiting in their log.
 // Files between contacts, once started below.
@@ -2496,10 +2493,12 @@ if (fleets !== null) {
   linker.on('role', sync)
   linked.then(sync, sync)
   fleets.on('identity', save)
-  fleets.on('happened', ((key: string, _thing: unknown, label: string, change: boolean) =>
+  fleets.on('place', save)
+  fleets.on('warning', ((err: Error) => log.warn('controls: ' + err.message)) as never)
+  fleets.on('happened', ((key: string, { text, change, at }: Happened) =>
     guard('controls', () => {
       const contact = messenger.contacts.get('fleet:' + key)
-      if (contact !== null) messenger.happened(contact, label, { change })
+      if (contact !== null) messenger.happened(contact, text, { change, at })
     })) as never)
   Bare.on('suspend', () => fleets.onScreen(false))
   Bare.on('resume', () => fleets.onScreen(true))

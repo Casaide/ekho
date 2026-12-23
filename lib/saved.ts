@@ -91,7 +91,14 @@ const parts: Record<string, Check> = {
   logs: object,
   direct: (v) => Number.isSafeInteger(v) && v >= 0,
   waking: object,
-  fleets: (v) => object(v) && string(v.words),
+  fleets: (v) =>
+    object(v) &&
+    string(v.words) &&
+    (v.places === undefined ||
+      (object(v.places) &&
+        Object.values<any>(v.places).every(
+          (p) => p !== null && object(p) && string(p.epoch) && Number.isInteger(p.since)
+        ))),
   machines: (v) =>
     object(v) &&
     (v.app === null || string(v.app)) &&

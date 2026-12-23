@@ -42,6 +42,8 @@ export type Shown = { label: string; progress: number | null } | { words: string
 const MOST = 40
 const WORDS = 80
 const SENTENCES = 240
+// More than anything has to say, in characters: past it, it's not read.
+const LONGEST = 64_000
 
 export function describes(json: string, id: string): Description {
   const said = parse(json)
@@ -84,7 +86,7 @@ export function asks(command: Command, state: Record<string, any>): string | nul
 // each thing on its way.
 export function shows(about: Description, state: Record<string, any>): Shown[] {
   const shown: Shown[] = []
-  for (const { name, label, display } of about.state) {
+  for (const { name, label, display } of [...about.state, ...undeclared(about, state)]) {
     if (!Object.hasOwn(state, name) || display === 'hidden') continue
     const value = state[name]
     if (display === 'progress') {
@@ -97,13 +99,23 @@ export function shows(about: Description, state: Record<string, any>): Shown[] {
     } else if (display === 'count' && Number.isFinite(value)) {
       shown.push({ words: value + ' ' + label })
     } else if (typeof value === 'string' || typeof value === 'number') {
-      if (value !== '') shown.push({ words: String(value).slice(0, WORDS) })
+      const said = words(String(value), WORDS)
+      if (said !== null) shown.push({ words: label + ': ' + said })
     }
   }
   return shown
 }
 
+// What it reports without having said how it's drawn.
+function undeclared(about: Description, state: Record<string, any>): Field[] {
+  return Object.keys(state)
+    .filter((name) => name !== '' && !about.state.some((f) => f.name === name))
+    .slice(0, MOST)
+    .map((name) => ({ name, label: plain(name), display: 'text' }))
+}
+
 export function parse(json: string): Record<string, any> {
+  if (json.length > LONGEST) return {}
   try {
     const value = JSON.parse(json)
     return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}

@@ -39,7 +39,7 @@ export default class MachinesScreen {
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this._leave())
-    this._link = input('+ add a machine (paste its anypath:// link)')
+    this._link = input('+ add a machine (paste its link)')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._paste())
     this._name = input('a name for it')
@@ -66,17 +66,26 @@ export default class MachinesScreen {
     )
     for (const contact of this.ui.machineContacts()) content.appendChild(this._row(contact))
     for (const contact of this.ui.roomContacts()) content.appendChild(this._row(contact))
-    if (!this.ui.takesMachines() && this.ui.fleets === null) {
+    if (!this.ui.takesMachines() && !this.takesRooms) {
       content.appendChild(says(ELSEWHERE))
       return
     }
     content.appendChild(this._link)
-    if (this._wrong) content.appendChild(says("that isn't a machine's link.", colors.failed))
+    if (this._wrong) {
+      content.appendChild(says("that isn't a machine's link or a room's key.", colors.failed))
+    }
     content.appendChild(
       says(
         'on the machine, run "anypath link". scan the code it shows with your camera, or paste the link under it here.'
       )
     )
+    if (this.takesRooms) {
+      content.appendChild(
+        says(
+          'for a room with things to control, paste the key its master control shows ("mcp device").'
+        )
+      )
+    }
   }
 
   // Before anything is saved: what it is, and the keys to compare.
@@ -194,9 +203,14 @@ export default class MachinesScreen {
     )
   }
 
+  // The phone is let into a room, not what's linked to it.
+  get takesRooms(): boolean {
+    return this.ui.fleets !== null && !linked(this.ui)
+  }
+
   _paste(): void {
     const key = this._link.value.trim().toLowerCase()
-    if (this.ui.fleets !== null && isFleet(key)) {
+    if (this.takesRooms && isFleet(key)) {
       this._link.value = ''
       this._wrong = false
       this.ui.addingFleet = key

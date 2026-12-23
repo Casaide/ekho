@@ -2,8 +2,9 @@
 // Control with a fleet made up on the spot, a real subsystem (./puzzle.cjs), and an
 // admin at another console, on a DHT of their own. Nothing reaches the network.
 //
-//   bare room.cjs <master-control's full path, installed> <empty folder> [port]
+//   bare room.cjs <master-control's full path, installed> <empty folder> [port] [public]
 //
+// With `public` it's on the public DHT instead, to reach it from another network.
 // It prints the DHT's port and the key to add in ekho. The puzzle's own screen
 // is on `port` (9080), and one above it is the admin's console:
 //
@@ -11,7 +12,7 @@
 //   POST /remove     and not any more
 //   POST /run/NAME   the admin runs one of the puzzle's commands
 //   POST /unplug     the puzzle goes off, or comes back
-const [, , folder, dir, given = '9080'] = Bare.argv
+const [, , folder, dir, given = '9080', where] = Bare.argv
 const port = Number(given)
 // Everything it needs is installed in Master Control's folder.
 const from = (name) => require(folder + '/' + name)
@@ -30,8 +31,7 @@ const at = (name) => {
 }
 
 async function main() {
-  const testnet = await createTestnet(3)
-  const { bootstrap } = testnet
+  const bootstrap = where === 'public' ? undefined : (await createTestnet(3)).bootstrap
 
   // As its owner would: the fleet's words approve this Master Control's key.
   const words = attest.generateMnemonic()
@@ -89,7 +89,7 @@ async function main() {
   })
   server.listen(port + 1, '127.0.0.1')
 
-  console.log('dht ' + bootstrap[0].port)
+  if (bootstrap !== undefined) console.log('dht ' + bootstrap[0].port)
   console.log('key ' + mcp.pubkey)
   console.log('ready')
 }

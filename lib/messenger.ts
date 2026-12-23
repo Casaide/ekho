@@ -1199,7 +1199,11 @@ export default class Messenger extends EventEmitter {
 
   // Something that happened there, or that you did: a line in its chat, or
   // one across it where things start afresh.
-  happened(contact: Contact, text: string, opts: { change?: boolean } = {}): void {
+  happened(
+    contact: Contact,
+    text: string,
+    opts: { change?: boolean; at?: number | null } = {}
+  ): void {
     this._push(contact, {
       id: randomId(),
       contact: contact.id,
@@ -1210,7 +1214,7 @@ export default class Messenger extends EventEmitter {
       state: 'received',
       reason: null,
       address: null,
-      time: this.now(),
+      time: opts.at ?? this.now(),
       notice: true,
       ...(opts.change === true ? { change: true as const } : {})
     })

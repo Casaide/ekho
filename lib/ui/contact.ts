@@ -871,7 +871,11 @@ export default class ContactScreen {
       content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
     }
     if (contact.channel) this._leave(contact, name)
-    if (!contact.channel) {
+    if (contact.fleet !== null) {
+      content.appendChild(
+        button('remove this room', () => this._remove(contact), chip(colors.failed))
+      )
+    } else if (!contact.channel) {
       content.appendChild(
         contact.saved
           ? button('remove from contacts', () => this._save(false), chip(colors.muted))
@@ -1107,6 +1111,13 @@ export default class ContactScreen {
     }
     this._editing = !this._editing
     this.render()
+  }
+
+  // A room, its chat with it: nothing in it is stopped or changed.
+  _remove(contact: Contact): void {
+    this.ui.open('chats')
+    this.ui.messenger.forget(contact)
+    this.ui.render()
   }
 
   // Into the user's contacts, or out: the conversation stays.

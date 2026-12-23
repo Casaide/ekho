@@ -3,10 +3,12 @@ import native from 'bare-native'
 import b4a from 'b4a'
 import crypto from 'hypercore-crypto'
 import Protomux from 'protomux'
+import c from 'compact-encoding'
 import createTestnet from 'hyperdht/testnet'
 import IdentityKey from 'keet-identity-key'
 import Fleets from '../lib/fleets.ts'
-import { PROTOCOL, messages } from '../lib/fleet-codec.ts'
+import type { Happened } from '../lib/fleets.ts'
+import { PROTOCOL, RECORD, messages } from '../lib/fleet-codec.ts'
 import { describes, asks, argsOf, labelOf, shows } from '../lib/describes.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
@@ -49,7 +51,7 @@ async function until(done: () => boolean, ms = 10_000) {
 
 // A Master Control with one puzzle in its fleet, as the real one speaks
 // (scripts/room-trial tries ekho against that).
-async function room(t: any, opts = {}) {
+async function room(t: any, opts: any = {}, record: any[] | null = null) {
   const testnet = await createTestnet(3)
   const keyPair = crypto.keyPair()
   const puzzle = crypto.keyPair().publicKey
@@ -58,8 +60,10 @@ async function room(t: any, opts = {}) {
   const said: string[] = []
   const asked: any[] = []
   const conns: any[] = []
+  const follows: any[] = []
+  let tell: any = null
   let send: any = null
-  const at = { role: 'user', answers: true, state: {} as object }
+  const at = { epoch: 'one', role: 'user', answers: true, state: {} as object }
   const server = testnet.createNode().createServer((conn: any) => {
     conns.push(conn)
     conn.on('error', () => {})
@@ -83,6 +87,21 @@ async function room(t: any, opts = {}) {
       send[name] = (m: any) => type.send(m)
     }
     channel.open()
+    if (record === null) return
+    const feed = Protomux.from(conn).createChannel({ protocol: RECORD })
+    const type = feed.addMessage({
+      encoding: c.string,
+      onmessage(json: string) {
+        const m = JSON.parse(json)
+        follows.push(m)
+        const last = record.at(-1)?.seq ?? 0
+        tell({ type: 'followed', epoch: at.epoch, last })
+        const since = m.epoch === at.epoch && last >= m.since ? m.since : 0
+        for (const one of record) if (one.seq > since) tell(one)
+      }
+    })
+    tell = (m: object) => type.send(JSON.stringify(m))
+    feed.open()
   })
   const describe = (own = {}) => ({
     key: puzzle,
@@ -115,6 +134,8 @@ async function room(t: any, opts = {}) {
     conns,
     needs,
     describe,
+    follows,
+    tell: (m: object) => tell(m),
     say: (name: string, m: any) => send[name](m),
     puzzle
   }
@@ -141,7 +162,13 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
       download: { received: 1, total: 4 },
       other: 1
     }),
-    [{ words: 'playing' }, { words: '86 moves' }, { label: 'new picture', progress: 0.25 }]
+    [
+      { words: 'playing' },
+      { words: '86 moves' },
+      { label: 'new picture', progress: 0.25 },
+      { words: 'other: 1' }
+    ],
+    'and what it never said how to draw'
   )
 })
 
@@ -161,13 +188,15 @@ test('a description out of shape shows what it can', (t) => {
     [['go', [], '']]
   )
   t.deepStrictEqual(shows(about, { on: { deep: true } }), [])
+  const huge = JSON.stringify({ label: 'big', state: 'x'.repeat(100_000) })
+  t.equal(describes(huge, 'box').name, 'box', 'too long to be one: not read')
 })
 
 test('a room says who is in it and how it stands; a tap runs once', async (t) => {
   const { fleets, key, thing, at, asked, say, puzzle, needs } = await room(t)
   at.state = { playing: true, moves: 3 }
   const happened: unknown[] = []
-  fleets.on('happened', ((...e: unknown[]) => happened.push(e.slice(2))) as never)
+  fleets.on('happened', ((...e: unknown[]) => happened.push(e[1])) as never)
   t.deepStrictEqual(needs, [], 'no room, no network')
 
   fleets.use([key])
@@ -182,7 +211,7 @@ test('a room says who is in it and how it stands; a tap runs once', async (t) =>
   say('event', { key: puzzle, name: 'moved', payload: '{}', ts: 0 })
   say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
   await until(() => happened.length > 0)
-  t.deepStrictEqual(happened, [['reset for the next team', true]])
+  t.deepStrictEqual(happened, [{ text: 'reset for the next team', change: true, at: null }])
 
   fleets.use([])
   t.equal(needs.at(-1), 'done', 'none left, and the network is let go')
@@ -244,6 +273,76 @@ test('until let in, it only looks; what no admin approved is not shown', async (
   t.notOk(fleets.run(key, thing, 'signIn', {}))
 })
 
+test('what was missed comes once, with who did it', async (t) => {
+  const record: any[] = []
+  const r = await room(t, {}, record)
+  const { fleets, key, thing, conns, follows, at } = r
+  const happened: Happened[] = []
+  fleets.on('happened', ((_k: string, what: Happened) => happened.push(what)) as never)
+  const add = (seq: number, kind: string, name: string, by: unknown, payload: unknown = null) => {
+    const who = kind === 'run' ? { by } : { by: null, during: { name, by } }
+    record.push({ type: 'happened', seq, key: thing, kind, name, payload, ts: 1000 + seq, ...who })
+  }
+  const ana = { key: 'aa'.repeat(32), name: 'Ana' }
+  add(3, 'event', 'reset', ana)
+  add(4, 'run', 'reset', ana, { ok: true })
+  add(5, 'run', 'showHints', { key: null, name: null }, { ok: true })
+  add(6, 'run', 'gone', ana, { ok: true })
+  fleets.use([key])
+  await until(() => happened.length === 2)
+  t.deepStrictEqual(happened, [
+    { text: 'reset for the next team · Ana', change: true, at: 1_003_000 },
+    { text: 'its console: show hints', change: false, at: 1_005_000 }
+  ])
+  t.ok(fleets.records(key))
+
+  // Cut off, and something happened meanwhile: only that.
+  add(7, 'run', 'playVideo', { key: fleets.identity, name: null }, { ok: null })
+  conns[0].destroy()
+  await until(() => happened.length === 3)
+  t.equal(happened[2].text, 'you: play video · no answer')
+  t.deepStrictEqual(follows.at(-1), { type: 'follow', epoch: 'one', since: 6 })
+
+  // Another record: read from its start.
+  at.epoch = 'two'
+  record.splice(0)
+  add(1, 'run', 'signIn', { key: 'bb'.repeat(32), name: null }, { ok: false })
+  conns[1].destroy()
+  await until(() => happened.length === 4)
+  t.equal(happened[3].text, "bbbbbbbbbbbb: sign in · didn't run")
+  t.deepStrictEqual(fleets.toJSON()!.places, { [key]: { epoch: 'two', since: 1 } })
+
+  // No longer let in: nothing of it stays.
+  r.say('hello', { role: 'pending' })
+  await until(() => fleets.role(key) === 'pending')
+  t.equal(fleets.things(key).length, 0)
+})
+
+test('one that never stops saying things is cut short', async (t) => {
+  const { fleets, key, say, puzzle } = await room(t)
+  let count = 0
+  fleets.on('happened', () => count++)
+  fleets.use([key])
+  await until(() => fleets.things(key).length === 1)
+  for (let i = 0; i < 100; i++) say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
+  say('state', { key: puzzle, state: '{"moves":9}', ts: 0 })
+  await until(() => fleets.things(key)[0].state.moves === 9)
+  t.equal(count, 30)
+})
+
+test('words that are not any say so, and break nothing else', async (t) => {
+  const { fleets: working, key } = await room(t)
+  const fleets = new Fleets((working as any)._net, { words: 'not the words' })
+  t.teardown(() => fleets.close())
+  const warned: Error[] = []
+  fleets.on('warning', ((err: Error) => warned.push(err)) as never)
+  fleets.use([key])
+  await until(() => warned.length > 0)
+  t.equal(typeof fleets.error, 'string')
+  t.equal(fleets.role(key), null)
+  t.equal(fleets.toJSON()!.words, 'not the words', 'kept, as they may be mended')
+})
+
 test('off screen it lets go, and comes back', async (t) => {
   const { fleets, key, needs } = await room(t)
   fleets.use([key])
@@ -260,7 +359,7 @@ test('its words are kept, so it is known as the same after a restart', async (t)
   const { fleets, key, said } = await room(t)
   fleets.use([key])
   await until(() => fleets.role(key) === 'user')
-  const again = new Fleets((fleets as any)._net, fleets.toJSON()!.words, { waits: [50] })
+  const again = new Fleets((fleets as any)._net, fleets.toJSON(), { waits: [50] })
   t.teardown(() => again.close())
   again.use([key])
   await until(() => said.length === 2)
@@ -311,8 +410,8 @@ test('a room added by its key: its controls, what asks first, and the line on re
   await until(() => asked.length === 2)
   t.deepStrictEqual(asked[1], ['playVideo', { link: 'https://example.org/a.mp4' }])
 
-  fleets.on('happened', ((_k: string, _t: unknown, label: string, change: boolean) =>
-    messenger.happened(contact, label, { change })) as never)
+  fleets.on('happened', ((_k: string, { text, change }: Happened) =>
+    messenger.happened(contact, text, { change })) as never)
   say('event', { key: puzzle, name: 'reset', payload: '{}', ts: 0 })
   await until(() => messenger.thread(contact).at(-1)?.change === true)
   t.deepStrictEqual(
@@ -325,4 +424,11 @@ test('a room added by its key: its controls, what asks first, and the line on re
   const kept = new Messenger({ state: JSON.parse(JSON.stringify(messenger)) } as never)
   t.equal(kept.contacts.get(contact.id)!.fleet, key)
   t.equal(messenger.unread(contact), 0)
+
+  ui.showInfo(contact)
+  t.notOk(shown().includes('save to contacts'))
+  await press(ui, 'remove this room')
+  t.equal(messenger.contacts.get(contact.id), null)
+  t.equal(messenger.requests().length, 0)
+  t.equal(fleets.role(key), null)
 })
