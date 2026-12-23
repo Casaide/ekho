@@ -430,9 +430,9 @@ test('the machine is told again only when its address changes', async (t) => {
 test('a machine saved with an alias goes by that name alone', (t) => {
   const { key } = keys()
   const machine = { key, inbox: INBOX }
-  const contacts = new Contacts([{ name: 'claude', alias: 'Mac', machine, saved: true }])
+  const contacts = new Contacts([{ name: 'nas', alias: 'the box', machine, saved: true }])
   const contact = contacts.byMachine(key)!
-  t.equal(contact.name, 'Mac')
+  t.equal(contact.name, 'the box')
   t.equal(contact.alias, null)
   const [ana] = new Contacts([{ name: 'ana', alias: 'Ana B', nick: 'ana' }]).all()
   t.equal(ana.name, 'ana', 'a person keeps both')

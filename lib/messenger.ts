@@ -20,6 +20,7 @@ import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
+import { withoutSource } from 'anypath/source'
 import type { Quoted } from 'anypath/replies'
 import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
@@ -1645,7 +1646,8 @@ export default class Messenger extends EventEmitter {
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
-    return { packet, name, text: said(msg.text) }
+    const text = msg.source === undefined ? msg.text : withoutSource(msg.text, msg.source)
+    return { packet, name, text: said(text) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a

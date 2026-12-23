@@ -5937,16 +5937,16 @@ test('a machine is renamed for good, with no alias beside another name', async (
   await tapped(pressable(ui.root, 'rename')!)
   t.equal(ui._contact._alias.value, NAS.name, 'starting from the name it has')
   t.notOk(texts(ui.root).some((s) => s.includes('alias')))
-  ui._contact._alias.value = ' Mac '
+  ui._contact._alias.value = ' the box '
   ui._contact._alias.emit('submit')
-  t.equal(contact.name, 'Mac')
+  t.equal(contact.name, 'the box')
   t.equal(contact.alias, null)
   t.notOk(texts(ui.root).includes(NAS.name), 'the old name is gone')
 
   await tapped(pressable(ui.root, 'rename')!)
   ui._contact._alias.value = ''
   ui._contact._alias.emit('submit')
-  t.equal(contact.name, 'Mac', 'never left without one')
+  t.equal(contact.name, 'the box', 'never left without one')
 })
 
 test('what on a machine a message is from shows over it, not in it', (t) => {
@@ -5968,6 +5968,7 @@ test('what on a machine a message is from shows over it, not in it', (t) => {
   ui.render()
   t.ok(texts(ui.root).includes('Again?'), 'beside its answers too')
   const [first] = messenger.thread(contact)
+  t.ok(messenger.replyTo(first).includes('nas: all pass'), 'quoted by its words')
   t.equal(first.text, 'build: all pass', 'whole for lists and notifications')
 })
 

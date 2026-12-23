@@ -1432,7 +1432,11 @@ export default class Thread {
       this._detail.appendChild(this._emoji)
     }
     actions.push(
-      button('copy', () => this._act(() => Clipboard.setString(this._question(msg))), chip(colors.muted))
+      button(
+        'copy',
+        () => this._act(() => Clipboard.setString(this._question(msg))),
+        chip(colors.muted)
+      )
     )
     if (urls.length > 0 && msg.text.trim() !== urls[0]) {
       const all = urls.join('\n')
@@ -1690,11 +1694,7 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(
-              name,
-              read(original.text)?.answer ?? this._question(original),
-              18
-            )
+            answers(name, read(original.text)?.answer ?? this._question(original), 18)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
