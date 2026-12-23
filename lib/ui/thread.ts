@@ -7,7 +7,8 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
@@ -29,6 +30,7 @@ import Composer from './composer.ts'
 import MessageOptions from './options.ts'
 import { awayOf, placeOf } from './position.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
+import { image } from './image.ts'
 import type { Now } from './attachment.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -60,7 +62,6 @@ import {
   lock as padlock,
   topBar,
   titled,
-  fitOnApple,
   primary
 } from './kit.ts'
 
@@ -114,13 +115,13 @@ const REASONS: Record<string, string> = {
   NOT_FOLLOWED: 'not met in person yet'
 }
 
-const { Clipboard, TextFragment, Image, WebView } = native
+const { Clipboard, TextFragment, WebView } = native
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
 
 // What a state means, for the details of a message.
-function meaning(msg: Message): string {
+export function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
@@ -262,6 +263,13 @@ export default class Thread {
   _locks: Map<number, { node: any; locked: boolean | null }>
   // Null once it's there.
   _anchor: { id: number; from: number } | null
+  // What lights up in a message's view when a reply leads to it, and what's
+  // lit now, with the colour it goes back to.
+  _bubbles: WeakMap<any, any>
+  // Emoji sent as lines of their own, by the message they're on, and those
+  // lines, which aren't shown.
+  _reacted: { on: Map<Message, Reaction[]>; lines: Map<Message, Message> }
+  _lit: { node: any; was: any; timer: ReturnType<typeof setTimeout> } | null
   // How many more times to try, while the platform's own list is too short.
   _tries: number
   // Runs once scrolling stops; a translation that came in meanwhile waits
@@ -357,6 +365,9 @@ export default class Thread {
     this._quiet = 0
     this._put = 0
     this._scrolled = 0
+    this._bubbles = new WeakMap()
+    this._reacted = { on: new Map(), lines: new Map() }
+    this._lit = null
     this._placing = false
     this._views = new Map()
     this._locks = new Map()
@@ -751,7 +762,8 @@ export default class Thread {
     }
     this._renderRequest(contact)
 
-    const thread = this.ui.messenger.thread(contact)
+    this._reacted = this.ui.messenger.reactions(contact)
+    const thread = this._lines(contact)
     const now = this.ui.messenger.now()
     // A reply belongs to its conversation.
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
@@ -773,12 +785,15 @@ export default class Thread {
     this.placed = positions.some((said) => said !== '')
     const shown = [
       contact.id,
+      displayName(contact),
       dayIndex(now),
       this._open?.id ?? '',
       // Each line's lock is against the chat's, which follows the route: the
       // place is kept as they change, and every message's view is reused.
       this._via(contact),
-      ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
+      ...thread.map(
+        (m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(this._reactions(m))
+      ),
       // How each went, which can be known only later.
       ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
       // Joining two people renames their lines.
@@ -840,7 +855,7 @@ export default class Thread {
     const inView = new Set(recent.map((m) => m.id))
     const inThread = new Set(thread.map((m) => m.id))
     for (const m of this.ui.messenger.hidden(contact)) {
-      const after = m.after ?? null
+      const after = this._shownBefore(contact, m.after ?? null)
       const at = after !== null && inView.has(after) ? String(after) : ''
       if (at === '' && after !== null && inThread.has(after)) continue
       hidden.set(at, [...(hidden.get(at) ?? []), m])
@@ -949,7 +964,7 @@ export default class Thread {
     if (this.ui.page !== 'thread') return
     const contact = this.ui.selected
     if (contact === null || this._list.destroyed) return
-    const thread = this.ui.messenger.thread(contact)
+    const thread = this._lines(contact)
     const top = this._list.contentOffset.y
     const here = thread.slice(-this._page).filter((m) => {
       const node = this._views.get(m.id)
@@ -1024,6 +1039,24 @@ export default class Thread {
     })
   }
 
+  // What the conversation shows as lines: all but the emoji shown on others.
+  _lines(contact: Contact): Message[] {
+    return this.ui.messenger.thread(contact).filter((m) => !this._reacted.lines.has(m))
+  }
+
+  // That message, or if it's an emoji shown on another, the line before it.
+  _shownBefore(contact: Contact, id: number | null): number | null {
+    const thread = this.ui.messenger.thread(contact)
+    let at = thread.findIndex((m) => m.id === id)
+    if (at === -1) return id
+    while (at >= 0 && this._reacted.lines.has(thread[at])) at--
+    return at === -1 ? null : thread[at].id
+  }
+
+  _reactions(msg: Message): Reaction[] {
+    return [...(msg.reactions ?? []), ...(this._reacted.on.get(msg) ?? [])]
+  }
+
   // Whether it's this conversation that was last drawn here.
   shows(contact: Contact): boolean {
     return this._playingIn === contact.id
@@ -1053,6 +1086,54 @@ export default class Thread {
     this.render()
   }
 
+  // From a reply to the message it answers, however far up: brought into view
+  // unless it's all there already, and lit for a moment.
+  _leadTo(msg: Message): void {
+    const contact = this.ui.selected!
+    const thread = this._lines(contact)
+    const at = thread.indexOf(this._reacted.lines.get(msg) ?? msg)
+    // Gone since: only so many are kept.
+    if (at === -1) return
+    msg = thread[at]
+    const node = this._views.get(msg.id)
+    if (node === undefined || !this._inView(node)) {
+      this._drop()
+      while (this._page < thread.length - at) this._page += PAGE
+      this._shown = ''
+      this._stick = false
+      this._settling = 0
+      this._late = false
+      this.render()
+      // Gone to once it's laid out (`_stay`), with some of what came before
+      // it above.
+      this._anchor = { id: msg.id, from: this._viewHeight / 4 }
+    }
+    this._light(this._views.get(msg.id))
+  }
+
+  _inView(node: any): boolean {
+    const { y, height } = node.measure()
+    const top = this._list.contentOffset.y
+    return y >= top && y + height <= top + this._viewHeight
+  }
+
+  _light(whole: any): void {
+    if (whole === undefined) return
+    this._unlight()
+    const node = this._bubbles.get(whole) ?? whole
+    const was = node.style.backgroundColor
+    node.style = { ...node.style, borderRadius: 6, backgroundColor: colors.line }
+    this._lit = { node, was, timer: setTimeout(() => this._unlight(), LIT) }
+  }
+
+  _unlight(): void {
+    if (this._lit === null) return
+    const { node, was, timer } = this._lit
+    this._lit = null
+    clearTimeout(timer)
+    if (!node.destroyed) node.style = { ...node.style, backgroundColor: was }
+  }
+
   // To the latest message, as on opening, or when the keyboard opens and the
   // list shrinks: the offset stays put, which would leave older messages in
   // view.
@@ -1068,6 +1149,7 @@ export default class Thread {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
     this._drop()
+    this._unlight()
     if (this._typing !== null) clearTimeout(this._typing)
     this._typing = null
   }
@@ -1077,14 +1159,15 @@ export default class Thread {
   // the reader moves on.
   _toBottom(): void {
     this._drop()
-    this._tries = TRIES
+    this._tries = TRIES + EARLY
     this._chase()
   }
 
   _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
     if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
-    this._timers = [setTimeout(() => this._chase(), 50)]
+    // Closely at first: a line just added is out of view until it's there.
+    this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
   }
 
   // How far down the list can be scrolled. Android's leaves out the padding
@@ -1223,7 +1306,7 @@ export default class Thread {
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
-    for (const [emoji, who] of byEmoji(msg.reactions ?? [])) {
+    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
       const names = who.map((r) =>
         r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
       )
@@ -1474,8 +1557,12 @@ export default class Thread {
     const both = (translated || coming) && this.ui.originals
     // A link its card shows isn't written out too.
     const carded = this._carded(contact, msg)
+    // What a reply answers goes above it, and a tap there leads to it. Where
+    // the text says it, it isn't written out twice.
+    const original = this.ui.messenger.original(msg)
     const unlinked = (value: string) => {
-      const rest = without(value, (url) => carded.includes(url))
+      const words = original === null || msg.reply !== undefined ? value : answer(value)
+      const rest = without(words, (url) => carded.includes(url))
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
     }
@@ -1530,21 +1617,35 @@ export default class Thread {
               mine ? [words, bar] : [bar, words]
             )
           ]
-    if (msg.reply !== undefined) {
-      children.unshift(
-        text(
-          '↩️ ' + msg.reply.name + ': ' + msg.reply.text,
-          {
-            color: colors.muted,
-            fontSize: 12,
-            paddingHorizontal: 12,
-            textAlign: mine ? 'right' : 'left'
-          },
-          1
+    const above = [top]
+    const answers = (name: string, said: string, paddingHorizontal: number) =>
+      text(
+        '↩️ ' + name + ': ' + said,
+        {
+          color: colors.muted,
+          fontSize: 12,
+          paddingHorizontal,
+          textAlign: mine ? 'right' : 'left'
+        },
+        1
+      )
+    if (original !== null) {
+      // Beside the message, not in it, so a tap here isn't one on that too.
+      const name = this._saidBy(contact, original)
+      above.push(
+        press(
+          view({ paddingVertical: 6, cursor: 'pointer' }, [
+            answers(name, read(original.text)?.answer ?? original.text, 18)
+          ]),
+          () => this._leadTo(original),
+          () => this._hold(msg)
         )
       )
+    } else if (msg.reply !== undefined) {
+      children.unshift(answers(msg.reply.name, msg.reply.text, 12))
     }
-    if (msg.reactions !== undefined) children.push(reactions(msg.reactions, mine))
+    const on = this._reactions(msg)
+    if (on.length > 0) children.push(reactions(on, mine))
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -1618,9 +1719,13 @@ export default class Thread {
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
-    if (children.length > 0) return view(whole, [top, bubble, ...cards])
+    if (children.length > 0) {
+      const node = view(whole, [...above, bubble, ...cards])
+      this._bubbles.set(node, bubble)
+      return node
+    }
     const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
-    return view({ ...whole, ...marked }, [top, ...cards])
+    return view({ ...whole, ...marked }, [...above, ...cards])
   }
 
   // The links whose cards stand in for them. Not one with nothing to show, nor
@@ -1722,6 +1827,18 @@ export default class Thread {
         : (messenger.contacts.byNode(msg.address!) ??
           messenger.addContact({ name: msg.from!, nodes: [msg.address!] }))
     this.ui.showInfo(contact)
+  }
+
+  // What the line above a reply says, and leads to.
+  _answered(contact: Contact, msg: Message): string {
+    const original = this.ui.messenger.original(msg)
+    return original === null ? '' : original.id + this._saidBy(contact, original)
+  }
+
+  // Who said what a reply answers: as we know them, whatever the reply says.
+  _saidBy(contact: Contact, msg: Message): string {
+    if (msg.state !== 'received') return 'you'
+    return contact.channel ? this._named(contact, msg) : displayName(contact)
   }
 
   // Who a received line shows as from.
@@ -1829,7 +1946,7 @@ export default class Thread {
           ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
               text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
             ])
-          : picture(preview.image!, preview.turn, 232, 174, 'contain')
+          : image(preview.image!, preview.turn, 232, 174, 'contain')
       const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
       return press(
         view({ ...card, padding: 4, gap: 4, alignSelf: side }, [inside, from]),
@@ -1863,7 +1980,7 @@ export default class Thread {
       [about]
     )
     if (preview?.image) {
-      row.insertBefore(picture(preview.image, preview.turn, 56, 56, 'cover'), about)
+      row.insertBefore(image(preview.image, preview.turn, 56, 56, 'cover'), about)
     }
     return press(row, open, hold)
   }
@@ -2164,7 +2281,8 @@ export default class Thread {
       msg.link,
       msg.repeats,
       msg.reply?.packet,
-      reacted(msg),
+      this._answered(contact, msg),
+      reacted(this._reactions(msg)),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),
       // Who it's from, which joining two people changes.
@@ -2510,7 +2628,7 @@ export default class Thread {
     const tr = this._translator()
     const contact = this.ui.selected
     const code = contact === null ? null : this.ui.languageOf(contact)
-    const options = this.ui.languages !== null || (contact !== null && !isTopic(contact))
+    const options = this.ui.languages !== null || contact !== null
     this._composer.setOptions(options ? code !== null : null)
     this._input.placeholder = code === null ? 'message' : 'message, in ' + languageName(code)
     this.menu.render()
@@ -2783,11 +2901,11 @@ export default class Thread {
         ? this.ui.messenger.send(contact, value, wrote)
         : this.ui.messenger.reply(this._replyTo, value, wrote)
     this._input.value = ''
-    this._reply(null)
+    this._replyTo = null
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
-    if (sent.state === 'failed' && sent.reason === 'NO_NODE') this._open = sent
-    this.renderCompose()
+    this._open = sent.state === 'failed' && sent.reason === 'NO_NODE' ? sent : null
+    // Once: until it's drawn, the tap has done nothing.
     this.render()
   }
 }
@@ -2862,8 +2980,8 @@ function byEmoji(all: Reaction[]): [string, Reaction[]][] {
   return [...by]
 }
 
-function reacted(msg: Message): string {
-  return (msg.reactions ?? []).map((r) => r.emoji + (r.state ?? '')).join()
+function reacted(all: Reaction[]): string {
+  return all.map((r) => r.emoji + (r.state ?? '')).join()
 }
 
 // Written in Cyrillic already, so not English to translate.
@@ -2882,8 +3000,12 @@ const REST = 120
 // can be there at once as more come in.
 const VIDEOS = 2
 const LIVE = 4
+// How long a message a reply led to stays lit, in milliseconds.
+const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
+// How many more come before those, 5 milliseconds apart, going to the end.
+const EARLY = 20
 // Around what's in the list.
 const PADDING = 16
 // How soon after SEND asks another tap is taken for the same one.
@@ -2931,37 +3053,6 @@ const MAX_LINES = 3
 // The colour of `private` and `not private`, the same as ekho's lock.
 function lockColor(locked: boolean): string {
   return locked ? colors.accent : colors.irc
-}
-
-// A picture in a box of a fixed size it never draws outside of. bare-native
-// doesn't clip a view's contents (as on the web), and on Android a picture
-// filling its box (cover) is drawn larger than the box, over everything
-// around it; the box clips it. Turned to stand upright by `turn` degrees
-// (Preview.turn), on its side in the box when that's a quarter.
-function picture(
-  file: string,
-  turn: number | undefined,
-  width: number,
-  height: number,
-  fit: 'cover' | 'contain'
-): any {
-  const image = new Image()
-  image.style = { width, height, resizeMode: fit, ...turned(turn, width, height) }
-  image.source = file
-  fitOnApple(image)
-  // Undecodable: an empty box.
-  image.on('error', () => {})
-  return view({ width, height, borderRadius: 4, overflow: 'hidden' }, [image])
-}
-
-// The style that turns a picture upright in a box of this size. Apple's image
-// views do it themselves; Android's and GTK's show it as the camera kept it.
-function turned(turn: number | undefined, width: number, height: number): any {
-  if (!turn || Bare.platform === 'darwin' || Bare.platform === 'ios') return {}
-  const transform = [{ rotate: turn + 'deg' }]
-  if (turn === 180) return { transform }
-  const over = (width - height) / 2
-  return { position: 'absolute', left: over, top: -over, width: height, height: width, transform }
 }
 
 // The file a link names, as written: `100%.mp3` is fine in a message, but

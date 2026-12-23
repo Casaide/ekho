@@ -5,6 +5,7 @@ import type { Tell } from './automated.ts'
 import type { NodeUser } from './radio-link.ts'
 import type { ChannelKey } from './channel-link.ts'
 import type EventEmitter from 'bare-events'
+import type { Alert } from 'anypath'
 import type { Remote } from './devices.ts'
 
 // The slice of a bare-meshtastic Client that ekho uses.
@@ -192,11 +193,9 @@ export interface OnlyRelay {
   theirs: { on: boolean; url: string | null; here: boolean; at: number; written: number } | null
 }
 
-// The key that signs a machine's messages, hex, and the ntfy topic it reads.
-export interface MachineAddress {
-  key: string
-  inbox: string
-}
+// The key that signs a machine's messages, hex, and where it reads: a topic on
+// ntfy, or Nostr relays. One or the other, as its link says.
+export type MachineAddress = { key: string } & ({ inbox: string } | { relays: string[] })
 
 // What notifies you in a channel: every message, only those with your name
 // in them, or nothing.
@@ -331,10 +330,16 @@ export interface Message {
   // What it answers, over LoRa, where a reply names the packet: who said
   // it, and how it starts. Elsewhere that's written in the text itself.
   reply?: Quote
-  // Emoji people put on it over LoRa. Elsewhere they're messages.
+  // What it answers, by the name both ends know that message by (its `rumor`
+  // or `origin`), where its path carries one: only its sender's word. The text
+  // says it too.
+  answers?: string
+  // Emoji people put on it over LoRa. Elsewhere they're messages, shown on
+  // it all the same (`Messenger.reactions`).
   reactions?: Reaction[]
   // The carrier's own name for a message received, the same however often
-  // it arrives (Bluetooth logs: the log and index), so it's kept once.
+  // it arrives (Bluetooth logs: the log and index), so it's kept once. On
+  // ours, known once it's delivered.
   origin?: string
   // Ours, sent translated: what was typed.
   wrote?: string
@@ -405,6 +410,9 @@ export interface Message {
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.
   unnamed?: string
+  // On an ntfy topic: its title, how urgent it is and the rest, as sent
+  // (lib/alerts.ts). Its text has the title and words together.
+  alert?: Alert
   // A file (lib/files.ts), which its text names.
   file?: SentFile
   // Something that happened in the conversation, not words of theirs: a key
@@ -441,6 +449,8 @@ export type Command =
       wrote?: string
       // The message it answers, which `text` then doesn't say.
       reply?: number
+      // The same by the name both ends know it by, which `text` says too.
+      answers?: string
       // Shown as private when it was sent: by a private way, or not at all.
       sealed?: true
     }
@@ -477,7 +487,7 @@ export type Command =
       geo?: PlaceKey[]
     }
   // A machine added there, from the address it shows.
-  | { type: 'machine'; key: string; inbox: string; name: string }
+  | ({ type: 'machine'; name: string } & MachineAddress)
   // `offered`: a radio from a link or a whois, never to take from someone the
   // phone knows, whatever the linked device had seen by then.
   | {

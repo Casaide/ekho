@@ -6,6 +6,9 @@ import Contacts, {
   displayName,
   knownFrom,
   migrate,
+  inboxOf,
+  machineRelays,
+  nostrKeys,
   onlyRelay,
   waysTo,
   onlyInPlaces,
@@ -16,11 +19,13 @@ import Contacts, {
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
+import { prefix, read as readReply, unquoted, words } from 'anypath/replies'
+import type { Quoted } from 'anypath/replies'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
-import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
+import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
 import type {
@@ -101,6 +106,9 @@ export interface MessengerOptions {
   keep?: number
   // Hidden lines kept per public chat, never saved.
   hiddenKept?: number
+  // Runs what takes a while once what was just written shows. At once by
+  // default.
+  later?: (fn: () => void) => void
 }
 
 // Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
@@ -152,6 +160,17 @@ export interface Status {
 
 // The order paths are tried in.
 export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+
+// How far back the words a reply or an emoji quotes are looked for, where they
+// are all it says: older ones that begin alike are likelier another message,
+// and an emoji's own line isn't shown once it's on one.
+const DAY = 24 * 60 * 60_000
+const REPLY_BACK = 7 * DAY
+const REACTION_BACK = DAY
+
+// Ways that seal and sign each message before it goes, in JavaScript: slow
+// enough on a phone to be felt.
+const SLOW = ['nostr', 'ntfy-private']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -296,6 +315,8 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
+  // Each message's words as a reply quotes them, while its text stays.
+  _quotables: WeakMap<Message, { text: string; words: string }>
   // Your last yes to each key that asked to connect: when to try it again,
   // how long the wait is after, and what it's sent as once it's on its way.
   _answers: Map<
@@ -303,6 +324,10 @@ export default class Messenger extends EventEmitter {
     { code: string; body: string; since: number; at: number; wait: number; sent: string | null }
   >
 
+  // Messages in their thread but not handed to their carrier yet, oldest
+  // first, and what runs that once they show.
+  _unsent: { contact: Contact; msg: Message }[]
+  _later: (fn: () => void) => void
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
   // Messages waiting for the one relay you and someone keep to, each with
@@ -327,6 +352,9 @@ export default class Messenger extends EventEmitter {
   _followed: Map<string, string>
   // Mirroring another device, whose contacts these are now.
   mirrored: boolean
+  // The names others know us by, as the app has them: our nick though IRC is
+  // down or another device holds it, and our radio's.
+  names: () => (string | null)[]
   // On a linked device, the phone's Nostr key, once it said.
   phone: string | null
   _unradio: (() => void) | null
@@ -347,6 +375,8 @@ export default class Messenger extends EventEmitter {
     this.roommate = () => null
     this.rechecked = 0
 
+    this._unsent = []
+    this._later = opts.later ?? ((fn) => fn())
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
@@ -366,6 +396,8 @@ export default class Messenger extends EventEmitter {
     this.towns = opts.towns ?? null
     this._bridges = new Map()
     this.coming = () => []
+    this.names = () => []
+    this._quotables = new WeakMap()
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
@@ -401,7 +433,7 @@ export default class Messenger extends EventEmitter {
             carrier === 'lora'
               ? this.contacts.byNode(address)
               : carrier === 'nostr'
-                ? this.contacts.byNostr(address)
+                ? (this.contacts.byMachine(address) ?? this.contacts.byNostr(address))
                 : carrier === 'log'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
                   : carrier === 'ntfy-private'
@@ -983,6 +1015,8 @@ export default class Messenger extends EventEmitter {
   join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
     // Joined already, as by a second tap: going on would remove them.
     if (contact === other) return contact
+    // A machine is nobody else: what's for a person would go to its relays.
+    if (contact.machine !== null || other.machine !== null) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -1008,7 +1042,6 @@ export default class Messenger extends EventEmitter {
       for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
       if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
-    contact.machine ??= other.machine
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
@@ -1068,15 +1101,27 @@ export default class Messenger extends EventEmitter {
     // you, though only so many new ones an hour: someone with its key can sign
     // with any number. Anyone else is a stranger, and limited.
     nostr.known = (pub) => {
+      // One you removed is dropped, so it takes no stranger's place either.
+      if (this.contacts.byMachine(pub) !== null) return true
       const contact = this.contacts.byNostr(pub)
       if (contact !== null && (contact.saved || contact.room !== null)) return true
       // Dropped anyway, so it takes no stranger's place.
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    nostr.only = (pub) => this.relaysTo(this.contacts.byNostr(pub))
-    nostr.too = (pub) => this.relaysToo(this.contacts.byNostr(pub))
+    const holder = (pub: string) => this.contacts.byMachine(pub) ?? this.contacts.byNostr(pub)
+    nostr.only = (pub) => this._relaysTo(holder(pub))
+    nostr.too = (pub) => this._relaysToo(holder(pub))
     nostr.on('message', (m: any) => {
+      const machine = this.contacts.byMachine(m.from)
+      // One you removed is dropped, as over ntfy, and data from one says
+      // nothing here.
+      if (machine !== null) {
+        if (!machine.saved || m.data !== undefined) return
+        this._takeNostr(machine, m)
+        this.emit('machine-wrote', machine)
+        return
+      }
       const contact = this.contacts.byNostr(m.from)
       if (contact !== null) this.emit('came', m, contact)
       if (m.data === undefined) this._onnostr(m)
@@ -1106,24 +1151,30 @@ export default class Messenger extends EventEmitter {
 
   // A machine, from the address it shows: saved, as you chose it, with the key
   // that proves its messages. Added again, it's reached where it now says.
-  addMachine({ key, inbox, name }: MachineAddress & { name: string }): Contact {
+  addMachine({ name, ...address }: MachineAddress & { name: string }): Contact {
+    const { key } = address
     let contact = this.contacts.byMachine(key)
     if (contact === null) {
       const since = this.now()
       contact = this.contacts.add({
         name: name || null,
-        machine: { key, inbox },
+        machine: address,
         saved: true,
         verified: since,
         proofs: [{ path: 'machine', key, how: 'met', since }]
       })
     } else {
-      contact.machine = { key, inbox }
+      contact.machine = address
       contact.saved = true
     }
+    if (this._muted.has('nostr:' + key)) this.unmute('nostr:' + key)
     this.emit('machine', contact)
     this.emit('contacts')
-    this._ask({ type: 'machine', key, inbox, name })
+    // Moved from relays to ntfy: what waited for a relay goes that way.
+    if (machineRelays(contact).length === 0) {
+      for (const msg of this._waitingFor(contact)) this.retry(msg)
+    }
+    this._ask({ type: 'machine', ...address, name })
     return contact
   }
 
@@ -1378,15 +1429,20 @@ export default class Messenger extends EventEmitter {
   // apps do. IRC has no such thing, so elsewhere it's in the text, the way
   // motaba's own app writes it, as mirco suggested: ↩️, then who said it
   // and the first two words, then the answer: `↩️ "mirco: and the…": 👍`.
+  // Beside that goes the name both ends know the message by, where they share
+  // one and the path carries it.
   reply(msg: Message, text: string, opts: { wrote?: string; sealed?: true } = {}): Message {
     const contact = this.contacts.get(msg.contact)!
     const packet = this._answerable(contact, msg)
     if (packet !== null) {
       return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
     }
-    const prefix = this.replyTo(msg)
-    const wrote = opts.wrote === undefined ? {} : { wrote: prefix + opts.wrote }
-    return this.send(contact, prefix + text, { ...opts, ...wrote })
+    // A machine goes by the exact words it's sent, so it gets only those.
+    const before = contact.machine === null ? this.replyTo(msg) : ''
+    const wrote = opts.wrote === undefined ? {} : { wrote: before + opts.wrote }
+    const name = nameOf(msg)
+    const answers = name === undefined ? {} : { answers: name }
+    return this.send(contact, before + text, { ...opts, ...wrote, ...answers })
   }
 
   // What goes before a reply's text where the text has to say it. The name
@@ -1400,6 +1456,139 @@ export default class Messenger extends EventEmitter {
     return open ? answering(quoted) : written(quoted)
   }
 
+  // The message a reply answers, if it's still here: by its packet over LoRa,
+  // or the name both ends know it by; else the one lately before it with the
+  // name and words its text quotes. Of several that said just the same, the
+  // latest; none of several that only begin alike, as the wrong one is worse
+  // than none.
+  original(msg: Message): Message | null {
+    const contact = this._of(msg)
+    if (msg.reply !== undefined) {
+      const found = this._byPacket(contact, msg.reply.packet)
+      return found === msg ? null : found
+    }
+    const quoted = readReply(msg.text)
+    const thread = this.thread(contact)
+    if (msg.answers !== undefined) {
+      const named = thread.find((m) => m !== msg && nameOf(m) === msg.answers)
+      if (named !== undefined) return named
+    }
+    if (quoted === null) return null
+    const before = thread.slice(0, thread.indexOf(msg))
+    const said = before.filter((m) => this._quotable(m) === quoted.words)
+    const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
+    return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
+  }
+
+  // Of those that begin as a reply quotes, the ones it may mean, no further
+  // back than `back`. In a direct conversation the words are enough, as what
+  // each calls the other can differ; in a channel the name has to be right
+  // too. None if a line hidden here may be the one.
+  _meant(contact: Contact, msg: Message, quoted: Quoted, said: Message[], back: number): Message[] {
+    const fits = (all: Message[]) => {
+      const lately = all.filter(
+        (m) =>
+          m.notice !== true &&
+          msg.time - m.time <= back &&
+          // It names another, not here (yet): not one with a name of its own.
+          (msg.answers === undefined || nameOf(m) === undefined)
+      )
+      const named = lately.filter((m) => this._goesAs(contact, m, msg, quoted.name))
+      const sure = contact.channel || quoted.name === 'me' || named.length > 0
+      return sure ? named : lately
+    }
+    const hidden = this.hidden(contact).filter(
+      (m) => m.time <= msg.time && this._quotable(m) === quoted.words
+    )
+    return fits(hidden).length > 0 ? [] : fits(said)
+  }
+
+  // Everywhere but over LoRa an emoji on a message is a message of its own,
+  // shown on the one it's on instead, where that's named or can only be one:
+  // those, and the lines they are, each with what it's on. One still to be
+  // sent again stays a line, to say so. Asked for each time a conversation is
+  // drawn, so it goes over it once.
+  reactions(contact: Contact): { on: Map<Message, Reaction[]>; lines: Map<Message, Message> } {
+    const on = new Map<Message, Reaction[]>()
+    const lines = new Map<Message, Message>()
+    const thread = this.thread(contact)
+    if (!thread.some(isReaction)) return { on, lines }
+
+    const names = new Map<string, Message>()
+    for (const msg of thread) {
+      const name = nameOf(msg)
+      if (name !== undefined) names.set(name, msg)
+    }
+    const said = new Map<string, Message[]>()
+    for (const msg of thread) {
+      const reaction = isReaction(msg)
+      if (reaction && msg.state !== 'failed' && !isWaiting(msg)) {
+        const quoted = readReply(msg.text)!
+        let to = msg.answers === undefined ? undefined : names.get(msg.answers)
+        if (to === undefined) {
+          const before = said.get(quoted.words) ?? []
+          const meant = this._meant(contact, msg, quoted, before, REACTION_BACK)
+          if (meant.length === 1) to = meant[0]
+        }
+        // One on a line that isn't shown as one would be lost.
+        if (to !== undefined && !isReaction(to) && this._react(on, contact, to, msg, quoted)) {
+          lines.set(msg, to)
+        }
+      }
+      const words = this._quotable(msg)
+      const all = said.get(words)
+      if (all === undefined) said.set(words, [msg])
+      else all.push(msg)
+    }
+    return { on, lines }
+  }
+
+  // Put on it, once each from any one person; false if there are too many.
+  _react(
+    on: Map<Message, Reaction[]>,
+    contact: Contact,
+    to: Message,
+    msg: Message,
+    quoted: { answer: string }
+  ): boolean {
+    const mine = msg.state !== 'received'
+    const emoji = quoted.answer
+    const from = mine ? null : (msg.from ?? displayName(contact))
+    const address = mine ? null : (msg.from ?? contact.id)
+    const known = on.get(to) ?? []
+    const all = [...(to.reactions ?? []), ...known]
+    const theirs = all.filter((r) => r.address === address)
+    if (theirs.some((r) => r.emoji === emoji)) return true
+    if (theirs.length >= EACH || all.length >= REACTIONS) return false
+    on.set(to, [...known, { emoji, from, address, ...(mine ? { state: msg.state } : {}) }])
+    return true
+  }
+
+  // A message's words as a reply quotes them, kept while its text stays: they
+  // are asked for over a whole conversation, each time it's drawn.
+  _quotable(msg: Message): string {
+    const known = this._quotables.get(msg)
+    if (known?.text === msg.text) return known.words
+    const quoted = words(unlinked(said(msg.text)))
+    this._quotables.set(msg, { text: msg.text, words: quoted })
+    return quoted
+  }
+
+  // Whether `name`, quoted in `reply`, is who sent this one. `me` is whoever
+  // wrote the reply (`_quote`).
+  _goesAs(contact: Contact, msg: Message, reply: Message, name: string): boolean {
+    const mine = msg.state !== 'received'
+    if (name === 'me') {
+      return mine === (reply.state !== 'received') && msg.from === reply.from
+    }
+    const names = mine
+      ? [this.irc?.nick, this._mine.irc?.nick, this.geo?.nick, ...this.names()]
+      : msg.from === null
+        ? [...contact.nicks, contact.name]
+        : [msg.from]
+    return names.some((n) => n && unmarked(n) === unmarked(name))
+  }
+
   _of(msg: Message): Contact {
     return this.contacts.get(msg.contact)!
   }
@@ -1410,7 +1599,7 @@ export default class Messenger extends EventEmitter {
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
-    return { packet, name, text: msg.text.slice(0, QUOTED) }
+    return { packet, name, text: said(msg.text) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a
@@ -1814,6 +2003,10 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    // It may write on, to a relay of yours: never as someone new.
+    if (machineRelays(contact).length > 0) {
+      this.muteSender('nostr:' + contact.machine!.key, displayName(contact))
+    }
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
@@ -1830,11 +2023,15 @@ export default class Messenger extends EventEmitter {
     const last = this._read.get(contact.id)
     let count = 0
     let i = thread.length - 1
+    const since = []
     for (; i >= 0 && thread[i].id !== last; i--) {
-      if (thread[i].state === 'received' && thread[i].notice !== true) count++
+      if (thread[i].state === 'received' && thread[i].notice !== true) since.push(thread[i])
     }
+    // An emoji shown on a message is no line to read, as over LoRa.
+    const shown = since.some(isReaction) ? this.reactions(contact).lines : null
+    count += since.filter((m) => shown === null || !shown.has(m)).length
     // Late ones put above where it was read.
-    for (; i >= 0; i--) if (thread[i].unseen === true) count++
+    for (; i >= 0; i--) if (thread[i].unseen === true && shown?.has(thread[i]) !== true) count++
     return count
   }
 
@@ -1903,7 +2100,7 @@ export default class Messenger extends EventEmitter {
     if (!SEALED.includes(via)) return null
     if (via === 'ntfy-private') return via
     const live = this.remote?.live ?? []
-    if (contact.nostr.length === 0) return 'log'
+    if (nostrKeys(contact).length === 0) return 'log'
     const linked = this.near.has(contact.id) || this.across.has(contact.id)
     if (linked && live.includes('log') && contact.conversations.length > 0) return 'log'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
@@ -1989,9 +2186,9 @@ export default class Messenger extends EventEmitter {
       addresses: {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
-        nostr: contact.channel ? [] : contact.nostr,
+        nostr: contact.channel ? [] : nostrKeys(contact),
         log: contact.conversations.map((c) => c.id).reverse(),
-        'ntfy-private': contact.machine === null ? [] : [contact.machine.key],
+        'ntfy-private': inboxOf(contact) === null ? [] : [contact.machine!.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -2038,6 +2235,8 @@ export default class Messenger extends EventEmitter {
       // What it answers, and that message's number in the feed (`reply`).
       reply?: Quote
       ref?: number
+      // The same by the name both ends know it by, which the text says too.
+      answers?: string
       // Only by a way nobody else can read: a linked device showed it so.
       sealed?: true
     } = {}
@@ -2056,6 +2255,7 @@ export default class Messenger extends EventEmitter {
     if (opts.wrote !== undefined) msg.wrote = opts.wrote
     if (opts.action) msg.action = text
     if (opts.reply !== undefined) msg.reply = opts.reply
+    if (opts.answers !== undefined) msg.answers = opts.answers
     if (opts.sealed && !SEALED.includes(msg.via)) {
       msg.via = 'lora'
       msg.key = 'private'
@@ -2074,14 +2274,37 @@ export default class Messenger extends EventEmitter {
         via: opts.via ?? this._pinned(contact, msg.via),
         ...(opts.action ? { action: true } : {}),
         ...(opts.reply === undefined ? {} : { reply: opts.ref! }),
+        ...(opts.answers === undefined ? {} : { answers: opts.answers }),
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })
+    } else if (SLOW.includes(msg.via)) {
+      this._unsent.push({ contact, msg })
+      this._later(() => this._sendNext())
     } else {
+      // Behind what was written before it, whichever way each goes.
+      this.sendNow()
       this._dispatch(contact, msg)
     }
 
     return msg
+  }
+
+  // Whether something written just now hasn't gone out yet.
+  get unsent(): boolean {
+    return this._unsent.length > 0
+  }
+
+  // What was written just now goes out at once: ekho is pausing or closing.
+  sendNow(): void {
+    while (this.unsent) this._sendNext()
+  }
+
+  _sendNext(): void {
+    const next = this._unsent.shift()
+    if (next === undefined) return
+    // They may have been joined into someone else meanwhile.
+    this._dispatch(this.contacts.get(next.msg.contact) ?? next.contact, next.msg)
   }
 
   // By a way only the two of you can read, whichever way messages go now: it
@@ -2090,7 +2313,7 @@ export default class Messenger extends EventEmitter {
     const options = this.paths.options(this.peerOf(contact))
     const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier as Via)
     const via =
-      now.find((way) => SEALED.includes(way)) ?? (contact.nostr.length > 0 ? 'nostr' : 'log')
+      now.find((way) => SEALED.includes(way)) ?? (nostrKeys(contact).length > 0 ? 'nostr' : 'log')
     return this.send(contact, text, { via })
   }
 
@@ -2312,9 +2535,9 @@ export default class Messenger extends EventEmitter {
   // What a message answers over the radio, put in its text for another way.
   _withQuote(msg: Message, prefixOf: (quoted: Quote) => string): void {
     if (msg.reply === undefined) return
-    const prefix = prefixOf(msg.reply)
-    msg.text = prefix + msg.text
-    if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+    const before = prefixOf(msg.reply)
+    msg.text = before + msg.text
+    if (msg.wrote !== undefined) msg.wrote = before + msg.wrote
     delete msg.reply
   }
 
@@ -2412,7 +2635,7 @@ export default class Messenger extends EventEmitter {
     this._waiting.delete(msg)
     // Behind what already waits for the one relay, so they go in order.
     // Otherwise each is tried, as a copy may reach them meanwhile.
-    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
+    const only = msg.via === 'nostr' && this._oneWay(contact)
     if (only && this._waitingFor(contact).length > 0) {
       this._wait(msg)
       this.emit('update', msg)
@@ -2435,9 +2658,16 @@ export default class Messenger extends EventEmitter {
       this.emit('update', msg)
       return
     }
+    if (msg.via === 'nostr' && isGone(contact)) {
+      msg.state = 'failed'
+      msg.reason = 'NO_WAY'
+      this.emit('update', msg)
+      return
+    }
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
+    if (msg.answers !== undefined) out.answering = msg.answers
     const carrier = this._carrierFor(msg.via)
     // Never turned on here: the only way to someone can be one of those.
     if (carrier === null) {
@@ -2451,11 +2681,23 @@ export default class Messenger extends EventEmitter {
       out.written = msg.dated ??= this._datedAt(contact, msg)
       this._copiedTo.set(msg, this._copiesTo(contact))
     }
-    const sent = carrier.send(this.peerOf(contact), out)
+    let sent: Sent
+    try {
+      sent = carrier.send(this.peerOf(contact), out)
+    } catch (err) {
+      // Said on the message, to try again: its words have left the box, and
+      // the ones after it still go.
+      msg.state = 'failed'
+      msg.reason = (err as Error).message
+      this.emit('update', msg)
+      return
+    }
     // Its own id, to know a copy sent again another way as this one.
     if (sent.ref !== msg.rumor) delete msg.copies
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
+    // In a log it's known once written: said as it's delivered.
+    delete msg.origin
 
     // A carrier with acks gives the message its own id to match them by:
     // on LoRa, the packet ID becomes the message's.
@@ -2470,7 +2712,7 @@ export default class Messenger extends EventEmitter {
     msg.address = sent.address
     delete msg.link
     linked(msg, sent)
-    if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
+    if (msg.via === 'nostr' && this._oneWay(contact)) msg.kept = this.now()
     else delete msg.kept
     this._await(contact, msg)
 
@@ -2494,7 +2736,7 @@ export default class Messenger extends EventEmitter {
   // The relays it may go by couldn't take it, for now: it waits, and goes by
   // itself (`sendWaiting`). Nowhere else is tried.
   _await(contact: Contact, msg: Message): void {
-    if (msg.via !== 'nostr' || msg.state !== 'failed' || this.relaysTo(contact) === null) return
+    if (msg.via !== 'nostr' || msg.state !== 'failed' || this._relaysTo(contact) === null) return
     const reason = msg.reason ?? ''
     // Up, but asking for less: not again at once.
     const busy = /^(rate-limited|error|auth-required):/.test(reason)
@@ -2533,8 +2775,9 @@ export default class Messenger extends EventEmitter {
         // Sent meanwhile, by what another's sending set off.
         if (!this._waiting.has(msg)) continue
         const due = this._waiting.get(msg)! <= this.now()
-        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') {
-          if (onlyRelay(contact!) !== null) break
+        const gone = isGone(contact!)
+        if (!gone && (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now')) {
+          if (this._oneWay(contact!)) break
           if (!due || !this._uncopied(contact!, msg)) continue
         }
         this._waiting.delete(msg)
@@ -2543,9 +2786,25 @@ export default class Messenger extends EventEmitter {
     }
   }
 
+  // Whether what's sent over Nostr goes only by relays named for them.
+  _oneWay(contact: Contact): boolean {
+    return onlyRelay(contact) !== null || machineRelays(contact).length > 0
+  }
+
+  // The relays someone is written to by, and those that get a copy: a
+  // machine's own and no other, whatever else is agreed with people.
+  _relaysTo(contact: Contact | null): string[] | null {
+    const own = machineRelays(contact)
+    return own.length > 0 ? own : this.relaysTo(contact)
+  }
+
+  _relaysToo(contact: Contact | null): string[] {
+    return machineRelays(contact).length > 0 ? [] : this.relaysToo(contact)
+  }
+
   // The relays up now that get a copy.
   _copiesTo(contact: Contact): string[] {
-    return this.relaysToo(contact).filter((url) => this.nostr!.up(url))
+    return this._relaysToo(contact).filter((url) => this.nostr!.up(url))
   }
 
   // One of those hasn't had this message yet.
@@ -2641,6 +2900,7 @@ export default class Messenger extends EventEmitter {
     msg.state = sent.state
     msg.reason = sent.reason
     linked(msg, sent)
+    if (sent.via === 'log' && sent.ref !== undefined) msg.origin = sent.ref
     const contact = this.contacts.get(msg.contact)
     if (contact !== null) this._await(contact, msg)
 
@@ -2805,6 +3065,7 @@ export default class Messenger extends EventEmitter {
       address: m.from,
       time: m.at ?? this.now(),
       ...(m.id === undefined ? {} : { origin: m.id }),
+      ...answersOf(m.answering),
       ...linkOf(m),
       ...proofOf(m, 'log')
     })
@@ -2907,7 +3168,12 @@ export default class Messenger extends EventEmitter {
       // Not one that waits: keeping to one relay, their ekho answers.
       else if ((msg.copies ?? 0) >= AGAIN_TRIES) continue
       if (msg.via !== 'nostr' || msg.rumor === undefined || msg.file !== undefined) continue
-      const body = JSON.stringify({ id: msg.rumor, text: msg.text, at: msg.time })
+      const body = JSON.stringify({
+        id: msg.rumor,
+        text: msg.text,
+        at: msg.time,
+        answers: msg.answers
+      })
       const sent = this.logs.send(peer, { text: '', data: { type: AGAIN, body } })
       if (sent.state === 'failed') continue
       this._sentAgain.add(msg)
@@ -2922,19 +3188,20 @@ export default class Messenger extends EventEmitter {
     if (contact.nostr.length === 0) return String(msg.id)
     const written = (msg.dated ??= this._datedAt(contact, msg))
     const action = msg.action === undefined ? {} : { action: msg.action }
-    return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action })
+    const answers = msg.answers === undefined ? {} : { answering: msg.answers }
+    return this.nostr!.ref(this.peerOf(contact), { text: msg.text, written, ...action, ...answers })
   }
 
   // A copy over their log of what they sent over Nostr: folded into the
   // original if that came, else theirs now, where they wrote it.
   _onagain(contact: Contact, m: Incoming): void {
-    let copy: { id: unknown; text: unknown; at: unknown }
+    let copy: { id: unknown; text: unknown; at: unknown; answers?: unknown }
     try {
       copy = JSON.parse(m.data!.body)
     } catch {
       return
     }
-    if (typeof copy?.id !== 'string' || typeof copy.text !== 'string' || copy.text === '') return
+    if (!isName(copy?.id) || typeof copy.text !== 'string' || copy.text === '') return
     const { id, text } = copy
     const at = Number.isFinite(copy.at) ? (copy.at as number) : m.at
     // Only among theirs: an id is all a copy says. A line from before ids,
@@ -2972,6 +3239,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       rumor: id,
+      ...answersOf(copy.answers),
       // When they wrote it, by their word, as over Nostr: their own line.
       ...when(at, this.now()),
       ...linkOf(m),
@@ -3018,8 +3286,10 @@ export default class Messenger extends EventEmitter {
       contact = this.addRoommate(m.from)
       if (contact?.room) this._mates.push(this.now())
     }
-    contact ??= this.contacts.add({ nostr: m.from })
+    this._takeNostr(contact ?? this.contacts.add({ nostr: m.from }), m)
+  }
 
+  _takeNostr(contact: Contact, m: Incoming): void {
     // Come already: over their log, sent again when this didn't get here, or
     // over another relay.
     if (m.id !== undefined) {
@@ -3045,6 +3315,7 @@ export default class Messenger extends EventEmitter {
       reason: null,
       address: m.from,
       ...(m.id === undefined ? {} : { rumor: m.id }),
+      ...answersOf(m.answering),
       ...when(m.written, this.now()),
       ...proofOf(m, 'nostr')
     })
@@ -3073,7 +3344,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // A message on a topic followed; any other is dropped.
-  _onntfy(m: { to: string; text: string; at?: number }): void {
+  _onntfy(m: { to: string; text: string; at?: number; alert?: Alert }): void {
     const contact = this.contacts.get(m.to)
     if (contact === null || !isTopic(contact)) return
 
@@ -3088,7 +3359,8 @@ export default class Messenger extends EventEmitter {
       address: m.to,
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the server's clock be ahead.
-      time: Math.min(m.at ?? Infinity, this.now())
+      time: Math.min(m.at ?? Infinity, this.now()),
+      ...(m.alert === undefined ? {} : { alert: m.alert })
     })
   }
 
@@ -3291,7 +3563,7 @@ export default class Messenger extends EventEmitter {
 
   _keptTo(id: string, msg: Message): boolean {
     const contact = this.contacts.get(id)
-    return msg.via === 'nostr' && contact !== null && onlyRelay(contact) !== null
+    return msg.via === 'nostr' && contact !== null && this._oneWay(contact)
   }
 
   // Muted and always shown, as saved.
@@ -3311,7 +3583,8 @@ export default class Messenger extends EventEmitter {
     const why = this.shield.judge(contact.id, senderKey(msg), standing, { text: msg.text, old })
     if (why !== null) return this._hide(contact, msg, why)
 
-    if (foldable(msg.text)) {
+    // An emoji on a message is one from each person, however alike they read.
+    if (foldable(msg.text) && !isReaction(msg)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3606,6 +3879,9 @@ function take(ours: Message, msg: Message): void {
   if (msg.reactions === undefined) delete ours.reactions
   if (msg.link === undefined) delete ours.link
   if (msg.key === undefined) delete ours.key
+  // Sent again another way, it goes by another name.
+  if (msg.rumor === undefined) delete ours.rumor
+  if (msg.origin === undefined) delete ours.origin
   // Read or not here is this device's own to say.
   const { unseen: _unseen, ...rest } = msg
   Object.assign(ours, rest)
@@ -3623,6 +3899,12 @@ function shares(a: Contact, b: Contact): boolean {
     both(a.nodes, b.nodes) ||
     both(a.nicks, b.nicks)
   )
+}
+
+// A machine on relays that you took out of your contacts: nothing of yours
+// goes to it, as over ntfy.
+function isGone(contact: Contact): boolean {
+  return !contact.saved && machineRelays(contact).length > 0
 }
 
 // Why a message to someone you keep to one relay with is still `sending`:
@@ -3643,21 +3925,51 @@ export function isWaiting(msg: Message): boolean {
 // radio message is one too when it's locked to their radio (`sealed`).
 export const SEALED: Via[] = ['nostr', 'log', 'ntfy-private']
 
-// A reply as text, for where nothing else says what it answers.
-// Only our own quote marks in it, so `unquoted` can tell where it ends.
+// A reply as text (anypath/replies), for where nothing else says what it
+// answers.
 function written(quoted: Quote): string {
-  const said = unlinked(quoted.name) + ': ' + quote(unlinked(quoted.text))
-  return '↩️ "' + said.replaceAll('"', "'") + '": '
+  return prefix(unlinked(quoted.name), unlinked(quoted.text))
 }
 
 // The same with only who it answers, not what they said.
 function answering(quoted: Quote): string {
-  return '↩️ ' + unlinked(quoted.name) + ': '
+  return prefix(unlinked(quoted.name), null)
 }
 
-// A reply as text cut down to that.
-function unquoted(text: string): string {
-  return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
+// How a message starts, to quote: of a reply, the answer, not what it quotes
+// itself, or every reply to the same person would read alike.
+function said(text: string): string {
+  return (readReply(text)?.answer ?? text).slice(0, QUOTED)
+}
+
+// The name both ends know a message by, where they share one: its id on
+// Nostr, or its place in a log.
+function nameOf(msg: Message): string | undefined {
+  return msg.rumor ?? msg.origin
+}
+
+// Whether it can be a message's name: a log's key and an index, or a Nostr id.
+export function isName(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && value.length <= 96
+}
+
+// What a message says it answers.
+function answersOf(name: unknown): { answers?: string } {
+  return isName(name) ? { answers: name } : {}
+}
+
+// Only an emoji, on what its text quotes.
+function isReaction(msg: Message): boolean {
+  const quoted = readReply(msg.text)
+  return quoted !== null && isEmoji(quoted.answer)
+}
+
+// A name without what a bridge (`ana_b|mt`) or a place (`ana#cc3e`) adds.
+function unmarked(name: string): string {
+  return name
+    .replace(/(\|[a-z]+|#[0-9a-f]{4})$/i, '')
+    .replaceAll(' ', '_')
+    .toLowerCase()
 }
 
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
@@ -3672,13 +3984,6 @@ function unlinked(text: string): string {
 export function isEmoji(text: string): boolean {
   if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
   return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
-}
-
-// What a reply quotes: two words, marked as cut if there were more.
-function quote(text: string): string {
-  const words = text.trim().split(/\s+/)
-  const two = words.slice(0, 2).join(' ').slice(0, 20)
-  return words.length > 2 || two.length < words.slice(0, 2).join(' ').length ? two + '…' : two
 }
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a
