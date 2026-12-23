@@ -4941,18 +4941,23 @@ test('send shows the message at once, drawn a single time, and the list follows 
 
   // Android's list grows a frame after its layout, and can't be scrolled to
   // the new line until then: it's there within a frame or so of that.
+  // By the waits it asks for, not the clock, which a busy machine stretches.
   const { _reach: reach } = thread
-  let tries = 0
-  const from = Date.now()
-  let at = 0
-  thread._reach = () => {
-    if (++tries < 4) return Infinity
-    at ||= Date.now()
-    return reach.call(thread)
-  }
+  const waits: number[] = []
+  const { setTimeout: later } = globalThis
+  t.teardown(() => {
+    globalThis.setTimeout = later
+  })
+  thread._reach = () => Infinity
+  globalThis.setTimeout = ((fn: () => void, ms: number) => {
+    waits.push(ms)
+    return later(fn, ms)
+  }) as never
   thread._toBottom()
-  await wait(400)
-  t.ok(at - from < 100, 'three tries later in ' + (at - from) + ' ms')
+  globalThis.setTimeout = later
+  thread._reach = reach
+  t.equal(waits.length, 1, 'tried again')
+  t.ok(waits[0] <= 16, 'within a frame, not after ' + waits[0] + ' ms')
 })
 
 test('typed while private and private no more: send asks once, then goes', (t) => {
