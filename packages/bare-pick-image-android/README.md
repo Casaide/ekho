@@ -13,7 +13,8 @@ The app's manifest declares the activity that asks for the picture:
 ```js
 const pick = require('bare-pick-image-android')
 
-// The whole picture, fitted within 640 by 640: Uint8Array, or null if cancelled
+// The whole picture, fitted within 640 by 640: Uint8Array, or null if cancelled;
+// rejects with the code UNREADABLE if it couldn't be read
 const picture = await pick({ size: 640, max: 300 * 1024 })
 
 // The square chosen from it, 160 across: Uint8Array, or null if it won't fit
