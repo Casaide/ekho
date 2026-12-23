@@ -92,7 +92,7 @@ const REASONS: Record<string, string> = {
   PKI_FAILED: "your radio couldn't lock it to theirs, so it wasn't sent",
   PKI_SEND_FAIL_PUBLIC_KEY: "your radio doesn't have their radio's key yet",
   PKI_UNKNOWN_PUBKEY: "their radio didn't have your radio's key: try again in a minute",
-  NO_CHANNEL: "their radio couldn't open it: it may have an old key for yours",
+  NO_CHANNEL: 'the radios have no channel or key in common',
   IRC_OFFLINE: 'irc not connected',
   NO_NICK: 'no irc nick for them',
   NO_RADIO_CHANNEL: 'not a channel on the radio',

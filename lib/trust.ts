@@ -161,7 +161,7 @@ const PROVED: Record<string, string> = {
 
 const UNPROVEN: Record<string, string> = {
   irc: 'From the nick of NAME.',
-  lora: 'From the radio of NAME, as it names itself: it came without a key.',
+  lora: 'From the radio of NAME, as it names itself.',
   geo: 'From the Bitchat user you said is NAME.',
   ntfy: 'Sent to an ntfy topic, which only goes by the name given.',
   nostr: 'From NAME: signed by a Nostr key of theirs.',

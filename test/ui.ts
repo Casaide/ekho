@@ -5459,7 +5459,7 @@ test('a radio of someone you know is never added to whoever sends its link, or h
   t.notOk(has('add to'))
 })
 
-test("a radio's link says when it isn't proven who sent it, and what adding it changes", async (t) => {
+test("a radio's link says when anyone could have sent it, and what adding it changes", async (t) => {
   const { messenger, ui, stream, has, tap } = withLinks(t)
   const key = 'cc'.repeat(32)
   const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: [key] })
@@ -5468,7 +5468,7 @@ test("a radio's link says when it isn't proven who sent it, and what adding it c
   stream.serve(':ana!u@host PRIVMSG dom :' + contactLink(POCKET) + '\r\n')
   ui.select(ana)
   await tap('Ana Pocket')
-  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('sent under the name of Ana'))
   t.ok(has('messages to Ana then go by radio whenever yours hears others'))
   const filled = (label: string) => pressable(ui.root, label)!.style.backgroundColor
   t.notEqual(filled('add to Ana'), colors.accent, 'not the main button')
@@ -5498,7 +5498,7 @@ test("a radio's link signed by a key they hold is from them, met or not", async 
   })
   ui.select(lena)
   await tap('Ana Pocket')
-  t.notOk(has("it isn't proven"))
+  t.notOk(has('sent under the name of'))
   t.equal(pressable(ui.root, 'add to Lena')!.style.backgroundColor, colors.accent)
 })
 
@@ -5908,7 +5908,7 @@ test("a channel's link says when it isn't private, or not proven who sent it", a
   stream.serve(':ana!u@host PRIVMSG sam :' + inviteTo(open) + '\r\n')
   ui.select(ana)
   await tap('Open')
-  t.ok(has("it isn't proven that Ana sent this"))
+  t.ok(has('sent under the name of Ana'))
   t.ok(has('not private: anyone with a radio nearby can read it.'))
 })
 

@@ -434,8 +434,9 @@ test('a saved contact shows the picture and words they sent; a stranger shows le
   t.equal(stranger.name, 'Ivan', "nor does a stranger's")
   t.ok(page.includes('radios and hills'))
   t.ok(
-    page.some((s) => s.includes('from them over nostr') && s.includes('not met in person')),
-    "says where it came from, and that they weren't met"
+    page.some((s) => s.includes('from them over nostr')) &&
+      !page.some((s) => s.includes('not met')),
+    'says where it came from, and nothing against them'
   )
   t.equal(pictures(ui.root).length, 1, 'their picture')
   t.ok(profiling.picture(ana)!.endsWith('.jpg'))

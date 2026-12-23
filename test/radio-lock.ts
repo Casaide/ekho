@@ -131,6 +131,43 @@ test('a private radio message is never sent another way by itself', (t) => {
   t.equal(privacyOf(messenger, lena, sent).locked, false)
 })
 
+test('what a private message said is never quoted where others can read it', (t) => {
+  const { messenger, radio, hear, lena } = setup()
+  messenger.link(lena, { nick: 'lena' })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  hear('codeword swordfish tonight', { locked: true, key: HERS, id: 77 })
+  const said = messenger.thread(lena).at(-1)!
+
+  const reply = messenger.reply(said, 'got it')
+  t.equal(reply.reply!.packet, 77, 'a reply of the radio itself')
+  radio.emit('ack', { id: reply.id, delivered: false, reason: 'MAX_RETRANSMIT' })
+  messenger.sendViaIrc(reply)
+  t.equal(reply.text, '↩️ lena: got it')
+  t.notOk(stream.lines.join(' ').includes('codeword'))
+
+  // Nor in an open answer to a private message.
+  radio.users.set(LENA, user(LENA, null))
+  const open = messenger.reply(said, 'ok')
+  t.equal(open.key, 'public')
+  radio.emit('ack', { id: open.id, delivered: false, reason: 'MAX_RETRANSMIT' })
+  messenger.sendViaIrc(open)
+  t.equal(open.text, '↩️ lena: ok')
+})
+
+test('a private radio reply tried again over nostr says in its text what it answers', (t) => {
+  const { messenger, radio, hear, lena } = setup()
+  hear('codeword swordfish tonight', { locked: true, key: HERS, id: 77 })
+  const reply = messenger.reply(messenger.thread(lena).at(-1)!, 'got it')
+  radio.emit('ack', { id: reply.id, delivered: false, reason: 'MAX_RETRANSMIT' })
+  messenger.routeFor = () => 'nostr'
+  messenger.retry(reply)
+  t.equal(reply.via, 'nostr')
+  t.equal(reply.text, '↩️ "Lena: codeword swordfish…": got it')
+  t.equal(reply.reply, undefined)
+})
+
 test('until the radio connects, a chat is as private as its last radio message was', (t) => {
   const { messenger, radio, lena } = setup()
   radio.emit('close')
@@ -195,8 +232,12 @@ test('a linked device says what the phone does, and what it calls private goes o
 
   // The phone's radio can't any more, and the other device doesn't know yet.
   radio.refused.add(LENA)
-  mac.send(there, 'only for you')
+  mac.react(mac.thread(there)[0], '👍')
+  const mine = mac.send(there, 'only for you')
+  t.equal(mine.key, 'private', 'as shown, before the phone answers')
   await settle()
+  t.equal(messenger.thread(lena)[0].reactions, undefined)
+  t.equal(mac.thread(there)[0].reactions, undefined, 'taken back')
   t.equal(radio.sent.length, 0)
   t.equal(messenger.thread(lena).at(-1)!.reason, 'NO_LOCK')
   radio.refused.clear()

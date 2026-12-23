@@ -2062,6 +2062,8 @@ function tellLinked() {
 }
 presence.on('change', tellLinked)
 messenger.on('contacts', tellLinked)
+// The radio came or went, or can lock messages to someone it couldn't.
+messenger.on('status', tellLinked)
 setInterval(tellLinked, 60_000)
 // Where radios are takes a few KB, and the feed only grows: less often.
 const tellWhere = () => linker.hub?.where(where.shared())

@@ -443,7 +443,7 @@ export type Command =
       sealed?: true
     }
   // An emoji on a message.
-  | { type: 'react'; ref: number; emoji: string }
+  | { type: 'react'; ref: number; emoji: string; sealed?: true }
   | { type: 'retry'; ref: number }
   | { type: 'irc'; ref: number }
   // The whole state again, for a device that may have missed some of it.

@@ -90,7 +90,7 @@ test('verified: their IRC nick proves nothing, and says so', (t) => {
 
   t.equal(msg.via, 'irc')
   t.equal(messenger.trust(msg), 'unproven')
-  t.ok(explain('unproven', 'Maya', msg).includes('by their nick'))
+  t.ok(explain('unproven', 'Maya', msg).startsWith('From the nick of Maya'))
 })
 
 test('verified: their nick in a channel proves nothing either', (t) => {

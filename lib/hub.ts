@@ -452,8 +452,12 @@ export default class Hub extends EventEmitter {
     }
     const msg = this._find(command.ref)
     if (msg === null) return
-    if (command.type === 'react') messenger.react(msg, command.emoji)
-    else if (command.type === 'retry') messenger.retry(msg)
+    if (command.type === 'react') {
+      // Shown there as private, and it can't be now: it's taken back there.
+      const contact = messenger.contacts.get(msg.contact)!
+      if (command.sealed === true && !messenger.sealsNow(contact)) messenger.emit('update', msg)
+      else messenger.react(msg, command.emoji)
+    } else if (command.type === 'retry') messenger.retry(msg)
     else messenger.sendViaIrc(msg)
   }
 
@@ -571,7 +575,11 @@ function valid(command: any): boolean {
     )
   }
   if (command?.type === 'react') {
-    return Number.isInteger(command.ref) && short(command.emoji)
+    return (
+      Number.isInteger(command.ref) &&
+      short(command.emoji) &&
+      (command.sealed === undefined || command.sealed === true)
+    )
   }
   if (command?.type === 'save') {
     return typeof command.contact === 'string' && typeof command.saved === 'boolean'

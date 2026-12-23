@@ -1388,7 +1388,7 @@ export default class Messenger extends EventEmitter {
   replyTo(msg: Message): string {
     const quoted = this._quote(msg, 0)
     const open = this.sealed(msg) && !this.sealsNow(this._of(msg))
-    return open ? '↩️ ' + unlinked(quoted.name) + ': ' : written(quoted)
+    return open ? answering(quoted) : written(quoted)
   }
 
   _of(msg: Message): Contact {
@@ -1421,7 +1421,12 @@ export default class Messenger extends EventEmitter {
     const others = (msg.reactions ?? []).filter((r) => r.address !== null || r.emoji !== emoji)
     msg.reactions = [...others, reaction]
     if (this.relay !== null) {
-      this.relay({ type: 'react', ref: msg.ref!, emoji })
+      this.relay({
+        type: 'react',
+        ref: msg.ref!,
+        emoji,
+        ...(this.sealsNow(contact) ? { sealed: true as const } : {})
+      })
     } else {
       const answers = { id: packet, reaction: true }
       const sent = this.lora.send(this.peerOf(contact), { text: emoji, answers })
@@ -2042,6 +2047,7 @@ export default class Messenger extends EventEmitter {
       msg.key = 'private'
     }
     const sealed = msg.via === 'lora' && this.sealsNow(contact)
+    if (sealed) msg.key = 'private'
 
     this._push(contact, msg)
 
@@ -2251,7 +2257,11 @@ export default class Messenger extends EventEmitter {
       return
     }
     if (!this.sealed(msg)) msg.via = 'lora'
-    else if (SEALED.includes(now)) msg.via = now
+    else if (SEALED.includes(now)) {
+      msg.via = now
+      // Only the radio says what it answers apart from the text.
+      if (this.relay === null) this._withQuote(msg, (quoted) => written(quoted))
+    }
     if (this.relay !== null) this._relayed(msg, { type: 'retry', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
@@ -2265,20 +2275,33 @@ export default class Messenger extends EventEmitter {
       return
     }
     // The words it answers were private too, and aren't ours to show.
-    if (this.sealed(msg)) {
+    const sealed = this.sealed(msg)
+    if (sealed) {
       msg.text = unquoted(msg.text)
       if (msg.wrote !== undefined) msg.wrote = unquoted(msg.wrote)
     }
     msg.via = 'irc'
     // What it answers goes in the text now.
-    if (msg.reply !== undefined && this.relay === null) {
-      const prefix = written(msg.reply)
-      msg.text = prefix + msg.text
-      if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
-      delete msg.reply
+    if (this.relay === null) {
+      this._withQuote(msg, (quoted) => {
+        const contact = this._of(msg)
+        const answered = this._byPacket(contact, quoted.packet)
+        // One no longer kept may have been private.
+        const secret = !contact.channel && (answered === null || this.sealed(answered))
+        return sealed || secret ? answering(quoted) : written(quoted)
+      })
     }
     if (this.relay !== null) this._relayed(msg, { type: 'irc', ref: msg.ref! })
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
+  }
+
+  // What a message answers over the radio, put in its text for another way.
+  _withQuote(msg: Message, prefixOf: (quoted: Quote) => string): void {
+    if (msg.reply === undefined) return
+    const prefix = prefixOf(msg.reply)
+    msg.text = prefix + msg.text
+    if (msg.wrote !== undefined) msg.wrote = prefix + msg.wrote
+    delete msg.reply
   }
 
   _relayed(msg: Message, command: Command): void {
@@ -3418,6 +3441,8 @@ export default class Messenger extends EventEmitter {
         linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
+        if (msg.key !== undefined && twin.key === undefined) twin.key = msg.key
+        if (msg.rekeyed) twin.rekeyed = true
         this.emit('update', twin)
         return
       }
@@ -3602,7 +3627,12 @@ function written(quoted: Quote): string {
   return '↩️ "' + said.replaceAll('"', "'") + '": '
 }
 
-// A reply as text with only who it answers, not what they said.
+// The same with only who it answers, not what they said.
+function answering(quoted: Quote): string {
+  return '↩️ ' + unlinked(quoted.name) + ': '
+}
+
+// A reply as text cut down to that.
 function unquoted(text: string): string {
   return text.replace(/^↩️ "([^"]*?): [^"]*": /, '↩️ $1: ')
 }
