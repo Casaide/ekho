@@ -25,6 +25,12 @@ Its messages notify you even when ekho is closed. If you use Do Not Disturb with
 
 <br clear="right">
 
+## Give it a picture
+
+Tap the machine's name in its conversation, then **add picture**. Pick one and drag the square over the part you want. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
+
+**Change picture** and **remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
+
 ## When it doesn't arrive
 
 Open the machine's conversation and tap its name. Its details say how it stands:

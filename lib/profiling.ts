@@ -2,7 +2,7 @@ import fs from 'bare-fs'
 import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
-import Profiles, { roomKey } from './profiles.ts'
+import Profiles, { machineKey, roomKey } from './profiles.ts'
 import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
@@ -143,7 +143,9 @@ export default class Profiling {
   _keep(): void {
     const keys = new Set<string>()
     for (const c of this._messenger.contacts.all()) {
-      if (c.saved) for (const key of [...c.ble, ...c.nostr]) keys.add(key)
+      if (!c.saved) continue
+      for (const key of [...c.ble, ...c.nostr]) keys.add(key)
+      if (c.machine !== null) keys.add(machineKey(c.machine.key))
     }
     this.profiles.keep(keys)
   }
@@ -161,11 +163,20 @@ export default class Profiling {
   // The file of a person's picture, written when first wanted, or null.
   // A newer picture replaces the older file once written.
   picture(contact: Contact): string | null {
+    if (contact.machine !== null) {
+      const set = this.machine(contact)
+      return set === null ? null : this._file('machine-' + contact.machine.key, set.v, set.picture)
+    }
     const keys = contact.saved ? [...contact.ble, ...contact.nostr] : []
     const newest = this.profiles.of(keys)
     if (newest === null) return null
     const key = keys.find((k) => this.profiles.get(k) === newest)!
     return this._file(key, newest.v, newest.picture)
+  }
+
+  // What you gave a machine you have: a picture, or none.
+  machine(contact: Contact): Profile | null {
+    return contact.saved ? this.profiles.get(machineKey(contact.machine!.key)) : null
   }
 
   // The file of the picture on someone's card in a private channel.
