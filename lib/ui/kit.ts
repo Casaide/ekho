@@ -39,7 +39,14 @@ export function text(value: string, style: object, lines = 0): any {
   letGo?.add(WORDS)
   const t = new Text(value)
   t.style = { fontFamily: font, ...(lines ? lined(value, style) : {}), ...style }
-  if (lines) t.numberOfLines = lines
+  if (lines) {
+    t.numberOfLines = lines
+    // bare-native pads a text on Android by half of what its line height adds
+    // to every line it would take uncut, so a long one is pushed down out of
+    // its own box when it's measured again without being placed. The line
+    // height alone leaves the room it needs.
+    if (Bare.platform === 'android') t._pad = () => {}
+  }
   return t
 }
 

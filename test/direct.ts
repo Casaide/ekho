@@ -94,6 +94,23 @@ test(
   }
 )
 
+test('a connection dropped over what it sent is said', { timeout: 60_000 }, async (t) => {
+  const [ana, bo] = await phones(t, 'ana', 'bo')
+  agree(ana, bo)
+  agree(bo, ana)
+  await answering(ana)
+  bo.wanted.push('ana')
+  await until(() => ana.direct.links().length > 0 && bo.direct.links().length > 0)
+
+  const warnings: Error[] = []
+  ana.direct.on('warning', (err) => warnings.push(err as Error))
+  const [[conn]] = ana.direct.links()
+  const fault = new Error('Peer dropped', { cause: new TypeError('not what was expected') })
+  ;(conn as any).destroy(fault)
+  await until(() => warnings.length > 0)
+  t.equal(warnings[0], fault)
+})
+
 test('nobody agreed, so nothing is answered', { timeout: 30_000 }, async (t) => {
   const [ana] = await phones(t, 'ana')
   ana.direct.check()

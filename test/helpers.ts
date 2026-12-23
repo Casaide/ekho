@@ -515,6 +515,8 @@ export function connect(a: Devices, b: Devices): { a: any; b: any } {
   for (const devices of [a, b]) devices.need('linked')
   const one = new NoiseSecretStream(true, null, { keyPair: a.keyPair })
   const two = new NoiseSecretStream(false, null, { keyPair: b.keyPair })
+  // Either may hang up as soon as it's open.
+  for (const s of [one, two, one.rawStream, two.rawStream]) s.on('error', () => {})
   one.rawStream.pipe(two.rawStream).pipe(one.rawStream)
   one.on('open', () => {
     a.swarm.connections.add(one)
@@ -531,6 +533,22 @@ export function connect(a: Devices, b: Devices): { a: any; b: any } {
     conn.on('close', () => devices.swarm.connections.delete(conn))
   }
   return { a: one, b: two }
+}
+
+// A connection from someone with a key of their own, as the swarm would hand
+// it over: their end.
+export function stranger(devices: Devices): any {
+  const ours = new NoiseSecretStream(false, null, { keyPair: devices.keyPair })
+  const theirs = new NoiseSecretStream(true)
+  // Either may hang up as soon as it's open.
+  for (const s of [ours, theirs, ours.rawStream, theirs.rawStream]) s.on('error', () => {})
+  theirs.rawStream.pipe(ours.rawStream).pipe(theirs.rawStream)
+  ours.on('open', () => {
+    devices.swarm.connections.add(ours)
+    devices.swarm.emit('connection', ours)
+  })
+  ours.on('close', () => devices.swarm.connections.delete(ours))
+  return theirs
 }
 
 // Pairing by code with no network: a request reaches whoever has the code
