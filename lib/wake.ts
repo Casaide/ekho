@@ -62,9 +62,11 @@ export interface Wake {
 // Whether `text` names us: any of our names, at least two letters, anywhere
 // in it, whatever the case, and with spaces as a bridge writes them (`_`).
 export function names(text: string, ours: string[]): boolean {
-  const plain = (value: string) => value.replace(/_/g, ' ').toLowerCase()
-  const line = plain(text)
-  return ours.some((name) => name.length > 1 && line.includes(plain(name)))
+  const line = text.toLowerCase()
+  return ours.some((name) => {
+    const plain = name.toLowerCase()
+    return name.length > 1 && (line.includes(plain) || line.includes(plain.replaceAll(' ', '_')))
+  })
 }
 
 // Direct messages always wake, quietly if from someone not saved; channel

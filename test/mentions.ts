@@ -78,10 +78,35 @@ test('what you call someone never goes out', (t) => {
   const root = messenger.addContact({ name: 'Root Node', nodes: ['!0e8666a6'] })
   root.alias = 'Grumpy'
   root.saved = true
-  t.ok(people().some((p) => p.label === 'Grumpy'))
-  t.equal(fill('@Grumpy hi', people, 'lora'), '@!0e8666a6 hi')
-  t.notOk(fill('@Grumpy hi', people, 'irc').includes('Grumpy'))
-  t.notOk(fill('@Grumpy hi', people, 'nostr').includes('Grumpy'))
+  const [found] = suggest('@gru', people)
+  t.equal(found.label, 'Root Node', 'found by it, but the box has their own name')
+  t.equal(found.known, 'Grumpy')
+})
+
+test('an address only you know is theirs never goes out', (t) => {
+  const { messenger, radio, people } = hills()
+  const hill = messenger.addContact({ nodes: ['!5b0d2c44'], nicks: ['secret'] })
+  hill.saved = true
+  radio.emit('message', {
+    from: '!5b0d2c44',
+    name: 'Hilltop',
+    text: 'hi',
+    snr: 1,
+    rssi: 1,
+    hops: 0,
+    direct: false,
+    channel: 1
+  })
+  t.equal(people()[0].label, 'Hilltop')
+  t.equal(fill('@Hilltop hi', people, 'lora'), '@!5b0d2c44 hi')
+  t.equal(fill('@Hilltop hi', people, 'irc'), '@[Hilltop] hi')
+})
+
+test('someone muted is not offered', (t) => {
+  const { messenger, say, contact, people } = hills()
+  say('lena', 'hi')
+  messenger.mute(messenger.thread(contact).at(-1)!)
+  t.notOk(people().some((p) => p.label === 'lena'))
 })
 
 test('two of one name are told apart', (t) => {
@@ -132,4 +157,5 @@ test('mentions read as names in a list', (t) => {
 test('a radio mentioned as a bridge writes it is named', (t) => {
   t.ok(names('@Root_Node|mt up?', ['Root Node']))
   t.notOk(names('@Root up?', ['Root Node']))
+  t.notOk(names('some freedom is good', ['dom_']), 'a nick ending in _ is all of it')
 })

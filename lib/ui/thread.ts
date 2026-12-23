@@ -320,6 +320,9 @@ export default class Thread {
   // Who can be mentioned in the conversation, and which names are someone's:
   // worked out when first needed, until someone comes, goes or writes.
   _here: { contact: Contact; last: Message | null; people: Somebody[]; knows: Knows } | null
+  // Those picked for a message not sent yet, by conversation: still who's
+  // meant if they leave, or another of that name comes.
+  _picked: Map<string, Somebody[]>
   // What a command said, above the box, for you only; tapped away.
   _note: any
   _noteText: any
@@ -430,12 +433,7 @@ export default class Thread {
     this._asked = ''
     this._askedOf = null
     this._here = null
-    this.ui.presence.on('change', () => {
-      this._here = null
-    })
-    this.ui.messenger.on('contacts', () => {
-      this._here = null
-    })
+    this._picked = new Map()
     this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
     this._note = press(
@@ -825,6 +823,7 @@ export default class Thread {
       // Joining two people renames their lines.
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
+      ...thread.slice(-this._page).map((m) => this._mentioned(m)),
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
@@ -1894,6 +1893,12 @@ export default class Thread {
     return Math.max(12, Math.floor(width / (14 * 0.6)) - 1)
   }
 
+  // How many a message mentions, which who's known to be here can change.
+  _mentioned(msg: Message): string {
+    if (!msg.text.includes('@')) return ''
+    return String(this._read(msg.text).filter((m) => m.name !== null).length)
+  }
+
   _read(value: string): Mention[] {
     const contact = this.ui.selected
     const knows = (name: string) => contact !== null && this._around(contact).knows(name)
@@ -1910,9 +1915,16 @@ export default class Thread {
     return this._here
   }
 
-  // Those who can be mentioned in the open conversation.
+  // Who's around may have changed.
+  moved(): void {
+    this._here = null
+  }
+
+  // Those a name in the box can mean: picked, or in the open conversation.
   _people(): Somebody[] {
-    return this.ui.selected === null ? [] : this._around(this.ui.selected).people
+    const contact = this.ui.selected
+    if (contact === null) return []
+    return [...(this._picked.get(contact.id) ?? []), ...this._around(contact).people]
   }
 
   // Text as it goes out now, its mentions as the path has them.
@@ -1929,7 +1941,9 @@ export default class Thread {
     const us =
       m.node !== null
         ? m.node === presence.self.node
-        : ours.some((n) => n !== null && unmarked(n) === unmarked(m.name!))
+        : ours.some((n) => n !== null && unmarked(n) === unmarked(m.name!)) &&
+          // Another in the place with our name, and their own tag.
+          !this._people().some(({ who }) => who.nick === m.name)
     const name = shownAs(m, messenger.contacts, (node) => presence.nodeName(node))
     const fragment = new TextFragment('@' + name)
     fragment.style = { color: us ? colors.irc : colors.lora, fontWeight: 'bold' }
@@ -2331,6 +2345,7 @@ export default class Thread {
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
+      this._mentioned(msg),
       this._stands(contact, msg),
       this._positionKey(contact, msg),
       Math.round(this._width)
@@ -2705,6 +2720,7 @@ export default class Thread {
 
   // What's typed, gone; what it answers has its own cancel.
   _clearDraft(): void {
+    if (this.ui.selected !== null) this._picked.delete(this.ui.selected.id)
     this._input.value = ''
     this.renderCompose()
   }
@@ -2811,8 +2827,8 @@ export default class Thread {
   _renderCompletions(): void {
     clear(this._complete)
     const typed = this._input.value
-    const people = suggest(typed, () => this._people())
     const contact = this.ui.selected
+    const people = contact === null ? [] : suggest(typed, () => this._around(contact).people)
     const { presence, messenger } = this.ui
     const here =
       contact !== null && contact.channel ? presence.inChannel(contact.id) : presence.people()
@@ -2832,8 +2848,9 @@ export default class Thread {
       ...this._complete.style,
       display: options.length + people.length > 0 ? 'flex' : 'none'
     }
-    const offer = (label: string, line: string, color: string) => {
+    const offer = (label: string, line: string, color: string, onpick = () => {}) => {
       const take = () => {
+        onpick()
         this._input.value = line
         this._input.focus()
         this.renderCompose()
@@ -2846,7 +2863,18 @@ export default class Thread {
       const about = typed.includes(' ') ? '' : (COMMANDS.find(([c]) => c === option)?.[1] ?? '')
       offer(about === '' ? word : word + ' · ' + about, option + ' ', colors.irc)
     }
-    for (const { label } of people) offer('@' + label, pick(typed, label), colors.lora)
+    for (const one of people) {
+      const { label, known } = one
+      const picked = () => {
+        this._picked.set(contact!.id, [one, ...(this._picked.get(contact!.id) ?? [])])
+      }
+      offer(
+        '@' + label + (known === null ? '' : ' · ' + known),
+        pick(typed, label),
+        colors.lora,
+        picked
+      )
+    }
   }
 
   // A note above the box, or none.
@@ -2865,7 +2893,8 @@ export default class Thread {
     if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
 
     // Too long: the counter is already red.
-    if ('text' in asked && bytes(this._filled(this._input.value)) > this._limit()) return
+    const line = asked.name === 'me' ? this._filled(this._input.value) : this._input.value
+    if ('text' in asked && bytes(line) > this._limit()) return
 
     if (asked.name === 'me') {
       if (this._asks(contact)) return
@@ -2957,6 +2986,7 @@ export default class Thread {
         ? this.ui.messenger.send(contact, value, wrote)
         : this.ui.messenger.reply(this._replyTo, value, wrote)
     this._input.value = ''
+    this._picked.delete(contact.id)
     this._reply(null)
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.

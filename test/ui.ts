@@ -4950,6 +4950,7 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
   stream.serve(':lena!u@h PRIVMSG #hills :hi @Root_Node|mt, @[Hill 👾] and @nobody\r\n')
   const presence = new Presence(messenger.heard)
   presence.node({ id: '!0e8666a6', longName: 'Root Node', shortName: 'RT' })
+  presence.names('#hills', ['ana', 'lena', 'Root_Node|mt'])
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh(), presence })
   ui.select(messenger.contacts.get('#hills')!)
   const thread = ui._thread
@@ -4971,6 +4972,8 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
   t.deepStrictEqual(texts(thread._complete), [], 'nothing more to pick')
   thread._input.value += 'up?'
   thread.renderCompose()
+  // Another of the same name turns up before it's sent.
+  presence.node({ id: '!5b0d2c44', longName: 'Root Node', shortName: 'R2' })
   thread._send()
   t.ok(stream.lines.includes('PRIVMSG #hills :ok @Root_Node|mt up?'))
 })

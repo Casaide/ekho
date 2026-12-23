@@ -3,27 +3,31 @@ import type { Mentioned, Part } from 'anypath/mentions'
 import type Messenger from './messenger.ts'
 import { isTopic } from './messenger.ts'
 import type Presence from './presence.ts'
-import type { Contact, Message } from './types.ts'
+import type { Contact } from './types.ts'
 import { displayName, isPassing } from './contacts.ts'
 import { bare, unmarked } from './nicks.ts'
+import { ircLower } from './irc.ts'
 
 // Who can be mentioned in a chat, and `@name` as it's typed turned into what
-// the path writes (anypath/mentions): the message box keeps the name as the
-// user knows it, and only what goes out has the node or the nick.
+// the path writes (anypath/mentions): the message box keeps the name, and only
+// what goes out has the node or the nick.
 
 // How far back those who wrote are looked for, and how many are offered.
 const BACK = 500
 const OFFERED = 5
 
 export interface Somebody {
-  // What the box says after the `@`, one person each: as the user knows
-  // them. Never sent: `who` has only what they call themselves.
+  // What the box says after the `@`, one person each: only ever what they
+  // call themselves, as the box's words go out if nobody there has the name.
   label: string
+  // What you call them, where that's something else: to find them by.
+  known: string | null
   who: Mentioned
 }
 
 // Everyone in a channel or a place: those who wrote, latest first, then
-// whoever else is there. Nobody in a private chat or a topic.
+// whoever else is there. Nobody in a private chat or a topic. Each by the
+// address they're here with, never another you know them by: others may not.
 export function mentionable(
   messenger: Messenger,
   presence: Presence,
@@ -31,40 +35,64 @@ export function mentionable(
 ): Somebody[] {
   if (!contact.channel || isTopic(contact)) return []
   const ours = new Set(ourNames(messenger, presence).map(unmarked))
-  const taken = new Set<string>()
+  const taken = new Map<string, Somebody | null>()
   const found: Somebody[] = []
 
   const add = (who: Mentioned, person: Contact | null) => {
-    const known = person !== null && !isPassing(person) ? person : null
-    const keys = [who.node, who.nick?.toLowerCase(), known?.id].filter((key) => !!key) as string[]
-    const seen = keys.some((key) => taken.has(key))
-    for (const key of keys) taken.add(key)
-    if (seen) return
-    if (who.node && who.node === presence.self.node) return
-    if (who.nick && ours.has(unmarked(who.nick))) return
-    const label = known === null ? (who.name ?? bare(who.nick!)) : displayName(known)
-    if (label.trim() !== '') found.push({ label: label.replace(/\s+/g, ' ').trim(), who })
+    const saved = person !== null && !isPassing(person) ? person : null
+    const keys = [who.node, who.nick?.toLowerCase(), saved?.id].filter((key) => !!key) as string[]
+    const before = keys.map((key) => taken.get(key)).find((one) => one !== undefined)
+    if (before !== undefined) {
+      // Here by radio and on IRC both: each path has its own way to them.
+      if (before !== null && !inPlace(before.who.nick) && !inPlace(who.nick)) {
+        before.who.node ??= who.node
+        before.who.nick ??= who.nick
+      }
+      for (const key of keys) taken.set(key, before)
+      return
+    }
+    const label = (who.name ?? bare(who.nick!)).replace(/\s+/g, ' ').trim()
+    const us = who.node
+      ? who.node === presence.self.node
+      : !inPlace(who.nick) && ours.has(unmarked(who.nick!))
+    const skip = us || label === '' || (saved !== null && messenger.isBridge(saved))
+    const known = saved === null || displayName(saved) === label ? null : displayName(saved)
+    const one = skip ? null : { label, known, who: { ...who } }
+    for (const key of keys) taken.set(key, one)
+    if (one !== null) found.push(one)
   }
 
   const people = presence.people()
   const nickOf = new Map(people.flatMap((p) => p.nodes.map((n) => [n.id, p.nicks[0]?.nick])))
+  const nodeOf = new Map(
+    people.flatMap((p) => p.nicks.map((n) => [n.nick.toLowerCase(), p.nodes[0]?.id]))
+  )
   for (const msg of messenger.thread(contact).slice(-BACK).reverse()) {
     if (msg.state !== 'received' || msg.from === null || msg.notice === true) continue
     if (messenger.isMuted(msg)) continue
-    const person = messenger.sender(msg)
-    add(whoSent(msg, person, presence, nickOf), person)
+    if (msg.via === 'lora') {
+      const node = msg.address!
+      add({ node, nick: nickOf.get(node), name: msg.from }, messenger.sender(msg))
+    } else {
+      const node = nodeOf.get(msg.from.toLowerCase())
+      const name = node === undefined ? null : presence.nodeName(node)
+      add({ node, nick: msg.from, name }, messenger.sender(msg))
+    }
   }
 
   const radio = messenger.radioChannel(contact) !== null
+  const muted = new Set(messenger.muted().map((sender) => sender.key))
   const here = contact.id.toLowerCase()
   for (const person of people) {
-    const node = radio ? (person.nodes[0]?.id ?? null) : null
+    const node = radio ? person.nodes[0]?.id : undefined
     const nick = person.nicks.find((n) => n.channels.some((c) => c.toLowerCase() === here))?.nick
-    if (node === null && nick === undefined) continue
+    if (node === undefined && nick === undefined) continue
     // One that takes no messages, a relay on a hill, has nobody to call.
-    if (node !== null && messenger.radio?.users?.get(node)?.takes === false) continue
+    if (node !== undefined && messenger.radio?.users?.get(node)?.takes === false) continue
+    if (node !== undefined && muted.has('lora:' + node)) continue
+    if (nick !== undefined && muted.has('irc:' + ircLower(nick))) continue
     const saved =
-      (node === null ? null : messenger.contacts.byNode(node)) ??
+      (node === undefined ? null : messenger.contacts.byNode(node)) ??
       (nick === undefined ? null : messenger.contacts.byNick(nick))
     add({ node, nick, name: person.name }, saved)
   }
@@ -72,19 +100,8 @@ export function mentionable(
   return apart(found)
 }
 
-function whoSent(
-  msg: Message,
-  person: Contact | null,
-  presence: Presence,
-  nickOf: Map<string, string | undefined>
-): Mentioned {
-  if (msg.via === 'lora') {
-    const node = msg.address!
-    return { node, nick: nickOf.get(node) ?? person?.nicks[0], name: msg.from }
-  }
-  const node = presence.nodeOf(msg.from!) ?? person?.nodes[0] ?? null
-  const name = node === null ? null : presence.nodeName(node)
-  return { node, nick: msg.from, name }
+function inPlace(nick: string | null | undefined): boolean {
+  return !!nick && /#[0-9a-f]{4}$/i.test(nick)
 }
 
 // Two who go by one name are told apart by their nick or node.
@@ -108,7 +125,7 @@ export function suggest(text: string, people: () => Somebody[]): Somebody[] {
   const starts = (name: string | null | undefined) =>
     !!name && (' ' + name.toLowerCase()).includes(' ' + query)
   return people()
-    .filter(({ label, who }) => starts(label) || starts(who.nick) || starts(who.name))
+    .filter((one) => [one.label, one.known, one.who.nick].some(starts))
     .slice(0, OFFERED)
 }
 
