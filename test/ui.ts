@@ -3642,6 +3642,21 @@ test("a contact's videos show without a tap, a stranger's or an open one's do no
   messenger.save(bo, true)
   ui.render()
   t.equal(players().length, 2, 'saved again')
+
+  const a = 'https://example.test/a.mp4'
+  say(a)
+  say('https://example.test/b.mp4')
+  say('again ' + a)
+  const again = messenger.thread(bo).at(-1)!.id
+  ui._thread._play(a, 'video', again)
+  ui.render()
+  t.equal(count('■ stop'), 1, 'played in the last')
+  ui._thread._stop(a)
+  ui.render()
+  t.equal(count('■ stop'), 0)
+  const { player, id } = ui._thread._playing.get(a)!
+  t.equal(id, again)
+  t.ok(player.parent !== null, 'stopped: back to its first frame')
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {

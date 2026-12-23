@@ -267,7 +267,9 @@ export default class Thread {
   _emoji: any
   // Sounds and videos playing, by link, in this conversation: kept across
   // redraws so a message arriving doesn't stop one.
-  _playing: Map<string, { player: any; id: number }>
+  _playing: Map<string, { player: any; id: number; made: number }>
+  // How many were made, so a new one in an old one's place is told apart.
+  _made: number
   _playingIn: string | null
   // Those of them that came up by themselves, waiting to be played.
   _waiting: Set<string>
@@ -381,6 +383,7 @@ export default class Thread {
     })
     this._timers = []
     this._playing = new Map()
+    this._made = 0
     this._playingIn = null
     this._waiting = new Set()
     this._original = new Set()
@@ -2021,7 +2024,7 @@ export default class Thread {
     const player = new WebView()
     player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
     player.html = html
-    this._playing.set(url, { player, id })
+    this._playing.set(url, { player, id, made: ++this._made })
   }
 
   // The latest videos whose links open as they stand show their first frame,
@@ -2111,6 +2114,12 @@ export default class Thread {
     return msg.state === 'received' && this.ui.translator?.pending(msg.text) === true
   }
 
+  // Which player a message holds for a link, if any.
+  _playerKey(url: string, id: number): string {
+    const playing = this._playing.get(url)
+    return playing?.id === id ? 'v' + playing.made : ''
+  }
+
   // Everything a message's view shows, so an unchanged one is reused.
   _key(contact: Contact, msg: Message): string {
     // A stranger's links, as words, ask for no preview.
@@ -2126,7 +2135,7 @@ export default class Thread {
                   ? 'p'
                   : this.ui.previews?.tried(url)
                     ? 'x'
-                    : '-') + (this._playing.get(url)?.id === msg.id ? 'v' : '')
+                    : '-') + this._playerKey(url, msg.id)
           )
     const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
     return [
