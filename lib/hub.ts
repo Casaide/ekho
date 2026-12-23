@@ -10,7 +10,7 @@ import type { Spot } from './where.ts'
 import type { Unlocked } from './radio-lock.ts'
 import { cleanName } from 'anypath/ways'
 import { readCommand, writeEntry } from './older.ts'
-import { lastKnown } from './messenger.ts'
+import { isName, lastKnown } from './messenger.ts'
 import { isMachine, isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
@@ -452,6 +452,7 @@ export default class Hub extends EventEmitter {
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
+        ...(isName(command.answers) ? { answers: command.answers } : {}),
         ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
         ...(command.sealed === true ? { sealed: true } : {})
       })

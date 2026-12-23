@@ -2502,6 +2502,7 @@ const notifications = await starts.wait(
         : null,
   null
 )
+messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
 const notifier =
   notifications === null
     ? null

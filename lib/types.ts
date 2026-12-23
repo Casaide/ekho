@@ -330,10 +330,16 @@ export interface Message {
   // What it answers, over LoRa, where a reply names the packet: who said
   // it, and how it starts. Elsewhere that's written in the text itself.
   reply?: Quote
-  // Emoji people put on it over LoRa. Elsewhere they're messages.
+  // What it answers, by the name both ends know that message by (its `rumor`
+  // or `origin`), where its path carries one: only its sender's word. The text
+  // says it too.
+  answers?: string
+  // Emoji people put on it over LoRa. Elsewhere they're messages, shown on
+  // it all the same (`Messenger.reactions`).
   reactions?: Reaction[]
   // The carrier's own name for a message received, the same however often
-  // it arrives (Bluetooth logs: the log and index), so it's kept once.
+  // it arrives (Bluetooth logs: the log and index), so it's kept once. On
+  // ours, known once it's delivered.
   origin?: string
   // Ours, sent translated: what was typed.
   wrote?: string
@@ -441,6 +447,8 @@ export type Command =
       wrote?: string
       // The message it answers, which `text` then doesn't say.
       reply?: number
+      // The same by the name both ends know it by, which `text` says too.
+      answers?: string
       // Shown as private when it was sent: by a private way, or not at all.
       sealed?: true
     }
