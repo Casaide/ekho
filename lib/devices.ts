@@ -9,6 +9,8 @@ import crypto from 'hypercore-crypto'
 import sodium from 'sodium-universal'
 import { format, parse } from './code.ts'
 import { open as unseal, seal } from './seal.ts'
+import Strangers from './strangers.ts'
+import type { StrangersOptions } from './strangers.ts'
 import type { Entry } from './hub.ts'
 import type { KeepEntry } from './keep.ts'
 import type { Log } from './mirror.ts'
@@ -108,6 +110,10 @@ export const VERSION = 3
 // it's parsed, as anyone holding the code can send one.
 const REQUEST_MAX = 2048
 
+// And the most it may be as it comes, sealed with the code: that and what
+// sealing and signing add. Checked before it's opened.
+const SEALED_MAX = REQUEST_MAX + 512
+
 // How many histories started afresh from are told of: one that starts afresh
 // that often has a worse problem.
 const PAST_MAX = 8
@@ -151,6 +157,12 @@ const RETRY = 5 * 1000
 // peer, mirror or blind peer without the key sees only ciphertext. The keys
 // sit in the app's own storage, with the cores.
 //
+// Anyone who learns this device's key can connect to it, so one not linked is
+// refused, unless a code still answers or is being used: whoever has it is a
+// stranger until then (lib/strangers.ts). Not with Hyperswarm's own
+// firewall, which never lets a key in again once it refused it, and a device
+// that was forgotten may be linked again.
+//
 // The network, a Hyperswarm, shows strangers' computers this device's internet
 // address, so it's made only once something needs it (`need`), and quiet
 // again once nothing does (`done`).
@@ -185,6 +197,8 @@ export default class Devices extends EventEmitter {
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
   _replicating: WeakSet<object>
+  // Connected while linking, and not known yet.
+  _strangers: Strangers
   _bootstrap: unknown[] | undefined
   _needs: Set<Need>
   _linger: number
@@ -201,11 +215,17 @@ export default class Devices extends EventEmitter {
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
   // how long the network is kept, and `retry`: how long until waking it is
-  // tried again, in ms, for tests.
+  // tried again, in ms, and `strangers`: what one may do while linking, for
+  // tests.
   constructor(
     dir: string,
     saved: Saved | null = null,
-    opts: { bootstrap?: unknown[]; linger?: number; retry?: number } = {}
+    opts: {
+      bootstrap?: unknown[]
+      linger?: number
+      retry?: number
+      strangers?: StrangersOptions
+    } = {}
   ) {
     super()
     const old = saved !== null && saved.version !== VERSION
@@ -237,6 +257,7 @@ export default class Devices extends EventEmitter {
     this._member = null
     this._expiry = null
     this._replicating = new WeakSet()
+    this._strangers = new Strangers(opts.strangers)
     this._bootstrap = opts.bootstrap
     this._needs = new Set()
     this._linger = opts.linger ?? LINGER
@@ -267,11 +288,18 @@ export default class Devices extends EventEmitter {
   // It doesn't any more: with nothing else that does, the network goes quiet
   // in a moment.
   done(why: Need): void {
-    if (!this._needs.delete(why) || this._needs.size > 0) return
+    if (!this._needs.delete(why)) return
+    if (!this._linking()) this._strangers.clear()
+    if (this._needs.size > 0) return
     this._letting = setTimeout(() => {
       this._letting = null
       this._turnSoon()
     }, this._linger)
+  }
+
+  // A code of ours still answers, or we're using one.
+  _linking(): boolean {
+    return this._needs.has('code') || this._needs.has('join')
   }
 
   _needLinks(): void {
@@ -281,6 +309,12 @@ export default class Devices extends EventEmitter {
 
   _connect(): void {
     this.swarm = new Hyperswarm({ keyPair: this.keyPair, bootstrap: this._bootstrap })
+    // Anyone not linked is refused before they're connected, unless linking:
+    // by the server alone, as Hyperswarm's own firewall option bans them.
+    const { server } = this.swarm
+    const refuses = server.firewall
+    server.firewall = (key: Uint8Array, ...rest: unknown[]) =>
+      (!this.knows(key) && !this._linking()) || refuses(key, ...rest)
     // Poll often: someone is waiting, code in hand. Tests put their own first.
     this.pairing ??= new BlindPairing(this.swarm, { poll: 5000 })
     // Replicate with devices we know, and the hub; pairing has its own
@@ -289,7 +323,10 @@ export default class Devices extends EventEmitter {
       // A peer dropping is ordinary: without a listener, its error would be
       // thrown, and every connection gets one, replicated or not.
       conn.on('error', noop)
-      this._replicate(conn)
+      if (this.knows(conn.remotePublicKey)) this._replicate(conn)
+      else if (this._linking()) this._strangers.add(conn)
+      // One we dialled, as found where our devices look for each other.
+      else conn.destroy()
     })
   }
 
@@ -371,7 +408,8 @@ export default class Devices extends EventEmitter {
     const member = this.pairing.addMember({
       discoveryKey,
       onadd: async (candidate: any) => {
-        candidate.open(publicKey)
+        // Made without the code: passed over.
+        if (!unsealed(candidate, publicKey)) return
         const asked = request(candidate.userData)
         if (asked === null || (opts.keeper === true && !keepsIrc(asked))) return candidate.deny()
         // Once a device has it, any other is refused, and the same one asking
@@ -717,6 +755,7 @@ export default class Devices extends EventEmitter {
   _replicate(conn: any): void {
     if (this._replicating.has(conn) || !this.knows(conn.remotePublicKey)) return
     this._replicating.add(conn)
+    this._strangers.delete(conn)
     this.store.replicate(conn)
     this._tell(conn)
   }
@@ -749,6 +788,18 @@ function keys(code: string): { seed: Uint8Array; key: Uint8Array } {
     sodium.crypto_pwhash_ALG_ARGON2ID13
   )
   return { seed: out.subarray(0, 32), key: out.subarray(32) }
+}
+
+// Whether a request to link was made with the code, opening it if so. Never
+// throws: one that wasn't is passed over like any other.
+function unsealed(candidate: any, publicKey: Uint8Array): boolean {
+  try {
+    if (candidate.requestData.data.byteLength > SEALED_MAX) return false
+    candidate.open(publicKey)
+    return true
+  } catch {
+    return false
+  }
 }
 
 // Whether a device keeps IRC for the others, so gets only what that takes.

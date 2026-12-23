@@ -3,6 +3,8 @@ import os from 'bare-os'
 import path from 'bare-path'
 import b4a from 'b4a'
 import createTestnet from 'hyperdht/testnet'
+import BlindPairing from 'blind-pairing'
+import crypto from 'hypercore-crypto'
 import Devices from '../lib/devices.ts'
 import { connect } from './helpers.ts'
 
@@ -194,6 +196,7 @@ test('forgetting a device hangs up on it', async (t) => {
     done: 0
   }
   phone.saved.devices = [device]
+  mac.saved.hub = hubOf(phone)
   const conns = connect(phone, mac)
   await new Promise((resolve) => conns.b.once('open', resolve))
   const closed = new Promise((resolve) => conns.b.once('close', () => resolve(true)))
@@ -201,6 +204,111 @@ test('forgetting a device hangs up on it', async (t) => {
   t.ok(await closed, 'the open connection is gone')
   t.notOk(phone.knows(mac.keyPair.publicKey))
 })
+
+// Someone with this device's key, and nothing else: one connection for each
+// of `count` keys of their own.
+function strangers(testnet: any, devices: Devices, count: number): any[] {
+  const node = testnet.createNode()
+  return Array.from({ length: count }, () => {
+    const conn = node.connect(devices.keyPair.publicKey, { keyPair: crypto.keyPair() })
+    conn.on('error', () => {})
+    return conn
+  })
+}
+
+const closed = (conn: any) => new Promise((resolve) => conn.on('close', () => resolve(true)))
+
+test('nobody unknown gets in with no code shown', { timeout: 60_000 }, async (t) => {
+  const { bootstrap, testnet } = await net()
+  const phone = new Devices(dir('phone'), null, { bootstrap })
+  t.teardown(() => phone.destroy().then(() => testnet.destroy()))
+  await phone.ready()
+  phone.need('linked')
+  await phone.swarm.listen()
+  const { server } = phone.swarm
+  const refuses = server.firewall
+  let refused = 0
+  server.firewall = (...args: unknown[]) => {
+    const no = refuses(...args)
+    if (no) refused++
+    return no
+  }
+  await Promise.all(strangers(testnet, phone, 3).map(closed))
+  t.ok(refused >= 3, 'each asked, and was refused')
+  t.equal(phone.swarm.stats.connects.server.opened, 0)
+})
+
+test('someone unknown we reach is hung up on', { timeout: 60_000 }, async (t) => {
+  const { bootstrap, testnet } = await net()
+  const phone = new Devices(dir('phone'), null, { bootstrap })
+  t.teardown(() => phone.destroy().then(() => testnet.destroy()))
+  await phone.ready()
+  phone.need('linked')
+  let gone = false
+  const server = testnet.createNode().createServer((conn: any) => {
+    conn.on('error', () => {})
+    conn.on('close', () => (gone = true))
+  })
+  await server.listen(crypto.keyPair())
+  phone.swarm.joinPeer(server.publicKey)
+  await until(() => gone)
+  t.equal(phone.swarm.connections.size, 0)
+})
+
+test('a code lets a few unknown ones in, until it closes', { timeout: 60_000 }, async (t) => {
+  const { bootstrap, testnet } = await net()
+  const phone = new Devices(dir('phone'), null, { bootstrap, strangers: { max: 2 } })
+  t.teardown(() => phone.destroy().then(() => testnet.destroy()))
+  await phone.ready()
+  phone.open()
+  await phone.announced()
+  const conns = strangers(testnet, phone, 4)
+  let gone = 0
+  for (const conn of conns) conn.on('close', () => gone++)
+  await until(() => gone === 2 && phone.swarm.connections.size === 2)
+  t.pass('two stay')
+  phone.close()
+  await until(() => gone === 4)
+  t.pass('and go with the code')
+})
+
+test(
+  'a request made without the code is let go, and the code works',
+  { timeout: 60_000 },
+  async (t) => {
+    const { bootstrap, testnet } = await net()
+    const [phone, mac, other] = ['phone', 'mac', 'other'].map(
+      (name) => new Devices(dir(name), null, { bootstrap })
+    )
+    t.teardown(async () => {
+      await Promise.all([phone.destroy(), mac.destroy(), other.destroy()])
+      await testnet.destroy()
+    })
+    await Promise.all([phone.ready(), mac.ready(), other.ready()])
+    const code = phone.open()
+    await phone.announced()
+    const member = phone._member
+    const onadd = member.onadd
+    let asked = 0
+    member.onadd = async (request: any) => {
+      await onadd(request)
+      asked++
+    }
+
+    // Where to ask can be seen by anyone, the code can't.
+    const { invite } = BlindPairing.createInvite(crypto.randomBytes(32), {
+      discoveryKey: member.discoveryKey
+    })
+    other.need('join')
+    other.pairing.addCandidate({ invite, userData: b4a.alloc(100), onadd() {} })
+    await until(() => asked > 0)
+    t.equal(member._pendingRequests.size, 0)
+    t.equal(phone.saved.devices.length, 0)
+
+    await mac.join(code.replace('-', ''), 'mac', { timeout: 40_000 })
+    t.equal(phone.saved.devices.length, 1)
+  }
+)
 
 test('devices linked before this version link again', (t) => {
   const old = new Devices(dir('old'))

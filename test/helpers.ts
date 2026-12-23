@@ -515,6 +515,8 @@ export function connect(a: Devices, b: Devices): { a: any; b: any } {
   for (const devices of [a, b]) devices.need('linked')
   const one = new NoiseSecretStream(true, null, { keyPair: a.keyPair })
   const two = new NoiseSecretStream(false, null, { keyPair: b.keyPair })
+  // Either may hang up as soon as it's open.
+  for (const s of [one, two, one.rawStream, two.rawStream]) s.on('error', () => {})
   one.rawStream.pipe(two.rawStream).pipe(one.rawStream)
   one.on('open', () => {
     a.swarm.connections.add(one)
