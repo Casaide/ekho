@@ -163,9 +163,9 @@ public class ServiceBridge {
   }
 
   // Listen for direct messages while the app is closed (ListenService):
-  // JSON { pub, secret, relays, names, chats, muted } (the person's Nostr key and
+  // JSON { pub, secret, relays, names, chats, muted, offered } (the person's Nostr key and
   // its secret in hex, the relays' URLs, saved contacts' keys by name, keys
-  // muted), or "" for off. Started here, so call it while on screen; bound
+  // muted, files offered that ekho has), or "" for off. Started here, so call it while on screen; bound
   // while the app runs, so the listener knows to keep quiet; `bind` false
   // lets it go (the app frozen off screen hears nothing, so it tells).
   public static synchronized void listen(String json, boolean bind) throws Exception {

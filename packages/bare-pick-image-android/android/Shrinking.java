@@ -70,8 +70,13 @@ class Shrinking implements ServiceConnection {
 
   private void ask() {
     Intent service = new Intent(context, PickService.class);
-    if (!context.bindService(service, this, Context.BIND_AUTO_CREATE)) {
-      end(null, "nothing to read it with");
+    try {
+      if (!context.bindService(service, this, Context.BIND_AUTO_CREATE)) {
+        end(null, "nothing to read it with");
+        return;
+      }
+    } catch (RuntimeException e) {
+      end(null, e.toString());
       return;
     }
     main.postDelayed(late, LONGEST);
@@ -124,7 +129,11 @@ class Shrinking implements ServiceConnection {
     over = true;
     if (current == this) current = null;
     main.removeCallbacks(late);
-    context.unbindService(this);
+    try {
+      context.unbindService(this);
+    } catch (IllegalArgumentException e) {
+      // Never bound.
+    }
     try {
       context
           .getContentResolver()

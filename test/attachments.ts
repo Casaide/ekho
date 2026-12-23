@@ -226,6 +226,31 @@ test('a photo got shows in the chat once it is here, and opens from its own scre
   t.equal(bo.photos.get('in', record.id), null, 'gone with the chat')
 })
 
+test('one still offered asks first, whatever photo came under the same id', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(plainJpeg(300, 900))
+  await ana.attachments.send(ana.contact)
+  talk(ana, bo)
+  const from = path.join(bo.files.root, 'from')
+  fs.mkdirSync(bo.files.root, { recursive: true })
+  fs.writeFileSync(from, plainJpeg(40, 40))
+  await bo.photos.make(bo.files.records[0], from)
+  t.equal(bo.attachments.photo(bo.messenger.thread(bo.contact)[0]), null)
+  t.ok(shows(bo).includes('download'))
+})
+
+test('a photo made as its chat is deleted does not stay', async (t: any) => {
+  const { ana } = couple(t)
+  ana.picks.push(plainJpeg(1000, 500))
+  await ana.attachments.send(ana.contact)
+  const { id } = ana.files.records[0]
+  ana.messenger.forget(ana.contact)
+  await until(() => fs.readdirSync(ana.photos.dir).length === 0)
+  await settle()
+  t.equal(ana.photos.get('out', id), null)
+  t.deepStrictEqual(fs.readdirSync(ana.photos.dir), [])
+})
+
 test('a file that only says it is a photo stays a file', async (t: any) => {
   const { ana, bo } = couple(t)
   const warned: string[] = []

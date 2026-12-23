@@ -181,8 +181,10 @@ export default class Attachments extends EventEmitter {
   photo(msg: Message): Photo | null {
     if (msg.file === undefined || this._photos === null) return null
     const record = this.of(msg)
-    if (record?.way === 'in' && record.saved !== null && this._photos.wants(record)) {
-      void this._make(record, record.saved)
+    if (record?.way === 'in') {
+      // Not here yet, whatever else came under the same id.
+      if (record.state !== 'done' || record.saved === null) return null
+      if (this._photos.wants(record)) void this._make(record, record.saved)
     }
     return this._photos.get(msg.state === 'received' ? 'in' : 'out', msg.file.id)
   }
@@ -191,6 +193,8 @@ export default class Attachments extends EventEmitter {
   async _make(record: FileRecord, from: string): Promise<void> {
     try {
       await this._photos!.make(record, from)
+      // Its line can go while it's made.
+      if (!this._shown().has(record.way + '-' + record.id)) return this._sweep()
       this.emit('photo', record.id)
     } catch (err) {
       this.emit('warning', err)
@@ -199,14 +203,17 @@ export default class Attachments extends EventEmitter {
 
   // Photos whose lines are gone go too.
   _sweep(): void {
-    if (this._photos === null) return
-    const { contacts } = this._messenger
-    const keys = contacts
+    this._photos?.keep(() => this._shown()).catch((err) => this.emit('warning', err))
+  }
+
+  // The files with a line, as Photos keys them.
+  _shown(): Set<string> {
+    const keys = this._messenger.contacts
       .all()
       .flatMap((c) => this._messenger.thread(c))
       .filter((m) => m.file !== undefined)
       .map((m) => (m.state === 'received' ? 'in-' : 'out-') + m.file!.id)
-    this._photos.keep(new Set(keys)).catch((err) => this.emit('warning', err))
+    return new Set(keys)
   }
 
   // Yes to connecting directly, where that's how it goes.

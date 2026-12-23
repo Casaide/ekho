@@ -32,14 +32,18 @@ export interface Exit {
 export function exits(): Exit[]
 // What the listener watches while the app is closed: the Nostr key messages
 // come to and its secret (hex), the relays, saved contacts' keys by name, and
-// keys muted.
+// keys muted, and the files offered that the app has already.
 export interface Listen {
   pub: string
   secret: string
   relays: string[]
   names: Record<string, string>
-  chats: Record<string, { id: number; person: string | null; picture: string | null }>
+  chats: Record<
+    string,
+    { id: number; person: string | null; picture: string | null; files: boolean }
+  >
   muted: string[]
+  offered: string[]
 }
 export function listen(config: Listen | null, bound?: boolean): void
 export function listenWrite(config: Listen | null): void

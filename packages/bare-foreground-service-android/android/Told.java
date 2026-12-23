@@ -49,13 +49,15 @@ final class Told {
   static final int STRANGER = 2;
 
   // What's new to say: NOTHING, a CONTACT's line, or one more STRANGER.
-  // `files`: the keys whose offers of files ekho takes.
+  // `files`: the keys whose offers of files ekho takes; `had`: the files offered
+  // that it has already.
   int add(
       Sealed message,
       String pub,
       Map<String, String> names,
       Map<String, Integer> ids,
       Set<String> files,
+      Set<String> had,
       Set<String> muted,
       long now) {
     // Chat (kind 14), or a file offered: ekho shows nothing else that's sealed
@@ -71,7 +73,7 @@ final class Told {
       strangers++;
       return STRANGER;
     }
-    String text = offer ? offering(message) : withoutPositions(withoutKeys(message.content.trim()));
+    String text = offer ? offering(message, had) : withoutPositions(withoutKeys(message.content.trim()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     // Without an id, ekho wrote the list before it gave them: by the key.
@@ -100,12 +102,13 @@ final class Told {
 
   // As ekho says it (lib/notifier.ts); empty for anything but a file not told
   // of yet.
-  private String offering(Sealed message) {
+  private String offering(Sealed message, Set<String> had) {
     try {
       JSONObject said = new JSONObject(message.content);
       String id = said.optString("id");
       if (said.optInt("v") != 1 || !"offer".equals(said.opt("is"))) return "";
       if (!ID.matcher(id).matches() || !(said.opt("name") instanceof String)) return "";
+      if (had.contains(id)) return "";
       if (offered.size() >= OFFERS) offered.clear();
       if (!offered.add(message.from + id)) return "";
       String name = cleaned(said.getString("name"));
