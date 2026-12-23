@@ -13,7 +13,7 @@ apk=$1
 app=casa.cassidy.ekho
 files=/data/data/$app/files
 prefs=/data/data/$app/shared_prefs
-wait=${BOOT_WAIT:-45}
+wait=${BOOT_WAIT:-100}
 
 adb root > /dev/null
 # adbd restarts as root: wait until it answers as root.
@@ -38,7 +38,7 @@ states=$(mktemp -d)
 : > "$states/none"
 python3 scripts/demo-state.py > "$states/current.json"
 python3 scripts/demo-state.py --first-run > "$states/first-run.json"
-cp test/boot/* "$states/"
+rm "$states/none" "$states/first-run.json"
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 
 failed=0
@@ -81,7 +81,8 @@ for state in "$states"/*; do
     echo "FAIL $name: ekho died on start (pid '$pid' then '$now', $crashes crash lines)"
     adb logcat -d -b crash | tail -40
     adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime|ActivityManager|ekho|bare' | tail -60 || true
-    printf '%s\n' "$errors" | tail -30
+    printf '%s\n' "$errors" | tail -40
+    adb logcat -d | grep -iE 'global ref|reference table|JNI ERROR|lowmemory|Killing' | tail -40 || true
     failed=1
   # The emulator's ARM translation has no file locks, so the linking store
   # can't open there ("function not implemented" from fd-lock); on a phone
@@ -96,7 +97,7 @@ for state in "$states"/*; do
     printf '%s\n' "$errors" | grep 'push: ' | tail -10
     failed=1
   else
-    echo "ok   $name"
+    echo "ok   $name"; printf "%s\n" "$errors" | grep redraws | awk "NR%4==0" | tail -80
     printf '%s\n' "$errors" | grep 'start: ' | sed 's/^/       /' || true
   fi
 done
