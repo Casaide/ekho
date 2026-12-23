@@ -3484,6 +3484,19 @@ test('a card stands in for its link, once there is something to show', async (t)
   t.ok(has('example.test/hut'), 'its card says the address meanwhile')
   t.notOk(has(page))
 
+  // Meshtastic's, but one ekho can't add: no name.
+  const nameless = channelLink({ name: '', psk: b4a.alloc(32, 7) })
+  const keyed = messenger.send(hills, 'join: ' + nameless)
+  draw()
+  t.ok(has('meshtastic.org'))
+  t.notOk(has('add=true'), "a channel's key is not on show while its card loads")
+  ui._thread._hold(keyed)
+  t.notOk(
+    details().some((s) => s.includes('add=true')),
+    'nor in its details'
+  )
+  ui._thread._act(() => {})
+
   known.set(page, { site: 'Your Bank', title: 'A hut', description: null, image: null })
   draw()
   t.ok(has('A hut'))

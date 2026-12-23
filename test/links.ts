@@ -8,7 +8,8 @@ import {
   rawImage,
   oembed,
   lines,
-  without
+  without,
+  site
 } from '../lib/links.ts'
 
 const { test } = tap
@@ -133,6 +134,10 @@ test('a message without the links its cards show still reads', (t) => {
   t.equal(all('(the new hut https://a.bg/hut)'), '(the new hut)')
   t.equal(all('two huts https://a.bg/1 https://a.bg/2'), 'two huts')
 
+  t.equal(all('<https://a.bg/hut>'), '')
+  t.equal(all('see "https://a.bg/hut"'), 'see')
+
+  t.equal(all('https://a.bg/1 😂 https://b.bg/2'), 'a.bg 😂 b.bg')
   t.equal(all('go to https://a.bg/hut and book'), 'go to a.bg and book', 'mid-sentence')
   t.equal(all('https://a.bg/1 or https://b.bg/2'), 'a.bg or b.bg')
 
@@ -145,5 +150,8 @@ test('the site of a link is where it goes, whatever it is dressed as', (t) => {
   t.equal(host('https://bank.example@evil.example/login'), 'evil.example')
   t.equal(host('https://evil.example\\@bank.example/login'), 'evil.example')
   t.equal(host('https://a.bg/@ana'), 'a.bg')
+  t.equal(site('https://a.bg/hut'), 'a.bg')
+  const long = site('https://bank.example.login.session-check.evil.example/x')
+  t.equal(long, '…in.session-check.evil.example', 'a long one by its end')
   t.equal(host('https://a.bg?to=@ana'), 'a.bg')
 })
