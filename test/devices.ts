@@ -280,6 +280,27 @@ test('a code nobody answered leaves the network quiet', { timeout: 60_000 }, asy
   t.pass()
 })
 
+test('a time it could not go quiet does not stop the next', async (t) => {
+  const { bootstrap, testnet } = await net()
+  const devices = new Devices(dir('failing'), null, { bootstrap, linger: 20 })
+  t.teardown(() => devices.destroy().then(() => testnet.destroy()))
+  await devices.ready()
+  const warnings: string[] = []
+  devices.on('warning', (err: any) => warnings.push(err.message))
+  devices.need('direct')
+  const { swarm } = devices
+  const suspend = swarm.suspend
+  swarm.suspend = () => Promise.reject(new Error('no socket'))
+  devices.done('direct')
+  await until(() => warnings.length > 0)
+  t.deepStrictEqual(warnings, ['no socket'], 'said, not thrown')
+  swarm.suspend = suspend
+  devices.need('direct')
+  devices.done('direct')
+  await until(() => devices.dht.suspended)
+  t.pass()
+})
+
 async function net() {
   const testnet = await createTestnet(3)
   return { testnet, bootstrap: testnet.bootstrap }

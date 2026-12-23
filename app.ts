@@ -16,7 +16,7 @@ import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
 import Direct from './lib/direct.ts'
-import OnlyRelays, { alone } from './lib/only-relay.ts'
+import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
 import type { Picked, Place } from './lib/files.ts'
 import Attachments from './lib/attachments.ts'
@@ -574,12 +574,8 @@ if (onlyRelays !== null) {
   }
 }
 // The relays this device connects to: yours, and those kept to with someone.
-// None before setup is done, as they see our address: it's where they're
-// turned off.
 function relaysWanted(): string[] {
-  return setup.nostr && onboarded
-    ? [...setup.relays, ...alone(messenger.contacts.all(), setup.relays).keys()]
-    : []
+  return relaysToUse(setup, messenger.contacts.all(), onboarded)
 }
 const direct =
   agreements === null
@@ -2024,6 +2020,7 @@ function startLinks() {
 }
 if (!linker.linked) startLinks()
 
+linker.devices.on('warning', (err: any) => log.warn('link: ' + err.message))
 linker.on('change', () => {
   save()
   ui.setLinking(linker.state())

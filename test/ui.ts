@@ -3220,6 +3220,12 @@ test('with loading links off, even your own contacts wait for a tap', async (t) 
   ui.render()
   t.notOk(texts(ui.root).includes('show link'))
   t.ok(fetched.includes('https://a.example/page'), 'turned on, it loads')
+
+  // Beside the settings on a wide window, the open chat follows at once.
+  ui.setWidth(1100)
+  ui.open('settings')
+  ui.setLoadLinks(false)
+  t.ok(texts(ui.root).includes('show link'))
 })
 
 test('options by the text pick the language a chat goes out in, shown before it goes', async (t) => {

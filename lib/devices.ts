@@ -154,7 +154,8 @@ const OPEN = 10 * 60 * 1000
 //
 // Events: linked (device), as the hub; renewed (device), as the hub, when one
 // that keeps IRC started its history afresh; closed, when a code stops working;
-// change, when what's saved changed.
+// change, when what's saved changed; warning (err), when the network couldn't
+// be woken or let go.
 export default class Devices extends EventEmitter {
   saved: Saved
   store: any
@@ -249,7 +250,7 @@ export default class Devices extends EventEmitter {
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
     if (this.swarm === null) this._connect()
-    this._turn()
+    this._turnSoon()
   }
 
   // It doesn't any more: with nothing else that does, the network goes quiet
@@ -258,7 +259,7 @@ export default class Devices extends EventEmitter {
     if (!this._needs.delete(why) || this._needs.size > 0) return
     this._letting = setTimeout(() => {
       this._letting = null
-      this._turn()
+      this._turnSoon()
     }, this._linger)
   }
 
@@ -269,7 +270,7 @@ export default class Devices extends EventEmitter {
 
   _connect(): void {
     this.swarm = new Hyperswarm({ keyPair: this.keyPair, bootstrap: this._bootstrap })
-    // Poll often: someone is waiting, code in hand.
+    // Poll often: someone is waiting, code in hand. Tests put their own first.
     this.pairing ??= new BlindPairing(this.swarm, { poll: 5000 })
     // Replicate with devices we know, and the hub; pairing has its own
     // channel on the same connections.
@@ -281,16 +282,22 @@ export default class Devices extends EventEmitter {
     })
   }
 
+  _turnSoon(): void {
+    this._turn().catch((err) => this.emit('warning', err))
+  }
+
   // The network awake only while something needs it and the app is, by when
-  // its turn comes.
+  // its turn comes. One that fails, as with no socket to be had, doesn't stop
+  // the next.
   _turn(): Promise<void> {
-    this._turning = this._turning.then(async () => {
+    const turn = this._turning.then(async () => {
       if (this.swarm === null || this.swarm.destroyed) return
       const wanted = !this._asleep && (this._needs.size > 0 || this._letting !== null)
       if (wanted) await this.swarm.resume()
       else await this.swarm.suspend()
     })
-    return this._turning
+    this._turning = turn.catch(noop)
+    return turn
   }
 
   async ready(): Promise<void> {

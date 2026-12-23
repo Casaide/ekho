@@ -127,6 +127,7 @@ export default class AlwaysOn extends EventEmitter {
     })
 
     this.devices.on('change', () => this._save())
+    this.devices.on('warning', (err: any) => this.emit('log', 'network: ' + err.message))
     this._watch()
     this.irc.on('change', () => {
       this.emit('log', 'irc: ' + this.irc.state + (this.irc.detail ? ' · ' + this.irc.detail : ''))
