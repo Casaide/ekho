@@ -83,17 +83,24 @@ shot() {
   echo "-----END $1"
 }
 
-# Long last messages, one line of each in the list: as it opens, and after
-# what lays the same rows out again.
+# Long last messages, one line of each in the list: as it opens, after a
+# search, and back from a chat, with the keyboard up in both. Its coming and
+# going measures the list's rows again without placing them. An emulator has
+# keys of its own, so it's asked for the keyboard on screen too.
+adb shell settings put secure show_ime_with_hard_keyboard 1
 start --long
 shot chats-long
 press 'search people'
+sleep 2
+shot chats-long-searching
 press cancel
 shot chats-long-searched
 press Tomas
-adb shell input keyevent 4
-sleep 4
+press message
+sleep 2
+tap 24 60
 shot chats-long-back
+adb shell settings put secure show_ime_with_hard_keyboard 0
 
 start --no-places
 shot chats
