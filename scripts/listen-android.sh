@@ -5,9 +5,6 @@
 # keeps quiet while ekho runs:
 #
 #   open        ekho running: nothing told (ekho tells of its own)
-#   tapped      ekho off screen, left on settings: a tap on its message's
-#               notification opens that chat, as Android didn't fold it with
-#               the lasting one (its tap would only open ekho)
 #   data        ekho's own data while closed (a profile): no word
 #   swiped      swiped from recents: ekho's process ends, the listener's not,
 #               and a saved contact's message is told with their name
@@ -18,6 +15,9 @@
 #   asleep      the phone idle (Doze, forced): still told
 #   rebooted    after a restart of the phone
 #   updated     after the APK is installed again
+#   tapped      ekho off screen, left on settings: a tap on its message's
+#               notification opens that chat, as Android didn't fold it with
+#               the lasting one (its tap would only open ekho)
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
@@ -166,56 +166,6 @@ wrap
 check open 0
 one open
 
-# Where on screen something starting with these words is.
-shows() {
-  adb shell rm -f /sdcard/ui.xml
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml | python3 -c '
-import re, sys
-for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
-    if text.startswith(sys.argv[1]):
-        a, b, c, d = map(int, re.findall(r"\d+", box))
-        print((a + c) // 2, (b + d) // 2)
-        break
-' "$1"
-}
-
-# Settings is the last button at the top, on a screen of a known size.
-adb shell wm size 1080x2340
-adb shell wm density 440
-sleep 5
-adb shell input tap 1015 154
-sleep 4
-if [ -z "$(shows nostr)" ]; then
-  echo "FAIL tapped: couldn't open settings first"
-  failed=1
-fi
-adb shell input keyevent KEYCODE_HOME
-sleep 5
-curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
-sleep 8
-if adb shell dumpsys notification --noredact | grep "pkg=$app " | grep -q "tag=ranker_group"; then
-  echo "FAIL tapped: Android folded the message with the lasting notification"
-  failed=1
-fi
-adb shell cmd statusbar expand-notifications
-sleep 4
-at=$(shows Friend)
-[ -z "$at" ] || adb shell input tap $at
-sleep 8
-# By the message box: only an open chat says who can read it.
-if [ -n "$at" ] && [ -n "$(shows 'See you at seven')" ] && [ -n "$(shows private)" ]; then
-  echo "ok   tapped (opened the chat)"
-else
-  echo "FAIL tapped: the chat isn't open (notification at '$at')"
-  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40 || true
-  failed=1
-fi
-adb shell cmd statusbar collapse
-adb shell wm size reset
-adb shell wm density reset
-sleep 5
-
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service
 # with no runtime in it: a new pid is a swipe that worked.
@@ -305,6 +255,59 @@ adb install -r "$apk"
 sleep 20
 wrap
 check updated 1
+
+# Where on screen something starting with these words is.
+shows() {
+  adb shell rm -f /sdcard/ui.xml
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml | python3 -c '
+import re, sys
+for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
+    if text.startswith(sys.argv[1]):
+        a, b, c, d = map(int, re.findall(r"\d+", box))
+        print((a + c) // 2, (b + d) // 2)
+        break
+' "$1"
+}
+
+# Settings is the last button at the top, on a screen of a known size. Near
+# the end, as swiping ekho away fails once the size was changed.
+launch
+sleep 15
+adb shell wm size 1080x2340
+adb shell wm density 440
+sleep 5
+adb shell input tap 1015 154
+sleep 4
+if [ -z "$(shows nostr)" ]; then
+  echo "FAIL tapped: couldn't open settings first"
+  failed=1
+fi
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
+sleep 8
+if adb shell dumpsys notification --noredact | grep "pkg=$app " | grep -q "tag=ranker_group"; then
+  echo "FAIL tapped: Android folded the message with the lasting notification"
+  failed=1
+fi
+adb shell cmd statusbar expand-notifications
+sleep 4
+at=$(shows Friend)
+[ -z "$at" ] || adb shell input tap $at
+sleep 8
+# By the message box: only an open chat says who can read it.
+if [ -n "$at" ] && [ -n "$(shows 'See you at seven')" ] && [ -n "$(shows private)" ]; then
+  echo "ok   tapped (opened the chat)"
+else
+  echo "FAIL tapped: the chat isn't open (notification at '$at')"
+  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | head -40 || true
+  failed=1
+fi
+adb shell cmd statusbar collapse
+adb shell wm size reset
+adb shell wm density reset
+sleep 5
 
 adb shell am force-stop $app
 sleep 3
