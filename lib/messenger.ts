@@ -2181,7 +2181,11 @@ export default class Messenger extends EventEmitter {
   // Send a failed LoRa message over IRC instead. Never done automatically,
   // and never with a private channel's key in it.
   sendViaIrc(msg: Message): void {
-    if (holdsKey(msg.text)) return
+    if (holdsKey(msg.text)) {
+      // A linked device that asked for it anyway hears it still failed.
+      this.emit('update', msg)
+      return
+    }
     // The words it answers were private too, and aren't ours to show.
     if (SEALED.includes(msg.via)) {
       msg.text = unquoted(msg.text)

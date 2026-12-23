@@ -1060,12 +1060,14 @@ function openRadio(detail: (text: string) => void, stopping: Stopping): Promise<
     }
     readChannels()
     // One added or taken off, here or by another app.
-    client.on('channels', () => {
-      readChannels()
-      ui.setRadioInfo({ ...ui.radioInfo, channels: radioChannels })
-      tellLinked()
-      save()
-    })
+    client.on('channels', () =>
+      guard('radio channels', () => {
+        readChannels()
+        ui.setRadioInfo({ ...ui.radioInfo, channels: radioChannels })
+        tellLinked()
+        save()
+      })
+    )
     presence.self.node = client.id
     where.own = client.id
     for (const node of state.nodes.values()) presence.node(nodeOf(node))

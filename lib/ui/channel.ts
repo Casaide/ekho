@@ -5,6 +5,7 @@ import type { ChannelKey } from '../channel-link.ts'
 import { LONGEST, channelLink, invite, isReserved, newChannel, same } from '../channel-link.ts'
 import { displayName, hasPrivateWay } from '../contacts.ts'
 import { isPrivate } from '../psk.ts'
+import { roomId } from '../radio-rooms.ts'
 import type { Code } from '../qr-image.ts'
 import {
   colors,
@@ -108,7 +109,7 @@ export default class ChannelScreen {
   _make(): void {
     if (this._busy !== null || !this._writable()) return
     const name = this._name.value.trim()
-    const taken = this._slots().some((slot) => alike(slot.name, name))
+    const taken = this._slots().some((slot) => alike(slot, name))
     if (name === '') this._error = 'give it a name'
     else if (bytes(name) > LONGEST) this._error = 'too long for a radio: use a shorter name'
     else if (isReserved(name)) this._error = 'radios keep that name for themselves: pick another'
@@ -244,9 +245,18 @@ export default class ChannelScreen {
           if (contact !== null) this.ui.select(contact)
         }
         content.appendChild(button('open chat', open, chip(colors.accent)))
-      } else if (this._slots().some((slot) => alike(slot.name, channel.name))) {
+      } else if (this._slots().some((slot) => alike(slot, channel.name))) {
         content.appendChild(says(why(new Error('NAMED')), colors.irc))
       } else if (this._busy === null) {
+        // Left before, maybe with another key.
+        const room = { ...channel, index: -1, role: 2, private: isPrivate(channel.psk) }
+        const before = messenger.contacts.get(roomId(room, []))
+        if (before !== null) {
+          const chat = displayName(before)
+          content.appendChild(
+            says('your earlier chat ' + chat + ' goes on in this channel, with whoever is in it.')
+          )
+        }
         if (isPrivate(channel.psk)) {
           content.appendChild(says('others in it who use ekho see your name and picture.'))
         }
@@ -316,7 +326,7 @@ export function why(err: Error): string {
     return "your radio didn't keep it. try again."
   }
   if (err.message === 'NAMED') {
-    return 'your radio has another channel by this name. leave that one first, or ask for one with a new name.'
+    return 'your radio has another channel by this name. ask for one with a new name, or take that one off first.'
   }
   if (err.message === 'LICENSED') {
     return 'your radio is set up for licensed (ham) use, which allows no private channels.'
@@ -327,8 +337,9 @@ export function why(err: Error): string {
   return "your radio didn't answer. keep it close, then try again. if it's close, it may be locked to changes in the meshtastic app."
 }
 
-function alike(a: string | null, b: string): boolean {
-  return (a ?? '').toLowerCase() === b.toLowerCase()
+// Whether a channel has the chat one by this name would get.
+function alike(slot: { name: string | null; index: number }, name: string): boolean {
+  return (slot.name || String(slot.index)).toLowerCase() === name.toLowerCase()
 }
 
 function says(words: string, color: string = colors.muted): any {

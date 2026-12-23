@@ -7,6 +7,7 @@ import {
   newChannel,
   parseChannels,
   same,
+  settings,
   withoutKeys
 } from '../lib/channel-link.ts'
 import type { ChannelKey } from '../lib/channel-link.ts'
@@ -71,6 +72,12 @@ test("a message lets its reader in when it has a private channel's key, even one
   t.ok(holdsKey(invite(HIKERS)))
   t.ok(holdsKey('mine: ' + made('', KEY)))
   t.notOk(holdsKey(invite({ name: 'Open', psk: b4a.from([1]) })))
+  t.ok(holdsKey(channelLink(HIKERS) + ',see/you'), 'whatever is stuck to it')
+  t.equal(withoutKeys(channelLink(HIKERS) + ',see/you'), 'a radio channel')
+  const open = settings({ name: 'LongFast', psk: b4a.from([1]) })
+  const hidden = settings({ name: '', psk: KEY })
+  const both = base64(b4a.concat([bytes(1, open), bytes(1, hidden)]))
+  t.ok(holdsKey('https://meshtastic.org/e/#' + both), 'one left out beside a public one')
   t.notOk(holdsKey('the hut: https://example.net/hut'))
   t.equal(withoutKeys('mine: ' + made('', KEY)), 'mine')
 })

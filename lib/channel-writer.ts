@@ -170,9 +170,11 @@ export default class ChannelWriter {
   }
 }
 
-// Goes by the same name in the chats, and isn't it.
+// Has the same chat, by name or, with none, by its slot (lib/radio-rooms.ts),
+// and isn't it.
 function named(slot: Slot, channel: ChannelKey): boolean {
-  const alike = (slot.name ?? '').toLowerCase() === channel.name.toLowerCase()
+  const name = slot.name || String(slot.index)
+  const alike = name.toLowerCase() === channel.name.toLowerCase()
   return slot.role !== CHANNEL_DISABLED && alike && !same(slot, channel)
 }
 

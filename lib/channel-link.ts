@@ -33,6 +33,9 @@ export function isReserved(name: string): boolean {
 
 const LINK = /^https?:\/\/(?:www\.)?meshtastic\.org\/e\/?(?:\?[^#]*)?#([\w-]+)=*(?:\?.*)?$/i
 
+// Any such link, whatever a message has stuck to its end.
+const START = /^https?:\/\/(?:www\.)?meshtastic\.org\/e\/?(?:\?[^#]*)?#([\w-]+)/i
+
 // A channel nobody else is in yet.
 export function newChannel(name: string): ChannelKey {
   return { name, psk: crypto.randomBytes(KEY) }
@@ -81,17 +84,22 @@ export function invite(channel: ChannelKey): string {
 // opened: they're long, and hold the key. The Android listener does the same
 // (Told.java).
 export function withoutKeys(text: string): string {
-  const rest = parts(text).filter((p) => p.url === null || !LINK.test(p.url))
+  const rest = parts(text).filter((p) => p.url === null || !START.test(p.url))
   const said = rest.map((p) => p.text).join('')
   if (said === text) return text
   return said.trim().replace(/:$/, '') || 'a radio channel'
 }
 
-// Whether a message lets whoever reads it into a private channel: one we
-// can't read may too.
+// Whether a message lets whoever reads it into a private channel, one we'd
+// leave out included: a link we can't read may too.
 export function holdsKey(text: string): boolean {
-  const open = (url: string) => parseChannels(url)?.every((c) => !isPrivate(c.psk)) === true
-  return links(text).some((url) => LINK.test(url) && !open(url))
+  return links(text).some((url) => {
+    const match = START.exec(url)
+    if (match === null) return false
+    const data = unbase64(match[1])
+    if (data === null || !whole(data)) return true
+    return each(data, SETTINGS).some((s) => !whole(s) || isPrivate(field(s, PSK)))
+  })
 }
 
 // What the radio keeps of a channel, in its own words (ChannelSettings).

@@ -186,6 +186,11 @@ test('another channel by the same name is refused, wherever there is room', asyn
   t.equal(await why(client.addChannel(other)), 'NAMED')
   t.equal(radio.changes.length, 0)
 
+  // One with no name has its slot's number for a chat.
+  radio.slots[3] = { role: 2, channel: { name: '', psk: KEY } }
+  const numbered = await connected(radio)
+  t.equal(await why(numbered.client.addChannel({ name: '3', psk: b4a.alloc(32, 3) })), 'NAMED')
+
   // Put there by another app since.
   radio.slots[1] = { role: 2, channel: { ...FAMILY, psk: KEY } }
   t.equal(await why(client.addChannel(FAMILY)), 'NAMED')

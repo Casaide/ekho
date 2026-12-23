@@ -5673,6 +5673,18 @@ test('a link by the name of a channel you have is not offered: its chat would be
   t.notOk(has('add to my radio'))
 })
 
+test('adding a channel by the name of one you left says your chat goes on there', async (t) => {
+  const { messenger, ui, has, connect } = withChannels(t)
+  const radio = connect()
+  const other = { name: 'hikers', psk: b4a.alloc(32, 6) }
+  ui.openChannels({ channels: [other], from: null, proven: true })
+  t.notOk(has('your earlier chat'))
+  messenger.send(ui.showChannel(await radio.addChannel(HIKERS))!, 'who is up for sunday?')
+  await radio.dropChannel(1)
+  t.ok(has('your earlier chat Hikers goes on in this channel'))
+  t.ok(has('add to my radio'))
+})
+
 test('an invitation that failed is never offered over IRC, and one on its way says so', async (t) => {
   const { nostr, messenger, ui, has, connect } = withChannels(t)
   const radio = connect()

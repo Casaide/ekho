@@ -1361,7 +1361,7 @@ export default class Thread {
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
       const todo =
-        msg.reason === 'NO_NODE'
+        msg.reason === 'NO_NODE' && !holdsKey(msg.text)
           ? 'tap to send via irc'
           : contact.machine !== null || holdsKey(msg.text)
             ? 'tap to retry'
