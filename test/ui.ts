@@ -3518,7 +3518,9 @@ test('a card stands in for its link, once there is something to show', async (t)
   const video = 'https://example.test/clip.mp4'
   messenger.send(hills, 'the ridge today ' + video)
   draw()
-  t.ok(has('▶ play video'))
+  t.notOk(has('▶ play video'), 'its first frame is there, with no tap')
+  t.ok(ui._thread._playing.get(video).html.includes('preload="metadata"'), 'not playing by itself')
+  t.notOk(has('■ stop'))
   t.ok(has('the ridge today'))
   t.notOk(has('https://'), 'a video: the player alone')
   await tap('the ridge today')
@@ -3558,7 +3560,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   known.set(page, null)
   draw()
   t.ok(has(page), 'nothing to show: the link')
-  t.notOk(has('↗'), 'and only that')
+  t.equal(texts(ui._thread._list).filter((s) => s === '↗').length, 1, "only that, and the video's")
   await tap(page)
   t.deepStrictEqual(opened, [page])
 
@@ -3576,6 +3578,45 @@ test('a card stands in for its link, once there is something to show', async (t)
     1,
     'a second link has a button, as a tap on the words opens the first'
   )
+})
+
+test("a contact's videos show without a tap, a stranger's or an open one's do not", (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const previews = { get: () => null, tried: () => true, on() {} }
+  const ui = new Ui(messenger, actions(), { compact: true, previews: previews as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const say = (text: string) => {
+    stream.serve(':bo!u@h PRIVMSG ana :' + text + '\r\n')
+    ui.render()
+  }
+  const count = (label: string) => texts(ui._thread._list).filter((s) => s === label).length
+  const players = () => [...ui._thread._playing.keys()]
+
+  stream.serve(':bo!u@h PRIVMSG ana :https://example.test/1.mp4\r\n')
+  const bo = messenger.contacts.byNick('bo')!
+  ui.select(bo)
+  ui.render()
+  t.equal(count('show link'), 1)
+  t.deepStrictEqual(players(), [], "a stranger's site hears nothing")
+
+  messenger.save(bo, true)
+  ui.render()
+  t.equal(count('show link'), 0, 'saved: shown right away')
+  t.deepStrictEqual(players(), ['https://example.test/1.mp4'])
+
+  say('http://example.test/open.mp4')
+  t.equal(count('▶ play video'), 1, 'not over an open connection')
+  t.equal(players().length, 1)
+
+  say('again https://example.test/1.mp4')
+  t.deepStrictEqual(players(), [], 'said twice, it cannot be in both')
+  t.equal(count('▶ play video'), 3)
 })
 
 test('same person as: a search, not a list of everyone', async (t) => {

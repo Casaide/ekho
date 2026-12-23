@@ -269,6 +269,8 @@ export default class Thread {
   // redraws so a message arriving doesn't stop one.
   _playing: Map<string, any>
   _playingIn: string | null
+  // Those of them that came up by themselves, waiting to be played.
+  _waiting: Set<string>
   // Messages shown as written though translated, by id.
   _original: Set<number>
   // Strangers' lines whose links the reader chose to open up, and the
@@ -380,6 +382,7 @@ export default class Thread {
     this._timers = []
     this._playing = new Map()
     this._playingIn = null
+    this._waiting = new Set()
     this._original = new Set()
     this._unlocked = new Set()
     this._unhidden = new Set()
@@ -753,6 +756,7 @@ export default class Thread {
     // Another conversation: what played in the last one stops.
     if (this._playingIn !== contact.id) {
       this._playing.clear()
+      this._waiting.clear()
       this._playingIn = contact.id
     }
 
@@ -776,6 +780,8 @@ export default class Thread {
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
+      // Saving someone, or getting their key, opens up their links.
+      ...thread.slice(-this._page).map((m) => this._plain(contact, m)),
       ...this._unhidden,
       ...this._unlocked
     ].join('|')
@@ -794,6 +800,7 @@ export default class Thread {
     // The latest few on opening, as a phone builds each message slowly;
     // earlier ones a page at a time on asking (`earlier`).
     const recent = thread.slice(-this._page)
+    this._showVideos(contact, recent)
     // Opening a conversation, or a message in: its latest of theirs are
     // translated, apart from drawing; what comes back redraws once a batch.
     // Asked first, so each is drawn with room for it.
@@ -1995,19 +2002,47 @@ export default class Thread {
       player,
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
         view({ flex: 1 }, [about]),
-        button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 }),
+        ...(this._waiting.has(url)
+          ? []
+          : [button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 })]),
         button('↗', () => this.ui.actions.openUrl(url), { ...chip(colors.accent), fontSize: 11 })
       ])
     ])
   }
 
   _play(url: string, kind: Media): void {
-    const player = new WebView()
-    player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
-    player.html = page(url, kind)
-    this._playing.set(url, player)
+    this._player(url, kind, page(url, kind))
     this._shown = ''
     this.ui.schedule()
+  }
+
+  _player(url: string, kind: Media, html: string): void {
+    const player = new WebView()
+    player.style = { width: '100%', height: kind === 'audio' ? 56 : 158, borderRadius: 4 }
+    player.html = html
+    this._playing.set(url, player)
+  }
+
+  // The latest videos whose links open as they stand show their first frame,
+  // paused, with no tap before the player's own: only a few, as each is a web
+  // view. Over https alone, as with previews. The rest are a tap away.
+  _showVideos(contact: Contact, recent: Message[]): void {
+    if (this.ui.previews === null) return
+    const videos = recent
+      .filter((msg) => msg.state !== 'failed' && !this._plain(contact, msg))
+      .flatMap((msg) => links(msg.text).slice(0, 2))
+      .filter((url) => media(url) === 'video' && /^https:/i.test(url))
+    // One said twice can't be in both places.
+    const twice = (url: string) => videos.indexOf(url) !== videos.lastIndexOf(url)
+    for (const url of [...this._waiting].filter(twice)) {
+      this._stop(url)
+      this._waiting.delete(url)
+    }
+    for (const url of videos.slice(-VIDEOS)) {
+      if (this._playing.has(url) || twice(url)) continue
+      this._player(url, 'video', still(url))
+      this._waiting.add(url)
+    }
   }
 
   _stop(url: string): void {
@@ -2805,6 +2840,8 @@ const BESIDE = 10 * 60_000
 
 // Scrolling has stopped after this long without moving, in milliseconds.
 const REST = 120
+// How many of a conversation's latest videos show without a tap.
+const VIDEOS = 2
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
 // Around what's in the list.
@@ -2903,21 +2940,34 @@ function fileName(url: string): string {
 
 // The page a sound or video plays in: the player filling it, on the card's
 // colour. Android reads the page as a data URL, so it's escaped as one there.
-function page(url: string, kind: Media): string {
+function page(url: string, kind: Media, how = 'autoplay', head = ''): string {
   const src = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
   const html =
     '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    head +
     '<style>html,body{margin:0;height:100%;background:' +
     colors.panel +
     '}audio,video{display:block;width:100%;height:100%}</style>' +
     '<' +
     kind +
-    ' controls autoplay playsinline src="' +
+    ' controls ' +
+    how +
+    ' playsinline src="' +
     src +
     '"></' +
     kind +
     '>'
   return Bare.platform === 'android' ? encodeURIComponent(html) : html
+}
+
+// A video paused on its first frame, which Android draws only when asked for a
+// time. Nothing but https, wherever the link sends it on to.
+function still(url: string): string {
+  const at = url.includes('#') ? url : url + '#t=0.001'
+  const only =
+    '<meta http-equiv="Content-Security-Policy" ' +
+    "content=\"default-src 'none'; media-src https:; style-src 'unsafe-inline'\">"
+  return page(at, 'video', 'preload="metadata"', only)
 }
 
 // A path as people call it.

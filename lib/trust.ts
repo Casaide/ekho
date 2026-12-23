@@ -20,9 +20,21 @@ export function trust(sender: Contact | null, msg: Message): Trust {
   if (msg.state !== 'received' || msg.notice === true) return null
   if (sender === null || sender.verified === null) return null
   if (proves(sender, msg)) return 'proven'
+  return misnamed(sender, msg) ? 'suspect' : 'unproven'
+}
+
+// Whether the IRC server says it came from another account than the one they
+// gave you, or from nobody logged in.
+function misnamed(sender: Contact, msg: Message): boolean {
   const given = accounts(sender, msg)
-  if (given.length > 0 && !given.some((a) => same(a, named(msg)!))) return 'suspect'
-  return 'unproven'
+  return given.length > 0 && !given.some((a) => same(a, named(msg)!))
+}
+
+// Whether something says a message under their name isn't from them: another
+// login than theirs, or a Nostr key that isn't one of theirs.
+export function doubted(sender: Contact, msg: Message): boolean {
+  if (misnamed(sender, msg)) return true
+  return msg.proof?.kind === 'key' && msg.proof.via === 'nostr' && !signed(sender, msg)
 }
 
 // Whether the IRC server says a message came from an account they gave you

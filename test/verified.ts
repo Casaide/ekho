@@ -370,22 +370,51 @@ test('verified: their nick not logged in, in a channel, may not be them', (t) =>
   t.equal(messenger.trust(line), 'suspect')
 })
 
-test('links work as they stand only from someone proven, in a direct chat too', (t) => {
+test('links work as they stand from a saved contact, over any path', (t) => {
   const { stream, nostr, messenger, maya } = setup()
   const last = (contact: any) => messenger.thread(contact).at(-1)!
 
   fromNostr(nostr, OTHER, 'look https://a.bg')
   const stranger = messenger.contacts.all().find((c) => c.nostr.includes(OTHER))!
   t.notOk(messenger.opensLinks(stranger, last(stranger)), 'a stranger writing first')
+  messenger.save(stranger, true)
+  t.ok(messenger.opensLinks(stranger, last(stranger)), 'saved: trusted, though never met')
 
   messenger.met(maya, { nostr: MAYA })
   fromNostr(nostr, MAYA, 'look https://a.bg')
   t.ok(messenger.opensLinks(maya, last(maya)), 'someone you met')
 
   stream.serve(':maya!u@h PRIVMSG dom :look https://b.bg\r\n')
-  t.notOk(messenger.opensLinks(maya, last(maya)), 'anyone can take their nick')
+  t.ok(messenger.opensLinks(maya, last(maya)), 'by their nick alone')
+  stream.serve(':maya!u@h PRIVMSG #hills :look https://b.bg\r\n')
+  stream.serve(':eve!u@h PRIVMSG #hills :see https://c.bg\r\n')
+  const hills = messenger.contacts.byNick('#hills')!
+  const [hers, eves] = messenger.thread(hills).slice(-2)
+  t.ok(messenger.opensLinks(hills, hers), 'in a channel too')
+  t.notOk(messenger.opensLinks(hills, eves), "not a stranger's")
+
+  messenger.save(maya, false)
+  t.notOk(messenger.opensLinks(maya, last(maya)), 'no longer saved')
 
   t.ok(messenger.opensLinks(maya, messenger.send(maya, 'https://a.bg')), 'your own')
+})
+
+test("links stay words under a contact's name when something says it is not them", (t) => {
+  const { stream, nostr, messenger, maya } = setup({ accountTag: true })
+  const last = () => messenger.thread(maya).at(-1)!
+  messenger.met(maya, { nostr: MAYA, irc: { server: 'irc.example.net', account: 'maya' } })
+
+  stream.serve('@account=maya :maya!u@h PRIVMSG dom :https://a.bg\r\n')
+  t.ok(messenger.opensLinks(maya, last()), 'their login')
+  stream.serve('@account=mallory :maya!u@h PRIVMSG dom :https://b.bg\r\n')
+  t.notOk(messenger.opensLinks(maya, last()), "someone else's login")
+  stream.serve(':maya!u@h PRIVMSG dom :https://c.bg\r\n')
+  t.notOk(messenger.opensLinks(maya, last()), 'nobody logged in')
+
+  fromNostr(nostr, MAYA, 'https://d.bg')
+  t.ok(messenger.opensLinks(maya, last()), 'their key')
+  last().proof!.key = OTHER
+  t.notOk(messenger.opensLinks(maya, last()), 'a key that is not theirs')
 })
 
 test("answering a stranger's link doesn't make it one of ours", (t) => {
