@@ -5256,20 +5256,24 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
 test('a field with colours of its own is written to only when the names change', (t) => {
   const written: string[] = []
   const kept: (object | null)[] = []
-  const field = {
-    get selection(): object | null {
-      return { start: 6, end: 6 }
-    },
-    set selection(value: object | null) {
-      kept.push(value)
-    },
-    _native: {
+  class Field extends EventEmitter {
+    _native = {
       set text(value: string) {
         written.push(value)
       }
-    },
-    _write() {}
+    }
+
+    get selection(): object | null {
+      return { start: 6, end: 6 }
+    }
+
+    set selection(value: object | null) {
+      kept.push(value)
+    }
+
+    _write(_value: string) {}
   }
+  const field = new Field()
   const marks = new Marks(field, (text, spots) => text + '|' + spots.map((s) => s.start))
   const lena = [{ start: 0, end: 5 }]
   marks.show('@lena ', lena)
@@ -5280,14 +5284,20 @@ test('a field with colours of its own is written to only when the names change',
 
   marks.show('so @len h', [])
   t.deepStrictEqual(written.splice(0), ['@lena |0', 'so @len h|'])
-  field._write()
+  field._write('')
   marks.show('', [])
   t.deepStrictEqual(written, [], 'nothing to colour in an empty box')
 
   marks.show('@lena ', lena)
-  field._write()
+  field._write('')
   marks.show('@lena ', lena)
   t.equal(written.length, 2, 'text put there by code has none')
+
+  field.emit('keypress', { text: '@lena you', start: 0, end: 6 })
+  marks.show('@lena you', lena)
+  t.equal(written.length, 3, 'nor has text pasted over it')
+  marks.show('@lena you', [])
+  t.equal(written.length, 3, 'someone leaving halfway a word leaves the box alone')
 })
 
 test('a mention stays in a message that goes out translated', (t) => {
