@@ -246,4 +246,5 @@ async def main():
         os.unlink(PORT)
 
 
-asyncio.run(main())
+if __name__ == '__main__':
+    asyncio.run(main())
