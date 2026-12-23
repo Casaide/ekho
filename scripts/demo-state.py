@@ -170,7 +170,7 @@ if '--link' in sys.argv:
 
 # A contact sends where they are, and someone in a channel does from an iPhone.
 if '--position' in sys.argv:
-    threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.52410&mlon=-0.07140', 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.53620&mlon=-0.05080', 'nostr', 'received', 3, address=AIKO, key=AIKO))
     threads[aiko['id']].append(msg(aiko['id'], 'coming! I am near here: https://www.openstreetmap.org/?mlat=51.50&mlon=-0.12', 'nostr', 'sent', 2, address=AIKO))
     threads[mesh['id']].append(msg(mesh['id'], '📍 Ridge relay has shared their position with you.', 'lora', 'received', 6, sender='Ridge relay', hops=1, address='!51d6e0aa'))
 

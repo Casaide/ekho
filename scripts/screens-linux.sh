@@ -5,7 +5,9 @@
 # their width, as Play asks). ekho is online in them, to a made-up radio and
 # servers (docs/screenshots/world.py). Needs Linux with libwebkitgtk-6.0-4,
 # xvfb, xdotool, imagemagick and a C compiler, after npm install, as root (for
-# the radio's /dev/ttyACM0). About eight minutes.
+# the radio's /dev/ttyACM0). Node 22.18 or later draws the link's card, and with
+# playwright and the JetBrains Mono font it frames the listing's own pictures.
+# About eight minutes.
 set -e
 
 npx bare-build app.ts \
@@ -66,7 +68,7 @@ shot() {
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
   mkdir -p "$home/.ekho/files"
   python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
-  case $state in *--link*) node docs/screenshots/previews.ts "$home/.ekho" 2> /dev/null ;; esac
+  case $state in *--link*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -168,4 +170,6 @@ shot store/play/6-channel.png 405x810 '347,32 100,306 100,655 150,140 type:range
 # The listing's own, each in a frame under a few words, where there's a browser.
 if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then
   node docs/screenshots/listing.cjs
+else
+  echo 'no playwright: store/play/listing/ is as it was'
 fi

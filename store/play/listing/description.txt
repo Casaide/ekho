@@ -13,7 +13,7 @@ Ways to reach people
 You don't need a radio to start. Nostr and Bluetooth work as soon as you've added someone in person.
 
 Private, and clear about it
-A lock shows when only the people in the chat can read a message. A message by radio to one person is locked to their radio when both have Meshtastic 2.5 or later. Add someone in person by comparing three words on your two phones.
+A lock shows when only the people in the chat can read a message. A message by radio to one person is locked to their radio where both can do that, and shows as private only then. Add someone in person by comparing three words on your two phones.
 
 No ekho account and no ekho server
 Your messages, contacts and keys stay on your phone. There are no ads and no tracking. Back it all up to one locked file that only you can open.
