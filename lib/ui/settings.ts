@@ -21,6 +21,10 @@ import { Echo } from './echo.ts'
 import style from './style.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
 
+// What ekho sends and who sees it. Google Play wants it reachable from the
+// app as well as from its listing.
+export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
+
 // A way to send as a row, led by the logo: all three arcs lit in use, two
 // ready, none and faded when off.
 function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
@@ -164,6 +168,13 @@ export default class Settings {
         pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
       )
     }
+
+    content.appendChild(label('about'))
+    content.appendChild(
+      pathRow('privacy', 'what ekho sends, and who sees it', '›', colors.muted, () =>
+        this.ui.actions.openUrl(PRIVACY)
+      )
+    )
 
     // Tapped seven times, it shows or hides developer options.
     content.appendChild(

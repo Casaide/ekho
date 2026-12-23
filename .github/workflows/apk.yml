@@ -28,6 +28,10 @@ on:
         description: Check sharing into ekho from another app, open and closed, instead of booting
         type: boolean
         default: false
+      film:
+        description: Film messages arriving while ekho is closed, for Google Play, instead of booting
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -123,7 +127,7 @@ jobs:
           name: ekho-apk
           path: apk
       # The checks with a relay or a machine on the host make messages there.
-      - if: inputs.listen || inputs.machine
+      - if: inputs.listen || inputs.machine || inputs.film
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Hardware acceleration for the emulator
         run: |
@@ -138,4 +142,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: sh scripts/${{ inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.film && 'film' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
