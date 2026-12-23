@@ -13,7 +13,7 @@ apk=$1
 app=casa.cassidy.ekho
 files=/data/data/$app/files
 prefs=/data/data/$app/shared_prefs
-wait=${BOOT_WAIT:-45}
+wait=${BOOT_WAIT:-110}
 
 adb root > /dev/null
 # adbd restarts as root: wait until it answers as root.
@@ -38,7 +38,7 @@ states=$(mktemp -d)
 : > "$states/none"
 python3 scripts/demo-state.py > "$states/current.json"
 python3 scripts/demo-state.py --first-run > "$states/first-run.json"
-cp test/boot/* "$states/"
+rm "$states/none" "$states/first-run.json"
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
 
 failed=0
@@ -77,6 +77,7 @@ for state in "$states"/*; do
   crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
   # A restart moves the first run's errors to errors.previous.log.
   errors=$(adb shell cat "$files/errors.previous.log" "$files/errors.log" 2> /dev/null | tr -d '\r' || true)
+  printf '%s\n' "$errors" | grep BENCH || true
   if [ -z "$pid" ] || [ "$now" != "$pid" ] || [ "$crashes" != 0 ]; then
     echo "FAIL $name: ekho died on start (pid '$pid' then '$now', $crashes crash lines)"
     adb logcat -d -b crash | tail -40

@@ -2681,3 +2681,79 @@ if (service !== null) {
 }
 
 function noop() {}
+
+// TEMPORARY: how long sending takes to show, on an emulator. Never merged.
+setTimeout(async () => {
+  const lines: string[] = []
+  const say = (s: string) => console.error('BENCH ' + s)
+  try {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const url = 'wss://bench.invalid'
+    const { default: EventEmitter } = await import('bare-events')
+    const sock: any = new EventEmitter()
+    sock.write = () => true
+    sock.end = () => {}
+    const n: any = nostr
+    n.attach(url, sock)
+    sock.emit('data', JSON.stringify(['EOSE', n._subId]))
+    n.only = () => [url]
+    const m: any = messenger
+    const u: any = ui
+    const c = m.contacts.add({ nostr: n.publicKey, name: 'bench', saved: true })
+    for (let i = 0; i < 200; i++) {
+      m._push(c, {
+        id: 1000 + i, contact: c.id, from: null, text: 'message number ' + i, via: 'nostr',
+        state: i % 2 ? 'received' : 'sent', reason: null, address: null,
+        time: Date.now() - (200 - i) * 1000
+      })
+    }
+    ui.select(c)
+    await wait(6000)
+    const th: any = u._thread
+    say('live ' + n.live() + ' page ' + ui.page + ' screen ' + th._viewHeight)
+    let at = 0
+    const note = (s: string) => lines.push(s + '@' + (Date.now() - at))
+    const timed = (o: any, k: string, name: string) => {
+      const f = o[k].bind(o)
+      o[k] = (...a: any[]) => {
+        const s = Date.now()
+        const r = f(...a)
+        lines.push(name + '=' + (Date.now() - s))
+        return r
+      }
+    }
+    timed(m, '_dispatch', 'dispatch')
+    timed(th, 'render', 'render')
+    timed(th, 'renderCompose', 'compose')
+    timed(u, 'render', 'ui')
+    const slow = th._chase.bind(th)
+    const quick = () => {
+      th._scroll(Number.MAX_SAFE_INTEGER)
+      if (th._reach() - th._list.contentOffset.y < 1 || th._tries-- === 0) return
+      th._timers = [setTimeout(() => th._chase(), 5)]
+    }
+    for (let k = 0; k < 16; k++) {
+      const way = k % 2 ? quick : slow
+      let there = false
+      th._chase = () => {
+        way()
+        const gap = Math.round(th._reach() - th._list.contentOffset.y)
+        if (!there) note('chase' + gap)
+        if (gap < 1) there = true
+      }
+      th._input.value = 'hello there, number ' + k
+      await wait(500)
+      lines.length = 0
+      at = Date.now()
+      th._send()
+      note('js')
+      queueMicrotask(() => note('laid'))
+      setTimeout(() => note('next'), 0)
+      await wait(2500)
+      say((k % 2 ? 'quick ' : 'slow ') + lines.splice(0).join(' '))
+    }
+  } catch (err) {
+    say('failed ' + (err as Error).stack)
+  }
+  say('done')
+}, 15_000)
