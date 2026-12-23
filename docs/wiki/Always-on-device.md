@@ -39,6 +39,18 @@ WantedBy=multi-user.target
 
 It keeps its state in `~/.ekho-keeper`, or the folder given with `--data`.
 
+## Update it
+
+In the `ekho` folder, then start it again (`sudo systemctl restart ekho-keeper` with the unit above):
+
+```
+git pull
+rm -r node_modules package-lock.json
+npm install
+```
+
+It stays linked: what it keeps is in its own folder, not this one.
+
 ## Notifications when ekho is closed
 
 Android sometimes closes ekho to save memory, and then nothing on the phone is listening. The always-on device can wake it: when a message comes for you, it sends a wake-up through a push app on your phone, and you get the notification even with ekho closed.

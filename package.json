@@ -92,6 +92,7 @@
     "nostr-tools": "^2.26.1",
     "protomux": "^3.13.1",
     "qr": "^0.7.2",
+    "safety-catch": "file:packages/safety-catch",
     "sodium-universal": "^5.0.1"
   },
   "devDependencies": {
@@ -109,6 +110,7 @@
   "overrides": {
     "bare-serialport": {
       "bare-pipe": "4.4.0"
-    }
+    },
+    "safety-catch": "$safety-catch"
   }
 }
