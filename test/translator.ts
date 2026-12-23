@@ -1,5 +1,6 @@
 import tap from 'bare-tap'
 import Translator, { bulgarian, cyrillic, forModel } from '../lib/translator.ts'
+import Languages from '../lib/languages.ts'
 import { pickFiles, targets } from '../lib/bergamot.ts'
 import { settle } from './helpers.ts'
 
@@ -71,6 +72,59 @@ test('a failed download says why, and can be tried again', async (t) => {
   t.equal(tr.error, 'offline')
   await tr.start()
   t.equal(tr.state, 'on')
+})
+
+// A model that says when it's unloaded, and never answers a batch.
+function stuck(unloaded: string[], name = 'model') {
+  return new Translator(
+    async () => files,
+    async () => ({
+      runBatch: () => new Promise<string[]>(() => {}),
+      unload: async () => unloaded.push(name)
+    })
+  )
+}
+
+test('closed, the model is unloaded at once, even with a batch under way', async (t) => {
+  const unloaded: string[] = []
+  const tr = stuck(unloaded)
+  await tr.start()
+  tr.translate('Обиждам лесно')
+  await settle()
+  t.ok(tr.pending('Обиждам лесно'))
+  tr.close()
+  t.deepStrictEqual(unloaded, ['model'], 'before close returned')
+})
+
+test('closed while being turned off, the model is unloaded too', async (t) => {
+  const unloaded: string[] = []
+  const tr = stuck(unloaded)
+  await tr.start()
+  tr.translate('Обиждам лесно')
+  await settle()
+  tr.stop()
+  t.deepStrictEqual(unloaded, [], 'it waits for its batch')
+  tr.close()
+  t.deepStrictEqual(unloaded, ['model'])
+})
+
+test('closed while its model loads, or never started, nothing is left loaded', async (t) => {
+  const unloaded: string[] = []
+  stuck(unloaded).close()
+  const tr = stuck(unloaded)
+  const starting = tr.start()
+  tr.close()
+  await starting
+  t.deepStrictEqual(unloaded, [])
+})
+
+test('closing the languages unloads the one in use', async (t) => {
+  const unloaded: string[] = []
+  const languages = new Languages((code) => stuck(unloaded, code))
+  languages.start('bg')
+  await settle()
+  languages.close()
+  t.deepStrictEqual(unloaded, ['bg'])
 })
 
 test('the newest released model of a pair is picked, with its vocabulary', (t) => {

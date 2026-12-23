@@ -2366,6 +2366,11 @@ const linked = linker.ready().then(
 linked.then(() => console.log('ekho: started'))
 Bare.on('exit', () => files?.close())
 Bare.on('exit', () => linker.destroy())
+// Last, with everything saved, as a batch under way is finished first.
+Bare.on('exit', () => {
+  translator.close()
+  languages.close()
+})
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it
