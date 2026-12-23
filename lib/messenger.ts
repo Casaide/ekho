@@ -106,6 +106,9 @@ export interface MessengerOptions {
   keep?: number
   // Hidden lines kept per public chat, never saved.
   hiddenKept?: number
+  // Runs what takes a while once what was just written shows. At once by
+  // default.
+  later?: (fn: () => void) => void
 }
 
 // Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
@@ -164,6 +167,10 @@ export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'g
 const DAY = 24 * 60 * 60_000
 const REPLY_BACK = 7 * DAY
 const REACTION_BACK = DAY
+
+// Ways that seal and sign each message before it goes, in JavaScript: slow
+// enough on a phone to be felt.
+const SLOW = ['nostr', 'ntfy-private']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -314,6 +321,10 @@ export default class Messenger extends EventEmitter {
     { code: string; body: string; since: number; at: number; wait: number; sent: string | null }
   >
 
+  // Messages in their thread but not handed to their carrier yet, oldest
+  // first, and what runs that once they show.
+  _unsent: { contact: Contact; msg: Message }[]
+  _later: (fn: () => void) => void
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
   // Messages waiting for the one relay you and someone keep to, each with
@@ -361,6 +372,8 @@ export default class Messenger extends EventEmitter {
     this.roommate = () => null
     this.rechecked = 0
 
+    this._unsent = []
+    this._later = opts.later ?? ((fn) => fn())
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
@@ -2261,11 +2274,42 @@ export default class Messenger extends EventEmitter {
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })
+    } else if (SLOW.includes(msg.via)) {
+      this._unsent.push({ contact, msg })
+      this._later(() => this._sendNext())
     } else {
+      // Behind what was written before it, whichever way each goes.
+      this.sendNow()
       this._dispatch(contact, msg)
     }
 
     return msg
+  }
+
+  // Whether something written just now hasn't gone out yet.
+  get unsent(): boolean {
+    return this._unsent.length > 0
+  }
+
+  // What was written just now goes out at once: ekho is pausing or closing.
+  sendNow(): void {
+    while (this.unsent) this._sendNext()
+  }
+
+  _sendNext(): void {
+    const next = this._unsent.shift()
+    if (next === undefined) return
+    // They may have been joined into someone else meanwhile.
+    const { msg } = next
+    try {
+      this._dispatch(this.contacts.get(msg.contact) ?? next.contact, msg)
+    } catch (err) {
+      // Said on the message, to try again: its words have left the box, and
+      // the ones after it still go.
+      msg.state = 'failed'
+      msg.reason = (err as Error).message
+      this.emit('update', msg)
+    }
   }
 
   // By a way only the two of you can read, whichever way messages go now: it

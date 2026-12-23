@@ -389,6 +389,10 @@ const ground = starts.run(
   undefined
 )
 
+// Until what was just written is on the screen, in milliseconds: Android draws
+// it in one frame and scrolls down to it in the next.
+const DRAWN = 60
+
 const messengerOpts = {
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
@@ -402,7 +406,15 @@ const messengerOpts = {
     ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
     : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
-  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
+  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
+  // Sealing a message holds the screen for longer than a tap should take
+  // (some 100 ms on a phone), so what you wrote is drawn first.
+  later: (fn: () => void) => {
+    // Counted from the end of this turn, once it's drawn, however long that
+    // takes.
+    if (shownUi?.visible === true) setImmediate(() => setTimeout(fn, DRAWN))
+    else fn()
+  }
 }
 // Who's in the places on the map, while it's open and the user asked for it.
 const watching = new Watching(() => syncGeo())
@@ -886,8 +898,16 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
 }
 
 messenger.on('message', save)
-Bare.on('suspend', () => saveNow())
-Bare.on('exit', () => saveNow())
+// What was just written is kept before it's sent, which may take longer than
+// ekho has left.
+function saveAndSend(): void {
+  saveNow()
+  if (!messenger.unsent) return
+  guard('messages', () => messenger.sendNow())
+  saveNow()
+}
+Bare.on('suspend', saveAndSend)
+Bare.on('exit', saveAndSend)
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)

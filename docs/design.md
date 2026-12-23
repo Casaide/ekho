@@ -93,6 +93,8 @@ The rest is left to the user, who knows who's who: once they join someone's radi
 
 **Offline:** with no nodes heard and no internet, messages wait on the phone and go out on whichever path returns first.
 
+**What you write shows before it goes.** The tap on SEND puts the message in the chat, draws it once, and only then seals it (`Messenger` `later`, 60 ms, only while ekho is on screen): sealing and signing for Nostr or ntfy is JavaScript on the thread that draws, and on an Android emulator took 40 to 370 ms, most of what a tap on SEND waited for. Radio, IRC and a contact's log go at once, as nothing there takes long. What hasn't gone yet goes when ekho pauses or closes (`sendNow`).
+
 ## Setup: nothing public until you choose
 
 ekho comes with no server, no channel and no radio channel switched on. Private messages over Nostr and Bluetooth to saved contacts close by are on, as they need nothing set up and reach only people you save (see Nostr below); the radio and IRC are off until set up, since both need something only the user knows. The first run is short and visual, every step skippable and the whole of it too (**skip setup** on the welcome), and the same choices stay in settings, on each path's screen (`lib/setup.ts`, `lib/ui/onboarding.ts`):
