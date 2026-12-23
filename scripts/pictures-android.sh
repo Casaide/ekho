@@ -46,8 +46,9 @@ failed=0
 
 # middle <attribute> <start of it>: the middle of the first thing with that.
 middle() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml | python3 -c '
+  adb shell cat /sdcard/ui.xml 2> /dev/null | python3 -c '
 import re, sys
 for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     said = re.search(" " + sys.argv[1] + r"=\"([^\"]*)\"", node)
@@ -68,6 +69,39 @@ press() {
   return 1
 }
 
+# photo: where the first photo in the system's picker is, on Android 14 or 16.
+photo() {
+  at=$(middle resource-id 'icon_thumbnail|media_item')
+  [ -n "$at" ] || at=$(middle content-desc '^Photo taken')
+  echo "$at"
+}
+
+# pick: opens the system's picker and picks what's in it. A slow emulator
+# misses taps, and its picker can be slow to hear of a new photo, so it's asked
+# again: what was started says which.
+pick() {
+  for _ in 1 2 3; do
+    press text '^add picture|^change picture' || return 1
+    sleep 5
+    tapped=
+    for _ in $(seq 8); do
+      at=$(photo)
+      if [ -n "$at" ]; then
+        adb shell input tap $at
+        tapped=1
+      elif [ -n "$tapped" ]; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "no photo picked; what was started:"
+    adb logcat -d -s ActivityTaskManager:I | grep -E 'START|Displayed' | tail -4 | cut -c1-250
+    [ -n "$(middle text '^~/contacts/')" ] || adb shell input keyevent BACK
+    sleep 2
+  done
+  return 1
+}
+
 shot() {
   adb exec-out screencap -p > "$work/$1.png"
   echo "-----BEGIN $1"
@@ -77,7 +111,8 @@ shot() {
 
 python3 scripts/demo-state.py "machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4" > "$work/state.json"
 
-for photo in "$work"/photos/*; do
+# The big PNG last: it's slow to read, for what comes after.
+for photo in $(ls "$work"/photos/* | grep -v /big.png) "$work/photos/big.png"; do
   name=$(basename "$photo")
   adb shell am force-stop $app
   adb shell rm -rf "$files" /sdcard/Pictures/test
@@ -98,8 +133,7 @@ for photo in "$work"/photos/*; do
   pid=$(adb shell pidof $app | tr -d '\r')
   step=open
   press text '^home server' &&
-    step=add && press text '^add picture' && sleep 5 &&
-    step=pick && press resource-id 'icon_thumbnail|media_item' &&
+    step=pick && pick &&
     step=cut && press text "^use this|couldn't|picture couldn't" && sleep 2 &&
     step=used && press text '^change picture' &&
     step=done || true
@@ -121,24 +155,17 @@ for photo in "$work"/photos/*; do
   fi
 done
 
-# What reads the photo ending midway: only that is lost, and it's said. The
-# big PNG, as that's slow to read, and ended at once: a crash is written up
-# first, which can be long enough for the picture to arrive.
-adb shell rm -rf /sdcard/Pictures/test
-adb shell mkdir -p /sdcard/Pictures/test
-adb shell content delete --uri content://media/external/images/media > /dev/null 2>&1 || true
-adb push "$work/photos/big.png" /sdcard/Pictures/test/midway.png > /dev/null
-adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null
-sleep 3
-press text '^add picture|^change picture' && sleep 5
+# What reads the photo ending midway: only that is lost, and it's said. Ended
+# at once, as a crash is written up first, which can be long enough for the
+# picture to arrive.
 pid=$(adb shell pidof $app | tr -d '\r')
 # The last photo's may still be there; and only once it's reading, as one
 # ended before that is started again by Android.
 adb shell "kill -9 \$(pidof $app:pick)" || true
 sleep 2
 adb logcat -c
-adb shell "timeout 60 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \$(pidof $app:pick) && echo 'ended the reader'" &
-press resource-id 'icon_thumbnail|media_item' || true
+adb shell "timeout 120 logcat -m 1 -s ekho-pick:I | grep -q reading && kill -9 \$(pidof $app:pick) && echo 'ended the reader'" &
+pick || true
 wait $! || true
 # Its log says why, as any photo that can't be read is told the same way.
 if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ] &&
