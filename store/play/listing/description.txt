@@ -1,0 +1,32 @@
+ekho sends your messages over whatever reaches the person: a LoRa radio, Bluetooth, or the internet. You write to someone, and ekho picks the way, says which one it used, and tells you whether anyone else could read it.
+
+One conversation per person
+However a message travelled, it's in the same chat. If they're out of radio range it goes over the internet, and when they're back in range it goes over the radio again.
+
+Ways to reach people
+• LoRa radio: with a Meshtastic radio such as the Seeed T1000-E, messages go for kilometres with no phone signal and no internet.
+• Bluetooth: talk to a contact in the same room, bus or plane with nothing else needed.
+• Nostr: private messages over the internet, encrypted so only the two of you can read them.
+• Direct: connect straight to a contact over the internet once you've both said yes, and send files of any size.
+• IRC: pick your own server and channels.
+
+You don't need a radio to start. Nostr and Bluetooth work as soon as you've added someone.
+
+Private, and clear about it
+A lock shows when only the people in the chat can read a message. Add someone in person by comparing three words on your two phones, and from then on ekho shows which messages are proven to be theirs.
+
+No ekho account and no ekho server
+Your messages, contacts and keys stay on your phone. There are no ads and no tracking. Back it all up to one locked file that only you can open.
+
+Also in ekho
+• A map of the radios around you that works offline
+• Public chats by area, shared with Bitchat, off until you join one
+• Messages translated on your phone
+• Your Mac linked to your phone
+• Spam hidden in public chats, and anyone can be muted
+
+People you write to don't need ekho: they can keep their Meshtastic, IRC or Nostr app. Bluetooth, direct connections and files need ekho on both phones.
+
+ekho is open source and still being tested, so expect the odd rough edge and tell me about it.
+
+ekho isn't affiliated with Meshtastic or Bitchat.
