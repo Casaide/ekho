@@ -62,7 +62,7 @@ press() {
   for _ in $(seq 10); do
     at=$(middle "$1" "$2")
     [ -n "$at" ] && adb shell input tap $at && return 0
-    sleep 3
+    sleep 1
   done
   return 1
 }
@@ -76,7 +76,7 @@ shot() {
 
 python3 scripts/demo-state.py "machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4" > "$work/state.json"
 
-for photo in "$work"/photos/*.heic; do
+for photo in "$work"/photos/*; do
   name=$(basename "$photo")
   adb shell am force-stop $app
   adb shell rm -rf "$files" /sdcard/Pictures/test
@@ -93,7 +93,7 @@ for photo in "$work"/photos/*.heic; do
   adb logcat -b crash -c
   adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
     "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
-  sleep 20
+  sleep 15
   pid=$(adb shell pidof $app | tr -d '\r')
   step=open
   press text '^home server' &&
