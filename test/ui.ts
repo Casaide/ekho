@@ -5976,6 +5976,9 @@ test('a position moved off your radio, or with no radio, is a rough area', async
 
 test('a position is not sent when its chat stopped being private under the tap', async (t) => {
   const { messenger, ui, has, tap, lena } = withPositions(t)
+  // Held, as drawing can take longer than two quick taps are apart.
+  let now = Date.now()
+  messenger.now = () => now
   ui.select(lena)
   ui.choosePosition(lena)
   await laidOut(ui._map)
@@ -5990,7 +5993,7 @@ test('a position is not sent when its chat stopped being private under the tap',
   t.ok(has('not private: '), 'said first')
   await tap('send')
   t.equal(messenger.thread(lena).length, before, 'nor by the second of two quick taps')
-  await new Promise((r) => setTimeout(r, 650))
+  now += 650
   await tap('send')
   t.equal(messenger.thread(lena).length, before + 1)
 })
