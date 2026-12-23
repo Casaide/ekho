@@ -117,4 +117,17 @@ for photo in "$work"/photos/*; do
     failed=1
   fi
 done
+
+# What ended ekho is in its own log the next time, even a crash in native code.
+adb shell kill -SEGV "$(adb shell pidof $app | tr -d '\r')"
+sleep 5
+adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
+sleep 20
+said=$(adb shell cat "$files/errors.log" | tr -d '\r' | grep -A 12 'native crash' || true)
+if printf '%s' "$said" | grep -q 'SIGSEGV'; then echo "ok   a crash is told" && printf '%s\n' "$said"; else
+  echo 'FAIL a crash is not told'
+  adb shell cat "$files/errors.log" | grep -v '    at ' | tail -20
+  failed=1
+fi
 exit $failed

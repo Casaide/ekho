@@ -233,6 +233,32 @@ bare_foreground_service_android_last_stop(js_env_t *env, js_callback_info_t *inf
   return result;
 }
 
+// lastExit(): why the process last ended, as JSON, or ""
+static js_value_t *
+bare_foreground_service_android_last_exit(js_env_t *env, js_callback_info_t *info) {
+  int err;
+
+  WITH_JNI
+
+  jmethodID last = jni->GetStaticMethodID(bridge_class_ref, "lastExit", "()Ljava/lang/String;");
+  jstring out = NULL;
+  if (last != NULL) out = (jstring) jni->CallStaticObjectMethod(bridge_class_ref, last);
+  if (jni->ExceptionCheck()) {
+    rethrow(env, jni);
+    return NULL;
+  }
+
+  const char *utf = out == NULL ? NULL : jni->GetStringUTFChars(out, NULL);
+  const char *chars = utf == NULL ? "" : utf;
+  js_value_t *result;
+  err = js_create_string_utf8(env, (const utf8_t *) chars, strlen(chars), &result);
+  assert(err == 0);
+  if (utf != NULL) jni->ReleaseStringUTFChars(out, utf);
+  if (out != NULL) jni->DeleteLocalRef(out);
+
+  return result;
+}
+
 // listen(json, bind): the listener's config (lib/listening.ts in ekho), or "" for off
 static js_value_t *
 bare_foreground_service_android_listen(js_env_t *env, js_callback_info_t *info) {
@@ -322,6 +348,7 @@ bare_foreground_service_android_exports(js_env_t *env, js_value_t *exports) {
   V("askUnrestricted", bare_foreground_service_android_ask_unrestricted)
   V("check", bare_foreground_service_android_check)
   V("lastStop", bare_foreground_service_android_last_stop)
+  V("lastExit", bare_foreground_service_android_last_exit)
   V("listen", bare_foreground_service_android_listen)
   V("listenWrite", bare_foreground_service_android_listen_write)
 #undef V

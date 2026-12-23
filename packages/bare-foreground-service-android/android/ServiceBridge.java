@@ -24,6 +24,7 @@ public class ServiceBridge {
 
   public static void init(Application a) {
     app = a;
+    LastExit.keepExceptions(app);
     app.registerActivityLifecycleCallbacks(
         new Application.ActivityLifecycleCallbacks() {
           @Override
@@ -143,6 +144,11 @@ public class ServiceBridge {
             + "}";
     prefs.edit().remove("reason").remove("at").apply();
     return json;
+  }
+
+  // Why the app's process last ended, as JSON, or "": see LastExit. Read once.
+  public static String lastExit() throws Exception {
+    return LastExit.read(app);
   }
 
   private static ServiceConnection listening = null;
