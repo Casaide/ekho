@@ -245,12 +245,12 @@ test('someone unknown we reach is hung up on', { timeout: 60_000 }, async (t) =>
   phone.need('linked')
   const server = testnet.createNode().createServer((conn: any) => conn.on('error', () => {}))
   await server.listen(crypto.keyPair())
-  // Watched from our end: on a testnet theirs may never say it's there.
-  let gone = false
-  phone.swarm.on('connection', (conn: any) => conn.on('close', () => (gone = true)))
+  // Watched from our end: on a testnet theirs may never say it's there, and
+  // then ours goes by itself in a while.
+  const reached = new Promise<any>((resolve) => phone.swarm.on('connection', resolve))
   phone.swarm.joinPeer(server.publicKey)
-  await until(() => gone)
-  t.equal(phone.swarm.connections.size, 0)
+  const conn = await reached
+  t.ok(conn.destroying, 'at once')
 })
 
 test(
