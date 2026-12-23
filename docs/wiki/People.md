@@ -36,7 +36,7 @@ Messages that came with a key you got from someone in person arrive as their own
 1. When a message from them arrives, long-press the notification and choose **Priority**.
 2. In **Settings › Notifications › Do Not Disturb › People › Conversations**, allow **Priority conversations**.
 
-Nobody else, no channel, and no message without their key gets through. ekho doesn't need access to your phone's contacts for this.
+This holds whether ekho is open or closed. Nobody else, no channel, and no message without their key gets through. ekho doesn't need access to your phone's contacts for this.
 
 ## Connect with someone from IRC or the radio
 
