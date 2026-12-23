@@ -171,6 +171,7 @@ public class ListenService extends Service implements Relay.Listener {
         .setContentTitle("Listening for messages")
         .setContentText("You’ll hear of new messages even with ekho closed.")
         .setOngoing(true)
+        .setGroup(KeepAliveService.GROUP)
         .setContentIntent(KeepAliveService.launch(this))
         .build();
   }
