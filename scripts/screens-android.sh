@@ -83,6 +83,18 @@ shot() {
   echo "-----END $1"
 }
 
+# Long last messages, one line of each in the list: as it opens, and after
+# what lays the same rows out again.
+start --long
+shot chats-long
+press 'search people'
+press cancel
+shot chats-long-searched
+press Tomas
+adb shell input keyevent 4
+sleep 4
+shot chats-long-back
+
 start --no-places
 shot chats
 tap 313 56

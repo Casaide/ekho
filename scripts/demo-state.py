@@ -176,6 +176,13 @@ if '--channel-link' in sys.argv:
     link = 'https://meshtastic.org/e/?add=true#CiwSIEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gGghodXQga2V5cw'
     threads[aiko['id']].append(msg(aiko['id'], 'join my private radio channel hut keys: ' + link, 'nostr', 'received', 3, address=AIKO, key=AIKO))
 
+# Last messages of many lines, longer than the list has room for.
+if '--long' in sys.argv:
+    plan = 'the plan for saturday, so nobody waits in the cold: we meet by the car park and walk up together'
+    threads[aiko['id']].append(msg(aiko['id'], plan + ' again' * 60, 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[box['id']].append(msg(box['id'], 'going by the gauges:\n' + '\n'.join(['- a line'] * 20), 'ntfy-private', 'received', 2, key=BOX))
+    threads[tomas['id']].append(msg(tomas['id'], 'typing quietly, the giant pylon hums\n\nso I moved it\n\nhappy again', 'lora', 'received', 1, hops=0))
+
 # A contact sends a link, its preview kept by docs/screenshots/previews.ts.
 if '--link' in sys.argv:
     threads[aiko['id']].append(msg(aiko['id'], 'this is where we sleep on saturday https://trails.example.org/ridge-hut', 'nostr', 'received', 3, address=AIKO, key=AIKO))
