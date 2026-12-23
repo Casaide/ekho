@@ -924,3 +924,27 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   t.equal(pick.error, "you don't follow this topic now")
   t.equal(profiling.profiles.get(topicKey(ALERTS)), null)
 })
+
+test('linking, a device drops the pictures it gave, for the older ones of the phone', (t) => {
+  const phone = screens(t)
+  phone.messenger.followTopic(ALERTS)
+  phone.profiling.profiles.give(topicKey(ALERTS), picture())
+  const [entry] = phone.profiling.profiles.unfed()
+
+  const { c, messenger, ui, profiling } = screens(t)
+  const { profiles } = profiling
+  c.tick(60_000)
+  const alerts = messenger.followTopic(ALERTS)
+  const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  profiles.accept(ANA, profile(c.now(), 'Ana'))
+  profiles.give(topicKey(ALERTS), picture())
+  profiles.give(machineKey(NAS), picture())
+
+  profiles.leaveGiven()
+  t.equal(ui.picture(alerts), null)
+  t.equal(ui.picture(nas), null)
+  t.ok(profiles.get(ANA) !== null, "a contact's own stays")
+  t.ok(profiles.mirror(entry.key, entry.profile), "the phone's is taken, though older")
+  t.ok(ui.picture(alerts) !== null)
+})

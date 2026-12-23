@@ -222,10 +222,20 @@ export default class Profiles extends EventEmitter {
 
   // Forget every room's, as when the rooms are another device's from now on.
   leaveRooms(): void {
-    for (const id of this.rooms()) {
-      this._theirs.delete(roomKey(id))
-      this._fed.delete(roomKey(id))
-      this.emit('update', roomKey(id))
+    this._leave((key) => key.startsWith(ROOM))
+  }
+
+  // Forget the pictures given to machines and topics here, as when linking:
+  // the phone's count from now on, older ones and none at all too.
+  leaveGiven(): void {
+    this._leave((key) => isMachineKey(key) || key.startsWith(TOPIC))
+  }
+
+  _leave(which: (key: string) => boolean): void {
+    for (const key of [...this._theirs.keys()].filter(which)) {
+      this._theirs.delete(key)
+      this._fed.delete(key)
+      this.emit('update', key)
     }
   }
 

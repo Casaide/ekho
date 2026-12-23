@@ -2238,7 +2238,10 @@ messenger.on('contacts', () => {
   setup.ntfy = contacts.filter((c) => isUrl(c.id)).map((c) => c.id)
 })
 // Before the phone's pictures come in, this device's own go.
-linker.on('joined', () => guard('rooms', () => sharing?.close()))
+linker.on('joined', () => {
+  guard('rooms', () => sharing?.close())
+  guard('profiles', () => profiling?.profiles.leaveGiven())
+})
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
 // back.
