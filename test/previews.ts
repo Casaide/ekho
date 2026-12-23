@@ -3,6 +3,7 @@ import b4a from 'b4a'
 import Previews from '../lib/previews.ts'
 import { settle } from './helpers.ts'
 import { jpegOf, jpegHeld } from './crop.ts'
+import { pngOf } from './drawn.ts'
 
 const { test } = tap
 
@@ -48,6 +49,10 @@ function page(body: string, type = 'text/html; charset=utf-8') {
   }
 }
 
+function photo(bytes: Uint8Array, type = 'image/jpeg') {
+  return { ...page('', type), body: chunks(bytes) }
+}
+
 test('a preview is fetched once, and shown once ready', async (t) => {
   const asked: string[] = []
   const previews = new Previews(async (url) => {
@@ -71,7 +76,7 @@ test('a page’s image, and a linked image, are kept in files to show', async (t
   const previews = new Previews(
     async (url) =>
       url.endsWith('.png')
-        ? page('png bytes', 'image/png')
+        ? photo(pngOf(64, 48), 'image/png')
         : page('<title>a</title><meta property="og:image" content="/card.png">'),
     {
       save: async (name, bytes) => {
@@ -92,9 +97,9 @@ test('a page’s image, and a linked image, are kept in files to show', async (t
   const post = previews.get('https://a.bg/post')!
   t.equal(post.title, 'a')
   t.ok(post.image!.endsWith('.png'), 'the page’s image')
-  const photo = previews.get('https://a.bg/photo.png')!
-  t.equal(photo.title, null, 'an image is its own preview')
-  t.ok(photo.image!.startsWith('/cache/'))
+  const linked = previews.get('https://a.bg/photo.png')!
+  t.equal(linked.title, null, 'an image is its own preview')
+  t.ok(linked.image!.startsWith('/cache/'))
   t.equal(saved.length, 2)
 })
 
@@ -120,7 +125,7 @@ test('a video’s preview comes from its oEmbed, with its thumbnail', async (t) 
             '{"title":"Meshtastic in the mountains","author_name":"mesh bg","provider_name":"YouTube","thumbnail_url":"https://i.ytimg.com/vi/x/hq.jpg"}',
             'application/json'
           )
-        : page('jpg bytes', 'image/jpeg')
+        : photo(jpegOf(64, 48))
     },
     { save: async (name) => '/cache/' + name }
   )
@@ -152,7 +157,7 @@ test('a preview is kept, with its small picture, and the next session needs no f
   const fetch = async (url: string) => {
     fetches++
     return url.endsWith('.png')
-      ? page('png bytes', 'image/png')
+      ? photo(pngOf(64, 48), 'image/png')
       : page('<title>hut</title><meta property="og:image" content="/card.png">')
   }
   const save = async (name: string) => '/cache/' + name
@@ -175,7 +180,6 @@ test('a preview is kept, with its small picture, and the next session needs no f
 
 test('a photo taken with the camera turned says how far to turn it, kept or not', async (t) => {
   const kept = keeper()
-  const photo = (bytes: Uint8Array) => ({ ...page('', 'image/jpeg'), body: chunks(bytes) })
   const fetch = async (url: string) => {
     if (url === 'https://a.bg/down.jpg') return photo(jpegHeld(3))
     if (url === 'https://a.bg/up.jpg') return photo(jpegOf(640, 480))
@@ -285,7 +289,7 @@ test('no more of a page is read than its preview needs', async (t) => {
 
 test('an image bigger than it says is not kept', async (t) => {
   const saved: string[] = []
-  const big = b4a.alloc(6 * 1024 * 1024)
+  const big = b4a.concat([pngOf(64, 48), b4a.alloc(6 * 1024 * 1024)])
   const previews = new Previews(async () => ({ ...page('', 'image/png'), body: chunks(big) }), {
     save: async (name) => {
       saved.push(name)
@@ -315,4 +319,68 @@ test("an answer that isn't wanted is closed", async (t) => {
   }
   await settle()
   t.equal(closed, 4, 'each of them, and the redirect')
+})
+
+test('a small file that is a huge picture is never shown, kept or not', async (t) => {
+  const kept = keeper()
+  const url = 'https://a.bg/bomb.png'
+  const save = async (name: string) => '/cache/' + name
+  const tried = async (previews: Previews) => {
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.get(url)
+    await ready
+    return previews.get(url)
+  }
+  const fetch = async () => photo(pngOf(6000, 6000), 'image/png')
+  t.equal(await tried(new Previews(fetch, { save })), null)
+
+  const picture = b4a.toString(pngOf(6000, 6000), 'base64')
+  const preview = { url, site: 'a.bg', title: null, description: null, imageUrl: url, image: null }
+  kept.map.set(url, { at: Date.now(), preview, picture, ext: 'png' })
+  t.equal(await tried(new Previews(fetch, { save, kept })), null)
+})
+
+test("a stranger's picture is only a picture, from only there", async (t) => {
+  const asked: string[] = []
+  const previews = new Previews(
+    async (url) => {
+      asked.push(url)
+      if (url.endsWith('/moved')) return redirect('/alerts/trigger')
+      if (url.endsWith('/page')) return page('<meta property="og:image" content="/x">')
+      return photo(pngOf(64, 48), 'image/png')
+    },
+    { save: async (name) => '/cache/' + name }
+  )
+  const links = ['https://a.bg/file/moved', 'https://a.bg/file/page', 'https://a.bg/file/a.png']
+  for (const url of links) {
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.picture(url)
+    await ready
+  }
+  t.deepStrictEqual(asked, links)
+  t.equal(previews.picture(links[0]), null)
+  t.equal(previews.picture(links[1]), null)
+  t.equal(previews.picture(links[2])!.bytes, 64 * 48 * 4)
+})
+
+test("a stranger's picture too big to keep is fetched again from only there", async (t) => {
+  const kept = keeper()
+  const asked: string[] = []
+  let moved = false
+  const big = b4a.concat([pngOf(64, 48), b4a.alloc(100_000)])
+  const fetch = async (url: string) => {
+    asked.push(url)
+    return moved ? redirect('https://other.example/') : photo(big, 'image/png')
+  }
+  const save = async (name: string) => '/cache/' + name
+  const url = 'https://a.bg/file/a.png'
+  for (const now of [false, true]) {
+    moved = now
+    const previews = new Previews(fetch, { save, kept })
+    const ready = new Promise((resolve) => previews.once('preview', resolve))
+    previews.picture(url)
+    await ready
+    t.equal(previews.picture(url) === null, moved)
+  }
+  t.deepStrictEqual(asked, [url, url])
 })

@@ -17,7 +17,7 @@ A message never goes two ways at once: a bridge copies one path onto the other, 
 
 ### ntfy
 
-If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a channel conversation. Every message on it is a notification while ekho is in the background (or none, if you choose **nothing** in its info), and writing in it publishes to the topic. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). Each topic becomes a feed of its alerts in your chats, newest first, with their titles, emoji and pictures. Urgent ones are outlined in red, and minor ones are dimmed and notify without a sound. Tap an alert for its tags, its links in full and to copy it. A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network. Every alert is a notification while ekho is in the background (or none, if you choose **nothing** in its info). To post to a topic, tap its name and write under **post to this topic**; **unfollow** is there too. To give a topic a picture, tap its name in its conversation, then **add picture** (on your phone): it shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again. What was sent while ekho was closed comes in when you next open it, as long as your server still keeps it (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it. ekho follows no topic for you. ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
 
 ### Places (Bitchat location channels)
 
@@ -98,11 +98,15 @@ Hold a message, or its preview or picture, for its details and actions: reply, r
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
-IRC has no replies, so there one goes as text, written the way people on IRC asked for:
+Between people using ekho they show the same way over Nostr, Bluetooth and direct connections. The text says what's answered too, so other apps and older versions of ekho still make sense of it:
 
 ```
 ↩️ "lena: and the…": 👍
 ```
+
+IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
+
+Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
 ## Mentions
 

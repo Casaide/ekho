@@ -2,12 +2,14 @@ import EventEmitter from 'bare-events'
 import PrivateNtfyCarrier from 'anypath/ntfy/private'
 import { hello } from 'anypath/ways'
 import { vapidKeys } from 'anypath/push'
-import { displayName } from './contacts.ts'
+import { displayName, inboxOf, machineRelays } from './contacts.ts'
+import RelayMachines from './relay-machines.ts'
+import type { RelayStatus, Told } from './relay-machines.ts'
 import type { Ntfy } from 'anypath/ntfy'
 import type { Post, Subscription, Vapid } from 'anypath/push'
 import type { PrivateNtfyState } from 'anypath/ntfy/private'
 import type Messenger from './messenger.ts'
-import type { Contact, MachineAddress } from './types.ts'
+import type { Contact } from './types.ts'
 
 // How one sender's address stands with the push app.
 export interface SenderState {
@@ -47,20 +49,13 @@ export interface Opener {
   names: Record<string, { id: number; name: string; key: string; picture: string | null }>
 }
 
-// What a machine was told: the address, when, and whether it wrote since,
-// which is the only sign that it knows.
-export interface Told {
-  address: string
-  at: number
-  heard: boolean
-}
-
-// What's kept between runs. `told`: by machine's key. `app`: the push app
-// chosen.
+// What's kept between runs. `told`: by machine's key, those on ntfy, and
+// `relays` those on Nostr relays. `app`: the push app chosen.
 export interface MachinesState {
   vapid: Vapid | null
   app: string | null
   told: Record<string, Told>
+  relays?: Record<string, Told>
   seen: PrivateNtfyState | null
 }
 
@@ -68,9 +63,11 @@ export interface MachinesState {
 // push apps; `broken` the push addon failed; `app` no push app installed;
 // `choose` several, none chosen; `starting` waiting for the push app;
 // `refused` it said no; `telling` the machine is being told where to write;
-// `told` its server has that, and it hasn't written since; `on` it has.
+// `told` its server has that, and it hasn't written since; `on` it has. For
+// one on Nostr relays only the last three, `off` and `away`
+// (lib/relay-machines.ts).
 export type MachineStatus =
-  'elsewhere' | 'broken' | 'app' | 'choose' | 'starting' | 'refused' | 'telling' | 'told' | 'on'
+  'elsewhere' | 'broken' | 'app' | 'choose' | 'starting' | 'refused' | RelayStatus
 
 export interface MachinesOptions {
   // Our key as hex, as the addon takes it, and as bytes.
@@ -89,6 +86,8 @@ export interface MachinesOptions {
   save: () => boolean
   // Linked to another device, whose machines these are then.
   linked?: () => boolean
+  // Whether our Nostr is on, for machines on relays.
+  nostr?: () => boolean
   // What's here is about to be replaced (a restore): what comes waits in the
   // addon, for the ekho that starts next.
   leaving?: () => boolean
@@ -119,6 +118,9 @@ const BATCH = 500
 // The addon keeps what comes in files and shows it itself while ekho is off
 // screen. Here they're taken in, and deleted only once saved.
 //
+// Those on Nostr relays need none of that, nor a push app: `relays` tells them
+// where we read.
+//
 // Nothing here throws: what goes wrong is in `error`, and the rest of ekho
 // carries on.
 //
@@ -126,6 +128,7 @@ const BATCH = 500
 export default class Machines extends EventEmitter {
   messenger: Messenger
   carrier: PrivateNtfyCarrier
+  relays: RelayMachines
   push: SenderPush | null
   state: MachinesState
   error: string | null
@@ -184,15 +187,25 @@ export default class Machines extends EventEmitter {
       strangerLimit: 0,
       way: (key) => {
         const contact = messenger.contacts.byMachine(key)
-        return contact === null || !contact.saved ? null : { topic: contact.machine!.inbox }
+        const inbox = contact === null || !contact.saved ? null : inboxOf(contact)
+        return inbox === null ? null : { topic: inbox }
       }
     })
     this.carrier.on('message', (msg: any) => this._onheard(msg.from))
     this.carrier.on('sent', (sent: any) => this._onsent(sent))
     messenger.setMachines(this.carrier as never)
+    this.relays = new RelayMachines(messenger, {
+      own: this.carrier.publicKey,
+      name: opts.name,
+      nostr: opts.nostr ?? (() => true),
+      linked: this._linked,
+      told: opts.state?.relays,
+      now: this._now
+    })
+    this.relays.on('change', () => this._changed())
     messenger.on('contacts', () => {
       // Said for every change to anyone.
-      const known = JSON.stringify(this.all().map((c) => [c.machine, displayName(c)]))
+      const known = JSON.stringify(this._onNtfy().map((c) => [c.machine, displayName(c)]))
       if (known === this._known) return
       this._known = known
       void this.sync()
@@ -212,7 +225,7 @@ export default class Machines extends EventEmitter {
     if (on) void this.sync()
   }
 
-  // Whether machines can reach this device at all.
+  // Whether machines on ntfy can reach this device at all.
   get here(): boolean {
     return this._opts.load !== null
   }
@@ -222,7 +235,12 @@ export default class Machines extends EventEmitter {
     return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
   }
 
+  _onNtfy(): Contact[] {
+    return this.all().filter((c) => inboxOf(c) !== null)
+  }
+
   status(contact: Contact): MachineStatus {
+    if (machineRelays(contact).length > 0) return this.relays.status(contact)
     if (this._opts.load === null) return 'elsewhere'
     if (this.error !== null) return 'broken'
     const push = this.push
@@ -237,7 +255,7 @@ export default class Machines extends EventEmitter {
         return all.senders[key]?.status === 'failed' ? 'refused' : 'starting'
       }
       const told = this.state.told[key]
-      if (told?.address !== tellable(address, contact.machine!, this.carrier.publicKey)) {
+      if (told?.address !== tellable(address, inboxOf(contact)!, this.carrier.publicKey)) {
         return 'telling'
       }
       return told.heard ? 'on' : 'told'
@@ -265,8 +283,9 @@ export default class Machines extends EventEmitter {
   // address for each machine and none for those removed, each machine told its
   // own, and what came taken in.
   async sync(): Promise<void> {
+    this.relays.sync()
     if (this._opts.load === null) return
-    if (this.all().length === 0 && this.state.vapid === null) return
+    if (this._onNtfy().length === 0 && this.state.vapid === null) return
     if (this._syncing) {
       this._again = true
       return
@@ -291,16 +310,17 @@ export default class Machines extends EventEmitter {
   }
 
   toJSON(): MachinesState {
-    return { ...this.state, seen: this.carrier.toJSON() }
+    return { ...this.state, relays: this.relays.told, seen: this.carrier.toJSON() }
   }
 
   close(): void {
     if (this._timer !== null) clearTimeout(this._timer)
     this._timer = null
+    this.relays.close()
   }
 
   _settle(push: SenderPush): void {
-    const machines = this.all()
+    const machines = this._onNtfy()
     // What came goes in first; from a machine since removed, it's dropped.
     this._take(push)
     // Those asked for with a key that's lost (a damaged save) end
@@ -381,11 +401,11 @@ export default class Machines extends EventEmitter {
     const { vapid } = this.state
     if (vapid === null) return
     const telling = [...this._telling.values()]
-    for (const contact of this.all()) {
+    for (const contact of this._onNtfy()) {
       const { key } = contact.machine!
       const address = addressOf(all, key, app)
       if (address === null) continue
-      const said = tellable(address, contact.machine!, this.carrier.publicKey)
+      const said = tellable(address, inboxOf(contact)!, this.carrier.publicKey)
       const told = this.state.told[key]
       if (told?.address === said && this._now() - told.at < TELL) continue
       if (telling.some((t) => t.key === key && t.address === said)) continue
@@ -502,8 +522,8 @@ function addressOf(
 
 // An address, where it was sent and whose it is (a restore may bring another
 // key): any of them changing, it's sent again.
-function tellable(address: Subscription, machine: MachineAddress, own: string): string {
-  return [address.endpoint, address.p256dh, address.auth, machine.inbox, own].join(' ')
+function tellable(address: Subscription, inbox: string, own: string): string {
+  return [address.endpoint, address.p256dh, address.auth, inbox, own].join(' ')
 }
 
 function read(body: string): unknown {

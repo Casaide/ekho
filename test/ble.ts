@@ -233,6 +233,57 @@ test('connected over the internet, not close by: the log first, as it says when 
   t.equal(mine.messenger.routeFor(friend), 'lora', 'gone: the usual way')
 })
 
+test('close by, replies and reactions both ways are on the very messages', async (t) => {
+  const mine = phone(t, 'a')
+  const theirs = phone(t, 'b')
+  const { friend, me } = await meet(mine, theirs)
+  const unlink = await link(mine, theirs)
+  // Two that begin alike, so the words alone can't say which.
+  const come = async (from: Messenger, to: Messenger, send: () => void) => {
+    const arrived = once(to, 'message')
+    const delivered = once(from, 'update', (m) => m.state === 'delivered')
+    send()
+    await Promise.all([arrived, delivered])
+  }
+  const [a, b] = [mine.messenger, theirs.messenger]
+  await come(a, b, () => a.send(friend, 'see you at six'))
+  await come(a, b, () => a.send(friend, 'see you at nine'))
+  await come(b, a, () => b.react(b.thread(me)[0], '👍'))
+  await come(b, a, () => b.reply(b.thread(me)[1], 'too late'))
+  await come(a, b, () => a.react(a.thread(friend)[3], '😢'))
+
+  for (const [messenger, contact] of [
+    [a, friend],
+    [b, me]
+  ] as [Messenger, Contact][]) {
+    const thread = messenger.thread(contact)
+    const { on, lines } = messenger.reactions(contact)
+    t.equal(on.get(thread[0])![0].emoji, '👍')
+    t.equal(messenger.original(thread[3]), thread[1])
+    t.equal(on.get(thread[3])![0].emoji, '😢')
+    t.deepStrictEqual([...lines.keys()], [thread[2], thread[4]])
+  }
+  unlink()
+})
+
+test('a reply that waited for a relay says what it answers when it goes over the log', async (t) => {
+  const { mine, theirs, friend, me, nostr } = await away(t)
+  const id = 'c'.repeat(64)
+  nostr.hear('b'.repeat(64), 'dinner at 8?', Date.now(), id)
+  const asked = mine.messenger.thread(friend)[0]
+  const sent = theirs.messenger.send(me, 'dinner at 8?', { via: 'nostr' })
+  sent.rumor = id
+  const reply = mine.messenger.reply(asked, 'yes')
+  t.ok(isWaiting(reply))
+  const arrived = once(theirs.messenger, 'message')
+  const unlink = await link(mine, theirs)
+  await arrived
+  const got = theirs.messenger.thread(me).at(-1)!
+  t.equal(got.answers, id)
+  t.equal(theirs.messenger.original(got), sent)
+  unlink()
+})
+
 test('sent over Nostr while apart, it goes again over the log once you meet, and shows once', async (t) => {
   const mine = phone(t, 'a')
   const theirs = phone(t, 'b')

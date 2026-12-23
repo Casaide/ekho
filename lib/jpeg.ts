@@ -30,14 +30,26 @@ export function jpegSize(data: Uint8Array): { width: number; height: number } | 
 // itself, and any put inside it, as Android's brightness maps are, which are
 // drawn too.
 export function jpegWithin(data: Uint8Array, most: number): boolean {
-  if (jpegSize(data) === null) return false
+  const sizes = jpegSizes(data)
+  return sizes !== null && sizes.every(({ width, height }) => width <= most && height <= most)
+}
+
+// The size of a JPEG and of each inside it, or null if one doesn't say, or
+// there are more than any camera puts there: each is read from its start, so
+// thousands would take minutes.
+export function jpegSizes(data: Uint8Array): { width: number; height: number }[] | null {
+  if (jpegSize(data) === null) return null
+  const sizes = []
   for (let i = 0; i + 2 < data.byteLength; i++) {
     if (data[i] !== 0xff || data[i + 1] !== 0xd8 || data[i + 2] !== 0xff) continue
     const size = jpegSize(data.subarray(i))
-    if (size === null || size.width > most || size.height > most) return false
+    if (size === null || sizes.length === INSIDE) return null
+    sizes.push(size)
   }
-  return true
+  return sizes
 }
+
+const INSIDE = 16
 
 // How far to turn a JPEG to stand upright, in degrees clockwise: a camera
 // keeps the picture as its sensor saw it, and says in its Exif how it was
