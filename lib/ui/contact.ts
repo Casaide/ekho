@@ -313,15 +313,18 @@ export default class ContactScreen {
     }
     content.appendChild(
       says(
-        'this takes the channel off your radio. nobody is told. to come back, someone in it has to send it to you again.'
+        "this takes the channel off your radio. others aren't told, and may see your name in it for a while. to come back, someone in it has to send it to you again."
       )
     )
     if (leaving.error !== null) {
       content.appendChild(text(leaving.error, { color: colors.failed, fontSize: 11 }))
     }
     const drop = () => {
+      // Its slot now: the radio can go, or change, before the tap.
+      const now = this._slot(contact)
+      if (now === null) return step(null)
       step({ of: contact.id, busy: true, error: null })
-      this.ui.messenger.radio!.dropChannel!(index).then(
+      this.ui.messenger.radio!.dropChannel!(now).then(
         () => {
           this._leaving = null
           if (this.ui.page === 'contact' && this.ui.selected === contact) this.ui.open('chats')

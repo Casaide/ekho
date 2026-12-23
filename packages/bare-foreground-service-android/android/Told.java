@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 // What the listener has to tell, as ekho would tell it: a saved contact by
 // name with their words, the newest few lines; anyone else only counted,
@@ -40,7 +41,7 @@ final class Told {
       strangers++;
       return STRANGER;
     }
-    String text = message.content.trim();
+    String text = withoutKeys(message.content.trim());
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     if (only == null) only = name;
@@ -84,6 +85,18 @@ final class Told {
   // Every message told came from the same name: titled by it.
   private boolean single() {
     return !mixed;
+  }
+
+  // A radio channel's link holds its key, which is no thing to show on a lock
+  // screen: as withoutKeys in ekho's lib/channel-link.ts.
+  private static final Pattern CHANNEL =
+      Pattern.compile("\\bhttps?://(?:www\\.)?meshtastic\\.org/e/?(?:\\?[^#\\s]*)?#\\S+", Pattern.CASE_INSENSITIVE);
+
+  private static String withoutKeys(String text) {
+    String said = CHANNEL.matcher(text).replaceAll("");
+    if (said.equals(text)) return text;
+    said = said.trim().replaceAll(":$", "");
+    return said.isEmpty() ? "a radio channel" : said;
   }
 
   private static String shorten(String text) {

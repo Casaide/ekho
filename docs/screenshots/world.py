@@ -133,11 +133,11 @@ def radio(loop):
     talking = False
 
     # A change to its channels, or what's in a slot, as ekho asks.
-    def admin(asked):
+    def admin(asked, id):
         if 33 in asked:
             slots[read(asked[33]).get(1, 0)] = asked[33]
         elif 1 in asked:
-            os.write(ours, packet(ME, ME, 6, data(2, slots[asked[1] - 1])))
+            os.write(ours, packet(ME, ME, 6, data(2, slots[asked[1] - 1]), id))
 
     def heard():
         nonlocal buffer, talking
@@ -156,7 +156,7 @@ def radio(loop):
                 sent = read(message[1])
                 said = read(sent[4])
                 if said[1] == 6:
-                    admin(read(said[2]))
+                    admin(read(said[2]), struct.unpack('<I', sent[6])[0])
                     continue
                 to, id = (struct.unpack('<I', sent[f])[0] for f in (2, 6))
                 by = ME if to == 0xFFFFFFFF else to

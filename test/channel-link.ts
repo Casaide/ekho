@@ -2,6 +2,7 @@ import tap from 'bare-tap'
 import b4a from 'b4a'
 import {
   channelLink,
+  holdsKey,
   invite,
   newChannel,
   parseChannels,
@@ -58,6 +59,20 @@ test('a channel no radio would take as it is, is not read as another', (t) => {
   t.equal(parseChannels(made(' ', KEY)), null)
   t.deepStrictEqual(parseChannels(made('походи', KEY)), null, 'twelve bytes in Cyrillic')
   t.equal(parseChannels(made('поход', KEY))![0].name, 'поход')
+})
+
+test('a channel radios act on by themselves is left out, as an unnamed one is', (t) => {
+  for (const name of ['admin', 'Admin', 'gpio', 'serial', 'mqtt', '']) {
+    t.equal(parseChannels(made(name, KEY)), null, name)
+  }
+})
+
+test("a message lets its reader in when it has a private channel's key, even one we can't add", (t) => {
+  t.ok(holdsKey(invite(HIKERS)))
+  t.ok(holdsKey('mine: ' + made('', KEY)))
+  t.notOk(holdsKey(invite({ name: 'Open', psk: b4a.from([1]) })))
+  t.notOk(holdsKey('the hut: https://example.net/hut'))
+  t.equal(withoutKeys('mine: ' + made('', KEY)), 'mine')
 })
 
 test('a new channel has a key of its own, and its link stays whole in a message', (t) => {

@@ -1,4 +1,5 @@
 import tap from 'bare-tap'
+import { invite, newChannel, withoutKeys } from '../lib/channel-link.ts'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier, { notificationId } from '../lib/notifier.ts'
@@ -156,6 +157,32 @@ test('a wake-up while off screen shows at once, and the message itself not again
   stream.serve(':georgi!u@h PRIVMSG dom :here now\r\n')
   await new Promise((r) => setTimeout(r, 10))
   t.equal(shown.length, 2, 'the next one is')
+})
+
+test('a radio channel sent to you is told once, and without its key', async (t) => {
+  const { stream, notifier, shown } = setup()
+  notifier.foreground = false
+  const text = invite(newChannel('Hikers'))
+  const wake = {
+    v: 1 as const,
+    conversation: 'irc:georgi',
+    from: 'georgi',
+    channel: false,
+    quiet: false,
+    count: 1,
+    at: Date.now()
+  }
+  notifier.wake({ ...wake, id: 'abcd:7', text: withoutKeys(text) })
+  stream.serve(':georgi!u@h PRIVMSG dom :' + text + '\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 1)
+  t.equal(shown[0].body, 'join my private radio channel Hikers')
+  // An always-on device not updated yet sends it whole.
+  notifier.wake({ ...wake, id: 'abcd:8', text })
+  stream.serve(':georgi!u@h PRIVMSG dom :' + text + '\r\n')
+  await new Promise((r) => setTimeout(r, 10))
+  t.equal(shown.length, 2)
+  t.notOk(shown[1].body.includes('https://'))
 })
 
 test('reading a conversation clears a notification shown while ekho was closed', (t) => {

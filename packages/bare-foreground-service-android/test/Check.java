@@ -148,6 +148,13 @@ public class Check {
     expect("newest five", told.lines().size() == 5 && told.lines().get(4).equals("Ivo: line 3"));
     expect("all counted", told.messages == 7);
 
+    String link = "https://meshtastic.org/e/?add=true#CgkSAQEaBEh1dHM";
+    told.clear();
+    told.add(new Sealed(ana, 14, "join my private radio channel Huts: " + link, now), me, names, muted, now);
+    expect("a channel, never its key", told.text().equals("join my private radio channel Huts"));
+    told.add(new Sealed(ana, 14, link, now), me, names, muted, now);
+    expect("only a channel", told.text().equals("a radio channel"));
+
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
     told.add(new Sealed(ana, 14, emoji, now), me, names, muted, now);

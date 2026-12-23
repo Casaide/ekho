@@ -287,8 +287,10 @@ export default class Notifier {
 // with '…', and in a channel it's the same person's, heard by radio or as a
 // bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
 function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
-  const cut = wake.text.endsWith('…') && msg.text.startsWith(wake.text.slice(0, -1))
-  if (msg.text !== wake.text && !cut) return false
+  // As a wake-up has it now, and whole, from an always-on device not updated.
+  const tells = (text: string) =>
+    text === wake.text || (wake.text.endsWith('…') && text.startsWith(wake.text.slice(0, -1)))
+  if (!tells(withoutKeys(msg.text)) && !tells(msg.text)) return false
   if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
   const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
   return (

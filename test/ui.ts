@@ -5651,7 +5651,7 @@ test('a channel sent to you shows as a card, and goes on your radio only on a ta
 
   radio.fails = 'REFUSED'
   await tap('add to my radio')
-  t.ok(has("your radio didn't take it"))
+  t.ok(has("your radio didn't keep it"))
   radio.fails = null
   await tap('add to my radio')
   t.deepStrictEqual(radio.channels.get(1)!.psk, HIKERS.psk)
@@ -5661,6 +5661,38 @@ test('a channel sent to you shows as a card, and goes on your radio only on a ta
   ui.back()
   t.equal(ui.page, 'channel')
   t.ok(has('Hikers'), 'back to what it was about')
+})
+
+test('a link by the name of a channel you have is not offered: its chat would be taken over', async (t) => {
+  const { ui, has, connect } = withChannels(t)
+  const radio = connect()
+  await radio.addChannel(HIKERS)
+  const other = { name: 'hikers', psk: b4a.alloc(32, 6) }
+  ui.openChannels({ channels: [other], from: null, proven: true })
+  t.ok(has('your radio has another channel by this name'))
+  t.notOk(has('add to my radio'))
+})
+
+test('an invitation that failed is never offered over IRC, and one on its way says so', async (t) => {
+  const { nostr, messenger, ui, has, connect } = withChannels(t)
+  const radio = connect()
+  const index = await radio.addChannel(HIKERS)
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], nostr: ['a'.repeat(64)] })
+  messenger.save(ana, true)
+  nostr.relay(true)
+  const msg = messenger.sendPrivately(ana, inviteTo(HIKERS))
+  msg.state = 'sending'
+  const chat = ui.showChannel(index)!
+  ui.openChannels({ of: chat.id })
+  t.ok(has('waiting'))
+  msg.state = 'failed'
+  t.ok(has('failed · again'))
+  ui.select(ana)
+  t.ok(has('failed · tap to retry'))
+  t.notOk(has('or use irc'))
+  ui._thread._toggle(msg)
+  t.ok(has('retry privately'))
+  t.notOk(has('send via irc'))
 })
 
 test("a channel's link says when it isn't private, or not proven who sent it", async (t) => {
@@ -5686,9 +5718,9 @@ test('leaving a channel takes it off the radio, after a second tap', async (t) =
   ui.showInfo(chat)
   await tap('leave Hikers')
   t.equal(radio.channels.size, 2)
-  t.ok(has('nobody is told'))
+  t.ok(has("others aren't told"))
   await tap('stay')
-  t.notOk(has('nobody is told'))
+  t.notOk(has("others aren't told"))
 
   await tap('leave Hikers')
   radio.fails = 'NO_ANSWER'

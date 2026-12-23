@@ -2,10 +2,10 @@ import tap from 'bare-tap'
 import b4a from 'b4a'
 import EventEmitter from 'bare-events'
 import sync from '../lib/sync.ts'
-import { bytes, field, number, varint } from '../lib/raw.ts'
+import { bytes, field, fixed, fixed32, number, varint } from '../lib/raw.ts'
 import { settings } from '../lib/channel-link.ts'
 import type { ChannelKey } from '../lib/channel-link.ts'
-import { fakeTimers, fromRadio, heard, settle, wanted } from './helpers.ts'
+import { fakeTimers, fromRadio, settle, wanted } from './helpers.ts'
 
 const { test } = tap
 
@@ -24,11 +24,14 @@ interface Slot {
 const EMPTY: Slot = { role: 0, channel: { name: '', psk: b4a.alloc(0) } }
 
 // A radio with eight slots, which answers what's asked of it as the
-// firmware does. `locked` ones ignore changes, `deaf` ones everything.
+// firmware does. `licensed` ones keep no keys, `deaf` ones, as when locked
+// to changes, answer nothing, and `slow` ones hold their answers back.
 class Radio extends EventEmitter {
   slots: Slot[]
   changes: Uint8Array[]
-  locked: boolean
+  licensed: boolean
+  slow: boolean
+  held: Uint8Array[]
   deaf: boolean
 
   constructor(...kept: ChannelKey[]) {
@@ -37,7 +40,9 @@ class Radio extends EventEmitter {
     this.slots[0] = { role: 1, channel: { name: '', psk: b4a.from([1]) } }
     kept.forEach((channel, i) => (this.slots[i + 1] = { role: 2, channel }))
     this.changes = []
-    this.locked = false
+    this.licensed = false
+    this.slow = false
+    this.held = []
     this.deaf = false
   }
 
@@ -55,17 +60,20 @@ class Radio extends EventEmitter {
     const change = field(admin, 33)
     if (change === null) {
       const slot = bytes(2, this._slot(number(admin, 1)! - 1))
-      this._say(heard(OWN, ADMIN, b4a.concat([slot, bytes(101, PASSKEY)])))
+      const answer = b4a.concat([slot, bytes(101, PASSKEY)])
+      const about = [varint(1, ADMIN), bytes(2, answer), fixed32(6, fixed(sent, 6)!)]
+      const packet = b4a.concat([fixed32(1, OWN), bytes(4, b4a.concat(about))])
+      if (this.slow) this.held.push(bytes(2, packet))
+      else this._say(bytes(2, packet))
       return true
     }
     this.changes.push(admin)
-    if (this.locked) return true
     const what = field(change, 2)!
     this.slots[number(change, 1) ?? 0] = {
       role: number(change, 3) ?? 0,
       channel: {
         name: b4a.toString(field(what, 3) ?? b4a.alloc(0)),
-        psk: field(what, 2) ?? b4a.alloc(0)
+        psk: this.licensed ? b4a.alloc(0) : (field(what, 2) ?? b4a.alloc(0))
       }
     }
     return true
@@ -125,7 +133,6 @@ test("one it already has stays where it is, and isn't written again", async (t) 
   t.equal(await client.addChannel({ ...HIKERS }), 2)
   t.equal(radio.changes.length, 0)
   t.equal(changes(), 0)
-  t.equal(await client.addChannel({ name: 'Hikers', psk: b4a.alloc(32, 3) }), 3, 'another key')
 })
 
 test('two added at once each get a slot of their own', async (t) => {
@@ -149,16 +156,10 @@ test('a slot another app filled meanwhile is left alone, and shown', async (t) =
   t.equal(changes(), 2)
 })
 
-test('a full radio, a locked one, a silent one and one that went say so', async (t) => {
+test('a full radio, a silent or locked one, and one that went say so', async (t) => {
   const seven = Array.from({ length: 7 }, (_, i) => ({ name: 'c' + i, psk: KEY }))
   const full = await connected(new Radio(...seven))
   t.equal(await why(full.client.addChannel(HIKERS)), 'FULL')
-
-  const locked = new Radio()
-  locked.locked = true
-  const { client } = await connected(locked)
-  t.equal(await why(client.addChannel(HIKERS)), 'REFUSED')
-  t.equal(client.channels.get(1).role, 0)
 
   const deaf = new Radio()
   const silent = await connected(deaf)
@@ -175,6 +176,44 @@ test('a full radio, a locked one, a silent one and one that went say so', async 
   await settle()
   silent.client.emit('close')
   t.equal(await gone, 'GONE')
+})
+
+test('another channel by the same name is refused, wherever there is room', async (t) => {
+  const radio = new Radio(FAMILY, HIKERS)
+  radio.slots[1] = EMPTY
+  const { client } = await connected(radio)
+  const other = { name: 'hikers', psk: b4a.alloc(32, 3) }
+  t.equal(await why(client.addChannel(other)), 'NAMED')
+  t.equal(radio.changes.length, 0)
+
+  // Put there by another app since.
+  radio.slots[1] = { role: 2, channel: { ...FAMILY, psk: KEY } }
+  t.equal(await why(client.addChannel(FAMILY)), 'NAMED')
+  t.equal(radio.changes.length, 0)
+})
+
+test('a radio for licensed use keeps no key: the channel is not left open there', async (t) => {
+  const radio = new Radio()
+  radio.licensed = true
+  const { client } = await connected(radio)
+  t.equal(await why(client.addChannel(HIKERS)), 'LICENSED')
+  t.deepStrictEqual(radio.slots[1], EMPTY)
+  t.equal(client.channels.get(1).role, 0)
+})
+
+test('an answer that comes late, to an earlier try, is not taken for this one', async (t) => {
+  const radio = new Radio()
+  const { client, timers } = await connected(radio)
+  radio.slow = true
+  const first = why(client.addChannel(HIKERS))
+  await settle()
+  timers.tick(10_000)
+  t.equal(await first, 'NO_ANSWER')
+  radio.slow = false
+  const again = client.addChannel(HIKERS)
+  radio.held.forEach((data) => radio._say(data))
+  t.equal(await again, 1)
+  t.equal(client.channels.get(1).name, 'Hikers')
 })
 
 test('a channel comes off with its key, and only the one you meant', async (t) => {

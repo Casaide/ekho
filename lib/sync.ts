@@ -89,7 +89,7 @@ export default function sync(
     const known = client.nodes.get(num) ?? { num, snr: 0, hopsAway: null, user: null }
     client.nodes.set(num, { ...known, user: known.user ?? { id, longName, shortName } })
   }
-  const writer = new ChannelWriter(client, (data) => stream.write(data), timers)
+  const writer = new ChannelWriter(client, stream, timers)
   Object.assign(client, {
     addChannel: (channel: ChannelKey) => writer.add(channel),
     dropChannel: (index: number) => writer.drop(index)

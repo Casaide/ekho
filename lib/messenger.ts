@@ -17,6 +17,7 @@ import AnyPath from 'anypath'
 import IrcCarrier from 'anypath/irc'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
+import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
@@ -2177,8 +2178,10 @@ export default class Messenger extends EventEmitter {
     else this._dispatch(this.contacts.get(msg.contact)!, msg)
   }
 
-  // Send a failed LoRa message over IRC instead. Never done automatically.
+  // Send a failed LoRa message over IRC instead. Never done automatically,
+  // and never with a private channel's key in it.
   sendViaIrc(msg: Message): void {
+    if (holdsKey(msg.text)) return
     // The words it answers were private too, and aren't ours to show.
     if (SEALED.includes(msg.via)) {
       msg.text = unquoted(msg.text)

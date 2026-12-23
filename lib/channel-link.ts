@@ -3,7 +3,7 @@ import crypto from 'hypercore-crypto'
 import { bytes, each, field, whole } from './raw.ts'
 import { base64, name as shown, unbase64 } from './radio-link.ts'
 import { isPrivate } from './psk.ts'
-import { parts } from './links.ts'
+import { links, parts } from './links.ts'
 
 // A radio channel as people hand it on: its name, and the key everyone in it
 // has.
@@ -23,6 +23,14 @@ const KEY = 32
 // None, a published key by its number, and keys of the owner's own.
 const SIZES = [0, 1, 16, 32]
 
+// What radios do something of their own with. Whoever is in a channel called
+// admin can change the settings of every radio in it.
+const RESERVED = ['admin', 'gpio', 'serial', 'mqtt']
+
+export function isReserved(name: string): boolean {
+  return RESERVED.includes(name.toLowerCase())
+}
+
 const LINK = /^https?:\/\/(?:www\.)?meshtastic\.org\/e\/?(?:\?[^#]*)?#([\w-]+)=*(?:\?.*)?$/i
 
 // A channel nobody else is in yet.
@@ -38,8 +46,9 @@ export function channelLink(channel: ChannelKey): string {
 }
 
 // The channels in such a link, or null for any other link, or one that's
-// damaged or has a channel no radio would take. One with no name is left out:
-// that's the standard one every radio has.
+// damaged or has a channel no radio would take. One with no name is left out,
+// as most often it's the standard one every radio has; and so is one with a
+// name radios act on by themselves.
 export function parseChannels(link: string): ChannelKey[] | null {
   const match = LINK.exec(link.trim())
   if (match === null) return null
@@ -53,6 +62,7 @@ export function parseChannels(link: string): ChannelKey[] | null {
     if (!SIZES.includes(psk.length)) return null
     if (raw === null || raw.length === 0) continue
     const name = shown(raw)
+    if (isReserved(b4a.toString(raw))) continue
     // As it is or not at all: another name would be another channel.
     if (raw.length > LONGEST || name === null || !b4a.equals(b4a.from(name), raw)) return null
     if (!found.some((c) => same(c, { name, psk }))) found.push({ name, psk: b4a.from(psk) })
@@ -68,12 +78,20 @@ export function invite(channel: ChannelKey): string {
 }
 
 // A message without its channels' links, where one is read rather than
-// opened: they're long, and hold the key.
+// opened: they're long, and hold the key. The Android listener does the same
+// (Told.java).
 export function withoutKeys(text: string): string {
-  const rest = parts(text).filter((p) => p.url === null || parseChannels(p.url) === null)
+  const rest = parts(text).filter((p) => p.url === null || !LINK.test(p.url))
   const said = rest.map((p) => p.text).join('')
   if (said === text) return text
   return said.trim().replace(/:$/, '') || 'a radio channel'
+}
+
+// Whether a message lets whoever reads it into a private channel: one we
+// can't read may too.
+export function holdsKey(text: string): boolean {
+  const open = (url: string) => parseChannels(url)?.every((c) => !isPrivate(c.psk)) === true
+  return links(text).some((url) => LINK.test(url) && !open(url))
 }
 
 // What the radio keeps of a channel, in its own words (ChannelSettings).

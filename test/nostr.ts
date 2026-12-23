@@ -3,6 +3,7 @@ import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
 import Contacts from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
+import { invite, newChannel } from '../lib/channel-link.ts'
 import { FakeNostr, FakeRadio, FakeStream, clock } from './helpers.ts'
 
 const { test } = tap
@@ -285,4 +286,11 @@ test('a private line never goes by IRC or radio, even when those are the way now
   t.equal(nostr.sends.at(-1)!.out.text, 'join my channel')
   t.equal(stream.lines.length, 0)
   t.equal(radio.sent.length, 0)
+
+  // Nor when it failed and IRC would take anything else.
+  const failed = messenger.sendPrivately(both, invite(newChannel('Hikers')))
+  failed.state = 'failed'
+  messenger.sendViaIrc(failed)
+  t.equal(failed.via, 'nostr')
+  t.equal(stream.lines.length, 0)
 })

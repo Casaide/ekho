@@ -2,7 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { ChannelKey } from '../channel-link.ts'
-import { LONGEST, channelLink, invite, newChannel, same } from '../channel-link.ts'
+import { LONGEST, channelLink, invite, isReserved, newChannel, same } from '../channel-link.ts'
 import { displayName, hasPrivateWay } from '../contacts.ts'
 import { isPrivate } from '../psk.ts'
 import type { Code } from '../qr-image.ts'
@@ -108,9 +108,10 @@ export default class ChannelScreen {
   _make(): void {
     if (this._busy !== null || !this._writable()) return
     const name = this._name.value.trim()
-    const taken = this._slots().some((s) => (s.name ?? '').toLowerCase() === name.toLowerCase())
+    const taken = this._slots().some((slot) => alike(slot.name, name))
     if (name === '') this._error = 'give it a name'
     else if (bytes(name) > LONGEST) this._error = 'too long for a radio: use a shorter name'
+    else if (isReserved(name)) this._error = 'radios keep that name for themselves: pick another'
     else if (taken && this._draft?.name !== name) {
       this._error = 'your radio already has a channel called ' + name
     } else {
@@ -184,7 +185,8 @@ export default class ChannelScreen {
       .thread(person)
       .filter((m) => m.state !== 'received' && m.text.includes(url))
       .at(-1)
-    const said = sent === undefined ? 'send' : sent.state === 'failed' ? 'failed · again' : 'sent'
+    const states: Record<string, string> = { sending: 'waiting', failed: 'failed · again' }
+    const said = sent === undefined ? 'send' : (states[sent.state] ?? 'sent')
     const row = view({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, [
       this.ui.face(person),
       text(
@@ -193,11 +195,12 @@ export default class ChannelScreen {
         1
       ),
       text(said, {
-        color: said === 'sent' ? colors.muted : said === 'send' ? colors.accent : colors.failed,
+        color:
+          said === 'send' ? colors.accent : sent!.state === 'failed' ? colors.failed : colors.muted,
         fontSize: 13
       })
     ])
-    if (said === 'sent') return row
+    if (sent !== undefined && sent.state !== 'failed') return row
     return press(row, () => {
       messenger.sendPrivately(person, invite(channel))
       this.render()
@@ -241,7 +244,12 @@ export default class ChannelScreen {
           if (contact !== null) this.ui.select(contact)
         }
         content.appendChild(button('open chat', open, chip(colors.accent)))
+      } else if (this._slots().some((slot) => alike(slot.name, channel.name))) {
+        content.appendChild(says(why(new Error('NAMED')), colors.irc))
       } else if (this._busy === null) {
+        if (isPrivate(channel.psk)) {
+          content.appendChild(says('others in it who use ekho see your name and picture.'))
+        }
         content.appendChild(button('add to my radio', () => this._put(channel), primary()))
       }
     }
@@ -249,6 +257,8 @@ export default class ChannelScreen {
   }
 
   _put(channel: ChannelKey, then: (contact: Contact | null) => void = () => {}): void {
+    // The radio can go between the screen and the tap.
+    if (!this._writable()) return this.ui.render()
     this._error = null
     this._busy = channel.name
     this.ui.messenger.radio!.addChannel!(channel).then(
@@ -303,12 +313,22 @@ export function why(err: Error): string {
     return 'your radio is full: it holds 8 channels. take one off it first.'
   }
   if (err.message === 'REFUSED') {
-    return "your radio didn't take it. it may be locked to changes in the meshtastic app."
+    return "your radio didn't keep it. try again."
+  }
+  if (err.message === 'NAMED') {
+    return 'your radio has another channel by this name. leave that one first, or ask for one with a new name.'
+  }
+  if (err.message === 'LICENSED') {
+    return 'your radio is set up for licensed (ham) use, which allows no private channels.'
   }
   if (err.message === 'CHANGED') {
     return 'another app changed this channel on your radio. connect it again, then look here.'
   }
-  return "your radio didn't answer. keep it close, then try again."
+  return "your radio didn't answer. keep it close, then try again. if it's close, it may be locked to changes in the meshtastic app."
+}
+
+function alike(a: string | null, b: string): boolean {
+  return (a ?? '').toLowerCase() === b.toLowerCase()
 }
 
 function says(words: string, color: string = colors.muted): any {

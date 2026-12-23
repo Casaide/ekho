@@ -13,7 +13,7 @@ import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
-import { parseChannels, withoutKeys } from '../channel-link.ts'
+import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
 import { mentions } from '../mentions.ts'
@@ -1200,7 +1200,7 @@ export default class Thread {
       )
     }
     if (msg.state === 'failed') {
-      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC) {
+      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
         actions.push(
           button(
             SEALED.includes(msg.via) ? 'send via irc · not private' : 'send via irc',
@@ -1363,7 +1363,7 @@ export default class Thread {
       const todo =
         msg.reason === 'NO_NODE'
           ? 'tap to send via irc'
-          : contact.machine !== null
+          : contact.machine !== null || holdsKey(msg.text)
             ? 'tap to retry'
             : 'tap to retry or use irc'
       head.push(
