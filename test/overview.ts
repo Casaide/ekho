@@ -145,3 +145,22 @@ test('contacts close by over bluetooth are said beside the route', (t) => {
   t.equal(others.head, 'bluetooth · nostr', 'not said twice when bluetooth is up already')
   t.equal(others.why, 'no radio, irc off')
 })
+
+test('a path shown from before says it is loading, only where the line names it', (t) => {
+  const held = { ...quiet, radio: 'connecting' as const, lora: true, held: ['lora'] }
+  const line = overview(held)
+  t.equal(line.head, 'lora')
+  t.equal(line.why, 'radio loading', 'none heard yet, never 0')
+  t.equal(line.loading, 'radio loading')
+  t.equal(overview({ ...held, heard: 3 }).why, '3 radios heard')
+
+  const other = overview({ ...quiet, radio: 'on', lora: true, heard: 3, held: ['irc'] })
+  t.equal(other.loading, undefined)
+
+  const remote = { radio: true, irc: true, heard: 1, route: 'lora' as const }
+  const linked = linkedOverview({ online: true, remote, held: true })
+  t.equal(linked.head, 'lora')
+  t.equal(linked.loading, 'finding your phone')
+  const waiting = linkedOverview({ online: true, remote, loading: ['lora', 'irc'] })
+  t.equal(waiting.loading, 'radio loading')
+})

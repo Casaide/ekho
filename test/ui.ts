@@ -20,6 +20,9 @@ import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
 import Link, { FatalError } from '../lib/link.ts'
+import Steady from '../lib/steady.ts'
+import type { WayState } from '../lib/steady.ts'
+import Presence from '../lib/presence.ts'
 import EventEmitter from 'bare-events'
 import {
   FakeGeo,
@@ -1338,6 +1341,115 @@ test('a message in rebuilds its own row on chats, not the others', (t) => {
   t.equal(after.length, before.length)
   t.equal(after.filter((row) => before.includes(row)).length, before.length - 1, 'others kept')
   t.equal(before.filter((row) => row.destroyed).length, 1, 'his rebuilt')
+})
+
+test('opening ekho shows who was around and the way it sent, until it is sure', async (t) => {
+  const ways: Record<string, WayState> = { lora: 'coming', irc: 'coming' }
+  const time = clock()
+  const messenger = new Messenger()
+  const ana = messenger.addContact({ name: 'ana', nicks: ['ana'] })
+  const ivo = messenger.addContact({ name: 'ivo', nodes: ['!a1b2c3d4'] })
+  const bo = messenger.addContact({ name: 'bo', nicks: ['bo'] })
+  const steady = new Steady({
+    state: (way) => ways[way] ?? 'down',
+    now: time.now,
+    shown: ['way lora', 'way irc', 'here ' + ana.id, 'here ' + ivo.id, 'here gone']
+  })
+  t.teardown(() => steady.stop())
+  const radio = new Link('radio', () => new Promise(() => {}))
+  radio.start()
+  const presence = new Presence(messenger.heard)
+  const ui = new Ui(messenger, actions(), { radio, steady, presence, compact: true })
+  const said = () => [ana, ivo, bo].map((c) => ui.reachLine(c))
+
+  t.deepStrictEqual(said(), ['online', 'online', 'offline'])
+  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.pathsUp(), 2)
+  steady.begin()
+
+  // IRC first, as it often is: neither the line nor the radio's people move.
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  ways.irc = 'up'
+  steady.check()
+  t.equal(ui.overview().head, 'lora')
+  t.deepStrictEqual(said(), ['online', 'online', 'offline'])
+  t.equal(ui.role('lora'), 'loading')
+  // Which way a message really goes is never the old one.
+  t.equal(messenger.routeFor(ana), 'irc')
+
+  presence.names('#sofia', ['bo'])
+  time.tick(10_000)
+  t.deepStrictEqual(said(), ['offline', 'online', 'online'], 'irc has said who is there')
+
+  // The radio can't be found.
+  ways.lora = 'down'
+  t.deepStrictEqual(said(), ['offline', 'offline', 'online'])
+  t.equal(ui.overview().head, 'irc')
+  t.deepStrictEqual(ui.shown().sort(), ['here ' + bo.id, 'nick bo', 'way irc'].sort())
+})
+
+test('a linked mac keeps showing what the phone last said, until it says otherwise', (t) => {
+  const time = clock()
+  const messenger = new Messenger()
+  const ana = messenger.addContact({ name: 'ana', nicks: ['ana'] })
+  const status = {
+    radio: true,
+    irc: true,
+    heard: 2,
+    route: 'lora' as const,
+    live: ['lora', 'irc'] as never[]
+  }
+  const linking = { role: 'linked' as const, online: false, error: null }
+  const steady = new Steady({
+    state: (way): WayState => {
+      if (!ui.linking.online || messenger.remote === null) return 'coming'
+      return messenger.remote.coming?.includes(way) ? 'coming' : 'up'
+    },
+    now: time.now,
+    ways: ['phone', 'lora', 'irc'],
+    shown: ['phone', 'way lora', 'way irc', 'here ' + ana.id]
+  })
+  t.teardown(() => steady.stop())
+  const ui = new Ui(messenger, actions(), {
+    steady,
+    phone: { status, near: [ana.id] },
+    compact: true
+  })
+  ui.setLinking({ ...ui.linking, ...linking })
+  steady.begin()
+  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, 'finding your phone')
+  t.equal(ui.reachLine(ana), 'online')
+  t.deepStrictEqual(ui.phoneNow(), { status, near: [ana.id] }, 'kept for the next start')
+
+  // Found, with nothing new to say: nobody goes.
+  ui.setLinking({ ...ui.linking, online: true })
+  time.tick(120_000)
+  t.equal(ui.reachLine(ana), 'online')
+  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, undefined, 'the phone is there')
+
+  // Its radio drops and is coming back: the line stays, and what a message
+  // would take is as the phone says.
+  const without = { ...status, radio: false, route: 'irc' as const, live: ['irc'] as never[] }
+  messenger.setRemote({ ...status })
+  steady.check()
+  messenger.setRemote({ ...without, coming: ['lora'] })
+  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, 'radio loading', 'and never said to be sending over it')
+  t.equal(messenger.route(), 'irc')
+  time.tick(60_000)
+  t.equal(ui.overview().head, 'irc', 'not back after a minute')
+
+  // The phone goes for good: nobody can be seen from here.
+  ui.setLinking({ ...ui.linking, online: false })
+  steady.check()
+  t.equal(ui.reachLine(ana), 'online')
+  time.tick(60_000)
+  t.equal(ui.reachLine(ana), 'offline')
+  t.equal(ui.overview().head, 'offline')
 })
 
 test('the status line follows the route, and paths say which is in use', (t) => {

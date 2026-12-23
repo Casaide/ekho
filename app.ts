@@ -30,7 +30,7 @@ import Profiling from './lib/profiling.ts'
 import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
-import { NewerError, PICTURE, PICTURE_SIZE } from './lib/profiles.ts'
+import { NewerError, PICTURE, PICTURE_SIZE, isMachineKey } from './lib/profiles.ts'
 import { WHOLE, WHOLE_MAX } from './lib/crop.ts'
 import type { Square } from './lib/crop.ts'
 import Watching, { placeRelays } from './lib/watching.ts'
@@ -52,6 +52,9 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
+import Steady from './lib/steady.ts'
+import { wayState } from './lib/way-state.ts'
+import type { Ways } from './lib/way-state.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
 import { signalFile } from './lib/signal-image.ts'
@@ -404,6 +407,8 @@ setInterval(() => {
 }, 30_000)
 // Who's around on the radio and IRC, for the contacts screen.
 const presence = new Presence(messenger.heard)
+// Linked, as the phone last saw it, until it says again.
+if (linkedAtStart && saved?.seen) presence.load(saved.seen)
 // Our radio's names, to notice channel lines meant for us.
 let radioNames: string[] = []
 // Asked once for permission to notify; Android won't show the dialog often.
@@ -833,6 +838,10 @@ function state() {
     originals: ui.originals,
     loadLinks: ui.loadLinks,
     where,
+    // What the screen shows as on, and the phone's status when linked to one.
+    shown: ui.shown(),
+    phone: linker.linked ? ui.phoneNow() : null,
+    seen: linker.linked ? presence.toJSON() : null,
     link: linker.devices.saved,
     nostr: b4a.toString(nostrSecret, 'hex'),
     // What relays already gave us, so a restart doesn't take it twice.
@@ -911,7 +920,8 @@ function wireIrc(current: Irc): void {
   current.on('part', (e: { nick: string; channel: string }) => presence.parted(e.channel, e.nick))
   current.on('quit', (e: { nick: string }) => presence.quit(e.nick))
   current.on('rename', (e: { from: string; to: string }) => presence.renamed(e.from, e.to))
-  current.on('close', () => presence.clearIrc())
+  // Most often back in a moment (whoIsOnIrc).
+  current.on('close', () => presence.dropIrc())
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
     serverChannels = list.sort((a, b) => b.users - a.users)
     log.info('irc: ' + list.length + ' channels on the server')
@@ -1004,7 +1014,79 @@ const ircTurn = new Turn(ircLink, {
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
   if (ircLink.state !== 'on') irc = null
+  settled()
 })
+
+// The ways to send or be seen, and close by.
+const WAYS = ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near']
+
+// A phone says who's around at most every 15 seconds (lib/hub.ts), so a
+// linked device gives each way longer.
+function graceOf(linked: boolean): number {
+  return linked ? 25_000 : 10_000
+}
+
+// Dots and the status line show what was last known until it's sure
+// (lib/steady.ts), here from before the restart to begin with.
+const steady = new Steady({
+  state: (way) => wayState(way, ways()),
+  shown: saved?.shown ?? [],
+  // One look for phones close by takes 10 seconds, and linking a few more.
+  graces: { near: 25_000 },
+  grace: graceOf(linkedAtStart),
+  ways: [...WAYS, 'log', 'phone']
+})
+steady.on('change', () => settled())
+messenger.coming = () => WAYS.filter((way) => steady.coming(way))
+let comingTold = ''
+
+function ways(): Ways {
+  return {
+    phone: linker.linked
+      ? {
+          online: linker.online,
+          coming: messenger.remote === null ? null : (messenger.remote.coming ?? [])
+        }
+      : null,
+    lora: { link: radioLink, here: messenger.radio !== null, asking: choice.asking },
+    irc: { link: ircLink, up: messenger.ircUp(), waiting: ircTurn.waiting },
+    nostr: { up: nostr?.live() === true, links: relayLinks.values() },
+    geo: { up: geo?.live() === true, links: geoLinks.values() },
+    ntfy: { up: ntfy?.live() === true, wanted: ntfy !== null && setup.ntfy.length > 0 },
+    near: {
+      on: setup.bluetooth || (agreements !== null && agreements.people().length > 0),
+      starting: setup.bluetooth && btState === 'starting'
+    }
+  }
+}
+
+// How a connection stands changed, or what was held may have to go.
+function settled() {
+  steady.check()
+  whoIsOnIrc()
+  if (linker.linked) return
+  // Linked devices hold what this one does.
+  const coming = messenger.coming().join()
+  if (coming === comingTold) return
+  comingTold = coming
+  messenger.emit('status')
+}
+
+// Who's in our channels: as ours says once it's on, else as the device
+// holding the nick for us does. With neither, whoever was there stays until
+// it's sure IRC isn't coming back.
+function whoIsOnIrc() {
+  if (linker.linked) return
+  const own = messenger.irc?.ready === true
+  const remote = messenger.paths.carriers.find(
+    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
+  )
+  if (!own && remote !== undefined) return presence.carried(remote.peers())
+  if (steady.unsure('irc')) {
+    if (!own) presence.dropIrc()
+  } else if (own) presence.settleIrc()
+  else presence.carried([])
+}
 
 // Open the radio, for the radio link.
 // Ports a radio plugged in over USB could be on, on a desktop.
@@ -1140,6 +1222,7 @@ choice.on('change', () => {
 // The screen follows both links by itself (lib/ui/index.ts).
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
+  settled()
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)
@@ -1179,6 +1262,7 @@ Bare.on('resume', () => {
   direct?.away(false)
   // Whoever has a file for us, or waits for one, hears we're here.
   guard('files', () => files?.again())
+  steady.again()
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1475,6 +1559,8 @@ const ui = new Ui(
     loadLinks: saved?.loadLinks ?? true,
     where,
     watching,
+    steady,
+    phone: linkedAtStart ? (saved?.phone ?? null) : null,
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
     ground,
@@ -1738,9 +1824,11 @@ function wireNearby() {
   for (const [conn, by] of nearby.links()) say(conn, by)
   nearby.on('link', say)
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
-  nearby.on('unlink', (_conn, key) =>
+  nearby.on('unlink', (_conn, key) => {
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
-  )
+    // Turned off, nobody is held.
+    if (setup.bluetooth) steady.renew('near')
+  })
 }
 wireNearby()
 // The same goes over a direct connection as over one close by: your
@@ -1763,7 +1851,10 @@ function wireDirect() {
     use(conn, by as string)
     log.info('direct: connected to ' + knownName(by as string))
   })
-  direct.on('unlink', (_conn, by) => log.info('direct: ' + knownName(by as string) + ' gone'))
+  direct.on('unlink', (_conn, by) => {
+    log.info('direct: ' + knownName(by as string) + ' gone')
+    steady.renew('near')
+  })
   direct.on('update', () => {
     across()
     ui.schedule()
@@ -2027,10 +2118,12 @@ function startLinks() {
   syncGeo()
 }
 if (!linker.linked) startLinks()
+steady.begin()
 
 linker.devices.on('warning', (err: any) => log.warn('link: ' + err.message))
 linker.on('change', () => {
   save()
+  steady.check()
   ui.setLinking(linker.state())
   tellLinked()
 })
@@ -2081,6 +2174,7 @@ setInterval(tellWhere, 15 * 60_000)
 
 // As the Mac: the same, from the phone.
 linker.on('around', (around: Around) => {
+  if (ui.phone !== null) ui.phone.near = []
   presence.load(around)
   for (const [node, at] of Object.entries(around.heard)) messenger.heard.mark(node, at)
   serverChannels = around.server
@@ -2100,15 +2194,13 @@ linker.on('unreadable', (name: string, err: Error) => {
 // One connection per nick, held by whichever device has it, for all of
 // them (lib/turn.ts): while a linked device has IRC up, ours doesn't try and
 // sends go through it; once none has, ours connects.
+messenger.on('status', () => {
+  if (linker.linked) steady.check()
+})
 messenger.paths.on('update', () => {
   if (linker.linked) return
   ircTurn.update()
-  // Who's in our channels, from the device holding the nick for us.
-  if (messenger.irc?.ready === true) return
-  const remote = messenger.paths.carriers.find(
-    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
-  )
-  presence.carried(remote === undefined ? [] : remote.peers())
+  settled()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
@@ -2152,6 +2244,8 @@ linker.on('joined', () => guard('rooms', () => sharing?.close()))
 // back.
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
+  ui.forgetPhone()
+  steady.grace = graceOf(role === 'linked')
   if (role === 'linked') {
     choice.keep()
     radioLink.stop()
@@ -2314,6 +2408,10 @@ if (machines !== null) {
   })
   const sync = () => void current.sync()
   linked.then(sync, sync)
+  // The addon shows the picture you gave it while ekho is closed.
+  profiling?.profiles.on('update', (key) => {
+    if (isMachineKey(key as string)) sync()
+  })
   // Unlinked, the machines of the phone this was linked to are not its own:
   // they know that phone's key, not ours.
   let was = linkedAtStart

@@ -154,3 +154,18 @@ test('who another device’s IRC sees in our channels, while it holds the nick f
   t.deepStrictEqual(presence.toJSON().irc, {})
   t.equal(changes, 2)
 })
+
+test('while irc reconnects, who was there stays until each channel says again', (t) => {
+  const presence = new Presence(new Heard())
+  const names = () => presence.people().map((p) => p.name)
+  presence.names('#sofia', ['ana', 'bo'])
+  presence.names('#varna', ['ivo'])
+
+  presence.dropIrc()
+  t.deepStrictEqual(names(), ['ana', 'bo', 'ivo'])
+  presence.names('#sofia', ['ana'])
+  t.deepStrictEqual(names(), ['ana', 'ivo'], 'bo left meanwhile')
+
+  presence.settleIrc()
+  t.deepStrictEqual(names(), ['ana'], 'a channel we are no longer in is let go')
+})

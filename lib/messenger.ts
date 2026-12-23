@@ -147,10 +147,13 @@ export interface Status {
   // The paths that can send now, in the order they're tried: a linked
   // device names the path a message will take before the phone answers.
   live?: Via[]
+  // The ways still connecting there, for a linked device to keep showing
+  // what it did (lib/steady.ts): never for how a message goes.
+  coming?: string[]
 }
 
 // The order paths are tried in.
-const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How far back the words a reply or an emoji quotes are looked for, where they
 // are all it says: older ones that begin alike are likelier another message,
@@ -277,6 +280,8 @@ export default class Messenger extends EventEmitter {
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
+  // The ways still connecting, as the app says.
+  coming: () => string[]
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
   _own: Own | null
@@ -373,6 +378,7 @@ export default class Messenger extends EventEmitter {
     this._bridges = new Map()
     this.names = () => []
     this._quotables = new WeakMap()
+    this.coming = () => []
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
@@ -1524,7 +1530,7 @@ export default class Messenger extends EventEmitter {
   _quotable(msg: Message): string {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
-    const quoted = words(unlinked(msg.text.slice(0, QUOTED)))
+    const quoted = words(unlinked(said(msg.text)))
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
   }
@@ -1554,7 +1560,7 @@ export default class Messenger extends EventEmitter {
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
-    return { packet, name, text: msg.text.slice(0, QUOTED) }
+    return { packet, name, text: said(msg.text) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a
@@ -2153,12 +2159,14 @@ export default class Messenger extends EventEmitter {
         .filter((c) => c.live() && this.paths.enabled(c.name))
         .map((c) => networkOf(c))
     )
+    const coming = this.coming()
     return {
       radio: this.radio !== null,
       irc: this.ircUp(),
       heard: this.heard.count(),
       route: this.route(),
-      live: PREFER.filter((via) => live.has(via)) as Via[]
+      live: PREFER.filter((via) => live.has(via)) as Via[],
+      ...(coming.length > 0 ? { coming } : {})
     }
   }
 
@@ -3809,6 +3817,12 @@ function written(quoted: Quote): string {
 // The same with only who it answers, not what they said.
 function answering(quoted: Quote): string {
   return prefix(unlinked(quoted.name), null)
+}
+
+// How a message starts, to quote: of a reply, the answer, not what it quotes
+// itself, or every reply to the same person would read alike.
+function said(text: string): string {
+  return (readReply(text)?.answer ?? text).slice(0, QUOTED)
 }
 
 // The name both ends know a message by, where they share one: its id on
