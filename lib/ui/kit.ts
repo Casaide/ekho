@@ -6,6 +6,7 @@ import type { Shift } from '../fingers.ts'
 import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
+import LetGo from './let-go.ts'
 import dimmed from '#dimmed'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
@@ -19,7 +20,15 @@ export function glows(): boolean {
 // The small set of pieces every screen is built from, in the mockups' style:
 // dark, monospace, boxes with one-point borders.
 
+// Old views are let go of in time, where that has a limit (let-go.ts). What
+// each holds: a box and its background, or the words with their styles too,
+// made once and again when styled.
+const letGo = Bare.platform === 'android' ? new LetGo() : null
+const BOX = 2
+const WORDS = 10
+
 export function view(style: object, children: any[] = []): any {
+  letGo?.add(BOX)
   const v = new View()
   v.style = style
   for (const child of children) v.appendChild(child)
@@ -27,6 +36,7 @@ export function view(style: object, children: any[] = []): any {
 }
 
 export function text(value: string, style: object, lines = 0): any {
+  letGo?.add(WORDS)
   const t = new Text(value)
   t.style = { fontFamily: font, ...style }
   if (lines) t.numberOfLines = lines
