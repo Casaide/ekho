@@ -31,6 +31,39 @@ export function links(text: string): string[] {
     .map((p) => p.url!)
 }
 
+// A message without the links `hidden` says show some other way, as a card.
+// A link at the start or end goes, with what led up to it (`photo: `); one the
+// sentence is built around leaves its site's name, so it still reads. Empty if
+// there was nothing else.
+export function without(text: string, hidden: (url: string) => boolean): string {
+  const all = parts(text)
+  if (!all.some((p) => p.url !== null && hidden(p.url))) return text
+
+  const first = all[0].url === null ? 1 : 0
+  const last = all.at(-1)!.url === null ? all.length - 2 : all.length - 1
+  const before = all[first - 1]?.text ?? ''
+  const after = all[last + 1]?.text ?? ''
+  const run = all.slice(first, last + 1)
+  if (run.some((p) => p.url === null && WORDS.test(p.text)) || bothSay(before, after)) {
+    return all.map((p) => (p.url !== null && hidden(p.url) ? host(p.url) : p.text)).join('')
+  }
+
+  const kept = run.filter((p) => p.url !== null && !hidden(p.url)).map((p) => p.text)
+  if (kept.length > 0) return (before + kept.join(' ') + after).trim()
+  // `(https://a.b/c)`: the brackets go too.
+  const around = /[([]\s*$/.test(before) && /^\s*[)\]]/.test(after)
+  const start = (around ? before.replace(/[([]\s*$/, '') : before).trimEnd()
+  const end = around ? after.replace(/^\s*[)\]]/, '') : after
+  if (start === '') return end.trim().replace(/^[.,;:–—-]+(?:\s+|$)/, '')
+  return (start.replace(/(?:\s+[–—-]+|[:,])$/, '') + end).trimEnd()
+}
+
+const WORDS = /[\p{L}\p{N}]/u
+
+function bothSay(before: string, after: string): boolean {
+  return WORDS.test(before) && WORDS.test(after)
+}
+
 function trim(link: string): string {
   let end = link.length
   while (end > 0 && /[.,;:!?'*]/.test(link[end - 1])) end--
@@ -118,10 +151,13 @@ function absolute(page: string, value: string | null): string | null {
   return null
 }
 
+// The site a link goes to. What's before an `@` is a name to log in with, there
+// to look like another site; a `\` ends the site as a `/` does.
 export function host(url: string): string {
   return url
     .replace(/^https?:\/\//i, '')
-    .replace(/[/?#].*$/, '')
+    .replace(/[/\\?#].*$/, '')
+    .replace(/^.*@/, '')
     .replace(/^www\./i, '')
 }
 

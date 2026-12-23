@@ -1,5 +1,15 @@
 import tap from 'bare-tap'
-import { parts, links, preview, host, media, rawImage, oembed, lines } from '../lib/links.ts'
+import {
+  parts,
+  links,
+  preview,
+  host,
+  media,
+  rawImage,
+  oembed,
+  lines,
+  without
+} from '../lib/links.ts'
 
 const { test } = tap
 
@@ -108,4 +118,32 @@ test('a page of tags never closed is read as quickly as any', (t) => {
   )
   t.equal(preview('https://a.bg', '<title '.repeat(80_000)), null)
   t.ok(Date.now() - start < 2000)
+})
+
+test('a message without the links its cards show still reads', (t) => {
+  const all = (text: string) => without(text, () => true)
+  t.equal(all('https://a.bg/clip.mp4'), '', 'nothing else in it')
+  t.equal(all('[10ef]\nhttps://a.bg/clip.mp4'), '[10ef]')
+  t.equal(all('the new hut: https://a.bg/hut'), 'the new hut')
+  t.equal(all('The new hut - https://a.bg/hut'), 'The new hut')
+  t.equal(all('https://a.bg/hut - the new hut'), 'the new hut')
+  t.equal(all('https://a.bg/hut :)'), ':)')
+  t.equal(all('seen this https://a.bg/hut?'), 'seen this?')
+  t.equal(all('the new hut (https://a.bg/hut).'), 'the new hut.')
+  t.equal(all('(the new hut https://a.bg/hut)'), '(the new hut)')
+  t.equal(all('two huts https://a.bg/1 https://a.bg/2'), 'two huts')
+
+  t.equal(all('go to https://a.bg/hut and book'), 'go to a.bg and book', 'mid-sentence')
+  t.equal(all('https://a.bg/1 or https://b.bg/2'), 'a.bg or b.bg')
+
+  const one = (text: string) => without(text, (url) => url === 'https://a.bg/1')
+  t.equal(one('huts https://a.bg/1 https://a.bg/2'), 'huts https://a.bg/2', 'only those with one')
+  t.equal(one('  no   links - '), '  no   links - ', 'any other is as it was')
+})
+
+test('the site of a link is where it goes, whatever it is dressed as', (t) => {
+  t.equal(host('https://bank.example@evil.example/login'), 'evil.example')
+  t.equal(host('https://evil.example\\@bank.example/login'), 'evil.example')
+  t.equal(host('https://a.bg/@ana'), 'a.bg')
+  t.equal(host('https://a.bg?to=@ana'), 'a.bg')
 })

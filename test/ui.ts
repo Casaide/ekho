@@ -3424,6 +3424,80 @@ test('a message that is only a link shows a way to its details, and holding its 
   t.equal(opened.length, 1)
 })
 
+test('a card stands in for its link, once there is something to show', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const known = new Map<string, any>()
+  const previews = {
+    get: (url: string) => known.get(url) ?? null,
+    tried: (url: string) => known.has(url),
+    on() {}
+  }
+  const opened: string[] = []
+  const ui = new Ui(messenger, actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true,
+    previews: previews as never
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+
+  const has = (value: string) => texts(ui._thread._list).some((s) => s.includes(value))
+  const draw = () => {
+    ui._thread._shown = ''
+    ui.render()
+  }
+  const tap = async (label: string) => {
+    const node = pressable(ui.root, label)
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+
+  const video = 'https://example.test/clip.mp4'
+  messenger.send(hills, 'the ridge today ' + video)
+  draw()
+  t.ok(has('▶ play video'))
+  t.ok(has('the ridge today'))
+  t.notOk(has('https://'), 'a video: the player alone')
+  await tap('the ridge today')
+  t.deepStrictEqual(opened, [], 'the words are no link now')
+  const details = () => texts(ui._thread._detail)
+  t.ok(details().includes(video), 'its address is in the details')
+  t.ok(details().includes('copy link'))
+  ui._thread._act(() => {})
+
+  const page = 'https://example.test/hut'
+  messenger.send(hills, page)
+  draw()
+  t.ok(has('loading preview'))
+  t.ok(has('example.test/hut'), 'its card says the address meanwhile')
+  t.notOk(has(page))
+
+  known.set(page, { site: 'Your Bank', title: 'A hut', description: null, image: null })
+  draw()
+  t.ok(has('A hut'))
+  t.notOk(has(page))
+  t.ok(has('example.test'))
+  t.notOk(has('Your Bank'), 'a page does not get to say where it is')
+
+  known.set(page, null)
+  draw()
+  t.ok(has(page), 'nothing to show: the link')
+  await tap(page)
+  t.deepStrictEqual(opened, [page])
+
+  const failed = messenger.send(hills, 'look ' + video)
+  failed.state = 'failed'
+  draw()
+  t.ok(has(video), 'a failed one is as it was written')
+})
+
 test('same person as: a search, not a list of everyone', async (t) => {
   const messenger = new Messenger({})
   const ui = new Ui(messenger, actions(), { compact: true })

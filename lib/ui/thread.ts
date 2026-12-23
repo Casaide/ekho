@@ -10,7 +10,7 @@ import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
-import { parts, links, host, media, lines } from '../links.ts'
+import { parts, links, host, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
@@ -1167,6 +1167,12 @@ export default class Thread {
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     }
+    // In full, as its card doesn't say it. A radio's or channel's is only to
+    // copy: a channel's holds its key.
+    const urls = links(msg.text)
+    for (const url of urls.filter((u) => !opensHere(u))) {
+      this._detail.appendChild(row('link', lines(url, this._linkWidth()).join('\n')))
+    }
     this._detail.appendChild(
       row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
     )
@@ -1259,6 +1265,12 @@ export default class Thread {
     actions.push(
       button('copy', () => this._act(() => Clipboard.setString(msg.text)), chip(colors.muted))
     )
+    if (urls.length > 0 && msg.text.trim() !== urls[0]) {
+      const all = urls.join('\n')
+      actions.push(
+        button('copy link', () => this._act(() => Clipboard.setString(all)), chip(colors.muted))
+      )
+    }
     // Anyone in a public chat can be muted, here where lines are judged;
     // someone you know in a place, shown always.
     const { messenger } = this.ui
@@ -1419,9 +1431,12 @@ export default class Thread {
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
+    // A link its card shows isn't written out too.
+    const carded = this._carded(contact, msg)
+    const unlinked = (value: string) => without(value, (url) => carded.includes(url))
     // Its card says which channel, where there's one for each link.
-    const sent = plain || urls.length > 2 ? msg.text : withoutKeys(msg.text)
-    const shownText = translated && !both ? english! : sent
+    const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
+    const shownText = translated && !both ? unlinked(english!) : sent
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1446,22 +1461,26 @@ export default class Thread {
     let words = body
     if (both) {
       const under = coming
-        ? text(msg.text, { fontSize: 14, lineHeight: 20, opacity: 0 })
+        ? text(sent, { fontSize: 14, lineHeight: 20, opacity: 0 })
         : plain
           ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
-          : this._body(english!, colors.soft)
+          : this._body(unlinked(english!), colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
         view({ flexDirection: 'row' }, [body]),
         view({ flexDirection: 'row' }, [under])
       ])
     }
-    const children = [
-      view(
-        { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
-        mine ? [words, bar] : [bar, words]
-      )
-    ]
+    // Nothing but links with cards: the cards are the message.
+    const children =
+      shownText === ''
+        ? []
+        : [
+            view(
+              { flexDirection: 'row', gap: 10, justifyContent: mine ? 'flex-end' : 'flex-start' },
+              mine ? [words, bar] : [bar, words]
+            )
+          ]
     if (msg.reply !== undefined) {
       children.unshift(
         text(
@@ -1499,10 +1518,11 @@ export default class Thread {
         },
         children
       ),
-      // A tap on a message with a link opens the link; the message's details
-      // and actions are a hold away. A failed one still opens its choices.
+      // A tap on a message with a link written out opens the link; the
+      // message's details and actions are a hold away. A failed one still
+      // opens its choices.
       () => {
-        const url = urls[0]
+        const url = urls.find((u) => !carded.includes(u))
         if (url !== undefined && !failed && !plain) this._openLink(url, contact, msg)
         else this._toggle(msg)
       },
@@ -1543,11 +1563,23 @@ export default class Thread {
             : 'radio channel'
           return this._radio(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
-    return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
-      top,
-      bubble,
-      ...cards
-    ])
+    const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
+    if (children.length > 0) return view(whole, [top, bubble, ...cards])
+    const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
+    return view({ ...whole, ...marked }, [top, ...cards])
+  }
+
+  // The links whose cards stand in for them. Not one with nothing to show, nor
+  // in a failed message, where a tap on the words is how to send it again.
+  _carded(contact: Contact, msg: Message): string[] {
+    if (msg.state === 'failed' || this._plain(contact, msg)) return []
+    const { previews } = this.ui
+    return links(msg.text)
+      .slice(0, 2)
+      .filter((url) => {
+        if (opensHere(url) || media(url) !== null) return true
+        return previews !== null && (previews.get(url) !== null || !previews.tried(url))
+      })
   }
 
   // A file's line: what can be done with it is on it, not a tap away.
@@ -1687,6 +1719,10 @@ export default class Thread {
       overflow: 'hidden'
     }
 
+    // The card is all there is to say where it goes, so it's the address's own
+    // site, never the name a page gives itself; the whole of it until it's in.
+    const where = preview === null ? url.replace(/^https?:\/\//i, '') : host(url)
+
     // While it's fetched, a card the size it will be, so the conversation
     // doesn't jump when it arrives: a picture's box for a link to a picture,
     // a page's row otherwise.
@@ -1701,13 +1737,18 @@ export default class Thread {
               text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
             ])
           : picture(preview.image!, preview.turn, 232, 174, 'contain')
-      return press(view({ ...card, padding: 4, alignSelf: side }, [inside]), open, hold)
+      const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
+      return press(
+        view({ ...card, padding: 4, gap: 4, alignSelf: side }, [inside, from]),
+        open,
+        hold
+      )
     }
 
     // A page: a small square of its picture beside where it's from, its
     // title and the start of its description, always the same height.
     const about = view({ flex: 1, gap: 3 }, [
-      text(preview?.site ?? host(url), { color: colors.muted, fontSize: 11 }, 1),
+      text(where, { color: colors.muted, fontSize: 11 }, 1),
       preview === null
         ? text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
         : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
