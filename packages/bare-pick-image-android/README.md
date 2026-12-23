@@ -2,10 +2,11 @@
 
 Pick a picture with Android's photo picker (no permission needed), then cut the square the user chose from it, scaled and saved as a small JPEG, for the [Bare](https://github.com/holepunchto/bare) runtime. Re-encoding from pixels leaves the photo's metadata (where and when it was taken) behind. Built like ekho's other addons in `packages/`; compiled by `scripts/build-addons.sh`.
 
-The app's manifest declares the activity that asks for the picture:
+The app's manifest declares the activity that asks for the picture, and the service that reads it, in a process of its own so a photo that can't be read can never end the app:
 
 ```xml
 <activity android:name="bare.pick.image.android.PickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+<service android:name="bare.pick.image.android.PickService" android:exported="false" android:process=":pick" />
 ```
 
 ## Usage

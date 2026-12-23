@@ -2756,13 +2756,15 @@ if (service !== null) {
     onScreen = false
     guard('app: background service', () => service.stop())
   }
-  // Why it ended, if it crashed or froze: for the log only.
-  guard('app: last exit', () => {
-    const exit = service.lastExit()
-    if (exit === null) return
-    const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
-    if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
-    log.error('app: ' + lastExit(exit, trace))
+  // Why ekho ended since the last start, oldest first, for the log only.
+  guard('app: last exits', () => {
+    for (const exit of service.exits().reverse()) {
+      const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
+      if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
+      const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
+      if (exit.reason === 'closed') log.info(said)
+      else log.error(said)
+    }
   })
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.

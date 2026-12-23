@@ -43,8 +43,8 @@ public class PickBridge {
   // The whole picture, fitted within `size` by `size`, as a JPEG of at most
   // `max` bytes, lowering the quality until it fits; null if it never does.
   // ImageDecoder turns the picture the way its camera said it was held, and
-  // decodes it at the size wanted, not at full size.
-  static byte[] shrink(Context context, Uri uri) throws IOException {
+  // gives it at the size wanted, not at full size.
+  static byte[] shrink(Context context, Uri uri, int size, int max) throws IOException {
     ImageDecoder.Source source = ImageDecoder.createSource(context.getContentResolver(), uri);
     Bitmap decoded =
         ImageDecoder.decodeBitmap(

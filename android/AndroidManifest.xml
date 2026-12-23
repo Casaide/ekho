@@ -43,6 +43,7 @@
         <data android:scheme="anypath" android:host="add" />
       </intent-filter>
     </activity>
+    <service android:name="bare.pick.image.android.PickService" android:exported="false" android:process=":pick" />
     <service android:name="bare.foreground.service.android.KeepAliveService" android:exported="false" android:foregroundServiceType="connectedDevice|remoteMessaging" />
     <provider android:name="bare.foreground.service.android.EdgeToEdge" android:authorities="casa.cassidy.ekho.edgetoedge" android:exported="false" />
     <receiver android:name="bare.foreground.service.android.CheckReceiver" android:exported="false" />

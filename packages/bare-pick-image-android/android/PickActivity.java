@@ -5,12 +5,13 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.util.Log;
 
 // An invisible activity that opens the photo picker and takes its answer:
 // the app's own activity can't be asked for a result from the addon.
 public class PickActivity extends Activity {
   private static final int PICK = 0x7069;
+  // As index.js has it: no picker, rather than a picture it can't read.
+  private static final String NONE = "no picker";
 
   @Override
   protected void onCreate(Bundle state) {
@@ -22,7 +23,7 @@ public class PickActivity extends Activity {
     try {
       startActivityForResult(pick, PICK);
     } catch (android.content.ActivityNotFoundException e) {
-      PickBridge.done(null, e.toString());
+      PickBridge.done(null, NONE);
       finish();
     }
   }
@@ -33,24 +34,7 @@ public class PickActivity extends Activity {
     if (uri == null) {
       PickBridge.done(null, null);
     } else {
-      final android.content.Context context = getApplicationContext();
-      // Off the main thread: decoding a big photo takes a moment.
-      new Thread(
-              () -> {
-                byte[] jpeg = null;
-                String problem = null;
-                try {
-                  jpeg = PickBridge.shrink(context, uri);
-                  if (jpeg == null) problem = "too big, however small it was made";
-                } catch (Throwable e) {
-                  // Errors too, as running out of memory is one: left alone
-                  // on a thread, any of them ends the app.
-                  Log.w("ekho-pick", "couldn't read a picture", e);
-                  problem = e.toString();
-                }
-                PickBridge.done(jpeg, problem);
-              })
-          .start();
+      Shrinking.start(getApplicationContext(), uri, PickBridge.size, PickBridge.max);
     }
     finish();
   }

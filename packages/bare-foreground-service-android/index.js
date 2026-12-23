@@ -48,13 +48,12 @@ exports.lastStop = function lastStop() {
   return json === '' ? null : JSON.parse(json)
 }
 
-// The last time the app's process crashed, froze or was killed for memory:
-// { reason, status, description, at, stack, trace }, or null. `stack` is an
-// uncaught Java exception's; `trace` a file of what Android wrote of it, to
-// delete once read: a tombstone (protobuf) for a native crash. Read once.
-exports.lastExit = function lastExit() {
-  const json = binding.lastExit()
-  return json === '' ? null : JSON.parse(json)
+// Why the app's processes ended since last asked, newest first: { process,
+// reason, status, description, importance, memory, at, stack, trace }. `stack`
+// is an uncaught Java exception's; `trace` a file of what Android wrote of it,
+// to delete once read: a tombstone (protobuf) for a native crash.
+exports.exits = function exits() {
+  return JSON.parse(binding.exits())
 }
 
 // Listen for direct messages while the app is closed, in a process of its

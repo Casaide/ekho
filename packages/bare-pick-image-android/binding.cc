@@ -143,8 +143,10 @@ on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg, jstring problem) {
   }
   if (problem != NULL) {
     const char *utf = jni->GetStringUTFChars(problem, NULL);
-    picked->problem = strdup(utf);
-    jni->ReleaseStringUTFChars(problem, utf);
+    if (utf != NULL) {
+      picked->problem = strdup(utf);
+      jni->ReleaseStringUTFChars(problem, utf);
+    }
   }
   int err = js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
   if (err != 0) free_picked(picked);

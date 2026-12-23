@@ -57,7 +57,7 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
 ' "$1" "$2"
 }
 
-# press <attribute> <pattern>: waits for it to show, up to half a minute.
+# press <attribute> <pattern>: waits for it to show, ten tries.
 press() {
   for _ in $(seq 10); do
     at=$(middle "$1" "$2")
@@ -103,7 +103,7 @@ for photo in "$work"/photos/*; do
     step=used && press text '^change picture' &&
     step=done || true
   now=$(adb shell pidof $app | tr -d '\r')
-  crashes=$(adb logcat -d -b crash | grep -c . || true)
+  crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
   if [ "$step" = done ] && [ "$now" = "$pid" ] && [ "$crashes" = 0 ]; then
     echo "ok   $name"
   else
@@ -118,13 +118,27 @@ for photo in "$work"/photos/*; do
   fi
 done
 
+# What reads the photo crashing: only that is lost, and it's said.
+press text '^add picture|^change picture' && sleep 5
+pid=$(adb shell pidof $app | tr -d '\r')
+adb shell "while [ -z \"\$(pidof $app:pick)\" ]; do :; done; kill -SEGV \$(pidof $app:pick)" &
+press resource-id 'icon_thumbnail|media_item' || true
+wait $!
+if press text "couldn't be read" && [ "$(adb shell pidof $app | tr -d '\r')" = "$pid" ]; then
+  echo 'ok   ekho outlives what reads photos'
+else
+  echo "FAIL ekho outlives what reads photos (pid '$pid' then '$(adb shell pidof $app | tr -d '\r')')"
+  adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]\+"' | head -30 || true
+  failed=1
+fi
+
 # What ended ekho is in its own log the next time, even a crash in native code.
-adb shell kill -SEGV "$(adb shell pidof $app | tr -d '\r')"
+adb shell kill -SEGV "$(adb shell pidof $app | tr -d '\r')" || true
 sleep 5
 adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
   "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" > /dev/null
 sleep 20
-said=$(adb shell cat "$files/errors.log" | tr -d '\r' | grep -A 12 'native crash' || true)
+said=$(adb shell cat "$files/errors.log" | tr -d '\r' | grep -A 12 "$app ended.*native crash" || true)
 if printf '%s' "$said" | grep -q 'SIGSEGV'; then echo "ok   a crash is told" && printf '%s\n' "$said"; else
   echo 'FAIL a crash is not told'
   adb shell cat "$files/errors.log" | grep -v '    at ' | tail -20

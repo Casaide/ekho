@@ -146,8 +146,8 @@ public class ServiceBridge {
     return json;
   }
 
-  // Why the app's process last ended, as JSON, or "": see LastExit. Read once.
-  public static String lastExit() throws Exception {
+  // Why the app's processes ended, as a JSON array: see LastExit. Each read once.
+  public static String exits() throws Exception {
     return LastExit.read(app);
   }
 

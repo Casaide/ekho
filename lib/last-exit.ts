@@ -2,27 +2,33 @@ import b4a from 'b4a'
 import { each, field, number } from './raw.ts'
 
 // Why Android says ekho's process ended (packages/bare-foreground-service-
-// android, lastExit), as lines for the log: with a crash in native code
+// android, exits), as lines for the log: with a crash in native code
 // nothing here had a chance to write one.
 
 export interface Exit {
+  process: string
   reason: string
   status: number
   description: string
+  // How much on screen it was, 100 being in front, and the kB it held.
+  importance: number
+  memory: number
   at: number
   // An uncaught Java exception's.
   stack?: string
 }
 
 // The most lines of a stack: past that it's the system's own.
-const DEEP = 40
+const DEEP = 25
 
 // `trace`: what Android wrote of it, a tombstone for a native crash, text for
 // a freeze.
 export function lastExit(exit: Exit, trace: Uint8Array | null): string {
-  const { reason, status, description, at, stack } = exit
-  const said = description === '' ? '' : ', ' + description
-  const lines = [`ended by itself at ${new Date(at).toISOString()}: ${reason} (${status}${said})`]
+  const { process, reason, status, description, importance, memory, at, stack } = exit
+  const about = [`status ${status}`, `importance ${importance}`, `${Math.round(memory / 1024)} MB`]
+  if (description !== '') about.push(description)
+  const when = new Date(at).toISOString()
+  const lines = [`${process} ended at ${when}: ${reason} (${about.join(', ')})`]
   if (stack !== undefined) lines.push(...first(stack))
   if (trace !== null) {
     lines.push(...(reason === 'native crash' ? tombstone(trace) : mainThread(b4a.toString(trace))))
@@ -46,7 +52,10 @@ function tombstone(data: Uint8Array): string[] {
   if (thread === null) return lines
   lines.push('on ' + words(thread, 2))
   for (const frame of each(thread, 4).slice(0, DEEP)) {
-    lines.push(`  ${words(frame, 6)} ${words(frame, 4)}+${number(frame, 5) ?? 0}`)
+    // A library without its functions' names still has where in it.
+    const name = words(frame, 4)
+    const at = name === '' ? '' : ` ${name}+${number(frame, 5) ?? 0}`
+    lines.push(`  ${words(frame, 6)} 0x${(number(frame, 1) ?? 0).toString(16)}${at}`)
   }
   return lines
 }

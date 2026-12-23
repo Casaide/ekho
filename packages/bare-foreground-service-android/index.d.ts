@@ -18,15 +18,18 @@ export interface LastStop {
   at: number
 }
 export function lastStop(): LastStop | null
-export interface LastExit {
+export interface Exit {
+  process: string
   reason: string
   status: number
   description: string
+  importance: number
+  memory: number
   at: number
   stack?: string
   trace?: string
 }
-export function lastExit(): LastExit | null
+export function exits(): Exit[]
 // What the listener watches while the app is closed: the Nostr key messages
 // come to and its secret (hex), the relays, saved contacts' keys by name, and
 // keys muted.

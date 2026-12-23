@@ -14,7 +14,7 @@ module.exports = function pick({ size = 640, max = 300 * 1024 } = {}) {
       const pending = waiting
       waiting = null
       if (pending === null) return
-      if (problem !== null) pending.reject(unreadable(problem))
+      if (problem !== null) pending.reject(failed(problem))
       else pending.resolve(data === null ? null : new Uint8Array(data))
     })
   }
@@ -40,8 +40,9 @@ module.exports.crop = function crop(picture, { x, y, side }, { size = 160, max =
   return data === null ? null : new Uint8Array(data)
 }
 
-function unreadable(problem) {
-  const err = new Error("Couldn't read a picture: " + problem)
-  err.code = 'UNREADABLE'
+function failed(problem) {
+  const err = new Error("Couldn't pick a picture: " + problem)
+  // PickActivity.java says it so when no picker opened.
+  err.code = problem === 'no picker' ? 'NO_PICKER' : 'UNREADABLE'
   return err
 }
