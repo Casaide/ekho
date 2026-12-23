@@ -9,7 +9,7 @@
 Every way ekho can send a message, in the order it tries them, then machines. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
 
 - **bluetooth**: your contacts' phones close by, tried first while one is in range. On from the start; turn it off from its screen. Computers without Bluetooth don't show it, as in the picture. See [[Bluetooth]].
-- **radio**: your Meshtastic radio. Connect or disconnect it, choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
+- **radio**: your Meshtastic radio. Connect or disconnect it, change to another, share it as a code (see [[People]]), make a private channel (see [[Channels]]), choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
 - **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. With one of your own there, you and a contact can keep to it: see [[People]].
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a feed of alerts. See [[Messaging]].
@@ -20,7 +20,11 @@ If an always-on device keeps IRC for you, the IRC row says **via** it (for examp
 
 ## Show radio channel messages
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio.png" width="260" align="right" alt="The radio's screen: its battery, how many radios it hears, and its channels">
+
 On: everything said on your radio's channels shows, strangers included. Off: only messages sent to you arrive. Each channel is its own chat, and with this on you can tap a channel under it to hide just that one. Hiding one never changes which IRC channel a radio channel shares.
+
+<br clear="right">
 
 ## Your devices
 

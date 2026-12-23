@@ -5,7 +5,9 @@
 # their width, as Play asks). ekho is online in them, to a made-up radio and
 # servers (docs/screenshots/world.py). Needs Linux with libwebkitgtk-6.0-4,
 # xvfb, xdotool, imagemagick and a C compiler, after npm install, as root (for
-# the radio's /dev/ttyACM0). About eight minutes.
+# the radio's /dev/ttyACM0). Node 22.18 or later draws the link's card, and with
+# playwright and the JetBrains Mono font it frames the listing's own pictures.
+# About eight minutes.
 set -e
 
 npx bare-build app.ts \
@@ -66,6 +68,7 @@ shot() {
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
   mkdir -p "$home/.ekho/files"
   python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
+  case $state in *--link* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -91,6 +94,7 @@ shot() {
 translations=--translations=$PWD/scripts/demo-translations.json
 
 shot docs/screenshots/phone-chats.png 390x844 '' ''
+shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
@@ -99,7 +103,12 @@ shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 # The same with the last message failed.
 shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
 # A machine that asks, and is answered.
-shot docs/screenshots/phone-machine.png 390x844 '' "machine:$(printf 'd4%.0s' $(seq 32))"
+shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4
+# Who can read a message by radio, on tapping the lock.
+shot docs/screenshots/phone-radio-private.png 390x844 '60,812' '!a7c3e91f'
+# The radio, and its code for others to scan.
+shot docs/screenshots/phone-radio.png 390x844 '332,32 100,306' ''
+shot docs/screenshots/phone-radio-share.png 390x844 '332,32 100,306 45,293' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -113,6 +122,8 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,408' '--radio-link irc:j
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
 shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,306 100,670 150,140 type:rangers 45,237' ''
+# A link a contact sent, as its preview.
+shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
 shot docs/screenshots/phone-position-map.png 390x844 '100,372' "--position --map $aiko"
@@ -124,7 +135,7 @@ shot docs/screenshots/phone-relay.png 390x844 '' '--relay irc:jules'
 # Files in a chat: one here, one waiting for a yes, one offered.
 shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '332,32 200,684' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '332,32 200,745' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
@@ -143,14 +154,23 @@ shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
 # Each step and the taps that reach it: get started, the radio's and IRC's
 # set up from the ways page, next on it, and linking from the welcome.
 n=0
-for step in 'welcome:' 'ways:77,436' 'radio:77,436 329,279' 'irc:77,436 329,357' \
-  'you:77,436 53,438' 'link:195,581'; do
+for step in 'welcome:' 'ways:77,436' 'radio:77,436 329,323' 'irc:77,436 329,400' \
+  'you:77,436 53,486' 'link:195,581'; do
   shot "$home/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
   n=$((n + 1))
 done
 montage "$home"/[0-9]-*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
 
 shot store/play/1-chats.png 405x810 '' ''
-shot store/play/2-thread.png 405x810 '' '!a7c3e91f'
+shot store/play/2-thread.png 405x810 '' "$anna"
 shot store/play/3-settings.png 405x810 347,32 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
+shot store/play/5-position.png 405x810 '100,372' "--position --map $aiko"
+shot store/play/6-channel.png 405x810 '347,32 100,306 100,655 150,140 type:rangers 45,237' ''
+
+# The listing's own, each in a frame under a few words, where there's a browser.
+if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then
+  node docs/screenshots/listing.cjs
+else
+  echo 'no playwright: store/play/listing/ is as it was'
+fi

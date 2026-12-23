@@ -20,7 +20,7 @@
 <p align="center">
   <img src="docs/screenshots/phone-chats.png" width="250" alt="Chats: people, channels, a public place and a home server in one list, sending over LoRa with 4 radios heard">
   &nbsp;
-  <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Lena that moves from LoRa to Nostr when she's out of range, and back">
+  <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Lena, with a reply and a reaction, private by radio and over the internet">
   &nbsp;
   <img src="docs/screenshots/phone-map.png" width="250" alt="The map: the radios around you, and a public chat you're in">
 </p>
@@ -43,11 +43,39 @@ You write to a person. ekho sends it by the first of these that reaches them, an
 
 ## What else it does
 
+<p align="center">
+  <img src="docs/screenshots/phone-position-map.png" width="250" alt="A position a contact sent, on the map with the radios around it">
+  &nbsp;
+  <img src="docs/screenshots/phone-link.png" width="250" alt="A link from a contact, shown as a preview with its picture">
+  &nbsp;
+  <img src="docs/screenshots/phone-channel-new.png" width="250" alt="A private radio channel just made, with contacts to send it to">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/phone-machine.png" width="250" alt="A home server asks whether to restart, and is answered">
+  &nbsp;
+  <img src="docs/screenshots/phone-feed.png" width="250" alt="Weather alerts from an ntfy topic as a feed, an urgent one outlined in red">
+</p>
+
+**With people**
+
+- **[Replies and reactions](https://github.com/Casaide/ekho/wiki/Messaging#replies-and-reactions)** whichever way a message travels. Tap a reply to go to the message it answers.
+- **[Positions](https://github.com/Casaide/ekho/wiki/Map#sending-a-position).** Send where you are, exactly or roughly, and see where someone is and how far.
 - **[Files](https://github.com/Casaide/ekho/wiki/Files)** of any size, straight from your phone to a contact's. On Android, share photos, links and words into a chat from other apps.
-- **[Meet in person](https://github.com/Casaide/ekho/wiki/Bluetooth)**, compare three words, and from then on see which messages are proven to be theirs.
+- **[Links, pictures and videos](https://github.com/Casaide/ekho/wiki/Messaging#links-pictures-sound-and-video)** from your contacts show in the chat. A stranger's wait for your tap.
+- **[Add someone in person](https://github.com/Casaide/ekho/wiki/Bluetooth)** by comparing three words. From then on their phone reaches yours over Bluetooth, with no internet.
+
+**With a radio**
+
+- **[Private radio channels](https://github.com/Casaide/ekho/wiki/Channels#private-radio-channels).** Make one in ekho, and hand it to people in a chat or as a code to scan.
+- **[Radios as contacts](https://github.com/Casaide/ekho/wiki/People#add-a-radio-from-its-link).** Open a radio's Meshtastic link to add it to someone, and share your own as a code.
 - **[A map](https://github.com/Casaide/ekho/wiki/Map)** of the radios around you and the public chats near them, with no internet.
-- **[Bitchat's public chats](https://github.com/Casaide/ekho/wiki/Messaging)** by area, and **[spam kept out](https://github.com/Casaide/ekho/wiki/Public-chats)** of every public chat.
-- **[Machines](https://github.com/Casaide/ekho/wiki/Machines):** your server or a script messages you, and you answer it.
+
+**And the rest**
+
+- **[Machines](https://github.com/Casaide/ekho/wiki/Machines).** Your server or a script messages you privately, over Nostr or ntfy, and you answer it.
+- **[Alerts](https://github.com/Casaide/ekho/wiki/Messaging#ntfy)** from the ntfy topics you follow, as a feed with their titles, emoji and pictures.
+- **[Bitchat's public chats](https://github.com/Casaide/ekho/wiki/Messaging#places-bitchat-location-channels)** by area, and **[spam kept out](https://github.com/Casaide/ekho/wiki/Public-chats)** of every public chat.
 - **[Translation](https://github.com/Casaide/ekho/wiki/Translation)** on your phone: read Bulgarian in English, write in many languages.
 - **[A locked backup](https://github.com/Casaide/ekho/wiki/Backup)** in one file, to bring everything to a new phone.
 - **[Your Mac](https://github.com/Casaide/ekho/wiki/Linking-a-Mac)** alongside your phone, and **[a device that's always on](https://github.com/Casaide/ekho/wiki/Always-on-device)** so nothing on IRC is missed.
@@ -90,12 +118,13 @@ Left in the background, ekho keeps listening. Swiped away, or closed by Android 
 | Way           | While ekho is closed                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Nostr         | You're still notified, and it's there when you open ekho.                                                          |
-| Your machines | You're still notified, through a push app.                                                                         |
+| Your machines | You're still notified: over ntfy through a push app, over Nostr by ekho itself.                                    |
+| ntfy topics   | They come in when you open ekho, while your server still has them.                                                 |
 | Radio         | It waits on your radio until you open ekho.                                                                        |
 | Bluetooth     | It waits on their phone until you're close again.                                                                  |
 | IRC           | It's missed, unless an [always-on device](https://github.com/Casaide/ekho/wiki/Always-on-device) keeps it for you. |
 
-Only **Force stop** in Android's settings silences everything until you open ekho again.
+A Nostr relay that makes you sign in is the exception: what's only there waits until you open ekho. Only **Force stop** in Android's settings silences everything until you open ekho again.
 
 **Why didn't my radio connect?**
 Most often the Meshtastic app still has it. Close that, then try again. More in [Troubleshooting](https://github.com/Casaide/ekho/wiki/Troubleshooting).
