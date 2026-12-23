@@ -29,6 +29,12 @@ pillow_heif.encode(
     'RGB;16', (W, H), (scene(16) << 8).tobytes(), out + '/deep.heic', quality=80
 )
 
+# Smooth and small, to tell a size limit from a format one.
+Image.fromarray(picture).resize((756, 1008)).save(out + '/small-source.png')
+pillow_heif.from_pillow(Image.open(out + '/small-source.png')).save(out + '/small.heic', quality=60)
+pillow_heif.from_pillow(Image.open(out + '/small-source.png').resize((W, H))).save(out + '/smooth.heic', quality=60)
+os.unlink(out + '/small-source.png')
+
 # A motion photo: the still, then a video in a box of its own.
 video = out + '/clip.mp4'
 subprocess.run(

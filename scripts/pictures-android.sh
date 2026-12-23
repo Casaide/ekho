@@ -99,7 +99,7 @@ for photo in "$work"/photos/*.heic; do
   press text '^home server' &&
     step=add && press text '^add picture' && sleep 5 &&
     step=pick && press resource-id 'icon_thumbnail|media_item' &&
-    step=cut && press text '^use this' &&
+    step=cut && press text "^use this|couldn't|picture couldn't" && sleep 2 &&
     step=used && press text '^change picture' &&
     step=done || true
   now=$(adb shell pidof $app | tr -d '\r')
@@ -109,6 +109,7 @@ for photo in "$work"/photos/*.heic; do
   else
     echo "FAIL $name: got as far as '$step' (pid '$pid' then '$now')"
     adb logcat -d -b crash | tail -60
+    adb logcat -d | grep -E 'ekho-pick|[Hh]eif|HEIC|hevc|FrameDecoder|MetadataRetriever|libstagefright|skia' | cut -c1-300 | head -80 || true
     adb logcat -d | grep -v AccessibilityNode | grep -E 'FATAL|Abort message|AndroidRuntime|ActivityManager|ImageDecoder|skia|ekho-pick|[Hh]eif|HEIC|StagefrightMeta|FrameDecoder|MediaMetadata|CCodec|libc  |lowmemorykiller|casa.cassidy|am_' | tail -60 || true
     adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true
     adb shell cat /sdcard/ui.xml | grep -o '\(text\|resource-id\|content-desc\)="[^"]\+"' | sort -u | head -60 || true
