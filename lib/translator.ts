@@ -137,18 +137,20 @@ export default class Translator extends EventEmitter {
   }
 
   // For when ekho ends: every model is told to unload before this returns, as
-  // nothing async runs after. One left loaded keeps the process waiting for it
-  // for good, its window gone.
+  // no timer or I/O runs after. One left loaded keeps the process waiting for
+  // it for good, its window gone. Unloading ends a batch under way, which
+  // nobody is told of: there's no screen left to show it on.
   close(): void {
+    this.removeAllListeners()
     this._turn++
     this._model = null
     this._queue = []
     for (const model of this._loaded) this._unload(model).catch(() => {})
   }
 
-  _unload(model: Model): Promise<unknown> {
-    this._loaded.delete(model)
-    return model.unload()
+  // Once each, whoever asks: turned off, then closed before that was done.
+  async _unload(model: Model): Promise<void> {
+    if (this._loaded.delete(model)) await model.unload()
   }
 
   // The translation of a text: ready, or null while it's on its way

@@ -108,14 +108,48 @@ test('closed while being turned off, the model is unloaded too', async (t) => {
   t.deepStrictEqual(unloaded, ['model'])
 })
 
-test('closed while its model loads, or never started, nothing is left loaded', async (t) => {
+test('closed while its model loads, the model is unloaded once it’s in', async (t) => {
   const unloaded: string[] = []
-  stuck(unloaded).close()
-  const tr = stuck(unloaded)
+  const model = {
+    runBatch: async (texts: string[]) => texts,
+    unload: async () => unloaded.push('model')
+  }
+  let loaded = (_model: typeof model) => {}
+  const tr = new Translator(
+    async () => files,
+    () => new Promise((resolve) => (loaded = resolve))
+  )
   const starting = tr.start()
+  await settle()
+  t.equal(tr.state, 'loading')
   tr.close()
+  loaded(model)
   await starting
-  t.deepStrictEqual(unloaded, [])
+  t.deepStrictEqual(unloaded, ['model'])
+})
+
+test('closed with a batch that then comes back, nobody is told and it’s unloaded once', async (t) => {
+  const unloaded: string[] = []
+  const told: string[][] = []
+  let answer = (_texts: string[]) => {}
+  const tr = new Translator(
+    async () => files,
+    async () => ({
+      runBatch: () => new Promise<string[]>((resolve) => (answer = resolve)),
+      unload: async () => unloaded.push('model')
+    })
+  )
+  tr.on('translated', (texts: string[]) => told.push(texts))
+  await tr.start()
+  tr.translate('Обиждам лесно')
+  await settle()
+  const stopping = tr.stop()
+  tr.close()
+  answer(['I offend easily'])
+  await stopping
+  await settle()
+  t.deepStrictEqual(unloaded, ['model'])
+  t.deepStrictEqual(told, [])
 })
 
 test('closing the languages unloads the one in use', async (t) => {
