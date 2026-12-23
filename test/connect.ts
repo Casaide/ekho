@@ -294,6 +294,40 @@ test('asked to connect: put off, or taken with a tap', async (t) => {
   t.notOk(texts(ui.root).includes('ask to connect on ekho'))
 })
 
+test('asking to connect shows as a card on both sides, and says once they say yes', async (t) => {
+  const { ana, bo, toBo } = pair()
+  const ui = new Ui(ana.messenger, {} as never, { compact: true })
+  ui.select(toBo)
+  ana.messenger.connect(toBo)
+  ui.render()
+  const list = (of: Ui) => texts(of._thread._list)
+  t.ok(list(ui).includes('you asked bo to chat privately'))
+  t.ok(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.notOk(
+    list(ui).some((s) => s.includes('npub')),
+    'not the line that went'
+  )
+  const [line] = ana.messenger.thread(toBo)
+  ui._thread._hold(line)
+  t.ok(texts(ui._thread._detail).includes(line.text), 'which is in its details')
+
+  deliver(ana, bo)
+  const toAna = bo.messenger.contacts.byNick('ana')!
+  const theirs = new Ui(bo.messenger, {} as never, { compact: true })
+  theirs.select(toAna)
+  theirs.render()
+  t.ok(list(theirs).includes('ana asked to chat privately'))
+  t.ok(list(theirs).includes('waiting for you to say yes'))
+
+  yes(bo)
+  relay(bo, ana)
+  ui.render()
+  theirs.render()
+  t.ok(list(ui).includes('connected. you can chat privately now'))
+  t.ok(list(theirs).includes('connected. you can chat privately now'))
+  t.notOk(list(ui).includes('waiting for bo to say yes in ekho'))
+})
+
 test('asked to connect directly: said what it shows, and taken with a tap', async (t) => {
   const { ana, toBo } = pair()
   ana.messenger.link(toBo, { nostr: BO })

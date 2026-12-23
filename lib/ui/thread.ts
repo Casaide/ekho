@@ -13,6 +13,7 @@ import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy
 import { parts, links, site, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
+import { invited } from '../connect.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
 import { named } from './node.ts'
@@ -1166,6 +1167,8 @@ export default class Thread {
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
     if (english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
+    } else if (asksToConnect(contact, msg)) {
+      this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
     }
     // In full, as its card doesn't say it. A radio's or channel's is only to
     // copy: a channel's holds its key.
@@ -1438,7 +1441,9 @@ export default class Thread {
     const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
     // Its card says which channel, where there's one for each link.
     const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
-    const shownText = translated && !both ? unlinked(english!) : sent
+    // Asking to connect: a card says it, and how it stands.
+    const asks = asksToConnect(contact, msg)
+    const shownText = asks ? '' : translated && !both ? unlinked(english!) : sent
     const body = plain
       ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
       : this._body(shownText)
@@ -1565,6 +1570,7 @@ export default class Thread {
             : 'radio channel'
           return this._radio(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
+    if (asks) cards.unshift(this._invitation(contact, msg))
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     if (children.length > 0) return view(whole, [top, bubble, ...cards])
     const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
@@ -1786,6 +1792,51 @@ export default class Thread {
     this.ui.openLink(url, theirs ? from : null, proven)
   }
 
+  // A line asking to connect on ekho (lib/connect.ts), ours or theirs: who
+  // asked and how it stands. The line itself, with its key and code, is in the
+  // details.
+  _invitation(contact: Contact, msg: Message): any {
+    const mine = msg.state !== 'received'
+    const name = displayName(contact)
+    const how = connected(contact)
+      ? 'connected. you can chat privately now'
+      : msg.state === 'failed'
+        ? "it didn't go"
+        : mine
+          ? 'waiting for ' + name + ' to say yes in ekho'
+          : 'waiting for you to say yes'
+    const card = view(
+      {
+        gap: 3,
+        padding: 8,
+        width: '100%',
+        maxWidth: 300,
+        alignSelf: mine ? 'flex-end' : 'flex-start',
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderRadius: 6,
+        backgroundColor: colors.panel,
+        cursor: 'pointer'
+      },
+      [
+        text(
+          mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately',
+          {
+            color: colors.text,
+            fontSize: 13,
+            fontWeight: 'bold'
+          }
+        ),
+        text(how, { color: connected(contact) ? colors.accent : colors.muted, fontSize: 11 })
+      ]
+    )
+    return press(
+      card,
+      () => this._toggle(msg),
+      () => this._hold(msg)
+    )
+  }
+
   // A radio or its channel, from a Meshtastic link: nothing to fetch, as the
   // link itself says what it is.
   _radio(what: string, name: string, mine: boolean, open: () => void, hold: () => void): any {
@@ -1959,6 +2010,7 @@ export default class Thread {
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
+      asksToConnect(contact, msg) ? [displayName(contact), connected(contact)].join() : '',
       Math.round(this._width)
     ].join('\u0000')
   }
@@ -2789,4 +2841,15 @@ function pathColor(via: Via): string {
 // A radio's link, or a radio channel's: ekho shows it itself.
 function opensHere(url: string): boolean {
   return parseLink(url) !== null || parseChannels(url) !== null
+}
+
+// A line asking to connect on ekho, in a conversation with one person: in a
+// channel it asks nobody.
+function asksToConnect(contact: Contact, msg: Message): boolean {
+  return !contact.channel && invited(msg.text) !== null
+}
+
+// Whether they can be written to privately, by having said yes or otherwise.
+function connected(contact: Contact): boolean {
+  return contact.nostr.length > 0 || contact.verified !== null
 }
