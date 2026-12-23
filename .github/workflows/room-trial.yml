@@ -1,0 +1,37 @@
+name: Room between two networks
+on:
+  push:
+    branches: [feat/machine-controls]
+permissions:
+  contents: read
+jobs:
+  room:
+    runs-on: ubuntu-latest
+    steps: &setup
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 22, package-manager-cache: false }
+      - run: npm install --ignore-scripts && npm install -g bare
+      - if: github.job == 'room'
+        run: |
+          git clone -q https://github.com/subsystemio/runtime /tmp/t/runtime
+          git clone -q https://github.com/subsystemio/master-control /tmp/t/mc
+          cd /tmp/t/mc && git checkout -q 4a4b386 && git -C ../runtime checkout -q 2109a0d
+          npm pkg set 'dependencies.@subsystemio/runtime=file:../runtime'
+          npm install --ignore-scripts --install-links
+          mkdir -p /tmp/room/mcp/.identity
+          printf '%s' "room-$GITHUB_RUN_ID" | openssl dgst -sha256 -binary > /tmp/room/mcp/.identity/seed
+          bare "$GITHUB_WORKSPACE/scripts/room-trial/room.cjs" /tmp/t/mc /tmp/room 9080 public > /tmp/room.log 2>&1 &
+          for i in $(seq 200); do curl -s -X POST localhost:9081/approve > /dev/null || true; sleep 1; done
+          cat /tmp/room.log
+      - if: github.job == 'client'
+        run: |
+          printf '%s' "room-$GITHUB_RUN_ID" | openssl dgst -sha256 -binary > /tmp/seed
+          key=$(node -e "const c=require('hypercore-crypto');console.log(c.keyPair(require('fs').readFileSync('/tmp/seed')).publicKey.toString('hex'))")
+          sleep 40
+          bare scripts/room-trial/client.ts "$key"
+  client:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    steps: *setup
