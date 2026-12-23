@@ -41,6 +41,8 @@ export default class Presence extends EventEmitter {
 
   _nodes: Map<string, Node>
   _channels: Map<string, Set<string>>
+  // Channels whose list is from before IRC dropped.
+  _old: Set<string>
 
   constructor(heard: Heard) {
     super()
@@ -50,6 +52,7 @@ export default class Presence extends EventEmitter {
 
     this._nodes = new Map()
     this._channels = new Map()
+    this._old = new Set()
   }
 
   // A node the radio knows, with its names.
@@ -76,6 +79,7 @@ export default class Presence extends EventEmitter {
 
   names(channel: string, nicks: string[]): void {
     this._channels.set(channel, new Set(nicks))
+    this._old.delete(channel)
     this.emit('change')
   }
 
@@ -132,14 +136,30 @@ export default class Presence extends EventEmitter {
     }
     const json = (m: Map<string, Set<string>>) =>
       JSON.stringify([...m].map(([c, n]) => [c, [...n]]))
+    this._old.clear()
     if (json(channels) === json(this._channels)) return
     this._channels = channels
+    this.emit('change')
+  }
+
+  // IRC dropped, and may be right back: who was there is kept until each
+  // channel says again, or `settleIrc`.
+  dropIrc(): void {
+    this._old = new Set(this._channels.keys())
+  }
+
+  // Long enough: a channel that hasn't said who's there since is forgotten.
+  settleIrc(): void {
+    if (this._old.size === 0) return
+    for (const channel of this._old) this._channels.delete(channel)
+    this._old.clear()
     this.emit('change')
   }
 
   // IRC went away: nobody is known to be there any more.
   clearIrc(): void {
     this._channels.clear()
+    this._old.clear()
     this.emit('change')
   }
 

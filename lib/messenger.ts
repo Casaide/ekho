@@ -145,10 +145,13 @@ export interface Status {
   // The paths that can send now, in the order they're tried: a linked
   // device names the path a message will take before the phone answers.
   live?: Via[]
+  // The ways still connecting there, for a linked device to keep showing
+  // what it did (lib/steady.ts): never for how a message goes.
+  coming?: string[]
 }
 
 // The order paths are tried in.
-const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -268,6 +271,8 @@ export default class Messenger extends EventEmitter {
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
+  // The ways still connecting, as the app says.
+  coming: () => string[]
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
   _own: Own | null
@@ -357,6 +362,7 @@ export default class Messenger extends EventEmitter {
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
+    this.coming = () => []
     this.near = new Set()
     this.locks = {}
     this.across = new Set()
@@ -1996,12 +2002,14 @@ export default class Messenger extends EventEmitter {
         .filter((c) => c.live() && this.paths.enabled(c.name))
         .map((c) => networkOf(c))
     )
+    const coming = this.coming()
     return {
       radio: this.radio !== null,
       irc: this.ircUp(),
       heard: this.heard.count(),
       route: this.route(),
-      live: PREFER.filter((via) => live.has(via)) as Via[]
+      live: PREFER.filter((via) => live.has(via)) as Via[],
+      ...(coming.length > 0 ? { coming } : {})
     }
   }
 
@@ -2067,38 +2075,10 @@ export default class Messenger extends EventEmitter {
         ...(sealed ? { sealed: true as const } : {})
       })
     } else {
-      // Behind what was written before it, whichever way each goes.
-      this.sendNow()
       this._dispatch(contact, msg)
     }
 
     return msg
-  }
-
-  // Whether something written just now hasn't gone out yet.
-  get unsent(): boolean {
-    return this._unsent.length > 0
-  }
-
-  // What was written just now goes out at once: ekho is pausing or closing.
-  sendNow(): void {
-    while (this.unsent) this._sendNext()
-  }
-
-  _sendNext(): void {
-    const next = this._unsent.shift()
-    if (next === undefined) return
-    // They may have been joined into someone else meanwhile.
-    const { msg } = next
-    try {
-      this._dispatch(this.contacts.get(msg.contact) ?? next.contact, msg)
-    } catch (err) {
-      // Said on the message, to try again: its words have left the box, and
-      // the ones after it still go.
-      msg.state = 'failed'
-      msg.reason = (err as Error).message
-      this.emit('update', msg)
-    }
   }
 
   // By a way only the two of you can read, whichever way messages go now: it

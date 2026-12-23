@@ -19,6 +19,8 @@ export interface Overview {
   action: 'radio' | 'setup' | null
   // Worth saying before anything else: the radio's battery is low.
   warning?: string
+  // What's shown is from before, and these are still on their way.
+  loading?: string
 }
 
 export interface Local {
@@ -38,6 +40,8 @@ export interface Local {
   // (`irc · bluetooth`), since Bluetooth never sets it for everyone.
   near: number
   battery?: Battery | null
+  // Paths shown as up from before, while they connect (lib/steady.ts).
+  held?: string[]
 }
 
 export interface Linked {
@@ -47,6 +51,10 @@ export interface Linked {
   remote: Status | null
   // Its radio's battery.
   battery?: Battery | null
+  // Shown as before, while it's found again.
+  held?: boolean
+  // Its paths shown as up from before, while they connect there.
+  loading?: string[]
 }
 
 const busy = (state: LinkState) => state === 'connecting' || state === 'waiting'
@@ -56,7 +64,16 @@ function nodes(count: number): string {
 }
 
 export function overview(local: Local): Overview {
-  return warned(near(local), local.radio === 'on' ? local.battery : null)
+  const line = warned(near(local), local.radio === 'on' ? local.battery : null)
+  return loading(line, local.held ?? [])
+}
+
+// Only what the line names: another one still loading changes nothing said.
+function loading(line: Overview, held: string[]): Overview {
+  const named = held.filter((via) => line.tone === 'other' || via === line.tone)
+  if (named.length === 0) return line
+  const names = named.map((via) => (via === 'lora' ? 'radio' : (LABELS[via] ?? via)))
+  return { ...line, loading: names.join(' and ') + ' loading' }
 }
 
 function warned(line: Overview, battery: Battery | null = null): Overview {
@@ -72,7 +89,11 @@ function near(local: Local): Overview {
 }
 
 function route(local: Local): Overview {
-  if (local.lora) return { tone: 'lora', head: 'lora', why: nodes(local.heard), action: null }
+  if (local.lora) {
+    // None yet: only while it's shown from before.
+    const why = local.heard === 0 ? 'radio loading' : nodes(local.heard)
+    return { tone: 'lora', head: 'lora', why, action: null }
+  }
 
   if (local.ircLive) {
     const via = local.via === null ? '' : 'via ' + local.via + ' · '
@@ -105,7 +126,9 @@ function route(local: Local): Overview {
 // A device linked to a phone: the phone's route, said once.
 export function linkedOverview(linked: Linked): Overview {
   const radio = linked.online && linked.remote !== null && linked.remote.radio
-  return warned(phoneRoute(linked), radio ? linked.battery : null)
+  const line = warned(phoneRoute(linked), radio ? linked.battery : null)
+  if (linked.held) return { ...line, loading: 'finding your phone' }
+  return loading(line, linked.loading ?? [])
 }
 
 function phoneRoute(linked: Linked): Overview {
@@ -120,7 +143,7 @@ function phoneRoute(linked: Linked): Overview {
     return {
       tone: 'lora',
       head: 'lora',
-      why: 'via your phone · ' + nodes(remote.heard),
+      why: 'via your phone · ' + (remote.heard === 0 ? 'radio loading' : nodes(remote.heard)),
       action: null
     }
   }

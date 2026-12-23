@@ -1,5 +1,6 @@
 import { displayName } from '../contacts.ts'
 import { LOADING, NOBODY } from './role.ts'
+import type { Role } from './role.ts'
 import { said } from '../battery.ts'
 import type Ui from './index.ts'
 import {
@@ -75,12 +76,13 @@ export default class Settings {
     const tile = view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, [
       echo,
       view({ flex: 1, gap: 4 }, [
-        text(live ? 'sending over ' + line.head : line.head, {
+        // Only what's up now can be said to send.
+        text(live && line.loading === undefined ? 'sending over ' + line.head : line.head, {
           color: tone,
           fontSize: 15,
           fontWeight: 'bold'
         }),
-        text(line.why, { color: colors.soft, fontSize: 12 }, 2)
+        text(line.loading ?? line.why, { color: colors.soft, fontSize: 12 }, 2)
       ]),
       ...(line.action === null ? [] : [text('›', { color: colors.accent, fontSize: 16 })])
     ])
@@ -366,7 +368,7 @@ export default class Settings {
     const roles = this.ui.messenger.paths.carriers
       .filter((c) => c.name === 'irc' || (c as { network?: string }).network === 'irc')
       .map((c) => this.ui.role(c.name))
-    const role = roles.includes('in use') ? 'in use' : roles.includes('ready') ? 'ready' : 'off'
+    const role = ['in use', 'ready', LOADING].find((r) => roles.includes(r as Role)) ?? 'off'
     return role === 'off' && this.ui.setup.server.host === '' ? 'set up ›' : role
   }
 
