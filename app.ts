@@ -42,7 +42,8 @@ import Irc from './lib/irc.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
-import { load as loadSetup, canConnect } from './lib/setup.ts'
+import Refusals from './lib/refusals.ts'
+import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
@@ -67,7 +68,6 @@ import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import Machines from './lib/machines.ts'
 import type { MachinesState, SenderPush } from './lib/machines.ts'
-import { parseInvite } from 'anypath/ways'
 import type { Around } from './lib/hub.ts'
 import type { Battery } from './lib/battery.ts'
 import BatteryLog from './lib/battery-log.ts'
@@ -269,15 +269,26 @@ const nostrSecret: Uint8Array = part(
   () => crypto.randomBytes(32)
 )
 // Made once unlinked, at start or later.
+const refusals = new Refusals(
+  (url) => relaySockets.get(url),
+  (url) => nostr?.up(url) === true
+)
 const makeNostr = () =>
   starts.run(
     'nostr',
-    () =>
-      new NostrCarrier(nostrSecret, {
+    () => {
+      const made = new NostrCarrier(nostrSecret, {
         state: saved?.nostrSeen ?? undefined,
-        // One used only for a contact who asked for it (lib/only-relay.ts).
+        // One used only for a contact who asked for it (lib/only-relay.ts), or
+        // for a machine that's on it.
         aside: (url) => !setup.relays.includes(url)
-      }),
+      })
+      made.on('refused', ((url: string, reason: string, was: boolean) => {
+        log.info('nostr: ' + url + ' won’t serve us: ' + reason)
+        refusals.refused(url, was)
+      }) as never)
+      return made
+    },
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
@@ -378,6 +389,10 @@ const ground = starts.run(
   undefined
 )
 
+// Until what was just written is on the screen, in milliseconds: Android draws
+// it in one frame and scrolls down to it in the next.
+const DRAWN = 60
+
 const messengerOpts = {
   ...(nostr === null ? {} : { nostr }),
   ...(ntfy === null ? {} : { ntfy }),
@@ -391,7 +406,15 @@ const messengerOpts = {
     ? savedChannels.filter((id) => !isUrl(id) && !isCell(id))
     : setup.channels,
   topics: linkedAtStart ? savedChannels.filter(isUrl) : setup.ntfy,
-  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places
+  places: linkedAtStart ? savedChannels.filter(isCell).map((id) => id.slice(4)) : setup.places,
+  // Sealing a message holds the screen for longer than a tap should take
+  // (some 100 ms on a phone), so what you wrote is drawn first.
+  later: (fn: () => void) => {
+    // Counted from the end of this turn, once it's drawn, however long that
+    // takes.
+    if (shownUi?.visible === true) setImmediate(() => setTimeout(fn, DRAWN))
+    else fn()
+  }
 }
 // Who's in the places on the map, while it's open and the user asked for it.
 const watching = new Watching(() => syncGeo())
@@ -443,6 +466,7 @@ const makeMachines = (state: MachinesState | null) =>
     save: () => saveNow({ sync: true }),
     picture: (contact) => facePicture(contact),
     linked: () => linker.linked,
+    nostr: () => setup.nostr,
     leaving: () => ['opening', 'ready'].includes(shownUi?.backups?.restoring ?? ''),
     state
   })
@@ -874,8 +898,16 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
 }
 
 messenger.on('message', save)
-Bare.on('suspend', () => saveNow())
-Bare.on('exit', () => saveNow())
+// What was just written is kept before it's sent, which may take longer than
+// ekho has left.
+function saveAndSend(): void {
+  saveNow()
+  if (!messenger.unsent) return
+  guard('messages', () => messenger.sendNow())
+  saveNow()
+}
+Bare.on('suspend', saveAndSend)
+Bare.on('exit', saveAndSend)
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -1469,6 +1501,9 @@ const ui = new Ui(
       setup.relays = setup.relays.filter((r) => r !== url)
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
+      // One a machine is on is connected to again, for that alone.
+      relayLinks.get(url)?.stop()
+      relayLinks.delete(url)
       syncRelays()
       syncGeo()
       save()
@@ -1967,7 +2002,9 @@ const relayLinks = new Map<string, Link>()
 const relaySockets = new Map<string, any>()
 
 function openRelay(url: string): Promise<Connection> {
-  const socket = track(new ws.Socket(url, { maxPayload: 65536 }))
+  // Far more than the carrier reads: it passes over a longer frame, where the
+  // socket would close.
+  const socket = track(new ws.Socket(url, { maxPayload: 1024 * 1024 }))
   socket.on('error', (err: Error) => log.info('nostr: ' + url + ': ' + err.message))
   relaySockets.set(url, socket)
   nostr!.attach(url, socket)
@@ -2141,6 +2178,7 @@ function tellLinked() {
   linker.hub.around({
     answers: true,
     machines: true,
+    relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,
     radioChannels,
@@ -2238,7 +2276,10 @@ messenger.on('contacts', () => {
   setup.ntfy = contacts.filter((c) => isUrl(c.id)).map((c) => c.id)
 })
 // Before the phone's pictures come in, this device's own go.
-linker.on('joined', () => guard('rooms', () => sharing?.close()))
+linker.on('joined', () => {
+  guard('rooms', () => sharing?.close())
+  guard('profiles', () => profiling?.profiles.leaveGiven())
+})
 // Linked: the radio and IRC are the hub's, and our own would fight it for
 // them (servers often allow one connection per nick). Unlinked: ours come
 // back.
@@ -2436,7 +2477,7 @@ if (Bare.platform === 'android' && openUrl !== null) {
     guard('opening a link', () => {
       const url = opened()
       if (url === null) return
-      const invite = parseInvite(url)
+      const invite = machineLink(url)
       if (invite !== null) return ui.addMachine(invite)
       // A machine's notification, tapped.
       const contact = messenger.contacts.byMachine(url.slice('anypath://chat/'.length))

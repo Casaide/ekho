@@ -57,6 +57,7 @@ import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
+import Feed from './feed.ts'
 import MachinesScreen from './machines.ts'
 import NodeScreen from './node.ts'
 import ChannelScreen from './channel.ts'
@@ -419,6 +420,8 @@ export default class Ui extends EventEmitter {
   // Built by _build too.
   _chats!: Chats
   _thread!: Thread
+  // An ntfy topic's alerts, in the conversation's place.
+  _feed!: Feed
   _contact!: ContactScreen
   _side!: ContactScreen
   _settings!: Settings
@@ -647,7 +650,7 @@ export default class Ui extends EventEmitter {
     // on screen, Android opened it again, not the reader: they stay where
     // they were reading.
     const typing = Date.now() - this._returned > RETURNING
-    if (height > 0 && typing && this.page === 'thread') this._thread.toEnd()
+    if (height > 0 && typing && this._screenFor(this.page) === this._thread) this._thread.toEnd()
   }
 
   // Every screen and the frame around them, built in the theme's colours.
@@ -657,6 +660,7 @@ export default class Ui extends EventEmitter {
     this.linkCard = new LinkCard(this)
     this._chats = new Chats(this)
     this._thread = new Thread(this)
+    this._feed = new Feed(this)
     this._contact = new ContactScreen(this)
     this._side = new ContactScreen(this, { side: true })
     this._settings = new Settings(this)
@@ -918,6 +922,7 @@ export default class Ui extends EventEmitter {
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
     this._thread.opened()
+    this._feed.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
@@ -990,14 +995,20 @@ export default class Ui extends EventEmitter {
     else this.open('share')
   }
 
-  // Into that chat's message box, with chats behind it. Nothing is sent.
+  // Into that chat's message box, or a topic's, with chats behind it. Nothing is sent.
   shareWith(contact: Contact): void {
     const { text: words, files } = this.incoming!
     this.incoming = null
-    this._thread.add(contact, words, files)
     this.tab = 'chats'
     this.page = 'chats'
     this._history = []
+    // A topic has no message box: into its details, where posting is.
+    if (isTopic(contact)) {
+      this.select(contact)
+      this._contact.write(contact, words)
+      return this.open('contact')
+    }
+    this._thread.add(contact, words, files)
     this.select(contact)
   }
 
@@ -1684,10 +1695,14 @@ export default class Ui extends EventEmitter {
     return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
   }
 
-  // Whether one can be added here: a phone, or a device linked to one.
-  takesMachines(): boolean {
+  // Whether one can be added here: on Nostr relays by any device with a Nostr
+  // of its own, on ntfy by a phone, or either by a device linked to one.
+  // Without `invite`, whether any can.
+  takesMachines(invite: Invite | null = null): boolean {
     if (this.linking.role === 'linked') return true
-    return this.machines !== null && this.machines.here
+    if (this.machines === null) return false
+    const onRelays = invite === null || 'relays' in invite
+    return this.machines.here || (onRelays && this.messenger.nostr !== null)
   }
 
   // Our key as machines see it: the phone's, when linked.
@@ -1721,10 +1736,11 @@ export default class Ui extends EventEmitter {
 
   // The file of someone's picture, if they're saved and sent one, else the one
   // on their card in a private channel you share, or of the one set for
-  // everyone in a channel; null for none.
+  // everyone in a channel, or the one you gave a machine or topic; null for
+  // none.
   picture(contact: Contact): string | null {
     if (this.profiling === null) return null
-    if (contact.channel) return this.profiling.room(contact)
+    if (contact.channel && !isTopic(contact)) return this.profiling.room(contact)
     const theirs = this.profiling.picture(contact)
     if (theirs !== null || this.sharing === null) return theirs
     for (const key of contact.nostr) {
@@ -1945,6 +1961,7 @@ export default class Ui extends EventEmitter {
     return [
       this._chats,
       this._thread,
+      this._feed,
       this._contact,
       this._side,
       this._settings,
@@ -1987,7 +2004,7 @@ export default class Ui extends EventEmitter {
       bluetooth: this._bluetooth,
       profile: this._profile,
       meet: this._meet,
-      thread: this._thread,
+      thread: this.selected !== null && isTopic(this.selected) ? this._feed : this._thread,
       contact: this._contact,
       setup: this._setup,
       log: this._log,

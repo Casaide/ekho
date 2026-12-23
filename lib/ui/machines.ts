@@ -1,9 +1,9 @@
 import type Ui from './index.ts'
-import type { Contact } from '../types.ts'
+import type { Contact, MachineAddress } from '../types.ts'
 import type { MachineStatus } from '../machines.ts'
-import { parseInvite } from 'anypath/ways'
 import { shortKey } from 'anypath/keys'
-import { displayName } from '../contacts.ts'
+import { displayName, machineRelays } from '../contacts.ts'
+import { machineLink } from '../setup.ts'
 import {
   colors,
   view,
@@ -55,7 +55,7 @@ export default class MachinesScreen {
 
     content.appendChild(
       says(
-        'a server, a script or your home can message you, and you can answer. private, through an ntfy server you choose.',
+        'a server, a script or your home can message you, and you can answer. private, through an ntfy server or nostr relays you choose on the machine.',
         colors.soft
       )
     )
@@ -76,10 +76,10 @@ export default class MachinesScreen {
   // Before anything is saved: what it is, and the keys to compare.
   _ask(): void {
     const { content } = this._body
-    const { key, inbox, name } = this.ui.adding!
+    const { key, name } = this.ui.adding!
     const known = this.ui.messenger.contacts.byMachine(key)
     const called = known !== null ? displayName(known) : name || 'a machine with no name'
-    if (!this.ui.takesMachines()) {
+    if (!this.ui.takesMachines(this.ui.adding)) {
       content.appendChild(says(ELSEWHERE))
       content.appendChild(button('ok', () => this._leave(), chip(colors.accent)))
       return
@@ -87,23 +87,29 @@ export default class MachinesScreen {
     content.appendChild(label(known?.saved ? 'add it again?' : 'add this machine?'))
     content.appendChild(text(called, { color: colors.text, fontSize: 17, fontWeight: 'bold' }))
     content.appendChild(fact('its key', shortKey(key)))
-    content.appendChild(fact('through', new URL(inbox).host))
+    hosts(this.ui.adding!).forEach((host, i) => {
+      content.appendChild(fact(i === 0 ? 'through' : '', host))
+    })
     const own = this.ui.ownKey()
     if (own !== null) content.appendChild(fact('your key', shortKey(own)))
-    const moved = known?.saved && known.machine!.inbox !== inbox
-    if (moved) {
+    const from = known?.saved ? where(known.machine!) : null
+    const to = where(this.ui.adding!)
+    if (from !== null && from !== to) {
       content.appendChild(
         says(
           'this changes where what you write goes: from ' +
-            where(known.machine!.inbox) +
+            from +
             ' to ' +
-            where(inbox) +
+            to +
             '. add it only if you just set ' +
             called +
             ' up again.',
           colors.failed
         )
       )
+    }
+    if (this._needsNostr()) {
+      content.appendChild(says('nostr is off. adding it turns nostr on, as it comes that way.'))
     }
     content.appendChild(
       says(
@@ -147,14 +153,19 @@ export default class MachinesScreen {
   }
 
   _paste(): void {
-    const invite = parseInvite(this._link.value.trim())
+    const invite = machineLink(this._link.value)
     this._wrong = invite === null
     if (invite === null) return this.render()
     this._link.value = ''
     this.ui.addMachine(invite)
   }
 
+  _needsNostr(): boolean {
+    return 'relays' in this.ui.adding! && !linked(this.ui) && !this.ui.setup.nostr
+  }
+
   _add(): void {
+    if (this._needsNostr()) this.ui.actions.setNostr(true)
     const contact = this.ui.messenger.addMachine(this.ui.adding!)
     this.ui.adding = null
     // Something shared still waits for its chat.
@@ -192,19 +203,47 @@ export function standing(ui: Ui, contact: Contact): any[] {
   const yours = own === null ? [] : [fact('your key', shortKey(own))]
   // Linked, it's the phone's: its machine, and its key.
   if (linked(ui)) return [says(name + ' messages you through your phone.'), ...yours]
+  const relays = machineRelays(contact).length > 0
   switch (status) {
+    case 'off':
+      return [
+        says('nostr is off, so ' + name + ' can’t message you, nor you it.', colors.failed),
+        row([button('turn on nostr', () => ui.actions.setNostr(true), primary())])
+      ]
+    case 'away':
+      return [
+        says(
+          (machineRelays(contact).length === 1 ? 'its relay isn’t' : 'none of its relays is') +
+            ' connected right now. messages go and come once this device reaches it.'
+        ),
+        ...yours
+      ]
     case 'on':
-      return [says(name + ' can message you, even when ekho is closed.'), ...yours]
+      return [
+        says(
+          machines.here
+            ? name +
+                ' can message you, even when ekho is closed' +
+                (relays ? ', unless its relay asks you to sign in.' : '.')
+            : name + ' can message you. what it says while ekho is closed comes when you open it.'
+        ),
+        ...yours
+      ]
     case 'telling':
       return [
-        says('telling ' + name + ' how to reach this phone… it needs its ntfy server online.'),
+        says(
+          'telling ' +
+            name +
+            ' how to reach you… ' +
+            (relays ? 'its relay hasn’t taken it yet.' : 'it needs its ntfy server online.')
+        ),
         ...yours
       ]
     case 'told':
       return [
         says(
           name +
-            ' was told how to reach this phone, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
+            ' was told how to reach you, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
         ),
         ...yours,
         says('if it stays like this, run "anypath link" on it and add it again.')
@@ -240,9 +279,9 @@ export function standing(ui: Ui, contact: Contact): any[] {
 }
 
 const ELSEWHERE =
-  'machines message a phone. link this device to your phone, and what they say shows here too.'
+  'machines on ntfy message a phone. link this device to your phone, and what they say shows here too.'
 
-const FINE: MachineStatus[] = ['on', 'told', 'telling', 'starting']
+const FINE: MachineStatus[] = ['on', 'told', 'telling', 'starting', 'away']
 
 const SHORT: Record<MachineStatus, string> = {
   on: 'can message you',
@@ -253,7 +292,9 @@ const SHORT: Record<MachineStatus, string> = {
   choose: 'choose a push app',
   refused: 'your push app said no',
   broken: 'its messages can’t reach you',
-  elsewhere: 'messages your phone'
+  elsewhere: 'messages your phone',
+  off: 'needs nostr on to reach you',
+  away: 'its relay isn’t connected'
 }
 
 export function fact(name: string, value: string): any {
@@ -271,7 +312,14 @@ function linked(ui: Ui): boolean {
   return ui.linking.role === 'linked'
 }
 
-// A topic, to tell from another: its server, and the topic as it's random.
-function where(inbox: string): string {
-  return inbox.replace(/^https?:\/\//, '')
+// Where a machine reads, to tell from another: the server and the topic, as
+// that's random, or its relays.
+function where(machine: MachineAddress): string {
+  const urls = 'relays' in machine ? [...machine.relays].sort() : [machine.inbox]
+  return urls.map((url) => url.replace(/^\w+:\/\//, '')).join(', ')
+}
+
+function hosts(machine: MachineAddress): string[] {
+  const urls = 'relays' in machine ? machine.relays : [machine.inbox]
+  return urls.map((url) => new URL(url).host)
 }

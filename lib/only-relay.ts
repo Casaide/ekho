@@ -1,5 +1,5 @@
 import { proven } from './agreements.ts'
-import { onlyRelay } from './contacts.ts'
+import { machineRelays, onlyRelay } from './contacts.ts'
 import { relay } from './setup.ts'
 import type Messenger from './messenger.ts'
 import type { Contact, OnlyRelay } from './types.ts'
@@ -242,10 +242,14 @@ export default class OnlyRelays {
     for (const c of all) if (onlyRelay(c) === null) this._messenger.resend(c, now - AGAIN)
     this._messenger.sendWaiting()
     // A connection can drop with no word, and then nothing comes in either.
+    // A machine's relays are the only way to it too.
     const due = now - this._checked >= CHECK
-    const quiet = due ? kept : kept.filter((c) => this._unanswered(c, now))
+    const { contacts } = this._messenger
+    const machines = contacts.all().filter((c) => c.saved && machineRelays(c).length > 0)
+    const quiet = [...kept, ...machines].filter((c) => due || this._unanswered(c, now))
     if (due) this._checked = now
-    if (quiet.length > 0) this.oncheck([...new Set(quiet.map((c) => onlyRelay(c)!))])
+    const urls = quiet.flatMap((c) => onlyRelay(c) ?? machineRelays(c))
+    if (urls.length > 0) this.oncheck([...new Set(urls)])
   }
 
   _unanswered(contact: Contact, now: number): boolean {
@@ -543,13 +547,15 @@ export function joined(mine: OnlyRelay | null, theirs: OnlyRelay | null): OnlyRe
 }
 
 // The relays wanted for some contacts only, each with who, given those used
-// for everyone.
+// for everyone: one kept to with someone, or a machine's.
 export function alone(contacts: Contact[], relays: string[]): Map<string, Contact[]> {
   const found = new Map<string, Contact[]>()
   for (const contact of contacts) {
     const url = contact.onlyRelay?.url ?? null
-    if (url === null || relays.includes(url)) continue
-    found.set(url, [...(found.get(url) ?? []), contact])
+    const machine = contact.saved ? machineRelays(contact) : []
+    for (const one of new Set([...(url === null ? [] : [url]), ...machine])) {
+      if (!relays.includes(one)) found.set(one, [...(found.get(one) ?? []), contact])
+    }
   }
   return found
 }

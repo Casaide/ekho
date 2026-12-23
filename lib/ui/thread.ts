@@ -7,7 +7,7 @@ import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
+import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
@@ -47,6 +47,7 @@ import Offers from './offers.ts'
 import type { Offer } from './offers.ts'
 import { awayOf, placeOf } from './position.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
+import { image } from './image.ts'
 import type { Now } from './attachment.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -78,7 +79,6 @@ import {
   lock as padlock,
   topBar,
   titled,
-  fitOnApple,
   primary,
   avatar
 } from './kit.ts'
@@ -133,13 +133,13 @@ const REASONS: Record<string, string> = {
   NOT_FOLLOWED: 'not met in person yet'
 }
 
-const { Clipboard, TextFragment, Image, WebView } = native
+const { Clipboard, TextFragment, WebView } = native
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
 
 // What a state means, for the details of a message.
-function meaning(msg: Message): string {
+export function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.bridged !== undefined) {
     return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
@@ -1186,14 +1186,15 @@ export default class Thread {
   // the reader moves on.
   _toBottom(): void {
     this._drop()
-    this._tries = TRIES
+    this._tries = TRIES + EARLY
     this._chase()
   }
 
   _chase(): void {
     this._scroll(Number.MAX_SAFE_INTEGER)
     if (this._reach() - this._list.contentOffset.y < 1 || this._tries-- === 0) return
-    this._timers = [setTimeout(() => this._chase(), 50)]
+    // Closely at first: a line just added is out of view until it's there.
+    this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
   }
 
   // How far down the list can be scrolled. Android's leaves out the padding
@@ -2007,7 +2008,7 @@ export default class Thread {
           ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
               text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
             ])
-          : picture(preview.image!, preview.turn, 232, 174, 'contain')
+          : image(preview.image!, preview.turn, 232, 174, 'contain')
       const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
       return press(
         view({ ...card, padding: 4, gap: 4, alignSelf: side }, [inside, from]),
@@ -2041,7 +2042,7 @@ export default class Thread {
       [about]
     )
     if (preview?.image) {
-      row.insertBefore(picture(preview.image, preview.turn, 56, 56, 'cover'), about)
+      row.insertBefore(image(preview.image, preview.turn, 56, 56, 'cover'), about)
     }
     return press(row, open, hold)
   }
@@ -2695,7 +2696,7 @@ export default class Thread {
     const tr = this._translator()
     const contact = this.ui.selected
     const code = contact === null ? null : this.ui.languageOf(contact)
-    const options = this.ui.languages !== null || (contact !== null && !isTopic(contact))
+    const options = this.ui.languages !== null || contact !== null
     this._composer.setOptions(options ? code !== null : null)
     this._input.placeholder = code === null ? 'message' : 'message, in ' + languageName(code)
     this.menu.render()
@@ -3022,11 +3023,11 @@ export default class Thread {
         ? this.ui.messenger.send(contact, value, wrote)
         : this.ui.messenger.reply(this._replyTo, value, wrote)
     this._input.value = ''
-    this._reply(null)
+    this._replyTo = null
     // Their node unknown to the radio: it fails at once, and its choices
     // (send via IRC) open, rather than waiting for a tap.
-    if (sent.state === 'failed' && sent.reason === 'NO_NODE') this._open = sent
-    this.renderCompose()
+    this._open = sent.state === 'failed' && sent.reason === 'NO_NODE' ? sent : null
+    // Once: until it's drawn, the tap has done nothing.
     this.render()
   }
 }
@@ -3125,6 +3126,8 @@ const LIVE = 4
 const LIT = 1500
 // How many times, 50 milliseconds apart, the reader's place is gone back to.
 const TRIES = 60
+// How many more come before those, 5 milliseconds apart, going to the end.
+const EARLY = 20
 // Around what's in the list.
 const PADDING = 16
 // How soon after SEND asks another tap is taken for the same one.
@@ -3172,37 +3175,6 @@ const MAX_LINES = 3
 // The colour of `private` and `not private`, the same as ekho's lock.
 function lockColor(locked: boolean): string {
   return locked ? colors.accent : colors.irc
-}
-
-// A picture in a box of a fixed size it never draws outside of. bare-native
-// doesn't clip a view's contents (as on the web), and on Android a picture
-// filling its box (cover) is drawn larger than the box, over everything
-// around it; the box clips it. Turned to stand upright by `turn` degrees
-// (Preview.turn), on its side in the box when that's a quarter.
-function picture(
-  file: string,
-  turn: number | undefined,
-  width: number,
-  height: number,
-  fit: 'cover' | 'contain'
-): any {
-  const image = new Image()
-  image.style = { width, height, resizeMode: fit, ...turned(turn, width, height) }
-  image.source = file
-  fitOnApple(image)
-  // Undecodable: an empty box.
-  image.on('error', () => {})
-  return view({ width, height, borderRadius: 4, overflow: 'hidden' }, [image])
-}
-
-// The style that turns a picture upright in a box of this size. Apple's image
-// views do it themselves; Android's and GTK's show it as the camera kept it.
-function turned(turn: number | undefined, width: number, height: number): any {
-  if (!turn || Bare.platform === 'darwin' || Bare.platform === 'ios') return {}
-  const transform = [{ rotate: turn + 'deg' }]
-  if (turn === 180) return { transform }
-  const over = (width - height) / 2
-  return { position: 'absolute', left: over, top: -over, width: height, height: width, transform }
 }
 
 // The file a link names, as written: `100%.mp3` is fine in a message, but

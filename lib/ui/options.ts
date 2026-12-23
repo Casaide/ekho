@@ -1,6 +1,5 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
-import { isTopic } from '../messenger.ts'
 import { displayName } from '../contacts.ts'
 import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear } from './kit.ts'
@@ -83,10 +82,7 @@ export default class MessageOptions {
         attachments.connects(contact) ? this._turn('file') : this.ui.sendFile(contact)
       rows.push(row('send a file', '›', false, why === null ? pick : () => this.ui.say(why)))
     }
-    // A topic is notifications, with nobody to meet.
-    if (!isTopic(contact)) {
-      rows.push(row('send a position', '›', false, () => this.ui.choosePosition(contact)))
-    }
+    rows.push(row('send a position', '›', false, () => this.ui.choosePosition(contact)))
     if (this.ui.languages === null) return rows
     const code = this.ui.languageOf(contact)
     return [

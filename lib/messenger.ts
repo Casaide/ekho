@@ -6,6 +6,9 @@ import Contacts, {
   displayName,
   knownFrom,
   migrate,
+  inboxOf,
+  machineRelays,
+  nostrKeys,
   onlyRelay,
   waysTo,
   onlyInPlaces,
@@ -25,7 +28,7 @@ import { size } from './sizes.ts'
 import { unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
-import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
+import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
 import type {
@@ -106,6 +109,9 @@ export interface MessengerOptions {
   keep?: number
   // Hidden lines kept per public chat, never saved.
   hiddenKept?: number
+  // Runs what takes a while once what was just written shows. At once by
+  // default.
+  later?: (fn: () => void) => void
 }
 
 // Conversations as replicated logs: anypath's LogCarrier, as Messenger uses it.
@@ -164,6 +170,10 @@ export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'g
 const DAY = 24 * 60 * 60_000
 const REPLY_BACK = 7 * DAY
 const REACTION_BACK = DAY
+
+// Ways that seal and sign each message before it goes, in JavaScript: slow
+// enough on a phone to be felt.
+const SLOW = ['nostr', 'ntfy-private']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -314,6 +324,10 @@ export default class Messenger extends EventEmitter {
     { code: string; body: string; since: number; at: number; wait: number; sent: string | null }
   >
 
+  // Messages in their thread but not handed to their carrier yet, oldest
+  // first, and what runs that once they show.
+  _unsent: { contact: Contact; msg: Message }[]
+  _later: (fn: () => void) => void
   // Messages awaiting their carrier's word, by carrier and its id for them.
   _pending: Map<string, Message>
   // Messages waiting for the one relay you and someone keep to, each with
@@ -363,6 +377,8 @@ export default class Messenger extends EventEmitter {
     this.roommate = () => null
     this.rechecked = 0
 
+    this._unsent = []
+    this._later = opts.later ?? ((fn) => fn())
     this._threads = new Map()
     this._read = new Map()
     this._radioChannels = new Map()
@@ -420,7 +436,7 @@ export default class Messenger extends EventEmitter {
             carrier === 'lora'
               ? this.contacts.byNode(address)
               : carrier === 'nostr'
-                ? this.contacts.byNostr(address)
+                ? (this.contacts.byMachine(address) ?? this.contacts.byNostr(address))
                 : carrier === 'log'
                   ? (this.contacts.byLog(address) ?? this.contacts.byBle(address))
                   : carrier === 'ntfy-private'
@@ -1002,6 +1018,8 @@ export default class Messenger extends EventEmitter {
   join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
     // Joined already, as by a second tap: going on would remove them.
     if (contact === other) return contact
+    // A machine is nobody else: what's for a person would go to its relays.
+    if (contact.machine !== null || other.machine !== null) return contact
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -1027,7 +1045,6 @@ export default class Messenger extends EventEmitter {
       for (const log of conversation.logs) mergeLog(contact, conversation.id, log)
       if (conversation.logs.length === 0) mergeLog(contact, conversation.id, null)
     }
-    contact.machine ??= other.machine
     this.contacts.link(contact, {})
     if (contact.alias === null) contact.alias = other.alias
     contact.direct ??= other.direct
@@ -1087,15 +1104,27 @@ export default class Messenger extends EventEmitter {
     // you, though only so many new ones an hour: someone with its key can sign
     // with any number. Anyone else is a stranger, and limited.
     nostr.known = (pub) => {
+      // One you removed is dropped, so it takes no stranger's place either.
+      if (this.contacts.byMachine(pub) !== null) return true
       const contact = this.contacts.byNostr(pub)
       if (contact !== null && (contact.saved || contact.room !== null)) return true
       // Dropped anyway, so it takes no stranger's place.
       if (this._muted.has('nostr:' + pub)) return true
       return this.roommate(pub) !== null && this._takesMate()
     }
-    nostr.only = (pub) => this.relaysTo(this.contacts.byNostr(pub))
-    nostr.too = (pub) => this.relaysToo(this.contacts.byNostr(pub))
+    const holder = (pub: string) => this.contacts.byMachine(pub) ?? this.contacts.byNostr(pub)
+    nostr.only = (pub) => this._relaysTo(holder(pub))
+    nostr.too = (pub) => this._relaysToo(holder(pub))
     nostr.on('message', (m: any) => {
+      const machine = this.contacts.byMachine(m.from)
+      // One you removed is dropped, as over ntfy, and data from one says
+      // nothing here.
+      if (machine !== null) {
+        if (!machine.saved || m.data !== undefined) return
+        this._takeNostr(machine, m)
+        this.emit('machine-wrote', machine)
+        return
+      }
       const contact = this.contacts.byNostr(m.from)
       if (contact !== null) this.emit('came', m, contact)
       if (m.data === undefined) this._onnostr(m)
@@ -1125,24 +1154,30 @@ export default class Messenger extends EventEmitter {
 
   // A machine, from the address it shows: saved, as you chose it, with the key
   // that proves its messages. Added again, it's reached where it now says.
-  addMachine({ key, inbox, name }: MachineAddress & { name: string }): Contact {
+  addMachine({ name, ...address }: MachineAddress & { name: string }): Contact {
+    const { key } = address
     let contact = this.contacts.byMachine(key)
     if (contact === null) {
       const since = this.now()
       contact = this.contacts.add({
         name: name || null,
-        machine: { key, inbox },
+        machine: address,
         saved: true,
         verified: since,
         proofs: [{ path: 'machine', key, how: 'met', since }]
       })
     } else {
-      contact.machine = { key, inbox }
+      contact.machine = address
       contact.saved = true
     }
+    if (this._muted.has('nostr:' + key)) this.unmute('nostr:' + key)
     this.emit('machine', contact)
     this.emit('contacts')
-    this._ask({ type: 'machine', key, inbox, name })
+    // Moved from relays to ntfy: what waited for a relay goes that way.
+    if (machineRelays(contact).length === 0) {
+      for (const msg of this._waitingFor(contact)) this.retry(msg)
+    }
+    this._ask({ type: 'machine', ...address, name })
     return contact
   }
 
@@ -1405,7 +1440,8 @@ export default class Messenger extends EventEmitter {
     if (packet !== null) {
       return this.send(contact, text, { ...opts, reply: this._quote(msg, packet), ref: msg.ref })
     }
-    const before = this.replyTo(msg)
+    // A machine goes by the exact words it's sent, so it gets only those.
+    const before = contact.machine === null ? this.replyTo(msg) : ''
     const wrote = opts.wrote === undefined ? {} : { wrote: before + opts.wrote }
     const name = nameOf(msg)
     const answers = name === undefined ? {} : { answers: name }
@@ -1970,6 +2006,10 @@ export default class Messenger extends EventEmitter {
   // Someone and their conversation, gone: a request deleted. If they write
   // again, it's a new request.
   forget(contact: Contact): void {
+    // It may write on, to a relay of yours: never as someone new.
+    if (machineRelays(contact).length > 0) {
+      this.muteSender('nostr:' + contact.machine!.key, displayName(contact))
+    }
     const thread = this.thread(contact)
     for (const { id } of contact.conversations) this.logs?.unfollow(id, { purge: true }).catch(noop)
     this.contacts.remove(contact)
@@ -2063,7 +2103,7 @@ export default class Messenger extends EventEmitter {
     if (!SEALED.includes(via)) return null
     if (via === 'ntfy-private') return via
     const live = this.remote?.live ?? []
-    if (contact.nostr.length === 0) return 'log'
+    if (nostrKeys(contact).length === 0) return 'log'
     const linked = this.near.has(contact.id) || this.across.has(contact.id)
     if (linked && live.includes('log') && contact.conversations.length > 0) return 'log'
     if (live.includes('nostr') || contact.conversations.length === 0) return 'nostr'
@@ -2149,9 +2189,9 @@ export default class Messenger extends EventEmitter {
       addresses: {
         lora: contact.channel ? (index === null ? [] : [String(index)]) : contact.nodes,
         irc: contact.nicks,
-        nostr: contact.channel ? [] : contact.nostr,
+        nostr: contact.channel ? [] : nostrKeys(contact),
         log: contact.conversations.map((c) => c.id).reverse(),
-        'ntfy-private': contact.machine === null ? [] : [contact.machine.key],
+        'ntfy-private': inboxOf(contact) === null ? [] : [contact.machine!.key],
         ntfy: isTopic(contact) ? [contact.id] : [],
         geo: isPlace(contact) ? [contact.id.slice(PLACE.length)] : []
       }
@@ -2241,11 +2281,33 @@ export default class Messenger extends EventEmitter {
         ...(opts.wrote === undefined ? {} : { wrote: opts.wrote }),
         ...(sealed ? { sealed: true as const } : {})
       })
+    } else if (SLOW.includes(msg.via)) {
+      this._unsent.push({ contact, msg })
+      this._later(() => this._sendNext())
     } else {
+      // Behind what was written before it, whichever way each goes.
+      this.sendNow()
       this._dispatch(contact, msg)
     }
 
     return msg
+  }
+
+  // Whether something written just now hasn't gone out yet.
+  get unsent(): boolean {
+    return this._unsent.length > 0
+  }
+
+  // What was written just now goes out at once: ekho is pausing or closing.
+  sendNow(): void {
+    while (this.unsent) this._sendNext()
+  }
+
+  _sendNext(): void {
+    const next = this._unsent.shift()
+    if (next === undefined) return
+    // They may have been joined into someone else meanwhile.
+    this._dispatch(this.contacts.get(next.msg.contact) ?? next.contact, next.msg)
   }
 
   // By a way only the two of you can read, whichever way messages go now: it
@@ -2254,7 +2316,7 @@ export default class Messenger extends EventEmitter {
     const options = this.paths.options(this.peerOf(contact))
     const now = options.filter((o) => o.reach === 'now').map((o) => o.carrier as Via)
     const via =
-      now.find((way) => SEALED.includes(way)) ?? (contact.nostr.length > 0 ? 'nostr' : 'log')
+      now.find((way) => SEALED.includes(way)) ?? (nostrKeys(contact).length > 0 ? 'nostr' : 'log')
     return this.send(contact, text, { via })
   }
 
@@ -2577,7 +2639,7 @@ export default class Messenger extends EventEmitter {
     if (msg.via === 'irc') this._nameNodes(msg)
     // Behind what already waits for the one relay, so they go in order.
     // Otherwise each is tried, as a copy may reach them meanwhile.
-    const only = msg.via === 'nostr' && onlyRelay(contact) !== null
+    const only = msg.via === 'nostr' && this._oneWay(contact)
     if (only && this._waitingFor(contact).length > 0) {
       this._wait(msg)
       this.emit('update', msg)
@@ -2614,6 +2676,12 @@ export default class Messenger extends EventEmitter {
       this.emit('update', msg)
       return
     }
+    if (msg.via === 'nostr' && isGone(contact)) {
+      msg.state = 'failed'
+      msg.reason = 'NO_WAY'
+      this.emit('update', msg)
+      return
+    }
     const out: Outgoing = { text: msg.text }
     if (msg.action !== undefined) out.action = msg.action
     if (msg.reply !== undefined) out.answers = { id: msg.reply.packet }
@@ -2631,7 +2699,17 @@ export default class Messenger extends EventEmitter {
       out.written = msg.dated ??= this._datedAt(contact, msg)
       this._copiedTo.set(msg, this._copiesTo(contact))
     }
-    const sent = carrier.send(this.peerOf(contact), out)
+    let sent: Sent
+    try {
+      sent = carrier.send(this.peerOf(contact), out)
+    } catch (err) {
+      // Said on the message, to try again: its words have left the box, and
+      // the ones after it still go.
+      msg.state = 'failed'
+      msg.reason = (err as Error).message
+      this.emit('update', msg)
+      return
+    }
     // Its own id, to know a copy sent again another way as this one.
     if (sent.ref !== undefined) msg.rumor = sent.ref
     else delete msg.rumor
@@ -2651,7 +2729,7 @@ export default class Messenger extends EventEmitter {
     msg.address = sent.address
     delete msg.link
     linked(msg, sent)
-    if (msg.via === 'nostr' && onlyRelay(contact) !== null) msg.kept = this.now()
+    if (msg.via === 'nostr' && this._oneWay(contact)) msg.kept = this.now()
     else delete msg.kept
     this._await(contact, msg)
 
@@ -2675,7 +2753,7 @@ export default class Messenger extends EventEmitter {
   // The relays it may go by couldn't take it, for now: it waits, and goes by
   // itself (`sendWaiting`). Nowhere else is tried.
   _await(contact: Contact, msg: Message): void {
-    if (msg.via !== 'nostr' || msg.state !== 'failed' || this.relaysTo(contact) === null) return
+    if (msg.via !== 'nostr' || msg.state !== 'failed' || this._relaysTo(contact) === null) return
     const reason = msg.reason ?? ''
     // Up, but asking for less: not again at once.
     const busy = /^(rate-limited|error|auth-required):/.test(reason)
@@ -2714,8 +2792,9 @@ export default class Messenger extends EventEmitter {
         // Sent meanwhile, by what another's sending set off.
         if (!this._waiting.has(msg)) continue
         const due = this._waiting.get(msg)! <= this.now()
-        if (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now') {
-          if (onlyRelay(contact!) !== null) break
+        const gone = isGone(contact!)
+        if (!gone && (!due || this.nostr.reaches(this.peerOf(contact!)) !== 'now')) {
+          if (this._oneWay(contact!)) break
           if (!due || !this._uncopied(contact!, msg)) continue
         }
         this._waiting.delete(msg)
@@ -2724,9 +2803,25 @@ export default class Messenger extends EventEmitter {
     }
   }
 
+  // Whether what's sent over Nostr goes only by relays named for them.
+  _oneWay(contact: Contact): boolean {
+    return onlyRelay(contact) !== null || machineRelays(contact).length > 0
+  }
+
+  // The relays someone is written to by, and those that get a copy: a
+  // machine's own and no other, whatever else is agreed with people.
+  _relaysTo(contact: Contact | null): string[] | null {
+    const own = machineRelays(contact)
+    return own.length > 0 ? own : this.relaysTo(contact)
+  }
+
+  _relaysToo(contact: Contact | null): string[] {
+    return machineRelays(contact).length > 0 ? [] : this.relaysToo(contact)
+  }
+
   // The relays up now that get a copy.
   _copiesTo(contact: Contact): string[] {
-    return this.relaysToo(contact).filter((url) => this.nostr!.up(url))
+    return this._relaysToo(contact).filter((url) => this.nostr!.up(url))
   }
 
   // One of those hasn't had this message yet.
@@ -3199,8 +3294,10 @@ export default class Messenger extends EventEmitter {
       contact = this.addRoommate(m.from)
       if (contact?.room) this._mates.push(this.now())
     }
-    contact ??= this.contacts.add({ nostr: m.from })
+    this._takeNostr(contact ?? this.contacts.add({ nostr: m.from }), m)
+  }
 
+  _takeNostr(contact: Contact, m: Incoming): void {
     // Come already: over their log, sent again when this didn't get here, or
     // over another relay.
     if (m.id !== undefined) {
@@ -3255,7 +3352,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // A message on a topic followed; any other is dropped.
-  _onntfy(m: { to: string; text: string; at?: number }): void {
+  _onntfy(m: { to: string; text: string; at?: number; alert?: Alert }): void {
     const contact = this.contacts.get(m.to)
     if (contact === null || !isTopic(contact)) return
 
@@ -3270,7 +3367,8 @@ export default class Messenger extends EventEmitter {
       address: m.to,
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the server's clock be ahead.
-      time: Math.min(m.at ?? Infinity, this.now())
+      time: Math.min(m.at ?? Infinity, this.now()),
+      ...(m.alert === undefined ? {} : { alert: m.alert })
     })
   }
 
@@ -3473,7 +3571,7 @@ export default class Messenger extends EventEmitter {
 
   _keptTo(id: string, msg: Message): boolean {
     const contact = this.contacts.get(id)
-    return msg.via === 'nostr' && contact !== null && onlyRelay(contact) !== null
+    return msg.via === 'nostr' && contact !== null && this._oneWay(contact)
   }
 
   // Muted and always shown, as saved.
@@ -3809,6 +3907,12 @@ function shares(a: Contact, b: Contact): boolean {
     both(a.nodes, b.nodes) ||
     both(a.nicks, b.nicks)
   )
+}
+
+// A machine on relays that you took out of your contacts: nothing of yours
+// goes to it, as over ntfy.
+function isGone(contact: Contact): boolean {
+  return !contact.saved && machineRelays(contact).length > 0
 }
 
 // Why a message to someone you keep to one relay with is still `sending`:
