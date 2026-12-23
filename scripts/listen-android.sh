@@ -5,21 +5,21 @@
 # keeps quiet while ekho runs:
 #
 #   open        ekho running: nothing told (ekho tells of its own)
-#   tapped      ekho off screen, left on another chat: a tap on its message's
-#               notification opens the one who wrote, as Android didn't fold
-#               it with the lasting one (its tap would only open ekho)
 #   data        ekho's own data while closed (a profile): no word
 #   swiped      swiped from recents: ekho's process ends, the listener's not,
 #               and a saved contact's message is told with their name
 #   stranger    someone not saved: told apart, with no words of theirs
-#   tapped-closed  that contact's notification, tapped, starts ekho in their
-#               chat
 #   reopened    opening ekho clears it
 #   replayed    a relay drops and sends its 70 stored again: nothing told
 #   reconnected then a new one is
 #   asleep      the phone idle (Doze, forced): still told
 #   rebooted    after a restart of the phone
 #   updated     after the APK is installed again
+#   tapped-closed  the friend's notification from then, tapped, starts ekho
+#               in their chat
+#   tapped      ekho off screen, left on another chat: a tap on its message's
+#               notification opens the one who wrote, as Android didn't fold
+#               it with the lasting one (its tap would only open ekho)
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
@@ -204,24 +204,6 @@ wrap
 check open 0
 one open
 
-# Left on another chat, then off screen.
-at=$(shows Lena)
-if [ -n "$at" ]; then
-  adb shell input tap $at
-else
-  echo "FAIL tapped: couldn't open another chat first"
-  failed=1
-fi
-sleep 5
-adb shell input keyevent KEYCODE_HOME
-sleep 5
-curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
-sleep 8
-tapped tapped 'See you at seven'
-# Back on the list, so the next start doesn't open that chat by itself.
-adb shell input keyevent KEYCODE_BACK
-sleep 5
-
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service
 # with no runtime in it: a new pid is a swipe that worked.
@@ -265,7 +247,6 @@ if adb shell dumpsys notification --noredact | grep -A40 "id=$stranger_id" | gre
   echo "FAIL stranger: their words were shown"
   failed=1
 fi
-tapped tapped-closed hello
 
 launch
 sleep 15
@@ -312,6 +293,26 @@ adb install -r "$apk"
 sleep 20
 wrap
 check updated 1
+
+# Closed by the install, with only the friend's notification up.
+tapped tapped-closed hello
+adb shell input keyevent KEYCODE_BACK
+sleep 5
+
+# Left on another chat, then off screen.
+at=$(shows Lena)
+if [ -n "$at" ]; then
+  adb shell input tap $at
+else
+  echo "FAIL tapped: couldn't open another chat first"
+  failed=1
+fi
+sleep 5
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
+sleep 8
+tapped tapped 'See you at seven'
 
 adb shell am force-stop $app
 sleep 3

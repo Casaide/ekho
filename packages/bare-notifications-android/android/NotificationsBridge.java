@@ -23,8 +23,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class NotificationsBridge {
@@ -44,6 +46,8 @@ public class NotificationsBridge {
   // Shown and not yet gone, in order; and those swiped away.
   private static final List<Integer> shown = new ArrayList<>();
   private static final Set<Integer> dismissed = new HashSet<>();
+  // The channel each was shown in: blocking it takes them away untapped.
+  private static final Map<Integer, String> channels = new HashMap<>();
 
   static native void nativeOnOpen(int id);
 
@@ -216,7 +220,9 @@ public class NotificationsBridge {
     synchronized (shown) {
       shown.remove(Integer.valueOf(id));
       // Blocked by the user, it's never there, which isn't having been tapped.
-      if (allowed(quiet ? QUIET : CHANNEL)) shown.add(id);
+      String channel = quiet ? QUIET : CHANNEL;
+      if (allowed(channel)) shown.add(id);
+      channels.put(id, channel);
       dismissed.remove(id);
     }
     manager.notify(id, notification);
@@ -313,7 +319,8 @@ public class NotificationsBridge {
       for (int i = shown.size() - 1; i >= 0; i--) {
         int id = shown.get(i);
         if (active.contains(id)) continue;
-        if (latest == -1 && !dismissed.contains(id)) latest = id;
+        boolean untapped = dismissed.contains(id) || !allowed(channels.get(id));
+        if (latest == -1 && !untapped) latest = id;
         shown.remove(i);
       }
       dismissed.clear();
