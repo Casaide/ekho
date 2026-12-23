@@ -40,6 +40,7 @@ export function portable(saved: any, now = Date.now()): any {
   state.wakeups = null
   state.shown = []
   state.phone = null
+  state.seen = null
   state.machines = null
   state.askedNotifications = false
   state.askedUnrestricted = false

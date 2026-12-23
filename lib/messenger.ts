@@ -144,10 +144,13 @@ export interface Status {
   // The paths that can send now, in the order they're tried: a linked
   // device names the path a message will take before the phone answers.
   live?: Via[]
+  // The ways still connecting there, for a linked device to keep showing
+  // what it did (lib/steady.ts): never for how a message goes.
+  coming?: string[]
 }
 
 // The order paths are tried in.
-const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
+export const PREFER = ['log', 'lora', 'nostr', 'ntfy-private', 'irc', 'ntfy', 'geo']
 
 // How much of a message a reply keeps, to show above it.
 const QUOTED = 120
@@ -264,6 +267,8 @@ export default class Messenger extends EventEmitter {
   // Saved contacts connected directly over the internet and not close by
   // too, by id: their log reaches them, first, as close by.
   across: Set<string>
+  // The ways still connecting, as the app says.
+  coming: () => string[]
   // Your keys as last announced, and the secrets that sign them this run.
   _mine: Mine
   _own: Own | null
@@ -353,6 +358,7 @@ export default class Messenger extends EventEmitter {
     this.geo = opts.geo ?? null
     this.towns = opts.towns ?? null
     this._bridges = new Map()
+    this.coming = () => []
     this.near = new Set()
     this.across = new Set()
     this._mine = { seq: 0, nostr: null, ble: null, irc: null }
@@ -1949,12 +1955,14 @@ export default class Messenger extends EventEmitter {
         .filter((c) => c.live() && this.paths.enabled(c.name))
         .map((c) => networkOf(c))
     )
+    const coming = this.coming()
     return {
       radio: this.radio !== null,
       irc: this.ircUp(),
       heard: this.heard.count(),
       route: this.route(),
-      live: PREFER.filter((via) => live.has(via)) as Via[]
+      live: PREFER.filter((via) => live.has(via)) as Via[],
+      ...(coming.length > 0 ? { coming } : {})
     }
   }
 

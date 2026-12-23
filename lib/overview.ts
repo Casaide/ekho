@@ -135,7 +135,7 @@ function phoneRoute(linked: Linked): Overview {
     return {
       tone: 'lora',
       head: 'lora',
-      why: 'via your phone · ' + nodes(remote.heard),
+      why: 'via your phone · ' + (remote.heard === 0 ? 'radio loading' : nodes(remote.heard)),
       action: null
     }
   }

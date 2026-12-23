@@ -1388,7 +1388,65 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
   ways.lora = 'down'
   t.deepStrictEqual(said(), ['offline', 'offline', 'online'])
   t.equal(ui.overview().head, 'irc')
-  t.deepStrictEqual(ui.shown().sort(), ['here ' + bo.id, 'way irc'].sort())
+  t.deepStrictEqual(ui.shown().sort(), ['here ' + bo.id, 'nick bo', 'way irc'].sort())
+})
+
+test('a linked mac keeps showing what the phone last said, until it says otherwise', (t) => {
+  const time = clock()
+  const messenger = new Messenger()
+  const ana = messenger.addContact({ name: 'ana', nostr: ['a'.repeat(64)] })
+  const status = {
+    radio: true,
+    irc: true,
+    heard: 2,
+    route: 'lora' as const,
+    live: ['lora', 'irc'] as never[]
+  }
+  const linking = { role: 'linked' as const, online: false, error: null }
+  const steady = new Steady({
+    state: (way): WayState => {
+      if (!ui.linking.online || messenger.remote === null) return 'coming'
+      return messenger.remote.coming?.includes(way) ? 'coming' : 'up'
+    },
+    now: time.now,
+    shown: ['phone', 'way lora', 'way irc', 'here ' + ana.id]
+  })
+  t.teardown(() => steady.stop())
+  const ui = new Ui(messenger, actions(), {
+    steady,
+    phone: { status, near: [ana.id] },
+    compact: true
+  })
+  ui.setLinking({ ...ui.linking, ...linking })
+  steady.begin()
+  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, 'finding your phone')
+  t.equal(ui.reachLine(ana), 'online')
+  t.deepStrictEqual(ui.phoneNow(), { status, near: [ana.id] }, 'kept for the next start')
+
+  // Found, with nothing new to say: nobody goes.
+  ui.setLinking({ ...ui.linking, online: true })
+  time.tick(120_000)
+  t.equal(ui.reachLine(ana), 'online')
+  t.equal(ui.overview().head, 'lora')
+
+  // Its radio drops and is coming back: the line stays, and what a message
+  // would take is as the phone says.
+  const without = { ...status, radio: false, route: 'irc' as const, live: ['irc'] as never[] }
+  messenger.setRemote({ ...status })
+  steady.check()
+  messenger.setRemote({ ...without, coming: ['lora'] })
+  t.equal(ui.overview().head, 'lora')
+  t.equal(messenger.route(), 'irc')
+  time.tick(60_000)
+  t.equal(ui.overview().head, 'irc', 'not back after a minute')
+
+  // The phone goes for good: nobody can be seen from here.
+  ui.setLinking({ ...ui.linking, online: false })
+  t.equal(ui.reachLine(ana), 'online')
+  time.tick(60_000)
+  t.equal(ui.reachLine(ana), 'offline')
+  t.equal(ui.overview().head, 'offline')
 })
 
 test('the status line follows the route, and paths say which is in use', (t) => {

@@ -42,8 +42,9 @@ import {
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
 import { onlyInPlaces, waysTo } from '../contacts.ts'
-import { isPlace, isTopic } from '../messenger.ts'
+import { isPlace, isTopic, PREFER } from '../messenger.ts'
 import type { Status } from '../messenger.ts'
+import type { Via } from '../types.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
@@ -171,11 +172,21 @@ function networkName(carrier: { name: string }): string {
   return (carrier as { network?: string }).network ?? carrier.name
 }
 
+// What a linked device last knew of its phone.
+export interface Phone {
+  status: Status | null
+  // Contacts close by it or connected to it, by id.
+  near: string[]
+}
+
 // The ways that could say someone's around, or that a room is live.
 function waysSeen(contact: Contact): string[] {
   if (isPlace(contact)) return ['geo']
   if (isTopic(contact)) return ['ntfy']
-  if (contact.channel) return isRadioRoom(contact) ? ['lora'] : ['lora', 'irc']
+  if (contact.channel) {
+    if (isRadioRoom(contact)) return ['lora']
+    return ['lora', 'irc', ...(contact.places.length > 0 ? ['geo'] : [])]
+  }
   return [
     // A radio may show as a bridged nick on IRC too.
     ...(contact.nodes.length > 0 ? ['lora', 'irc'] : []),
@@ -308,7 +319,8 @@ export default class Ui extends EventEmitter {
   nearby: Nearby | null
   // What's shown as on or off, without flickering while things connect.
   steady: Steady
-  _phone: Status | null
+  // As last known, on a linked device, until the phone says.
+  phone: Phone | null
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
@@ -448,8 +460,7 @@ export default class Ui extends EventEmitter {
       watching?: Watching
       nearby?: Nearby
       steady?: Steady
-      // The phone's status as saved, for a linked device until it's read.
-      phone?: Status | null
+      phone?: Phone | null
       // The theme by name; the first one when not given.
       theme?: string
       developer?: boolean
@@ -479,7 +490,7 @@ export default class Ui extends EventEmitter {
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
     this.steady = opts.steady ?? new Steady()
-    this._phone = opts.phone ?? null
+    this.phone = opts.phone ?? null
     this.direct = null
     this.attachments = null
     this.backups = null
@@ -1222,7 +1233,7 @@ export default class Ui extends EventEmitter {
   // for the cards that would show this device's own. Null otherwise.
   proxied(): { on: boolean; state: string } | null {
     if (this.linking.role !== 'linked') return null
-    const status = this.messenger.remote ?? this._phone
+    const status = this._phoneStatus()
     if (!this._phoneShows()) return { on: false, state: 'phone offline' }
     if (status === null) return { on: false, state: 'syncing' }
     const paths =
@@ -1240,7 +1251,7 @@ export default class Ui extends EventEmitter {
     if (this.linking.role === 'linked') {
       return linkedOverview({
         online: this._phoneShows(),
-        remote: this.messenger.remote ?? this._phone,
+        remote: this._phoneStatus(),
         battery: this.battery,
         held: !this.linking.online && this._phoneShows()
       })
@@ -1291,12 +1302,58 @@ export default class Ui extends EventEmitter {
     return this.messenger.paths.carriers.some((c) => networkName(c) === name && c.live())
   }
 
+  // The phone's status for the screen: a way of its own that's connecting
+  // shows as it was. How a message goes is asked of Messenger.
+  _phoneStatus(): Status | null {
+    const status = this.messenger.remote ?? this.phone?.status ?? null
+    if (status === null) return null
+    const now = status.live ?? []
+    const live = PREFER.filter((way) =>
+      this.steady.shows('way ' + way, now.includes(way as Via), [way])
+    ) as Via[]
+    const lora = live.includes('lora')
+    return {
+      ...status,
+      radio: status.radio || lora,
+      irc: status.irc || live.includes('irc'),
+      route: lora ? 'lora' : status.route,
+      ...(status.live === undefined ? {} : { live })
+    }
+  }
+
+  // The phone's status and who's near it, to show from next time.
+  phoneNow(): Phone | null {
+    const { remote, near, across } = this.messenger
+    if (this.linking.role !== 'linked') return this.phone
+    return {
+      status: remote ?? this.phone?.status ?? null,
+      near: [...new Set([...near, ...across, ...(this.phone?.near ?? [])])]
+    }
+  }
+
+  // Unlinked: nothing of that phone is shown again.
+  forgetPhone(): void {
+    this.phone = null
+    this.steady.forget('phone')
+  }
+
+  // Drop what's no longer on where it isn't on screen to be noticed, or it
+  // would come back as last known hours later.
+  _recheck(): void {
+    for (const key of this.steady.toJSON()) {
+      if (!key.startsWith('here ')) continue
+      const contact = this.messenger.contacts.get(key.slice(5))
+      if (contact !== null) this.isHere(contact)
+    }
+  }
+
   // What's shown as on, to start from next time: nothing of someone deleted.
   shown(): string[] {
     const { contacts } = this.messenger
+    this._recheck()
     return this.steady
       .toJSON()
-      .filter((key) => !key.startsWith('nick '))
+      .filter((key) => !key.startsWith('nick ') || contacts.byNick(key.slice(5)) !== null)
       .filter((key) => !/^(here|near) /.test(key) || contacts.get(key.slice(5)) !== null)
   }
 
@@ -1322,7 +1379,7 @@ export default class Ui extends EventEmitter {
     if (this.linking.role === 'linked') {
       const tone = this.overview().tone
       if (tone === 'off' || tone === 'busy') return 0
-      return (this.messenger.remote ?? this._phone)?.live?.length ?? 1
+      return this._phoneStatus()?.live?.length ?? 1
     }
     return this._waysUp().length
   }
@@ -1667,6 +1724,11 @@ export default class Ui extends EventEmitter {
   }
 
   _around(contact: Contact): boolean {
+    // Nobody can be seen from here without the phone.
+    if (this.linking.role === 'linked') {
+      if (!this._phoneShows()) return false
+      if (this.phone?.near.includes(contact.id)) return true
+    }
     const { heard } = this.messenger
     if (contact.nodes.some((n) => heard.since(n) < heard.window)) return true
     if (contact.nicks.some((n) => this.online(n))) return true
@@ -1779,6 +1841,7 @@ export default class Ui extends EventEmitter {
 
     this.device.render()
     this.form.render()
+    if (this.compact && this.page !== 'chats') this._recheck()
 
     const full = this.page === 'onboarding'
     const split = !this.compact && !full

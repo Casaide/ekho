@@ -111,3 +111,14 @@ test('back on screen, what is on its way has its full time again', (t) => {
   tick(30_000)
   t.ok(steady.shows('phone', false, ['phone']))
 })
+
+test('a link that just went has its moment to come back', (t) => {
+  const { steady, tick } = setup({ near: 'up' })
+  t.ok(steady.shows('ana', true, ['near']))
+  steady.unsure('near')
+  tick(60_000)
+  steady.renew('near')
+  t.ok(steady.shows('ana', false, ['near']))
+  tick(10_000)
+  t.notOk(steady.shows('ana', false, ['near']))
+})

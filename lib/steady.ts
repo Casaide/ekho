@@ -24,6 +24,7 @@ export default class Steady extends EventEmitter {
   timers: Timers
   limit: number
   grace: number
+  graces: Record<string, number>
 
   _shown: Set<string>
   _ways: Map<string, { state: WayState; since: number }>
@@ -42,6 +43,8 @@ export default class Steady extends EventEmitter {
       timers?: Timers
       limit?: number
       grace?: number
+      // Ways that need another than `grace`.
+      graces?: Record<string, number>
     } = {}
   ) {
     super()
@@ -54,6 +57,7 @@ export default class Steady extends EventEmitter {
     }
     this.limit = opts.limit ?? LIMIT
     this.grace = opts.grace ?? GRACE
+    this.graces = opts.graces ?? {}
 
     this._shown = new Set(opts.shown ?? [])
     this._ways = new Map()
@@ -106,6 +110,16 @@ export default class Steady extends EventEmitter {
     this._timer = null
   }
 
+  // A way's own word may be behind: someone's link just went, and may be back.
+  renew(way: string): void {
+    this._ways.delete(way)
+  }
+
+  // Not shown as on any more, whatever its ways say.
+  forget(key: string): void {
+    this._shown.delete(key)
+  }
+
   // Call when how a way stands may have changed, so its time counts from
   // then rather than from when the screen next asks.
   check(): void {
@@ -130,7 +144,8 @@ export default class Steady extends EventEmitter {
       this._ways.set(way, known)
     }
     if (state === 'down') return 0
-    return Math.max(0, known.since + (state === 'up' ? this.grace : this.limit) - now)
+    const time = state === 'up' ? (this.graces[way] ?? this.grace) : this.limit
+    return Math.max(0, known.since + time - now)
   }
 
   // Look again once what's held may have to go.
