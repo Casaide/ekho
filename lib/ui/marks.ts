@@ -3,6 +3,10 @@ import spans from '#spans'
 import { colors, view, text, clear, font } from './kit.ts'
 import style from './style.ts'
 
+// How long nothing's typed before a deleted name's colour is taken off (ms):
+// longer than a held key takes to repeat.
+const PAUSE = 500
+
 type Spans = (text: string, spots: Spot[], color: string) => any
 
 // Parts of what's typed, in a colour of their own while it's typed: names
@@ -19,6 +23,9 @@ export default class Marks {
   _shown: string
   _value: string | null
   _spots: Spot[]
+  // Part of a name in its colour is left where it was deleted from.
+  _stale: boolean
+  _pause: any
 
   // `coloured`: the field's own text with colours in it, where it holds them.
   constructor(input: any, coloured: Spans | null = spans) {
@@ -28,6 +35,8 @@ export default class Marks {
     this._shown = ''
     this._value = null
     this._spots = []
+    this._stale = false
+    this._pause = null
     if (coloured !== null) {
       this._forget()
     } else if (Bare.platform === 'linux') {
@@ -47,16 +56,30 @@ export default class Marks {
     this._shown = now
   }
 
-  // Writing to the field restarts the keyboard's word. So it's only for
-  // another set of names, as typing around one moves its colour with it, and
-  // never when nothing was typed: who's there may change halfway a word.
+  // Writing to the field restarts the keyboard: the word it's on, and a key
+  // held down. So it's only for another set of names, as typing around one
+  // moves its colour with it, and never when nothing was typed: who's there
+  // may change halfway a word. A name being deleted waits for a pause.
   _colour(value: string, spots: Spot[], coloured: Spans): void {
     if (value === this._value) return
-    const now = spots.map(({ start, end }) => value.slice(start, end)).join('\n')
-    if (now !== this._shown && value !== '') this._write(coloured(value, spots, colors.lora))
+    clearTimeout(this._pause)
+    const names = spots.map(({ start, end }) => value.slice(start, end))
+    const write = () => {
+      this._stale = false
+      this._shown = names.join('\n')
+      this._write(coloured(value, spots, colors.lora))
+    }
     this._value = value
     this._spots = spots
-    this._shown = now
+    if (value === '') {
+      this._stale = false
+      this._shown = ''
+    } else if (this._shown.split('\n').some((name) => name !== '' && !names.includes(name))) {
+      this._stale = true
+      this._pause = setTimeout(() => !this._input.destroyed && write(), PAUSE)
+    } else if (this._stale || names.join('\n') !== this._shown) {
+      write()
+    }
   }
 
   _write(coloured: any): void {
@@ -92,6 +115,8 @@ export default class Marks {
     const write = this._input._write
     this._input._write = (value: string) => {
       write.call(this._input, value)
+      clearTimeout(this._pause)
+      this._stale = false
       this._shown = ''
       this._value = null
     }
