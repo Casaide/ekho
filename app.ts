@@ -94,6 +94,7 @@ import Ground from './lib/ground.ts'
 import GroundFile from './lib/ground-file.ts'
 import outlines from './lib/outlines.bin' with { type: 'binary' }
 import { background, stopNotice } from './lib/background.ts'
+import { lastExit } from './lib/last-exit.ts'
 import Slept from './lib/slept.ts'
 import { probe } from './lib/probe.ts'
 import { listenFor } from './lib/listening.ts'
@@ -2765,6 +2766,18 @@ if (service !== null) {
     onScreen = false
     guard('app: background service', () => service.stop())
   }
+  // Why ekho ended since the last start, oldest first, for the log only.
+  guard('app: last exits', () => {
+    for (const exit of service.exits().reverse()) {
+      guard('app: a last exit', () => {
+        const trace = exit.trace === undefined ? null : fs.readFileSync(exit.trace)
+        if (exit.trace !== undefined) fs.unlinkSync(exit.trace)
+        const said = 'app: ' + lastExit(exit, trace as Uint8Array | null)
+        if (exit.reason === 'closed') log.info(said)
+        else log.error(said)
+      })
+    }
+  })
   // Why ekho went last time it was listening: said once it's open again,
   // with what helps.
   guard('app: last stop', () => {

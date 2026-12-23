@@ -46,6 +46,8 @@ add_dex(
   bare_pick_image_android_classes
   SOURCES
     android/PickBridge.java
+    android/PickService.java
+    android/Shrinking.java
     android/PickActivity.java
   INCLUDE_JARS
     ${android_jar}

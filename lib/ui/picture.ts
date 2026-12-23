@@ -69,8 +69,13 @@ export default class PicturePick {
     let picture: Uint8Array | null = null
     try {
       picture = await this.ui.actions.pickPicture()
-    } catch {
-      this.error = "couldn't open your pictures here"
+    } catch (err) {
+      // What Android said of it, for the log.
+      console.warn('pictures: ' + (err as Error).message)
+      this.error =
+        (err as { code?: string }).code === 'UNREADABLE'
+          ? "that picture couldn't be read"
+          : "couldn't open your pictures here"
     }
     if (picture !== null) {
       const size = jpegSize(picture)

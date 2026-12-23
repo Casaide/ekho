@@ -411,7 +411,7 @@ function screens(t: any, opts: { linked?: boolean } = {}) {
     nostr: nostr as never,
     ntfy: new FakeNtfy() as never
   })
-  const picked: (Uint8Array | null)[] = []
+  const picked: (Uint8Array | Error | null)[] = []
   const cropped: Square[] = []
   // What cropping makes: null to say it wouldn't go small enough.
   const small: { picture: Uint8Array | null } = { picture: picture() }
@@ -419,7 +419,9 @@ function screens(t: any, opts: { linked?: boolean } = {}) {
     messenger,
     {
       async pickPicture() {
-        return picked.shift() ?? null
+        const next = picked.shift() ?? null
+        if (next instanceof Error) throw next
+        return next
       },
       async cropPicture(_whole: Uint8Array, square: Square) {
         cropped.push(square)
@@ -576,6 +578,23 @@ test('a picture that is not a JPEG is said, not cropped', async (t) => {
   ui.render()
   t.ok(texts(ui.root).includes("that picture couldn't be read"))
   t.notOk(texts(ui.root).includes('drag to choose what shows'))
+})
+
+test('a photo the system could not read is said, and another can be picked', async (t) => {
+  const { ui, picked } = screens(t)
+  ui.open('profile')
+  ui.render()
+  const screen = (ui as any)._profile.form
+  picked.push(Object.assign(new Error('no such codec'), { code: 'UNREADABLE' }))
+  await screen.pick.open()
+  ui.render()
+  t.ok(texts(ui.root).includes("that picture couldn't be read"))
+
+  picked.push(jpegOf(640, 480))
+  await screen.pick.open()
+  ui.render()
+  t.ok(screen.pick.cropping)
+  t.notOk(texts(ui.root).includes("that picture couldn't be read"))
 })
 
 test('a linked device shows your profile as the phone has it, set there', (t) => {
