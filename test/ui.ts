@@ -3219,6 +3219,47 @@ test('a canned-looking line: "looks automated", still shown, and why on a tap', 
   )
 })
 
+test('a signal report shows as one quiet line, with the numbers and radios on a tap', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':dom!u@h JOIN #hills\r\n')
+  const sent = '@[Ana], ack: SNR -1.0 dB, RSSI -113 dBm, 10 hops via AA01, BB02, CC03'
+  stream.serve(':Ivo|mc!u@h PRIVMSG #hills :' + sent + '\r\n')
+  stream.serve(':Ivo|mc!u@h PRIVMSG #hills :' + sent + ', nice one\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  ui.render()
+  const line = 'heard Ana · 10 hops · -113 dBm'
+  const shown = texts(ui.root).join('\n')
+  t.ok(texts(ui.root).includes(line), 'who was heard, how far and how strong')
+  t.notOk(shown.includes(sent + '\n'), 'not the numbers as sent')
+  t.ok(shown.includes('nice one'), 'one with more to say stays as written')
+
+  ui._thread._toggle(messenger.thread(hills)[0])
+  const details = texts(ui.root)
+  t.ok(details.includes('-113 dBm, SNR -1 dB, from the last radio it came through'))
+  t.ok(details.includes(sent), 'as it was sent, every radio in it')
+
+  // Another, as the same one again would fold into the first.
+  stream.serve(
+    ':Ivo|mc!u@h PRIVMSG #hills :@[Bo], ack: SNR 6.5 dB, RSSI -90 dBm, 2 hops via AA01\r\n'
+  )
+  ui.back()
+  ui.render()
+  t.ok(
+    texts(ui.root).join('\n').includes('heard Bo · 2 hops · -90 dBm'),
+    'the list of chats says it the same way'
+  )
+})
+
 // Whether the node showing exactly `value` is hidden.
 function hiddenText(node: any, value: string): boolean {
   if (node.text === value) return node.style?.display === 'none'

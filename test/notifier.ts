@@ -120,6 +120,17 @@ test('a saved contact never met in person is no priority conversation, as anyone
   t.deepStrictEqual(people, [null, null, null])
 })
 
+test('a signal report for you is told in its short form', (t) => {
+  const { stream, notifier, shown } = setup()
+  notifier.foreground = false
+
+  stream.serve(
+    ':georgi!u@h PRIVMSG dom :@[Dom], ack: SNR 6.5 dB, RSSI -90 dBm, 2 hops via AA01\r\n'
+  )
+
+  t.equal(shown[0].body, 'heard Dom · 2 hops · -90 dBm')
+})
+
 test('ids are the same every run, and match the push addon’s for a conversation', (t) => {
   const { messenger, notifier } = setup()
   const bo = messenger.addContact({ nicks: ['bo'], saved: true })

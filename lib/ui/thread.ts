@@ -17,6 +17,7 @@ import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
 import { PIN, parsePosition, saysShared } from '../position.ts'
 import type { Position } from '../position.ts'
+import { parseReport, reportLine, reportSignal } from '../signal-report.ts'
 import type { Spot } from '../where.ts'
 import { holdsKey, parseChannels, withoutKeys } from '../channel-link.ts'
 import { isPrivate } from '../psk.ts'
@@ -1319,10 +1320,16 @@ export default class Thread {
       this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
     }
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
-    if (english !== null && english !== msg.text) {
+    const report = mine ? null : parseReport(msg.text)
+    if (report === null && english !== null && english !== msg.text) {
       this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
     } else if (this.ui.messenger.askStands(contact, msg) !== null) {
       this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
+    }
+    if (report !== null) {
+      this._detail.appendChild(row('signal', reportSignal(report)))
+      // Every radio it came through too, as they sent it.
+      this._detail.appendChild(row('report', msg.text))
     }
     // In full, as its card doesn't say it. A radio's or channel's is only to
     // copy: a channel's holds its key.
@@ -1377,7 +1384,7 @@ export default class Thread {
     // Any message of theirs can be translated, or shown as written again:
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
-    if (!mine && translator !== null && translator.state === 'on') {
+    if (!mine && report === null && translator !== null && translator.state === 'on') {
       const english = translator.translation(msg.text)
       if (english === null) {
         actions.push(
@@ -1561,10 +1568,13 @@ export default class Thread {
     // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
     // the original of theirs.
     const english = mine ? (msg.wrote ?? null) : (this.ui.translator?.translation(msg.text) ?? null)
-    const translated = english !== null && english !== msg.text && !this._original.has(msg.id)
+    // How well someone was heard: numbers, put in one quiet line of our own.
+    const report = mine ? null : parseReport(msg.text)
+    const translated =
+      report === null && english !== null && english !== msg.text && !this._original.has(msg.id)
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
-    const coming = this._coming(msg)
+    const coming = report === null && this._coming(msg)
     if (translated || coming) {
       const word = coming ? 'translating' : 'translated'
       head.push(text(word, { color: colors.muted, fontSize: 11 }))
@@ -1600,9 +1610,12 @@ export default class Thread {
     // Asking to connect: a card says it, and how it stands.
     const ask = this.ui.messenger.askStands(contact, msg)
     const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
-    const body = plain
-      ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
-      : this._body(shownText)
+    const body =
+      report !== null
+        ? text(reportLine(report), { color: colors.muted, fontSize: 12, lineHeight: 18 })
+        : plain
+          ? text(shownText, { color: colors.text, fontSize: 14, lineHeight: 20, flexShrink: 1 })
+          : this._body(shownText)
     // Every message is as wide as a message gets, rather than as wide as its
     // widest line: a box fitted to a line is rounded down to whole pixels,
     // and the line then wraps once more than measured, drawing past the box
