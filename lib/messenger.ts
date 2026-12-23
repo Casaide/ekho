@@ -1513,12 +1513,12 @@ export default class Messenger extends EventEmitter {
     return thread.some(done) ? null : msg.choices
   }
 
-  // The question that words typed to a machine answer: its last, if it waits
-  // for just those.
+  // The question that words typed to a machine answer: the last thing it said,
+  // if it waits for just those. What it said since may ask something else.
   _answered(contact: Contact, text: string): string | undefined {
     if (contact.machine === null) return undefined
-    const asked = this.thread(contact).findLast((m) => m.choices !== undefined)
-    if (asked === undefined) return undefined
+    const asked = this.thread(contact).findLast((m) => m.state === 'received')
+    if (asked?.choices === undefined) return undefined
     const waits = this.choices(asked)?.some((choice) => sameWords(choice, text)) ?? false
     return waits ? nameOf(asked) : undefined
   }

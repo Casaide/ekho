@@ -609,6 +609,18 @@ test('an answer that failed brings the buttons back, and sent later is for its o
   t.ok(s.messenger.choices(wipe), 'not for the newer one')
 })
 
+test('words typed after a newer question without buttons are not for the older one', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  s.time.tick(1000)
+  await s.say('and wipe it?')
+  s.messenger.send(contact, 'no')
+  await settle()
+  t.deepStrictEqual(s.named, [undefined])
+})
+
 test('a reply to what the machine said of its question answers it', async (t) => {
   const s = setup()
   const contact = s.messenger.addMachine(s.address)
