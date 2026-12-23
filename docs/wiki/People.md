@@ -71,7 +71,7 @@ It works for people in Bitchat places too: join someone there with their nick or
 
 You can type anyone ekho has seen, even if you never opened them: on IRC, on your radio, or writing in a place.
 
-Joining is only your word for it, so it never makes a message proven to be theirs.
+Joining is only your word for it, so it isn't a check of who they are.
 
 ## Who is this nick?
 
@@ -95,7 +95,11 @@ Anyone can make a link with any name on it, so add one only if you know whose it
 
 ## Share your radio
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio-share.png" width="230" align="right" alt="Your radio as a code to scan, with copy link">
+
 With your radio connected, open **settings › radio** and tap **share your radio**. Anyone with a Meshtastic app can scan the code. For someone on ekho, tap **copy link** and send it to them. It holds your radio's name, id and public key, which your radio already tells everyone in range.
+
+<br clear="right">
 
 ## Connect directly
 

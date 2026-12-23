@@ -13,12 +13,15 @@ Ways to reach people
 You don't need a radio to start. Nostr and Bluetooth work as soon as you've added someone in person.
 
 Private, and clear about it
-A lock shows when only the people in the chat can read a message. Add someone in person by comparing three words on your two phones, and from then on ekho shows which messages are proven to be theirs.
+A lock shows when only the people in the chat can read a message. A message by radio to one person is locked to their radio when both have Meshtastic 2.5 or later. Add someone in person by comparing three words on your two phones.
 
 No ekho account and no ekho server
 Your messages, contacts and keys stay on your phone. There are no ads and no tracking. Back it all up to one locked file that only you can open.
 
 Also in ekho
+• Send a position, exact or rough, and see how far away someone is
+• Make a private radio channel and hand it to people
+• Your own server or script can message you, and you can answer
 • A map of the radios around you that works offline
 • Public chats by area, shared with Bitchat, off until you join one
 • Bulgarian messages shown in English, and yours sent in other languages, translated on your phone

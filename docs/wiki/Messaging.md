@@ -44,6 +44,10 @@ Nostr carries private messages over the internet, encrypted so only the person y
 
 The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
+Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic).
+
+The three dots at its left have the rest: **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+
 ## Private or not
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-private.png" width="230" align="right" alt="A conversation that stopped being private for one message, and is private again">
@@ -65,9 +69,13 @@ A single message carries its own lock only when it differs from the conversation
 
 A public radio channel is encrypted on the air, but its key is public, so anyone with a radio can read it. That's why it's not private.
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio-private.png" width="230" align="right" alt="Tapping private: only the two of you can read it, as it's locked with the key of their radio">
+
 A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **not private**, and a tap says why, for example that their radio runs an old version of Meshtastic. Before your radio is connected, it may say **can't tell yet**. Messages from before ekho kept this say nothing either way.
 
 A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
+
+<br clear="right">
 
 ## What the labels mean
 
@@ -110,6 +118,8 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 
 ## Links, pictures, sound and video
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-link.png" width="230" align="right" alt="A link from a contact, shown as a preview with its title and picture">
+
 - Links are tappable, and tapping a message with a link opens it.
 - Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, behind the **•••**, with **copy link**.
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
@@ -120,6 +130,8 @@ IRC has no replies, so there one goes as text, written the way people on IRC ask
 - The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **play video**.
 - Only secure (`https`) links have previews.
 - A link to a point on a map shows as a position and opens on ekho's map: see [[Map]].
+
+<br clear="right">
 
 ## Long conversations
 

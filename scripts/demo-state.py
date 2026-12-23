@@ -163,6 +163,11 @@ if '--channel-link' in sys.argv:
     link = 'https://meshtastic.org/e/?add=true#CiwSIEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gGghodXQga2V5cw'
     threads[aiko['id']].append(msg(aiko['id'], 'join my private radio channel hut keys: ' + link, 'nostr', 'received', 3, address=AIKO, key=AIKO))
 
+# A contact sends a link, its preview kept by docs/screenshots/previews.ts.
+if '--link' in sys.argv:
+    threads[aiko['id']].append(msg(aiko['id'], 'this is where we sleep on saturday https://trails.example.org/ridge-hut', 'nostr', 'received', 3, address=AIKO, key=AIKO))
+    threads[aiko['id']].append(msg(aiko['id'], 'looks perfect, count me in', 'nostr', 'sent', 2, address=AIKO))
+
 # A contact sends where they are, and someone in a channel does from an iPhone.
 if '--position' in sys.argv:
     threads[aiko['id']].append(msg(aiko['id'], '📍 https://www.openstreetmap.org/?mlat=51.52410&mlon=-0.07140', 'nostr', 'received', 3, address=AIKO, key=AIKO))

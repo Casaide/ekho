@@ -7,7 +7,7 @@ You need an Android phone, an [ntfy](https://ntfy.sh) server the machine and the
 ## Add one
 
 1. **On the phone**, install a push app if you have none ([ntfy](https://ntfy.sh) works, set to your server; so does any [UnifiedPush app](https://unifiedpush.org/users/distributors/)).
-2. **On the machine**, install the `anypath` command ([how](https://github.com/Drache93/anypath/tree/main/cli)) and run `anypath link`. It asks for your ntfy server and shows a link.
+2. **On the machine**, install the `anypath` command ([how](https://github.com/Drache93/anypath/tree/main/cli)) and run `anypath link`. When it asks where messages should go through, type your ntfy server's address (`https://…`): ekho doesn't take machines over Nostr relays yet. Then it shows a link.
 3. **Get that link to the phone** and tap it, or copy it and paste it in **settings** › **machines**. ekho shows the machine's name, its server and its key. Check the key is the one on the machine's screen, then **add**.
 4. **On the machine**, it now shows your phone's key and asks if it's yours. Compare it with the one ekho shows, and say yes.
 
@@ -19,6 +19,7 @@ Nothing is added by opening a link: ekho always asks first.
 
 - `anypath send "backup finished"` sends you a message.
 - `anypath ask "restart the server?"` sends it and waits for your answer.
+- `anypath read` prints what you wrote to it since last time.
 - `anypath listen` runs the commands you listed for it when you write their exact words, and answers with what they said. It runs nothing else, whatever you write.
 
 Its messages notify you even when ekho is closed. If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as those of someone added in person do.
