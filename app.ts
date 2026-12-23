@@ -921,7 +921,9 @@ function saveAndSend(): void {
   saveNow()
 }
 Bare.on('suspend', saveAndSend)
-Bare.on('exit', saveAndSend)
+// Each on its own as ekho ends (guard): one that throws would stop the rest,
+// the last of which ekho can't end without.
+Bare.on('exit', () => guard('save', saveAndSend))
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -1317,7 +1319,7 @@ Bare.on('resume', () => {
       log.info('irc: ' + (alive ? 'still connected' : 'gone while paused, reconnecting'))
     )
 })
-Bare.on('exit', () => irc?.quit('closed'))
+Bare.on('exit', () => guard('irc', () => irc?.quit('closed')))
 
 // Linked: asked of the phone, which does it; its feed brings the result.
 function ask(command: Command): void {
@@ -1804,7 +1806,7 @@ function saveRoomsNow() {
   if (sharing !== null) guard('rooms', () => roomsStore.save(sharing))
 }
 Bare.on('suspend', saveRoomsNow)
-Bare.on('exit', saveRoomsNow)
+Bare.on('exit', () => guard('rooms', saveRoomsNow))
 // Relays are asked again for what they put off, and for everything daily; your
 // card is put again now and then.
 setInterval(() => {
@@ -1840,7 +1842,7 @@ function saveProfilesNow() {
   }
 }
 Bare.on('suspend', saveProfilesNow)
-Bare.on('exit', saveProfilesNow)
+Bare.on('exit', () => guard('profiles', saveProfilesNow))
 
 // Two phones both looking to add someone: the meeting shows on screen.
 // Who linked and when it went, for the connection log: Bluetooth links come
@@ -2378,8 +2380,13 @@ const linked = linker.ready().then(
 // Linking is the last of the start to settle, either way: said on stdout,
 // where the boot check (scripts/boot-linux.sh) waits for it.
 linked.then(() => console.log('ekho: started'))
-Bare.on('exit', () => files?.close())
+Bare.on('exit', () => guard('files', () => files?.close()))
 Bare.on('exit', () => linker.destroy())
+// Last, with everything saved, as a batch under way is finished first.
+Bare.on('exit', () => {
+  translator.close()
+  languages.close()
+})
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it
