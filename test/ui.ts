@@ -4926,7 +4926,7 @@ test('scrolling back loads older messages in place, and translates what is reach
   t.equal(back().id, before.id, 'still at the same message')
 })
 
-test('/join offers irc channels, never a radio channel’s own name', (t) => {
+test('/join offers irc channels, never a radio channel’s own name', async (t) => {
   const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
   messenger.setRadio(new FakeRadio() as never)
   messenger.setRadioChannels([{ index: 1, name: 'Trail crew', role: 2, private: true }])
@@ -4937,6 +4937,13 @@ test('/join offers irc channels, never a radio channel’s own name', (t) => {
   const offered = texts(ui._thread._complete)
   t.ok(offered.includes('#hills'))
   t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
+
+  const chosen = pressable(ui._thread._complete, '#hills')
+  chosen.emit('pointerdown', { x: 2, y: 2 })
+  chosen.emit('pointerup', { x: 2, y: 2 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui._thread._input.value, '/join #hills ')
+  t.equal(ui._thread._input.selection.start, 13, 'typing goes on after it')
 })
 
 test('@ offers who is here, and the one picked goes out as the path has it', async (t) => {
@@ -4969,6 +4976,7 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
   chosen.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(thread._input.value, 'ok @Root Node ')
+  t.deepStrictEqual(thread._input.selection, { start: 14, end: 14 }, 'typing goes on after it')
   t.deepStrictEqual(texts(thread._complete), [], 'nothing more to pick')
   thread._input.value += 'up?'
   thread.renderCompose()

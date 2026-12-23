@@ -477,6 +477,8 @@ export default class Thread {
     this._perLine = 0
     this._input.on('submit', () => this._send())
     this._input.on('change', (value: string) => {
+      // The cursor is theirs again, not put back where it was left.
+      this._input.selection = null
       // A message is one line: Return sends, on a phone too.
       if (value.includes('\n')) {
         this._input.value = value.replace(/\n/g, ' ')
@@ -2864,6 +2866,9 @@ export default class Thread {
         onpick()
         this._input.value = line
         this._input.focus()
+        // Setting the text leaves the cursor before it: typing goes on after.
+        const end = this._input.value.length
+        this._input.selection = { start: end, end }
         this.renderCompose()
       }
       const look = { fontSize: 11, paddingVertical: 3, paddingHorizontal: 8 }
