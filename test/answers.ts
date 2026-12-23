@@ -450,3 +450,12 @@ test('ours in a channel are known by our names, though irc is not up here', (t) 
   messenger.names = () => ['ana', 'Ana radio']
   t.equal(messenger.reactions(hills).on.get(ours)!.length, 1, "as the bridge names our radio's")
 })
+
+test('a reply to a reply quotes the answer, not what that quoted', (t) => {
+  const { messenger, ivo, from } = overNostr()
+  from('are you coming up?', 'c')
+  const yes = messenger.reply(messenger.thread(ivo)[0], 'yes at nine')
+  t.equal(messenger.replyTo(yes), '↩️ "me: yes at…": ')
+  from('↩️ "ana: yes at…": 👍', 'd')
+  t.equal(messenger.reactions(ivo).on.get(yes)!.length, 1)
+})

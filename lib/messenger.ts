@@ -1565,7 +1565,7 @@ export default class Messenger extends EventEmitter {
   _quotable(msg: Message): string {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
-    const quoted = words(unlinked(msg.text.slice(0, QUOTED)))
+    const quoted = words(unlinked(said(msg.text)))
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
   }
@@ -1595,7 +1595,7 @@ export default class Messenger extends EventEmitter {
       msg.state !== 'received'
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
-    return { packet, name, text: msg.text.slice(0, QUOTED) }
+    return { packet, name, text: said(msg.text) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a
@@ -3919,6 +3919,12 @@ function written(quoted: Quote): string {
 // The same with only who it answers, not what they said.
 function answering(quoted: Quote): string {
   return prefix(unlinked(quoted.name), null)
+}
+
+// How a message starts, to quote: of a reply, the answer, not what it quotes
+// itself, or every reply to the same person would read alike.
+function said(text: string): string {
+  return (readReply(text)?.answer ?? text).slice(0, QUOTED)
 }
 
 // The name both ends know a message by, where they share one: its id on

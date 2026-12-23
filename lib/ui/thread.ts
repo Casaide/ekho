@@ -8,7 +8,7 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
-import { answer } from 'anypath/replies'
+import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
@@ -1617,7 +1617,9 @@ export default class Thread {
       const name = this._saidBy(contact, original)
       above.push(
         press(
-          view({ paddingVertical: 6, cursor: 'pointer' }, [answers(name, original.text, 18)]),
+          view({ paddingVertical: 6, cursor: 'pointer' }, [
+            answers(name, read(original.text)?.answer ?? original.text, 18)
+          ]),
           () => this._leadTo(original),
           () => this._hold(msg)
         )
