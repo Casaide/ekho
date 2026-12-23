@@ -59,7 +59,7 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
 import MachinesScreen from './machines.ts'
-import ControlsScreen, { standing } from './controls.ts'
+import ControlsScreen, { wellbeing } from './controls.ts'
 import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
 import ChannelScreen from './channel.ts'
@@ -1599,7 +1599,7 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    if (contact.fleet !== null) return standing(this, contact)
+    if (contact.fleet !== null) return wellbeing(this, contact).words
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'

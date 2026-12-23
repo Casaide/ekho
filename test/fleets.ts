@@ -9,7 +9,16 @@ import IdentityKey from 'keet-identity-key'
 import Fleets from '../lib/fleets.ts'
 import type { Happened } from '../lib/fleets.ts'
 import { PROTOCOL, RECORD, messages } from '../lib/fleet-codec.ts'
-import { describes, asks, argsOf, labelOf, shows, stateOf } from '../lib/describes.ts'
+import {
+  describes,
+  asks,
+  argsOf,
+  labelOf,
+  stands,
+  stateOf,
+  verdict,
+  beside
+} from '../lib/describes.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { portable } from '../lib/restore.ts'
@@ -39,6 +48,21 @@ const PUZZLE = {
     { name: 'moves', display: 'count' },
     { name: 'secret', display: 'hidden' },
     { name: 'download', display: 'progress', label: 'new picture' }
+  ]
+}
+
+const ATTIC = {
+  id: 'attic',
+  label: 'attic computer',
+  commands: [
+    { name: 'restart-photos', label: 'restart photos', ask: 'uploads stop.', on: 'photos' },
+    { name: 'lights', label: 'lights', on: 7, ask: false }
+  ],
+  state: [
+    { name: 'photos', ok: 'up', busy: ['starting', 'restarting'] },
+    { name: 'wifi', ok: ['up', 'idle'] },
+    { name: 'door', label: 'door open', ok: false },
+    { name: 'floor' }
   ]
 }
 
@@ -169,21 +193,63 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
   t.equal(asks(video, {}), '', "doesn't say, so it asks")
   t.deepStrictEqual([...about.events.keys()], ['reset'], 'only what it has words for')
   t.deepStrictEqual(
-    shows(about, {
+    stands(about, {
       playing: true,
       moves: 86,
       secret: 'x',
       download: { received: 1, total: 4 },
       other: 1
     }),
-    [
-      { words: 'playing' },
-      { words: '86 moves' },
-      { label: 'new picture', progress: 0.25 },
-      { words: 'other: 1' }
-    ],
+    {
+      words: ['playing', '86 moves'],
+      bars: [{ label: 'new picture', progress: 0.25 }],
+      rows: [{ name: 'other', label: 'other', value: '1', is: 'plain' }]
+    },
     'and what it never said how to draw'
   )
+})
+
+test('what is not well is said first, by name, and a command stands with what it is for', (t) => {
+  const up = { ok: 'up', busy: ['starting', 'restarting'] }
+  const about = describes(JSON.stringify(ATTIC), 'attic')
+  t.deepStrictEqual(
+    about.commands.map((c) => c.on),
+    ['photos', null]
+  )
+  const now = (state: object) => stands(about, state as Record<string, unknown>).rows
+  const well = { photos: 'up', wifi: 'up', door: false, floor: '2nd' }
+  t.deepStrictEqual(
+    now(well).map((r) => [r.label, r.value, r.is]),
+    [
+      ['photos', 'up', 'ok'],
+      ['wifi', 'up', 'ok'],
+      ['door open', 'no', 'ok'],
+      ['floor', '2nd', 'plain']
+    ]
+  )
+  t.deepStrictEqual(verdict(now(well)), { words: 'all well', is: 'ok', not: 0 })
+  t.deepStrictEqual(verdict(now({ ...well, photos: 'restarting', wifi: 'failed' })), {
+    words: 'wifi: failed · photos: restarting',
+    is: 'wrong',
+    not: 2
+  })
+  t.equal(verdict(now({ ...well, photos: 'starting' }))!.is, 'busy')
+  t.equal(verdict(now({ photos: 'up', door: true }))!.words, 'door open: yes · wifi: not known')
+  t.equal(verdict(now({})), null, 'nothing said yet')
+  t.equal(verdict(now({ floor: '2nd' })), null, 'nor what never says what is well')
+  const many = Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, ...up }))
+  const all = Object.fromEntries(many.map((f) => [f.name, 'stopped']))
+  t.ok(
+    verdict(stands(describes(JSON.stringify({ state: many }), 'x'), all).rows)!.words.endsWith(
+      's2: stopped · and 3 more'
+    )
+  )
+
+  const [photos] = now(well)
+  t.equal(beside('restart photos', photos), 'restart')
+  t.equal(beside('photos: on', photos), 'photos: on')
+  t.equal(beside('photos', photos), 'photos')
+  t.equal(beside('new telephotos', photos), 'new telephotos')
 })
 
 test('only what can be drawn is kept of how it stands', (t) => {
@@ -214,7 +280,7 @@ test('a description out of shape shows what it can', (t) => {
     about.commands.map((c) => [c.name, c.args, c.ask]),
     [['go', [], '']]
   )
-  t.deepStrictEqual(shows(about, { on: { deep: true } }), [])
+  t.deepStrictEqual(stands(about, { on: { deep: true } }), { words: [], bars: [], rows: [] })
   const huge = JSON.stringify({ label: 'big', state: 'x'.repeat(100_000) })
   t.equal(describes(huge, 'box').name, 'box', 'too long to be one: not read')
 })
@@ -409,6 +475,23 @@ test('missed before its Master Control started again, it still comes', async (t)
   t.equal(happened[0], 'n1: sign in')
 })
 
+test('what an event carries never costs its line, and one cut off says when it began', async (t) => {
+  const record: any[] = []
+  const { fleets, key, thing } = await room(t, {}, record)
+  const line = { type: 'happened', key: thing, kind: 'event', name: 'reset', by: null }
+  record.push({ ...line, seq: 1, ts: 100, payload: { board: 'x'.repeat(100_000) } })
+  const run = { ...line, kind: 'run', name: 'signIn', by: { key: null, name: 'Ana' } }
+  record.push({ ...run, seq: 2, ts: 500, began: 200, payload: { ok: null } })
+  const happened: Happened[] = []
+  fleets.on('happened', ((_k: string, what: Happened) => happened.push(what)) as never)
+  fleets.use([key])
+  await until(() => happened.length === 2)
+  t.deepStrictEqual(happened, [
+    { text: 'reset for the next team', change: true, at: 100_000 },
+    { text: 'Ana: sign in · no answer', change: false, at: 200_000 }
+  ])
+})
+
 test('a record without end is cut short', async (t) => {
   const record: any[] = []
   const { fleets, key, thing } = await room(t, {}, record)
@@ -499,6 +582,51 @@ test('its words are kept, so it is known as the same after a restart', async (t)
   t.equal(said[0], said[1])
 })
 
+test('a room says what is not well in it, and restarts it where it stands', async (t) => {
+  const { fleets, key, asked, say, puzzle, describe, at } = await room(t)
+  at.state = { photos: 'up', wifi: 'up', door: false }
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  fleets.use([key])
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  await until(() => fleets.role(key) === 'user')
+  say('subsystem', describe({ caps: JSON.stringify(ATTIC) }))
+  await until(() => fleets.things(key)[0]?.about.name === 'attic computer')
+  ui.select(contact)
+  t.equal(ui.reachLine(contact), 'all well')
+  const shown = () => texts(ui._screenFor(ui.page).root)
+  await press(ui, 'controls')
+  t.ok(shown().includes('all well'))
+  t.ok(shown().includes('wifi'), 'well: its name and its light')
+  t.notOk(
+    shown().some((s) => s.startsWith('restart photos')),
+    'its row says which'
+  )
+
+  const state = { photos: 'stopped', wifi: 'up', door: false }
+  say('state', { key: puzzle, state: JSON.stringify(state), ts: 0 })
+  await until(() => fleets.things(key)[0].state.photos === 'stopped')
+  t.equal(ui.reachLine(contact), 'photos: stopped')
+  await until(() => shown().includes('photos: stopped'))
+  await press(ui, 'restart')
+  t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
+  await press(ui, 'restart photos')
+  await until(() => asked.length === 1)
+  t.equal(asked[0][0], 'restart-photos')
+
+  say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
+  await until(() => fleets.things(key)[0].state.wifi === 'failed')
+  t.equal(ui.reachLine(contact), '2 not well')
+  say('subsystem', describe({ caps: JSON.stringify(ATTIC), online: false }))
+  await until(() => !fleets.things(key)[0].online)
+  t.equal(ui.reachLine(contact), 'attic computer is off')
+})
+
 test('a room added by its key: its controls, what asks first, and the line on reset', async (t) => {
   const { fleets, key, thing, at, asked, say, puzzle } = await room(t)
   at.state = { playing: true, moves: 86, hints: false }
@@ -528,6 +656,7 @@ test('a room added by its key: its controls, what asks first, and the line on re
 
   await press(ui, 'controls')
   await until(() => shown().includes('playing · 86 moves'))
+  t.equal(ui.reachLine(contact), 'connected', 'it never says what is well')
   t.ok(shown().includes('play video ›'))
   await press(ui, 'show hints')
   await until(() => asked.length === 1)

@@ -15,6 +15,8 @@ export interface Command {
   askWhen: string | null
   // One that turns something on and off: which, and its label for each.
   toggle: { arg: string; field: string; on: string; off: string } | null
+  // The part of its state it's for, by name: its button goes there.
+  on: string | null
 }
 
 export interface Happening {
@@ -27,6 +29,10 @@ export interface Field {
   name: string
   label: string
   display: string
+  // The values it should have, where it says so, and those that pass by
+  // themselves, such as one starting.
+  ok: Value[] | null
+  busy: Value[]
 }
 
 export interface Description {
@@ -37,12 +43,30 @@ export interface Description {
   state: Field[]
 }
 
-// One of its values, as drawn.
-export type Shown = { label: string; progress: number | null } | { words: string }
+type Value = string | number | boolean
+
+// One part of its state on a line of its own. `plain`: it never said what's
+// well for it; `unknown`: it hasn't said how that stands.
+export interface Row {
+  name: string
+  label: string
+  value: string
+  is: 'ok' | 'busy' | 'wrong' | 'plain' | 'unknown'
+}
+
+// How it stands, as drawn: a few words, what's on its way, and the rest a
+// line each.
+export interface Standing {
+  words: string[]
+  bars: { label: string; progress: number | null }[]
+  rows: Row[]
+}
 
 const MOST = 40
 const MOST_FIELDS = 2 * MOST
 const WORDS = 80
+// What isn't well, named one by one up to this many.
+const MOST_NAMED = 3
 const SENTENCES = 240
 // More than anything has to say, in characters: past it, it's not read.
 const LONGEST = 64_000
@@ -60,7 +84,9 @@ export function describes(json: string, id: string): Description {
     state: list(said.state).map((s) => ({
       name: s.name,
       label: words(s.label, WORDS) ?? plain(s.name),
-      display: typeof s.display === 'string' ? s.display : 'text'
+      display: typeof s.display === 'string' ? s.display : 'text',
+      ok: s.ok === undefined ? null : values(s.ok),
+      busy: values(s.busy)
     }))
   }
 }
@@ -84,28 +110,79 @@ export function asks(command: Command, state: Record<string, any>): string | nul
   return command.askWhen !== null && state[command.askWhen] === false ? null : command.ask
 }
 
-// How it stands, in the order it says: words for its line, and a bar for
-// each thing on its way.
-export function shows(about: Description, state: Record<string, any>): Shown[] {
-  const shown: Shown[] = []
-  for (const { name, label, display } of [...about.state, ...undeclared(about, state)]) {
-    if (!Object.hasOwn(state, name) || display === 'hidden') continue
-    const value = state[name]
-    if (display === 'progress') {
-      if (typeof value !== 'object' || value === null) continue
+// How it stands, in the order it says. Whatever has a value of its own to
+// read, or something to run, gets a line; what's only so or not, a word.
+export function stands(about: Description, state: Record<string, any>): Standing {
+  const words: string[] = []
+  const bars: Standing['bars'] = []
+  const rows: Row[] = []
+  for (const field of [...about.state, ...undeclared(about, state)]) {
+    const { name, label, display, ok } = field
+    if (display === 'hidden') continue
+    const value = Object.hasOwn(state, name) ? state[name] : undefined
+    const own = ok !== null || about.commands.some((c) => c.on === name)
+    if (value === undefined) {
+      if (own) rows.push({ name, label, value: 'not known', is: 'unknown' })
+    } else if (display === 'progress') {
+      if (typeof value !== 'object') continue
       const { received, total } = value
-      const known = Number.isFinite(received) && Number.isFinite(total) && total > 0
-      shown.push({ label, progress: known ? Math.min(1, Math.max(0, received / total)) : null })
+      const known = Number.isFinite(received) && total > 0
+      bars.push({ label, progress: known ? Math.min(1, Math.max(0, received / total)) : null })
+    } else if (own) {
+      rows.push({ name, label, value: said(value), is: standing(field, value) })
     } else if (typeof value === 'boolean') {
-      if (value) shown.push({ words: label })
+      if (value) words.push(label)
     } else if (display === 'count' && Number.isFinite(value)) {
-      shown.push({ words: value + ' ' + label })
-    } else if (typeof value === 'string' || typeof value === 'number') {
-      const said = words(String(value), WORDS)
-      if (said !== null) shown.push({ words: label + ': ' + said })
+      words.push(value + ' ' + label)
+    } else if (said(value) !== '') {
+      rows.push({ name, label, value: said(value), is: 'plain' })
     }
   }
-  return shown
+  return { words, bars, rows }
+}
+
+function standing({ ok, busy }: Field, value: unknown): Row['is'] {
+  if (ok === null) return 'plain'
+  if (ok.includes(value as Value)) return 'ok'
+  return busy.includes(value as Value) ? 'busy' : 'wrong'
+}
+
+function said(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  if (typeof value === 'object') return ''
+  return words(String(value), WORDS) ?? ''
+}
+
+export interface Verdict {
+  words: string
+  is: 'ok' | 'busy' | 'wrong'
+  // How many parts aren't well.
+  not: number
+}
+
+// Whether all is well, or what isn't, by name, the worst first: null for
+// something that never says what's well for it.
+export function verdict(rows: Row[]): Verdict | null {
+  const wrong = rows.filter((r) => r.is === 'wrong')
+  const not = [...wrong, ...rows.filter((r) => r.is === 'busy' || r.is === 'unknown')]
+  if (!rows.some((r) => r.is !== 'plain' && r.is !== 'unknown')) return null
+  if (not.length === 0) return { words: 'all well', is: 'ok', not: 0 }
+  const named = not.slice(0, MOST_NAMED).map((r) => r.label + ': ' + (r.value || 'not known'))
+  const more = not.length - named.length
+  return {
+    words: named.join(' · ') + (more > 0 ? ' · and ' + more + ' more' : ''),
+    is: wrong.length > 0 ? 'wrong' : 'busy',
+    not: not.length
+  }
+}
+
+// A command's label where its part of the state is named beside it, without
+// saying that again: `restart`, for `restart music` beside `music`.
+export function beside(label: string, row: Row): string {
+  const name = row.label.toLowerCase()
+  const whole = label.toLowerCase()
+  if (whole.endsWith(' ' + name)) return label.slice(0, -name.length - 1)
+  return whole.startsWith(name + ' ') ? label.slice(name.length + 1) : label
 }
 
 // What it reports without having said how it's drawn.
@@ -113,7 +190,7 @@ function undeclared(about: Description, state: Record<string, any>): Field[] {
   return Object.keys(state)
     .filter((name) => name !== '' && !about.state.some((f) => f.name === name))
     .slice(0, MOST)
-    .map((name) => ({ name, label: plain(name), display: 'text' }))
+    .map((name) => ({ name, label: plain(name), display: 'text', ok: null, busy: [] }))
 }
 
 // How it stands, as it reports it: only what can be drawn is kept.
@@ -133,8 +210,8 @@ export function stateOf(json: string): Record<string, any> {
   return Object.fromEntries(kept)
 }
 
-export function parse(json: string): Record<string, any> {
-  if (json.length > LONGEST) return {}
+export function parse(json: string, longest = LONGEST): Record<string, any> {
+  if (json.length > longest) return {}
   try {
     const value = JSON.parse(json)
     return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}
@@ -162,8 +239,15 @@ function command(c: Record<string, any>): Command {
           on: words(c.labels?.on, WORDS) ?? label + ': on',
           off: words(c.labels?.off, WORDS) ?? label + ': off'
         }
-      : null
+      : null,
+    on: typeof c.on === 'string' ? c.on : null
   }
+}
+
+function values(said: unknown): Value[] {
+  return (Array.isArray(said) ? said.slice(0, MOST) : [said]).filter((v) =>
+    ['string', 'number', 'boolean'].includes(typeof v)
+  )
 }
 
 function kind(type: unknown): 'string' | 'number' | 'bool' {

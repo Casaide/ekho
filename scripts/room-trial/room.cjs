@@ -1,6 +1,6 @@
 // A room for trying ekho's controls, all on this computer: a real Master
-// Control with a fleet made up on the spot, a real subsystem (./puzzle.cjs), and an
-// admin at another console, on a DHT of their own. Nothing reaches the network.
+// Control with a fleet made up on the spot, two real subsystems (./puzzle.cjs and
+// ./attic.cjs), and an admin at another console, on a DHT of their own. Nothing reaches the network.
 //
 //   bare room.cjs <master-control's full path, installed> <empty folder> [port] [public]
 //
@@ -12,6 +12,7 @@
 //   POST /remove     and not any more
 //   POST /run/NAME   the admin runs one of the puzzle's commands
 //   POST /unplug     the puzzle goes off, or comes back
+//   POST /turn/NAME  something in the attic stops, or starts: wifi, photos
 const [, , folder, dir, given = '9080', where] = Bare.argv
 const port = Number(given)
 // Everything it needs is installed in Master Control's folder.
@@ -70,6 +71,19 @@ async function main() {
   await until(() => admin.admin && admin.subsystems.has(puzzle))
   admin.adopt(puzzle)
 
+  const loft = new IPC(new UIHost({ port: port + 2, log() {} }))
+  const attic = await require('./attic.cjs')(loft)
+  const second = new Link(loft, {
+    identityKey: fleet,
+    storeDir: path.join(at('attic'), '.identity'),
+    receiptFile: path.join(at('attic'), '.receipt'),
+    bootstrap,
+    log() {}
+  })
+  second.open()
+  await until(() => admin.subsystems.has(second.identity()))
+  admin.adopt(second.identity())
+
   const others = () => [...admin.operators.values()].filter((o) => o.role !== 'admin')
   const does = {
     approve: () => others().forEach((o) => admin.setRole(o.key, 'user')),
@@ -80,6 +94,7 @@ async function main() {
       link = null
       await old.close()
     },
+    turn: (name) => attic.turn(name),
     run: (name) => admin.command(puzzle, name, {})
   }
   const server = http.createServer(async (req, res) => {

@@ -110,8 +110,10 @@ const KEY = /^[0-9a-f]{64}$/
 const MOST_EVENTS = 30
 // Lines of what was missed said at once; more come no faster than new ones.
 const MOST_MISSED = 1000
-// More than one line of a record takes, in characters: past it, it's not read.
+// More than one line of a record takes, in characters, and with what an event
+// carries, which isn't for us: past it, it's not read.
 const LONGEST_LINE = 16_000
+const LONGEST_CARRIED = 1_000_000
 // How long a connection has to last before the next try is soon again, in ms.
 const LASTING = 30_000
 
@@ -352,8 +354,8 @@ export default class Fleets extends EventEmitter {
     const said = record.addMessage({
       encoding: c.string,
       onmessage: (json: string) => {
-        if (fleet.conn !== conn || json.length > LONGEST_LINE) return
-        this._onrecord(fleet, parse(json))
+        const m = fleet.conn === conn ? lineOf(json) : null
+        if (m !== null) this._onrecord(fleet, m)
       }
     })
     record.open()
@@ -561,7 +563,9 @@ export default class Fleets extends EventEmitter {
       if (m.seq > fleet.last || fleet.missed++ >= MOST_MISSED) this._say(fleet, thing, what)
       else this.emit('happened', fleet.key, what)
     }
-    const at = Number.isInteger(m.ts) ? Math.min(m.ts * 1000, this._now()) : this._now()
+    // One cut off by a restart there is told after it: it began before.
+    const when = m.began ?? m.ts
+    const at = Number.isInteger(when) ? Math.min(when * 1000, this._now()) : this._now()
     if (m.kind === 'event') {
       const event = thing.about.events.get(m.name)
       if (event === undefined) return
@@ -646,6 +650,13 @@ export default class Fleets extends EventEmitter {
       this.emit('identity')
     }
   }
+}
+
+// One line of a record, without what an event carries: only how a run ended.
+function lineOf(json: string): Record<string, any> | null {
+  const { payload, ...line } = parse(json, LONGEST_CARRIED)
+  if (json.length > LONGEST_LINE && JSON.stringify(line).length > LONGEST_LINE) return null
+  return { ...line, payload: { ok: payload?.ok } }
 }
 
 // Someone ran something, and how it went.

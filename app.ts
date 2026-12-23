@@ -923,7 +923,11 @@ function saveAndSend(): void {
 Bare.on('suspend', saveAndSend)
 // Each on its own as ekho ends (guard): one that throws would stop the rest,
 // the last of which ekho can't end without.
-Bare.on('exit', () => guard('save', saveAndSend))
+Bare.on('exit', () => {
+  // A command still waiting says it may have run, while it can be kept.
+  guard('controls', () => fleets?.onScreen(false))
+  guard('save', saveAndSend)
+})
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
