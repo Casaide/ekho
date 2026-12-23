@@ -3,13 +3,13 @@ import spans from '#spans'
 import { colors, view, text, clear, font } from './kit.ts'
 import style from './style.ts'
 
+type Spans = (text: string, spots: Spot[], color: string) => any
+
 // Parts of what's typed, in a colour of their own while it's typed: names
 // mentioned. bare-native has no such thing. On Android they're in the field's
 // own text. On Linux, where it's one line of a fixed-width font, each is drawn
 // over its place in it. A Mac's field sets its text in by its own margins, so
 // it has none until that's been looked at on one.
-type Spans = (text: string, spots: Spot[], color: string) => any
-
 export default class Marks {
   // Over the input, in its box.
   root: any
@@ -24,12 +24,14 @@ export default class Marks {
     this._input = input
     this._spans = coloured
     this._shown = ''
-    if (coloured !== null) return this._forget()
-    if (Bare.platform !== 'linux') return
-    // Selected text is the field's to show.
-    input.on('selectionchange', ({ start, end }: Spot) => {
-      this.root.style = { ...style.marks.layer(), display: start === end ? 'flex' : 'none' }
-    })
+    if (coloured !== null) {
+      this._forget()
+    } else if (Bare.platform === 'linux') {
+      // Selected text is the field's to show.
+      input.on('selectionchange', ({ start, end }: Spot) => {
+        this.root.style = { ...style.marks.layer(), display: start === end ? 'flex' : 'none' }
+      })
+    }
   }
 
   // The `spots` of what's in the box, or none.
