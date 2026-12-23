@@ -47,6 +47,10 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 
 - **translate**: messages translated on this device. See [[Translation]].
 
+## About
+
+- **privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
+
 ## Version
 
 The last line says which version of ekho this is, for example **ekho 0.62.0**. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to this page.

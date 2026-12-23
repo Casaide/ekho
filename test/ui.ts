@@ -9,6 +9,7 @@ import { roomOf } from '../lib/ui/room.ts'
 import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
+import { PRIVACY } from '../lib/ui/settings.ts'
 import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
@@ -230,6 +231,23 @@ test('first run opens on onboarding, then chats; settings and its screens follow
   ui.back()
   t.equal(ui.page, 'settings', 'the radio goes back to settings')
   ui.show('chats')
+})
+
+test('settings open the privacy policy', (t) => {
+  const opened: string[] = []
+  const ui = new Ui(new Messenger(), actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const row = pressable(ui.root, 'what ekho sends, and who sees it')
+  row.emit('pointerdown', { x: 5, y: 5 })
+  row.emit('pointerup', { x: 5, y: 5 })
+  t.alike(opened, [PRIVACY])
 })
 
 test('the log is for developers: seven taps on the name show it, seven more hide it', (t) => {
