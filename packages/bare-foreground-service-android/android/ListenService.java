@@ -420,8 +420,15 @@ public class ListenService extends Service implements Relay.Listener {
     for (Map.Entry<Integer, Told.Talk> entry : told.talks.entrySet()) {
       Told.Talk talk = entry.getValue();
       if (!talk.fresh) continue;
-      talk.fresh = false;
-      Chat.show(this, entry.getKey(), talk, chats == null ? null : chats.optJSONObject(talk.from));
+      // One that can't be shown stays to be tried with the next, and holds up
+      // nobody else's.
+      try {
+        Chat.show(
+            this, entry.getKey(), talk, chats == null ? null : chats.optJSONObject(talk.from));
+        talk.fresh = false;
+      } catch (RuntimeException e) {
+        Log.w(Relay.TAG, "tell: " + e);
+      }
     }
   }
 

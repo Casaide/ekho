@@ -245,8 +245,10 @@ else
 fi
 # As ekho shows it, so what the user chose for this person holds: on ekho's
 # own channel, and as their conversation.
-record=$(adb shell dumpsys notification --noredact | grep -A60 "NotificationRecord.*id=$told_id " || true)
-if echo "$record" | grep -q "channel=messages" && echo "$record" | grep -q "shortcut=friend found valid? true"; then
+record=$(adb shell dumpsys notification --noredact |
+  awk "/NotificationRecord\(/ { on = /id=$told_id / } on" || true)
+if echo "$record" | grep -q "channel=messages shortcut=friend " &&
+  ! echo "$record" | grep -q "found valid? false"; then
   echo "ok   conversation (ekho's channel, the friend's conversation)"
 else
   echo "FAIL conversation: not told as ekho tells it"

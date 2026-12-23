@@ -143,6 +143,7 @@ public class Check {
     expect("under ekho's own id, by name", told.talks.size() == 1 && anas.name.equals("Ana"));
     expect("a tap opens their chat", ana.equals(anas.from));
     expect("their words", java.util.List.copyOf(anas.lines).equals(java.util.List.of("are you up?", "ok: call at one")));
+    expect("each dated as it came", anas.times.peekFirst() == now * 1000);
     anas.fresh = false;
 
     told.add(new Sealed(ivo, 14, "/me waves", now), me, names, ids, muted, now);
@@ -151,7 +152,7 @@ public class Check {
     expect("an action", ivos.lines.peekLast().equals("* waves"));
     expect("only theirs is told again", ivos.fresh && !anas.fresh);
     for (int i = 0; i < 6; i++) told.add(new Sealed(ivo, 14, "line " + i, now), me, names, ids, muted, now);
-    expect("newest five", ivos.lines.size() == 5 && ivos.lines.peekLast().equals("line 5"));
+    expect("newest five", ivos.lines.size() == 5 && ivos.times.size() == 5 && ivos.lines.peekLast().equals("line 5"));
     expect("all counted", ivos.messages == 7 && anas.messages == 2);
 
     // One person's two keys are one chat.

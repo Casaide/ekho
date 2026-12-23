@@ -24,6 +24,8 @@ final class Told {
     String name;
     int messages = 0;
     final ArrayDeque<String> lines = new ArrayDeque<>();
+    // When each came, in milliseconds.
+    final ArrayDeque<Long> times = new ArrayDeque<>();
     // Something in it isn't on the notification yet.
     boolean fresh = false;
   }
@@ -60,7 +62,11 @@ final class Told {
     talk.from = message.from;
     talk.name = name;
     talk.lines.addLast(shorten(text));
-    while (talk.lines.size() > LINES) talk.lines.removeFirst();
+    talk.times.addLast(now * 1000);
+    if (talk.lines.size() > LINES) {
+      talk.lines.removeFirst();
+      talk.times.removeFirst();
+    }
     talk.messages++;
     talk.fresh = true;
     return CONTACT;

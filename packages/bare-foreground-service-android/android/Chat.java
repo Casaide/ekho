@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
+import java.util.Iterator;
 import org.json.JSONObject;
 
 // A contact's notification while ekho is closed, the same as ekho's own
@@ -63,7 +64,8 @@ final class Chat {
       shortcut(context, key, talk.name, person, face);
       Notification.MessagingStyle style =
           new Notification.MessagingStyle(new Person.Builder().setName("you").build());
-      for (String line : talk.lines) style.addMessage(line, System.currentTimeMillis(), person);
+      Iterator<Long> times = talk.times.iterator();
+      for (String line : talk.lines) style.addMessage(line, times.next(), person);
       builder.setStyle(style).setShortcutId(key);
     }
     manager.notify(id, builder.build());
