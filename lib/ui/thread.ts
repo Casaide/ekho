@@ -8,6 +8,7 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { question } from 'anypath/choices'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
@@ -1606,7 +1607,8 @@ export default class Thread {
     // What a tap on the words opens: that one needs no button of its own.
     const opens = failed || plain ? undefined : urls.find((url) => !carded.includes(url))
     // Its card says which channel, where there's one for each link.
-    const sent = plain || urls.length > 2 ? unlinked(msg.text) : withoutKeys(unlinked(msg.text))
+    const asked = this._question(msg)
+    const sent = plain || urls.length > 2 ? unlinked(asked) : withoutKeys(unlinked(asked))
     // Asking to connect: a card says it, and how it stands.
     const ask = this.ui.messenger.askStands(contact, msg)
     const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
@@ -1675,7 +1677,7 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(name, read(original.text)?.answer ?? original.text, 18)
+            answers(name, read(original.text)?.answer ?? this._question(original), 18)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
@@ -1759,6 +1761,8 @@ export default class Thread {
     const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
+    const choices = this.ui.messenger.choices(msg)
+    if (choices !== null) cards.push(this._choices(msg, choices))
     if (children.length > 0) {
       const node = view(whole, [...above, bubble, ...cards])
       this._bubbles.set(node, bubble)
@@ -1766,6 +1770,35 @@ export default class Thread {
     }
     const marked = { borderRadius: 6, backgroundColor: selected ? colors.panel : colors.ground }
     return view({ ...whole, ...marked }, [...above, ...cards])
+  }
+
+  // A machine's question without the answers it lists: they're its buttons.
+  _question(msg: Message): string {
+    return msg.choices === undefined ? msg.text : question(msg.text, msg.choices)
+  }
+
+  // Under a machine's question, the answers it takes: a tap sends one. All
+  // look alike, as nothing says which is the safe one.
+  _choices(msg: Message, choices: string[]): any {
+    return view(
+      { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 6 },
+      choices.map((choice) =>
+        button(choice, () => this._choose(msg, choice), {
+          ...chip(colors.accent),
+          fontSize: 14,
+          paddingHorizontal: 20,
+          paddingVertical: 13,
+          maxWidth: '100%'
+        })
+      )
+    )
+  }
+
+  // Once: the second of two quick taps answers nothing.
+  _choose(msg: Message, choice: string): void {
+    if (this.ui.messenger.choices(msg) === null) return
+    this.ui.messenger.reply(msg, choice)
+    this.render()
   }
 
   // The links whose cards stand in for them. Not one with nothing to show, nor
@@ -2373,6 +2406,7 @@ export default class Thread {
       msg.link,
       msg.repeats,
       msg.reply?.packet,
+      this.ui.messenger.choices(msg)?.join('\n'),
       this._answered(contact, msg),
       reacted(this._reactions(msg)),
       msg.automated?.kind,

@@ -206,6 +206,7 @@ function setup(
   const nas = keys()
   let way: Way | null = null
   const heard: { text: string; from: string }[] = []
+  const named: (string | undefined)[] = []
   const server = new PrivateNtfyCarrier(nas.secret, topics.net(), post, {
     inbox: INBOX,
     way: (key) => (key === phone.key ? way : null),
@@ -214,11 +215,15 @@ function setup(
   server.on('message', (m: any) => {
     const said = m.data === undefined ? null : parseHello(m.data)
     if (said !== null) way = said.way
-    else heard.push({ text: m.text, from: m.from })
+    else {
+      heard.push({ text: m.text, from: m.from })
+      named.push(m.answering)
+    }
   })
   const address = { key: nas.key, inbox: INBOX, name: 'nas' }
-  const say = (text: string) => {
-    return server.send({ channel: false, addresses: { 'ntfy-private': [phone.key] } }, { text })
+  const say = (text: string, choices?: string[]) => {
+    const to = { channel: false, addresses: { 'ntfy-private': [phone.key] } }
+    return server.send(to, { text, choices })
   }
   return {
     time,
@@ -231,6 +236,7 @@ function setup(
     nas,
     address,
     heard,
+    named,
     say,
     way: () => way,
     loads: () => loads,
@@ -266,6 +272,21 @@ test('a machine added is told where to write, writes, and is answered', async (t
   await settle()
   t.equal(answer.state, 'sent')
   t.deepStrictEqual(s.heard, [{ text: 'clean up', from: s.phone.key }])
+})
+
+test('a question over ntfy waits for an answer, which names it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await settle()
+  const sent = s.say('restart?\n\nAnswer: yes / no', ['yes', 'no'])
+  await settle()
+  const [asked] = s.messenger.thread(contact)
+  t.deepStrictEqual(s.messenger.choices(asked), ['yes', 'no'])
+  s.messenger.reply(asked, 'no')
+  await settle()
+  t.equal(s.messenger.choices(asked), null)
+  t.deepStrictEqual(s.heard, [{ text: 'no', from: s.phone.key }])
+  t.deepStrictEqual(s.named, [sent.ref])
 })
 
 test('it is private, and nothing else about it is', (t) => {

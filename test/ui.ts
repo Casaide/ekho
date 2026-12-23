@@ -5938,6 +5938,49 @@ test("a machine's conversation is private, and says how it goes", (t) => {
   t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
 })
 
+test("a machine's question shows its answers as buttons, until one is given", async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  const carrier: any = messenger.machines ?? new EventEmitter()
+  const outs: any[] = []
+  Object.assign(carrier, {
+    name: 'ntfy-private',
+    state: 'on',
+    caps: { data: true, private: true, text: 2282 },
+    live: () => true,
+    reaches: () => 'now',
+    peers: () => [],
+    send: (_: any, out: any) => {
+      outs.push(out)
+      return { id: 1, via: 'ntfy-private', state: 'sent', reason: null, address: NAS.key, next: [] }
+    }
+  })
+  messenger.setMachines(carrier)
+  const ask = (id: string, text: string, choices: string[]) => {
+    carrier.emit('message', {
+      via: 'ntfy-private',
+      from: NAS.key,
+      id,
+      text: text + '\n\nAnswer: ' + choices.join(' / '),
+      choices
+    })
+  }
+  ask('a'.repeat(64), 'restart tonight?', ['yes', 'no'])
+  ui.select(contact)
+  const says = (words: string) => texts(ui.root).includes(words)
+  t.ok(says('restart tonight?'), 'the answers are not written out too')
+  t.ok(says('yes') && says('no'))
+
+  await pressOn(ui, 'yes')
+  t.deepStrictEqual(outs, [{ text: 'yes', answering: 'a'.repeat(64) }])
+  t.notOk(says('no'), 'nothing left to tap')
+  t.ok(says('↩️ nas: restart tonight?'), 'and what was answered')
+  t.equal(messenger.thread(contact).length, 2)
+  const [asked] = messenger.thread(contact)
+  ui._thread._choose(asked, 'no')
+  t.equal(outs.length, 1, 'a second tap answers nothing')
+})
+
 test('a link for a machine you have says where your answers would go', (t) => {
   const { messenger, ui } = withMachines(t)
   messenger.addMachine(NAS)
