@@ -105,7 +105,11 @@ export function explain(
     return 'From ' + name + ': signed by its key, which you got when you added it.'
   }
   if (msg.rekeyed === true) {
-    return name + "'s radio has a new key. That's normal after it's reset or replaced."
+    return (
+      'Locked with another key than the radio of ' +
+      name +
+      " used before. That's normal after it's reset or replaced."
+    )
   }
   if (trust === 'proven') {
     // Folded, it may be the copy from the other path that proved it.

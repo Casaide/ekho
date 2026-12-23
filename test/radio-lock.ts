@@ -80,8 +80,12 @@ test('a chat by radio is private when both radios have keys, and says why when n
     t.equal(said.locked, false)
     return said.says
   }
-  t.ok(why(new LockingRadio(null)).includes('your radio runs an old version'))
-  t.ok(why(new LockingRadio(OURS, null)).includes("Lena's radio runs an old version of meshtastic"))
+  t.ok(why(new LockingRadio(null)).includes('your radio has no key'))
+  t.ok(
+    why(new LockingRadio(OURS, null)).includes(
+      "Lena's radio looks to be on an old version of meshtastic"
+    )
+  )
   radio.refused.add(LENA)
   t.ok(why(radio).includes("couldn't use the key"))
 })
@@ -200,7 +204,9 @@ test('a locked radio message is from their radio, met or not, and a new key is m
   const rekeyed = messenger.thread(lena).at(-1)!
   t.equal(messenger.trust(rekeyed), 'suspect')
   t.notOk(signed(lena, rekeyed))
-  t.ok(explain('suspect', 'Lena', rekeyed).includes('has a new key'))
+  t.ok(
+    explain('suspect', 'Lena', rekeyed).includes('another key than the radio of Lena used before')
+  )
   t.equal(changed('suspect', rekeyed), "their radio's key changed")
   t.equal(changed('unproven', first), null)
   hear('still me', { locked: true, key: '4'.repeat(64) })

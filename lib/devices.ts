@@ -686,11 +686,15 @@ export default class Devices extends EventEmitter {
     await this._turning
     if (this._retrying !== null) clearTimeout(this._retrying)
     this._retrying = null
-    if (this.swarm !== null) {
-      await this.pairing.close()
-      await this.swarm.destroy()
+    // With no socket, as after a wake that failed, the swarm refuses.
+    try {
+      if (this.swarm !== null) {
+        await this.pairing.close()
+        await this.swarm.destroy()
+      }
+    } finally {
+      await this.store.close()
     }
-    await this.store.close()
   }
 
   async _follow(): Promise<void> {

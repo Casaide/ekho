@@ -2888,7 +2888,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.emit('keys')
   ui.render()
   t.equal(ui._thread._route.text, 'not private')
-  t.ok(ui._thread._privacy.text.includes('your radio runs an old version'))
+  t.ok(ui._thread._privacy.text.includes('your radio has no key'))
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
