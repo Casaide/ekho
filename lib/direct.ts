@@ -306,7 +306,11 @@ export default class Direct extends EventEmitter {
   _add(conn: Connection, person: Person, open: boolean): Link {
     const link: Link = { conn, person, open }
     this._links.set(person.key, link)
-    conn.on('error', noop)
+    // Going is ordinary. With a `cause`, we dropped it over something it sent,
+    // which may be a fault of ours.
+    conn.on('error', (err: any) => {
+      if (err.cause) this.emit('warning', err)
+    })
     conn.on('close', () => {
       if (this._links.get(person.key) === link) this._gone(person.key, link)
     })
