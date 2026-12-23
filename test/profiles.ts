@@ -19,11 +19,12 @@ import Profiles, {
   TYPE,
   decode,
   encode,
-  machineKey
+  machineKey,
+  topicKey
 } from '../lib/profiles.ts'
 import ProfileLinks from '../lib/profile-link.ts'
 import ProfileNostr from '../lib/profile-nostr.ts'
-import { FakeNostr, clock, noisePair } from './helpers.ts'
+import { FakeNostr, FakeNtfy, clock, noisePair } from './helpers.ts'
 import { jpegOf } from './crop.ts'
 import { grey } from './filters.ts'
 import type { Square } from '../lib/crop.ts'
@@ -414,7 +415,8 @@ function screens(t: any, opts: { linked?: boolean; width?: number; height?: numb
   const messenger = new Messenger({
     heard: new Heard({ window: 60_000, now: c.now }),
     now: c.now,
-    nostr: nostr as never
+    nostr: nostr as never,
+    ntfy: new FakeNtfy() as never
   })
   const picked: (Uint8Array | null)[] = []
   const cropped: Square[] = []
@@ -853,13 +855,13 @@ test('a contact met in person goes by the name their profile gives, unless you n
   t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
 })
 
-const NAS = 'c'.repeat(64)
+const NAS = '7'.repeat(64)
 
 test("a machine's picture is kept with it, for you and your linked devices", (t) => {
   const { c, nostr, messenger, ui, profiling } = screens(t)
   const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
   messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
-  profiling.profiles.machine(NAS, picture())
+  profiling.profiles.give(machineKey(NAS), picture())
   const file = ui.picture(nas)!
   t.ok(fs.existsSync(file))
   t.equal(nostr.sends.length, 0, 'sent to nobody')
@@ -925,4 +927,105 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   ui.linking = { role: 'linked' } as never
   ui.render()
   t.notOk(texts(ui.root).includes('add picture'))
+})
+
+const ALERTS = 'https://ntfy.example.org/alerts'
+
+test("a topic's picture is kept while it's followed, for you and your linked devices", (t) => {
+  const { c, nostr, messenger, ui, profiling } = screens(t)
+  const alerts = messenger.followTopic(ALERTS)
+  const builds = messenger.followTopic('https://ntfy.example.org/builds')
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  profiling.profiles.give(topicKey(ALERTS), picture())
+  const file = ui.picture(alerts)!
+  t.ok(fs.existsSync(file))
+  t.equal(ui.picture(builds), null, 'on that topic alone')
+  t.equal(nostr.sends.length, 0, 'sent to nobody')
+  t.equal((messenger.ntfy as never as FakeNtfy).sends.length, 0, 'nor to the topic')
+
+  ui.show('chats')
+  ui.render()
+  t.ok(pictures(ui.root).includes(file), 'in chats')
+
+  // What a linked device is told, and a restart.
+  const [entry] = profiling.profiles.unfed()
+  t.equal(entry.key, topicKey(ALERTS))
+  const mac = screens(t, { linked: true })
+  const there = mac.messenger.followTopic(ALERTS)
+  t.ok(mac.profiling.profiles.mirror(entry.key, entry.profile))
+  t.ok(mac.ui.picture(there) !== null, 'shown on a linked device')
+  const again = Profiles.from(JSON.parse(JSON.stringify(profiling)), { now: c.now })
+  t.deepStrictEqual(again.get(topicKey(ALERTS))!.picture, picture())
+
+  // Leaving another topic keeps it; leaving this one takes it.
+  messenger.unfollowTopic(builds.id)
+  t.equal(ui.picture(alerts), file)
+  messenger.unfollowTopic(ALERTS)
+  t.equal(profiling.profiles.get(topicKey(ALERTS)), null)
+  t.equal(ui.picture(messenger.followTopic(ALERTS)), null, 'followed again, it starts with none')
+})
+
+test('a topic is given a picture on its info, changed and removed', async (t) => {
+  const { messenger, ui, profiling, picked } = screens(t)
+  const alerts = messenger.followTopic(ALERTS)
+  ui.showInfo(alerts)
+  ui.render()
+  t.ok(texts(ui.root).includes('add picture'))
+  t.notOk(texts(ui.root).includes('remove'))
+
+  const { pick } = (ui as any)._contact
+  picked.push(jpegOf(640, 480))
+  touch(ui.root, 'add picture')
+  await until(() => pick.cropping)
+  ui.render()
+  t.ok(texts(pick.root).includes('only you will see it'))
+  await pick.use()
+  ui.render()
+  t.ok(pictures((ui as any)._contact.root).includes(ui.picture(alerts)!), 'on its info')
+  t.ok(texts(ui.root).includes('change picture'))
+
+  touch(ui.root, 'remove')
+  await tick()
+  ui.render()
+  t.equal(ui.picture(alerts), null)
+  t.ok(texts(ui.root).includes('add picture'))
+
+  // Linked, it's the phone's to set.
+  const role = ui.linking
+  ui.linking = { role: 'linked' } as never
+  ui.render()
+  t.notOk(texts(ui.root).includes('add picture'))
+  ui.linking = role
+
+  // Unfollowed on a linked device while the square was being chosen.
+  picked.push(jpegOf(640, 480))
+  await pick.open()
+  messenger.unfollowTopic(ALERTS)
+  await pick.use()
+  t.equal(pick.error, "you don't follow this topic now")
+  t.equal(profiling.profiles.get(topicKey(ALERTS)), null)
+})
+
+test('linking, a device drops the pictures it gave, for the older ones of the phone', (t) => {
+  const phone = screens(t)
+  phone.messenger.followTopic(ALERTS)
+  phone.profiling.profiles.give(topicKey(ALERTS), picture())
+  const [entry] = phone.profiling.profiles.unfed()
+
+  const { c, messenger, ui, profiling } = screens(t)
+  const { profiles } = profiling
+  c.tick(60_000)
+  const alerts = messenger.followTopic(ALERTS)
+  const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
+  messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
+  profiles.accept(ANA, profile(c.now(), 'Ana'))
+  profiles.give(topicKey(ALERTS), picture())
+  profiles.give(machineKey(NAS), picture())
+
+  profiles.leaveGiven()
+  t.equal(ui.picture(alerts), null)
+  t.equal(ui.picture(nas), null)
+  t.ok(profiles.get(ANA) !== null, "a contact's own stays")
+  t.ok(profiles.mirror(entry.key, entry.profile), "the phone's is taken, though older")
+  t.ok(ui.picture(alerts) !== null)
 })

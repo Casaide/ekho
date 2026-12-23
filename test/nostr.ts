@@ -294,3 +294,92 @@ test('a private line never goes by IRC or radio, even when those are the way now
   t.equal(failed.via, 'nostr')
   t.equal(stream.lines.length, 0)
 })
+
+test('what you write is in the chat before the work of sealing it, then goes in order', (t) => {
+  const nostr = new FakeNostr()
+  nostr.relay(true)
+  const waiting: (() => void)[] = []
+  const messenger = new Messenger({
+    nostr: nostr as never,
+    later: (fn: () => void) => waiting.push(fn)
+  })
+  const ana = messenger.contacts.add({ name: 'Ana', nostr: ANA, saved: true })
+  const shown: string[] = []
+  messenger.on('message', (msg: { text: string }) => shown.push(msg.text))
+  const went = () => nostr.sends.map((s) => s.out.text)
+
+  messenger.send(ana, 'one')
+  messenger.send(ana, 'two')
+  t.deepStrictEqual(shown, ['one', 'two'])
+  t.deepStrictEqual(went(), [], 'not sealed yet')
+
+  waiting.shift()!()
+  t.deepStrictEqual(went(), ['one'])
+
+  // Pausing or closing: nothing waits for a screen that's gone.
+  messenger.sendNow()
+  t.deepStrictEqual(went(), ['one', 'two'])
+  waiting.shift()!()
+  t.equal(went().length, 2, 'and nothing goes twice')
+})
+
+test('someone joined into another between writing and sending still gets it, once', (t) => {
+  const nostr = new FakeNostr()
+  nostr.relay(true)
+  const waiting: (() => void)[] = []
+  const messenger = new Messenger({
+    nostr: nostr as never,
+    later: (fn: () => void) => waiting.push(fn)
+  })
+  const ana = messenger.contacts.add({ name: 'Ana', nostr: ANA, saved: true })
+  const nick = messenger.contacts.add({ nick: 'ana', saved: true })
+  messenger.send(ana, 'hi')
+  messenger.join(nick, ana)
+  waiting.shift()!()
+  t.equal(nostr.sends.length, 1)
+  t.deepStrictEqual(nostr.sends[0].peer.addresses.nostr, [ANA])
+})
+
+test('one that cannot be sealed fails, to try again, and the next still goes', (t) => {
+  const nostr = new FakeNostr()
+  nostr.relay(true)
+  const messenger = new Messenger({ nostr: nostr as never, later: () => {} })
+  const ana = messenger.contacts.add({ name: 'Ana', nostr: ANA, saved: true })
+  const send = nostr.send.bind(nostr)
+  nostr.send = (peer, out, opts) => {
+    if (out.text === 'one') throw new Error('bad key')
+    return send(peer, out, opts)
+  }
+  const one = messenger.send(ana, 'one')
+  messenger.send(ana, 'two')
+  t.ok(messenger.unsent)
+  messenger.sendNow()
+  t.equal(one.state, 'failed')
+  t.equal(one.reason, 'bad key')
+  t.deepStrictEqual(
+    nostr.sends.map((s) => s.out.text),
+    ['two']
+  )
+  t.notOk(messenger.unsent)
+})
+
+test('a message that goes another way at once stays behind the one written before it', (t) => {
+  const { messenger, nostr, stream } = setup()
+  nostr.relay(true)
+  messenger._later = () => {}
+  const ana = messenger.contacts.add({ name: 'Ana', nostr: ANA, nick: 'ana', saved: true })
+  messenger.send(ana, 'one')
+  t.equal(nostr.sends.length, 0)
+  messenger.send(ana, 'two', { via: 'irc' })
+  t.equal(nostr.sends.length, 1, 'the first went before it')
+  t.ok(stream.lines.some((line: string) => line.includes('two')))
+})
+
+test('over the radio and IRC a message goes at once, as nothing there takes long', (t) => {
+  const messenger = new Messenger({ later: () => t.fail('waited') })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  hearIvan(radio)
+  messenger.send(messenger.contacts.byNode(IVAN)!, 'hi')
+  t.equal(radio.sent.length, 1)
+})

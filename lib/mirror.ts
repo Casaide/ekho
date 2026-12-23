@@ -34,6 +34,8 @@ export default class Mirror extends EventEmitter {
   format: number
   // Whether the phone takes machines, null until it says what's around it.
   machines: boolean | null
+  // And ones on Nostr relays.
+  relayMachines: boolean | null
   // Whether the phone takes what notifies you in a channel, as it last said;
   // null until known.
   notifies: boolean | null
@@ -54,6 +56,7 @@ export default class Mirror extends EventEmitter {
     this.applied = opts.applied ?? 0
     this.format = 0
     this.machines = null
+    this.relayMachines = null
     this.notifies = null
 
     this._applying = false
@@ -64,7 +67,8 @@ export default class Mirror extends EventEmitter {
       // be undone without a word: said instead.
       const old = this.format !== 0 && this.format < needs(command)
       const skips =
-        (command.type === 'machine' && this.machines === false) ||
+        (command.type === 'machine' &&
+          ('relays' in command ? this.relayMachines : this.machines) === false) ||
         (command.type === 'notify' && this.notifies === false)
       if (old || skips) {
         this.emit('older')
@@ -139,6 +143,7 @@ export default class Mirror extends EventEmitter {
       messenger.across = new Set(entry.around.across ?? [])
       messenger.answers = entry.around.answers === true
       this.machines = entry.around.machines === true
+      this.relayMachines = entry.around.relayMachines === true
       this.notifies = entry.around.notifies === true
       messenger.phone = entry.around.me ?? null
       messenger.setBridges(entry.around.bridges ?? {})

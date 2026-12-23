@@ -2,7 +2,7 @@
 
 Places, IRC channels and radio channels are open to anyone, so ekho keeps spam out of your way without hiding the people you know.
 
-- **People you know are never hidden.** Someone proven to be a saved contact, or a sender in a place you chose to **always show**, always gets through.
+- **People you know are never hidden.** A saved contact on IRC, logged in with the login they gave you in person, always gets through. So does a sender in a place you chose to **always show**.
 - **Too fast:** someone you haven't saved gets fifteen lines a minute in a chat, more than anyone chatting types. More than that are hidden.
 - **Floods:** being new to a chat never hides you, and neither does a busy one. When a chat is busy and the same line keeps coming from different people, the copies are hidden. When more than 60 lines a minute pour in, people who turned up with them are hidden until it calms down, about a minute, and the rest get four a minute. Someone using a saved contact's nick isn't hidden by a flood, but is still held to fifteen a minute: anyone can type a nick.
 - **Repeats:** the same long message (or one with a link) from several people within ten minutes shows once, with **+2 more said this** under it. Short ones like "hi" are never folded.
@@ -13,7 +13,7 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 
 ## Looks automated
 
-Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "how is your day going" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. People proven to be your saved contacts are never marked. It works in conversations too, not just public chats.
+Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "how is your day going" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. Messages from a contact that came with a key or IRC login they gave you in person are never marked. It works in conversations too, not just public chats.
 
 ## Mute
 

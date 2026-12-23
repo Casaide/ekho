@@ -88,7 +88,9 @@ export function proves(sender: Contact, msg: Message): boolean {
   const path = PATH[proof.via]
   return sender.proofs.some(
     (p) =>
-      p.path === path && p.key === proof.key && (p.retired === undefined || msg.time < p.retired)
+      (p.path === path || (p.path === 'machine' && proof.via === 'nostr')) &&
+      p.key === proof.key &&
+      (p.retired === undefined || msg.time < p.retired)
   )
 }
 
@@ -116,7 +118,8 @@ export function explain(
   msg: Message,
   sender: Contact | null = null
 ): string {
-  if (trust === 'proven' && msg.proof!.via === 'ntfy-private') {
+  const machine = msg.proof?.via === 'ntfy-private' || (sender?.machine ?? null) !== null
+  if (trust === 'proven' && machine) {
     return 'From ' + name + ': signed by its key, which you got when you added it.'
   }
   if (msg.rekeyed === true) {

@@ -101,7 +101,8 @@ First step, built (not yet tried on devices):
 - [ ] Try waking on a phone with ntfy and with Sunup, including after a force stop
 - [x] Machines as contacts over ntfy: sealed and signed both ways, each with a push address of its own, added by a link
 - [ ] Try a machine on a phone with a real push app and server
-- [ ] Machines over Nostr
+- [x] Machines over Nostr relays, chosen on the machine and added by the same link
+- [ ] Try a machine on relays on a phone, with ekho open and closed
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)

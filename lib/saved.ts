@@ -9,6 +9,9 @@ type Check = (value: any) => boolean
 const object: Check = (v) => typeof v === 'object' && !Array.isArray(v)
 const array: Check = (v) => Array.isArray(v)
 const string: Check = (v) => typeof v === 'string'
+// What a machine was told (lib/machines.ts).
+const told: Check = (t) =>
+  t !== null && object(t) && string(t.address) && Number.isInteger(t.at) && boolean(t.heard)
 const boolean: Check = (v) => typeof v === 'boolean'
 const flags: Check = (v) =>
   object(v) && Object.values(v).every((f) => f === undefined || typeof f === 'boolean')
@@ -95,10 +98,9 @@ const parts: Record<string, Check> = {
       (object(v.vapid) && string(v.vapid.publicKey) && string(v.vapid.privateKey))) &&
     v.told !== null &&
     object(v.told) &&
-    Object.values(v.told).every(
-      (t: any) =>
-        t !== null && object(t) && string(t.address) && Number.isInteger(t.at) && boolean(t.heard)
-    ) &&
+    Object.values(v.told).every(told) &&
+    (v.relays === undefined ||
+      (v.relays !== null && object(v.relays) && Object.values(v.relays).every(told))) &&
     v.seen !== null &&
     object(v.seen) &&
     v.seen.ntfy !== null &&
