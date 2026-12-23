@@ -2012,6 +2012,10 @@ function toBackUp() {
 }
 // Whatever couldn't be said yet, when it's time to try again.
 setInterval(() => agreements?.settle(), 60_000)
+// A room's controls say how long ago things were.
+setInterval(() => {
+  if (ui.page === 'controls') ui.schedule()
+}, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
 const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
 if (reopen) ui.select(reopen)

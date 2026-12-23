@@ -56,7 +56,7 @@ Machines that work together, such as the puzzles in an escape room, can be contr
 2. **On the phone**, paste it in **settings** › **machines**, check it's the same key, and give the room a name.
 3. **On Master Control's console**, approve your phone. ekho shows the code it goes by there.
 
-Then open the room and tap **controls**. Each machine shows how it is now and what you can do. One that watches several things, such as a computer and what runs on it, says **all well**, or names what isn't, and so does the line under the room's name. It can show its temperature, memory and disk too, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
+Then open the room and tap **controls**. Each machine shows how it is now and what you can do. One that watches several things, such as a computer and what runs on it, says **all well**, or names what isn't. The line under the room's name in its chat says so too, or how many aren't. It can show its temperature, memory and disk too, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
 
 The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 

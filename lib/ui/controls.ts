@@ -191,7 +191,7 @@ export default class ControlsScreen {
     const lines = rows.filter((r) => r.is === 'plain' || at(r).length > 0)
     if (lines.length > 0) {
       const drawn = lines.map((r) => {
-        const named = (c: Command) => beside(labelled(c, state), r)
+        const named = (c: Command) => beside(labelOf(c, state), r) + further(c)
         const buttons = at(r)
         const short = buttons.length === 1 && named(buttons[0]).length <= BESIDE
         return line(r, known(r, 2), {
@@ -232,8 +232,8 @@ export default class ControlsScreen {
   ): More {
     const known = details.get(row.name) ?? []
     const id = thing.key + ' ' + row.name
-    const open = this._open === id
     const more = known.length > most
+    const open = more && this._open === id
     return {
       caption: open
         ? ''
@@ -241,7 +241,7 @@ export default class ControlsScreen {
             .slice(0, most)
             .map((r) => r.label + ' ' + reads(r, now))
             .join(' · '),
-      high: known.slice(0, most).some(isHigh),
+      high: known.some(isHigh),
       closed: more && !open,
       all: open ? known.map((r) => fact(r, now)) : [],
       onpress: more
@@ -375,10 +375,10 @@ export function wellbeing(ui: Ui, contact: Contact): { words: string; wrong: boo
   const not = wells.filter((well) => well.is !== 'ok')
   const count = off.length + not.reduce((sum, well) => sum + well.not, 0)
   if (count === 0) return { words: wells.length > 0 ? 'all well' : words, wrong: false }
-  return {
-    words: count === 1 ? (off[0] ?? not[0].words) : count + ' not well',
-    wrong: off.length > 0 || not.some((well) => well.is === 'wrong')
-  }
+  const wrong = off.length > 0 || not.some((well) => well.is === 'wrong')
+  if (count === 1) return { words: off[0] ?? not[0].words, wrong }
+  // Several not known yet, or starting, are no fault.
+  return { words: wrong ? count + ' not well' : words, wrong }
 }
 
 const NOTHING: Standing = { words: [], bars: [], rows: [], stats: [], details: new Map() }
@@ -538,8 +538,12 @@ function pairs<T>(all: T[], fits: (one: T) => boolean): T[][] {
 }
 
 function labelled(command: Command, state: Record<string, any>): string {
-  const more = command.args.length > 0 && command.toggle === null
-  return labelOf(command, state) + (more ? ' ›' : '')
+  return labelOf(command, state) + further(command)
+}
+
+// That a tap asks for something first.
+function further({ args, toggle }: Command): string {
+  return args.length > 0 && toggle === null ? ' ›' : ''
 }
 
 // How its last run ended, where there's something to say.
