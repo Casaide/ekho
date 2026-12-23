@@ -4844,14 +4844,15 @@ test('a tap on what a reply answers goes to it, however far up, and lights it', 
   t.equal(thread._open, null, 'its details stay shut')
 
   await pressOn(ui, '↩️ ivan: message 10')
+  // Taken now: on a slow machine it's out again before the scroll is done.
+  const lit = thread._lit.node
+  t.equal(lit.style.backgroundColor, colors.line)
   for (let i = 0; i < 100 && thread._anchor !== null; i++) await wait(50)
   await wait(200)
   const node = thread._views.get(original.id)
   t.ok(thread._inView(node), 'on screen')
   t.notOk(thread._stick, 'and stays there')
-  const lit = thread._lit.node
   t.ok(texts(lit).includes('message 10'))
-  t.equal(lit.style.backgroundColor, colors.line)
   await wait(1700)
   t.equal(lit.style.backgroundColor, colors.ground, 'only for a moment')
   t.ok(thread._inView(node), 'and it is still there')
