@@ -2,6 +2,7 @@ import EventEmitter from 'bare-events'
 import b4a from 'b4a'
 import { preview, host, rawImage, oembed } from './links.ts'
 import type { Preview } from './links.ts'
+import { jpegTurn } from './jpeg.ts'
 
 // The slice of fetch that previews use.
 export type Fetch = (
@@ -85,6 +86,8 @@ export default class Previews extends EventEmitter {
   _pending: Set<string>
   // The picture of each preview fetched this session, to keep with it.
   _pictures: Map<string, { bytes: Uint8Array; ext: string }>
+  // How far each picture's file is to be turned.
+  _turns: Map<string, number>
 
   // Without `save`, previews have no images; without `kept`, they last the
   // session.
@@ -97,6 +100,7 @@ export default class Previews extends EventEmitter {
     this._known = new Map()
     this._pending = new Set()
     this._pictures = new Map()
+    this._turns = new Map()
   }
 
   // Whether a link's preview has been tried: then `get` says what it is,
@@ -128,6 +132,7 @@ export default class Previews extends EventEmitter {
       // Unreachable, slow or refused: the link shows plain, and is tried
       // again next session.
     }
+    if (result?.image) result.turn = this._turns.get(result.image)
     this._pending.delete(url)
     this._known.set(url, result)
     this.emit('preview', url)
@@ -201,7 +206,7 @@ export default class Previews extends EventEmitter {
     if (kept.preview === null) return null
     const found = { ...kept.preview, image: null as string | null }
     if (kept.picture !== null && this.save !== null) {
-      found.image = await this.save(name(url) + '.' + kept.ext, b4a.from(kept.picture, 'base64'))
+      found.image = await this._write(url, kept.ext!, b4a.from(kept.picture, 'base64'))
     } else if (found.imageUrl !== null) {
       // Too big to keep: fetched again.
       try {
@@ -263,7 +268,14 @@ export default class Previews extends EventEmitter {
     const bytes = await start(res, IMAGE + 1)
     if (bytes.byteLength > IMAGE) return null
     this._pictures.set(url, { bytes, ext: TYPES[type] })
-    return this.save(name(url) + '.' + TYPES[type], bytes)
+    return this._write(url, TYPES[type], bytes)
+  }
+
+  // A picture's file to show, and which way up it is.
+  async _write(url: string, ext: string, bytes: Uint8Array): Promise<string> {
+    const file = await this.save!(name(url) + '.' + ext, bytes)
+    this._turns.set(file, jpegTurn(bytes))
+    return file
   }
 }
 

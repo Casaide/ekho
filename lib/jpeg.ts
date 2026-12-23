@@ -38,3 +38,48 @@ export function jpegWithin(data: Uint8Array, most: number): boolean {
   }
   return true
 }
+
+// How far to turn a JPEG to stand upright, in degrees clockwise: a camera
+// keeps the picture as its sensor saw it, and says in its Exif how it was
+// held. 0 if it doesn't say, or isn't a JPEG.
+export function jpegTurn(data: Uint8Array): number {
+  if (data[0] !== 0xff || data[1] !== 0xd8) return 0
+  let i = 2
+  // The headers before the picture itself; anything else ends them.
+  while (data[i] === 0xff && data[i + 1] >= 0xc0 && data[i + 1] !== 0xda) {
+    // Fill bytes before a marker.
+    if (data[i + 1] === 0xff) {
+      i++
+      continue
+    }
+    const end = i + 2 + ((data[i + 2] << 8) | data[i + 3])
+    if (data[i + 1] === 0xe1 && EXIF.every((byte, at) => data[i + 4 + at] === byte)) {
+      return TURNS[orientation(data.subarray(i + 4 + EXIF.length, end))] ?? 0
+    }
+    i = end
+  }
+  return 0
+}
+
+// "Exif" and two zeros.
+const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0]
+const ORIENTATION = 0x0112
+
+// Degrees by Exif orientation. 4, 5 and 7 are mirrored too, which cameras
+// don't do: they're stood upright and left mirrored.
+const TURNS: Record<number, number> = { 3: 180, 4: 180, 5: 90, 6: 90, 7: 270, 8: 270 }
+
+// The orientation in an Exif block's first directory, or 0. Past the end of
+// one cut short reads as zeros.
+function orientation(exif: Uint8Array): number {
+  const little = exif[0] === 0x49
+  const short = (at: number) =>
+    little ? exif[at] | (exif[at + 1] << 8) : (exif[at] << 8) | exif[at + 1]
+  const directory = little ? short(4) + short(6) * 0x10000 : short(4) * 0x10000 + short(6)
+  const count = short(directory)
+  for (let n = 0; n < count; n++) {
+    const entry = directory + 2 + n * 12
+    if (short(entry) === ORIENTATION) return short(entry + 8)
+  }
+  return 0
+}

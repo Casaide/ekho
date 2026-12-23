@@ -9,6 +9,7 @@ import { roomOf } from '../lib/ui/room.ts'
 import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
+import { PRIVACY } from '../lib/ui/settings.ts'
 import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
@@ -230,6 +231,24 @@ test('first run opens on onboarding, then chats; settings and its screens follow
   ui.back()
   t.equal(ui.page, 'settings', 'the radio goes back to settings')
   ui.show('chats')
+})
+
+test('settings open the privacy policy', async (t) => {
+  const opened: string[] = []
+  const ui = new Ui(new Messenger(), actions({ openUrl: (url: string) => opened.push(url) }), {
+    compact: true
+  })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  ui.open('settings')
+  const row = pressable(ui.root, 'what ekho sends, and who sees it')
+  row.emit('pointerdown', { x: 5, y: 5 })
+  row.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.deepStrictEqual(opened, [PRIVACY])
 })
 
 test('the log is for developers: seven taps on the name show it, seven more hide it', (t) => {
@@ -3282,6 +3301,47 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(thread._input.placeholder, 'message')
 })
 
+test('a photo taken with the camera turned is stood upright in its preview', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const turns: Record<string, number | undefined> = { up: undefined, down: 180, side: 90 }
+  const previews = {
+    get: (url: string) => ({
+      site: 'example.test',
+      title: null,
+      description: null,
+      image: '/nowhere/' + url.split('/').pop(),
+      turn: turns[url.split('/').pop()!]
+    }),
+    tried: () => true,
+    on() {}
+  }
+  const ui = new Ui(messenger, actions({}), { compact: true, previews: previews as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  for (const name of Object.keys(turns)) messenger.send(hills, 'https://example.test/' + name)
+  ui.select(hills)
+  ui.render()
+
+  const find = (node: any, file: string): any =>
+    node.source === file ? node : (node.children ?? []).map((c: any) => find(c, file)).find(Boolean)
+  const style = (name: string) => find(ui.root, '/nowhere/' + name).style
+  // Apple's image views turn it themselves.
+  const apple = Bare.platform === 'darwin' || Bare.platform === 'ios'
+  t.equal(style('up').transform, undefined)
+  t.deepStrictEqual(style('down').transform, apple ? undefined : [{ rotate: '180deg' }])
+  t.deepStrictEqual(style('side').transform, apple ? undefined : [{ rotate: '90deg' }])
+  t.equal(style('side').width, apple ? 232 : 174, 'on its side, it still fits its box')
+  t.equal(style('side').height, apple ? 174 : 232)
+  t.equal(style('side').left, apple ? undefined : 29, 'and turns about its middle')
+  t.equal(style('side').top, apple ? undefined : -29)
+})
+
 test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const opened: string[] = []
@@ -4357,6 +4417,56 @@ test('the message box and send say private or not, before it goes', (t) => {
   t.equal(thread._route.text, 'not private')
   t.equal(send(), colors.irc)
   t.ok(thread._privacy.text.includes('add tomas in person to talk privately'))
+})
+
+test('a path that drops and comes back moves only the locks, not the messages', (t) => {
+  const { ui, messenger, lena, thread, relays } = twoWays(t)
+  for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
+  ui.render()
+  const lines = () => messenger.thread(lena).map((m) => thread._views.get(m.id))
+  const locks = () =>
+    messenger.thread(lena).map((m) => thread._locks.get(m.id)!.node.style.display === 'flex')
+  const before = lines()
+  t.deepStrictEqual(locks(), [false, false, false], 'the chat says it for all of them')
+
+  relays(false)
+  t.ok(
+    lines().every((line, i) => line === before[i] && !line.destroyed),
+    'none drawn again'
+  )
+  t.deepStrictEqual(locks(), [true, true, true], 'private lines in a chat that is not')
+
+  relays(true)
+  t.ok(lines().every((line, i) => line === before[i] && !line.destroyed))
+  t.deepStrictEqual(locks(), [false, false, false])
+
+  relays(false)
+  messenger.send(lena, 'four')
+  relays(true)
+  t.deepStrictEqual(locks(), [false, false, false, true], 'an open line keeps its own')
+})
+
+test('back from another app, the keyboard opening again leaves the reader where they were', async (t) => {
+  const { ui, messenger, lena, thread } = twoWays(t)
+  for (let i = 0; i < 40; i++) messenger.send(lena, 'line ' + i)
+  ui.render()
+  await until(() => thread._list.contentOffset.y > 300)
+  await new Promise((r) => setTimeout(r, 500))
+  thread._list.contentOffset = { y: 200 }
+  await new Promise((r) => setTimeout(r, 400))
+
+  ui.setVisible(false)
+  ui._keyboard(0)
+  ui.setVisible(true)
+  ui._keyboard(300)
+  await new Promise((r) => setTimeout(r, 200))
+  t.equal(thread._list.contentOffset.y, 200, 'still reading there')
+
+  ui._returned = 0
+  ui._keyboard(0)
+  ui._keyboard(300)
+  await until(() => thread._list.contentOffset.y > 200)
+  t.ok(thread._list.contentOffset.y > 200, 'opened by the reader, it goes to the latest')
 })
 
 test('typed while private and private no more: send asks once, then goes', (t) => {

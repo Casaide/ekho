@@ -1,7 +1,7 @@
 import tap from 'bare-tap'
 import b4a from 'b4a'
 import Crop from '../lib/crop.ts'
-import { jpegSize, jpegWithin } from '../lib/jpeg.ts'
+import { jpegSize, jpegTurn, jpegWithin } from '../lib/jpeg.ts'
 import { PICTURE_SIZE } from '../lib/profiles.ts'
 
 const { test } = tap
@@ -15,6 +15,62 @@ export function jpegOf(width: number, height: number, filler = 200): Uint8Array 
   data.set(frame, head.length)
   return data
 }
+
+// A JPEG whose camera says how it was held, by its Exif orientation, written
+// in either byte order.
+export function jpegHeld(orientation: number, little = false): Uint8Array {
+  const number = (value: number, bytes: number) => {
+    const big = Array.from({ length: bytes }, (_, i) => (value >> (8 * (bytes - 1 - i))) & 255)
+    return little ? big.reverse() : big
+  }
+  // Two entries: the camera's own size of something, then the orientation.
+  const entry = (tag: number, value: number) => [
+    ...number(tag, 2),
+    ...number(3, 2),
+    ...number(1, 4),
+    ...number(value, 2),
+    0,
+    0
+  ]
+  const tiff = [
+    ...(little ? [0x49, 0x49] : [0x4d, 0x4d]),
+    ...number(42, 2),
+    ...number(8, 4),
+    ...number(2, 2),
+    ...entry(0x0100, 640),
+    ...entry(0x0112, orientation),
+    ...number(0, 4)
+  ]
+  const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff]
+  const plain = jpegOf(640, 480)
+  // After the JFIF header, as some cameras put it.
+  const at = 20
+  return new Uint8Array([
+    ...plain.subarray(0, at),
+    0xff,
+    0xe1,
+    0,
+    exif.length + 2,
+    ...exif,
+    ...plain.subarray(at)
+  ])
+}
+
+test('a JPEG says how far to turn it to stand upright, by how its camera was held', (t) => {
+  for (const little of [false, true]) {
+    t.equal(jpegTurn(jpegHeld(1, little)), 0)
+    t.equal(jpegTurn(jpegHeld(3, little)), 180, 'upside down')
+    t.equal(jpegTurn(jpegHeld(6, little)), 90)
+    t.equal(jpegTurn(jpegHeld(8, little)), 270)
+  }
+  t.equal(jpegTurn(jpegHeld(99)), 0, 'no such orientation')
+  t.equal(jpegTurn(jpegOf(640, 480)), 0, "one that doesn't say")
+  t.equal(jpegTurn(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), 0, 'not a JPEG')
+  const held = jpegHeld(3)
+  const filled = [...held.subarray(0, 20), 0xff, 0xff, ...held.subarray(20)]
+  t.equal(jpegTurn(new Uint8Array(filled)), 180, 'past fill bytes')
+  for (let end = 0; end < 60; end++) t.ok(jpegTurn(held.subarray(0, end)) === 0, 'cut short')
+})
 
 test('a JPEG says its size in its frame header, past the headers before it', (t) => {
   t.deepStrictEqual(jpegSize(jpegOf(640, 480)), { width: 640, height: 480 })

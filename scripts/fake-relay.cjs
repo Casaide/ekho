@@ -5,7 +5,7 @@
 // up each run. Every wrap is stored, one for everyone subscribed with that
 // key, and sent again to each new subscription before its EOSE, as relays do.
 //
-//   POST /wrap        a message from the friend (?n=70 for 70)
+//   POST /wrap        a message from the friend (?n=70 for 70, ?text= for its words)
 //   POST /stranger    a message from someone else
 //   POST /data        the friend's app data (a profile), not a message
 //   POST /drop        every connection closed
@@ -32,7 +32,12 @@ const server = http.createServer((req, res) => {
     let count = 0
     for (const pub of new Set([...subscribers].map((sub) => sub.pub))) {
       for (let i = 0; i < n; i++) {
-        publish(pub, url.pathname === '/data' ? data(from, pub) : message(from, pub))
+        publish(
+          pub,
+          url.pathname === '/data'
+            ? data(from, pub)
+            : message(from, pub, url.searchParams.get('text'))
+        )
         count++
       }
     }
@@ -50,8 +55,8 @@ const server = http.createServer((req, res) => {
   }
 })
 
-function message(from, pub) {
-  return nip17.wrapEvent(from, { publicKey: pub }, 'hello ' + ++sent)
+function message(from, pub, text) {
+  return nip17.wrapEvent(from, { publicKey: pub }, text ?? 'hello ' + ++sent)
 }
 
 // As ekho seals its own data: application data (kind 30078) in a seal.

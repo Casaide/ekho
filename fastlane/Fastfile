@@ -1,12 +1,12 @@
 default_platform(:android)
 
 platform :android do
-  desc "Send an app bundle, already built and signed with the upload key, to Google Play internal testing."
-  desc "Options: aab (its path), release_status (completed, or draft while the app itself is still a draft)"
+  desc "Send an app bundle, already built and signed with the upload key, to a testing track on Google Play."
+  desc "Options: aab (its path), track (internal, or alpha for the closed test), release_status (completed, or draft while the app itself is still a draft)"
   desc "What's new comes from metadata/android/<language>/changelogs/default.txt, written by the release job."
-  lane :internal do |options|
+  lane :testers do |options|
     upload_to_play_store(
-      track: "internal",
+      track: options[:track] || "internal",
       aab: File.expand_path(options.fetch(:aab), File.join(__dir__, "..")),
       release_status: options[:release_status] || "completed",
       skip_upload_apk: true,
