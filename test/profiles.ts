@@ -772,7 +772,7 @@ test('a contact met in person goes by the name their profile gives, unless you n
   t.ok(texts(ui.root).includes('their name: Ana Petrova'), 'beside the name you gave them')
 })
 
-const NAS = 'c'.repeat(64)
+const NAS = '7'.repeat(64)
 
 test("a machine's picture is kept with it, for you and your linked devices", (t) => {
   const { c, nostr, messenger, ui, profiling } = screens(t)
