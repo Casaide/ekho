@@ -100,6 +100,10 @@ press message
 sleep 2
 tap 24 60
 shot chats-long-back
+press 'search people'
+sleep 2
+press cancel
+shot chats-long-searched-again
 adb shell settings put secure show_ime_with_hard_keyboard 0
 exit 0
 

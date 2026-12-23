@@ -45,7 +45,7 @@ export function text(value: string, style: object, lines = 0): any {
     // to every line it would take uncut, so a long one is pushed down out of
     // its own box when it's measured again without being placed. The line
     // height alone leaves the room it needs.
-    if (Bare.platform === 'android') t._pad = () => {}
+
   }
   return t
 }
