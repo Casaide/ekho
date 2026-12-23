@@ -20,7 +20,7 @@ jobs:
           path: apk
           run-id: 51263452781
           github-token: ${{ github.token }}
-      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q bumble==0.0.236 && echo /tmp/venv/bin >> "$GITHUB_PATH"
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q 'bumble[android]==0.0.236' && echo /tmp/venv/bin >> "$GITHUB_PATH"
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules

@@ -3,7 +3,7 @@
 # Android emulator on this machine: it joins the emulator's own Bluetooth air
 # (netsim), so ekho finds it by scanning, as it would a real one.
 #
-#   pip install bumble
+#   pip install 'bumble[android]'
 #   python3 docs/screenshots/radio-ble.py    (until it's stopped)
 # SIGUSR1 has Lena send a direct message.
 import asyncio, signal, struct

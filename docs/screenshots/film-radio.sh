@@ -31,6 +31,17 @@ adb shell svc bluetooth enable
 adb shell wm size 1080x2340
 adb shell wm density 440
 
+# Nothing to film without it.
+for _ in $(seq 20); do
+  grep -q advertising /tmp/radio.log && break
+  sleep 1
+done
+if ! grep -q advertising /tmp/radio.log; then
+  echo "the made-up radio didn't start"
+  find /tmp /run/user -name 'netsim*' 2> /dev/null | head || true
+  exit 1
+fi
+
 state=$(mktemp)
 python3 scripts/demo-state.py --no-places | python3 -c "
 import json, sys
