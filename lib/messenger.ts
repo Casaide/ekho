@@ -928,7 +928,11 @@ export default class Messenger extends EventEmitter {
     if (contact === undefined || !goesBy(contact, as)) return
     const holder = this._holder(m.from)
     if (holder !== null) {
-      for (const ask of this._asks(contact)) ask.answered = true
+      for (const ask of this._asks(contact)) {
+        if (ask.answered === true) continue
+        ask.answered = true
+        this.emit('update', ask)
+      }
       return this._sameAs(contact, holder)
     }
     this._connect(contact, m.from)

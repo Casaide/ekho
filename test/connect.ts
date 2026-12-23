@@ -4,6 +4,7 @@ import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
 import Agreements, { TYPE, say, standing } from '../lib/agreements.ts'
+import { brief } from '../lib/brief.ts'
 import { EACH, directly, whatConnects } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
 import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
@@ -370,10 +371,13 @@ test('how an ask stands is never more than is known', (t) => {
   one.ana.messenger.connect(one.toBo)
   const [ask] = one.ana.messenger.thread(one.toBo)
   t.equal(one.ana.messenger.askStands(one.toBo, ask), 'waiting')
+  const updated: unknown[] = []
+  one.ana.messenger.on('update', (msg: unknown) => updated.push(msg))
   deliver(one.ana, one.bo)
   yes(one.bo)
   relay(one.bo, one.ana)
   t.equal(one.ana.messenger.askStands(one.toBo, ask), 'open', 'no longer waiting')
+  t.ok(updated.includes(ask), 'said to linked devices too')
 })
 
 test('asked to connect directly: said what it shows, and taken with a tap', async (t) => {
@@ -399,6 +403,11 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
   await press(ui, 'connect directly')
   t.equal(standing(toBo), 'both')
   t.deepStrictEqual(agreements.people(), [], 'they have not said which key yet')
+})
+
+test('in a list or a notification an ask is said in words, without its code', (t) => {
+  t.equal(brief(invite({ key: BO, code: newCode() })), 'an ask to chat privately')
+  t.equal(brief('I use ekho to chat privately'), 'I use ekho to chat privately')
 })
 
 test('how a direct connection stands, in words', (t) => {
