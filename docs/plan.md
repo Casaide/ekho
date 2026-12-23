@@ -106,6 +106,10 @@ First step, built (not yet tried on devices):
 - [x] A machine's question with its answers as buttons; untested on a phone
 - [ ] Those buttons on the notification too
 - [ ] Try a machine on relays on a phone, with ekho open and closed
+- [x] Rooms: controls drawn from what each machine under a Master Control says it can do, over a direct connection
+- [ ] Try a room on a phone
+- [ ] Messages from a room while ekho is closed
+- [ ] A room's controls on linked devices
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person
 - [ ] Contacts, read markers and joins shared between devices (beedrive)

@@ -59,6 +59,8 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
 import MachinesScreen from './machines.ts'
+import ControlsScreen, { standing } from './controls.ts'
+import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
 import ChannelScreen from './channel.ts'
 import type { Channels } from './channel.ts'
@@ -211,6 +213,7 @@ const PAGES = [
   'nostr',
   'ntfy',
   'machines',
+  'controls',
   'node',
   'channel',
   'places',
@@ -371,6 +374,10 @@ export default class Ui extends EventEmitter {
   // being added, until you say yes.
   machines: Machines | null
   adding: Invite | null
+  // The key of a room's Master Control, pasted, waiting for the same.
+  addingFleet: string | null
+  // The rooms you control, once their feature started.
+  fleets: Fleets | null
   // The radio in a Meshtastic link that's open, who sent it, by id, and
   // whether that's proven.
   link: { user: NodeUser; from: string | null; proven: boolean } | null
@@ -431,6 +438,7 @@ export default class Ui extends EventEmitter {
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
+  _controls!: ControlsScreen
   _node!: NodeScreen
   _channel!: ChannelScreen
   _places!: PlacesScreen
@@ -523,6 +531,8 @@ export default class Ui extends EventEmitter {
     this.sharing = null
     this.machines = null
     this.adding = null
+    this.addingFleet = null
+    this.fleets = null
     this.link = null
     this.channel = null
     this._radios = new Map()
@@ -670,6 +680,7 @@ export default class Ui extends EventEmitter {
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
+    this._controls = new ControlsScreen(this)
     this._node = new NodeScreen(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
@@ -810,7 +821,11 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'chats') return false
     // Not now: it isn't asked again later.
-    if (this.page === 'machines') this.adding = null
+    if (this.page === 'machines') this.adding = this.addingFleet = null
+    if (this.page === 'controls' && this._controls.asking) {
+      this._controls.cancel()
+      return true
+    }
     if (this.page === 'share') this._unshare()
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
@@ -871,7 +886,7 @@ export default class Ui extends EventEmitter {
 
   // This screen, to come back to.
   _here(): Below {
-    const about = this.page === 'thread' || this.page === 'contact'
+    const about = ['thread', 'contact', 'controls'].includes(this.page)
     const contact = about ? (this.selected?.id ?? null) : null
     return {
       page: this.page,
@@ -1584,6 +1599,7 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
+    if (contact.fleet !== null) return standing(this, contact)
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'
@@ -1695,6 +1711,11 @@ export default class Ui extends EventEmitter {
     return this.messenger.contacts.all().filter((c) => c.machine !== null && c.saved)
   }
 
+  // Rooms with things to control.
+  roomContacts(): Contact[] {
+    return this.messenger.contacts.all().filter((c) => c.fleet !== null && c.saved)
+  }
+
   // Whether one can be added here: on Nostr relays by any device with a Nostr
   // of its own, on ntfy by a phone, or either by a device linked to one.
   // Without `invite`, whether any can.
@@ -1718,6 +1739,12 @@ export default class Ui extends EventEmitter {
     if (!this.onboarded) return
     if (this.page === 'machines') this.render()
     else this.open('machines')
+  }
+
+  setFleets(fleets: Fleets): void {
+    this.fleets = fleets
+    fleets.on('change', () => this.schedule())
+    this.schedule()
   }
 
   setMachines(machines: Machines): void {
@@ -1777,6 +1804,7 @@ export default class Ui extends EventEmitter {
   }
 
   _around(contact: Contact): boolean {
+    if (contact.fleet !== null) return (this.fleets?.role(contact.fleet) ?? null) !== null
     // Nobody can be seen from here without the phone.
     if (this.linking.role === 'linked') {
       if (!this._phoneShows()) return false
@@ -1885,11 +1913,11 @@ export default class Ui extends EventEmitter {
     // One deleted no longer exists.
     if (this.selected !== null) {
       this.selected = this.messenger.contacts.get(this.selected.id)
-      if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
+      if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
         this._down()
       }
     }
-    if (this.selected === null && (this.page === 'thread' || this.page === 'contact')) {
+    if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
       this.page = this.tab
     }
 
@@ -1971,6 +1999,7 @@ export default class Ui extends EventEmitter {
       this._nostr,
       this._ntfy,
       this._machines,
+      this._controls,
       this._node,
       this._channel,
       this._places,
@@ -1997,6 +2026,7 @@ export default class Ui extends EventEmitter {
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,
+      controls: this._controls,
       node: this._node,
       channel: this._channel,
       places: this._places,

@@ -1,5 +1,6 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
+import { standing as roomStanding } from './controls.ts'
 import {
   displayName,
   hasPrivateWay,
@@ -753,6 +754,16 @@ export default class ContactScreen {
       for (const key of contact.nostr) {
         content.appendChild(row('nostr', shortNpub(key), 'private', colors.nostr))
       }
+      if (contact.fleet !== null) {
+        content.appendChild(
+          row(
+            'room',
+            contact.fleet.slice(0, 12) + '…',
+            roomStanding(this.ui, contact),
+            colors.accent
+          )
+        )
+      }
       if (contact.machine !== null) {
         const inbox = inboxOf(contact)
         if (inbox !== null) {
@@ -802,7 +813,9 @@ export default class ContactScreen {
         }
       }
       for (const nick of contact.nicks) this._radioOf(contact, nick)
-      if (contact.machine !== null) {
+      if (contact.fleet !== null) {
+        // Only what it can do, and nothing to join it with.
+      } else if (contact.machine !== null) {
         this._proofs(contact, name)
       } else {
         if (!placed) {
@@ -842,7 +855,7 @@ export default class ContactScreen {
         )
       }
     } else {
-      const open = isTopic(contact) ? 'see its alerts' : 'message'
+      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
       content.appendChild(button(open, () => this.ui.select(contact), primary()))
       const pinned = this.ui.isPinned(contact)
       content.appendChild(
@@ -858,7 +871,14 @@ export default class ContactScreen {
       content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
     }
     if (contact.channel) this._leave(contact, name)
-    if (!contact.channel) {
+    if (contact.fleet !== null) {
+      // Where it's controlled: elsewhere it would be back in a moment.
+      if (this.ui.linking.role !== 'linked') {
+        content.appendChild(
+          button('remove this room', () => this._remove(contact), chip(colors.failed))
+        )
+      }
+    } else if (!contact.channel) {
       content.appendChild(
         contact.saved
           ? button('remove from contacts', () => this._save(false), chip(colors.muted))
@@ -1096,6 +1116,13 @@ export default class ContactScreen {
     this.render()
   }
 
+  // A room, its chat with it: nothing in it is stopped or changed.
+  _remove(contact: Contact): void {
+    this.ui.open('chats')
+    this.ui.messenger.forget(contact)
+    this.ui.render()
+  }
+
   // Into the user's contacts, or out: the conversation stays.
   _save(saved: boolean): void {
     this.ui.messenger.save(this.ui.selected!, saved)
@@ -1201,7 +1228,11 @@ export function sameAs(all: Contact[], contact: Contact, typed: string): Contact
   return all
     .filter(
       (c) =>
-        c !== contact && !c.channel && c.machine === null && names(c).some((n) => n.includes(typed))
+        c !== contact &&
+        !c.channel &&
+        c.machine === null &&
+        c.fleet === null &&
+        names(c).some((n) => n.includes(typed))
     )
     .sort(
       (a, b) =>

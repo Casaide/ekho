@@ -46,6 +46,24 @@ Tap the machine's name in its conversation, then **add picture**. Pick one, drag
 
 **Change picture** and **remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
 
+## Control a room
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-controls.png" width="230" align="right" alt="A puzzle's controls: it's being played, and buttons to show hints, solve or reset it">
+
+Machines that work together, such as the puzzles in an escape room, can be controlled from ekho when they run as [subsystems](https://github.com/subsystemio/runtime) under a [Master Control](https://github.com/subsystemio/master-control). The room is one contact. ekho draws its buttons from what each machine says it can do.
+
+1. **On the computer running Master Control**, run `mcp device`. It prints a key.
+2. **On the phone**, paste it in **settings** › **machines**, check it's the same key, and give the room a name.
+3. **On Master Control's console**, approve your phone. ekho shows the code it goes by there.
+
+Then open the room and tap **controls**. Each machine shows how it is now and what you can do. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
+
+The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
+
+ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. A linked Mac shows the chat, not the controls, and no longer has the room once unlinked.
+
+<br clear="right">
+
 ## When it doesn't arrive
 
 Open the machine's conversation and tap its name. Its details say how it stands:

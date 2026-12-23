@@ -15,6 +15,8 @@ import bluetooth from 'bare-bluetooth'
 import BluetoothSwarm from 'ble-swarm'
 import Searching from './lib/searching.ts'
 import Agreements from './lib/agreements.ts'
+import Fleets from './lib/fleets.ts'
+import type { Happened } from './lib/fleets.ts'
 import Direct from './lib/direct.ts'
 import OnlyRelays, { relaysToUse } from './lib/only-relay.ts'
 import Files from './lib/files.ts'
@@ -506,10 +508,18 @@ let openUrl: ((url: string) => void) | null = null
 // device holds the radio and IRC, and this one mirrors it (lib/linker.ts).
 const linkerName =
   Bare.platform === 'darwin' ? 'mac' : Bare.platform === 'android' ? 'phone' : Bare.platform
+// `--dht=49737` uses the DHT on that port of this computer instead of the
+// public one, for trying things with nothing reaching the network.
+const dhtArg = Bare.argv.map((a) => /^--dht=(\d+)$/.exec(a)).find((m) => m !== null)
+const bootstrap = dhtArg ? [{ host: '127.0.0.1', port: Number(dhtArg[1]) }] : undefined
 const linker = part(
   'linked devices',
-  () => new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, { name: linkerName }),
-  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName })
+  () =>
+    new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
+      name: linkerName,
+      bootstrap
+    }),
+  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName, bootstrap })
 )
 
 // Phones close by: conversations met in person as replicated logs (anypath's
@@ -629,6 +639,8 @@ const direct =
           }),
         null
       )
+// The rooms you control: connected to while ekho is on screen.
+const fleets = starts.run('controls', () => new Fleets(linker.devices, saved?.fleets ?? null), null)
 // Who to connect to: whoever's chat is open, then those with messages
 // waiting in their log.
 // Files between contacts, once started below.
@@ -878,7 +890,8 @@ function state() {
     logs: logs?.toJSON(),
     direct: agreements?.generation ?? saved?.direct ?? 0,
     wakeups: waking?.state ?? saved?.wakeups ?? null,
-    machines: machines?.toJSON() ?? saved?.machines ?? null
+    machines: machines?.toJSON() ?? saved?.machines ?? null,
+    fleets: fleets === null ? (saved?.fleets ?? null) : fleets.toJSON()
   }
 }
 
@@ -908,7 +921,9 @@ function saveAndSend(): void {
   saveNow()
 }
 Bare.on('suspend', saveAndSend)
-Bare.on('exit', saveAndSend)
+// Each on its own as ekho ends (guard): one that throws would stop the rest,
+// the last of which ekho can't end without.
+Bare.on('exit', () => guard('save', saveAndSend))
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
@@ -1304,7 +1319,7 @@ Bare.on('resume', () => {
       log.info('irc: ' + (alive ? 'still connected' : 'gone while paused, reconnecting'))
     )
 })
-Bare.on('exit', () => irc?.quit('closed'))
+Bare.on('exit', () => guard('irc', () => irc?.quit('closed')))
 
 // Linked: asked of the phone, which does it; its feed brings the result.
 function ask(command: Command): void {
@@ -1791,7 +1806,7 @@ function saveRoomsNow() {
   if (sharing !== null) guard('rooms', () => roomsStore.save(sharing))
 }
 Bare.on('suspend', saveRoomsNow)
-Bare.on('exit', saveRoomsNow)
+Bare.on('exit', () => guard('rooms', saveRoomsNow))
 // Relays are asked again for what they put off, and for everything daily; your
 // card is put again now and then.
 setInterval(() => {
@@ -1827,7 +1842,7 @@ function saveProfilesNow() {
   }
 }
 Bare.on('suspend', saveProfilesNow)
-Bare.on('exit', saveProfilesNow)
+Bare.on('exit', () => guard('profiles', saveProfilesNow))
 
 // Two phones both looking to add someone: the meeting shows on screen.
 // Who linked and when it went, for the connection log: Bluetooth links come
@@ -2365,8 +2380,13 @@ const linked = linker.ready().then(
 // Linking is the last of the start to settle, either way: said on stdout,
 // where the boot check (scripts/boot-linux.sh) waits for it.
 linked.then(() => console.log('ekho: started'))
-Bare.on('exit', () => files?.close())
+Bare.on('exit', () => guard('files', () => files?.close()))
 Bare.on('exit', () => linker.destroy())
+// Last, with everything saved, as a batch under way is finished first.
+Bare.on('exit', () => {
+  translator.close()
+  languages.close()
+})
 
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it
@@ -2468,6 +2488,42 @@ if (machines !== null) {
   })
   Bare.on('suspend', () => current.onScreen(false))
   Bare.on('resume', () => current.onScreen(true))
+}
+
+// Rooms you control: which there are, and what happens in them, said in their
+// chats. A linked device has none: it's the phone that's let in.
+if (fleets !== null) {
+  ui.setFleets(fleets)
+  const sync = () =>
+    guard('controls', () => fleets.use(linker.linked ? [] : ui.roomContacts().map((c) => c.fleet!)))
+  messenger.on('contacts', sync)
+  // Unlinked, the rooms of the phone this was linked to are not its own:
+  // nobody there let this device in.
+  let was = linkedAtStart
+  linker.on('role', (role: string) => {
+    if (was && role !== 'linked') {
+      guard('controls: unlinked', () => {
+        for (const contact of ui.roomContacts()) messenger.forget(contact)
+      })
+    }
+    was = role === 'linked'
+    sync()
+  })
+  linked.then(sync, sync)
+  fleets.on('identity', save)
+  fleets.on('place', save)
+  fleets.on('warning', ((err: Error) => log.warn('controls: ' + err.message)) as never)
+  fleets.on('happened', ((key: string, { text, change, at }: Happened) =>
+    guard('controls', () => {
+      const contact = messenger.contacts.get('fleet:' + key)
+      if (contact !== null) messenger.happened(contact, text, { change, at })
+    })) as never)
+  Bare.on('suspend', () => {
+    guard('controls', () => fleets.onScreen(false))
+    // What was running says it may have: written down before ekho can be ended.
+    saveNow()
+  })
+  Bare.on('resume', () => guard('controls', () => fleets.onScreen(true)))
 }
 
 // A machine's code scanned with the camera, or its link tapped, opens ekho:

@@ -385,8 +385,9 @@ export default class Hub extends EventEmitter {
       const other = messenger.contacts.get(command.other)
       if (contact === null || other === null || contact === other) return
       if (contact.channel || other.channel) return
-      // Too old to know a machine on relays, it took one for a person.
-      if (contact.machine !== null || other.machine !== null) {
+      // Too old to know a machine on relays, or a room, it took one for a
+      // person.
+      if ([contact, other].some((c) => c.machine !== null || c.fleet !== null)) {
         this.snapshot({ profiles: false })
         return
       }
@@ -409,6 +410,12 @@ export default class Hub extends EventEmitter {
     ) {
       const contact = messenger.contacts.get(command.contact)
       if (contact === null) return
+      // Too old to know a room, it took one for a person: it's added and
+      // removed here, where it's controlled, and has no address of theirs.
+      if (contact.fleet !== null && !['rename', 'notify', 'read'].includes(command.type)) {
+        this.snapshot({ profiles: false })
+        return
+      }
       if (command.type === 'save') messenger.save(contact, command.saved)
       else if (command.type === 'rename') messenger.rename(contact, command.alias)
       else if (command.type === 'direct') messenger.setDirect(contact, command.on)

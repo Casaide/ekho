@@ -2,8 +2,9 @@ import type Ui from './index.ts'
 import type { Contact, MachineAddress } from '../types.ts'
 import type { MachineStatus } from '../machines.ts'
 import { shortKey } from 'anypath/keys'
-import { displayName, machineRelays } from '../contacts.ts'
+import { displayName, isFleet, machineRelays } from '../contacts.ts'
 import { machineLink } from '../setup.ts'
+import { standing as standsRoom } from './controls.ts'
 import {
   colors,
   view,
@@ -32,14 +33,16 @@ export default class MachinesScreen {
   _back: any
   _body: any
   _link: any
+  _name: any
   _wrong: boolean
 
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this._leave())
-    this._link = input('+ add a machine (paste its anypath:// link)')
+    this._link = input('+ add a machine (paste its link)')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._paste())
+    this._name = input('a name for it')
     this._wrong = false
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [titleBar(this._back, 'machines'), this._body])
@@ -50,8 +53,10 @@ export default class MachinesScreen {
     this._back.style = { ...this._back.style, display: 'flex' }
     // Built once, so typing survives a redraw.
     detach(this._link)
+    detach(this._name)
     clear(content)
     if (this.ui.adding !== null) return this._ask()
+    if (this.ui.addingFleet !== null) return this._askRoom()
 
     content.appendChild(
       says(
@@ -60,17 +65,27 @@ export default class MachinesScreen {
       )
     )
     for (const contact of this.ui.machineContacts()) content.appendChild(this._row(contact))
-    if (!this.ui.takesMachines()) {
+    for (const contact of this.ui.roomContacts()) content.appendChild(this._row(contact))
+    if (!this.ui.takesMachines() && !this.takesRooms) {
       content.appendChild(says(ELSEWHERE))
       return
     }
     content.appendChild(this._link)
-    if (this._wrong) content.appendChild(says("that isn't a machine's link.", colors.failed))
+    if (this._wrong) {
+      content.appendChild(says("that isn't a machine's link or a room's key.", colors.failed))
+    }
     content.appendChild(
       says(
         'on the machine, run "anypath link". scan the code it shows with your camera, or paste the link under it here.'
       )
     )
+    if (this.takesRooms) {
+      content.appendChild(
+        says(
+          'for a room with things to control, paste the key its master control shows ("mcp device").'
+        )
+      )
+    }
   }
 
   // Before anything is saved: what it is, and the keys to compare.
@@ -126,8 +141,47 @@ export default class MachinesScreen {
     )
   }
 
+  // A room to control, by the key its Master Control shows (`mcp device`).
+  _askRoom(): void {
+    const { content } = this._body
+    const key = this.ui.addingFleet!
+    content.appendChild(label('control this room?'))
+    // As its own console writes keys.
+    content.appendChild(fact('its key', key.slice(0, 12) + '…'))
+    this._name.value = ''
+    content.appendChild(this._name)
+    content.appendChild(
+      says(
+        'add it only if this is the key its master control shows. whoever runs it then lets you in there.'
+      )
+    )
+    content.appendChild(
+      view({ flexDirection: 'row', gap: 8 }, [
+        button('add', () => this._addRoom(), primary()),
+        button('not now', () => this._leave(), chip(colors.muted))
+      ])
+    )
+  }
+
+  _addRoom(): void {
+    const name = this._name.value.trim() || 'a room'
+    const contact = this.ui.messenger.addFleet(this.ui.addingFleet!, name)
+    this.ui.addingFleet = null
+    this.ui.open('chats')
+    this.ui.select(contact)
+  }
+
   _row(contact: Contact): any {
+    if (contact.fleet !== null) return this._line(contact, standsRoom(this.ui, contact), true)
     const status = linked(this.ui) ? null : (this.ui.machines?.status(contact) ?? null)
+    return this._line(
+      contact,
+      status === null ? 'through your phone' : SHORT[status],
+      status === null || FINE.includes(status)
+    )
+  }
+
+  _line(contact: Contact, words: string, fine: boolean): any {
     return press(
       view(
         {
@@ -141,10 +195,7 @@ export default class MachinesScreen {
           this.ui.face(contact),
           view({ flex: 1, gap: 3 }, [
             text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(status === null ? 'through your phone' : SHORT[status], {
-              color: status === null || FINE.includes(status) ? colors.muted : colors.failed,
-              fontSize: 11
-            })
+            text(words, { color: fine ? colors.muted : colors.failed, fontSize: 11 })
           ])
         ]
       ),
@@ -152,7 +203,19 @@ export default class MachinesScreen {
     )
   }
 
+  // The phone is let into a room, not what's linked to it.
+  get takesRooms(): boolean {
+    return this.ui.fleets !== null && !linked(this.ui)
+  }
+
   _paste(): void {
+    const key = this._link.value.trim().toLowerCase()
+    if (this.takesRooms && isFleet(key)) {
+      this._link.value = ''
+      this._wrong = false
+      this.ui.addingFleet = key
+      return this.render()
+    }
     const invite = machineLink(this._link.value)
     this._wrong = invite === null
     if (invite === null) return this.render()
@@ -176,7 +239,7 @@ export default class MachinesScreen {
   }
 
   _leave(): void {
-    this.ui.adding = null
+    this.ui.adding = this.ui.addingFleet = null
     this.ui.back()
   }
 }

@@ -64,8 +64,8 @@
     "bare-logger": "^2.0.6",
     "bare-meshtastic": "^0.0.1",
     "bare-native": "0.3.8",
-    "bare-ndk": "^0.3.8",
     "bare-navigation-android": "^0.1.1",
+    "bare-ndk": "^0.3.8",
     "bare-notifications-android": "file:packages/bare-notifications-android",
     "bare-notifications-darwin": "file:packages/bare-notifications-darwin",
     "bare-open-url-android": "file:packages/bare-open-url-android",
@@ -88,9 +88,11 @@
     "hypercore": "^11.43.2",
     "hypercore-crypto": "^3.7.0",
     "hyperswarm": "^4.17.2",
+    "keet-identity-key": "^3.2.0",
     "nostr-tools": "^2.26.1",
     "protomux": "^3.13.1",
     "qr": "^0.7.2",
+    "safety-catch": "file:packages/safety-catch",
     "sodium-universal": "^5.0.1"
   },
   "devDependencies": {
@@ -108,6 +110,7 @@
   "overrides": {
     "bare-serialport": {
       "bare-pipe": "4.4.0"
-    }
+    },
+    "safety-catch": "$safety-catch"
   }
 }
