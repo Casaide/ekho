@@ -12,6 +12,7 @@ import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { PRIVACY } from '../lib/ui/settings.ts'
+import Marks from '../lib/ui/marks.ts'
 import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
@@ -5211,6 +5212,118 @@ test('the names offered float over the chat, clear of the box, until one is take
   await type('@lena')
   box.emit('submit')
   t.ok(stream.lines.includes('PRIVMSG #hills :@lena'), 'a name in full is sent as it is')
+})
+
+test('a name mentioned has its colour while the message is typed', async (t) => {
+  // Drawn over the box here only; Android's is in the field, below.
+  if (Bare.platform !== 'linux') return
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':lena!u@h PRIVMSG #hills :hi\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(messenger.contacts.get('#hills')!)
+  const { _thread: thread } = ui
+  const { marks } = thread._composer
+  for (let i = 0; i < 100 && thread._perLine < 20; i++) await wait(50)
+  const type = (value: string) => {
+    thread._input.value = value
+    thread._input.emit('change', value)
+  }
+  const named = () => marks.root.children.map((row: any) => texts(row)[1])
+
+  type('hi @le')
+  t.deepStrictEqual(named(), [])
+  thread.offers.offers[0].take()
+  t.equal(thread._input.value, 'hi @lena ')
+  t.deepStrictEqual(named(), ['@lena'], 'as soon as it is picked')
+  await wait(200)
+  const [before, name] = marks.root.children[0].children
+  const { height } = name.measure()
+  t.ok(before.measure().width > 0 && height > 0, 'after the words before it')
+
+  type('hi @lena and @nobody ')
+  t.deepStrictEqual(named(), ['@lena'])
+  type('hi @lenax ')
+  t.deepStrictEqual(named(), [], 'and no longer once it is another')
+  type('/whois @lena ')
+  t.deepStrictEqual(named(), [], 'nor in a command')
+  type('@lena ' + 'x'.repeat(200))
+  t.deepStrictEqual(named(), [], 'nor on a line moved along')
+  type('@lena hi')
+  thread._send()
+  t.deepStrictEqual(named(), [])
+})
+
+test('a field with colours of its own is written to only when the names change', async (t) => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const written: string[] = []
+  const kept: (object | null)[] = []
+  class Field extends EventEmitter {
+    _native = {
+      set text(value: string) {
+        written.push(value)
+      }
+    }
+
+    get selection(): object | null {
+      return { start: 6, end: 6 }
+    }
+
+    set selection(value: object | null) {
+      kept.push(value)
+    }
+
+    _write(_value: string) {}
+  }
+  const field = new Field()
+  const marks = new Marks(field, (text, spots) => text + '|' + spots.map((s) => s.start))
+  const lena = [{ start: 0, end: 5 }]
+  marks.show('@lena ', lena)
+  marks.show('@lena h', lena)
+  marks.show('so @lena h', [{ start: 3, end: 8 }])
+  t.deepStrictEqual(written, ['@lena |0'], 'its colour moves with it')
+  t.deepStrictEqual(kept, [{ start: 6, end: 6 }, null], 'the cursor put back, not kept')
+
+  marks.show('so @len h', [])
+  marks.show('so @le h', [])
+  t.equal(written.length, 1, 'a held backspace is left to run through a name')
+  await wait(700)
+  t.deepStrictEqual(written.splice(0), ['@lena |0', 'so @le h|'])
+
+  marks.show('so @lena h', [{ start: 3, end: 8 }])
+  marks.show('so @len h', [])
+  marks.show('so @lena h', [{ start: 3, end: 8 }])
+  t.deepStrictEqual(written.splice(0), ['so @lena h|3', 'so @lena h|3'], 'whole again at once')
+  await wait(700)
+  t.deepStrictEqual(written, [])
+  field._write('')
+  marks.show('', [])
+  t.deepStrictEqual(written, [], 'nothing to colour in an empty box')
+
+  marks.show('@lena ', lena)
+  field._write('')
+  marks.show('@lena ', lena)
+  t.equal(written.length, 2, 'text put there by code has none')
+
+  field.emit('keypress', { text: '@lena you', start: 0, end: 6 })
+  marks.show('@lena you', lena)
+  t.equal(written.length, 3, 'nor has text pasted over it')
+  marks.show('@lena you', [])
+  t.equal(written.length, 3, 'someone leaving halfway a word leaves the box alone')
+
+  field.emit('keypress', { text: 'you', start: 0, end: 5 })
+  marks.show('you you', [])
+  await wait(700)
+  t.deepStrictEqual(written.splice(3), ['you you|'], 'what replaces a name has no colour')
 })
 
 test('a mention stays in a message that goes out translated', (t) => {

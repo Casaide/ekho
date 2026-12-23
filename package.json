@@ -12,6 +12,10 @@
     "#dimmed": {
       "darwin": "./lib/dimmed/darwin.ts",
       "default": "./lib/dimmed/none.ts"
+    },
+    "#spans": {
+      "android": "./lib/spans/android.ts",
+      "default": "./lib/spans/none.ts"
     }
   },
   "files": [
@@ -59,6 +63,7 @@
     "bare-logger": "^2.0.6",
     "bare-meshtastic": "^0.0.1",
     "bare-native": "0.3.8",
+    "bare-ndk": "^0.3.8",
     "bare-navigation-android": "^0.1.1",
     "bare-notifications-android": "file:packages/bare-notifications-android",
     "bare-notifications-darwin": "file:packages/bare-notifications-darwin",
