@@ -47,7 +47,7 @@ import Ui from './lib/ui/index.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
-import RadioChoice, { connectChosen } from './lib/radio-choice.ts'
+import RadioChoice, { connectChosen, fromBefore, radioActions } from './lib/radio-choice.ts'
 import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
@@ -242,8 +242,6 @@ let wanted: { radio: boolean; irc: boolean } = {
   radio: saved?.wanted?.radio ?? false,
   irc: saved?.wanted?.irc ?? canConnect(setup)
 }
-// Which radio is this device's, once one was picked or connected.
-const choice = new RadioChoice(saved?.radio ?? null)
 // Set once the first-run page is done; until then ekho opens on it.
 let onboarded: boolean = saved?.onboarded ?? false
 let serverChannels: { name: string; users: number; topic: string }[] | null = null
@@ -252,6 +250,14 @@ let radioChannels: RadioChannel[] = []
 // Linked to a phone, the channels are the phone's, as its feed last said:
 // all the ones saved are kept, not only those this device joined itself.
 const linkedAtStart = saved?.link?.version === LINK_VERSION && saved.link.hub !== null
+// Which radio is this device's, once one was picked or connected.
+const choice = new RadioChoice(
+  saved?.radio ?? (linkedAtStart ? null : fromBefore(saved?.where?.own))
+)
+// While the user picks, a radio plugged in shows up too.
+setInterval(() => {
+  if (choice.asking) choice.plugged(radioPortsHere())
+}, 3_000)
 // Nostr: this install's own key, made once, and a carrier for the relays
 // the user adds. A linked device has none: the phone's paths are its own.
 const nostrSecret: Uint8Array = part(
@@ -814,7 +820,7 @@ function state() {
     messenger,
     setup,
     wanted,
-    radio: choice.chosen,
+    radio: choice,
     onboarded,
     // The open conversation too, to reopen on start.
     open: ui.reading,
@@ -1193,38 +1199,10 @@ function ask(command: Command): void {
 const ui = new Ui(
   messenger,
   {
-    connectRadio() {
-      want('radio', true)
-      radioLink.start()
-    },
-
-    chooseRadio() {
-      choice.ask()
-      radioLink.stop()
-      radioLink.start()
-    },
-
-    pickRadio(radio) {
-      choice.pick(radio)
-      want('radio', true)
-      // Over again, whatever it was looking for.
-      radioLink.stop()
-      radioLink.start()
-    },
-
-    // Back to the radio it was on, or to none.
-    keepRadio() {
-      if (choice.chosen === null || !wanted.radio) return ui.actions.disconnectRadio()
-      choice.keep()
-      radioLink.stop()
-      radioLink.start()
-    },
-
-    disconnectRadio() {
-      choice.keep()
-      want('radio', false)
-      radioLink.stop()
-    },
+    ...radioActions(choice, radioLink, {
+      get: () => wanted.radio,
+      set: (on) => want('radio', on)
+    }),
 
     toggleTranslate() {
       translate = translator.state === 'off' || translator.state === 'failed'
@@ -1426,9 +1404,7 @@ const ui = new Ui(
       setup.irc = paths.irc
       // A path turned off lets go of its link.
       if (!paths.lora) {
-        choice.keep()
-        want('radio', false)
-        radioLink.stop()
+        ui.actions.disconnectRadio()
       }
       if (!paths.irc) {
         want('irc', false)

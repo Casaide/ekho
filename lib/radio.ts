@@ -191,6 +191,13 @@ export default function connectRadio(
 
       central.on('discover', (discovered: any) => {
         if (settled) return
+        // Linux says every device it knows of, a headset too.
+        if (
+          Bare.platform === 'linux' &&
+          !discovered.serviceUUIDs.some((uuid: string) => same(uuid, meshtastic.SERVICE_UUID))
+        ) {
+          return
+        }
         heard.set(discovered.id, discovered)
         choice.hear(discovered.id, discovered.name)
       })
@@ -243,6 +250,8 @@ export default function connectRadio(
             syncing = sync(mailbox, {
               onstatus: status,
               onstall: lost,
+              // Known only by its name, which any radio can have: checked.
+              node: peripheral.id === choice.chosen?.ble ? null : choice.chosen?.node,
               first: FIRST,
               ask: () => step(() => peripheral.read(fromRadio))
             })

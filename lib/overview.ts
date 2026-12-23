@@ -88,8 +88,9 @@ function route(local: Local): Overview {
     return { tone: 'irc', head: 'irc', why: via + 'radio off', action: 'radio' }
   }
 
-  if (busy(local.radio) && !local.choosing)
+  if (busy(local.radio) && !local.choosing) {
     return { tone: 'busy', head: 'connecting', why: 'radio', action: null }
+  }
   if (busy(local.irc)) return { tone: 'busy', head: 'connecting', why: 'irc', action: null }
 
   const head = local.others.length > 0 ? local.others.join(' · ') : null

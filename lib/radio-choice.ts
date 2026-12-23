@@ -1,4 +1,5 @@
 import EventEmitter from 'bare-events'
+import type Link from './link.ts'
 import type { Stopping, Timers } from './link.ts'
 import type { RadioConnection } from './radio.ts'
 
@@ -25,6 +26,13 @@ export interface Found {
 }
 
 export type Via = 'bluetooth' | 'usb'
+
+// Before a radio was chosen, only the node ID of the one connected last was
+// kept: that one stays, rather than asking someone whose neighbour has one too.
+export function fromBefore(own: unknown): Chosen | null {
+  if (typeof own !== 'string' || !/^![0-9a-f]{8}$/.test(own)) return null
+  return { ble: null, node: own, usb: null, name: 'your radio' }
+}
 
 // Which radio to connect to. The one chosen is the only one ever connected
 // to, until the user picks another. With none chosen yet, the only one heard
@@ -91,7 +99,11 @@ export default class RadioChoice extends EventEmitter {
 
   // Ports something is plugged into, for the list.
   plugged(ports: string[]): void {
-    this.found = this.found.filter((f) => f.via !== 'usb' || ports.includes(f.id))
+    const there = this.found.filter((f) => f.via !== 'usb' || ports.includes(f.id))
+    if (there.length !== this.found.length) {
+      this.found = there
+      this.emit('change')
+    }
     for (const port of ports) this._list({ id: port, name: null, via: 'usb' })
   }
 
@@ -149,13 +161,18 @@ export default class RadioChoice extends EventEmitter {
     return name.toLowerCase().endsWith('_' + chosen.node.slice(-4))
   }
 
+  // As saved: a port picked is only good until something else is plugged in.
+  toJSON(): Chosen | null {
+    return this.chosen === null || this.chosen.usb !== null ? null : this.chosen
+  }
+
   _list(radio: Found): void {
     const at = this.found.findIndex((f) => f.id === radio.id)
     const before = at === -1 ? null : this.found[at]
     const name = radio.name ?? before?.name ?? null
     if (before !== null && before.name === name) return
     if (before === null) this.found = [...this.found, radio]
-    else this.found = this.found.with(at, { ...radio, name })
+    else this.found[at] = { ...radio, name }
     if (this.asking) this.emit('change')
   }
 
@@ -169,6 +186,47 @@ export default class RadioChoice extends EventEmitter {
     this._take = null
     if (this._timer !== null) this.timers.clearTimeout(this._timer)
     this._timer = null
+  }
+}
+
+// What the user does with the radio: connect, list the others, pick one,
+// close the list, disconnect. `wanted` is whether it's to be kept connected.
+export function radioActions(
+  choice: RadioChoice,
+  link: Link<any>,
+  wanted: { get(): boolean; set(on: boolean): void }
+) {
+  // Over again, whatever it was looking for.
+  const restart = () => {
+    link.stop()
+    link.start()
+  }
+  const disconnectRadio = () => {
+    choice.keep()
+    wanted.set(false)
+    link.stop()
+  }
+  return {
+    disconnectRadio,
+    connectRadio() {
+      wanted.set(true)
+      link.start()
+    },
+    chooseRadio() {
+      choice.ask()
+      restart()
+    },
+    pickRadio(radio: Found) {
+      choice.pick(radio)
+      wanted.set(true)
+      restart()
+    },
+    // Back to the radio it was on, or to none.
+    keepRadio() {
+      if (choice.chosen === null || !wanted.get()) return disconnectRadio()
+      choice.keep()
+      restart()
+    }
   }
 }
 
@@ -196,16 +254,22 @@ export async function connectChosen(
   if (chosen !== null && chosen.usb !== null) return usb(chosen.usb, null)
   // Picked over Bluetooth and never connected: a port can't be told to be it.
   if (chosen !== null && chosen.node === null) return bluetooth()
+  // A port another app holds, or ekho may not open: said when that's all
+  // there is to say.
+  let held: Error | null = null
   for (const port of ports) {
     try {
       return await usb(port, chosen === null ? null : chosen.node)
     } catch (err) {
       const { fatal, message } = err as Error & { fatal?: boolean }
-      // One another app holds may be any radio: only the end of it when the
-      // one chosen can't be found over Bluetooth instead.
-      if (stopping.stopped || (fatal && (chosen === null || chosen.ble === null))) throw err
+      if (stopping.stopped) throw err
+      if (fatal) held ??= err as Error
       onlog('usb ' + port + ': ' + message)
     }
   }
-  return bluetooth()
+  if (held === null) return bluetooth()
+  if (chosen === null) throw held
+  return bluetooth().catch((err: Error & { fatal?: boolean }) => {
+    throw err.fatal ? held : err
+  })
 }

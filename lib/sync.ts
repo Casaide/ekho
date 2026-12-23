@@ -35,8 +35,9 @@ export interface Sync {
 // - `onstatus` hears the count as it goes, and what to do when it stops.
 // - `ask` asks the radio for its next message again: one read that went
 //   unanswered would otherwise end it.
-// - `onstall` hears why, once, when the radio stopped, or never answered
-//   within `first`.
+// - `onstall` hears why, once, when the radio stopped, never answered within
+//   `first`, or isn't the one wanted (`node`), said as soon as it says who it
+//   is, however long its list.
 //
 // The client also has `battery` (Battery, null until the radio says), and
 // emits it as `battery` each time; and `spots`, where each radio in the list
@@ -54,6 +55,8 @@ export default function sync(
     onstall: (err: Error) => void
     first: { ms: number; reason: string }
     ask?: () => void
+    // The only radio wanted, by node ID, or null for any.
+    node?: string | null
     timers?: Timers
   }
 ): Sync {
@@ -126,6 +129,9 @@ export default function sync(
   timer = timers.setTimeout(() => stall(opts.first.reason), opts.first.ms)
   // After the client's own listener, so it knows its own number by now.
   stream.on('data', (data: Uint8Array) => {
+    if (watching && opts.node && client.nodeNum !== 0 && client.id !== opts.node) {
+      return stall('another radio, ' + client.id)
+    }
     if (watching) {
       quiet = 0
       wait()
