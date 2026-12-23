@@ -67,7 +67,10 @@ export function listenFor(opts: {
       names[key] = displayName(contact)
       const met = proven(contact, key)
       chats[key] = {
-        id: notificationId(contact.id),
+        // Apart, so an unproven message never shows in their conversation.
+        id: notificationId(
+          met || contact.verified === null ? contact.id : contact.id + ' unproven'
+        ),
         person: met ? contact.id : null,
         picture: met ? (opts.picture?.(contact) ?? null) : null
       }

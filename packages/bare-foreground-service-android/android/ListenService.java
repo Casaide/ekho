@@ -102,7 +102,7 @@ public class ListenService extends Service implements Relay.Listener {
     return new File(context.getFilesDir(), "listen.json");
   }
 
-  // { pub, secret, relays, names, muted } as ekho wrote it, or null for off.
+  // { pub, secret, relays, names, chats, muted } as ekho wrote it, or null for off.
   static JSONObject config(Context context) {
     try {
       File file = configFile(context);
@@ -542,7 +542,7 @@ public class ListenService extends Service implements Relay.Listener {
           bound++;
           unbound = false;
           NotificationManager manager = getSystemService(NotificationManager.class);
-          for (int id : told.talks.keySet()) manager.cancel(id);
+          Chat.clear(manager);
           told.clear();
           manager.cancel(STRANGER_ID);
         });

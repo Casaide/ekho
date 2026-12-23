@@ -13,6 +13,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
+import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import org.json.JSONObject;
 
@@ -24,6 +26,9 @@ final class Chat {
   // NotificationsBridge.CHANNEL, by the name ekho gives it.
   static final String CHANNEL = "messages";
 
+  // On what's told here, to know it from ekho's own under the same id.
+  private static final String OURS = "ekho.closed";
+
   private Chat() {}
 
   // `as`: { person, picture }, or null for a plain one.
@@ -33,6 +38,8 @@ final class Chat {
       manager.createNotificationChannel(
           new NotificationChannel(CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH));
     }
+    Bundle ours = new Bundle();
+    ours.putBoolean(OURS, true);
     Notification.Builder builder =
         new Notification.Builder(context, CHANNEL)
             .setSmallIcon(ServiceBridge.icon(context))
@@ -41,6 +48,7 @@ final class Chat {
             .setNumber(talk.messages)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
+            .addExtras(ours)
             .setContentIntent(open(context, id, talk.from));
 
     String key = as == null || as.isNull("person") ? "" : as.optString("person");
@@ -59,6 +67,13 @@ final class Chat {
       builder.setStyle(style).setShortcutId(key);
     }
     manager.notify(id, builder.build());
+  }
+
+  // Takes away all that was told here, by an earlier run of the listener too.
+  static void clear(NotificationManager manager) {
+    for (StatusBarNotification shown : manager.getActiveNotifications()) {
+      if (shown.getNotification().extras.getBoolean(OURS)) manager.cancel(shown.getId());
+    }
   }
 
   // Opens ekho at their chat, as a link does (bare-open-url-android), which

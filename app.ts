@@ -2799,7 +2799,7 @@ if (service !== null) {
   // Who the listener names or leaves out: contacts saved, renamed, muted
   // (mutes say so as contacts). Off screen only the file is written, to be
   // read when a message comes, as nothing can be started then.
-  messenger.on('contacts', () => {
+  const relisten = () => {
     if (onScreen) return keepRunning()
     if (listened === null || listened === 'null') return
     guard('app: listening while closed', () => {
@@ -2809,7 +2809,10 @@ if (service !== null) {
       service.listenWrite(config)
       listened = text
     })
-  })
+  }
+  messenger.on('contacts', relisten)
+  // A new picture is a new file, and the old one goes.
+  profiling?.profiles.on('update', relisten)
   keepRunning()
 
   Bare.on('suspend', () => {
