@@ -6,7 +6,7 @@ import createTestnet from 'hyperdht/testnet'
 import BlindPairing from 'blind-pairing'
 import crypto from 'hypercore-crypto'
 import Devices from '../lib/devices.ts'
-import { connect } from './helpers.ts'
+import { connect, stranger } from './helpers.ts'
 
 const { test } = tap
 
@@ -243,12 +243,11 @@ test('someone unknown we reach is hung up on', { timeout: 60_000 }, async (t) =>
   t.teardown(() => phone.destroy().then(() => testnet.destroy()))
   await phone.ready()
   phone.need('linked')
-  let gone = false
-  const server = testnet.createNode().createServer((conn: any) => {
-    conn.on('error', () => {})
-    conn.on('close', () => (gone = true))
-  })
+  const server = testnet.createNode().createServer((conn: any) => conn.on('error', () => {}))
   await server.listen(crypto.keyPair())
+  // Watched from our end: on a testnet theirs may never say it's there.
+  let gone = false
+  phone.swarm.on('connection', (conn: any) => conn.on('close', () => (gone = true)))
   phone.swarm.joinPeer(server.publicKey)
   await until(() => gone)
   t.equal(phone.swarm.connections.size, 0)
@@ -277,8 +276,11 @@ test('a code lets a few unknown ones in, until it closes', { timeout: 60_000 }, 
   t.teardown(() => phone.destroy().then(() => testnet.destroy()))
   await phone.ready()
   phone.open()
-  await phone.announced()
-  const conns = strangers(testnet, phone, 4)
+  const { server } = phone.swarm
+  const { publicKey } = crypto.keyPair()
+  t.notOk(server.firewall(publicKey, null), 'someone unknown may connect')
+  // As the network would hand them over: on a testnet it may never do so.
+  const conns = Array.from({ length: 4 }, () => stranger(phone))
   let gone = 0
   for (const conn of conns) conn.on('close', () => gone++)
   await until(() => gone === 2 && phone.swarm.connections.size === 2)
@@ -286,6 +288,7 @@ test('a code lets a few unknown ones in, until it closes', { timeout: 60_000 }, 
   phone.close()
   await until(() => gone === 4)
   t.pass('and go with the code')
+  t.ok(server.firewall(publicKey, null), 'nobody unknown may any more')
 })
 
 test(
