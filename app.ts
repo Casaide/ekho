@@ -1005,7 +1005,6 @@ const ircTurn = new Turn(ircLink, {
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
   if (ircLink.state !== 'on') irc = null
-  ui.render()
 })
 
 // Open the radio, for the radio link.
@@ -1137,15 +1136,15 @@ const batteryLog = new BatteryLog()
 const radioLink = new Link('radio', openRadio)
 choice.on('change', () => {
   save()
-  ui.render()
+  ui.schedule()
 })
+// The screen follows both links by itself (lib/ui/index.ts).
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)
   }
-  ui.render()
 })
 // Positions and telemetry mark nodes heard without a message to save on, and
 // an update ends ekho without an exit: save the heard times once a minute
