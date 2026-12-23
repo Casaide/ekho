@@ -244,6 +244,8 @@ export default class Thread {
   // Each message's view, by its id, and the one the reader is at, with how
   // far down it began: kept there when the list is laid out again.
   _views: Map<number, any>
+  // Where each line's own lock goes, by its message's id, and what it shows.
+  _locks: Map<number, { node: any; locked: boolean | null }>
   // Null once it's there.
   _anchor: { id: number; from: number } | null
   // How many more times to try, while the platform's own list is too short.
@@ -339,6 +341,7 @@ export default class Thread {
     this._scrolled = 0
     this._placing = false
     this._views = new Map()
+    this._locks = new Map()
     this._anchor = null
     this._tries = 0
     this._rest = null
@@ -747,7 +750,8 @@ export default class Thread {
       contact.id,
       dayIndex(now),
       this._open?.id ?? '',
-      // Each line's lock is against the chat's, which follows the route.
+      // Each line's lock is against the chat's, which follows the route: the
+      // place is kept as they change, and every message's view is reused.
       this._via(contact),
       ...thread.map((m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(m)),
       // How each went, which can be known only later.
@@ -762,7 +766,7 @@ export default class Thread {
     const kept = this._kept
     this._kept = false
     this._progress(contact)
-    if (shown === this._shown) return
+    if (shown === this._shown) return this._lockLines(contact)
     this._shown = shown
 
     // Where the reader was, to stay there after the rebuild.
@@ -876,6 +880,7 @@ export default class Thread {
     this._built = built
     this._views = views
     this._fill(wanted)
+    this._lockLines(contact)
     // Laid out at the end of this turn, before this.
     queueMicrotask(() => {
       if (!this._list.destroyed) this._stay()
@@ -888,6 +893,28 @@ export default class Thread {
     // (`_toBottom`, `_stay`), with nothing to scroll later.
     if ((at !== this._end && !kept) || Date.now() < this._settling) this.toEnd()
     this._end = at
+  }
+
+  // Each line's lock is against the chat's, which follows the route. That
+  // comes and goes as paths do, most of all on coming back to ekho, so only
+  // the lock is drawn again, never the message.
+  _lockLines(contact: Contact): void {
+    const { messenger } = this.ui
+    const chat = this._via(contact)
+    const messages = new Map(messenger.thread(contact).map((m) => [m.id, m]))
+    for (const [id, lock] of this._locks) {
+      const msg = messages.get(id)
+      if (msg === undefined || !this._views.has(id)) {
+        this._locks.delete(id)
+        continue
+      }
+      const locked = lineLock(messenger, contact, msg, chat)
+      if (locked === lock.locked) continue
+      lock.locked = locked
+      clear(lock.node)
+      if (locked !== null) lock.node.appendChild(padlock(locked, 10))
+      lock.node.style = { display: locked === null ? 'none' : 'flex' }
+    }
   }
 
   // Scrolling stopped: what's here is translated, and near the top the page
@@ -1282,8 +1309,10 @@ export default class Thread {
     if (msg.late === true) head.push(text('came late', { color: colors.accent, fontSize: 11 }))
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
-    const locked = lineLock(this.ui.messenger, contact, msg, this._via(contact))
-    if (locked !== null) head.push(padlock(locked, 10))
+    // Filled by `_lockLines`.
+    const lock = view({ display: 'none' })
+    this._locks.set(msg.id, { node: lock, locked: null })
+    head.push(lock)
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -1879,8 +1908,7 @@ export default class Thread {
       this.ui.originals ? 'both' : '',
       english ?? (this._coming(msg) ? '…' : ''),
       cards.join(','),
-      Math.round(this._width),
-      this._via(contact)
+      Math.round(this._width)
     ].join('\u0000')
   }
 

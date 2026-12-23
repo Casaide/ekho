@@ -4400,6 +4400,56 @@ test('the message box and send say private or not, before it goes', (t) => {
   t.ok(thread._privacy.text.includes('add tomas in person to talk privately'))
 })
 
+test('a path that drops and comes back moves only the locks, not the messages', (t) => {
+  const { ui, messenger, lena, thread, relays } = twoWays(t)
+  for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
+  ui.render()
+  const lines = () => messenger.thread(lena).map((m) => thread._views.get(m.id))
+  const locks = () =>
+    messenger.thread(lena).map((m) => thread._locks.get(m.id)!.node.style.display === 'flex')
+  const before = lines()
+  t.deepStrictEqual(locks(), [false, false, false], 'the chat says it for all of them')
+
+  relays(false)
+  t.ok(
+    lines().every((line, i) => line === before[i] && !line.destroyed),
+    'none drawn again'
+  )
+  t.deepStrictEqual(locks(), [true, true, true], 'private lines in a chat that is not')
+
+  relays(true)
+  t.ok(lines().every((line, i) => line === before[i] && !line.destroyed))
+  t.deepStrictEqual(locks(), [false, false, false])
+
+  relays(false)
+  messenger.send(lena, 'four')
+  relays(true)
+  t.deepStrictEqual(locks(), [false, false, false, true], 'an open line keeps its own')
+})
+
+test('back from another app, the keyboard opening again leaves the reader where they were', async (t) => {
+  const { ui, messenger, lena, thread } = twoWays(t)
+  for (let i = 0; i < 40; i++) messenger.send(lena, 'line ' + i)
+  ui.render()
+  await until(() => thread._list.contentOffset.y > 300)
+  await new Promise((r) => setTimeout(r, 500))
+  thread._list.contentOffset = { y: 200 }
+  await new Promise((r) => setTimeout(r, 400))
+
+  ui.setVisible(false)
+  ui._keyboard(0)
+  ui.setVisible(true)
+  ui._keyboard(300)
+  await new Promise((r) => setTimeout(r, 200))
+  t.equal(thread._list.contentOffset.y, 200, 'still reading there')
+
+  ui._returned = 0
+  ui._keyboard(0)
+  ui._keyboard(300)
+  await until(() => thread._list.contentOffset.y > 200)
+  t.ok(thread._list.contentOffset.y > 200, 'opened by the reader, it goes to the latest')
+})
+
 test('typed while private and private no more: send asks once, then goes', (t) => {
   const { thread, type, relays, later, said, ui } = twoWays(t)
   type('the door code is 4821')
