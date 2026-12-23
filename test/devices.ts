@@ -205,8 +205,7 @@ test('forgetting a device hangs up on it', async (t) => {
   t.notOk(phone.knows(mac.keyPair.publicKey))
 })
 
-// Someone with this device's key, and nothing else: one connection for each
-// of `count` keys of their own.
+// Connections from keys that aren't linked, one for each of `count`.
 function strangers(testnet: any, devices: Devices, count: number): any[] {
   const node = testnet.createNode()
   return Array.from({ length: count }, () => {
@@ -295,7 +294,7 @@ test(
       asked++
     }
 
-    // Where to ask can be seen by anyone, the code can't.
+    // A request made with another code.
     const { invite } = BlindPairing.createInvite(crypto.randomBytes(32), {
       discoveryKey: member.discoveryKey
     })

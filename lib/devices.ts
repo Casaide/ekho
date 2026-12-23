@@ -157,9 +157,8 @@ const RETRY = 5 * 1000
 // peer, mirror or blind peer without the key sees only ciphertext. The keys
 // sit in the app's own storage, with the cores.
 //
-// Anyone who learns this device's key can connect to it, so one not linked is
-// refused, unless a code still answers or is being used: whoever has it is a
-// stranger until then (lib/strangers.ts). Not with Hyperswarm's own
+// Only linked devices are let in, unless a code still answers or is being
+// used: whoever has it is a stranger until then (lib/strangers.ts). Not with Hyperswarm's own
 // firewall, which never lets a key in again once it refused it, and a device
 // that was forgotten may be linked again.
 //
