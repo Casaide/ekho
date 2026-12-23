@@ -15,11 +15,15 @@ Nothing is added by opening a link: ekho always asks first.
 
 ## What it can do
 
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-machine.png" width="230" align="right" alt="A home server asks whether to restart, and is answered">
+
 - `anypath send "backup finished"` sends you a message.
 - `anypath ask "restart the server?"` sends it and waits for your answer.
 - `anypath listen` runs the commands you listed for it when you write their exact words, and answers with what they said. It runs nothing else, whatever you write.
 
 Its messages notify you even when ekho is closed. If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as a verified contact's do.
+
+<br clear="right">
 
 ## When it doesn't arrive
 

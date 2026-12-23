@@ -2,17 +2,29 @@
 
 - [[Getting started]]
 - [[Messaging]]
+- [[Settings]]
+- [[Troubleshooting]]
+
+**People**
+
+- [[People]]
+- [[Bluetooth]]
 - [[Files]]
+
+**Public chats**
+
 - [[Channels]]
 - [[Map]]
 - [[Public chats]]
-- [[People]]
-- [[Machines]]
-- [[Settings]]
-- [[Bluetooth]]
-- [[Translation]]
 - [[IRC commands]]
+
+**Your devices**
+
 - [[Linking a Mac]]
 - [[Always-on device]]
+- [[Machines]]
 - [[Backup]]
-- [[Troubleshooting]]
+
+**More**
+
+- [[Translation]]

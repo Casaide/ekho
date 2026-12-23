@@ -2,12 +2,14 @@
 
 ## Install
 
-- **Android:** the APK from the [latest release](https://github.com/Casaide/ekho/releases/latest). Android 13 or later.
-- **Mac:** the zip from the same release. Apple Silicon Macs only. It's signed ad hoc, so macOS asks once before opening it.
+- **Android:** the APK from the newest [release](https://github.com/Casaide/ekho/releases). Android 13 or later.
+- **Mac:** the zip from the same page; if the newest release has none, take the one before. Apple Silicon Macs only. It isn't from the App Store, so macOS stops it the first time: open it once, then choose **Open Anyway** in System Settings › Privacy & Security. On macOS 14 or older, right-click it and choose **Open**.
 
 Had ekho before? **restore it** on the first page brings everything back from a [[Backup]].
 
 ## Set it up
+
+These pictures are from a computer with no Bluetooth. A phone lists it too, and ends with adding a friend.
 
 ![Each step of the first run](https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/onboarding.png)
 

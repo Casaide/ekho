@@ -14,6 +14,6 @@ Your channels are among your chats. To find one, tap the search on **chats**: be
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-room.png" width="280" alt="A private channel's details, with its picture and who's there on ekho">
 
-You can also join and leave by typing `/join #sofia` and `/part`: see [[IRC commands]].
+You can also join and leave by typing `/join #hiking` and `/part`: see [[IRC commands]].
 
 Anyone can write in a channel or a place: see [[Public chats]] for what ekho hides, and how to mute someone.
