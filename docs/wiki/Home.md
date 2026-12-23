@@ -9,7 +9,7 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 <p>
   <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" alt="Chats: people, channels, a public place and a home server in one list">
-  <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" alt="A conversation that moves from LoRa to Nostr and back">
+  <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" alt="A private conversation, with a reply and a reaction">
   <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map.png" width="230" alt="The map: radios nearby and a public chat">
 </p>
 
@@ -22,14 +22,14 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 ## People
 
-- [[People]]: contacts, your profile, what changed about a message, connecting with someone
+- [[People]]: contacts, your profile, connecting with someone, adding a radio from its link
 - [[Bluetooth]]: chat with no radio and no internet, and add someone in person
 - [[Files]]: send a file of any size to a contact, or share into ekho from another app
 
-## Public chats
+## Channels and places
 
-- [[Channels]]: IRC and radio channels, and what notifies you
-- [[Map]]: the radios around you, and Bitchat's public chats by area
+- [[Channels]]: IRC and radio channels, making a private one, and what notifies you
+- [[Map]]: the radios around you, sending a position, and Bitchat's public chats by area
 - [[Public chats]]: how spam is kept out, and muting
 - [[IRC commands]]: `/whois`, `/me`, `/msg`, `/join`, `/part`
 
