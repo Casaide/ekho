@@ -13,7 +13,7 @@ import java.io.IOException;
 // Between the addon and PickActivity: starts a pick, makes the picture small,
 // and hands it back; then cuts the square the user chose from it.
 public class PickBridge {
-  static native void nativeOnPicked(byte[] jpeg);
+  static native void nativeOnPicked(byte[] jpeg, String problem);
 
   private static Application app;
   // Set once the addon is loaded and its native method registered: a
@@ -35,8 +35,9 @@ public class PickBridge {
     app.startActivity(intent);
   }
 
-  static void done(byte[] jpeg) {
-    if (registered) nativeOnPicked(jpeg);
+  // The picture, or null and what went wrong, or null twice if they cancelled.
+  static void done(byte[] jpeg, String problem) {
+    if (registered) nativeOnPicked(jpeg, problem);
   }
 
   // The whole picture, fitted within `size` by `size`, as a JPEG of at most

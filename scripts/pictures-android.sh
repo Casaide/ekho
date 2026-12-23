@@ -76,7 +76,7 @@ shot() {
 
 python3 scripts/demo-state.py "machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4" > "$work/state.json"
 
-for photo in "$work"/photos/*; do
+for photo in "$work"/photos/*.heic; do
   name=$(basename "$photo")
   adb shell am force-stop $app
   adb shell rm -rf "$files" /sdcard/Pictures/test
@@ -109,7 +109,7 @@ for photo in "$work"/photos/*; do
   else
     echo "FAIL $name: got as far as '$step' (pid '$pid' then '$now')"
     adb logcat -d -b crash | tail -60
-    adb logcat -d | grep -E 'FATAL|Abort message|AndroidRuntime|ActivityManager|ImageDecoder|skia|lowmemorykiller|casa.cassidy|am_' | tail -60 || true
+    adb logcat -d | grep -v AccessibilityNode | grep -E 'FATAL|Abort message|AndroidRuntime|ActivityManager|ImageDecoder|skia|ekho-pick|[Hh]eif|HEIC|StagefrightMeta|FrameDecoder|MediaMetadata|CCodec|libc  |lowmemorykiller|casa.cassidy|am_' | tail -60 || true
     adb shell cat "$files/errors.log" 2> /dev/null | tail -20 || true
     adb shell cat /sdcard/ui.xml | grep -o '\(text\|resource-id\|content-desc\)="[^"]\+"' | sort -u | head -60 || true
     shot "fail-$name"

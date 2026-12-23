@@ -84,19 +84,27 @@ struct picked_t {
   uint8_t *data;
   size_t len;
   bool none;
+  // What went wrong, or NULL.
+  char *problem;
 };
+
+static void
+free_picked(picked_t *picked) {
+  free(picked->data);
+  free(picked->problem);
+  free(picked);
+}
 
 static void
 picked_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
   picked_t *picked = (picked_t *) data;
   if (fn == NULL) {
-    free(picked->data);
-    free(picked);
+    free_picked(picked);
     return;
   }
 
   int err;
-  js_value_t *argv[1];
+  js_value_t *argv[2];
   if (picked->none) {
     err = js_get_null(env, &argv[0]);
     assert(err == 0);
@@ -106,32 +114,40 @@ picked_cb(js_env_t *env, js_value_t *fn, void *ctx, void *data) {
     assert(err == 0);
     memcpy(bytes, picked->data, picked->len);
   }
-  free(picked->data);
-  free(picked);
+  if (picked->problem == NULL) {
+    err = js_get_null(env, &argv[1]);
+  } else {
+    err = js_create_string_utf8(env, (const utf8_t *) picked->problem, (size_t) -1, &argv[1]);
+  }
+  assert(err == 0);
+  free_picked(picked);
 
   js_value_t *global;
   js_get_global(env, &global);
   js_value_t *result;
-  js_call_function(env, global, fn, 1, argv, &result);
+  js_call_function(env, global, fn, 2, argv, &result);
 }
 
 static void
-on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg) {
+on_picked_jni(JNIEnv *jni, jclass, jbyteArray jpeg, jstring problem) {
   if (picked_tsfn == NULL) return;
   picked_t *picked = (picked_t *) malloc(sizeof(picked_t));
   picked->data = NULL;
   picked->len = 0;
   picked->none = jpeg == NULL;
+  picked->problem = NULL;
   if (jpeg != NULL) {
     picked->len = (size_t) jni->GetArrayLength(jpeg);
     picked->data = (uint8_t *) malloc(picked->len);
     jni->GetByteArrayRegion(jpeg, 0, (jsize) picked->len, (jbyte *) picked->data);
   }
-  int err = js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
-  if (err != 0) {
-    free(picked->data);
-    free(picked);
+  if (problem != NULL) {
+    const char *utf = jni->GetStringUTFChars(problem, NULL);
+    picked->problem = strdup(utf);
+    jni->ReleaseStringUTFChars(problem, utf);
   }
+  int err = js_call_threadsafe_function(picked_tsfn, picked, js_threadsafe_function_nonblocking);
+  if (err != 0) free_picked(picked);
 }
 
 // init(onpicked)
@@ -247,7 +263,7 @@ bare_pick_image_android_exports(js_env_t *env, js_value_t *exports) {
     }
 
     JNINativeMethod native_methods[] = {
-      {"nativeOnPicked", "([B)V", (void *) on_picked_jni},
+      {"nativeOnPicked", "([BLjava/lang/String;)V", (void *) on_picked_jni},
     };
     jni->RegisterNatives(bridge_class, native_methods, 1);
 
