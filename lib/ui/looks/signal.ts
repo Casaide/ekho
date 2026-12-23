@@ -184,11 +184,11 @@ export default {
     }
   },
 
-  // Where a conversation's path changes: quiet (null), private again, or, the
-  // loudest thing in the chat, not private from here on.
-  turn(sealed: boolean | null) {
-    const color = sealed === null ? colors.muted : sealed ? colors.accent : colors.irc
-    const loud = sealed === false
+  // Where a conversation is private again, or, the loudest thing in the chat,
+  // not private from here on.
+  turn(sealed: boolean) {
+    const color = sealed ? colors.accent : colors.irc
+    const loud = !sealed
     return {
       box: loud ? { marginHorizontal: -16, backgroundColor: colors.warn } : {},
       edge: { height: loud ? 1 : 0, backgroundColor: color },

@@ -118,7 +118,7 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   await press(ana.ui, 'choose a file')
   // Packing takes as long as the machine needs.
   await until(() => ana.files.records[0]?.state === 'offered')
-  t.ok(shows(ana).includes('waiting for bo to say yes'))
+  t.ok(shows(ana).includes('waiting for bo to download it'))
   t.ok(shows(ana).includes('3.4 MB'))
 
   talk(ana, bo)
@@ -127,14 +127,14 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   t.equal(standing(bo.contact), 'asks')
   t.notOk(shows(bo).includes('ana wants to connect directly'), 'one question, not two')
   t.ok(shows(bo).some((s: string) => s.includes("you'll each see the other's internet address")))
-  await press(bo.ui, 'get it')
+  await press(bo.ui, 'download')
   t.equal(standing(bo.contact), 'both')
   talk(ana, bo)
   t.equal(standing(ana.contact), 'both')
   t.equal(ana.files.records[0].state, 'wanted')
   t.deepStrictEqual(ana.files.waiting(), [ana.contact.id], 'worth connecting for')
   t.equal(ana.agreements.people().length, 1)
-  t.ok(shows(bo).includes('goes on when you both have ekho open'))
+  t.ok(shows(bo).includes('continues when you both have ekho open'))
 
   await press(bo.ui, 'stop')
   talk(ana, bo)

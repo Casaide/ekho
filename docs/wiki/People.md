@@ -18,13 +18,14 @@ Their profiles work the same way for you. A saved contact's picture shows in cha
 
 Anyone can use any IRC nick or radio name, so a name alone doesn't prove who wrote something. Add someone in person (see [[Bluetooth]]) and they become **verified**: their info shows **✓ met in person**, and lists **what proves it's them**, the keys their phone handed over (their Nostr key, their phone's key, their Bluetooth chat).
 
-From then on, every message from them is marked:
+From then on, their messages are expected to be proven theirs, signed by a key you got when you met (Nostr, or Bluetooth chat). In your chat with them, only what's out of the ordinary is marked:
 
-- **✓** beside the time: proven to be theirs, signed by a key you got when you met (Nostr, or Bluetooth chat).
 - **not proven**: it came over a path that can't tell who sent it, like IRC or the radio. It may still be them, but anyone could have used their name. Tap the message to see why.
 - **⚠ may not be them**: the IRC server says someone else's account sent it, or nobody logged in at all, not the account they gave you when you met. This shows in channels too.
 
-People you haven't met show none of these: their info says **not verified**. In channels, only the check and the warning show.
+In channels it's the other way round, as most lines there can't be proven: **✓** beside a name marks a message that is, and only the warning shows otherwise. Tap any message to see whether it's proven, and why.
+
+People you haven't met show none of these: their info says **not verified**.
 
 If they log in to IRC with a password, their card also carries their IRC account. That's only the server's word, so it never earns a check, but it lets ekho warn you when someone else is using their nick. It works on servers that tag messages with the sender's account (most modern ones do).
 
@@ -108,7 +109,7 @@ Your phone and a saved contact's can connect straight to each other over the int
 
 - **You'll each see the other's internet address**, as with any direct connection. That's why it's off until you both agree. Nothing about yours is given out by asking.
 - You connect while you both have ekho open and one of you has the chat open or a message waiting. Their info says **connected now**.
-- With someone you added in person, private messages get through even with every relay down. They say **now over a direct connection** where the path changes, and tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr.
+- With someone you added in person, private messages get through even with every relay down. Tapping one says how it went. While you're connected, messages go that way first, before the radio and Nostr.
 - Turn it off any time: the connection ends at once.
 - Some networks, such as some offices, hotels and mobile operators, block direct connections. Everything else still works.
 

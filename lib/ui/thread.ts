@@ -824,7 +824,6 @@ export default class Thread {
     hiddenRow('')
     let day = -1
     let side: boolean | null = null
-    let via: string | null = null
     let sealed: boolean | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
@@ -845,25 +844,19 @@ export default class Thread {
         )
         continue
       }
-      // A line where the path changes: a conversation that stays on one
-      // has none. The first message's path is the status line's to say.
-      // Nothing new about a message whose privacy isn't known.
+      // A line only where a chat stops being private, or is again. Which way
+      // each message went, as private as before, is in its details. Nothing
+      // is said about a message whose privacy isn't known.
       const went = wentPrivate(this.ui.messenger, contact, msg)
-      const turned = went !== null && sealed !== null && went !== sealed
-      // In their log with no link known, as while it waits: no change to say
-      // but its privacy. Only the log's own link counts, not a copy's.
-      const link = msg.via === 'log' ? msg.link : undefined
-      const way: string | null = msg.via === 'log' && link === undefined ? via : (link ?? msg.via)
-      if (((via !== null && way !== via) || turned) && contact.places.length === 0) {
-        // One that came both ways is as open as its open copy: named for it.
-        const by = went === false && SEALED.includes(msg.via) ? msg.also! : msg.via
-        const now = 'now over ' + over(msg, by)
-        wanted.push(
-          reuse(['via', msg.id, now, went, turned].join('\u0000'), () => turn(now, went, turned))
-        )
+      if (went !== null) {
+        if (sealed !== null && went !== sealed && contact.places.length === 0) {
+          // One that came both ways is as open as its open copy: named for it.
+          const by = !went && SEALED.includes(msg.via) ? msg.also! : msg.via
+          const now = 'now over ' + over(msg, by)
+          wanted.push(reuse(['via', msg.id, now, went].join('\u0000'), () => turn(now, went)))
+        }
+        sealed = went
       }
-      via = way
-      if (went !== null) sealed = went
       const mine = msg.state !== 'received'
       if (side !== null && side !== mine) {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
@@ -1154,7 +1147,9 @@ export default class Thread {
       ])
     )
     const now = this.ui.messenger.now()
-    this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time)))
+    // Held by a relay and come in long after: it's where it was written.
+    const late = msg.late === true ? ' · reached you later' : ''
+    this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
     this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
     const proven = this.ui.messenger.trust(msg)
     if (proven !== null) {
@@ -1302,11 +1297,8 @@ export default class Thread {
     const failed = msg.state === 'failed'
 
     // Yours on the right, theirs on the left, as in other messengers; whose
-    // it is shows by the side, so only theirs carry a name.
+    // it is shows by the side, and in a channel theirs carry a name.
     const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
-    // Held by a relay and come in long after: it's where it was written,
-    // above newer lines, so it says so.
-    if (msg.late === true) head.push(text('came late', { color: colors.accent, fontSize: 11 }))
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     // Filled by `_lockLines`.
@@ -1321,29 +1313,32 @@ export default class Thread {
       const proven = this.ui.messenger.trust(msg)
       // In a channel, people you saved stand out. It says you know the name,
       // not that it's them: only the check says that.
-      const known =
-        contact.channel && sender?.saved === true && proven !== 'suspect' && looks === null
-      const name = text(this._named(contact, msg), {
-        color: known ? colors.accent : colors.text,
-        fontSize: 11,
-        fontWeight: 'bold'
-      })
-      // In a channel, their name opens their info, where two of them can be joined into one person.
-      head.push(
-        contact.channel && this.ui.messenger.canOpen(msg)
-          ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
-          : name
-      )
-      // Whether it's proven to be them, for someone you met: a check, or,
-      // in your conversation with them, words saying it isn't (channels are
-      // public, and full of such lines). Someone else's account under their
+      const known = sender?.saved === true && proven !== 'suspect' && looks === null
+      // With one person, the top of the chat names them, so their lines don't.
+      if (contact.channel) {
+        const name = text(this._named(contact, msg), {
+          color: known ? colors.accent : colors.text,
+          fontSize: 11,
+          fontWeight: 'bold'
+        })
+        // Their name opens their info, where two of them can be joined into one person.
+        head.push(
+          this.ui.messenger.canOpen(msg)
+            ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
+            : name
+        )
+      }
+      // Whether it's proven to be them, for someone you met: in a channel a
+      // check on what is, as most lines there aren't; in your conversation
+      // with them only words on what isn't, as most lines are. Someone else's account under their
       // nick is a warning everywhere. Tapping the message says why.
       // A stranger named like someone you saved.
       if (looks !== null) {
         head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
       }
-      if (proven === 'proven') head.push(text('✓', { color: colors.accent, fontSize: 11 }))
-      else if (proven === 'suspect') {
+      if (proven === 'proven' && contact.channel) {
+        head.push(text('✓', { color: colors.accent, fontSize: 11 }))
+      } else if (proven === 'suspect') {
         head.push(text('⚠ may not be them', { color: colors.failed, fontSize: 11 }))
       } else if (proven === 'unproven' && !contact.channel) {
         head.push(text('not proven', { color: colors.muted, fontSize: 11 }))
@@ -1353,10 +1348,9 @@ export default class Thread {
         head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))
       }
     }
-    // The path shows where it changes (a line between messages) and in the
-    // details; here only when one message came both ways. In a channel with
-    // a bridged place, on every message, as they mix.
-    if (msg.also !== undefined || contact.places.length > 0) {
+    // The path is in the details. In a channel with a bridged place it's on
+    // every message, as they mix.
+    if (contact.places.length > 0) {
       head.push(text('[' + this._path(msg) + ']', { color: pathColor(msg.via), fontSize: 11 }))
     }
     // A stranger's links are words until the reader opens them up: no tap
@@ -2510,16 +2504,16 @@ export default class Thread {
   }
 }
 
-// Where the path changes, with the lock: quiet while who can read it stays
-// the same, a bar across the chat once others can, green when private again.
-function turn(now: string, sealed: boolean | null, turned: boolean): any {
-  const look = style.turn(turned ? sealed! : null)
-  const words = turned ? now + (sealed ? ' · private again' : ' · not private') : now
+// Where who can read it changes, with the lock: a bar across the chat once
+// others can, green when private again.
+function turn(now: string, sealed: boolean): any {
+  const look = style.turn(sealed)
+  const words = now + (sealed ? ' · private again' : ' · not private')
   return view(look.box, [
     view(look.edge),
     view(look.row, [
       text('──', look.dash),
-      ...(sealed === null ? [] : [padlock(sealed, turned ? 12 : 10)]),
+      padlock(sealed, 12),
       text(words, look.words),
       text('──', look.dash)
     ]),

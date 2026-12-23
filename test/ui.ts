@@ -2755,7 +2755,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   t.ok(info.includes('split off'))
 })
 
-test('someone met in person: a check on proven messages, "not proven" on the rest, and why', (t) => {
+test('someone met in person: "not proven" on what is not, nothing on what is, and why', (t) => {
   const nostr = new FakeNostr()
   const stream = new FakeStream()
   const messenger = new Messenger({ nostr: nostr as never })
@@ -2796,10 +2796,16 @@ test('someone met in person: a check on proven messages, "not proven" on the res
   ui.select(maya)
   ui.render()
   const shown = texts(ui.root)
-  t.ok(shown.includes('✓'), 'a check on the proven message')
-  t.ok(shown.includes('not proven'), 'and words on the other')
+  t.equal(shown.filter((s) => s === 'not proven').length, 1, 'words on the one that is not')
+  t.notOk(shown.includes('✓'), 'nothing on the proven one')
+  t.equal(shown.filter((s) => s === 'Maya').length, 1, 'named once, at the top')
 
-  const [, line] = messenger.thread(maya)
+  const [proven, line] = messenger.thread(maya)
+  ui._thread._toggle(proven)
+  t.ok(
+    texts(ui.root).some((s) => s.startsWith('Proven to be from Maya')),
+    'the proven one says so in its details'
+  )
   ui._thread._toggle(line)
   t.ok(
     texts(ui.root).some((s) => s.includes('anyone can use any name')),
@@ -4519,7 +4525,7 @@ test('what is typed stays in its own conversation', (t) => {
   t.equal(messenger.thread(tomas)[0].text, 'is the repeater up?')
 })
 
-test('a line where the path changes has the lock, and is a bar once it is not private', (t) => {
+test('a line where a chat stops being private is a bar, and one says it is again', (t) => {
   const { ui, messenger, lena, relays } = twoWays(t)
   messenger.send(lena, 'one')
   relays(false)
@@ -4531,19 +4537,49 @@ test('a line where the path changes has the lock, and is a bar once it is not pr
   const shown = texts(ui.root)
   t.ok(shown.includes('now over irc · not private'))
   t.ok(shown.includes('now over nostr · private again'))
-  t.notOk(shown.includes('now over a link between your phones'), 'nothing has carried it yet')
 
-  // Said by name once one has carried it.
+  // From one private way to another, nothing is said.
   const four = messenger.thread(lena).at(-1)!
-  for (const [link, words] of [
-    ['bluetooth', 'now over bluetooth'],
-    ['direct', 'now over a direct connection']
-  ] as const) {
+  for (const link of ['bluetooth', 'direct'] as const) {
     four.link = link
     messenger.emit('update', four)
     ui.render()
+    t.equal(texts(ui.root).filter((s) => s.startsWith('now over')).length, 2)
+  }
+})
+
+test('private again over their log says which link carried it', (t) => {
+  const { ui, messenger, lena, relays } = twoWays(t)
+  relays(false)
+  messenger.send(lena, 'one')
+  const two = messenger.send(lena, 'two', { via: 'log' })
+  for (const [link, words] of [
+    ['bluetooth', 'now over bluetooth · private again'],
+    ['direct', 'now over a direct connection · private again']
+  ] as const) {
+    two.link = link
+    messenger.emit('update', two)
+    ui.render()
     t.ok(texts(ui.root).includes(words))
   }
+})
+
+test('a message that came late, or both ways, says so only in its details', (t) => {
+  const { ui, messenger, thread, lena } = twoWays(t)
+  messenger.send(lena, 'on my way')
+  Object.assign(messenger.thread(lena)[0], {
+    state: 'received',
+    from: 'Lena',
+    late: true,
+    also: 'log',
+    link: 'bluetooth'
+  })
+  ui.render()
+  const said = () => texts(ui.root).join(' | ')
+  t.notOk(/late|bluetooth \+ nostr/.test(said()))
+  thread._hold(messenger.thread(lena)[0])
+  t.ok(said().includes('reached you later'))
+  t.ok(said().includes('bluetooth + nostr'))
 })
 
 test('a copy of a Nostr message over their log is no change of path', (t) => {
@@ -4551,7 +4587,6 @@ test('a copy of a Nostr message over their log is no change of path', (t) => {
   for (const text of ['one', 'two', 'three']) messenger.send(lena, text)
   Object.assign(messenger.thread(lena)[1], { also: 'log', link: 'bluetooth' })
   ui.render()
-  t.ok(texts(ui.root).includes('[bluetooth + nostr]'))
   t.notOk(texts(ui.root).some((s) => s.startsWith('now over')))
 })
 
