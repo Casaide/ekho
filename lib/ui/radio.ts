@@ -1,6 +1,9 @@
+import native from 'bare-native'
 import type Ui from './index.ts'
 import type { RadioChannel } from '../types.ts'
 import { roomName } from '../radio-rooms.ts'
+import { contactLink } from '../radio-link.ts'
+import type { Code } from '../qr-image.ts'
 import {
   colors,
   view,
@@ -10,10 +13,17 @@ import {
   clear,
   detach,
   label,
+  link,
+  fitOnApple,
   back,
   topBar,
   titled
 } from './kit.ts'
+
+const { Clipboard, Image } = native
+
+// What a square of the code takes on screen.
+const SQUARE = 5
 
 type Room = ReturnType<Ui['messenger']['radioRooms']>[number]
 
@@ -26,10 +36,16 @@ export default class RadioScreen {
 
   _back: any
   _body: any
+  // Whether your radio's code shows.
+  _sharing: boolean
+  // That code, drawn once for its link; `code` is null when it can't be.
+  _code: { url: string; code: Code | null } | null
 
   constructor(ui: Ui) {
     this.ui = ui
     this._back = back(() => this.ui.back())
+    this._sharing = false
+    this._code = null
     this._body = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [titleBar(this._back, 'radio'), this._body])
   }
@@ -44,6 +60,7 @@ export default class RadioScreen {
     clear(content)
 
     content.appendChild(this.ui.device.root)
+    this._share()
 
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
@@ -116,6 +133,44 @@ export default class RadioScreen {
     }
   }
 
+  // Your radio's own link, for someone to add it: a code to scan, or the
+  // link to send. Only once the radio has said who it is.
+  _share(): void {
+    const { radio } = this.ui.messenger
+    const user = radio?.users?.get(radio.id)
+    if (user === undefined) return
+    const { content } = this._body
+    if (!this._sharing) {
+      content.appendChild(link('share your radio', () => this._toggle(true)))
+      return
+    }
+    const url = contactLink(user)
+    content.appendChild(label('your radio'))
+    if (this._code?.url !== url) this._code = { url, code: this.ui.code(url) }
+    const { code } = this._code
+    if (code !== null) content.appendChild(picture(code))
+    content.appendChild(
+      note(
+        code === null
+          ? 'send this link to anyone with meshtastic or ekho, to add your radio.'
+          : 'anyone with meshtastic can scan this to add your radio. in ekho, they open the link.'
+      )
+    )
+    content.appendChild(
+      view({ flexDirection: 'row', gap: 16 }, [
+        link('copy link', () => Clipboard.setString(url)),
+        link('close', () => this._toggle(false))
+      ])
+    )
+  }
+
+  _toggle(on: boolean): void {
+    this._sharing = on
+    // One that couldn't be drawn is tried again.
+    if (this._code?.code === null) this._code = null
+    this.render()
+  }
+
   // As the messenger has them; before it does, as the radio said.
   _rooms(channels: RadioChannel[]): Room[] {
     const rooms = this.ui.messenger.radioRooms()
@@ -186,4 +241,12 @@ function detail(name: string, value: string): any {
     text(name, { color: colors.muted, fontSize: 12, width: 110 }),
     text(value, { color: colors.text, fontSize: 12, flex: 1 })
   ])
+}
+
+function picture({ source, squares }: Code): any {
+  const image = new Image()
+  image.style = { width: squares * SQUARE, height: squares * SQUARE, resizeMode: 'cover' }
+  image.source = source
+  fitOnApple(image)
+  return image
 }

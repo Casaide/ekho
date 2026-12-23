@@ -737,7 +737,7 @@ export default class Messenger extends EventEmitter {
   // Record that `contact` is also reachable at a node or a nick, whether or
   // not they run ekho. If another contact already holds that address, they
   // were the same person all along, and the two are joined.
-  link(contact: Contact, address: Address): Contact {
+  link(contact: Contact, address: Address, opts: { offered?: true } = {}): Contact {
     const others = [
       address.node ? this.contacts.byNode(address.node) : null,
       address.nick ? this.contacts.byNick(address.nick) : null,
@@ -746,7 +746,7 @@ export default class Messenger extends EventEmitter {
     ]
 
     for (const other of others) {
-      if (other && other !== contact && !other.channel) this.join(contact, other)
+      if (other && other !== contact && !other.channel) this.join(contact, other, opts)
     }
 
     this.contacts.link(contact, address)
@@ -756,11 +756,28 @@ export default class Messenger extends EventEmitter {
         type: 'address',
         contact: contact.id,
         node: address.node ?? null,
-        nick: address.nick ?? null
+        nick: address.nick ?? null,
+        ...opts
       })
     }
 
     return contact
+  }
+
+  // Add a radio a link or a whois says is theirs, joining whoever our radio
+  // only heard it as. False when it's someone else's.
+  addRadio(contact: Contact, node: string): boolean {
+    if (this.holds(node, contact) !== null) return false
+    this.link(contact, { node }, { offered: true })
+    return true
+  }
+
+  // Who has a radio already, that nobody else's word can take it from:
+  // someone you know, or a bridge. Null when it's free, or `contact`'s.
+  holds(node: string, contact: Contact | null = null): Contact | null {
+    const holder = this.contacts.byNode(node)
+    if (holder === null || holder === contact) return null
+    return knownFrom(holder) !== null || this.isBridge(holder) ? holder : null
   }
 
   // Whether someone can be asked to connect on ekho: known by a radio or a
@@ -774,8 +791,18 @@ export default class Messenger extends EventEmitter {
       !contact.channel &&
       contact.verified === null &&
       contact.nostr.length === 0 &&
-      (contact.nicks.length > 0 ||
-        (contact.nodes.length > 0 && contact.name.toLowerCase() !== BRIDGE))
+      (contact.nicks.length > 0 || contact.nodes.length > 0) &&
+      !this.isBridge(contact)
+    )
+  }
+
+  // Whether someone is only a bridge's radio, which speaks for everyone on
+  // IRC.
+  isBridge(contact: Contact): boolean {
+    return (
+      contact.nicks.length === 0 &&
+      contact.nodes.length > 0 &&
+      contact.name.toLowerCase() === BRIDGE
     )
   }
 
@@ -908,7 +935,7 @@ export default class Messenger extends EventEmitter {
 
   // Mark two contacts as one person: `other`'s addresses and messages move
   // into `contact`, and `other` goes away.
-  join(contact: Contact, other: Contact): Contact {
+  join(contact: Contact, other: Contact, opts: { offered?: true } = {}): Contact {
     // What waits for them at a relay goes to the key written to from now.
     this.resend(other)
     const moved = this.thread(other)
@@ -961,7 +988,7 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
     // Its messages moved, so linked devices need the whole again.
     this.emit('linked')
-    this._ask({ type: 'join', contact: contact.id, other: other.id })
+    this._ask({ type: 'join', contact: contact.id, other: other.id, ...opts })
 
     return contact
   }

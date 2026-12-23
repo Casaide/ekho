@@ -148,6 +148,11 @@ if '--asked' in sys.argv:
     ask = 'I use ekho to chat privately. My contact: nostr:npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd code k7f3x9q2mp'
     threads[jules['id']].append(msg(jules['id'], ask, 'irc', 'received', 3, address='jules'))
 
+# Someone sends their radio, as Meshtastic's apps share it.
+if '--radio-link' in sys.argv:
+    link = 'https://meshtastic.org/v/#CMuV75oLEkUKCSFiMzViY2FjYhIMSnVsZXMgcG9ja2V0GgRKVUxFKEc4AUIgISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A'
+    threads[jules['id']].append(msg(jules['id'], 'this is my radio: ' + link, 'irc', 'received', 3, address='jules'))
+
 # A contact asks to connect directly over the internet.
 if '--direct' in sys.argv:
     jules['saved'] = True

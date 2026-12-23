@@ -5,13 +5,16 @@ import { displayName, isPassing, onlyRelay } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { standing as relayStanding } from '../only-relay.ts'
-import { explain } from '../trust.ts'
+import { explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isWaiting, SEALED } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import { parts, links, host, media, lines } from '../links.ts'
 import type { Media } from '../links.ts'
+import { parseLink } from '../radio-link.ts'
+import type { NodeUser } from '../radio-link.ts'
+import { named } from './node.ts'
 import { mentions } from '../mentions.ts'
 import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
@@ -1476,7 +1479,7 @@ export default class Thread {
       // and actions are a hold away. A failed one still opens its choices.
       () => {
         const url = urls[0]
-        if (url !== undefined && !failed && !plain) this.ui.actions.openUrl(url)
+        if (url !== undefined && !failed && !plain) this._openLink(url, contact, msg)
         else this._toggle(msg)
       },
       () => this._hold(msg)
@@ -1502,7 +1505,12 @@ export default class Thread {
             { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
-      : urls.slice(0, 2).map((url) => this._link(url, mine, () => this._hold(msg)))
+      : urls.slice(0, 2).map((url) => {
+          const hold = () => this._hold(msg)
+          const radio = parseLink(url)
+          if (radio === null) return this._link(url, mine, hold)
+          return this._radio(radio, mine, () => this._openLink(url, contact, msg), hold)
+        })
     return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, [
       top,
       bubble,
@@ -1688,6 +1696,38 @@ export default class Thread {
     return press(row, open, hold)
   }
 
+  // In the browser, or for a radio's here, with who sent it.
+  _openLink(url: string, contact: Contact, msg: Message): void {
+    const theirs = msg.state === 'received'
+    const from = contact.channel ? this.ui.messenger.sender(msg) : contact
+    const proven = theirs && from !== null && signed(from, msg)
+    this.ui.openLink(url, theirs ? from : null, proven)
+  }
+
+  // A radio, from its Meshtastic link: nothing to fetch, as the link itself
+  // says whose it is.
+  _radio(user: NodeUser, mine: boolean, open: () => void, hold: () => void): any {
+    const card = view(
+      {
+        gap: 3,
+        padding: 8,
+        width: '100%',
+        maxWidth: 300,
+        alignSelf: mine ? 'flex-end' : 'flex-start',
+        borderWidth: 1,
+        borderColor: colors.line,
+        borderRadius: 6,
+        backgroundColor: colors.panel,
+        cursor: 'pointer'
+      },
+      [
+        text('radio · ' + user.id, { color: colors.lora, fontSize: 11 }, 1),
+        text(named(user), { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
+      ]
+    )
+    return press(card, open, hold)
+  }
+
   // A sound or a video: a card to tap, then the player in its place, in a
   // web view, as each platform plays any format its browser does.
   _media(url: string, kind: Media, mine: boolean, hold: () => void): any {
@@ -1781,11 +1821,12 @@ export default class Thread {
     if (recent.some((m) => links(m.text).includes(url))) this._settling = Date.now() + 400
   }
 
-  // Whether a line's links show as words, until opened up.
+  // Whether a line's links show as words, until opened up. A radio's link
+  // opens no page, so there's nothing to hold back.
   _plain(contact: Contact, msg: Message): boolean {
     return (
       !this._unlocked.has(msg.id) &&
-      links(msg.text).length > 0 &&
+      links(msg.text).some((url) => parseLink(url) === null) &&
       !this.ui.messenger.opensLinks(contact, msg)
     )
   }
@@ -1804,8 +1845,13 @@ export default class Thread {
           .slice(0, 2)
           .map(
             (url) =>
-              (this.ui.previews?.get(url) ? 'p' : this.ui.previews?.tried(url) ? 'x' : '-') +
-              (this._playing.has(url) ? 'v' : '')
+              (parseLink(url) !== null
+                ? 'r'
+                : this.ui.previews?.get(url)
+                  ? 'p'
+                  : this.ui.previews?.tried(url)
+                    ? 'x'
+                    : '-') + (this._playing.has(url) ? 'v' : '')
           )
     const english = msg.state === 'received' ? this.ui.translator?.translation(msg.text) : null
     return [

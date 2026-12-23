@@ -4,6 +4,8 @@ import type { Battery } from './battery.ts'
 import { spotOf } from './where.ts'
 import { answer, extraOf } from './answers.ts'
 import type { Extra } from './answers.ts'
+import { giving, heardUser, nodeNum } from './radio-link.ts'
+import type { NodeUser } from './radio-link.ts'
 import type { Timers } from './link.ts'
 
 const { Client } = meshtastic
@@ -37,6 +39,8 @@ export interface Sync {
 // The client also has `battery` (Battery, null until the radio says), and
 // emits it as `battery` each time; and `spots`, where each radio in the list
 // says it is, emitting `spot` (id, spot) for those and each heard after.
+// `users` has each radio's names, key and whether it takes messages, by id,
+// and `give(user)` hands the radio one to keep, `given` saying which.
 // Its messages carry what bare-meshtastic leaves out (lib/answers.ts), and
 // `send` takes a `reply`.
 export default function sync(
@@ -69,6 +73,18 @@ export default function sync(
     opts.reply === undefined ? plain(text, opts) : stream.write(answer(text, opts))
   client.battery = null
   client.spots = new Map()
+  client.users = new Map()
+  client.given = new Map()
+  client.give = (user: NodeUser) => {
+    stream.write(giving(user, client.nodeNum))
+    client.given.set(user.id, user.key)
+    // It can be written to from now on. What the radio really kept, it says
+    // the next time it sends its list.
+    const num = nodeNum(user.id)
+    const { id, longName, shortName } = user
+    const known = client.nodes.get(num) ?? { num, snr: 0, hopsAway: null, user: null }
+    client.nodes.set(num, { ...known, user: known.user ?? { id, longName, shortName } })
+  }
   let watching = true
   let nodes = 0
   let quiet = 0
@@ -107,12 +123,19 @@ export default function sync(
     }
     let battery: Battery | null
     let placed: ReturnType<typeof spotOf>
+    let user: NodeUser | null
     try {
+      user = heardUser(data)
       battery = batteryOf(data, client.nodeNum, Date.now())
       placed = spotOf(data, Date.now())
     } catch {
       // Not a message that can be read: the client says so itself.
       return
+    }
+    if (user !== null) {
+      // The radio never takes another key for one it holds, whoever sends it.
+      const held = client.users.get(user.id)
+      client.users.set(user.id, { ...user, key: held?.key ?? user.key })
     }
     if (battery !== null) {
       client.battery = battery

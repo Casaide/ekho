@@ -1,9 +1,20 @@
 import tap from 'bare-tap'
+import b4a from 'b4a'
 import EventEmitter from 'bare-events'
+import meshtastic from 'bare-meshtastic'
+import SerialPort from 'bare-serialport'
+import terminals from 'tt-native'
 import connectSerial, { radioPorts } from '../lib/serial.ts'
 import type { Stopping } from '../lib/link.ts'
+import { fromRadio, wanted } from './helpers.ts'
 
 const { test } = tap
+const { Framed } = meshtastic
+
+// A message as a radio sends it over USB: two start bytes, then its length.
+function frame(message: Uint8Array): Uint8Array {
+  return b4a.concat([b4a.from([0x94, 0xc3, 0, message.byteLength]), message])
+}
 
 // A serial port nobody answers on: what's written is kept.
 class QuietPort extends EventEmitter {
@@ -105,4 +116,28 @@ test('serial: stopped while it waits for the radio, the port is free at once', a
     () => t.fail('connected to nothing'),
     (err: Error) => t.equal(err.message, 'stopped')
   )
+})
+
+// A real port: a pseudo-terminal, which the system opens and reads as it does
+// a radio's, so what bare-serialport is built on is tried too.
+test('serial: a radio on a real port connects, is heard, and closes', async (t) => {
+  const pty = terminals.spawn('sh', ['-c', 'tty; exec sleep 60'])
+  const path = await new Promise<string>((resolve) =>
+    pty.once('data', (line: Uint8Array) => resolve(line.toString().trim()))
+  )
+  new Framed(pty).on('data', (request: any) => {
+    pty.write(frame(fromRadio.myInfo(1)))
+    pty.write(frame(fromRadio.node(2, 'Ana')))
+    pty.write(frame(fromRadio.complete(wanted(request))))
+  })
+
+  const open = (path: string, opts: { baudRate: number }) => new SerialPort(path, opts)
+  const { client, close, on } = await connectSerial(path, open, { timeout: 5000 })
+  t.ok(client.nodes!.get(2), 'the radio it knows')
+
+  const closed = new Promise<void>((resolve) => on('close', resolve))
+  close()
+  await closed
+  t.pass('closed')
+  pty.destroy()
 })

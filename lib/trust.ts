@@ -69,6 +69,14 @@ export function proves(sender: Contact, msg: Message): boolean {
   )
 }
 
+// Whether it came with a key they hold, though they may never have shown it
+// in person: it's from whoever you've been writing to by that name.
+export function signed(sender: Contact, msg: Message): boolean {
+  if (proves(sender, msg)) return true
+  const proof = msg.proof
+  return proof?.kind === 'key' && proof.via === 'nostr' && sender.nostr.includes(proof.key)
+}
+
 // What a mark means, said once in plain words when it's tapped. `sender`,
 // for how their key came and what their IRC account says.
 export function explain(

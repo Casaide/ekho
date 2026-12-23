@@ -378,6 +378,11 @@ export default class Hub extends EventEmitter {
       const other = messenger.contacts.get(command.other)
       if (contact === null || other === null || contact === other) return
       if (contact.channel || other.channel) return
+      // It hadn't seen who they are: it gets everything as it is here.
+      if (command.offered && other.nodes.some((node) => messenger.holds(node, contact) !== null)) {
+        this.snapshot({ profiles: false })
+        return
+      }
       messenger.join(contact, other)
       return
     }
@@ -399,6 +404,11 @@ export default class Hub extends EventEmitter {
       else if (command.type === 'read') messenger.readTo(contact, command.id)
       else if (command.type === 'address') {
         if (contact.channel) return
+        if (command.offered && command.node !== null) {
+          const added = messenger.addRadio(contact, command.node)
+          if (!added) this.snapshot({ profiles: false })
+          return
+        }
         messenger.link(contact, {
           ...(command.node === null ? {} : { node: command.node }),
           ...(command.nick === null ? {} : { nick: command.nick })

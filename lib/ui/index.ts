@@ -4,7 +4,7 @@ import type Messenger from '../messenger.ts'
 import type { Contact, Message, RadioChannel } from '../types.ts'
 import Log from '../log.ts'
 import Link from '../link.ts'
-import Presence from '../presence.ts'
+import Presence, { networkOf } from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
@@ -15,6 +15,8 @@ import type { Overview } from '../overview.ts'
 import type { Square } from '../crop.ts'
 import type Previews from '../previews.ts'
 import type Translator from '../translator.ts'
+import { parseLink, whoisRadio } from '../radio-link.ts'
+import type { NodeUser } from '../radio-link.ts'
 import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
@@ -47,6 +49,7 @@ import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import MachinesScreen from './machines.ts'
+import NodeScreen from './node.ts'
 import type Machines from '../machines.ts'
 import type { Invite } from 'anypath/ways'
 import PlacesScreen from './places.ts'
@@ -66,6 +69,7 @@ import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
 import type Languages from '../languages.ts'
 import type GroundFile from '../ground-file.ts'
+import type { Code } from '../qr-image.ts'
 import type Meeting from '../meet.ts'
 import type { Card } from '../meet.ts'
 import Setup from './setup.ts'
@@ -158,6 +162,7 @@ const PAGES = [
   'nostr',
   'ntfy',
   'machines',
+  'node',
   'places',
   'map',
   'bluetooth',
@@ -189,6 +194,8 @@ export interface Waking {
 interface Below {
   page: Page
   contact: string | null
+  // The radio's link that was open.
+  link?: Ui['link']
 }
 
 // What the radio told us about itself, for the radio screen.
@@ -202,6 +209,9 @@ export interface RadioInfo {
 
 // The version in package.json, which only a release's build changes.
 const UNRELEASED = '0.1.0'
+
+// How long a nick's radio is waited for before IRC is asked again.
+const ASK_AGAIN = 60_000
 
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
@@ -236,6 +246,8 @@ export default class Ui extends EventEmitter {
   languages: Languages | null
   // Draws the map's background; null where it can't be.
   ground: GroundFile | null
+  // Draws a QR code to a file; null where it can't be.
+  code: (value: string) => Code | null
   // The language each chat's goes out in, by contact id; none, as typed.
   // Saved (`writesIn`).
   writesIn: Record<string, string>
@@ -285,6 +297,9 @@ export default class Ui extends EventEmitter {
   // being added, until you say yes.
   machines: Machines | null
   adding: Invite | null
+  // The radio in a Meshtastic link that's open, who sent it, by id, and
+  // whether that's proven.
+  link: { user: NodeUser; from: string | null; proven: boolean } | null
   // Shared from another app, until you say who it's for.
   incoming: Shared | null
   // This build's version; a build that isn't a release has none to give.
@@ -306,6 +321,11 @@ export default class Ui extends EventEmitter {
   reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // The radio behind each IRC nick a whois was asked about, by nick
+  // lowercase, null when it isn't one; and when each not answered yet was
+  // asked about.
+  _radios: Map<string, { id: string; takes: boolean } | null>
+  _asked: Map<string, number>
   // Taps on the app's name in settings, towards developer options.
   _taps: number
   _banner: any
@@ -330,6 +350,7 @@ export default class Ui extends EventEmitter {
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
+  _node!: NodeScreen
   _places!: PlacesScreen
   _map!: MapScreen
   _meet!: MeetScreen
@@ -358,6 +379,7 @@ export default class Ui extends EventEmitter {
       pinned?: string[]
       languages?: Languages
       ground?: GroundFile
+      code?: (value: string) => Code | null
       writesIn?: Record<string, string>
       originals?: boolean
       where?: Where
@@ -384,6 +406,7 @@ export default class Ui extends EventEmitter {
     this.pinned = opts.pinned ?? []
     this.languages = opts.languages ?? null
     this.ground = opts.ground ?? null
+    this.code = opts.code ?? (() => null)
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.where = opts.where ?? new Where()
@@ -408,6 +431,9 @@ export default class Ui extends EventEmitter {
     this.sharing = null
     this.machines = null
     this.adding = null
+    this.link = null
+    this._radios = new Map()
+    this._asked = new Map()
     this.incoming = null
 
     this.linking = {
@@ -475,7 +501,17 @@ export default class Ui extends EventEmitter {
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
     this.radio.on('change', () => this.schedule())
-    this.irc.on('change', () => this.schedule())
+    // Connected anew, perhaps to another server: nicks may be others there.
+    let online = this.irc.state === 'on'
+    this.irc.on('change', () => {
+      const on = this.irc.state === 'on'
+      if (on && !online) {
+        this._radios.clear()
+        this._asked.clear()
+      }
+      online = on
+      this.schedule()
+    })
     this.presence.on('change', () => this.schedule())
     // Only while it's looked at: a busy mesh says where it is all day.
     this.where.on('change', () => {
@@ -515,6 +551,7 @@ export default class Ui extends EventEmitter {
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
+    this._node = new NodeScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
     this._meet = new MeetScreen(this)
@@ -689,6 +726,7 @@ export default class Ui extends EventEmitter {
       below = this._history.pop()
     }
     this.page = below?.page ?? this.tab
+    if (below?.link !== undefined) this.link = below.link
     if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
   }
 
@@ -707,7 +745,8 @@ export default class Ui extends EventEmitter {
   // This screen, to come back to.
   _here(): Below {
     const about = this.page === 'thread' || this.page === 'contact'
-    return { page: this.page, contact: about ? (this.selected?.id ?? null) : null }
+    const contact = about ? (this.selected?.id ?? null) : null
+    return { page: this.page, contact, ...(this.page === 'node' ? { link: this.link } : {}) }
   }
 
   // Someone's info over whatever is open, without opening their conversation:
@@ -746,6 +785,7 @@ export default class Ui extends EventEmitter {
       let below = this._history.pop()
       while (below?.page === 'contact') below = this._history.pop()
       this.page = below?.page ?? this.tab
+      if (below?.link !== undefined) this.link = below.link
       if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
     }
     this._thread.opened()
@@ -1199,8 +1239,12 @@ export default class Ui extends EventEmitter {
 
   // Who a nick is, asked of IRC: this device's, the phone's when linked, or
   // that of the device holding the nick (a Pi). False when there's no IRC
-  // to ask; `done` gets the answer, null when there was none.
-  whois(nick: string, done: (info: Whois | null) => void): boolean {
+  // to ask; `then` gets the answer, null when there was none.
+  whois(nick: string, then: (info: Whois | null) => void): boolean {
+    const done = (info: Whois | null) => {
+      if (info !== null) this._radios.set(nick.toLowerCase(), whoisRadio(info))
+      then(info)
+    }
     const { messenger } = this
     const irc = messenger.irc
     const linked = messenger.relay !== null
@@ -1298,6 +1342,45 @@ export default class Ui extends EventEmitter {
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'
     return this.isOnline(contact) ? 'online' : 'offline'
+  }
+
+  // A link in a message, or typed: a radio's shows here whose it is, and any
+  // other opens in the browser. `from`: who sent it.
+  openLink(url: string, from: Contact | null = null, proven = true): void {
+    const user = parseLink(url)
+    if (user === null) return this.actions.openUrl(url)
+    const adds =
+      from !== null &&
+      !from.channel &&
+      from.machine === null &&
+      !onlyInPlaces(from) &&
+      !this.messenger.isBridge(from)
+    this.link = { user, from: adds ? from.id : null, proven }
+    if (this.page === 'node') this.render()
+    else this.open('node')
+  }
+
+  // Whether anyone reads what's sent to a radio, as it says itself or as
+  // ours knows it.
+  takesMessages(node: { id: string; takes: boolean }): boolean {
+    return node.takes && this.messenger.radio?.users?.get(node.id)?.takes !== false
+  }
+
+  // Whether it's our own radio, connected now or last time.
+  isOwn(node: string): boolean {
+    return node === (this.presence.self.node ?? this.where.own)
+  }
+
+  // The radio a bridge shows on IRC as `nick`, asked of IRC once, and again
+  // while there's no answer; null until then, or when it isn't one.
+  radioOf(nick: string): { id: string; takes: boolean } | null {
+    const key = nick.toLowerCase()
+    const now = this.messenger.now()
+    const waiting = now - (this._asked.get(key) ?? -Infinity) < ASK_AGAIN
+    if (!this._radios.has(key) && !waiting && networkOf(nick) === 'meshtastic') {
+      if (this.whois(nick, () => this.schedule())) this._asked.set(key, now)
+    }
+    return this._radios.get(key) ?? null
   }
 
   machineContacts(): Contact[] {
@@ -1548,6 +1631,7 @@ export default class Ui extends EventEmitter {
       this._nostr,
       this._ntfy,
       this._machines,
+      this._node,
       this._places,
       this._map,
       this._bluetooth,
@@ -1572,6 +1656,7 @@ export default class Ui extends EventEmitter {
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,
+      node: this._node,
       places: this._places,
       map: this._map,
       bluetooth: this._bluetooth,

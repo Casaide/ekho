@@ -277,6 +277,12 @@ export function knownFrom(contact: Contact): string | null {
   return contact.room === null ? null : 'in ' + contact.room + ' with you'
 }
 
+// Whether they have a private way to be written to, which a radio goes before
+// while ours hears others.
+export function hasPrivateWay(contact: Contact): boolean {
+  return contact.nostr.length > 0 || contact.conversations.length > 0
+}
+
 // A contact's id from a nick or, for someone known only on Nostr or by
 // their phone, a key.
 function idOf(

@@ -54,6 +54,7 @@ import Presence from './lib/presence.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
 import { signalFile } from './lib/signal-image.ts'
+import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
 import pkg from './package.json' with { type: 'json' }
@@ -1442,6 +1443,7 @@ const ui = new Ui(
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
     ground,
+    code: (value: string) => qrFile(path.join(DATA, 'pictures'), value),
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
     developer,
