@@ -184,6 +184,51 @@ export default {
     }
   },
 
+  // What could complete the word being typed: a list as wide as the message
+  // box, no taller than the conversation, scrolling past a few.
+  offers: {
+    over(above: number) {
+      return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: above,
+        justifyContent: 'flex-end',
+        paddingHorizontal: 8,
+        paddingTop: 64,
+        paddingBottom: 8
+      }
+    },
+    panel(rows: number) {
+      return {
+        height: Math.min(rows, 5.5) * 48 + 14,
+        flexShrink: 1,
+        maxWidth: 420,
+        paddingVertical: 6,
+        backgroundColor: colors.panel,
+        borderWidth: 1,
+        borderColor: colors.edge,
+        borderRadius: 6
+      }
+    },
+    row(lit: boolean) {
+      return {
+        box: {
+          height: 48,
+          paddingHorizontal: 12,
+          gap: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: lit ? colors.well : colors.panel,
+          cursor: 'pointer'
+        },
+        label: { color: colors.text, fontSize: 15, flexShrink: 1 },
+        about: { color: colors.soft, fontSize: 13, flex: 1 }
+      }
+    }
+  },
+
   // Where a conversation is private again, or, the loudest thing in the chat,
   // not private from here on.
   turn(sealed: boolean) {

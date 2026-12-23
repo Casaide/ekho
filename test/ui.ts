@@ -4934,11 +4934,11 @@ test('/join offers irc channels, never a radio channel’s own name', async (t) 
   ui.select(messenger.contacts.get('#hills')!)
   ui._thread._input.value = '/join '
   ui._thread.renderCompose()
-  const offered = texts(ui._thread._complete)
+  const offered = texts(ui._thread.offers.root)
   t.ok(offered.includes('#hills'))
   t.notOk(offered.some((name) => name.includes('radio') || name.includes('crew')))
 
-  const chosen = pressable(ui._thread._complete, '#hills')
+  const chosen = pressable(ui._thread.offers.root, '#hills')
   chosen.emit('pointerdown', { x: 2, y: 2 })
   chosen.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
@@ -4961,6 +4961,7 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh(), presence })
   ui.select(messenger.contacts.get('#hills')!)
   const thread = ui._thread
+  const offered = () => texts(thread.offers.root).filter((words) => words !== '')
 
   const said = texts(thread._list)
   for (const name of ['@ana', '@Root_Node', '@Hill 👾']) t.ok(said.includes(name), name)
@@ -4968,22 +4969,87 @@ test('@ offers who is here, and the one picked goes out as the path has it', asy
 
   thread._input.value = 'ok @'
   thread.renderCompose()
-  t.deepStrictEqual(texts(thread._complete), ['@lena', '@Root Node'])
+  t.deepStrictEqual(offered(), ['lena', 'Root Node'])
+  t.notOk(
+    thread.offers.offers.some(({ lit }) => lit),
+    'Return still sends'
+  )
   thread._input.value = 'ok @ro'
   thread.renderCompose()
-  const chosen = pressable(thread._complete, '@Root Node')
+  const chosen = pressable(thread.offers.root, 'Root Node')
   chosen.emit('pointerdown', { x: 2, y: 2 })
   chosen.emit('pointerup', { x: 2, y: 2 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(thread._input.value, 'ok @Root Node ')
   t.deepStrictEqual(thread._input.selection, { start: 14, end: 14 }, 'typing goes on after it')
-  t.deepStrictEqual(texts(thread._complete), [], 'nothing more to pick')
+  t.deepStrictEqual(offered(), [], 'nothing more to pick')
   thread._input.value += 'up?'
   thread.renderCompose()
   // Another of the same name turns up before it's sent.
   presence.node({ id: '!5b0d2c44', longName: 'Root Node', shortName: 'R2' })
   thread._send()
   t.ok(stream.lines.includes('PRIVMSG #hills :ok @Root_Node|mt up?'))
+})
+
+test('the names offered float over the chat, clear of the box, until one is taken', async (t) => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const messenger = new Messenger({ mesh: true, ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  irc.connect()
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  for (const nick of ['milo', 'maya', 'lena']) {
+    stream.serve(`:${nick}!u@h PRIVMSG #hills :hi\r\n`)
+  }
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(messenger.contacts.get('#hills')!)
+  const { _thread: thread } = ui
+  const { offers, _input: box, _composer: composer } = thread
+  const names = () => offers.offers.map(({ label }) => label)
+  const type = async (value: string) => {
+    box.value = value
+    thread.renderCompose()
+    await wait(100)
+  }
+
+  await wait(200)
+  const before = composer.root.measure()
+  await type('ok @m')
+  t.deepStrictEqual(names(), ['maya', 'milo'])
+  t.equal(composer.root.measure().height, before.height, 'the box stays as it was')
+  const panel = offers._panel.measure()
+  t.ok(panel.height > 0)
+  t.ok(panel.y + panel.height < composer.root.measure().y, 'above the box, not touching it')
+  t.ok(offers._list.content.children[0] !== undefined)
+
+  await type('ok @mi')
+  t.deepStrictEqual(names(), ['milo'])
+  box.emit('submit')
+  t.equal(box.value, 'ok @milo ', 'Return takes the first')
+  t.notOk(offers.open)
+  t.notOk(
+    stream.lines.some((line) => line.startsWith('PRIVMSG')),
+    'and sends nothing'
+  )
+
+  await type('@ma')
+  t.ok(ui.goBack())
+  t.notOk(offers.open, 'put away')
+  t.equal(ui.page, 'thread')
+  await type('@may')
+  t.notOk(offers.open, 'and it stays away for that name')
+  await type('@may ')
+  await type('@may @l')
+  t.deepStrictEqual(names(), ['lena'])
+
+  await type('@lena')
+  box.emit('submit')
+  t.ok(stream.lines.includes('PRIVMSG #hills :@lena'), 'a name in full is sent as it is')
 })
 
 test('a mention stays in a message that goes out translated', (t) => {

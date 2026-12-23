@@ -28,6 +28,7 @@ import {
   lead,
   mentionable,
   namesIn,
+  nearest,
   ourNames,
   pick,
   shownAs,
@@ -35,12 +36,15 @@ import {
 } from '../mentions.ts'
 import { unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
+import { nameSeed } from '../sigil.ts'
 import { command, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
 import type { Part as Mention } from 'anypath/mentions'
 import Composer from './composer.ts'
 import MessageOptions from './options.ts'
+import Offers from './offers.ts'
+import type { Offer } from './offers.ts'
 import { awayOf, placeOf } from './position.ts'
 import { attachment, attachmentKey, progress } from './attachment.ts'
 import type { Now } from './attachment.ts'
@@ -75,7 +79,8 @@ import {
   topBar,
   titled,
   fitOnApple,
-  primary
+  primary,
+  avatar
 } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
@@ -223,6 +228,7 @@ export default class Thread {
   _input: any
   _composer: any
   menu: MessageOptions
+  offers: Offers
   // The box around the message input, lit while typing, and how many
   // characters fit on one of its lines.
   _perLine: number
@@ -316,7 +322,6 @@ export default class Thread {
   _askedOf: Translator | null
   _typing: ReturnType<typeof setTimeout> | null
   // While a command is typed: what could complete it, above the box.
-  _complete: any
   // Who can be mentioned in the conversation, and which names are someone's:
   // worked out when first needed, until someone comes, goes or writes.
   _here: { contact: Contact; last: Message | null; people: Somebody[]; knows: Knows } | null
@@ -434,7 +439,6 @@ export default class Thread {
     this._askedOf = null
     this._here = null
     this._picked = new Map()
-    this._complete = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6, display: 'none' })
     this._noteText = text('', { color: colors.text, fontSize: 12 })
     this._note = press(
       view(
@@ -475,14 +479,14 @@ export default class Thread {
     // The composer's top line lights instead.
     this._input.focusRing = false
     this._perLine = 0
-    this._input.on('submit', () => this._send())
+    this._input.on('submit', () => this._return())
     this._input.on('change', (value: string) => {
       // The cursor is theirs again, not put back where it was left.
       this._input.selection = null
       // A message is one line: Return sends, on a phone too.
       if (value.includes('\n')) {
-        this._input.value = value.replace(/\n/g, ' ')
-        return this._send()
+        this._input.value = value.replace(/\n$/, '').replace(/\n/g, ' ')
+        return this._return()
       }
       this._follow()
       this._redrawRoute()
@@ -500,12 +504,14 @@ export default class Thread {
       this._grow()
     })
     this.menu = new MessageOptions(this.ui)
+    this.offers = new Offers()
     this._composer = new Composer(
       this._input,
       () => this._send(),
       () => this._clearDraft(),
       () => this._toggleMenu()
     )
+    this._composer.root.on('layout', ({ height }: { height: number }) => this.offers.over(height))
     // Private or not, beside its lock; the info says the rest.
     const route = style.composer.route()
     this._composer.route.appendChild(
@@ -513,14 +519,7 @@ export default class Thread {
         this._explainRoute()
       )
     )
-    const above = [
-      this._told,
-      this._replying,
-      this._added,
-      this._complete,
-      this._note,
-      this._preview
-    ]
+    const above = [this._told, this._replying, this._added, this._note, this._preview]
     for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
@@ -549,6 +548,7 @@ export default class Thread {
       this._list,
       this._detail,
       this._composer.root,
+      this.offers.root,
       this.menu.root
     ])
   }
@@ -1098,6 +1098,7 @@ export default class Thread {
 
   opened(): void {
     this.menu.show(false)
+    this.offers.reset()
     this._page = PAGE
     this._shown = ''
   }
@@ -2681,6 +2682,7 @@ export default class Thread {
 
   // The options for what's written, over the conversation.
   _toggleMenu(): void {
+    this.offers.dismiss()
     this.menu.show(!this.menu.open, this._composer.root.measure().height)
   }
 
@@ -2835,16 +2837,22 @@ export default class Thread {
     this._styleSend()
   }
 
-  // Chips that complete the command or the mention being typed: tap one to
-  // take it.
+  // What completes the command or the mention being typed.
   _renderCompletions(): void {
-    clear(this._complete)
     const typed = this._input.value
     const contact = this.ui.selected
-    const people = contact === null ? [] : suggest(typed, () => this._around(contact).people)
+    if (contact === null) return this.offers.show([])
+    const people = suggest(typed, () => this._around(contact).people)
+    const first = nearest(typed, people)
+    this.offers.show([
+      ...this._commands(typed, contact),
+      ...people.map((one) => this._offered(one, contact, one === first))
+    ])
+  }
+
+  _commands(typed: string, contact: Contact): Offer[] {
     const { presence, messenger } = this.ui
-    const here =
-      contact !== null && contact.channel ? presence.inChannel(contact.id) : presence.people()
+    const here = contact.channel ? presence.inChannel(contact.id) : presence.people()
     const nicks = here.flatMap((p) => p.nicks.map((n) => n.nick))
     const channels = [
       ...messenger.contacts
@@ -2857,40 +2865,43 @@ export default class Thread {
       nicks: [...new Set(nicks)],
       channels: [...new Set(channels)]
     })
-    this._complete.style = {
-      ...this._complete.style,
-      display: options.length + people.length > 0 ? 'flex' : 'none'
-    }
-    const offer = (label: string, line: string, color: string, onpick = () => {}) => {
-      const take = () => {
-        onpick()
-        this._input.value = line
-        this._input.focus()
-        // Setting the text leaves the cursor before it: typing goes on after.
-        const end = this._input.value.length
-        this._input.selection = { start: end, end }
-        this.renderCompose()
+    return options.map((option) => ({
+      key: option,
+      face: null,
+      label: option.slice(option.lastIndexOf(' ') + 1),
+      about: typed.includes(' ') ? '' : (COMMANDS.find(([c]) => c === option)?.[1] ?? ''),
+      lit: false,
+      take: () => this._take(option + ' ')
+    }))
+  }
+
+  // Someone to mention: what they call themselves, and what you call them.
+  _offered(one: Somebody, contact: Contact, lit: boolean): Offer {
+    const { node, nick } = one.who
+    const { contacts } = this.ui.messenger
+    const saved = (node && contacts.byNode(node)) || (nick && contacts.byNick(nick)) || null
+    return {
+      key: [contact.id, node, nick, one.label].join(' '),
+      face: () =>
+        saved === null ? avatar(nameSeed(nick ?? node ?? one.label), 32) : this.ui.face(saved, 32),
+      label: one.label,
+      about: one.known ?? '',
+      lit,
+      take: () => {
+        this._picked.set(contact.id, [one, ...(this._picked.get(contact.id) ?? [])])
+        this._take(pick(this._input.value, one.label))
       }
-      const look = { fontSize: 11, paddingVertical: 3, paddingHorizontal: 8 }
-      this._complete.appendChild(button(label, take, { ...chip(color), ...look }))
     }
-    for (const option of options) {
-      const word = option.slice(option.lastIndexOf(' ') + 1)
-      const about = typed.includes(' ') ? '' : (COMMANDS.find(([c]) => c === option)?.[1] ?? '')
-      offer(about === '' ? word : word + ' · ' + about, option + ' ', colors.irc)
-    }
-    for (const one of people) {
-      const { label, known } = one
-      const picked = () => {
-        this._picked.set(contact!.id, [one, ...(this._picked.get(contact!.id) ?? [])])
-      }
-      offer(
-        '@' + label + (known === null ? '' : ' · ' + known),
-        pick(typed, label),
-        colors.lora,
-        picked
-      )
-    }
+  }
+
+  // The box with what was offered in it, to type on from.
+  _take(line: string): void {
+    this._input.value = line
+    this._input.focus()
+    // Setting the text leaves the cursor before it.
+    const end = line.length
+    this._input.selection = { start: end, end }
+    this.renderCompose()
   }
 
   // A note above the box, or none.
@@ -2973,6 +2984,13 @@ export default class Thread {
     void this.ui.sendFiles(contact, files)
     this.render()
     return true
+  }
+
+  // Return: takes the name it's lit on, else sends.
+  _return(): void {
+    const lit = this.offers.offers.find((offer) => offer.lit)
+    if (lit === undefined) this._send()
+    else lit.take()
   }
 
   _send(): void {

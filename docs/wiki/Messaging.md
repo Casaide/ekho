@@ -110,7 +110,7 @@ Tap the line above a reply to go to the message it answers, which lights up for 
 
 ## Mentions
 
-Type `@` in a channel or a place to mention someone: ekho offers who's there, whoever wrote last first, and narrows it as you type. Tap a name, write the rest, and send.
+Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. A tap anywhere else puts the list away.
 
 They get it the way their own app knows it, so it works for people without ekho too:
 

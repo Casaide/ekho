@@ -14,7 +14,7 @@ import { ircLower } from './irc.ts'
 
 // How far back those who wrote are looked for, and how many are offered.
 const BACK = 500
-const OFFERED = 5
+const OFFERED = 8
 
 export interface Somebody {
   // What the box says after the `@`, one person each: only ever what they
@@ -133,6 +133,14 @@ export function suggest(text: string, people: () => Somebody[]): Somebody[] {
   return people()
     .filter((one) => [one.label, one.known, one.who.nick].some(starts))
     .slice(0, OFFERED)
+}
+
+// Whoever Return takes: the first offered, once a letter is typed. Nobody when
+// a name is there in full, so the message goes.
+export function nearest(text: string, offered: Somebody[]): Somebody | null {
+  const query = typing(text)?.toLowerCase()
+  if (!query || offered.some(({ label }) => label.toLowerCase() === query)) return null
+  return offered[0] ?? null
 }
 
 // The box's text with the one being typed taken as `label`.
