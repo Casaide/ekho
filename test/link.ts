@@ -270,3 +270,29 @@ test('once open, stopping closes the connection and nothing else', async (t) => 
   t.equal(stops, 0)
   t.ok(connection.closed)
 })
+
+test('settling until it is up, or two tries in a row failed', async (t) => {
+  const clock = timers()
+  const { attempts, connect } = opener()
+  const link = new Link('irc', connect, { timers: clock })
+  t.notOk(link.settling, 'not wanted')
+
+  link.start()
+  t.ok(link.settling)
+  attempts[0].resolve(new FakeConnection())
+  await tick()
+  t.notOk(link.settling, 'up')
+  clock.run()
+
+  ;(link.connection as FakeConnection).drop()
+  t.ok(link.settling, 'dropped, and may be right back')
+  clock.run()
+  attempts[1].reject(new Error('no network'))
+  await tick()
+  t.notOk(link.settling)
+  clock.run()
+  t.notOk(link.settling, 'trying again now and then says nothing new')
+
+  link.stop()
+  t.notOk(link.settling)
+})

@@ -33,6 +33,14 @@ const parts: Record<string, Check> = {
   translate: boolean,
   originals: boolean,
   where: object,
+  // What the screen showed as on, and the phone's status on a linked device.
+  shown: (v) => array(v) && (v as unknown[]).every(string),
+  phone: (v) =>
+    object(v) &&
+    boolean(v.radio) &&
+    boolean(v.irc) &&
+    Number.isInteger(v.heard) &&
+    (v.live === undefined || (array(v.live) && (v.live as unknown[]).every(string))),
   theme: string,
   developer: boolean,
   cleared: object,

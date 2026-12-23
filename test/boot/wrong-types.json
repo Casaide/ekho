@@ -3,6 +3,8 @@
   "inBulgarian": ["#hilltops"],
   "originals": "yes",
   "where": [1],
+  "shown": "everyone",
+  "phone": { "radio": "on" },
   "setup": 5,
   "wanted": "yes",
   "onboarded": "true",

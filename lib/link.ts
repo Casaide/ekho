@@ -93,6 +93,14 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._paused = false
   }
 
+  // On its way up, with nothing yet saying it won't get there: false once two
+  // tries in a row failed (the first is often only the old connection found
+  // dead), until it's up again.
+  get settling(): boolean {
+    const trying = this.state === 'connecting' || this.state === 'waiting'
+    return trying && this._failures < 2
+  }
+
   // Want the connection up, and keep it up. Starting again while connecting
   // or connected does nothing; from `waiting` or `failed` it tries now.
   start(): void {

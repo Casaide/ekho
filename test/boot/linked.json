@@ -4,6 +4,8 @@
     "#hilltops": true
   },
   "originals": true,
+  "shown": ["phone", "here #mesh"],
+  "phone": { "radio": true, "irc": true, "heard": 2, "route": "lora", "live": ["lora", "irc"] },
   "where": {
     "own": "!e2f4a910",
     "spots": {

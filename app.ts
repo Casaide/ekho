@@ -52,6 +52,8 @@ import Turn from './lib/turn.ts'
 import Link, { FatalError } from './lib/link.ts'
 import type { Connection, Stopping } from './lib/link.ts'
 import Presence from './lib/presence.ts'
+import Steady from './lib/steady.ts'
+import type { WayState } from './lib/steady.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
 import { signalFile } from './lib/signal-image.ts'
@@ -834,6 +836,9 @@ function state() {
     writesIn: ui.writesIn,
     originals: ui.originals,
     where,
+    // What the screen shows as on, and the phone's status when linked to one.
+    shown: ui.shown(),
+    phone: linker.linked ? messenger.remote : null,
     link: linker.devices.saved,
     nostr: b4a.toString(nostrSecret, 'hex'),
     // What relays already gave us, so a restart doesn't take it twice.
@@ -912,7 +917,8 @@ function wireIrc(current: Irc): void {
   current.on('part', (e: { nick: string; channel: string }) => presence.parted(e.channel, e.nick))
   current.on('quit', (e: { nick: string }) => presence.quit(e.nick))
   current.on('rename', (e: { from: string; to: string }) => presence.renamed(e.from, e.to))
-  current.on('close', () => presence.clearIrc())
+  // Most often back in a moment (whoIsOnIrc).
+  current.on('close', () => presence.dropIrc())
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
     serverChannels = list.sort((a, b) => b.users - a.users)
     log.info('irc: ' + list.length + ' channels on the server')
@@ -1005,7 +1011,57 @@ const ircTurn = new Turn(ircLink, {
 ircLink.on('change', () => {
   log.info('irc: ' + ircLink.state + (ircLink.detail ? ' · ' + ircLink.detail : ''))
   if (ircLink.state !== 'on') irc = null
+  steady.check()
+  whoIsOnIrc()
 })
+
+// Dots and the status line show what was last known until it's sure
+// (lib/steady.ts), here from before the restart to begin with.
+const steady = new Steady({ state: wayState, shown: saved?.shown ?? [] })
+steady.on('change', () => whoIsOnIrc())
+
+// How each way stands: what's wanted and not up yet is on its way.
+function wayState(way: string): WayState {
+  // Linked, everything comes from the phone.
+  if (linker.linked) return linker.online ? 'up' : 'coming'
+  if (way === 'lora') {
+    if (radioLink.state === 'on') return 'up'
+    return radioLink.settling && !choice.asking ? 'coming' : 'down'
+  }
+  if (way === 'irc') {
+    if (messenger.ircUp()) return 'up'
+    return ircTurn.waiting || ircLink.settling || ircLink.state === 'on' ? 'coming' : 'down'
+  }
+  if (way === 'nostr') return relaysState(nostr, relayLinks)
+  if (way === 'geo') return relaysState(geo, geoLinks)
+  if (way === 'ntfy') return ntfy?.live() ? 'up' : setup.ntfy.length > 0 ? 'coming' : 'down'
+  if (way === 'near' || way === 'log') return setup.bluetooth || direct !== null ? 'up' : 'down'
+  return 'down'
+}
+
+// A relay's link is on before the relay has answered.
+function relaysState(carrier: { live(): boolean } | null, links: Map<string, Link>): WayState {
+  if (carrier === null) return 'down'
+  if (carrier.live()) return 'up'
+  const coming = [...links.values()].some((link) => link.settling || link.state === 'on')
+  return coming ? 'coming' : 'down'
+}
+
+// Who's in our channels: as ours says once it's on, else as the device
+// holding the nick for us does. With neither, whoever was there stays until
+// it's sure IRC isn't coming back.
+function whoIsOnIrc() {
+  if (linker.linked) return
+  const own = messenger.irc?.ready === true
+  const remote = messenger.paths.carriers.find(
+    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
+  )
+  if (!own && remote !== undefined) return presence.carried(remote.peers())
+  if (steady.unsure('irc')) {
+    if (!own) presence.dropIrc()
+  } else if (own) presence.settleIrc()
+  else presence.carried([])
+}
 
 // Open the radio, for the radio link.
 // Ports a radio plugged in over USB could be on, on a desktop.
@@ -1141,6 +1197,7 @@ choice.on('change', () => {
 // The screen follows both links by itself (lib/ui/index.ts).
 radioLink.on('change', () => {
   log.info('radio: ' + radioLink.state + (radioLink.detail ? ' · ' + radioLink.detail : ''))
+  steady.check()
   // Linked, it's the phone's radio's that shows.
   if (radioLink.state !== 'on' && radioLink.state !== 'connecting' && !linker.linked) {
     ui.setBattery(null)
@@ -1180,6 +1237,7 @@ Bare.on('resume', () => {
   direct?.away(false)
   // Whoever has a file for us, or waits for one, hears we're here.
   guard('files', () => files?.again())
+  steady.again()
   ui.setVisible(true)
   if (irc === null) return
   irc
@@ -1474,6 +1532,8 @@ const ui = new Ui(
     originals: saved?.originals ?? false,
     where,
     watching,
+    steady,
+    phone: linkedAtStart ? (saved?.phone ?? null) : null,
     translator: translates ? translator : undefined,
     languages: translates ? languages : undefined,
     ground,
@@ -2025,9 +2085,11 @@ function startLinks() {
   syncGeo()
 }
 if (!linker.linked) startLinks()
+steady.begin()
 
 linker.on('change', () => {
   save()
+  steady.check()
   ui.setLinking(linker.state())
   tellLinked()
 })
@@ -2089,12 +2151,8 @@ linker.on('unreadable', (name: string, err: Error) => {
 messenger.paths.on('update', () => {
   if (linker.linked) return
   ircTurn.update()
-  // Who's in our channels, from the device holding the nick for us.
-  if (messenger.irc?.ready === true) return
-  const remote = messenger.paths.carriers.find(
-    (c) => c.name !== 'irc' && (c as { network?: string }).network === 'irc' && c.live()
-  )
-  presence.carried(remote === undefined ? [] : remote.peers())
+  steady.check()
+  whoIsOnIrc()
 })
 // As the Mac: who a nick is, asked through the phone's IRC.
 linker.on('whois', (nick: string, info: unknown) => ui.emit('whois', nick, info))
