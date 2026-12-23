@@ -167,3 +167,12 @@ test('turned off and on again, ours waits the long moment again', (t) => {
   t.equal(clock.due[0].ms, 10_000, 'long once it starts over')
   t.equal(irc.starts, 0)
 })
+
+test('it says when it waits to hear from the device that may hold the nick', (t) => {
+  const { clock, turn } = setup()
+  t.notOk(turn.waiting)
+  turn.want(true)
+  t.ok(turn.waiting)
+  clock.run()
+  t.notOk(turn.waiting)
+})

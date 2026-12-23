@@ -52,6 +52,11 @@ export default class Turn {
     this._heard = false
   }
 
+  // Waiting to hear from the device that may hold it.
+  get waiting(): boolean {
+    return this._timer !== null
+  }
+
   want(on: boolean): void {
     this.wanted = on
     if (!on) {

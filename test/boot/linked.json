@@ -4,6 +4,12 @@
     "#hilltops": true
   },
   "originals": true,
+  "shown": ["phone", "here #mesh"],
+  "phone": {
+    "status": { "radio": true, "irc": true, "heard": 2, "route": "lora", "live": ["lora", "irc"] },
+    "near": ["!a7c3e91f"]
+  },
+  "seen": { "self": { "node": null, "nick": null }, "nodes": [], "irc": { "#sofia": ["ana"] } },
   "where": {
     "own": "!e2f4a910",
     "spots": {

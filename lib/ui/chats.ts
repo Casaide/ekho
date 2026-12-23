@@ -207,7 +207,7 @@ export default class Chats {
       statusEcho(line, up, 44),
       view({ flex: 1, gap: 4 }, [
         text(line.head, { color, fontSize: 16, fontWeight: 'bold' }),
-        text(line.why, { color: colors.soft, fontSize: 12 }, 3),
+        text(line.loading ?? line.why, { color: colors.soft, fontSize: 12 }, 3),
         ...(line.warning === undefined
           ? []
           : [text(line.warning, { color: colors.failed, fontSize: 12 })])

@@ -64,6 +64,9 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
   _timer: unknown
   _steadyTimer: unknown
   _paused: boolean
+  // The wait before the try under way, and whether one after a wait failed.
+  _waited: number
+  _given: boolean
 
   constructor(
     name: string,
@@ -91,6 +94,15 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._timer = null
     this._steadyTimer = null
     this._paused = false
+    this._waited = 0
+    this._given = false
+  }
+
+  // On its way up, with nothing yet saying it won't get there: false once a
+  // try made after a wait failed too, until it's up again. The first ones fail
+  // at once when the network is only just coming back.
+  get settling(): boolean {
+    return (this.state === 'connecting' || this.state === 'waiting') && !this._given
   }
 
   // Want the connection up, and keep it up. Starting again while connecting
@@ -99,6 +111,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this.wanted = true
     if (this.state === 'connecting' || this.state === 'on') return
     this._failures = 0
+    this._afresh()
     this._open()
   }
 
@@ -123,6 +136,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     this._paused = false
     if (this.wanted) {
       this._failures = 0
+      this._afresh()
       this._open()
     }
   }
@@ -149,6 +163,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
 
         this._stopping = null
         this.connection = connection
+        this._afresh()
         this._steadyTimer = this.timers.setTimeout(() => {
           this._steadyTimer = null
           this._failures = 0
@@ -166,6 +181,7 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
         if (attempt !== this._attempt) return
         this._stopping = null
         if (err.fatal) return this._set('failed', err.message)
+        if (this._waited > 0) this._given = true
         this._dropped(err.message)
       }
     )
@@ -175,11 +191,17 @@ export default class Link<C extends Connection = Connection> extends EventEmitte
     if (!this.wanted || this._paused) return this._set('off', '')
 
     const wait = this.retry[Math.min(this._failures++, this.retry.length - 1)]
+    this._waited = wait
     this._set('waiting', reason + ', retrying in ' + Math.round(wait / 1000) + ' s')
     this._timer = this.timers.setTimeout(() => {
       this._timer = null
       this._open()
     }, wait)
+  }
+
+  _afresh(): void {
+    this._waited = 0
+    this._given = false
   }
 
   _close(): void {

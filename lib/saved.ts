@@ -34,6 +34,29 @@ const parts: Record<string, Check> = {
   originals: boolean,
   loadLinks: boolean,
   where: object,
+  // What the screen showed as on, and the phone's status on a linked device.
+  shown: (v) => array(v) && (v as unknown[]).every(string),
+  phone: (v) =>
+    object(v) &&
+    array(v.near) &&
+    v.near.every(string) &&
+    (v.status === null ||
+      (object(v.status) &&
+        boolean(v.status.radio) &&
+        boolean(v.status.irc) &&
+        Number.isInteger(v.status.heard) &&
+        string(v.status.route) &&
+        (v.status.live === undefined || (array(v.status.live) && v.status.live.every(string))))),
+  // Who that phone saw, by node and by IRC channel.
+  seen: (v) =>
+    object(v) &&
+    v.self !== null &&
+    object(v.self) &&
+    array(v.nodes) &&
+    v.nodes.every((n: any) => n !== null && object(n) && string(n.id)) &&
+    v.irc !== null &&
+    object(v.irc) &&
+    Object.values(v.irc).every((nicks: any) => array(nicks) && nicks.every(string)),
   theme: string,
   developer: boolean,
   cleared: object,
