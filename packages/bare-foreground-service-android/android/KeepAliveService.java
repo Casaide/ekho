@@ -171,6 +171,7 @@ public class KeepAliveService extends Service {
     }
     Notification notification =
         new Notification.Builder(context, STOPPED_CHANNEL)
+            .setGroup(GROUP)
             .setSmallIcon(ServiceBridge.icon(context))
             .setContentTitle(context.getApplicationInfo().loadLabel(context.getPackageManager()))
             .setContentText(text)
