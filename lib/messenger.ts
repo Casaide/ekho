@@ -2067,10 +2067,38 @@ export default class Messenger extends EventEmitter {
         ...(sealed ? { sealed: true as const } : {})
       })
     } else {
+      // Behind what was written before it, whichever way each goes.
+      this.sendNow()
       this._dispatch(contact, msg)
     }
 
     return msg
+  }
+
+  // Whether something written just now hasn't gone out yet.
+  get unsent(): boolean {
+    return this._unsent.length > 0
+  }
+
+  // What was written just now goes out at once: ekho is pausing or closing.
+  sendNow(): void {
+    while (this.unsent) this._sendNext()
+  }
+
+  _sendNext(): void {
+    const next = this._unsent.shift()
+    if (next === undefined) return
+    // They may have been joined into someone else meanwhile.
+    const { msg } = next
+    try {
+      this._dispatch(this.contacts.get(msg.contact) ?? next.contact, msg)
+    } catch (err) {
+      // Said on the message, to try again: its words have left the box, and
+      // the ones after it still go.
+      msg.state = 'failed'
+      msg.reason = (err as Error).message
+      this.emit('update', msg)
+    }
   }
 
   // By a way only the two of you can read, whichever way messages go now: it

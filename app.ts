@@ -396,7 +396,9 @@ const messengerOpts = {
   // Sealing a message holds the screen for longer than a tap should take
   // (some 100 ms on a phone), so what you wrote is drawn first.
   later: (fn: () => void) => {
-    if (shownUi?.visible === true) setTimeout(fn, DRAWN)
+    // Counted from the end of this turn, once it's drawn, however long that
+    // takes.
+    if (shownUi?.visible === true) setImmediate(() => setTimeout(fn, DRAWN))
     else fn()
   }
 }
@@ -875,12 +877,16 @@ function saveNow(opts: { sync?: boolean } = {}): boolean {
 }
 
 messenger.on('message', save)
-function leave(): void {
-  
+// What was just written is kept before it's sent, which may take longer than
+// ekho has left.
+function saveAndSend(): void {
+  saveNow()
+  if (!messenger.unsent) return
+  guard('messages', () => messenger.sendNow())
   saveNow()
 }
-Bare.on('suspend', leave)
-Bare.on('exit', leave)
+Bare.on('suspend', saveAndSend)
+Bare.on('exit', saveAndSend)
 messenger.on('update', save)
 messenger.on('contacts', save)
 messenger.on('read', save)
