@@ -218,6 +218,9 @@ sleep 5
 curl -s -X POST "$relay/wrap?text=See%20you%20at%20seven" > /dev/null
 sleep 8
 tapped tapped 'See you at seven'
+# Back on the list, so the next start doesn't open that chat by itself.
+adb shell input keyevent KEYCODE_BACK
+sleep 5
 
 # Swiped away: recents, then the card flung up.
 # ekho's process may come back at once, started again by its own service

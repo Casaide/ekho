@@ -91,7 +91,9 @@ public class NotificationsBridge {
           }
 
           @Override
-          public void onActivityPaused(Activity a) {}
+          public void onActivityPaused(Activity a) {
+            main.removeCallbacks(gone);
+          }
 
           @Override
           public void onActivityStopped(Activity a) {}
@@ -213,10 +215,17 @@ public class NotificationsBridge {
 
     synchronized (shown) {
       shown.remove(Integer.valueOf(id));
-      shown.add(id);
+      // Blocked by the user, it's never there, which isn't having been tapped.
+      if (allowed(quiet ? QUIET : CHANNEL)) shown.add(id);
       dismissed.remove(id);
     }
     manager.notify(id, notification);
+  }
+
+  private static boolean allowed(String channel) {
+    if (!manager.areNotificationsEnabled()) return false;
+    NotificationChannel in = manager.getNotificationChannel(channel);
+    return in != null && in.getImportance() != NotificationManager.IMPORTANCE_NONE;
   }
 
   // Their picture, or null: one that won't load never stops the message.
@@ -271,6 +280,7 @@ public class NotificationsBridge {
 
   // The one tapped, kept until the app is there to hear of it.
   private static int tapped = -1;
+  private static final Runnable gone = NotificationsBridge::gone;
 
   static void tapped(int id) {
     tapped = id;
@@ -281,9 +291,10 @@ public class NotificationsBridge {
     if (tapped == -1) {
       // Android's own line for several, folded, only opens the app: they go
       // with it, a moment later.
-      main.postDelayed(NotificationsBridge::gone, 500);
+      main.postDelayed(gone, 500);
       return;
     }
+    main.removeCallbacks(gone);
     int id = tapped;
     tapped = -1;
     synchronized (shown) {

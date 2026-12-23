@@ -2551,12 +2551,13 @@ if (notifications !== null && notifier !== null) {
     else if (notifier.isRequests(id)) ui.showRequests(true)
     window.show()
   }
-  notifications.on('open', open)
-  // Tapped while ekho was closed.
-  if (Bare.platform === 'android') {
+  guard('notifications: opened', () => {
+    notifications.on('open', (id: number) => guard('notifications: opened', () => open(id)))
+    if (Bare.platform !== 'android') return
+    // Tapped while ekho was closed.
     const id = (notifications as unknown as { opened: () => number | null }).opened()
     if (id !== null) open(id)
-  }
+  })
   ui.on('requests', () => notifier.clearRequests())
 
   // One ask at a time: a second while the first is open would show the
