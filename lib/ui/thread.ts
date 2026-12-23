@@ -8,7 +8,7 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { changed, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isEmoji, isPlace, isTopic, isWaiting, SEALED } from '../messenger.ts'
-import { answer, read } from 'anypath/replies'
+import { answer } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
@@ -268,7 +268,7 @@ export default class Thread {
   _bubbles: WeakMap<any, any>
   // Emoji sent as lines of their own, by the message they're on, and those
   // lines, which aren't shown.
-  _reacted: { on: Map<Message, Reaction[]>; lines: Set<Message> }
+  _reacted: { on: Map<Message, Reaction[]>; lines: Map<Message, Message> }
   _lit: { node: any; was: any; timer: ReturnType<typeof setTimeout> } | null
   // How many more times to try, while the platform's own list is too short.
   _tries: number
@@ -366,7 +366,7 @@ export default class Thread {
     this._put = 0
     this._scrolled = 0
     this._bubbles = new WeakMap()
-    this._reacted = { on: new Map(), lines: new Set() }
+    this._reacted = { on: new Map(), lines: new Map() }
     this._lit = null
     this._placing = false
     this._views = new Map()
@@ -785,6 +785,7 @@ export default class Thread {
     this.placed = positions.some((said) => said !== '')
     const shown = [
       contact.id,
+      displayName(contact),
       dayIndex(now),
       this._open?.id ?? '',
       // Each line's lock is against the chat's, which follows the route: the
@@ -1090,7 +1091,7 @@ export default class Thread {
   _leadTo(msg: Message): void {
     const contact = this.ui.selected!
     const thread = this._lines(contact)
-    const at = thread.indexOf(this.ui.messenger.reactsTo(msg) ?? msg)
+    const at = thread.indexOf(this._reacted.lines.get(msg) ?? msg)
     // Gone since: only so many are kept.
     if (at === -1) return
     msg = thread[at]
@@ -1117,6 +1118,7 @@ export default class Thread {
   }
 
   _light(whole: any): void {
+    if (whole === undefined) return
     this._unlight()
     const node = this._bubbles.get(whole) ?? whole
     const was = node.style.backgroundColor
@@ -1611,7 +1613,7 @@ export default class Thread {
       )
     if (original !== null) {
       // Beside the message, not in it, so a tap here isn't one on that too.
-      const name = msg.reply?.name ?? read(msg.text)?.name ?? this._saidBy(contact, original)
+      const name = this._saidBy(contact, original)
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [answers(name, original.text, 18)]),
@@ -1807,7 +1809,13 @@ export default class Thread {
     this.ui.showInfo(contact)
   }
 
-  // Who said it, above a reply whose text doesn't.
+  // What the line above a reply says, and leads to.
+  _answered(contact: Contact, msg: Message): string {
+    const original = this.ui.messenger.original(msg)
+    return original === null ? '' : original.id + this._saidBy(contact, original)
+  }
+
+  // Who said what a reply answers: as we know them, whatever the reply says.
   _saidBy(contact: Contact, msg: Message): string {
     if (msg.state !== 'received') return 'you'
     return contact.channel ? this._named(contact, msg) : displayName(contact)
@@ -2253,7 +2261,7 @@ export default class Thread {
       msg.link,
       msg.repeats,
       msg.reply?.packet,
-      this.ui.messenger.original(msg)?.id,
+      this._answered(contact, msg),
       reacted(this._reactions(msg)),
       msg.automated?.kind,
       this.ui.messenger.standing(contact, msg),

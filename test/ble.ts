@@ -261,7 +261,7 @@ test('close by, replies and reactions both ways are on the very messages', async
     t.equal(on.get(thread[0])![0].emoji, '👍')
     t.equal(messenger.original(thread[3]), thread[1])
     t.equal(on.get(thread[3])![0].emoji, '😢')
-    t.deepStrictEqual([...lines], [thread[2], thread[4]])
+    t.deepStrictEqual([...lines.keys()], [thread[2], thread[4]])
   }
   unlink()
 })

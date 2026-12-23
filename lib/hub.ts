@@ -10,7 +10,7 @@ import type { Spot } from './where.ts'
 import type { Unlocked } from './radio-lock.ts'
 import { cleanName } from 'anypath/ways'
 import { readCommand, writeEntry } from './older.ts'
-import { lastKnown } from './messenger.ts'
+import { isName, lastKnown } from './messenger.ts'
 import { isNotify } from './contacts.ts'
 import { toJSON } from './profiles.ts'
 import type Profiles from './profiles.ts'
@@ -444,7 +444,7 @@ export default class Hub extends EventEmitter {
       messenger.send(contact, command.text, {
         ...(command.via === null ? {} : { via: command.via }),
         ...(command.action === true ? { action: true } : {}),
-        ...(command.answers === undefined ? {} : { answers: command.answers }),
+        ...(isName(command.answers) ? { answers: command.answers } : {}),
         ...(command.wrote === undefined ? {} : { wrote: command.wrote }),
         ...(command.sealed === true ? { sealed: true } : {})
       })
@@ -569,8 +569,6 @@ function valid(command: any): boolean {
       (command.via === null ||
         ['log', 'lora', 'irc', 'nostr', 'ntfy-private', 'ntfy', 'geo'].includes(command.via)) &&
       (command.reply === undefined || Number.isInteger(command.reply)) &&
-      (command.answers === undefined ||
-        (typeof command.answers === 'string' && command.answers.length <= 100)) &&
       (command.action === undefined || typeof command.action === 'boolean') &&
       (command.sealed === undefined || command.sealed === true) &&
       (command.wrote === undefined ||

@@ -303,8 +303,11 @@ test('over nostr, a reply names the very message, though others say the same', (
   from('↩️ "ana: ok": 👍', 'e', { answering: 'f'.repeat(64) })
   const thumb = messenger.thread(ivo).at(-1)!
   t.equal(thumb.answers, 'f'.repeat(64))
+  t.equal(messenger.original(thumb), null, 'not here yet: never one that only reads the same')
+  t.notOk(messenger.reactions(ivo).lines.has(thumb))
   from('bring ropes', 'f')
   t.equal(messenger.original(thumb)!.text, 'bring ropes')
+  t.ok(messenger.reactions(ivo).lines.has(thumb), 'and now it is on it')
 })
 
 test('an emoji on a message shows on it, whichever way it came', (t) => {
@@ -336,7 +339,7 @@ test('an emoji on a message shows on it, whichever way it came', (t) => {
   // One that didn't go is a line again, to try again.
   const thumb = messenger.thread(ivo)[1]
   thumb.state = 'failed'
-  t.equal(messenger.reactsTo(thumb), null)
+  t.notOk(messenger.reactions(ivo).lines.has(thumb))
 })
 
 test('in a channel, an emoji shows on the one line it can mean, else as a line', (t) => {
@@ -396,4 +399,54 @@ test('a name too long to be one is left out', (t) => {
   const { messenger, ivo, from } = overNostr()
   from('hi', 'c', { answering: 'x'.repeat(101) })
   t.equal(messenger.thread(ivo)[0].answers, undefined)
+})
+
+test('an emoji on a message is no unread line', (t) => {
+  const { messenger, ivo, from } = overNostr()
+  const said = messenger.send(ivo, 'on my way')
+  messenger.markRead(ivo)
+  from('↩️ "ana: on my…": 🔥', 'c', { answering: said.rumor })
+  t.equal(messenger.unread(ivo), 0)
+  from('↩️ "ana: some thing…": 🔥', 'd')
+  t.equal(messenger.unread(ivo), 1, 'one shown as a line is')
+  from('good', 'e')
+  t.equal(messenger.unread(ivo), 2)
+})
+
+test('by words alone, an old line or one that may be hidden is never the one', (t) => {
+  let at = Date.now()
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: () => at })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  const say = (nick: string, text: string) => {
+    stream.serve(':' + nick + '!u@h PRIVMSG #hills :' + text + '\r\n')
+    return messenger.thread(hills).at(-1)!
+  }
+  const morning = say('ivo', 'good morning everyone')
+  at += 5 * 24 * 60 * 60_000
+  const thumb = say('mila', '↩️ "ivo: good morning…": 👍')
+  t.notOk(messenger.reactions(hills).lines.has(thumb), 'an emoji days later is a line')
+  t.equal(messenger.original(thumb), morning, 'but leads there')
+  at += 5 * 24 * 60 * 60_000
+  t.equal(messenger.original(say('mila', '↩️ "ivo: good morning…": hi')), null, 'not weeks later')
+
+  say('ivo', 'snow on the ridge')
+  messenger._hidden.set(hills.id, [{ ...morning, id: 1, text: 'snow on the road', time: at }])
+  t.equal(messenger.original(say('mila', '↩️ "ivo: snow on…": wow')), null)
+})
+
+test('ours in a channel are known by our names, though irc is not up here', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const hills = messenger.contacts.get('#hills')!
+  const stream = new FakeStream()
+  const irc = new Irc(stream as never, { nick: 'ana' })
+  messenger.setIrc(irc)
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const ours = messenger.send(hills, 'on my way up')
+  stream.serve(':petar!u@h PRIVMSG #hills :↩️ "Ana_radio|mt: on my…": 👍\r\n')
+  t.equal(messenger.reactions(hills).on.get(ours), undefined)
+  messenger.names = () => ['ana', 'Ana radio']
+  t.equal(messenger.reactions(hills).on.get(ours)!.length, 1, "as the bridge names our radio's")
 })
