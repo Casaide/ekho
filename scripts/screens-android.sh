@@ -101,6 +101,7 @@ sleep 2
 tap 24 60
 shot chats-long-back
 adb shell settings put secure show_ime_with_hard_keyboard 0
+exit 0
 
 start --no-places
 shot chats
