@@ -67,8 +67,10 @@ export default class ContactScreen {
   _for: Contact | null
   _picking: Contact | null
   _link: any
-  // What's being written to post to a topic.
+  // What's being written to post to a topic, and where: never taken out while
+  // it's drawn again, as a field that is loses the keyboard.
   _post: any
+  _poster: any
   _editButton: any
   _editing: boolean
   // Taking a channel off the radio: whose, how far, and why it couldn't be.
@@ -124,6 +126,12 @@ export default class ContactScreen {
     this._post.autoCapitalize = 'sentences'
     this._post.returnKeyType = 'send'
     this._post.on('submit', () => this._publish())
+    this._poster = view({ gap: 14 }, [
+      label('post to this topic'),
+      this._post,
+      says('everyone following it gets this, and the server can read it.'),
+      button('post', () => this._publish(), primary())
+    ])
 
     this._body = scroll({ padding: 18, gap: 14 })
     this._editButton = view({})
@@ -415,12 +423,11 @@ export default class ContactScreen {
   }
 
   // Writing to a topic, here rather than under its alerts: it's seldom done,
-  // and nobody's there to talk to.
+  // and nobody's there to talk to. What's drawn so far goes above it.
   _posting(content: any): void {
-    content.appendChild(label('post to this topic'))
-    content.appendChild(this._post)
-    content.appendChild(says('everyone following it gets this, and the server can read it.'))
-    content.appendChild(button('post', () => this._publish(), primary()))
+    if (this._poster.parent === null) return content.appendChild(this._poster)
+    const above = content.children.filter((node: any) => node !== this._poster)
+    above.forEach((node: any, i: number) => content.insertChild(node, i))
   }
 
   // Words shared from another app, to post once they're looked over.
@@ -582,7 +589,6 @@ export default class ContactScreen {
 
     detach(this._alias)
     detach(this._link)
-    detach(this._post)
     detach(this._same)
     detach(this._matches)
     if (this._for !== contact) {
@@ -593,7 +599,8 @@ export default class ContactScreen {
     if (this._for?.id !== contact.id) this._post.value = ''
     this._for = contact
     const content = this._body.content
-    clear(content)
+    if (!isTopic(contact) || this.pick.cropping) detach(this._poster)
+    for (const node of [...content.children]) if (node !== this._poster) node.destroy()
     // Picked for a channel, and another's details opened meanwhile.
     if (this.pick.cropping && this._picking !== contact) this.pick.cancel()
     if (this.pick.show(this._body)) return

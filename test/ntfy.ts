@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
+import { brief } from '../lib/brief.ts'
 import Notifier from '../lib/notifier.ts'
 import { topic, load } from '../lib/setup.ts'
 import { pictureOf, signs, words } from '../lib/alerts.ts'
@@ -170,6 +171,21 @@ test('an alert notifies by its title, a low one quietly, an urgent one never as 
     { title: 'alerts · 2', body: 'backed up', quiet: true },
     { title: 'alerts · 3', body: 'plain' }
   ])
+})
+
+test('a low alert caught up on later is quiet too, and no key is shown', async (t: any) => {
+  const { ntfy, messenger } = setup()
+  const shown: any[] = []
+  const sink = { show: (_: number, opts: any) => shown.push(opts), cancel() {} }
+  const notifier = new Notifier(messenger, sink, { gather: 1 })
+  notifier.foreground = false
+  ntfy.hear(ALERTS, 'Old: low', Date.now() - 600_000, { title: 'Old', body: 'low', priority: 1 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.deepStrictEqual(shown, [{ title: 'Old · alerts', body: 'low', quiet: true }])
+
+  const link = 'https://meshtastic.org/e/#' + 'CgMSAQESDAgBOAFA'.repeat(3)
+  ntfy.hear(ALERTS, link, undefined, { title: 'join', body: link })
+  t.equal(shown[1].body, brief(link))
 })
 
 test('an alert keeps its parts over a restart', (t) => {

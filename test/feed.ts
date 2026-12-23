@@ -12,7 +12,7 @@ const ALERTS = 'https://ntfy.example.org/alerts'
 const PHOTO = 'https://ntfy.example.org/file/abc.jpg'
 
 class FakePreviews extends EventEmitter {
-  found: Map<string, { image: string | null }>
+  found: Map<string, { image: string | null; pixels: number }>
   asked: Set<string>
 
   constructor() {
@@ -21,7 +21,7 @@ class FakePreviews extends EventEmitter {
     this.asked = new Set()
   }
 
-  get(url: string): { image: string | null } | null {
+  picture(url: string): { image: string | null } | null {
     this.asked.add(url)
     return this.found.get(url) ?? null
   }
@@ -122,7 +122,7 @@ test("an alert's links say where they go, and only a browser's open", async (t: 
 
   t.ok(await touch(ui.root, 'cam.example.org/front ›'))
   t.ok(await touch(ui.root, 'b.example/x ›'))
-  t.ok(await touch(ui.root, '📎 log.txt · ntfy.example.org ›'))
+  t.ok(await touch(ui.root, '📎 ntfy.example.org · log.txt ›'))
   t.deepStrictEqual(opened, [
     'https://cam.example.org/front',
     'https://b.example/x',
@@ -155,12 +155,12 @@ test("a picture on the topic's server shows by itself, unless links aren't loade
   ui.setLoadLinks(true)
   ui.render()
   t.deepStrictEqual([...previews.asked], [PHOTO], "only the topic's own is asked for")
-  t.ok(texts(ui.root).includes('📎 front.jpg · ntfy.example.org ›'), 'a link until it comes')
-  previews.found.set(PHOTO, { image: '/tmp/front.jpg' })
+  t.ok(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'), 'a link until it comes')
+  previews.found.set(PHOTO, { image: '/tmp/front.jpg', pixels: 2_000_000 })
   ui.render()
   t.ok(pictures(ui.root).includes('/tmp/front.jpg'))
-  t.notOk(texts(ui.root).includes('📎 front.jpg · ntfy.example.org ›'))
-  t.ok(texts(ui.root).includes('📎 front.jpg · elsewhere.example ›'))
+  t.notOk(texts(ui.root).includes('📎 ntfy.example.org · front.jpg ›'))
+  t.ok(texts(ui.root).includes('📎 elsewhere.example · front.jpg ›'))
 })
 
 test('posting to a topic is in its details, and shows in its feed', async (t: any) => {
@@ -248,3 +248,90 @@ test('many alerts show a page at a time', async (t: any) => {
   t.ok(texts(ui.root).includes('alert 0'))
   t.notOk(texts(ui.root).includes('show earlier alerts'))
 })
+
+test("an alert can't hide where its links go", async (t: any) => {
+  const { ntfy, ui, alerts, previews } = setup(t)
+  const file = (name: string, url: string) => ({ name, url, type: 'image/png' })
+  const hear = (body: string, alert: object) =>
+    ntfy.hear(ALERTS, body, undefined, { body, ...alert })
+  hear('a', { file: file('https://bank.example/' + ' '.repeat(150), 'https://evil.example/a') })
+  hear('b', { click: 'https://evil.example/\naaaaaaaaaaaaaaaaaaaaaa.bank.example/login' })
+  hear('c', { file: file('c', 'https://ntfy.example.org/file/..%2falerts/trigger') })
+  hear('d', { file: file('d', 'https://ntfy.example.org/file/a.png?x=1') })
+  ui.select(alerts)
+  const links = texts(ui.root).filter((s) => s.endsWith('›'))
+  t.ok(links.some((s) => s.startsWith('📎 evil.example · ')))
+  t.notOk(links.some((s) => s.includes('/login')))
+  t.equal(previews.asked.size, 0)
+})
+
+test('only as many pictures are drawn as a phone has memory for', (t) => {
+  const { ntfy, ui, alerts, previews } = setup(t)
+  for (const n of [1, 2, 3]) {
+    const url = 'https://ntfy.example.org/file/' + n + '.png'
+    previews.found.set(url, { image: '/tmp/' + n + '.png', pixels: 20_000_000 })
+    const file = { name: n + '.png', url, type: 'image/png' }
+    ntfy.hear(ALERTS, 'cam', Date.now() - (3 - n) * 1000, { body: 'cam', file })
+  }
+  ui.select(alerts)
+  t.deepStrictEqual(pictures(ui.root), ['/tmp/3.png', '/tmp/2.png'], 'the newest')
+  t.ok(texts(ui.root).includes('📎 ntfy.example.org · 1.png ›'))
+})
+
+test('what is being read stays put when alerts come, however many there are', async (t: any) => {
+  for (const count of [20, 40, 60]) {
+    const { ntfy, ui, alerts } = setup(t)
+    for (let i = 0; i < count; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)
+    ui.select(alerts)
+    const { _feed } = ui as any
+    await laid()
+    _feed._list.contentOffset = { y: 300 }
+    await laid()
+    const at = _feed._reading(300)
+    for (const ago of [0, 50_000]) {
+      ntfy.hear(ALERTS, 'another', Date.now() - ago)
+      ui.render()
+      await laid()
+      const top = _feed._list.contentOffset.y
+      t.ok(top > 300, count + ' alerts')
+      t.ok(Math.abs(_feed._cards.get(at.id).measure().y - top - at.from) < 1, 'the same one there')
+    }
+  }
+})
+
+test('writing a post goes on while the details are drawn again', async (t: any) => {
+  const { messenger, ui, alerts } = setup(t)
+  ui.select(alerts)
+  ui.toggleInfo()
+  await laid()
+  const { _post, _poster } = (ui as any)._contact
+  const before = texts(ui.root)
+  let removed = 0
+  const { content } = (ui as any)._contact._body
+  const removeChild = content.removeChild
+  content.removeChild = function (node: any) {
+    if (node === _poster) removed++
+    return removeChild.call(this, node)
+  }
+  _post.value = 'bins'
+  messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
+  ui.render()
+  t.equal(removed, 0)
+  t.equal(_post.value, 'bins')
+  t.deepStrictEqual(texts(ui.root), before, 'all in the same order')
+})
+
+test('an alert in Bulgarian shows both with originals on', (t) => {
+  const { ntfy, ui, alerts } = setup(t)
+  ;(ui as any).translator = { want() {}, pending: () => false, translation: () => 'power is out' }
+  ntfy.hear(ALERTS, 'няма ток', undefined, { body: 'няма ток' })
+  ui.select(alerts)
+  t.ok(texts(ui.root).includes('power is out'))
+  ui.showOriginals(true)
+  ui.render()
+  t.ok(texts(ui.root).includes('няма ток\npower is out'))
+})
+
+function laid(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 100))
+}

@@ -50,17 +50,19 @@ export function level(alert: Alert | undefined): Level {
 }
 
 // Whether an address is one a browser opens: a sender can name any other app.
+// None has spaces or characters that don't show: they'd hide where it goes.
 export function opens(url: string): boolean {
-  return /^https?:\/\//i.test(url)
+  return /^https?:\/\/[^\s\p{C}]+$/iu.test(url)
 }
 
 // Its picture's address, if it's a file kept on the topic's own server, which
 // we're connected to anyway: fetching one from anywhere else would tell a
-// stranger's site where we are. Only under `/file/`, where ntfy keeps them:
-// getting other addresses there does things, such as posting to a topic.
+// stranger's site where we are. Only a name under `/file/`, as ntfy keeps them:
+// getting other addresses there does things, such as posting to a topic, and
+// some servers read `..%2f` as a way to those.
 export function pictureOf(topic: string, alert: Alert | undefined): string | null {
   const file = alert?.file
-  if (file === undefined || !(file.type ?? '').startsWith('image/')) return null
+  if (file === undefined || !(file.type ?? '').startsWith('image/') || !opens(file.url)) return null
   let url: URL
   try {
     url = new URL(file.url)
@@ -69,5 +71,5 @@ export function pictureOf(topic: string, alert: Alert | undefined): string | nul
   }
   const own = new URL(topic)
   if (url.protocol !== own.protocol || url.host !== own.host) return null
-  return url.pathname.startsWith('/file/') ? file.url : null
+  return /^\/file\/[\w-]+(\.\w+)?$/.test(url.pathname + url.search) ? file.url : null
 }

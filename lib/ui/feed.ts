@@ -4,6 +4,7 @@ import type { Contact, Message } from '../types.ts'
 import { displayName } from '../contacts.ts'
 import { heading, level, opens, pictureOf, saying, words } from '../alerts.ts'
 import { host, lines, links, site } from '../links.ts'
+import type { Preview } from '../links.ts'
 import { icon } from './icons.ts'
 import { image } from './image.ts'
 import { meaning } from './thread.ts'
@@ -51,11 +52,13 @@ export default class Feed {
   _built: Map<string, any>
   _shown: string
   _width: number
-  // The newest alert drawn, and the list's height before one went in above the
-  // reader, who stays where they were: null when nothing did.
-  _newest: number | null
-  _before: number | null
-  _height: number
+  // How many alerts there were, and the one at the top of what's being read,
+  // with how far below the top it starts: it stays there as others go in above.
+  _count: number
+  _anchor: { id: number; from: number } | null
+  _cards: Map<number, any>
+  // The pictures shown by themselves, the newest that fit (`BUDGET`).
+  _shows: Map<string, Preview>
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -76,22 +79,17 @@ export default class Feed {
     this._built = new Map()
     this._shown = ''
     this._width = 390
-    this._newest = null
-    this._before = null
-    this._height = 0
+    this._count = 0
+    this._anchor = null
+    this._cards = new Map()
+    this._shows = new Map()
 
     this._list.on('layout', (frame: { width: number }) => {
       if (Math.abs(frame.width - this._width) < 1) return
       this._width = frame.width
       this.ui.schedule()
     })
-    this._list.content.on('layout', (frame: { height: number }) => {
-      this._height = frame.height
-      if (this._before === null) return
-      const grown = frame.height - this._before
-      this._before = null
-      this._list.contentOffset = { y: this._list.contentOffset.y + grown }
-    })
+    this._list.content.on('layout', () => this._stay())
 
     this.root = view({ flex: 1 }, [
       topBar([
@@ -137,12 +135,19 @@ export default class Feed {
     }
 
     const all = messenger.thread(contact)
+    // Reading further down, the page grows with what comes, so nothing being
+    // read goes off its end.
+    const { y } = this._list.contentOffset
+    const reading = !fresh && y > 4
+    if (reading) this._page += Math.max(0, all.length - this._count)
+    this._count = all.length
     // By when they were sent: one missed while ekho was closed can come after
     // a newer one.
     const recent = all.slice(-this._page).sort((a, b) => b.time - a.time)
     const theirs = recent.filter((m) => m.state === 'received')
     translator?.want(theirs.map(spoken))
 
+    this._shows = this._pictures(contact, recent)
     const now = messenger.now()
     const keys = recent.map((msg) => this._key(contact, msg))
     const more = all.length > recent.length
@@ -179,12 +184,8 @@ export default class Feed {
     }
     if (more) wanted.push(this._earlier)
 
-    // Reading further down, a new one goes in above without moving that.
-    const newest = recent[0]?.id ?? null
-    const reading = !fresh && this._list.contentOffset.y > 4
-    this._before = reading && newest !== this._newest ? this._height : null
-    this._newest = newest
-
+    this._anchor = reading ? this._reading(y) : null
+    this._cards = new Map(recent.map((msg, i) => [msg.id, built.get(keys[i])]))
     this._built = built
     this._fill(wanted)
     if (fresh) this._list.contentOffset = { y: 0 }
@@ -203,6 +204,24 @@ export default class Feed {
     })
   }
 
+  // The alert at the top of what's shown, and where it starts from there.
+  _reading(offset: number): { id: number; from: number } | null {
+    for (const [id, card] of this._cards) {
+      const { y, height } = card.measure()
+      if (y + height > offset) return { id, from: y - offset }
+    }
+    return null
+  }
+
+  // Laid out again: that alert back where it was, whatever changed above it.
+  _stay(): void {
+    const card = this._anchor === null ? undefined : this._cards.get(this._anchor.id)
+    if (card !== undefined) {
+      this._list.contentOffset = { y: card.measure().y - this._anchor!.from }
+    }
+    this._anchor = null
+  }
+
   _more(): void {
     this._page += PAGE
     this.render()
@@ -210,15 +229,17 @@ export default class Feed {
 
   // Everything an alert's view shows.
   _key(contact: Contact, msg: Message): string {
+    const open = this._open === msg.id
     const url = pictureOf(contact.id, msg.alert)
     return [
       contact.id,
       msg.id,
       msg.state,
       msg.reason,
-      this._open === msg.id,
+      // Opened, it says which day.
+      open ? 'open' + dayIndex(this.ui.messenger.now()) : '',
       this._said(msg),
-      url === null ? '' : this._picture(url),
+      url === null ? '' : this._shows.get(url)?.image,
       Math.round(this._width)
     ].join('\u0000')
   }
@@ -226,15 +247,28 @@ export default class Feed {
   // Its words, translated once they are.
   _said(msg: Message): string {
     const said = spoken(msg)
-    if (msg.state !== 'received' || this.ui.originals) return said
-    return this.ui.translator?.translation(said) ?? said
+    if (msg.state !== 'received') return said
+    const english = this.ui.translator?.translation(said) ?? said
+    return this.ui.originals && english !== said ? said + '\n' + english : english
   }
 
-  // The file of its picture once it's in: null before, or with links not to
-  // be loaded, or when there's none to show.
-  _picture(url: string): string | null {
-    if (!this.ui.loadLinks) return null
-    return this.ui.previews?.get(url)?.image ?? null
+  // The alerts' pictures that are in, newest first, up to what a phone has the
+  // memory to draw: the others stay links. None with links not to be loaded.
+  _pictures(contact: Contact, recent: Message[]): Map<string, Preview> {
+    const found = new Map<string, Preview>()
+    const { previews } = this.ui
+    if (!this.ui.loadLinks || !previews) return found
+    let left = BUDGET
+    for (const msg of recent) {
+      const url = pictureOf(contact.id, msg.alert)
+      if (url === null || found.has(url)) continue
+      const preview = previews.picture(url)
+      if (preview === null || preview.image === null) continue
+      left -= preview.pixels!
+      if (left < 0) break
+      found.set(url, preview)
+    }
+    return found
   }
 
   _alert(contact: Contact, msg: Message): any {
@@ -287,15 +321,16 @@ export default class Feed {
     }
 
     const url = pictureOf(contact.id, alert)
-    const shows = url === null ? null : this._picture(url)
-    if (shows !== null) {
-      const { turn } = this.ui.previews!.get(url!)!
+    const shows = url === null ? undefined : this._shows.get(url)
+    if (shows !== undefined) {
       const width = this._width - 2 * PADDING - 2 * INSIDE - 2
       card.appendChild(
-        press(image(shows, turn, width, PICTURE, 'contain'), () => this.ui.actions.openUrl(url!))
+        press(image(shows.image!, shows.turn, width, PICTURE, 'contain'), () =>
+          this.ui.actions.openUrl(url!)
+        )
       )
     }
-    for (const [label, to] of this._links(msg, shows !== null)) {
+    for (const [label, to] of this._links(msg, shows !== undefined)) {
       card.appendChild(
         press(
           view({ cursor: 'pointer', paddingVertical: 4 }, [
@@ -325,7 +360,7 @@ export default class Feed {
     const found = new Map<string, string>()
     if (alert?.click !== undefined && opens(alert.click)) found.set(alert.click, where(alert.click))
     if (alert?.file !== undefined && !pictured && opens(alert.file.url)) {
-      found.set(alert.file.url, '📎 ' + alert.file.name + ' · ' + site(alert.file.url))
+      found.set(alert.file.url, '📎 ' + site(alert.file.url) + ' · ' + alert.file.name)
     }
     for (const url of links(spoken(msg))) if (!found.has(url)) found.set(url, where(url))
     return [...found].slice(0, LINKS).map(([url, label]) => [label, url])
@@ -350,7 +385,8 @@ export default class Feed {
     if (alert?.click !== undefined) card.appendChild(address('link', alert.click))
     if (alert?.file !== undefined) card.appendChild(address('file', alert.file.url))
     const original = spoken(msg)
-    if (this._said(msg) !== original) card.appendChild(row('original', original))
+    const translated = !this.ui.originals && this._said(msg) !== original
+    if (translated) card.appendChild(row('original', original))
     if (alert?.buttons !== undefined) {
       card.appendChild(
         row('buttons', "it has some, which ekho doesn't offer: they can act on your network")
@@ -375,5 +411,7 @@ const INSIDE = 14
 // How tall a picture is, and the most links under an alert.
 const PICTURE = 180
 const LINKS = 4
+// The most pixels of pictures drawn at once, four bytes each.
+const BUDGET = 48_000_000
 // Alerts shown at a time.
 const PAGE = 40

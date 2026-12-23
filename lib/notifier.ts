@@ -224,11 +224,11 @@ export default class Notifier {
   _alert(contact: Contact, alert: Alert): void {
     const count = (this._counts.get(contact.id) ?? 0) + 1
     this._counts.set(contact.id, count)
-    const title = heading(alert)
+    const title = alert.title === undefined ? null : brief(heading(alert)!)
     const name = displayName(contact)
     this.sink.show(this.id(contact), {
       title: (title === null ? name : title + ' · ' + name) + (count > 1 ? ' · ' + count : ''),
-      body: saying(alert),
+      body: brief(saying(alert)),
       quiet: level(alert) === 'low'
     })
   }
@@ -260,7 +260,9 @@ export default class Notifier {
     const timer = setTimeout(() => {
       const { msg } = this._gathered.get(contact.id)!
       this._gathered.delete(contact.id)
-      if (!this.foreground) this._show(contact, msg.from, msg.text, false)
+      if (this.foreground) return
+      if (msg.alert !== undefined) this._alert(contact, msg.alert)
+      else this._show(contact, msg.from, msg.text, false)
     }, this.gather)
     this._gathered.set(contact.id, { msg, timer })
   }
