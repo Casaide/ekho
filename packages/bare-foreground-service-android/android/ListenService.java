@@ -3,11 +3,13 @@ package bare.foreground.service.android;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -423,9 +425,21 @@ public class ListenService extends Service implements Relay.Listener {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
-            .setContentIntent(KeepAliveService.launch(this))
+            .setContentIntent(chat(told.chat()))
             .build();
     manager.notify(NEW_ID, notification);
+  }
+
+  // Opens ekho at the chat of whoever wrote, as a link does
+  // (bare-open-url-android), or where it was when several did.
+  private PendingIntent chat(String from) {
+    if (from == null) return KeepAliveService.launch(this);
+    Intent intent =
+        new Intent(Intent.ACTION_VIEW, Uri.parse("anypath://chat/" + from))
+            .setClassName(this, "bare.open.url.android.LinkActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    return PendingIntent.getActivity(
+        this, NEW_ID, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
   // People not saved: quiet, with no words of theirs, as ekho keeps their

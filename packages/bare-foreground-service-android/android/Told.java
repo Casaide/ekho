@@ -23,6 +23,8 @@ final class Told {
   private final ArrayDeque<String[]> lines = new ArrayDeque<>();
   private String only = null;
   private boolean mixed = false;
+  // Whoever wrote all of it, by key, or null: names can be shared.
+  private String from = null;
 
   static final int NOTHING = 0;
   static final int CONTACT = 1;
@@ -44,6 +46,7 @@ final class Told {
     String text = withoutPositions(withoutKeys(message.content.trim()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
+    from = messages == 0 || message.from.equals(from) ? message.from : null;
     if (only == null) only = name;
     else if (!only.equals(name)) mixed = true;
     lines.addLast(new String[] {name, shorten(text)});
@@ -58,6 +61,12 @@ final class Told {
     lines.clear();
     only = null;
     mixed = false;
+    from = null;
+  }
+
+  // Whose chat a tap opens, by key, or null when several wrote.
+  String chat() {
+    return from;
   }
 
   String title() {
