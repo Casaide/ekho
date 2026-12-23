@@ -53,6 +53,8 @@ export interface Linked {
   battery?: Battery | null
   // Shown as before, while it's found again.
   held?: boolean
+  // Its paths shown as up from before, while they connect there.
+  loading?: string[]
 }
 
 const busy = (state: LinkState) => state === 'connecting' || state === 'waiting'
@@ -63,10 +65,15 @@ function nodes(count: number): string {
 
 export function overview(local: Local): Overview {
   const line = warned(near(local), local.radio === 'on' ? local.battery : null)
-  // Only what the line names: another one still loading changes nothing said.
-  const named = (via: string) => (line.tone === 'other' ? true : via === line.tone)
-  const held = (local.held ?? []).filter(named).map((via) => (via === 'lora' ? 'radio' : via))
-  return held.length === 0 ? line : { ...line, loading: held.join(' and ') + ' loading' }
+  return loading(line, local.held ?? [])
+}
+
+// Only what the line names: another one still loading changes nothing said.
+function loading(line: Overview, held: string[]): Overview {
+  const named = held.filter((via) => line.tone === 'other' || via === line.tone)
+  if (named.length === 0) return line
+  const names = named.map((via) => (via === 'lora' ? 'radio' : (LABELS[via] ?? via)))
+  return { ...line, loading: names.join(' and ') + ' loading' }
 }
 
 function warned(line: Overview, battery: Battery | null = null): Overview {
@@ -120,7 +127,8 @@ function route(local: Local): Overview {
 export function linkedOverview(linked: Linked): Overview {
   const radio = linked.online && linked.remote !== null && linked.remote.radio
   const line = warned(phoneRoute(linked), radio ? linked.battery : null)
-  return linked.held ? { ...line, loading: 'finding your phone' } : line
+  if (linked.held) return { ...line, loading: 'finding your phone' }
+  return loading(line, linked.loading ?? [])
 }
 
 function phoneRoute(linked: Linked): Overview {

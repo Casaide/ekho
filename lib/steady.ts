@@ -25,6 +25,7 @@ export default class Steady extends EventEmitter {
   limit: number
   grace: number
   graces: Record<string, number>
+  ways: string[]
 
   _shown: Set<string>
   _ways: Map<string, { state: WayState; since: number }>
@@ -45,6 +46,8 @@ export default class Steady extends EventEmitter {
       grace?: number
       // Ways that need another than `grace`.
       graces?: Record<string, number>
+      // Every way there is, so each one's time counts though nothing asked.
+      ways?: string[]
     } = {}
   ) {
     super()
@@ -58,6 +61,7 @@ export default class Steady extends EventEmitter {
     this.limit = opts.limit ?? LIMIT
     this.grace = opts.grace ?? GRACE
     this.graces = opts.graces ?? {}
+    this.ways = opts.ways ?? []
 
     this._shown = new Set(opts.shown ?? [])
     this._ways = new Map()
@@ -69,12 +73,14 @@ export default class Steady extends EventEmitter {
   // The connections have started: from here each way says how it stands.
   begin(): void {
     this._opened = null
+    this.check()
     this.emit('change')
   }
 
   // Back on screen: whatever is on its way has its full time again.
   again(): void {
     this._ways.clear()
+    this.check()
     this.emit('change')
   }
 
@@ -124,7 +130,7 @@ export default class Steady extends EventEmitter {
   // then rather than from when the screen next asks.
   check(): void {
     if (this._opened !== null) return
-    for (const way of this._ways.keys()) this._left(way)
+    for (const way of new Set([...this.ways, ...this._ways.keys()])) this._left(way)
   }
 
   // What's on, for the next start.

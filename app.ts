@@ -1018,17 +1018,27 @@ ircLink.on('change', () => {
   settled()
 })
 
+// The ways to send or be seen, and close by.
+const WAYS = ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near']
+
+// A phone says who's around at most every 15 seconds (lib/hub.ts), so a
+// linked device gives each way longer.
+function graceOf(linked: boolean): number {
+  return linked ? 25_000 : 10_000
+}
+
 // Dots and the status line show what was last known until it's sure
 // (lib/steady.ts), here from before the restart to begin with.
 const steady = new Steady({
   state: (way) => wayState(way, ways()),
   shown: saved?.shown ?? [],
   // One look for phones close by takes 10 seconds, and linking a few more.
-  graces: { near: 25_000 }
+  graces: { near: 25_000 },
+  grace: graceOf(linkedAtStart),
+  ways: [...WAYS, 'phone']
 })
 steady.on('change', () => settled())
-messenger.coming = () =>
-  ['lora', 'irc', 'nostr', 'geo', 'ntfy', 'near'].filter((way) => steady.coming(way))
+messenger.coming = () => WAYS.filter((way) => steady.coming(way))
 let comingTold = ''
 
 function ways(): Ways {
@@ -1045,7 +1055,7 @@ function ways(): Ways {
     geo: { up: geo?.live() === true, links: geoLinks.values() },
     ntfy: { up: ntfy?.live() === true, wanted: ntfy !== null && setup.ntfy.length > 0 },
     near: {
-      on: setup.bluetooth || direct !== null,
+      on: setup.bluetooth || (agreements !== null && agreements.people().length > 0),
       starting: setup.bluetooth && btState === 'starting'
     }
   }
@@ -1814,7 +1824,8 @@ function wireNearby() {
   nearby.on('link', (_conn, key) => log.info('bluetooth: linked to ' + nearName(key as string)))
   nearby.on('unlink', (_conn, key) => {
     log.info('bluetooth: link to ' + nearName(key as string) + ' gone')
-    steady.renew('near')
+    // Turned off, nobody is held.
+    if (setup.bluetooth) steady.renew('near')
   })
 }
 wireNearby()
@@ -2220,6 +2231,7 @@ linker.on('joined', () => guard('rooms', () => sharing?.close()))
 linker.on('role', (role: string) => {
   log.info('link: ' + role)
   ui.forgetPhone()
+  steady.grace = graceOf(role === 'linked')
   if (role === 'linked') {
     choice.keep()
     radioLink.stop()

@@ -122,3 +122,16 @@ test('a link that just went has its moment to come back', (t) => {
   tick(10_000)
   t.notOk(steady.shows('ana', false, ['near']))
 })
+
+test('every way has its time from when it changed, asked about or not', (t) => {
+  let now = 0
+  let irc: WayState = 'up'
+  const steady = new Steady({ state: () => irc, now: () => now, shown: ['ana'], ways: ['irc'] })
+  t.teardown(() => steady.stop())
+  steady.begin()
+  now = 100_000
+  irc = 'coming'
+  steady.check()
+  now = 160_000
+  t.notOk(steady.shows('ana', false, ['irc']), 'first asked a minute after it dropped')
+})

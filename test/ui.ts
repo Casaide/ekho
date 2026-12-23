@@ -1394,7 +1394,7 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
 test('a linked mac keeps showing what the phone last said, until it says otherwise', (t) => {
   const time = clock()
   const messenger = new Messenger()
-  const ana = messenger.addContact({ name: 'ana', nostr: ['a'.repeat(64)] })
+  const ana = messenger.addContact({ name: 'ana', nicks: ['ana'] })
   const status = {
     radio: true,
     irc: true,
@@ -1409,6 +1409,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
       return messenger.remote.coming?.includes(way) ? 'coming' : 'up'
     },
     now: time.now,
+    ways: ['phone', 'lora', 'irc'],
     shown: ['phone', 'way lora', 'way irc', 'here ' + ana.id]
   })
   t.teardown(() => steady.stop())
@@ -1437,12 +1438,14 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   steady.check()
   messenger.setRemote({ ...without, coming: ['lora'] })
   t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().loading, 'radio loading', 'and never said to be sending over it')
   t.equal(messenger.route(), 'irc')
   time.tick(60_000)
   t.equal(ui.overview().head, 'irc', 'not back after a minute')
 
   // The phone goes for good: nobody can be seen from here.
   ui.setLinking({ ...ui.linking, online: false })
+  steady.check()
   t.equal(ui.reachLine(ana), 'online')
   time.tick(60_000)
   t.equal(ui.reachLine(ana), 'offline')

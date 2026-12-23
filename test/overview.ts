@@ -161,4 +161,6 @@ test('a path shown from before says it is loading, only where the line names it'
   const linked = linkedOverview({ online: true, remote, held: true })
   t.equal(linked.head, 'lora')
   t.equal(linked.loading, 'finding your phone')
+  const waiting = linkedOverview({ online: true, remote, loading: ['lora', 'irc'] })
+  t.equal(waiting.loading, 'radio loading')
 })

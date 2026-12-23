@@ -5,6 +5,7 @@ import type { Contact, Message, RadioChannel } from '../types.ts'
 import Log from '../log.ts'
 import Link from '../link.ts'
 import Presence, { networkOf } from '../presence.ts'
+import type { Person } from '../presence.ts'
 import { overview, linkedOverview } from '../overview.ts'
 import Steady from '../steady.ts'
 import { LOADING, NOBODY } from './role.ts'
@@ -321,6 +322,8 @@ export default class Ui extends EventEmitter {
   steady: Steady
   // As last known, on a linked device, until the phone says.
   phone: Phone | null
+  // Who's around, during `_recheck` only.
+  _people: Person[] | null
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
@@ -491,6 +494,7 @@ export default class Ui extends EventEmitter {
     this.nearby = opts.nearby ?? null
     this.steady = opts.steady ?? new Steady()
     this.phone = opts.phone ?? null
+    this._people = null
     this.direct = null
     this.attachments = null
     this.backups = null
@@ -1253,7 +1257,8 @@ export default class Ui extends EventEmitter {
         online: this._phoneShows(),
         remote: this._phoneStatus(),
         battery: this.battery,
-        held: !this.linking.online && this._phoneShows()
+        held: this._phoneShows() && (!this.linking.online || this.messenger.remote === null),
+        loading: this._phoneLoading()
       })
     }
     const paths = this.messenger.paths
@@ -1321,6 +1326,12 @@ export default class Ui extends EventEmitter {
     }
   }
 
+  // Ways shown as up on the phone that it says aren't yet.
+  _phoneLoading(): string[] {
+    const now = this.messenger.remote?.live ?? []
+    return (this._phoneStatus()?.live ?? []).filter((way) => !now.includes(way)) as string[]
+  }
+
   // The phone's status and who's near it, to show from next time.
   phoneNow(): Phone | null {
     const { remote, near, across } = this.messenger
@@ -1340,11 +1351,15 @@ export default class Ui extends EventEmitter {
   // Drop what's no longer on where it isn't on screen to be noticed, or it
   // would come back as last known hours later.
   _recheck(): void {
+    this.overview()
+    // Built once for them all: it's slow with hundreds around.
+    this._people = this.presence.people()
     for (const key of this.steady.toJSON()) {
       if (!key.startsWith('here ')) continue
       const contact = this.messenger.contacts.get(key.slice(5))
       if (contact !== null) this.isHere(contact)
     }
+    this._people = null
   }
 
   // What's shown as on, to start from next time: nothing of someone deleted.
@@ -1734,7 +1749,9 @@ export default class Ui extends EventEmitter {
     if (contact.nicks.some((n) => this.online(n))) return true
     // Seen as someone presence joins to them: a bridged `name|mt` nick for
     // their node, say.
-    const seen = this.presence.people().filter((p) => this.messenger.contacts.of(p) === contact)
+    const seen = (this._people ?? this.presence.people()).filter(
+      (p) => this.messenger.contacts.of(p) === contact
+    )
     if (seen.some((p) => p.nicks.length > 0 || p.nodes.some((n) => n.heard < heard.window))) {
       return true
     }
@@ -1746,14 +1763,13 @@ export default class Ui extends EventEmitter {
   // relays for a place, the server for a topic.
   isLive(contact: Contact): boolean {
     const carrier: Record<string, string> = { lora: 'lora', irc: 'irc', bitchat: 'geo' }
-    const live = roomOf(this.messenger, contact).paths.some((path) =>
-      this.messenger.paths.carriers.some(
-        (c) =>
-          c.live() &&
-          ((c as { network?: string }).network ?? c.name) ===
-            (carrier[path.network] ?? path.network)
-      )
-    )
+    // Linked, by the phone's paths.
+    const phone = this.linking.role === 'linked'
+    const theirs = (phone && this._phoneShows() && this._phoneStatus()?.live) || []
+    const live = roomOf(this.messenger, contact).paths.some((path) => {
+      const name = carrier[path.network] ?? path.network
+      return phone ? theirs.includes(name as Via) : this._wayLive(name)
+    })
     return this.steady.shows('here ' + contact.id, live, waysSeen(contact))
   }
 
@@ -1781,8 +1797,8 @@ export default class Ui extends EventEmitter {
 
   online(nick: string): boolean {
     const lower = nick.toLowerCase()
-    const { presence } = this
-    const here = presence.people().some((p) => p.nicks.some((n) => n.nick.toLowerCase() === lower))
+    const people = this._people ?? this.presence.people()
+    const here = people.some((p) => p.nicks.some((n) => n.nick.toLowerCase() === lower))
     return this.steady.shows('nick ' + lower, here, ['irc'])
   }
 
