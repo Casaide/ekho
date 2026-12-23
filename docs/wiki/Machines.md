@@ -23,16 +23,22 @@ A machine's relays are used for that machine alone, unless you also have them in
 
 ## What it can do
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-machine.png" width="230" align="right" alt="A home server asks whether to restart, and is answered">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-machine.png" width="230" align="right" alt="A home server asks whether to restart, with yes and no as buttons">
 
 - `anypath send "backup finished"` sends you a message.
-- `anypath ask "restart the server?"` sends it and waits for your answer.
+- `anypath ask "restart the server?" -c yes -c no` asks, and ekho shows **yes** and **no** as buttons: tap one, or type it. They go once you've answered, or once the machine says it's too late. Without `-c`, whatever you write is the answer.
 - `anypath read` prints what you wrote to it since last time.
 - `anypath listen` runs the commands you listed for it when you write their exact words, and answers with what they said. It runs nothing else, whatever you write.
+
+One machine can send for several things. `anypath send --from "build status" "all tests pass"` says which, and ekho shows it over the message. `ask` takes `--from` too.
 
 Its messages notify you even when ekho is closed (on Android). A relay that makes you sign in is the exception: what comes through one waits until you open ekho. If you use Do Not Disturb with ekho's exceptions, a machine's messages come through as those of someone added in person do.
 
 <br clear="right">
+
+## Rename it
+
+A machine starts with the name in its link. To change it, tap its name in its conversation, then **rename**, type the new one and press **done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
 
 ## Give it a picture
 

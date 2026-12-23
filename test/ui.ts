@@ -5934,6 +5934,54 @@ test("a machine's info says how it stands, and what to do", (t) => {
   now('broken')
 })
 
+async function tapped(node: any) {
+  node.emit('pointerdown', { x: 10, y: 10 })
+  node.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+}
+
+test('a machine is renamed for good, with no alias beside another name', async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  ui.showInfo(contact)
+  await tapped(pressable(ui.root, 'rename')!)
+  t.equal(ui._contact._alias.value, NAS.name, 'starting from the name it has')
+  t.notOk(texts(ui.root).some((s) => s.includes('alias')))
+  ui._contact._alias.value = ' the box '
+  ui._contact._alias.emit('submit')
+  t.equal(contact.name, 'the box')
+  t.equal(contact.alias, null)
+  t.notOk(texts(ui.root).includes(NAS.name), 'the old name is gone')
+
+  await tapped(pressable(ui.root, 'rename')!)
+  ui._contact._alias.value = ''
+  ui._contact._alias.emit('submit')
+  t.equal(contact.name, 'the box', 'never left without one')
+})
+
+test('what on a machine a message is from shows over it, not in it', (t) => {
+  const { messenger, ui } = withMachines(t)
+  const contact = messenger.addMachine(NAS)
+  const came = { via: 'ntfy-private', from: NAS.key, id: 'a' }
+  messenger._onmachine({ ...came, text: 'build: all pass', source: 'build' } as never)
+  messenger._onmachine({ ...came, id: 'b', text: 'note: no source' } as never)
+  ui.open('chats')
+  ui.select(contact)
+  const shown = texts(ui.root)
+  t.ok(shown.includes('build'))
+  t.ok(shown.includes('all pass'))
+  t.notOk(shown.includes('build: all pass'), 'said once')
+  t.ok(shown.includes('note: no source'), 'words that only look like one stay')
+  const asked = { source: 'backup', choices: ['yes', 'no'] }
+  const text = 'backup: Again?\n\nAnswer: yes / no'
+  messenger._onmachine({ ...came, id: 'c', text, ...asked } as never)
+  ui.render()
+  t.ok(texts(ui.root).includes('Again?'), 'beside its answers too')
+  const [first] = messenger.thread(contact)
+  t.ok(messenger.replyTo(first).includes('nas: all pass'), 'quoted by its words')
+  t.equal(first.text, 'build: all pass', 'whole for lists and notifications')
+})
+
 test("a machine's conversation is private, and says how it goes", (t) => {
   const { messenger, ui } = withMachines(t)
   const contact = messenger.addMachine(NAS)
@@ -5946,6 +5994,98 @@ test("a machine's conversation is private, and says how it goes", (t) => {
   const [msg] = messenger.thread(contact)
   t.equal(msg.state, 'failed', 'with nothing to send it')
   t.ok(texts(ui.root).includes('failed · tap to retry'), 'IRC is no way to a machine')
+})
+
+// A machine whose questions reach ekho, and what's sent back to it.
+function asking(messenger: Messenger) {
+  const contact = messenger.addMachine(NAS)
+  const outs: any[] = []
+  const carrier = Object.assign(new EventEmitter(), {
+    name: 'ntfy-private',
+    state: 'on',
+    caps: { data: true, private: true, text: 2282 },
+    live: () => true,
+    reaches: () => 'now',
+    peers: () => [],
+    send: (_: any, out: any) => {
+      outs.push(out)
+      return { id: 1, via: 'ntfy-private', state: 'sent', reason: null, address: NAS.key, next: [] }
+    }
+  })
+  messenger.setMachines(carrier as never)
+  const ask = (id: string, text: string, choices: string[]) => {
+    carrier.emit('message', {
+      via: 'ntfy-private',
+      from: NAS.key,
+      id,
+      text: text + '\n\nAnswer: ' + choices.join(' / '),
+      choices
+    })
+  }
+  return { contact, outs, ask }
+}
+
+function tapTwice(node: any): void {
+  for (let i = 0; i < 2; i++) {
+    node.emit('pointerdown', { x: 2, y: 2 })
+    node.emit('pointerup', { x: 2, y: 2 })
+  }
+}
+
+test("a machine's question shows its answers as buttons, until one is given", async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const { contact, outs, ask } = asking(messenger)
+  ask('a'.repeat(64), 'restart tonight?', ['yes', 'no'])
+  ui.select(contact)
+  const says = (words: string) => texts(ui.root).includes(words)
+  t.ok(says('restart tonight?'), 'the answers are not written out too')
+  t.ok(says('yes') && says('no'))
+
+  tapTwice(pressable(ui.root, 'yes'))
+  await new Promise((r) => setTimeout(r, 50))
+  ui.render()
+  t.deepStrictEqual(outs, [{ text: 'yes', answering: 'a'.repeat(64) }], 'once')
+  t.notOk(says('no'), 'nothing left to tap')
+  t.ok(says('↩️ nas: restart tonight?'), 'and what was answered')
+})
+
+test('buttons on the screen still work once a linked device has every message anew', async (t) => {
+  const { messenger, ui } = withMachines(t)
+  const { contact, outs, ask } = asking(messenger)
+  // Before there were buttons, and about something else.
+  messenger.send(contact, 'yes')
+  ask('b'.repeat(64), 'restart tonight?', ['yes', 'no', 'later'])
+  ui.select(contact)
+  messenger.adopt(JSON.parse(JSON.stringify(messenger.toJSON())))
+  ui.render()
+  await pressOn(ui, 'no')
+  t.deepStrictEqual(outs.at(-1), { text: 'no', answering: 'b'.repeat(64) })
+  t.notOk(texts(ui.root).includes('later'), 'and they go')
+})
+
+test("a machine's question in Bulgarian lists its answers once, on its buttons", (t) => {
+  const messenger = new Messenger()
+  const known = new Map([['Да рестартирам ли?', 'Should I restart?']])
+  const translator = Object.assign(new EventEmitter(), {
+    state: 'on',
+    progress: 1,
+    error: null,
+    want() {},
+    pending: () => false,
+    translation: (text: string) => known.get(text) ?? null
+  })
+  const ui = new Ui(messenger, actions(), { compact: true, translator: translator as never })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.setMachines(new FakeMachines() as never)
+  const { contact, ask } = asking(messenger)
+  ask('c'.repeat(64), 'Да рестартирам ли?', ['да', 'не'])
+  ui.select(contact)
+  const shown = texts(ui.root)
+  t.ok(shown.includes('Should I restart?'))
+  t.ok(shown.includes('да') && shown.includes('не'), 'as they go back')
 })
 
 test('a link for a machine you have says where your answers would go', (t) => {

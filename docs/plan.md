@@ -103,6 +103,8 @@ First step, built (not yet tried on devices):
 - [x] Machines as contacts over ntfy: sealed and signed both ways, each with a push address of its own, added by a link
 - [ ] Try a machine on a phone with a real push app and server
 - [x] Machines over Nostr relays, chosen on the machine and added by the same link
+- [x] A machine's question with its answers as buttons; untested on a phone
+- [ ] Those buttons on the notification too
 - [ ] Try a machine on relays on a phone, with ekho open and closed
 - [ ] A LoRa gateway on the always-on device, so radio direct messages wake ekho too
 - [ ] Wake a second phone of the same person

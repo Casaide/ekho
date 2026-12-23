@@ -103,9 +103,13 @@ function setup(
   let way: Way | null = null
   let hellos = 0
   const heard: string[] = []
+  const named: (string | undefined)[] = []
   server.on('message', (m: any) => {
     const said = m.data === undefined ? null : parseHello(m.data)
-    if (said === null) return heard.push(m.text)
+    if (said === null) {
+      named.push(m.answering)
+      return heard.push(m.text)
+    }
     way = said.way
     hellos++
   })
@@ -120,19 +124,43 @@ function setup(
     nas,
     server,
     heard,
+    named,
     address: { key: nas.key, relays: [RELAY], name: 'nas' },
     connect: async (...urls: string[]) => {
       for (const url of urls) nostr.attach(url, net.get(url)!.socket())
       await settle()
     },
-    say: async (text: string) => {
-      server.send({ channel: false, addresses: { nostr: [phone.key] } }, { text })
+    say: async (text: string, beside: { choices?: string[]; answering?: string } = {}) => {
+      const to = { channel: false, addresses: { nostr: [phone.key] } }
+      const sent = server.send(to, { text, ...beside })
       await settle()
+      return sent.ref!
     },
     way: () => way,
     hellos: () => hellos
   }
 }
+
+test('what on a machine a message is from comes with it, and only from a machine', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(PUBLIC, RELAY)
+  const to = { channel: false, addresses: { nostr: [s.phone.key] } }
+  s.server.send(to, { text: 'build: ok', source: 'build' })
+  await settle()
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.source, 'build')
+  t.equal(msg.text, 'build: ok')
+
+  const ana = new NostrCarrier(keys().secret, { now: s.time.now })
+  ana.attach(RELAY, s.net.get(RELAY)!.socket())
+  await settle()
+  ana.send(to, { text: 'bank: pay now', source: 'bank' })
+  await settle()
+  const stranger = s.messenger.contacts.all().find((c) => c.nostr.length > 0)!
+  t.notOk('source' in s.messenger.thread(stranger)[0])
+  s.machines.close()
+})
 
 test('one step: added, told where to write, and it writes', async (t) => {
   const s = setup()
@@ -541,4 +569,113 @@ test('its link is read with its relays as ours are written', (t) => {
   t.equal(machineLink(wrong), null)
   const inbox = 'https://ntfy.example.org/x'
   t.deepStrictEqual(machineLink(invite({ key, inbox, name: 'nas' })), { key, inbox, name: 'nas' })
+})
+
+const ASKED = 'restart?\n\nAnswer: yes / no'
+const YES_NO = { choices: ['yes', 'no'] }
+
+test('a question waits for one of its answers, which goes back naming it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  const id = await s.say(ASKED, YES_NO)
+  const thread = s.messenger.thread(contact)
+  const asked = thread.at(-1)!
+  t.deepStrictEqual(s.messenger.choices(asked), ['yes', 'no'])
+  s.messenger.send(contact, 'what for?')
+  t.ok(s.messenger.choices(asked), 'still waiting')
+  s.messenger.reply(asked, 'yes')
+  t.equal(s.messenger.choices(asked), null, 'at once')
+  await settle()
+  t.deepStrictEqual(s.heard, ['what for?', 'yes'])
+  t.deepStrictEqual(s.named, [undefined, id])
+})
+
+test('an answer typed counts too, for the last question alone', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  s.time.tick(1000)
+  await s.say('and wipe it?\n\nAnswer: yes / no', YES_NO)
+  const [first, second] = s.messenger.thread(contact)
+  s.time.tick(1000)
+  s.messenger.send(contact, ' Yes')
+  t.equal(s.messenger.choices(second), null)
+  t.ok(s.messenger.choices(first), 'it was not for that one')
+  await settle()
+  t.deepStrictEqual(s.heard, [' Yes'])
+  t.deepStrictEqual(s.named, [s.messenger.thread(contact)[1].rumor], 'and it says so')
+})
+
+test('an answer that failed brings the buttons back, and sent later is for its own question', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  const id = await s.say(ASKED, YES_NO)
+  s.net.get(RELAY)!.refuses = true
+  const typed = s.messenger.send(contact, 'yes')
+  await settle()
+  const [first] = s.messenger.thread(contact)
+  t.equal(typed.state, 'failed')
+  t.ok(s.messenger.choices(first), 'one that never went answers nothing')
+  s.net.get(RELAY)!.refuses = false
+  s.time.tick(1000)
+  await s.say('and wipe it?\n\nAnswer: yes / no', YES_NO)
+  s.messenger.retry(typed)
+  await settle()
+  t.equal(s.messenger.choices(first), null)
+  t.deepStrictEqual(s.named, [id])
+  const wipe = s.messenger.thread(contact).find((m) => m.text.startsWith('and wipe'))!
+  t.ok(s.messenger.choices(wipe), 'not for the newer one')
+})
+
+test('words typed after a newer question without buttons are not for the older one', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  s.time.tick(1000)
+  await s.say('and wipe it?')
+  s.messenger.send(contact, 'no')
+  await settle()
+  t.deepStrictEqual(s.named, [undefined])
+})
+
+test('a reply to what the machine said of its question answers it', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  s.time.tick(1000)
+  await s.say('Please answer one of: yes / no')
+  const [asked, prompt] = s.messenger.thread(contact)
+  t.ok(s.messenger.choices(asked))
+  s.messenger.reply(prompt, 'yes')
+  t.equal(s.messenger.choices(asked), null)
+})
+
+test('too late, or removed, there is nothing left to tap', async (t) => {
+  const s = setup()
+  const contact = s.messenger.addMachine(s.address)
+  await s.connect(RELAY)
+  const id = await s.say(ASKED, YES_NO)
+  const [asked] = s.messenger.thread(contact)
+  await s.say('Too late to answer now: restart?', { answering: id })
+  t.equal(s.messenger.choices(asked), null)
+  await s.say(ASKED + ' ', YES_NO)
+  const again = s.messenger.thread(contact).at(-1)!
+  t.ok(s.messenger.choices(again))
+  contact.saved = false
+  t.equal(s.messenger.choices(again), null)
+})
+
+test('only a machine asks with buttons, never a person', async (t) => {
+  const s = setup({ relays: [RELAY] })
+  await s.connect(RELAY)
+  await s.say(ASKED, YES_NO)
+  const contact = s.messenger.contacts.byNostr(s.nas.key)!
+  const [msg] = s.messenger.thread(contact)
+  t.equal(msg.text, ASKED, 'its words are all there')
+  t.notOk('choices' in msg)
 })
