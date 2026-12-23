@@ -131,6 +131,8 @@ tapped() {
   if adb shell dumpsys notification --noredact | grep "pkg=$app " | grep -q "tag=ranker_group"; then
     echo "note $1: Android folded notifications together"
   fi
+  # Not while it still drops down over the screen: it moves as that ends.
+  sleep 10
   adb shell cmd statusbar expand-notifications
   sleep 4
   at=$(shows Friend)
