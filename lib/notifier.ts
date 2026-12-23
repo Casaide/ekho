@@ -280,7 +280,7 @@ export default class Notifier {
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}
-    this.sink.show(id, { title, body: brief(text), ...person })
+    this.sink.show(id, { title, body: this._brief(text), ...person })
   }
 
   _request(msg: Message, contact: Contact): void {
@@ -289,7 +289,7 @@ export default class Notifier {
     const title = people === 1 ? 'message request' : 'message requests · ' + people + ' people'
     this.sink.show(REQUESTS, {
       title,
-      body: displayName(contact) + ': ' + brief(msg.text),
+      body: displayName(contact) + ': ' + this._brief(msg.text),
       quiet: true
     })
   }
@@ -299,6 +299,10 @@ export default class Notifier {
     if (this._requests === 0) return
     this._requests = 0
     this.sink.cancel(REQUESTS)
+  }
+
+  _brief(text: string): string {
+    return brief(text, (node) => this.messenger.who(node).name ?? null)
   }
 
   // Whether a channel's line names us, where that notifies.

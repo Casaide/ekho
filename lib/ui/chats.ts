@@ -336,7 +336,10 @@ export default class Chats {
     const name = displayName(contact)
 
     const preview =
-      msg === null ? '' : (msg.from && contact.channel ? msg.from + ': ' : '') + brief(msg.text)
+      msg === null
+        ? ''
+        : (msg.from && contact.channel ? msg.from + ': ' : '') +
+          brief(msg.text, (node) => this.ui.presence.nodeName(node))
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
     const tag = contact.channel ? roomOf(messenger, contact).tag : null

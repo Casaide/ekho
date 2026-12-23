@@ -569,7 +569,10 @@ export default class Ui extends EventEmitter {
 
     // Events come in bursts (a busy channel, people joining and leaving the
     // bridge): redraw once for each burst, not once for each event.
-    messenger.on('contacts', () => this.schedule())
+    messenger.on('contacts', () => {
+      this._thread.moved()
+      this.schedule()
+    })
     messenger.on('message', (_msg: Message, contact: Contact) => {
       // A message arriving in the open conversation is read already.
       if (this._reading(contact)) this.messenger.markRead(contact)
@@ -609,7 +612,10 @@ export default class Ui extends EventEmitter {
       if (changed) this.render()
       else this.schedule()
     })
-    this.presence.on('change', () => this.schedule())
+    this.presence.on('change', () => {
+      this._thread.moved()
+      this.schedule()
+    })
     this.steady.on('change', () => this.schedule())
     // Only while it shows: a busy mesh says where it is all day.
     this.where.on('change', () => {
@@ -816,6 +822,10 @@ export default class Ui extends EventEmitter {
     }
     if (this.page === 'thread' && this._thread.menu.open) {
       this._thread.menu.back()
+      return true
+    }
+    if (this.page === 'thread' && this._thread.offers.open) {
+      this._thread.offers.dismiss()
       return true
     }
     if (TABS.includes(this.page)) this.open('chats')
