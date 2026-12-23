@@ -67,6 +67,8 @@ export default class ContactScreen {
   _for: Contact | null
   _picking: Contact | null
   _link: any
+  // What's being written to post to a topic.
+  _post: any
   _editButton: any
   _editing: boolean
   // Taking a channel off the radio: whose, how far, and why it couldn't be.
@@ -116,6 +118,12 @@ export default class ContactScreen {
     this._link = input('+ radio id or link, nick or npub1…')
     this._link.returnKeyType = 'done'
     this._link.on('submit', () => this._linkAddress())
+
+    this._post = input('message')
+    this._post.autoCorrect = true
+    this._post.autoCapitalize = 'sentences'
+    this._post.returnKeyType = 'send'
+    this._post.on('submit', () => this._publish())
 
     this._body = scroll({ padding: 18, gap: 14 })
     this._editButton = view({})
@@ -406,6 +414,31 @@ export default class ContactScreen {
     content.appendChild(says(NOTIFY[now].what))
   }
 
+  // Writing to a topic, here rather than under its alerts: it's seldom done,
+  // and nobody's there to talk to.
+  _posting(content: any): void {
+    content.appendChild(label('post to this topic'))
+    content.appendChild(this._post)
+    content.appendChild(says('everyone following it gets this, and the server can read it.'))
+    content.appendChild(button('post', () => this._publish(), primary()))
+  }
+
+  // Words shared from another app, to post once they're looked over.
+  write(contact: Contact, words: string): void {
+    this._for = contact
+    this._post.value = words
+  }
+
+  _publish(): void {
+    const contact = this.ui.selected!
+    const words = this._post.value.trim()
+    if (words === '') return
+    this._post.value = ''
+    this.ui.messenger.send(contact, words)
+    // Back to its alerts, where it says how it went.
+    this.ui.select(contact)
+  }
+
   _mute(contact: Contact): void {
     this.ui.messenger.muteRoommate(contact)
     this.ui.show('chats')
@@ -538,19 +571,26 @@ export default class ContactScreen {
     // way to the conversation.
     this._back.style = { ...this._back.style, display: 'flex' }
     this._crumb.text = name
-    this._where.text = contact.channel ? '~/channels/' : '~/contacts/'
+    this._where.text = isTopic(contact)
+      ? '~/ntfy/'
+      : contact.channel
+        ? '~/channels/'
+        : '~/contacts/'
 
     clear(this._editButton)
     this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
 
     detach(this._alias)
     detach(this._link)
+    detach(this._post)
     detach(this._same)
     detach(this._matches)
     if (this._for !== contact) {
       this._same.value = ''
       this.pick.error = null
     }
+    // By id: a linked device gets each contact anew from the phone.
+    if (this._for?.id !== contact.id) this._post.value = ''
     this._for = contact
     const content = this._body.content
     clear(content)
@@ -580,6 +620,7 @@ export default class ContactScreen {
       this._invite(contact)
       this._notify(contact)
     }
+    if (isTopic(contact)) this._posting(content)
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.
@@ -678,7 +719,7 @@ export default class ContactScreen {
       }
 
       if (isPlace(contact)) this._wrote(contact)
-      else this._present(contact)
+      else if (!isTopic(contact)) this._present(contact)
     } else {
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
@@ -773,7 +814,8 @@ export default class ContactScreen {
         )
       }
     } else {
-      content.appendChild(button('message', () => this.ui.select(contact), primary()))
+      const open = isTopic(contact) ? 'see its alerts' : 'message'
+      content.appendChild(button(open, () => this.ui.select(contact), primary()))
       const pinned = this.ui.isPinned(contact)
       content.appendChild(
         button(
@@ -782,6 +824,10 @@ export default class ContactScreen {
           chip(pinned ? colors.muted : colors.accent)
         )
       )
+    }
+    if (isTopic(contact)) {
+      const unfollow = () => this.ui.actions.unfollowTopic(contact.id)
+      content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
     }
     if (contact.channel) this._leave(contact, name)
     if (!contact.channel) {

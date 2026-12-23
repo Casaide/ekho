@@ -285,8 +285,8 @@ export class FakeNtfy extends EventEmitter {
     return []
   }
 
-  hear(topic: string, text: string, at?: number): void {
-    this.emit('message', { via: 'ntfy', from: topic, to: topic, text, at })
+  hear(topic: string, text: string, at?: number, alert?: object): void {
+    this.emit('message', { via: 'ntfy', from: topic, to: topic, text, at, alert })
   }
 }
 

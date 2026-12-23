@@ -1,3 +1,5 @@
+import type { Alert } from 'anypath'
+import { heading, level, saying } from './alerts.ts'
 import b4a from 'b4a'
 import { brief } from './brief.ts'
 import { withoutKeys } from './channel-link.ts'
@@ -212,7 +214,23 @@ export default class Notifier {
     // Through Do Not Disturb only when it's proven to be from someone you
     // met: anyone can use their nick.
     const proven = !contact.channel && this.messenger.trust(msg) === 'proven'
+    if (msg.alert !== undefined) return this._alert(contact, msg.alert)
     this._show(contact, msg.from, msg.text, proven)
+  }
+
+  // An ntfy alert: its title first, then the topic. One its sender marked low
+  // is quiet. None gets through Do Not Disturb, however urgent, as anyone who
+  // can post to a topic can say it is.
+  _alert(contact: Contact, alert: Alert): void {
+    const count = (this._counts.get(contact.id) ?? 0) + 1
+    this._counts.set(contact.id, count)
+    const title = heading(alert)
+    const name = displayName(contact)
+    this.sink.show(this.id(contact), {
+      title: (title === null ? name : title + ' · ' + name) + (count > 1 ? ' · ' + count : ''),
+      body: saying(alert),
+      quiet: level(alert) === 'low'
+    })
   }
 
   // Whether a message's wake-up was shown already, once each.
@@ -253,7 +271,9 @@ export default class Notifier {
     this._counts.set(contact.id, count)
 
     const name = displayName(contact)
-    const title = (contact.channel ? from + ' in ' + name : name) + (count > 1 ? ' · ' + count : '')
+    // A topic's have nobody's name.
+    const who = contact.channel && from !== null ? from + ' in ' + name : name
+    const title = who + (count > 1 ? ' · ' + count : '')
     const person = proven
       ? { person: { key: contact.id, name, picture: this.picture(contact) } }
       : {}

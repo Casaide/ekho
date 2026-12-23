@@ -20,7 +20,7 @@ import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
-import type { Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
+import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
 import { ircLower } from './irc.ts'
 import type Irc from './irc.ts'
 import type {
@@ -3060,7 +3060,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // A message on a topic followed; any other is dropped.
-  _onntfy(m: { to: string; text: string; at?: number }): void {
+  _onntfy(m: { to: string; text: string; at?: number; alert?: Alert }): void {
     const contact = this.contacts.get(m.to)
     if (contact === null || !isTopic(contact)) return
 
@@ -3075,7 +3075,8 @@ export default class Messenger extends EventEmitter {
       address: m.to,
       // When it was sent, if that was while ekho was closed. Never later than
       // now, should the server's clock be ahead.
-      time: Math.min(m.at ?? Infinity, this.now())
+      time: Math.min(m.at ?? Infinity, this.now()),
+      ...(m.alert === undefined ? {} : { alert: m.alert })
     })
   }
 
