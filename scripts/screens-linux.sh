@@ -2,8 +2,10 @@
 # Every screenshot from the real app with demo data (scripts/demo-state.py),
 # rendered under Xvfb at twice the pixel density: the README's in
 # docs/screenshots/, the Play listing's in store/play/ (no taller than twice
-# their width, as Play asks). Needs Linux with libwebkitgtk-6.0-4, xvfb,
-# xdotool and imagemagick, after npm install.
+# their width, as Play asks). ekho is online in them, to a made-up radio and
+# servers (docs/screenshots/world.py). Needs Linux with libwebkitgtk-6.0-4,
+# xvfb, xdotool, imagemagick and a C compiler, after npm install, as root (for
+# the radio's /dev/ttyACM0). About eight minutes.
 set -e
 
 npx bare-build app.ts \
@@ -26,14 +28,19 @@ npx bare-build app.ts \
 
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
-mkdir -p "$home/.ekho" "$home/.config/gtk-4.0" store/play
-# What's shared in the private channel, its picture and cards (which show for
-# 60 days from when they were made), and a profile.
-cp scripts/demo-rooms.json "$home/.ekho/rooms.json"
-cp scripts/demo-profiles.json "$home/.ekho/profiles.json"
+world= pid= xvfb=
+trap 'kill $world $pid $xvfb 2> /dev/null || true; rm -rf "$home"' EXIT
+trap 'exit 1' INT TERM HUP
+cc -shared -fPIC -o "$home/world.so" docs/screenshots/world.c -ldl
+python3 docs/screenshots/world.py &
+world=$!
+sleep 1
+# Gone already, it said why: no pictures of ekho offline instead.
+kill -0 $world
+mkdir -p "$home/.config/gtk-4.0" store/play
 # GTK rings a focused field in its own blue, which no phone draws: off, so
-# the shots look like the app.
-echo 'entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
+# the shots look like the app. Its box of several lines is white too.
+echo 'textview, textview text { background: none; } entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
   > "$home/.config/gtk-4.0/gtk.css"
 scale=2
 
@@ -43,14 +50,26 @@ scale=2
 shot() {
   file=$1 size=$2 taps=$3 state=$4
   shift 4
+  # Online, but for what's to show how it is with no radio.
+  case $state in
+    *--first-run* | *--no-places*) ;;
+    *) state="$state --online" ;;
+  esac
   w=${size%x*} h=${size#*x}
+  # Nothing from the shot before. What's shared in the private channel, its
+  # picture and cards (which show for 60 days from when they were made), and a
+  # profile.
+  rm -rf "$home/.ekho"
+  mkdir "$home/.ekho"
+  cp scripts/demo-rooms.json "$home/.ekho/rooms.json"
+  cp scripts/demo-profiles.json "$home/.ekho/profiles.json"
   python3 scripts/demo-state.py $state > "$home/.ekho/state.json"
   mkdir -p "$home/.ekho/files"
   python3 scripts/demo-state.py $state --records > "$home/.ekho/files/files.json"
   Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
-  DISPLAY=:99 GDK_SCALE=$scale HOME=$home "$app" -- --size=$size "$@" > /dev/null 2>&1 &
+  LD_PRELOAD=$home/world.so DISPLAY=:99 GDK_SCALE=$scale HOME=$home "$app" -- --size=$size "$@" > /dev/null 2>&1 &
   pid=$!
   sleep 10
   for c in $taps; do
@@ -65,6 +84,7 @@ shot() {
   DISPLAY=:99 import -window root -crop $((w * scale))x$((h * scale))+0+0 +repage "$file"
   kill $pid $xvfb
   wait $pid $xvfb 2> /dev/null || true
+  pid= xvfb=
   echo "$file"
 }
 
@@ -76,6 +96,10 @@ shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
+# The same with the last message failed.
+shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
+# A machine that asks, and is answered.
+shot docs/screenshots/phone-machine.png 390x844 '' "machine:$(printf 'd4%.0s' $(seq 32))"
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -120,5 +144,3 @@ shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' '!a7c3e91f'
 shot store/play/3-settings.png 405x810 347,32 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
-
-rm -rf "$home"

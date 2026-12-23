@@ -1,20 +1,20 @@
 # Settings
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-settings.png" width="260" align="right" alt="Settings: bluetooth, radio, nostr, irc, ntfy and places, in the order messages try them">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-settings.png" width="260" align="right" alt="Settings: each way to send, in the order tried, the radio in use">
 
 **settings**, from the button at the top of chats, is where every choice from the first run lives, and where you see how ekho reaches people.
 
 ## Paths
 
-Every way ekho can send a message, in the order it tries them. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
+Every way ekho can send a message, in the order it tries them, then machines. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
 
-- **bluetooth**: your contacts' phones close by, tried first while one is in range. Off until you turn it on, from this row. Desktops without Bluetooth don't show it. See [[Bluetooth]].
+- **bluetooth**: your contacts' phones close by, tried first while one is in range. On from the start; turn it off from its screen. Computers without Bluetooth don't show it, as in the picture. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
-- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with.
+- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. With one of your own there, you and a contact can keep to it: see [[People]].
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a channel conversation. See [[Messaging]].
-- **machines**: servers, scripts and home devices that message you, and that you can answer. See [[Machines]].
 - **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
+- **machines** (on Android): servers, scripts and home devices that message you, and that you can answer. See [[Machines]].
 
 If an always-on device keeps IRC for you, the IRC row says **via** it (for example `via pi`). It isn't a path of its own: your messages still go over IRC.
 
@@ -49,4 +49,4 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 
 ## Version
 
-The last line says which version of ekho this is, for example **ekho 0.62.0**. Say it when you report a problem.
+The last line says which version of ekho this is, for example **ekho 0.62.0**. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to this page.
