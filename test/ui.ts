@@ -233,7 +233,7 @@ test('first run opens on onboarding, then chats; settings and its screens follow
   ui.show('chats')
 })
 
-test('settings open the privacy policy', (t) => {
+test('settings open the privacy policy', async (t) => {
   const opened: string[] = []
   const ui = new Ui(new Messenger(), actions({ openUrl: (url: string) => opened.push(url) }), {
     compact: true
@@ -247,6 +247,7 @@ test('settings open the privacy policy', (t) => {
   const row = pressable(ui.root, 'what ekho sends, and who sees it')
   row.emit('pointerdown', { x: 5, y: 5 })
   row.emit('pointerup', { x: 5, y: 5 })
+  await new Promise((r) => setTimeout(r, 50))
   t.deepStrictEqual(opened, [PRIVACY])
 })
 
