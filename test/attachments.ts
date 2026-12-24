@@ -77,6 +77,8 @@ function person(t: any, key: string, other: string, name: string) {
   ui.render()
   t.teardown(async () => {
     await files.close()
+    // Its photo is made after the file has gone, and not waited for.
+    await photos._making
     fs.rmSync(root, { recursive: true, force: true })
   })
   return {
