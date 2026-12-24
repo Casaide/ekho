@@ -57,8 +57,6 @@ export class LinkCard {
     detach(this._code)
     clear(this.root)
 
-    this.root.appendChild(label('devices'))
-
     if (linking.role === 'linked') {
       this.root.appendChild(
         note('linked to your phone: messages come and go through its radio and irc.')
@@ -77,9 +75,11 @@ export class LinkCard {
             letterSpacing: 2
           }),
           text(
-            linking.codeKeeps
-              ? 'for your always-on device · works for 10 minutes'
-              : 'type this on your other device · works for 10 minutes',
+            style.say(
+              linking.codeKeeps
+                ? 'for your always-on device · works for 10 minutes'
+                : 'type this on your other device · works for 10 minutes'
+            ),
             {
               color: colors.muted,
               fontSize: 11
@@ -129,7 +129,7 @@ export class LinkCard {
         : button('link', () => this._join(), primary())
     )
     if (linking.error !== null) {
-      this.root.appendChild(text(linking.error, { color: colors.failed, fontSize: 12 }))
+      this.root.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
     }
   }
 

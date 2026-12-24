@@ -47,7 +47,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     return {
       tag: { name: 'ntfy', color: colors.ntfy },
       reach: 'ntfy topic',
-      info: contact.id + ' · ntfy topic on ' + host + ' · the server reads it',
+      info: 'ntfy topic on ' + host + ' · the server reads it',
       paths: [{ network: 'ntfy', address: contact.id, color: colors.ntfy }],
       why: 'it goes to this ntfy topic.'
     }

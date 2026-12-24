@@ -149,7 +149,9 @@ export default {
       line: { ...look.line, height: 6, backgroundColor: colors.ground },
       slash: { ...look.slash, display: 'none' },
       hint: { color: colors.hint, fontSize: 15 },
-      field: { ...look.field, fontSize: 15 }
+      field: { ...look.field, fontSize: 15 },
+      // Its middle level with the field's.
+      cancel: { ...look.cancel, fontSize: 15, paddingVertical: 12, marginTop: 12 }
     }
   },
 

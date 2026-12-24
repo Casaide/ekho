@@ -51,7 +51,8 @@ import {
   topBar,
   titled,
   barButton,
-  dayLabel
+  dayLabel,
+  date
 } from './kit.ts'
 import style from './style.ts'
 
@@ -209,7 +210,7 @@ export default class ContactScreen {
       )
     }
     if (this.pick.error !== null) {
-      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
     }
     if (!sharing?.has(contact.id)) return
 
@@ -267,7 +268,7 @@ export default class ContactScreen {
     if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
     const content = this._body.content
     if (this.pick.error !== null) {
-      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
     }
     const set = (profiling.given(contact)?.picture ?? null) !== null
     content.appendChild(
@@ -404,7 +405,7 @@ export default class ContactScreen {
       )
     )
     if (leaving.error !== null) {
-      content.appendChild(text(leaving.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(leaving.error), { color: colors.failed, fontSize: 11 }))
     }
     const drop = () => {
       // Its slot now: the radio can go, or change, before the tap.
@@ -606,11 +607,14 @@ export default class ContactScreen {
               }
             ),
             text(
-              proof.path === 'machine'
-                ? 'from adding it'
-                : proof.how === 'met'
-                  ? 'from meeting ' + name
-                  : 'sent later by ' + name,
+              style.say(
+                proof.path === 'machine'
+                  ? 'from adding it'
+                  : proof.how === 'met'
+                    ? 'from meeting ' + name
+                    : 'sent later by ' + name,
+                [name]
+              ),
               {
                 color: colors.muted,
                 fontSize: 11
@@ -622,7 +626,10 @@ export default class ContactScreen {
     }
     if (contact.machine !== null) return
     content.appendChild(
-      text('// ekho knows their messages by these.', { color: colors.muted, fontSize: 11 })
+      text(style.label('ekho knows their messages by these.').words, {
+        color: colors.muted,
+        fontSize: 11
+      })
     )
     // Their IRC login: no check, only a warning when it's someone else's.
     for (const login of contact.logins) {
@@ -694,15 +701,20 @@ export default class ContactScreen {
             ...(network === null ? [] : [networkMark(network)])
           ]),
           text(
-            contact.channel
-              ? roomOf(messenger, contact).info
-              : [
-                  this.ui.reachLine(contact),
-                  // What the icon means, in words.
-                  ...(network === null || onlyInPlaces(contact) ? [] : ['on ' + NETWORKS[network]]),
-                  known(contact),
-                  ...added(contact)
-                ].join(' · '),
+            style.say(
+              contact.channel
+                ? roomOf(messenger, contact).info
+                : [
+                    this.ui.reachLine(contact),
+                    // What the icon means, in words.
+                    ...(network === null || onlyInPlaces(contact)
+                      ? []
+                      : ['on ' + NETWORKS[network]]),
+                    known(contact),
+                    ...added(contact, messenger.now())
+                  ].join(' · '),
+              [contact.id, contact.room ?? '']
+            ),
             { color: colors.muted, fontSize: 11 }
           )
         ])
@@ -736,10 +748,12 @@ export default class ContactScreen {
       }
       content.appendChild(
         text(
-          'profile ' +
-            (via === 'phone' ? 'from their phone' : 'from them over nostr') +
-            ' · ' +
-            dayLabel(profile.v, messenger.now()),
+          style.say(
+            'profile ' +
+              (via === 'phone' ? 'from their phone' : 'from them over nostr') +
+              ' · ' +
+              dayLabel(profile.v, messenger.now())
+          ),
           { color: colors.muted, fontSize: 11 }
         )
       )
@@ -756,8 +770,17 @@ export default class ContactScreen {
 
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
-    if (!placed) {
-      content.appendChild(label('how ekho reaches ' + name + ' · first that works', [name]))
+    // In order only where there's more than one.
+    const ways = contact.channel
+      ? roomOf(messenger, contact).paths.length
+      : contact.nodes.length +
+        contact.nostr.length +
+        contact.nicks.length +
+        (contact.fleet === null ? 0 : 1) +
+        (contact.machine === null ? 0 : 1)
+    if (!placed && ways > 0) {
+      const first = ways > 1 ? ' · first that works' : ''
+      content.appendChild(label('how ekho reaches ' + name + first, [name]))
     }
 
     let order = 1
@@ -776,7 +799,7 @@ export default class ContactScreen {
         flex: end === null ? 0 : 1
       })
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-        text(String(order++), { color: colors.muted, fontSize: 12 }),
+        ...(ways > 1 ? [text(String(order++), { color: colors.muted, fontSize: 12 })] : []),
         text(style.say(network), { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
         text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
         ...(end === null ? [stands] : [])
@@ -934,6 +957,7 @@ export default class ContactScreen {
         this._proofs(contact, name)
       } else {
         if (!placed) {
+          content.appendChild(label('add another way to reach ' + name, [name]))
           content.appendChild(this._link)
           this._connecting(contact, name)
           this._direct(contact, name)
@@ -1359,14 +1383,11 @@ function known(contact: Contact): string {
 
 // Added in person, and when: a fact like any other, no mark of trust. Saving
 // someone is that.
-function added(contact: Contact): string[] {
+function added(contact: Contact, now: number): string[] {
   if (contact.machine !== null || contact.verified === null) return []
   if (contact.verified === 0) return ['added in person']
-  const date = new Date(contact.verified)
-  return ['added in person ' + date.getDate() + ' ' + MONTHS[date.getMonth()]]
+  return ['added in person ' + date(contact.verified, now)]
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function shortKey(key: string): string {
   return key.slice(0, 4) + '…' + key.slice(-4)

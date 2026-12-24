@@ -1160,13 +1160,11 @@ export function clock(ms: number): string {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
 }
 
-// A message time in a list: the clock today, `yday`, or the date.
+// A message time in a list: the clock today, `yesterday`, or the date.
 export function when(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return clock(ms)
-  if (days === 1) return 'yday'
-  const d = new Date(ms)
-  return d.getDate() + '/' + (d.getMonth() + 1)
+  return days === 1 ? 'yesterday' : date(ms, now)
 }
 
 // `── today ──` and friends, between days in a thread.
@@ -1174,8 +1172,20 @@ export function dayLabel(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return 'today'
   if (days === 1) return 'yesterday'
-  return new Date(ms).toDateString().toLowerCase()
+  return WEEKDAYS[new Date(ms).getDay()] + ' ' + date(ms, now)
 }
+
+// `22 Dec`, and the year when it isn't this one. The month in letters: which
+// number is the day differs by country.
+export function date(ms: number, now: number): string {
+  const d = new Date(ms)
+  const year = d.getFullYear()
+  const day = d.getDate() + ' ' + MONTHS[d.getMonth()]
+  return year === new Date(now).getFullYear() ? day : day + ' ' + year
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function dayIndex(ms: number): number {
   const d = new Date(ms)

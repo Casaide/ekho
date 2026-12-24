@@ -21,6 +21,7 @@ import {
   heading
 } from './kit.ts'
 import { allPrivate } from './privacy.ts'
+import style from './style.ts'
 
 // `~/send to`: something shared from another app, and the chats it can go
 // to, the most recent first. Picking one puts it in that chat's message box,
@@ -88,7 +89,7 @@ export default class ShareScreen {
     for (const { contact, why } of shut) add(this._row(contact, why))
     if (rows.length === 0) {
       const words = typed === '' ? 'no chats yet' : 'nothing found'
-      add(text(words, { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
+      add(text(style.say(words), { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
     }
   }
 
@@ -110,7 +111,11 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(why ?? this.ui.reachLine(contact), { color: colors.muted, fontSize: 11 }, 1)
+        text(
+          style.say(why ?? this.ui.reachLine(contact), [name]),
+          { color: colors.muted, fontSize: 11 },
+          1
+        )
       ])
     ])
     if (why !== null) {
@@ -130,9 +135,15 @@ function what({ text: words, cut, files, left }: Shared): any {
     ...(files.length === 0 ? [] : [line(filesLine(files), colors.text)]),
     ...(words === '' ? [] : [line(words, colors.soft, 3)]),
     ...(cut
-      ? [line('only the start of it: the rest is too long for a message', colors.muted, 2)]
+      ? [
+          line(
+            style.say('only the start of it: the rest is too long for a message'),
+            colors.muted,
+            2
+          )
+        ]
       : []),
-    ...(left === 0 ? [] : [line(missing(left), colors.muted, 2)])
+    ...(left === 0 ? [] : [line(style.say(missing(left)), colors.muted, 2)])
   ])
 }
 

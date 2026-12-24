@@ -61,7 +61,11 @@ export default class MeetScreen {
       view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
         avatar(keysSeed(meeting.card ?? {}), 38, { name: name ?? '' }),
         view({ flex: 1, gap: 3 }, [
-          text(name ?? 'connecting…', { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
+          text(name ?? style.say('connecting…'), {
+            color: colors.text,
+            fontSize: 15,
+            fontWeight: 'bold'
+          }),
           text(style.say('next to you'), { color: colors.muted, fontSize: 11 })
         ])
       ])
@@ -119,5 +123,5 @@ export default class MeetScreen {
 }
 
 function say(value: string): any {
-  return text(value, { color: colors.soft, fontSize: 13, lineHeight: 19 })
+  return text(style.say(value), { color: colors.soft, fontSize: 13, lineHeight: 19 })
 }

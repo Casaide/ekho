@@ -1756,7 +1756,7 @@ export default class Ui extends EventEmitter {
       backgroundColor: colors.panel
     }
     this._banner.appendChild(
-      text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
+      text(style.say(message), { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
     )
     if (action !== undefined) {
       this._banner.appendChild(

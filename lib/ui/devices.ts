@@ -13,6 +13,7 @@ import {
   primary
 } from './kit.ts'
 import { titleBar } from './radio.ts'
+import style from './style.ts'
 
 // `~/settings/devices`: linking a laptop or another device to this phone,
 // the always-on device that keeps IRC while the phone sleeps, and its
@@ -48,11 +49,14 @@ export default class Devices {
     content.appendChild(label('always-on device'))
     content.appendChild(
       text(
-        linking.keeper === null
-          ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
-          : 'always-on ' +
-              linking.keeper +
-              ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, direct messages there too. no other chat goes to it.',
+        style.say(
+          linking.keeper === null
+            ? 'none yet: a computer that stays on, such as a pi, keeps irc while this phone sleeps, so no message is missed.'
+            : 'always-on ' +
+                linking.keeper +
+                ': keeps irc while this phone sleeps, so no message is missed. whoever runs it can read your irc, direct messages there too. no other chat goes to it.',
+          [linking.keeper ?? '']
+        ),
         {
           color: linking.keeper === null ? colors.muted : colors.soft,
           fontSize: 12,
@@ -79,7 +83,9 @@ export default class Devices {
     const waking = this.ui.waking!
     const actions = this.ui.actions
     const say = (value: string, color = colors.soft) =>
-      content.appendChild(text(value, { color, fontSize: 12, lineHeight: 18 }))
+      content.appendChild(
+        text(style.say(value, [app, keeper]), { color, fontSize: 12, lineHeight: 18 })
+      )
     const row = (items: any[]) =>
       content.appendChild(view({ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, items))
 

@@ -106,7 +106,7 @@ export class DeviceCard {
       const battery = this._battery()
       if (battery !== null) this._details.appendChild(battery)
       this._details.appendChild(
-        row('node', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
+        row('its id', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
       )
       this._details.appendChild(row('radios heard', messenger.heard.count() + ' · last 15m'))
       if (info.region) this._details.appendChild(row('region', info.region + ' · ' + info.preset))

@@ -45,11 +45,13 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
             dot(online)
           ]),
           text(
-            online
-              ? 'online'
-              : contact !== null && onlyInPlaces(contact)
-                ? 'on bitchat'
-                : 'offline',
+            style.say(
+              online
+                ? 'online'
+                : contact !== null && onlyInPlaces(contact)
+                  ? 'on bitchat'
+                  : 'offline'
+            ),
             { color: online ? colors.accent : colors.muted, fontSize: 11 },
             1
           )

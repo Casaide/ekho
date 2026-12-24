@@ -11,7 +11,6 @@ import {
   detach,
   label,
   back,
-  pathRow,
   link,
   press,
   phones,
@@ -22,6 +21,7 @@ import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
 import { mark } from './echo.ts'
 import { lookPicker } from './look.ts'
+import { meshSwitch } from './radio.ts'
 import style from './style.ts'
 
 export type Step =
@@ -280,7 +280,7 @@ export default class Onboarding {
         : wide(button('link', () => this.join(), primary()))
     )
     if (linking.error !== null) {
-      content.appendChild(text(linking.error, { color: colors.failed, fontSize: 12 }))
+      content.appendChild(text(style.say(linking.error), { color: colors.failed, fontSize: 12 }))
     }
     content.appendChild(note('Messages then come and go through that device, on all its paths.'))
   }
@@ -385,8 +385,7 @@ export default class Onboarding {
       note('Disconnect it from the Meshtastic app first: it pairs with one phone at a time.')
     )
     content.appendChild(this.ui.device.root)
-    content.appendChild(label('channels on the radio · tap to show or hide'))
-    content.appendChild(meshRow(this.ui))
+    content.appendChild(meshSwitch(this.ui))
     content.appendChild(
       wide(button('done', () => this.next(), on ? primary() : chip(colors.muted)))
     )
@@ -437,19 +436,6 @@ export default class Onboarding {
   }
 }
 
-// The radio's channels, shown or hidden. Each can be hidden on its own later.
-export function meshRow(ui: Ui): any {
-  return pathRow(
-    'mesh',
-    ui.setup.mesh
-      ? "what anyone in range says on the radio's channels shows, a chat for each"
-      : "the radio's channels are hidden: only messages sent to you arrive",
-    ui.setup.mesh ? 'shown · tap to hide' : 'hidden · tap to show',
-    colors.lora,
-    () => ui.toggleMesh()
-  )
-}
-
 function title(value: string, align = 'left'): any {
   return text(style.say(value), {
     color: colors.text,
@@ -467,7 +453,9 @@ function note(value: string, align = 'left'): any {
   return text(value, { color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: align })
 }
 
+// A button as wide as the page, its words in the middle.
 function wide(child: any): any {
+  child.style = { ...child.style, alignSelf: 'stretch', alignItems: 'center' }
   return view({ alignSelf: 'stretch', alignItems: 'stretch' }, [child])
 }
 
