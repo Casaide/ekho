@@ -9,6 +9,14 @@
     ".": "./index.ts"
   },
   "imports": {
+    "#app-menu": {
+      "darwin": "./lib/app-menu/darwin.ts",
+      "default": "./lib/app-menu/none.ts"
+    },
+    "#app-menu-command": {
+      "darwin": "./test/app-menu/darwin.ts",
+      "default": "./test/app-menu/none.ts"
+    },
     "#dimmed": {
       "darwin": "./lib/dimmed/darwin.ts",
       "default": "./lib/dimmed/none.ts"
