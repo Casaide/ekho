@@ -4401,6 +4401,23 @@ test('long details stay where they were scrolled to as lines come in', async (t)
     await until(() => sheet().box !== null && sheet().box !== before)
     t.equal(sheet().box.contentOffset.y, 60, 'after ' + text)
   }
+  // A window busy with something else takes a while before it scrolls.
+  const box = sheet().box
+  const scroller = Object.getPrototypeOf(box)
+  const real = Object.getOwnPropertyDescriptor(scroller, 'contentOffset')!
+  let busy = 30
+  Object.defineProperty(scroller, 'contentOffset', {
+    ...real,
+    set(value) {
+      if (this !== ui._thread._list && busy-- > 0) return
+      real.set!.call(this, value)
+    }
+  })
+  t.teardown(() => Object.defineProperty(scroller, 'contentOffset', real))
+  stream.serve(':pat!u@h PRIVMSG #hills :three\r\n')
+  ui.render()
+  await until(() => sheet().box !== null && sheet().box !== box)
+  t.equal(sheet().box.contentOffset.y, 60, 'however busy')
   await tap('hide details')
   await tap('details ›')
   await until(() => sheet().box !== null)
