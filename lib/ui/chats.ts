@@ -449,8 +449,13 @@ export default class Chats {
         view(look.divider)
       ]
     )
-    return new Swipe(row, () => this.ui.pick(contact), this._swipes(contact, unread), this.swiped)
-      .root
+    return new Swipe(
+      contact.id,
+      row,
+      () => this.ui.pick(contact),
+      this._swipes(contact, unread),
+      this.swiped
+    ).root
   }
   // What swiping a chat does: right, read or unread; left, a pin and taking
   // it off the list, which a long swipe does too. Not for a pinned one, which
@@ -458,16 +463,33 @@ export default class Chats {
   _swipes(contact: Contact, unread: number): Swipes {
     const { messenger } = this.ui
     const pinned = this.ui.isPinned(contact)
+    // Gone while its row slid, there's nothing to do it to.
+    const still = (fn: (contact: Contact) => void) => () => {
+      const now = messenger.contacts.get(contact.id)
+      if (now !== null) fn(now)
+    }
     const pin = {
       name: pinned ? 'unpin' : 'pin',
       icon: 'pin' as const,
-      run: () => this.ui.pin(contact, !pinned)
+      run: still((contact) => this.ui.pin(contact, !pinned))
     }
-    const remove = { name: 'remove', icon: 'clear' as const, run: () => this._remove(contact) }
+    const remove = {
+      name: 'remove',
+      icon: 'clear' as const,
+      run: still((contact) => this._remove(contact))
+    }
     const read =
       unread > 0
-        ? { name: 'read', icon: 'read' as const, run: () => messenger.markRead(contact) }
-        : { name: 'unread', icon: 'unread' as const, run: () => messenger.markUnread(contact) }
+        ? {
+            name: 'read',
+            icon: 'read' as const,
+            run: still((contact) => messenger.markRead(contact))
+          }
+        : {
+            name: 'unread',
+            icon: 'unread' as const,
+            run: still((contact) => messenger.markUnread(contact))
+          }
     return {
       right: this.requests || (unread === 0 && !messenger.canUnread(contact)) ? null : read,
       left: this.requests ? [] : [pin],

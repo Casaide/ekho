@@ -2268,6 +2268,7 @@ export default class Ui extends EventEmitter {
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
+    else this._side.left()
   }
 
   // Put each container's children in place, touching only those that differ.

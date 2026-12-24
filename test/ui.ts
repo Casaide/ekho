@@ -1700,6 +1700,43 @@ test('a chat swiped off the list can be put back', async (t) => {
   t.equal(ui._chats._removed.style.display, 'none')
 })
 
+test('a tap that slips a little sideways still opens the chat', async (t) => {
+  const { ui, touch, at } = swiping(t)
+  const picked: string[] = []
+  ui.pick = (contact: any) => picked.push(contact.id)
+  for (const x of [189, 211]) await touch([[x, 101]])
+  t.deepStrictEqual(picked, ['#sofia', '#sofia'])
+  t.equal(at(), 0)
+})
+
+test('a second finger put on a chat moves nothing', async (t) => {
+  const { row, at, cleared, settled } = swiping(t)
+  const node = row()
+  const on = (x: number, pointerId: number) => ({ x, y: 100, pointerId, pointerType: 'touch' })
+  node.emit('pointerdown', on(40, 0))
+  node.emit('pointerdown', on(330, 1))
+  node.emit('pointermove', on(41, 0))
+  node.emit('pointermove', on(330, 1))
+  node.emit('pointerup', on(330, 1))
+  node.emit('pointerup', on(41, 0))
+  await settled()
+  t.equal(at(), 0)
+  t.deepStrictEqual(cleared, [])
+})
+
+test('a chat swiped open stays open as a line comes in', async (t) => {
+  const { messenger, ui, touch, row, at } = swiping(t)
+  await touch([
+    [180, 101],
+    [120, 104]
+  ])
+  const before = row()
+  messenger.send(messenger.contacts.get('#sofia')!, 'a line')
+  ui.render()
+  t.ok(row() !== before, 'drawn anew')
+  t.equal(at(), -160)
+})
+
 test('a message request swiped right goes back to chats', async (t) => {
   const { messenger, ui, touch, button } = swiping(t)
   const stream = new FakeStream()
@@ -7152,6 +7189,37 @@ test('a name typed is kept when you leave without done, and nothing is left open
   ui.render()
   t.ok(texts(ui._contact.root).includes('edit'))
   t.notOk(texts(ui._contact.root).includes('done'))
+})
+
+test('a name that came with joining two people is kept', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const other = messenger.contacts.add({ nick: 'lena', name: 'lena' })
+  messenger.rename(other, 'Boss')
+  ui.showInfo(lena)
+  ui._contact._edit()
+  messenger.join(lena, other)
+  ui.render()
+  t.equal(ui._contact._alias.value, 'Boss')
+  ui._contact._edit()
+  t.equal(lena.alias, 'Boss')
+})
+
+test('beside a chat, a name typed is kept when another chat is opened', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: false })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const ivo = messenger.contacts.add({ nick: 'ivo', name: 'ivo' })
+  ui.info = true
+  ui.select(lena)
+  ui.render()
+  ui._side._edit()
+  ui._side._alias.value = 'Boss'
+  ui.select(ivo)
+  ui.render()
+  t.equal(lena.alias, 'Boss')
+  t.equal(ivo.alias, null)
 })
 
 test('a machine is renamed for good, with no alias beside another name', async (t) => {

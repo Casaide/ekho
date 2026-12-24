@@ -91,6 +91,8 @@ export default class ContactScreen {
   _editButton: any
   // Changing who they are: their name, and what's theirs.
   _editing: boolean
+  // The name in its field before anything was typed.
+  _named: string
   // Who's being asked to connect, before that's sent.
   _offering: string | null
   // Taking a channel off the radio: whose, how far, and why it couldn't be.
@@ -102,6 +104,7 @@ export default class ContactScreen {
   constructor(ui: Ui, opts: { side?: boolean } = {}) {
     this.ui = ui
     this._editing = false
+    this._named = ''
     this._offering = null
     this._leaving = null
     this._whois = new Map()
@@ -684,15 +687,18 @@ export default class ContactScreen {
 
     // By id: a linked device gets each contact anew from the phone.
     if (this._for?.id !== contact.id) {
+      this.left()
       this._post.value = ''
       this._link.value = ''
-      this._editing = false
       this._offering = null
     }
     clear(this._editButton)
     this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
     this._renderPin(contact)
 
+    if (this._editing && this._alias.value.trim() === this._named) {
+      this._named = this._alias.value = named(contact)
+    }
     detach(this._alias)
     detach(this._link)
     detach(this._same)
@@ -1058,13 +1064,17 @@ export default class ContactScreen {
     const { messenger } = this.ui
     const { content } = this._body
     const does: any[] = []
+    const rows: any[] = []
     // Known from Bitchat places alone, there's no writing to them but there.
     if (onlyInPlaces(contact)) {
       const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
       for (const chat of chats) {
         if (chat === null) continue
         const called = displayName(chat)
-        does.push(tile('message', 'open ' + called, () => this.ui.select(chat), true, [called]))
+        const open = () => this.ui.select(chat)
+        // More than fit beside each other: one under another.
+        if (chats.size > 2) rows.push(act('open ' + called, open, colors.accent, [called]))
+        else does.push(tile('message', 'open ' + called, open, true, [called]))
       }
     } else {
       const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
@@ -1085,6 +1095,7 @@ export default class ContactScreen {
       }
       does.push(tile('lock', 'connect', offer))
     }
+    if (rows.length > 0) content.appendChild(group(rows))
     if (does.length > 0) content.appendChild(view({ flexDirection: 'row', gap: 10 }, does))
     if (connects) this._connecting(contact, name)
   }
@@ -1333,26 +1344,28 @@ export default class ContactScreen {
     ].slice(0, MATCHES)
   }
 
-  // Edit, or done: done saves the name as typed; a machine's emptied stays.
   // Off this page with it open for changes: a name typed is kept, and it's
   // closed next time.
   left(): void {
     if (!this._editing) return
     this._editing = false
-    const { messenger } = this.ui
-    const alias = this._alias.value.trim()
     // Gone, if removed or joined to someone else meanwhile.
-    const contact = messenger.contacts.get(this._for!.id)
-    if (contact !== null) messenger.rename(contact, alias === '' ? null : alias)
+    const contact = this.ui.messenger.contacts.get(this._for!.id)
+    if (contact !== null) this._rename(contact)
   }
 
+  // As typed, if it was: a join or another device may have named them since.
+  _rename(contact: Contact): void {
+    const alias = this._alias.value.trim()
+    if (alias !== this._named) this.ui.messenger.rename(contact, alias === '' ? null : alias)
+  }
+
+  // Edit, or done: done saves the name as typed; a machine's emptied stays.
   _edit(): void {
     if (this._editing) {
-      const alias = this._alias.value.trim()
-      this.ui.messenger.rename(this.ui.selected!, alias === '' ? null : alias)
+      this._rename(this.ui.selected!)
     } else {
-      const { machine, name, alias } = this.ui.selected!
-      this._alias.value = (machine === null ? alias : name) ?? ''
+      this._named = this._alias.value = named(this.ui.selected!)
     }
     this._editing = !this._editing
     this.render()
@@ -1466,6 +1479,11 @@ function tile(
 }
 
 // Something to do as a row of its own in a group.
+// Your name for them, or a machine's own, as its field has it.
+function named({ machine, name, alias }: Contact): string {
+  return (machine === null ? alias : name) ?? ''
+}
+
 function act(words: string, onpress: () => void, color: string, names: string[] = []): any {
   return press(
     view({ paddingVertical: 14, cursor: 'pointer' }, [

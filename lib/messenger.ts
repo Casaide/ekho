@@ -2174,7 +2174,10 @@ export default class Messenger extends EventEmitter {
     const shown = since.some((m) => isReaction(m.text)) ? this.reactions(contact).lines : null
     count += since.filter((m) => shown === null || !shown.has(m)).length
     // Late ones put above where it was read.
-    for (; i >= 0; i--) if (thread[i].unseen === true && shown?.has(thread[i]) !== true) count++
+    for (; i >= 0; i--) {
+      const m = thread[i]
+      if (m.later === true || (m.unseen === true && shown?.has(m) !== true)) count++
+    }
     return count
   }
 
@@ -2184,7 +2187,10 @@ export default class Messenger extends EventEmitter {
     // the read would otherwise count as read.
     const thread = this.thread(contact)
     this._read.set(contact.id, thread.at(-1)!.id)
-    for (const m of thread) delete m.unseen
+    for (const m of thread) {
+      delete m.unseen
+      delete m.later
+    }
     this.emit('read', contact)
     // Linked: as far as the phone knows the messages, which is up to the
     // last it numbered.
@@ -2195,7 +2201,7 @@ export default class Messenger extends EventEmitter {
   // Marked by hand to come back to: its last line received counts as unread,
   // on this device, until the chat is next read.
   markUnread(contact: Contact): void {
-    this._lastGot(contact)!.unseen = true
+    this._lastGot(contact)!.later = true
     this.emit('read', contact)
   }
 
@@ -2719,16 +2725,27 @@ export default class Messenger extends EventEmitter {
 
   adopt(state: SavedState): void {
     this.mirrored = true
+    // What's marked unread by hand is each device's own: kept here, and the
+    // phone's not taken.
+    const later = [...this._threads].filter(([, thread]) => thread.some((m) => m.later === true))
     // The phone's to offer, not ours.
     this._bridges.clear()
     this._hidden.clear()
     this._threads.clear()
     this._read.clear()
     this._replace(state.contacts)
-    for (const [id, thread] of Object.entries(state.threads)) this._threads.set(id, thread)
+    for (const [id, thread] of Object.entries(state.threads)) {
+      for (const m of thread) delete m.later
+      this._threads.set(id, thread)
+    }
     for (const [id, last] of Object.entries(state.read ?? {})) this._read.set(id, last)
     this._senders(state)
     this._keepChannel()
+    for (const [id] of later) {
+      const contact = this.contacts.get(id)
+      const last = contact === null ? null : this._lastGot(contact)
+      if (last !== null) last.later = true
+    }
     this.emit('contacts')
   }
 
@@ -4052,6 +4069,7 @@ export default class Messenger extends EventEmitter {
     // read, it stays unread until it's read again.
     // Unseen is this device's: from another, it's worked out again here.
     delete msg.unseen
+    delete msg.later
     const at = msg.late === true ? placeOf(thread, msg.time) : thread.length
     const read = this._read.get(contact.id)
     if (at < thread.length && read !== undefined) {
@@ -4187,7 +4205,7 @@ function take(ours: Message, msg: Message): void {
   if (msg.rumor === undefined) delete ours.rumor
   if (msg.origin === undefined) delete ours.origin
   // Read or not here is this device's own to say.
-  const { unseen: _unseen, ...rest } = msg
+  const { unseen: _unseen, later: _later, ...rest } = msg
   Object.assign(ours, rest)
 }
 

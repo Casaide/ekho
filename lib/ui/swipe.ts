@@ -33,6 +33,8 @@ const FRAMES = 10
 // A row that slides sideways over what can be done with it: the finger's from
 // the first move sideways, and a tap on it once it's open shuts it.
 export default class Swipe {
+  // Whose row it is, so one drawn anew is as open as it was.
+  id: string
   root: any
   row: any
   at: number
@@ -48,7 +50,14 @@ export default class Swipe {
   // The slide running, if any: a new one or a finger ends it.
   _slide: number
 
-  constructor(row: any, ontap: () => void, acts: Swipes, others: { open: Swipe | null }) {
+  constructor(
+    id: string,
+    row: any,
+    ontap: () => void,
+    acts: Swipes,
+    others: { open: Swipe | null }
+  ) {
+    this.id = id
     this.row = row
     this.at = 0
     this._acts = acts
@@ -79,12 +88,17 @@ export default class Swipe {
       cancel: () => this._dim(1),
       tap: () => {
         this._dim(1)
-        if (this.at !== 0) this.shut()
-        else setTimeout(ontap, 0)
+        if (this._from !== 0) return this.shut()
+        // A tap that slipped a little still is one.
+        if (this.at !== 0) this._glide(0)
+        setTimeout(ontap, 0)
       },
       drag: (dx) => this._to(this._from + dx),
       slid: (dx, taken) => this._let(this._from + dx, taken)
     })
+    if (others.open?.id !== id) return
+    others.open = this
+    this._to(-BUTTON * this._buttons.length)
   }
 
   shut(): void {

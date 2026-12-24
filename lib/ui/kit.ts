@@ -678,6 +678,8 @@ export function gesture(
   }
 ): void {
   let start: { x: number; y: number } | null = null
+  // The first finger's: another put down beside it changes nothing.
+  let finger: number | null = null
   let moved = false
   // Which way the touch is going, decided once it has moved past SLOP and
   // kept for the rest of it: sideways drags and swipes, up or down scrolls
@@ -711,7 +713,10 @@ export function gesture(
 
   node.on(
     'pointerdown',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      const id = e.pointerId ?? 0
+      if (finger !== null && finger !== id) return
+      finger = id
       start = { x: e.x, y: e.y }
       moved = false
       axis = null
@@ -733,8 +738,8 @@ export function gesture(
   )
   node.on(
     'pointermove',
-    live((e: { x: number; y: number }) => {
-      if (start === null) return
+    live((e: Pointer) => {
+      if (start === null || (e.pointerId ?? 0) !== finger) return
       const dx = where(e) - start.x
       const dy = e.y - start.y
       if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
@@ -757,6 +762,7 @@ export function gesture(
     'pointercancel',
     live(() => {
       start = null
+      finger = null
       touchEnd()
       unhold()
       on.cancel?.()
@@ -775,7 +781,9 @@ export function gesture(
   )
   node.on(
     'pointerup',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      if ((e.pointerId ?? 0) !== finger) return
+      finger = null
       unhold()
       touchEnd()
       if (start === null) return

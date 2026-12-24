@@ -557,6 +557,17 @@ test('marked unread to come back to, a chat is until it is read', (t) => {
   const restored = new Messenger({ state: JSON.parse(JSON.stringify(m)) })
   t.equal(restored.unread(restored.contacts.byNode('!a1b2c3d4')!), 1, 'across restarts')
 
+  // Each device's own: the phone's whole state neither brings one nor takes it.
+  const mac = new Messenger({ state: JSON.parse(JSON.stringify(m)) })
+  const there = () => mac.contacts.byNode('!a1b2c3d4')!
+  mac.markRead(there())
+  mac.adopt(JSON.parse(JSON.stringify(m)))
+  t.equal(mac.unread(there()), 0, "not the phone's")
+  mac.markUnread(there())
+  m.markRead(ivan)
+  mac.adopt(JSON.parse(JSON.stringify(m)))
+  t.equal(mac.unread(there()), 1, 'its own kept')
+
   m.markRead(ivan)
   t.equal(m.unread(ivan), 0)
 
