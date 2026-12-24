@@ -30,7 +30,7 @@ import {
 import { Echo } from './echo.ts'
 import { icon, glyph, networkMark } from './icons.ts'
 import Swipe from './swipe.ts'
-import type { Swipes } from './swipe.ts'
+import type { Swipes, Others } from './swipe.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 
@@ -66,7 +66,7 @@ export default class Chats {
   _rows: Map<string, any>
   // The row swiped open, if one is: another touched, or the list scrolled,
   // shuts it.
-  swiped: { open: Swipe | null }
+  swiped: Others
   // How far down the list is.
   _top: number
   // What was just swiped off, to put it back; said for a while.
@@ -135,7 +135,10 @@ export default class Chats {
       () => this.search(true)
     )
     this._rows = new Map()
-    this.swiped = { open: null }
+    this.swiped = {
+      open: null,
+      moved: (aside) => this._list.hush(aside || this.swiped.open !== null)
+    }
     this._removed = view({ display: 'none' })
     this._forget = null
     this.requests = false
@@ -305,6 +308,9 @@ export default class Chats {
     wanted.forEach((node, i) => {
       if (content.children[i] !== node) content.insertChild(node, i)
     })
+    // The one open went, taken off or gone.
+    if (this.swiped.open?.row.destroyed) this.swiped.open = null
+    if (this.swiped.open === null) this._list.hush(false)
   }
 
   // In chats, `requests · 2 >`; in requests, `< chats` to go back.
@@ -509,6 +515,8 @@ export default class Chats {
   _remove(contact: Contact): void {
     const { name } = this.ui.called(contact)
     const was = this.ui.cleared[contact.id]
+    // Open beside the list, on a desktop: it closes, and undoing opens it.
+    const open = !this.ui.compact && this.ui.selected?.id === contact.id
     this.ui.clear(contact)
     clear(this._removed)
     this._removed.style = {
@@ -526,6 +534,7 @@ export default class Chats {
       () => {
         this._removed.style = { display: 'none' }
         this.ui.putBack(contact, was)
+        if (open) this.ui.select(contact)
       },
       { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
     )

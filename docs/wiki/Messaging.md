@@ -67,7 +67,7 @@ The plus at its left has the rest: **take a photo** and **send a file** (see [[F
 
 ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
 
-Inside a conversation it's about the next message. It sits at the left of the row under the message box: a solid green lock and **private**, or an open orange lock and **not private**. Tap it, or its ⓘ, for who can read it, which way it goes and, where there's something you can do about it, what.
+Inside a conversation it's about the next message. It sits at the left of the row under the message box: a solid green lock and **private**, or an open orange lock and **not private**. Tap it, or its ⓘ, for who can read it and which way it goes.
 
 A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**now over irc · not private**), **not private** by the message box, and an orange **SEND**. If you had already started typing while it was private, the first tap on **SEND** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
 

@@ -26,6 +26,7 @@ import {
   dayLabel,
   setHoldTouch
 } from '../lib/ui/kit.ts'
+import { under } from '../lib/ui/swipe.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
 import { find, themes } from '../lib/theme.ts'
@@ -1705,6 +1706,57 @@ test('a chat swiped off the list can be put back', async (t) => {
   t.equal(ui._chats._removed.style.display, 'none')
 })
 
+test('a request swiped open and dragged shut stays shut', async (t) => {
+  const { messenger, ui, touch, at } = swiping(t)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':mira!u@h PRIVMSG ana :hello\r\n')
+  ui.showRequests(true)
+  ui.render()
+  await touch(
+    [
+      [180, 101],
+      [120, 104]
+    ],
+    'pointerup',
+    'mira'
+  )
+  t.equal(at('mira'), -80)
+  await touch(
+    [
+      [220, 101],
+      [330, 104]
+    ],
+    'pointerup',
+    'mira'
+  )
+  stream.serve(':mira!u@h PRIVMSG ana :again\r\n')
+  ui.render()
+  t.equal(at('mira'), 0, 'drawn anew as it was left')
+})
+
+test('a click beside a row moved aside, on a Mac, is on the button there', (t) => {
+  const act = (name: string) => ({ name, icon: 'pin' as const, run: () => {} })
+  const acts = [act('pin'), act('remove')]
+  t.equal(under(100, 380, -160, acts), null, 'on the row')
+  t.equal(under(230, 380, -160, acts)!.name, 'pin')
+  t.equal(under(370, 380, -160, acts)!.name, 'remove')
+  t.equal(under(370, 380, 0, acts), null, 'in its place')
+})
+
+test('the scrollbar is out of the way of a chat swiped open', async (t) => {
+  const { ui, touch } = swiping(t)
+  const rail = () => ui._chats._list._rail.style.display
+  await touch([
+    [180, 101],
+    [120, 104]
+  ])
+  t.equal(rail(), 'none')
+  await touch([])
+  t.equal(rail(), 'flex')
+})
+
 test('a tap that slips a little sideways still opens the chat', async (t) => {
   const { ui, touch, at } = swiping(t)
   const picked: string[] = []
@@ -1740,6 +1792,19 @@ test('a chat swiped open stays open as a line comes in', async (t) => {
   ui.render()
   t.ok(row() !== before, 'drawn anew')
   t.equal(at(), -160)
+})
+
+test('undoing the removal of the chat open beside the list opens it again', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: false })
+  t.teardown(() => clearTimeout(ui._chats._forget!))
+  const sofia = messenger.contacts.get('#sofia')!
+  ui.select(sofia)
+  ui.render()
+  ui._chats._remove(sofia)
+  t.equal(ui.selected, null)
+  await tapped(pressable(ui._chats._removed, 'undo'))
+  t.equal(ui.selected, sofia)
 })
 
 test('a message request swiped right goes back to chats', async (t) => {
@@ -3918,7 +3983,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
   t.equal(ui._thread._route.text, 'private')
-  t.ok(told(ui._thread)[0].startsWith('only you and Ana can read it'))
+  t.ok(told(ui._thread)[1].startsWith('only you and Ana can read it'))
   t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
 
@@ -5341,7 +5406,7 @@ test('a chat has a lock when every way it has is private', (t) => {
   ui.render()
   t.ok(shown())
   t.equal(ui._thread._route.text, 'private', 'nostr is off, and still the only way to them')
-  t.ok(told(ui._thread).at(-1)!.endsWith('nostr'), 'so the message box says the same')
+  t.ok(told(ui._thread)[0].endsWith('nostr'), 'so the message box says the same')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -6631,7 +6696,11 @@ test('the message box and send say private or not, before it goes', (t) => {
   type('hi')
   t.equal(thread._route.text, 'not private')
   t.equal(send(), colors.irc)
-  t.ok(told(thread).includes('add tomas in person to talk privately.'))
+  t.deepStrictEqual(
+    told(thread),
+    ['goes over irc', 'the irc server can read it.'],
+    'as it is, with nothing asked of you'
+  )
 })
 
 test('a path that drops and comes back moves only the locks, not the messages', (t) => {
@@ -7241,6 +7310,21 @@ test('a name that came with joining two people is kept', (t) => {
   ui.render()
   t.equal(ui._contact._alias.value, 'Boss')
   ui._contact._edit()
+  t.equal(lena.alias, 'Boss')
+})
+
+test('a name being typed is kept when they are joined into someone else', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const other = messenger.contacts.add({ nick: 'lena', name: 'lena' })
+  ui.showInfo(other)
+  ui._contact._edit()
+  ui._contact._alias.value = 'Boss'
+  messenger.join(lena, other)
+  ui.render()
+  ui.back()
+  ui.render()
   t.equal(lena.alias, 'Boss')
 })
 

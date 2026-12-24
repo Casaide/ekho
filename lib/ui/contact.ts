@@ -1344,6 +1344,12 @@ export default class ContactScreen {
     ].slice(0, MATCHES)
   }
 
+  // Whose page it is was joined into someone else: theirs now, and what was
+  // being typed with it.
+  joined(from: string, to: string): void {
+    if (this._for?.id === from) this._for = this.ui.messenger.contacts.get(to)
+  }
+
   // Off this page with it open for changes: a name typed is kept, and it's
   // closed next time.
   left(): void {

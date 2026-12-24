@@ -339,6 +339,13 @@ class Scroller extends View {
     return false
   }
 
+  // Out of the way of a row slid aside, whose buttons are under it.
+  hush(on: boolean): void {
+    const display = on ? 'none' : 'flex'
+    if (this._rail.style.display === display) return
+    this._rail.style = { ...this._rail.style, display }
+  }
+
   // Its length and place, when the list or the viewport changed size.
   _size(): void {
     this._at = thumb(this._height, this._content, this._offset)
@@ -665,7 +672,7 @@ export function gesture(
   on: {
     down?: () => void
     cancel?: () => void
-    tap?: () => void
+    tap?: (x: number) => void
     hold?: () => void
     left?: () => void
     // Swiping left: the finger's distance as it goes, giving back how far that
@@ -807,7 +814,7 @@ export function gesture(
       }
       if (dragged !== 0) on.back?.()
       dragged = 0
-      if (!moved) on.tap?.()
+      if (!moved) on.tap?.(e.x)
     })
   )
 }
