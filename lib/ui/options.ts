@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { languageName } from '../languages.ts'
-import { view, text, press, scroll, clear, button, primary, colors } from './kit.ts'
+import { view, text, press, scroll, clear, detach, button, primary, colors } from './kit.ts'
 import { glyph, chevron } from './icons.ts'
 import type { Kind } from './icons.ts'
 import type { Unsendable } from './unsendable.ts'
@@ -33,6 +33,8 @@ export default class MessageOptions {
   _top: any
   _frame: any
   _list: any
+  _foot: any
+  _words: any
   _key: string
 
   constructor(ui: Ui) {
@@ -42,11 +44,13 @@ export default class MessageOptions {
     this._top = view({ flexShrink: 0 })
     this._list = scroll({}, { flex: 1 })
     this._frame = view({ display: 'none' }, [this._list])
+    this._foot = view({ flexShrink: 0 })
+    this._words = view({ flexShrink: 1 })
     this._key = ''
     const away = press(view({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }), () =>
       this.show(false)
     )
-    this._panel = view(style.menu.panel(), [this._top, this._frame])
+    this._panel = view(style.menu.panel(), [this._top, this._words, this._frame, this._foot])
     this.root = view({ ...style.menu.over(0), display: 'none' }, [away, this._panel])
   }
 
@@ -67,16 +71,42 @@ export default class MessageOptions {
   render(): void {
     const contact = this.ui.selected
     if (!this.open || contact === null) return
-    const { top, list } = this._parts(contact)
-    const key = [contact.id, this._page, ...[...top, ...list].map((p) => p.key)].join()
+    const { top, words, list, foot } = this._parts(contact)
+    const key = [
+      contact.id,
+      this._page,
+      ...[...top, ...words, ...list, ...foot].map((p) => p.key)
+    ].join()
     if (key === this._key) return
     this._key = key
     clear(this._top)
+    clear(this._words)
     clear(this._list.content)
+    clear(this._foot)
     for (const { node } of top) this._top.appendChild(node())
     for (const { node } of list) this._list.content.appendChild(node())
-    this._frame.style =
-      list.length === 0 ? { display: 'none' } : { display: 'flex', ...style.menu.list(list.length) }
+    for (const { node } of foot) this._foot.appendChild(node())
+    this._scrolls(style.menu.list(list.length))
+    if (words.length > 0) this._say(words[0].node())
+  }
+
+  _scrolls(look: { height: number }): void {
+    this._frame.style = { ...look, display: look.height === 0 ? 'none' : 'flex' }
+  }
+
+  // Words with no room for them all, as with the keyboard up, scroll, so what's
+  // to tap under them stays in reach. That's known once they're laid out, at
+  // the end of this turn.
+  _say(node: any): void {
+    this._words.appendChild(node)
+    queueMicrotask(() => {
+      if (node.destroyed || this._words.destroyed) return
+      const { height } = node.measure()
+      if (!(height > this._words.measure().height + 1)) return
+      detach(node)
+      this._list.content.appendChild(node)
+      this._scrolls({ ...style.menu.list(1), height })
+    })
   }
 
   _turn(page: Page): void {
@@ -86,13 +116,15 @@ export default class MessageOptions {
     this.render()
   }
 
-  // What's shown as it is, and what scrolls under it.
-  _parts(contact: Contact): { top: Part[]; list: Part[] } {
+  // What's over it all, the words or the list under that, and what's to tap below.
+  _parts(contact: Contact): Parts {
     const page = this._page
-    if (page === 'options') return { top: this._options(contact), list: [] }
+    if (page === 'options') return { top: this._options(contact), words: [], list: [], foot: [] }
     const head = heading(NAMES[page], () => this._turn('options'))
-    if (page === 'languages') return { top: [head], list: this._languages(contact) }
-    return { top: [head, this._before(contact, page)], list: [] }
+    if (page === 'languages') {
+      return { top: [head], words: [], list: this._languages(contact), foot: [] }
+    }
+    return { top: [head], list: [], ...this._before(contact, page) }
   }
 
   _options(contact: Contact): Part[] {
@@ -136,22 +168,26 @@ export default class MessageOptions {
 
   // Before one is picked or taken: why it can't go to them and what to do
   // about it, or what sending it shows them.
-  _before(contact: Contact, page: 'photo' | 'file'): Part {
+  _before(contact: Contact, page: 'photo' | 'file'): Note {
     const why = this.ui.whyNoFile(contact)
     if (why !== null) return this._why(why)
     const { name } = this.ui.called(contact)
+    const connects = this.ui.attachments!.connects(contact)
     const words =
       'it goes straight from your phone to ' +
       name +
       "'s, once they say yes." +
-      (this.ui.attachments!.connects(contact)
-        ? " you'll each see the other's internet address."
-        : '')
+      (connects ? " you'll each see the other's internet address." : '')
     const label = page === 'photo' ? 'open the camera' : 'choose a file'
-    return note(words, [name], { label, onpress: () => this._send(contact, page) })
+    const onpress = () => {
+      // Out of reach since: what that means is said first.
+      if (!connects && this.ui.attachments!.connects(contact)) this.render()
+      else this._send(contact, page)
+    }
+    return note(words, [name], { label, onpress })
   }
 
-  _why({ words, names, action }: Unsendable): Part {
+  _why({ words, names, action }: Unsendable): Note {
     if (action === null) return note(words, names, null)
     const all = words + ' ' + action.about
     const onpress = () => {
@@ -184,6 +220,16 @@ export default class MessageOptions {
 interface Part {
   key: string
   node: () => any
+}
+
+interface Note {
+  words: Part[]
+  foot: Part[]
+}
+
+interface Parts extends Note {
+  top: Part[]
+  list: Part[]
 }
 
 interface RowOptions {
@@ -226,17 +272,16 @@ function heading(label: string, onpress: () => void): Part {
   }
 }
 
+// Words, however many, and the way on under them.
 function note(
   words: string,
   names: string[],
   action: { label: string; id?: number; onpress: () => void } | null
-): Part {
-  return {
-    key: [words, action?.label, action?.id].join(),
-    node: () =>
-      view(style.menu.note(), [
-        text(style.say(words, names), style.menu.words()),
-        ...(action === null ? [] : [button(action.label, action.onpress, primary())])
-      ])
-  }
+): Note {
+  const said = () => text(style.say(words, names), style.menu.words())
+  const note = { key: words, node: () => view(style.menu.note(), [said()]) }
+  if (action === null) return { words: [note], foot: [] }
+  const { label, id, onpress } = action
+  const node = () => view(style.menu.action(), [button(label, onpress, primary())])
+  return { words: [note], foot: [{ key: [label, id].join(), node }] }
 }

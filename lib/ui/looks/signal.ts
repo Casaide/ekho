@@ -254,7 +254,10 @@ export default {
     },
     // What's said there, and what to do about it.
     note() {
-      return { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, gap: 12 }
+      return { paddingHorizontal: 16, paddingVertical: 8, flexShrink: 0 }
+    },
+    action() {
+      return { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10 }
     },
     words() {
       return { color: colors.soft, fontSize: 13, lineHeight: 19 }

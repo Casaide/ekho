@@ -63,7 +63,8 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
   const needs = 'to send ' + name + ' photos and files, connect on ekho first.'
 
   if (messenger.isBridge(contact)) {
-    return says(name + " passes on what everyone on irc says, so photos and files can't go to it.")
+    const words = name + " passes on what everyone on irc says, so photos and files can't go to it."
+    return { ...says(words), short: 'not to a bridge' }
   }
   if (!messenger.canConnect(contact)) {
     return says(needs + ' add each other in person when you next meet.')

@@ -452,6 +452,24 @@ test('someone who walks out of reach with the menu open is not sent to unasked',
   t.equal(ana.contact.direct, null)
 })
 
+test('someone who walks out of reach on the last step is said to be, first', async (t: any) => {
+  const { ana } = couple(t)
+  let near = true
+  ana.attachments._near = () => near
+  ana.picks.push(new Uint8Array(5000))
+  ana.messenger.save(ana.contact, false)
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'send a file')
+  await press({ root: ana.ui._thread.menu.root, render: () => ana.ui.render() }, 'save to contacts')
+  const warned = () =>
+    shows(ana).some((s: string) => s.includes("you'll each see the other's internet address"))
+  t.notOk(warned(), 'close by, nothing to say')
+  near = false
+  await press(ana.ui, 'choose a file')
+  t.equal(ana.picks.length, 1, 'nothing picked yet')
+  t.ok(warned())
+})
+
 test('a yes from the menu answers the asking it shows', async (t: any) => {
   const { ana } = couple(t)
   const { messenger, ui } = ana

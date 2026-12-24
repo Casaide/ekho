@@ -4071,7 +4071,23 @@ test('options by the text pick the language a chat goes out in, shown before it 
   await tap('translate to', menu.root)
   await new Promise((r) => setTimeout(r, 100))
   t.ok(menu._panel.measure().y >= 0, 'its way back stays on the screen')
-  t.ok(menu._frame.measure().height > 46, 'over a shorter list')
+  t.ok(menu._frame.measure().height > 46, 'over its list')
+  const sam = messenger.contacts.add({ nick: 'sam' })
+  const why = { short: 'no', words: 'why not, at length. '.repeat(20), names: [] }
+  const action = { label: 'do this', about: '', done: true, go: () => {} }
+  ui.attachments = { takes: false, connects: () => true, offered: () => false } as never
+  ui.whyNoFile = () => ({ ...why, action })
+  ui.select(sam)
+  menu.show(true, 560)
+  await tap('send a file', menu.root)
+  await new Promise((r) => setTimeout(r, 100))
+  const panel = menu._panel.measure()
+  const foot = menu._foot.measure()
+  t.ok(foot.height > 30 && foot.y + foot.height <= panel.y + panel.height, 'the button stays in it')
+  t.ok(menu._frame.measure().height > 20, 'and the words scroll')
+  ui.attachments = null
+  ui.select(travel)
+  menu.show(true)
   ui.select(hills)
   t.notOk(menu.open, 'another chat puts it away')
   ui.select(travel)
