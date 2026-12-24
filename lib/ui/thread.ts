@@ -1667,12 +1667,12 @@ export default class Thread {
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
     // Theirs in a channel begin with who, where that's what is read first.
-    const named = style.message.quiet && contact.channel && !mine
+    const nameFirst = style.message.quiet && contact.channel && !mine
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, and in a channel theirs carry a name.
     const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
-    const head = named ? [] : [time]
+    const head = nameFirst ? [] : [time]
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
@@ -1689,8 +1689,8 @@ export default class Thread {
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
         const name = text(from, {
-          color: known ? colors.accent : named ? colors.soft : colors.text,
-          fontSize: named ? 12 : 11,
+          color: known ? colors.accent : nameFirst ? colors.soft : colors.text,
+          fontSize: nameFirst ? 12 : 11,
           fontWeight: 'bold'
         })
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
@@ -1699,7 +1699,7 @@ export default class Thread {
             ? [name]
             : [
                 view({ flexShrink: 1 }, [name]),
-                view({ opacity: named ? 0.6 : 1 }, [networkMark(network, colors.muted)])
+                view({ opacity: nameFirst ? 0.6 : 1 }, [networkMark(network, colors.muted)])
               ]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
@@ -1795,7 +1795,7 @@ export default class Thread {
       const word = coming ? 'translating' : 'translated'
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
-    if (named) head.push(time)
+    if (nameFirst) head.push(time)
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
     if (urls.length > 0 && !plain && !failed) {
