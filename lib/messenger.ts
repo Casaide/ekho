@@ -4,6 +4,7 @@ import { radioLock, type Unlocked } from './radio-lock.ts'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
+  hasPrivateWay,
   knownFrom,
   migrate,
   inboxOf,
@@ -14,7 +15,8 @@ import Contacts, {
   onlyInPlaces,
   isPassing,
   type Address,
-  type ContactEntry
+  type ContactEntry,
+  type Named
 } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
@@ -26,7 +28,7 @@ import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
-import { bridgedAs, unmarked } from './nicks.ts'
+import { bare, bridgedAs, unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -738,6 +740,24 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // A radio or an IRC nick isn't theirs after all: whoever writes from it
+  // next is someone new. What was said so far stays in this chat, as nothing
+  // says which of your lines were meant for whom.
+  takeOff(contact: Contact, address: Named): void {
+    const gone = 'nick' in address ? address.nick : (this.who(address.node).name ?? address.node)
+    this.contacts.forgetAddress(contact, address)
+    const { nicks, nodes } = contact
+    const names = [...nicks, ...nodes.map((node) => this.who(node).name ?? node)]
+    const theirs = names.some((name) => [name, bare(name)].includes(contact.name))
+    // Not called what the one taken off is. A radio goes by a long name or a
+    // short one, and may have had another, so with a nick left it's that.
+    // Someone with a private way may have said the name there.
+    const called = [gone, bare(gone)].includes(contact.name)
+    const radios = 'node' in address && nicks.length > 0
+    if (!theirs && (called || radios) && !hasPrivateWay(contact)) contact.name = bare(names[0])
+    this.emit('contacts')
+  }
+
   // Someone in a private channel with you, by their Nostr key: their
   // conversation, started if there's none. Null for anyone else. Called what a
   // saved contact is, they show with the channel's name, since a card can say
@@ -931,7 +951,9 @@ export default class Messenger extends EventEmitter {
   _invitation(msg: Message): Invitation | null {
     if (msg.state !== 'received' || (msg.via !== 'lora' && msg.via !== 'irc')) return null
     const ask = invited(msg.text)
-    return ask === null || ask.key === this._mine.nostr ? null : ask
+    if (ask === null || ask.key === this._mine.nostr) return null
+    // From a nick or a radio taken off them since: someone else asked.
+    return goesBy(this.contacts.get(msg.contact)!, msg.address!) ? ask : null
   }
 
   // Your lines asking them. One shown as failed may still have arrived, with

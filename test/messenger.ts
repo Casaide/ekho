@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import Irc from '../lib/irc.ts'
 import Heard from '../lib/heard.ts'
+import { canTakeOff } from '../lib/contacts.ts'
 import Messenger from '../lib/messenger.ts'
 import { FakeRadio, FakeStream, clock } from './helpers.ts'
 
@@ -290,6 +291,100 @@ test('two contacts joined as one person keep every address, with an alias', (t) 
       ['lora', IVAN],
       ['irc', 'ivan_irc']
     ]
+  )
+})
+
+test('a nick joined by mistake comes off, and writes as someone new', (t) => {
+  const { stream, messenger } = setup()
+  stream.serve(':ana!u@host PRIVMSG dom :from ekho\r\n')
+  stream.serve(':ana_web!u@host PRIVMSG dom :from a browser\r\n')
+  const ana = messenger.join(
+    messenger.contacts.byNick('ana')!,
+    messenger.contacts.byNick('ana_web')!
+  )
+
+  messenger.takeOff(ana, { nick: 'ANA_web' })
+  t.deepStrictEqual(ana.nicks, ['ana'])
+  t.equal(ana.name, 'ana')
+  t.equal(messenger.thread(ana).length, 2, 'what was said stays')
+
+  stream.serve(':ana_web!u@host PRIVMSG dom :hello again\r\n')
+  const other = messenger.contacts.byNick('ana_web')!
+  t.notEqual(other, ana)
+  t.notEqual(other.id, ana.id)
+  t.deepStrictEqual(
+    messenger.thread(other).map((m) => m.text),
+    ['hello again']
+  )
+  t.equal(messenger.thread(ana).length, 2)
+
+  const again = new Messenger({ state: JSON.parse(JSON.stringify(messenger.toJSON())) })
+  t.deepStrictEqual(again.contacts.get(ana.id)!.nicks, ['ana'], 'kept over a restart')
+  t.equal(again.contacts.byNick('ana_web')!.id, other.id)
+})
+
+test('the nick they were first known by comes off, with its name, and is someone new', (t) => {
+  const { stream, messenger } = setup()
+  stream.serve(':ana!u@host PRIVMSG dom :hi\r\n')
+  const ana = messenger.contacts.byNick('ana')!
+  messenger.link(ana, { nick: 'boris|mt' })
+
+  messenger.takeOff(ana, { nick: 'ana' })
+  t.equal(ana.name, 'boris', 'called what is left')
+
+  stream.serve(':ana!u@host PRIVMSG dom :hi again\r\n')
+  const now = messenger.contacts.byNick('ana')!
+  t.notEqual(now.id, ana.id, 'never the same conversation')
+  t.equal(now.name, 'ana')
+})
+
+test('a radio joined by mistake comes off, and its messages are someone new', (t) => {
+  const { radio, stream, messenger } = setup()
+  hearIvan(radio)
+  stream.serve(':georgi!u@host PRIVMSG dom :hi\r\n')
+  const georgi = messenger.join(
+    messenger.contacts.byNick('georgi')!,
+    messenger.contacts.byNode(IVAN)!
+  )
+  t.ok(canTakeOff(georgi))
+
+  messenger.takeOff(georgi, { node: IVAN })
+  t.deepStrictEqual(georgi.nodes, [])
+  t.equal(georgi.name, 'georgi')
+  t.equal(messenger.contacts.byNode(IVAN), null)
+
+  hearIvan(radio)
+  t.notEqual(messenger.contacts.byNode(IVAN), georgi)
+})
+
+test('without the radio, someone is never called by its name', (t) => {
+  const { radio, messenger } = setup()
+  // As the app has it: the long name, where a message brings the short one.
+  messenger.who = (node) => ({ node, name: 'Ivan Petrov', nick: null })
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  t.notEqual(ivan.name, 'Ivan Petrov')
+  messenger.takeOff(ivan, { node: IVAN })
+  t.equal(ivan.name, 'ivanp', 'the nick left')
+})
+
+test('a radio keeps its name when a nick comes off', (t) => {
+  const { radio, stream, messenger } = setup()
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  const { name } = ivan
+  stream.serve(':georgi!u@host PRIVMSG dom :hi\r\n')
+  messenger.join(ivan, messenger.contacts.byNick('georgi')!)
+  messenger.takeOff(ivan, { nick: 'georgi' })
+  t.equal(ivan.name, name)
+})
+
+test('the last way to someone never comes off', (t) => {
+  const messenger = new Messenger({})
+  t.notOk(canTakeOff(messenger.addContact({ nicks: ['ana'] })))
+  t.ok(canTakeOff(messenger.addContact({ nicks: ['bo'], nostr: 'ab'.repeat(32) })))
+  t.notOk(
+    canTakeOff(messenger.channel ?? messenger.addContact({ nicks: ['#a', '#b'], channel: true }))
   )
 })
 
