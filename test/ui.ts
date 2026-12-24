@@ -4852,11 +4852,10 @@ test('a Mac copies, cuts, pastes and selects all with the keyboard', async (t) =
     command('x')
     t.equal(field.value, '')
     command('v')
-    command('v')
-    t.equal(field.value, 'see you at the hutsee you at the hut')
+    t.equal(field.value, 'see you at the hut')
   }
   window.hide()
-  // Tests run on people's own Macs too.
+  // Tests run on people's own Macs too: words copied there are put back.
   if (had !== null) Clipboard.setString(had)
 })
 

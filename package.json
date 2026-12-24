@@ -13,9 +13,9 @@
       "darwin": "./test/app-menu/darwin.ts",
       "default": "./test/app-menu/none.ts"
     },
-    "#own-theme": {
-      "android": "./lib/own-theme/android.ts",
-      "default": "./lib/own-theme/none.ts"
+    "#ndk": {
+      "android": "./lib/ndk/android.ts",
+      "default": "./lib/ndk/none.ts"
     },
     "#spans": {
       "android": "./lib/spans/android.ts",
@@ -30,7 +30,7 @@
   ],
   "scripts": {
     "keeper": "bare keeper.ts",
-    "start": "bare-build --out build --runtime bare-native/runtime app.ts",
+    "start": "bare-build --out build --identifier casa.cassidy.ekho --runtime bare-native/runtime app.ts",
     "format": "prettier --write . && lunte --fix",
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
@@ -100,6 +100,7 @@
   },
   "devDependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",
+    "bare-app-kit": "^0.5.0",
     "bare-build": "^2.2.0",
     "bare-native-test": "^0.3.1",
     "bare-tap": "^1.1.0",

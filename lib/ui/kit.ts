@@ -683,7 +683,7 @@ function gesture(
       on.cancel?.()
       // Android's scrolling list takes the touch once the finger drifts up
       // or down, even mid swipe, and nothing here can stop it (bare-ndk's
-      // ScrollGroup has no way to refuse): a sideways swipe half way there
+      // ScrollView has no way to refuse): a sideways swipe half way there
       // still counts, rather than snap back under the thumb.
       if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
       else if (dragged !== 0) on.back?.()

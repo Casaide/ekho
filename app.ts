@@ -1,5 +1,5 @@
-// Before bare-native, which would put a theme of its own in place of ekho's.
-import '#own-theme'
+// Before bare-native: what ekho changes in how it runs on Android.
+import '#ndk'
 import native from 'bare-native'
 import tls from 'bare-tls'
 import tcp from 'bare-tcp'
