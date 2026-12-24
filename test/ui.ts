@@ -15,7 +15,7 @@ import { PRIVACY } from '../lib/ui/about.ts'
 import Marks from '../lib/ui/marks.ts'
 import appMenu from '#app-menu'
 import command from '#app-menu-command'
-import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
+import { press, view, scroll, drag, input, colors, when, dayLabel } from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
 import { find, themes } from '../lib/theme.ts'
@@ -981,7 +981,7 @@ test('a busy channel in calm: one name over what someone says in one go', (t) =>
   say('ivo', 'good', 1000)
   const shown = texts(ui._thread.root)
   t.ok(names('ivo') === 3, 'a reaction to something not here never names what comes next')
-  t.ok(texts(ui._thread.root).includes('reacted 👍'), 'and is a line of its own')
+  t.ok(texts(ui._thread.root).includes('Reacted 👍'), 'and is a line of its own')
   t.ok(shown.includes('bring poles'))
 
   // From another device's history, long before what's over it.
@@ -1141,6 +1141,149 @@ test('the calm look: bubbles and sentences, with what people wrote as it was', a
     ui.open(page as never)
     t.equal(ui.page, page)
   }
+})
+
+// Every line that shows, from what's hidden down.
+function seen(node: any): string[] {
+  if (node.style?.display === 'none') return []
+  const own = typeof node.text === 'string' && node.text !== '' ? [node.text] : []
+  return [...own, ...(node.children ?? []).flatMap(seen)]
+}
+
+test('in the calm look every line of the app begins as a sentence', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm', setup: fresh() })
+  t.teardown(() => ui.setLook('signal'))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':Mira!u@h PRIVMSG dom :Hello\r\n')
+  stream.serve(':Mira!u@h PRIVMSG #hills :Hello all\r\n')
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', nick: 'Lena', name: 'Lena' })
+  const sent = messenger.send(lena, 'On my way')
+  ui.radioInfo = { ...ui.radioInfo, longName: 'Ridge' }
+
+  // What isn't the app's to write: names, addresses and what was typed. Then the `i` in its
+  // circle, a word as it stands on the channels it's about, and what's said in the look's pictures.
+  const theirs = /^(i$|mia$|on my way$|see you!$|"radio"|ekho|ntfy|dom|irc\.|[\w-]+\.[\w.]+)/
+  const small = (page: string) => {
+    ui.render()
+    for (const line of seen(ui.root)) {
+      const first = /^[^\p{L}\p{N}#@!/]*(\p{L})/u.exec(line)?.[1] ?? ''
+      if (first === '' || first === first.toUpperCase() || theirs.test(line)) continue
+      t.fail(page + ': ' + line)
+    }
+    t.pass(page)
+  }
+
+  small('chats')
+  ui.select(messenger.contacts.byNick('Mira')!)
+  small('a message request')
+  ui.select(lena)
+  small('a chat')
+  ui._thread._toggle(sent)
+  ui._thread._sheet.facts = true
+  ui._thread._renderDetail(lena)
+  small('the details of a message')
+  ui._thread.dismiss()
+  ui.showInfo(lena)
+  small('a contact')
+  ui.showInfo(messenger.contacts.get('#hills')!)
+  small('a channel')
+  for (const page of [
+    'radio',
+    'setup',
+    'devices',
+    'places',
+    'muted',
+    'machines',
+    'map',
+    'settings',
+    'messages',
+    'look',
+    'about',
+    'nostr',
+    'bluetooth'
+  ]) {
+    ui.open(page as never)
+    small(page)
+  }
+})
+
+test('in the calm look what people call themselves, and what they wrote, stays as it was', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm', setup: fresh() })
+  t.teardown(() => ui.setLook('signal'))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':kuku!u@h PRIVMSG dom :hello. see you\r\n')
+  const kuku = messenger.contacts.byNick('kuku')!
+  const got = messenger.thread(kuku).at(-1)!
+  const shows = (line: string) => {
+    ui.render()
+    t.ok(seen(ui.root).includes(line), line)
+  }
+
+  ui.select(kuku)
+  shows('kuku')
+  shows('hello. see you')
+  ui._thread._toggle(got)
+  ui._thread._sheet.facts = true
+  ui._thread._renderDetail(kuku)
+  shows('kuku')
+  ui._thread.dismiss()
+
+  let answer: (info: null) => void
+  ui.whois = (_nick: string, then: (info: null) => void) => {
+    answer = then
+    return true
+  }
+  ui._thread._input.value = '/whois kuku'
+  ui._thread._send()
+  answer!(null)
+  shows('kuku: no such nick, or no IRC to ask')
+
+  ui.showInfo(kuku)
+  shows('How ekho reaches kuku')
+  shows('Add another way to reach kuku')
+  stream.serve(':kuku!u@h PRIVMSG #hills :hello all\r\n')
+  messenger.mute(messenger.thread(messenger.contacts.get('#hills')!).at(-1)!)
+  ui.open('muted')
+  shows('kuku  on IRC')
+})
+
+test('a contact with one way to reach them has no order to it; with two, it says so', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'lena' })
+  ui.showInfo(lena)
+  t.ok(texts(ui.root).includes('// how ekho reaches lena'))
+  t.notOk(texts(ui.root).includes('1'))
+  t.ok(texts(ui.root).includes('// add another way to reach lena'), 'what the field is for')
+  const shown = texts(ui.root)
+  for (const first of ['message', 'pin', 'save to contacts']) {
+    t.ok(shown.indexOf(first) < shown.indexOf('// how ekho reaches lena'), first + ' comes first')
+  }
+
+  lena.nicks.push('lena')
+  ui.render()
+  t.ok(texts(ui.root).includes('// how ekho reaches lena · first that works'))
+  t.ok(texts(ui.root).includes('1') && texts(ui.root).includes('2'))
+})
+
+test('days in lists and chats are words, never numbers to guess at', (t) => {
+  const at = (...when: [number, number, number, number, number]) => new Date(...when).getTime()
+  const now = at(2026, 11, 24, 12, 0)
+  t.equal(when(at(2026, 11, 24, 9, 5), now), '09:05')
+  t.equal(when(at(2026, 11, 23, 9, 5), now), 'yesterday')
+  t.equal(when(at(2026, 11, 3, 9, 5), now), '3 Dec')
+  t.equal(when(at(2025, 2, 12, 9, 5), now), '12 Mar 2025', 'the year, when not this one')
+  t.equal(dayLabel(at(2026, 11, 24, 9, 5), now), 'today')
+  t.equal(dayLabel(at(2026, 11, 22, 9, 5), now), 'Tue 22 Dec')
+  t.equal(dayLabel(at(2025, 11, 22, 9, 5), now), 'Mon 22 Dec 2025')
 })
 
 test('the look and colour picked in the first run show at once, and nothing put in is lost', (t) => {
@@ -1372,12 +1515,12 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   ui.select(varna)
   ui.open('contact')
   ui.render()
-  const pin = pressable(ui.root, 'pin to the top of chats')!
+  const pin = pressable(ui.root, 'pin')!
   pin.emit('pointerdown', { x: 5, y: 5 })
   pin.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.deepStrictEqual(saved, [['#varna']], 'saved')
-  t.ok(texts(ui.root).includes('unpin from the top of chats'), 'the button turns round')
+  t.ok(texts(ui.root).includes('unpin'), 'the button turns round')
   t.equal(order(), 'varna first', 'pinned goes to the top')
 
   ui.clear(varna)
@@ -1744,7 +1887,7 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
   const said = () => [ana, ivo, bo].map((c) => ui.reachLine(c))
 
   t.deepStrictEqual(said(), ['online', 'online', 'offline'])
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.pathsUp(), 2)
   steady.begin()
 
@@ -1754,7 +1897,7 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   ways.irc = 'up'
   steady.check()
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.deepStrictEqual(said(), ['online', 'online', 'offline'])
   t.equal(ui.role('lora'), 'loading')
   // Which way a message really goes is never the old one.
@@ -1800,7 +1943,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   })
   ui.setLinking({ ...ui.linking, ...linking })
   steady.begin()
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, 'finding your phone')
   t.equal(ui.reachLine(ana), 'online')
   t.deepStrictEqual(ui.phoneNow(), { status, near: [ana.id] }, 'kept for the next start')
@@ -1809,7 +1952,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   ui.setLinking({ ...ui.linking, online: true })
   time.tick(120_000)
   t.equal(ui.reachLine(ana), 'online')
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, undefined, 'the phone is there')
 
   // Its radio drops and is coming back: the line stays, and what a message
@@ -1818,7 +1961,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   messenger.setRemote({ ...status })
   steady.check()
   messenger.setRemote({ ...without, coming: ['lora'] })
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, 'radio loading', 'and never said to be sending over it')
   t.equal(messenger.route(), 'irc')
   time.tick(60_000)
@@ -1981,6 +2124,9 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   t.equal(onboarding.step, 'ways', 'done comes back to the ways page')
   shown = texts(ui.root)
   t.ok(shown.includes('not logged in yet'))
+  const next = pressable(ui.root, 'next')!
+  t.equal(next.style.alignSelf, 'stretch', 'as wide as the page')
+  t.equal(next.style.alignItems, 'center', 'with its word in the middle')
 
   onboarding.next()
   t.ok(finished)
@@ -2594,8 +2740,13 @@ test('the radio screen: private channels stay on the radio, public ones name the
     'a private channel never offers IRC'
   )
   t.ok(shown.includes('only on the radio'))
-  t.ok(shown.includes('EU_868'), 'the radio details')
   t.notOk(shown.includes('irc setup ›'), 'IRC has its own screen')
+  t.notOk(shown.includes('EU_868'))
+
+  ui.radio.state = 'on'
+  ui.render()
+  const says = texts(ui.root).filter((value) => value.includes('EU_868'))
+  t.deepStrictEqual(says, ['EU_868 · LONG_FAST'], 'its settings once it is connected, said once')
 })
 
 test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {
@@ -3165,7 +3316,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   )
 })
 
-test('radio channels say lora and irc, lora only, or waiting for the radio', (t) => {
+test('radio channels say radio and irc, radio only, or waiting for the radio', (t) => {
   const paired = new Messenger({ mesh: true, ircChannel: '#sofia' })
   const alone = new Messenger({ mesh: true })
   const ui = new Ui(alone, actions(), { compact: true, setup: fresh() })
@@ -3179,18 +3330,18 @@ test('radio channels say lora and irc, lora only, or waiting for the radio', (t)
   const channels = [{ index: 0, name: '', role: 1, private: false }]
   alone.setRadioChannels(channels)
   paired.setRadioChannels(channels)
-  t.equal(roomOf(alone, mesh).reach, 'lora only')
+  t.equal(roomOf(alone, mesh).reach, 'radio only')
   t.deepStrictEqual(
     roomOf(alone, mesh).paths.map((p) => p.network),
     ['lora']
   )
-  t.equal(roomOf(paired, sofia).reach, 'lora and irc')
+  t.equal(roomOf(paired, sofia).reach, 'radio and irc')
   t.deepStrictEqual(
     roomOf(paired, sofia).paths.map((p) => p.network),
     ['lora', 'irc']
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
-  t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+  t.equal(ui.reachLine(mesh), 'radio only', 'the same under its name')
 })
 
 test('each path says whether it is private: a lock, one word, and who can read it on tap', async (t) => {
@@ -4431,7 +4582,7 @@ test('what is wrong with a message shows without its details', (t) => {
   msg.state = 'failed'
   ui._thread._toggle(msg)
   t.ok(sheet().includes(meaning(msg)), 'that it failed, and why')
-  t.ok(sheet().includes('retry on lora'))
+  t.ok(sheet().includes('retry by radio'))
 
   // Someone else's login, under the nick of a contact you met.
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
@@ -5738,19 +5889,22 @@ test('a tap on what a reply answers goes to it, however far up, and lights it', 
 
   hear('↩️ "mila|mt: not here...": 👍')
   ui.render()
-  t.ok(texts(thread._list).includes('↩️ mila: not here...'), 'to one not here: above, as quoted')
+  t.ok(
+    texts(thread._list).includes('↩\uFE0E mila: not here...'),
+    'to one not here: above, as quoted'
+  )
   t.ok(texts(thread._list).includes('👍'), 'and the answer alone')
   await wait(400)
 
   // In view already: only lit.
   const end = thread._list.contentOffset.y
-  await pressOn(ui, '↩️ ivan: far up')
+  await pressOn(ui, '↩\uFE0E ivan: far up')
   await wait(50)
   t.equal(thread._list.contentOffset.y, end, 'stays')
   t.ok(texts(thread._lit.node).includes('far up'))
   t.equal(thread._open, null, 'its details stay shut')
 
-  await pressOn(ui, '↩️ ivan: message 10')
+  await pressOn(ui, '↩\uFE0E ivan: message 10')
   // Taken now: on a slow machine it's out again before the scroll is done.
   const lit = thread._lit.node
   t.equal(lit.style.backgroundColor, colors.line)
@@ -6404,7 +6558,7 @@ test('a line where a chat stops being private is a bar, and one says it is again
   ui.render()
   const shown = texts(ui.root)
   t.ok(shown.includes('now over irc · not private'))
-  t.ok(shown.includes('now over nostr · private again'))
+  t.ok(shown.includes('now over nostr · private'))
 
   // From one private way to another, nothing is said.
   const four = messenger.thread(lena).at(-1)!
@@ -6422,8 +6576,8 @@ test('private again over their log says which link carried it', (t) => {
   messenger.send(lena, 'one')
   const two = messenger.send(lena, 'two', { via: 'log' })
   for (const [link, words] of [
-    ['bluetooth', 'now over bluetooth · private again'],
-    ['direct', 'now over a direct connection · private again']
+    ['bluetooth', 'now over bluetooth · private'],
+    ['direct', 'now over a direct connection · private']
   ] as const) {
     two.link = link
     messenger.emit('update', two)
@@ -6462,7 +6616,7 @@ test('a private message whose copy came an open way is a bar, named for that way
   two.also = 'irc'
   messenger.emit('update', two)
   ui.render()
-  t.deepStrictEqual(now(), ['now over irc · not private', 'now over nostr · private again'])
+  t.deepStrictEqual(now(), ['now over irc · not private', 'now over nostr · private'])
 })
 
 test('after one still waiting in their log, going public is said', (t) => {
@@ -6934,7 +7088,7 @@ test("a machine's question shows its answers as buttons, until one is given", as
   ui.render()
   t.deepStrictEqual(outs, [{ text: 'yes', answering: 'a'.repeat(64) }], 'once')
   t.notOk(says('no'), 'nothing left to tap')
-  t.ok(says('↩️ nas: restart tonight?'), 'and what was answered')
+  t.ok(says('↩\uFE0E nas: restart tonight?'), 'and what was answered')
 })
 
 test('buttons on the screen still work once a linked device has every message anew', async (t) => {
@@ -8118,8 +8272,8 @@ test('a network icon follows who someone turns out to be, and quotes keep the wh
   stream.serve(':kit!u@h PRIVMSG #hills :↩️ "rowan|mc: that path...": oh no\r\n')
   ui.select(messenger.contacts.get('#hills')!)
   const said = texts(ui._thread._list.content)
-  t.ok(said.includes('↩️ rowan|mt: the hut is open today'), 'no icon there, so whole')
-  t.ok(said.includes('↩️ rowan|mc: that path is shut today'))
+  t.ok(said.includes('↩\uFE0E rowan|mt: the hut is open today'), 'no icon there, so whole')
+  t.ok(said.includes('↩\uFE0E rowan|mc: that path is shut today'))
 
   // Someone on the radio turns out to be on IRC too: no longer on one network.
   const tomas = messenger.contacts.add({ node: '!5b0d2c44', name: 'Tomas', saved: true })

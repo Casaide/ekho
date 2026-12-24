@@ -37,8 +37,15 @@ export function awayOf(ui: Ui, at: Point): string {
 export function sentPosition(ui: Ui, position: Position, by: string | null): any {
   const said = [...(by === null ? [] : ['sent by ' + by]), awayOf(ui, position)]
   return panel([
-    text(placeOf(ui, position), { color: colors.text, fontSize: 16, fontWeight: 'bold' }, 1),
-    text(said.filter((s) => s !== '').join(' · '), { color: colors.text, fontSize: 13 }),
+    text(
+      style.say(placeOf(ui, position)),
+      { color: colors.text, fontSize: 16, fontWeight: 'bold' },
+      1
+    ),
+    text(style.say(said.filter((s) => s !== '').join(' · '), [by ?? '']), {
+      color: colors.text,
+      fontSize: 13
+    }),
     ...(position.about > 0
       ? [
           text(style.say('somewhere within ' + far(position.about) + ' of the middle'), {
@@ -106,12 +113,12 @@ export default class Choosing {
     const { locked, word, says } = this._privacy(contact)
     const cancel = button('cancel', () => this.ui.back(), chip(colors.text))
     const title = text(
-      'send a position to ' + displayName(contact),
+      style.say('send a position to ' + displayName(contact), [displayName(contact)]),
       { color: colors.text, fontSize: 16, fontWeight: 'bold' },
       1
     )
     const line = (value: string) =>
-      text(value, { color: colors.soft, fontSize: 12, lineHeight: 17 })
+      text(style.say(value), { color: colors.soft, fontSize: 12, lineHeight: 17 })
     if (aim === null && mine === null) {
       return panel([
         title,
@@ -133,7 +140,7 @@ export default class Choosing {
     return panel([
       title,
       text(
-        placeOf(this.ui, at) + (mine === null ? '' : ' · ' + whose(mine)),
+        style.say(placeOf(this.ui, at) + (mine === null ? '' : ' · ' + whose(mine))),
         { color: colors.text, fontSize: 13 },
         1
       ),
@@ -147,7 +154,7 @@ export default class Choosing {
           ]),
       view({ flexDirection: 'row', gap: 8 }, [
         lock(locked),
-        text(word + ': ' + says, {
+        text(style.say(word + ': ' + says, [displayName(contact)]), {
           color: locked ? colors.accent : colors.irc,
           fontSize: 12,
           lineHeight: 17,

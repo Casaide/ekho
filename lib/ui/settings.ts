@@ -136,8 +136,7 @@ export default class Settings {
           colors.text,
           () => this.ui.open('profile'),
           avatar(this.ui.ownSeed(), 38, {
-            picture: profiling?.mine() ?? null,
-            name: mine?.name ?? ''
+            picture: profiling?.mine() ?? null
           }),
           [mine?.name ?? '']
         )

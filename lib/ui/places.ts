@@ -93,7 +93,7 @@ export default class PlacesScreen {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           text(name, { color: colors.geo, fontSize: 12 }),
-          text(across(cell) + code, { color: colors.muted, fontSize: 11, flex: 1 }),
+          text(style.say(across(cell) + code), { color: colors.muted, fontSize: 11, flex: 1 }),
           link('unfollow', () => this.ui.actions.unfollowPlace(cell))
         ])
       )
@@ -135,9 +135,12 @@ export default class PlacesScreen {
     if (code === null && found.length === 0 && typed.length >= 2) {
       this._results.appendChild(
         text(
-          'no town called ' +
-            typed +
-            ". try another spelling, or paste a place's code from the bitchat app",
+          style.say(
+            'no town called ' +
+              typed +
+              ". try another spelling, or paste a place's code from the bitchat app",
+            [typed]
+          ),
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )
@@ -198,7 +201,7 @@ export default class PlacesScreen {
 function row(name: string, detail: string, following: boolean, follow: () => void): any {
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
     text(name, { color: colors.text, fontSize: 12 }),
-    text(detail, { color: colors.muted, fontSize: 11, flex: 1 }),
+    text(style.say(detail), { color: colors.muted, fontSize: 11, flex: 1 }),
     following
       ? text(style.say('following'), { color: colors.muted, fontSize: 11 })
       : link('follow', follow)

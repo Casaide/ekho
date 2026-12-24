@@ -66,7 +66,6 @@ export class DeviceCard {
       [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           this._dot,
-          text(style.say('lora'), { color: colors.lora, fontSize: 14, fontWeight: 'bold' }),
           this._title,
           this._role
         ]),
@@ -106,7 +105,7 @@ export class DeviceCard {
       const battery = this._battery()
       if (battery !== null) this._details.appendChild(battery)
       this._details.appendChild(
-        row('node', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
+        row('its id', (messenger.node ?? '') + (info.shortName ? ' · ' + info.shortName : ''))
       )
       this._details.appendChild(row('radios heard', messenger.heard.count() + ' · last 15m'))
       if (info.region) this._details.appendChild(row('region', info.region + ' · ' + info.preset))
@@ -208,12 +207,16 @@ export class DeviceCard {
 
     clear(this._details)
     if (this.ui.linking.online) {
-      this._details.appendChild(row('radio', status.radio ? 'connected' : 'not connected'))
+      this._details.appendChild(
+        row('radio', style.say(status.radio ? 'connected' : 'not connected'))
+      )
       const battery = this._battery()
       if (status.radio && battery !== null) this._details.appendChild(battery)
-      this._details.appendChild(row('irc', status.irc ? 'connected' : 'not connected'))
+      this._details.appendChild(row('irc', style.say(status.irc ? 'connected' : 'not connected')))
       this._details.appendChild(row('radios heard', status.heard + ' · last 15m'))
-      this._details.appendChild(row('route', status.route))
+      this._details.appendChild(
+        row('route', style.say(status.route === 'lora' ? 'radio' : status.route))
+      )
     }
     clear(this._buttons)
   }

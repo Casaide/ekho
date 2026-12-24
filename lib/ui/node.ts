@@ -53,7 +53,9 @@ export default class NodeScreen {
       text(named(user), { color: colors.text, fontSize: 17, fontWeight: 'bold' }, 2)
     )
     content.appendChild(fact('radio', user.id))
-    content.appendChild(fact('its key', user.key === null ? 'not in the link' : short(user.key)))
+    content.appendChild(
+      fact('its key', user.key === null ? style.say('not in the link') : short(user.key))
+    )
 
     if (this.ui.isOwn(user.id)) {
       content.appendChild(says('this is your own radio.'))

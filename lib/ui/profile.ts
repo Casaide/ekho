@@ -91,8 +91,10 @@ export class ProfileForm {
     const filled =
       suggestion !== null && this._name.value === suggestion.name
         ? text(
-            (suggestion.from === 'radio' ? "your radio's name" : 'your irc nick') +
-              ' · change it if you like',
+            style.say(
+              (suggestion.from === 'radio' ? "your radio's name" : 'your irc nick') +
+                ' · change it if you like'
+            ),
             { color: colors.muted, fontSize: 11 }
           )
         : view({})
@@ -120,7 +122,7 @@ export class ProfileForm {
     }
     const error = this._error ?? this.pick.error
     if (error !== null) {
-      this.root.appendChild(text(error, { color: colors.failed, fontSize: 11 }))
+      this.root.appendChild(text(style.say(error), { color: colors.failed, fontSize: 11 }))
     }
 
     if (this._short) {
@@ -269,17 +271,21 @@ export default class ProfileScreen {
     content.appendChild(
       view({ gap: 2, paddingTop: 6 }, [
         text(
-          'who sees this · ' +
-            (this.ui.setup.publicProfile
-              ? 'everyone'
-              : 'your saved contacts, and people in your private channels'),
+          style.say(
+            'who sees this · ' +
+              (this.ui.setup.publicProfile
+                ? 'everyone'
+                : 'your saved contacts, and people in your private channels')
+          ),
           { color: colors.text, fontSize: 12 }
         ),
         text(
-          (this.ui.setup.publicProfile
-            ? ''
-            : 'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. ') +
-            'only a small copy of the picture goes; where and when it was taken stays here.',
+          style.say(
+            (this.ui.setup.publicProfile
+              ? ''
+              : 'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. ') +
+              'only a small copy of the picture goes; where and when it was taken stays here.'
+          ),
           { color: colors.muted, fontSize: 11, lineHeight: 16 }
         )
       ])
@@ -294,24 +300,29 @@ export default class ProfileScreen {
       [
         'radio',
         radio.longName === null
-          ? 'not connected'
+          ? style.say('not connected')
           : radio.longName + (radio.shortName ? ' · ' + radio.shortName : ''),
         'set on your radio',
         colors.lora
       ],
-      ['irc', nick || 'none', this.ui.setup.server.host, colors.irc],
+      ['irc', nick || style.say('none'), this.ui.setup.server.host, colors.irc],
       ['places', nick || 'anon', '', colors.geo],
       this.ui.setup.publicProfile
-        ? ['nostr', profiling.profiles.mine?.name || 'no name', 'public profile', colors.nostr]
-        : ['nostr', 'no public profile', '', colors.nostr]
+        ? [
+            'nostr',
+            profiling.profiles.mine?.name || style.say('no name'),
+            'public profile',
+            colors.nostr
+          ]
+        : ['nostr', style.say('no public profile'), '', colors.nostr]
     ]
     for (const [path, name, note, color] of rows) {
       content.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }, [
-          text(path, { color, fontSize: 12, fontWeight: 'bold', width: 52 }),
+          text(style.say(path), { color, fontSize: 12, fontWeight: 'bold', width: 52 }),
           view({ flex: 1 }, [
             text(name, { color: colors.text, fontSize: 12 }, 1),
-            ...(note ? [text(note, { color: colors.muted, fontSize: 11 }, 1)] : [])
+            ...(note ? [text(style.say(note), { color: colors.muted, fontSize: 11 }, 1)] : [])
           ])
         ])
       )
@@ -340,13 +351,15 @@ export default class ProfileScreen {
     )
     content.appendChild(
       text(
-        (setup.nostr ? '' : 'nostr is off, so nothing changes until you turn it on. ') +
-          (on ? 'it goes' : 'once on, it goes') +
-          ' to your nostr relays, where anyone can read it, in other apps too' +
-          (setup.nick === ''
-            ? '. '
-            : ', and shows that your irc nick and nostr key are both you. ') +
-          'turning this off while nostr is on takes it down, but copies people made can stay.',
+        style.say(
+          (setup.nostr ? '' : 'nostr is off, so nothing changes until you turn it on. ') +
+            (on ? 'it goes' : 'once on, it goes') +
+            ' to your nostr relays, where anyone can read it, in other apps too' +
+            (setup.nick === ''
+              ? '. '
+              : ', and shows that your irc nick and nostr key are both you. ') +
+            'turning this off while nostr is on takes it down, but copies people made can stay.'
+        ),
         { color: colors.muted, fontSize: 11, lineHeight: 16 }
       )
     )

@@ -196,7 +196,7 @@ export default class ChannelScreen {
         { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 },
         1
       ),
-      text(said, {
+      text(style.say(said), {
         color:
           said === 'send' ? colors.accent : sent!.state === 'failed' ? colors.failed : colors.muted,
         fontSize: 13

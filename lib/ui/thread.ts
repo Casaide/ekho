@@ -2,7 +2,14 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
-import { EACH, RELAY_SEES, hostOf, whatConnects, whyConnect } from './contact.ts'
+import {
+  EACH,
+  RELAY_SEES,
+  hostOf,
+  namesIn as askNames,
+  whatConnects,
+  whyConnect
+} from './contact.ts'
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
@@ -662,8 +669,10 @@ export default class Thread {
         [
           text(
             mate
-              ? 'in ' + contact.room + ' with you · not in your contacts'
-              : 'message request · not in your contacts · reply to accept',
+              ? style.say('in ' + contact.room + ' with you · not in your contacts', [
+                  contact.room!
+                ])
+              : style.say('message request · not in your contacts · reply to accept'),
             { color: colors.muted, fontSize: 11 }
           ),
           view({ flexDirection: 'row', gap: 8 }, [
@@ -684,6 +693,7 @@ export default class Thread {
   // Someone you know from IRC or the radio asks to connect on ekho.
   _renderAsking(contact: Contact, ask: Message): void {
     const { messenger } = this.ui
+    const who = this.ui.called(contact).name
     this._request.appendChild(
       view(
         {
@@ -693,11 +703,11 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(this.ui.called(contact).name + ' wants to connect on ekho', {
+          text(style.say(who + ' wants to connect on ekho', [who]), {
             color: colors.text,
             fontSize: 12
           }),
-          text(whatConnects(messenger, ask), {
+          text(style.say(whatConnects(messenger, ask), askNames(messenger, ask)), {
             color: colors.muted,
             fontSize: 11,
             lineHeight: 16
@@ -717,6 +727,7 @@ export default class Thread {
   // Someone in your contacts wants to connect directly over the internet.
   _renderDirect(contact: Contact): void {
     const { messenger } = this.ui
+    const who = this.ui.called(contact).name
     this._request.appendChild(
       view(
         {
@@ -726,11 +737,11 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(this.ui.called(contact).name + ' wants to connect directly', {
+          text(style.say(who + ' wants to connect directly', [who]), {
             color: colors.text,
             fontSize: 12
           }),
-          text(EACH, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          text(style.say(EACH), { color: colors.muted, fontSize: 11, lineHeight: 16 }),
           view({ flexDirection: 'row', gap: 8 }, [
             button('allow', () => messenger.setDirect(contact, true), chip(colors.accent)),
             button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
@@ -754,12 +765,12 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(name + ' wants your messages to use only this relay', {
+          text(style.say(name + ' wants your messages to use only this relay', [name]), {
             color: colors.text,
             fontSize: 12
           }),
           text(hostOf(url), { color: colors.nostr, fontSize: 12 }),
-          text(RELAY_SEES, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          text(style.say(RELAY_SEES), { color: colors.muted, fontSize: 11, lineHeight: 16 }),
           view({ flexDirection: 'row', gap: 8 }, [
             button('allow', () => messenger.setOnlyRelay(contact, url), chip(colors.accent)),
             button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
@@ -788,19 +799,25 @@ export default class Thread {
         },
         [
           text(
-            'this place and the irc channel ' +
-              channel +
-              ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
+            style.say(
+              'this place and the irc channel ' +
+                channel +
+                ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
+              [channel]
+            ),
             { color: colors.soft, fontSize: 12, lineHeight: 18 }
           ),
           text(
-            'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
-              name +
-              ' moves into ' +
-              channel +
-              '; you can split it off again from ' +
-              channel +
-              "'s details.",
+            style.say(
+              'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
+                name +
+                ' moves into ' +
+                channel +
+                '; you can split it off again from ' +
+                channel +
+                "'s details.",
+              [name, channel]
+            ),
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           ),
           view({ flexDirection: 'row', gap: 8 }, [
@@ -1529,7 +1546,7 @@ export default class Thread {
     if (msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
+          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry by radio',
           () => this._act(() => this.ui.messenger.retry(msg)),
           { ...chip(colors.text), ...tall }
         )
@@ -1606,15 +1623,15 @@ export default class Thread {
     const mine = msg.state !== 'received'
     const row = (name: string, value: string, color: string = colors.text) =>
       view({ flexDirection: 'row', gap: 10 }, [
-        text(name, { color: colors.muted, fontSize: 12, width: 64 }),
+        text(style.say(name), { color: colors.muted, fontSize: 12, width: 64 }),
         text(value, { color, fontSize: 12, flex: 1 })
       ])
     const rows: any[] = []
     const now = this.ui.messenger.now()
     // Held by a relay and come in long after: it's where it was written.
     const late = msg.late === true ? ' · reached you later' : ''
-    rows.push(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
-    rows.push(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    rows.push(row('when', style.say(dayLabel(msg.time, now) + ' ' + clock(msg.time) + late)))
+    rows.push(row('from', mine ? style.say('you') : (msg.from ?? displayName(contact))))
     if (msg.source !== undefined) rows.push(row('sent by', msg.source))
     const sender = mine ? null : this.ui.messenger.sender(msg)
     // Under a nick or a radio's name in a channel: whose it is, if you saved
@@ -1636,11 +1653,13 @@ export default class Thread {
       const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
       const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
       if (proven !== null) {
-        rows.push(row('who', explain(proven, displayName(sender), msg, sender)))
+        const name = displayName(sender)
+        const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
+        rows.push(row('who', style.say(explain(proven, name, msg, sender), names)))
       }
     }
     if (!mine && msg.automated !== undefined) {
-      rows.push(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
+      rows.push(row('auto', style.say('looks automated: ' + automatedWhy(msg.automated))))
     }
     const english = mine
       ? (msg.wrote ?? null)
@@ -1663,20 +1682,38 @@ export default class Thread {
       rows.push(row('link', lines(url, this._linkWidth()).join('\n')))
     }
     rows.push(
-      row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
+      row(
+        'path',
+        style.say(this._path(msg) + (msg.address ? ' · ' + msg.address : ''), [msg.address ?? '']),
+        pathColor(msg.via)
+      )
     )
     for (const [emoji, who] of byEmoji(this._reactions(msg))) {
       const names = who.map((r) =>
         r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
       )
-      rows.push(row(emoji, names.join(', ')))
+      rows.push(
+        row(
+          emoji,
+          style.say(
+            names.join(', '),
+            who.map((r) => r.from ?? '')
+          )
+        )
+      )
     }
     const lock = privacyOf(this.ui.messenger, contact, msg)
-    rows.push(row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked)))
+    rows.push(
+      row(
+        lock.locked ? 'private' : 'open',
+        style.say(lock.says, [displayName(contact)]),
+        lockColor(lock.locked)
+      )
+    )
     rows.push(
       row(
         'state',
-        msg.state + ' · ' + meaning(msg),
+        style.say(msg.state + ' · ' + meaning(msg)),
         msg.state === 'failed' ? colors.failed : colors.text
       )
     )
@@ -1814,7 +1851,7 @@ export default class Thread {
           view({ flexShrink: 1 }, [
             text(this.ui.calledIn(contact, msg, this._named(contact, msg)).name, small, 1)
           ]),
-          text('reacted ' + loneReaction(msg.text), small),
+          text(style.say('reacted ' + loneReaction(msg.text)), small),
           this._lockOf(msg)
         ]
       ),
@@ -1892,7 +1929,7 @@ export default class Thread {
       }
       // Another key or login than theirs before; tapping the message says more.
       const change = changed(proven, msg)
-      if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
+      if (change !== null) head.push(text(style.say(change), { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
         head.push(text(style.say('looks automated'), { color: colors.muted, fontSize: 11 }))
@@ -1901,7 +1938,9 @@ export default class Thread {
     // The path is in the details. In a channel with a bridged place it's on
     // every message, as they mix.
     if (contact.places.length > 0) {
-      head.push(text('[' + this._path(msg) + ']', { color: pathColor(msg.via), fontSize: 11 }))
+      head.push(
+        text(style.say('[' + this._path(msg) + ']'), { color: pathColor(msg.via), fontSize: 11 })
+      )
     }
     // A stranger's links are words until the reader opens them up: no tap
     // that opens a page, no preview fetched, which would tell their server
@@ -2072,7 +2111,7 @@ export default class Thread {
     const above = under || goesOn ? [] : [top]
     const answers = (name: string, said: string, paddingHorizontal: number) =>
       text(
-        '↩️ ' + name + ': ' + said,
+        ANSWERS + ' ' + name + ': ' + said,
         {
           color: colors.muted,
           fontSize: 12,
@@ -2250,7 +2289,11 @@ export default class Thread {
     const said = this._sharedSays(contact, msg)
     if (said === null) return null
     if (said.id === null) {
-      return text(said.words, { color: colors.muted, fontSize: 12, paddingHorizontal: 18 })
+      return text(style.say(said.words), {
+        color: colors.muted,
+        fontSize: 12,
+        paddingHorizontal: 18
+      })
     }
     const { id } = said
     const open = () => this.ui.showRadio(id)
@@ -2579,7 +2622,10 @@ export default class Thread {
     }[ask]
     const words = view({ gap: 3, cursor: 'pointer' }, [
       text(
-        mine ? 'you asked ' + name + ' to connect on ekho' : name + ' asked to connect on ekho',
+        style.say(
+          mine ? 'you asked ' + name + ' to connect on ekho' : name + ' asked to connect on ekho',
+          [name]
+        ),
         {
           color: colors.text,
           fontSize: 13,
@@ -2589,7 +2635,7 @@ export default class Thread {
       ...(how === null
         ? []
         : [
-            text(how, {
+            text(style.say(how, [name, ...askNames(messenger, msg)]), {
               color: ask === 'yes' ? colors.accent : colors.muted,
               fontSize: 11,
               lineHeight: 16
@@ -2642,7 +2688,7 @@ export default class Thread {
         cursor: 'pointer'
       },
       [
-        text(what, { color: colors.lora, fontSize: 11 }, 1),
+        text(style.say(what), { color: colors.lora, fontSize: 11 }, 1),
         text(name, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
       ]
     )
@@ -2669,7 +2715,10 @@ export default class Thread {
         children
       )
     const about = text(
-      (kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name,
+      style.say((kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name, [
+        site(url),
+        name
+      ]),
       {
         color: colors.muted,
         fontSize: 11
@@ -2682,7 +2731,7 @@ export default class Thread {
     if (playing?.id !== id) {
       return press(
         card([
-          text('▶ play ' + (kind === 'audio' ? 'sound' : 'video'), {
+          text(style.say('▶ play ' + (kind === 'audio' ? 'sound' : 'video')), {
             color: colors.accent,
             fontSize: 13,
             fontWeight: 'bold'
@@ -2924,7 +2973,7 @@ export default class Thread {
     this._replying.style = { flexDirection: 'row', alignItems: 'center', gap: 8 }
     this._replying.appendChild(
       text(
-        '↩️ replying to ' + this.ui.messenger.replyTo(msg).slice(3, -2),
+        style.say(ANSWERS + ' replying to ') + this.ui.messenger.replyTo(msg).slice(3, -2),
         {
           color: colors.soft,
           fontSize: 12,
@@ -2982,7 +3031,13 @@ export default class Thread {
         remove
       ])
     )
-    this._added.appendChild(text(how, { color: colors.muted, fontSize: 11, lineHeight: 16 }, 3))
+    this._added.appendChild(
+      text(
+        style.say(how, [this.ui.called(contact).name]),
+        { color: colors.muted, fontSize: 11, lineHeight: 16 },
+        3
+      )
+    )
   }
 
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
@@ -3034,6 +3089,7 @@ export default class Thread {
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
     this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
       .filter((line) => line !== '')
+      .map((line) => style.say(line, [this.ui.called(contact).name]))
       .join('\n')
     const look = style.composer.told(lock.locked)
     this._told.children[0].style = look.bar
@@ -3135,7 +3191,10 @@ export default class Thread {
     this._askedAt = messenger.now()
     const { word } = style.composer.send(true, colors.accent)
     this.say(
-      'not private any more: ' + word + ' again to send it over ' + pathName(this._via(contact))
+      'not private any more: ' +
+        word +
+        ' again to send it over ' +
+        (this._via(contact) === 'lora' ? 'the radio' : pathName(this._via(contact)))
     )
     this.render()
     return true
@@ -3247,7 +3306,7 @@ export default class Thread {
       press(
         view(look.box, [
           view(look.bar),
-          view(look.words, [text(label, look.label), text(line, look.line)])
+          view(look.words, [text(style.say(label), look.label), text(line, look.line)])
         ]),
         () => {
           if (tr!.state === 'failed') this._fetchTranslator()
@@ -3499,6 +3558,7 @@ export default class Thread {
     }
 
     const asking = this.ui.whois(asked.nick, (info) => {
+      // What someone says of themselves, word for word.
       const said = whoisText(asked.nick, info)
       this.say(said, [said])
     })
@@ -3569,7 +3629,8 @@ export default class Thread {
 // Something that happened, not something said. In a room it's all there is, so
 // each says when.
 function happened(contact: Contact, msg: Message): any {
-  const words = contact.fleet === null ? msg.text : clock(msg.time) + '  ' + msg.text
+  const said = style.say(msg.text, [displayName(contact)])
+  const words = contact.fleet === null ? said : clock(msg.time) + '  ' + msg.text
   return text(words, {
     color: contact.fleet === null ? colors.muted : colors.soft,
     fontSize: contact.fleet === null ? 11 : 13,
@@ -3588,10 +3649,10 @@ function afresh(msg: Message): any {
 }
 
 // Where who can read it changes, with the lock: a bar across the chat once
-// others can, green when private again.
+// others can, green when only they can.
 function turn(now: string, sealed: boolean): any {
   const look = style.turn(sealed)
-  const words = now + (sealed ? ' · private again' : ' · not private')
+  const words = now + (sealed ? ' · private' : ' · not private')
   return view(look.box, [
     view(look.edge),
     view(look.row, [
@@ -3603,6 +3664,9 @@ function turn(now: string, sealed: boolean): any {
     view(look.edge)
   ])
 }
+
+// Before what's answered: as text, or a phone draws it as an emoji's box.
+const ANSWERS = '↩\uFE0E'
 
 const DIRECTLY = 'goes straight to their phone over the internet · direct connection'
 
@@ -3800,6 +3864,7 @@ function pathName(via: Via, link?: LinkKind): string {
 
 // How a message came or went, after 'over'.
 function over(msg: Message, via: Via = msg.via): string {
+  if (via === 'lora') return 'the radio'
   if (via !== 'log' || msg.link === 'bluetooth') return pathName(via, msg.link)
   return msg.link === 'direct' ? 'a direct connection' : 'a link between your phones'
 }

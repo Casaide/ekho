@@ -66,14 +66,7 @@ export default class RadioScreen {
 
     const shown = this.ui.setup.mesh
     content.appendChild(label('channel messages'))
-    content.appendChild(
-      switchRow(
-        'show radio channel messages',
-        "from everyone on your radio's channels, strangers too. off: only messages sent to you.",
-        shown,
-        () => this.ui.toggleMesh()
-      )
-    )
+    content.appendChild(meshSwitch(this.ui))
 
     content.appendChild(label('channels on this radio'))
     const rooms = this._rooms(info.channels)
@@ -101,14 +94,19 @@ export default class RadioScreen {
           }),
           view({ flex: 1, gap: 2 }, [
             text(room.name, { color: colors.text, fontSize: 13 }),
-            text(channel === null ? 'not on the radio now' : pairing(channel, irc), {
-              color: colors.soft,
-              fontSize: 11
-            })
+            text(
+              style.say(channel === null ? 'not on the radio now' : pairing(channel, irc), [
+                irc ?? ''
+              ]),
+              {
+                color: colors.soft,
+                fontSize: 11
+              }
+            )
           ]),
           ...(choose
             ? [
-                text(room.shown ? 'shown' : 'hidden', {
+                text(style.say(room.shown ? 'shown' : 'hidden'), {
                   color: room.shown ? colors.accent : colors.muted,
                   fontSize: 12
                 })
@@ -130,12 +128,6 @@ export default class RadioScreen {
 
     if (!linked) {
       content.appendChild(link('+ new private channel', () => this.ui.openChannels(null)))
-    }
-
-    if (info.region !== null || info.preset !== null) {
-      content.appendChild(label('radio details'))
-      if (info.region !== null) content.appendChild(detail('region', info.region))
-      if (info.preset !== null) content.appendChild(detail('preset', info.preset))
     }
   }
 
@@ -204,6 +196,16 @@ export function pairing(channel: RadioChannel, paired: string | null): string {
   return paired === null ? 'only on the radio' : 'one chat with irc ' + paired
 }
 
+// Whether the radio's channels show. Each can be hidden on its own too.
+export function meshSwitch(ui: Ui): any {
+  return switchRow(
+    'show radio channel messages',
+    "from everyone on your radio's channels, strangers too. off: only messages sent to you.",
+    ui.setup.mesh,
+    () => ui.toggleMesh()
+  )
+}
+
 // A setting in words, with on or off on the right; tapping flips it. `names`:
 // those in it, shown as they are.
 export function switchRow(
@@ -242,13 +244,6 @@ export function switchRow(
 
 function note(value: string): any {
   return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
-}
-
-function detail(name: string, value: string): any {
-  return view({ flexDirection: 'row', paddingVertical: 4 }, [
-    text(name, { color: colors.muted, fontSize: 12, width: 110 }),
-    text(value, { color: colors.text, fontSize: 12, flex: 1 })
-  ])
 }
 
 export function picture({ source, squares }: Code): any {

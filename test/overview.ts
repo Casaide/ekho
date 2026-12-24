@@ -15,9 +15,9 @@ const quiet: Local = {
   near: 0
 }
 
-test('with radios heard, the line says lora and how many', (t) => {
+test('with radios heard, the line says radio and how many', (t) => {
   const line = overview({ ...quiet, radio: 'on', irc: 'on', lora: true, ircLive: true, heard: 5 })
-  t.deepStrictEqual(line, { tone: 'lora', head: 'lora', why: '5 radios heard', action: null })
+  t.deepStrictEqual(line, { tone: 'lora', head: 'radio', why: '5 radios heard', action: null })
   t.equal(overview({ ...quiet, radio: 'on', lora: true, heard: 1 }).why, '1 radio heard')
 })
 
@@ -91,7 +91,7 @@ test("a linked device shows the phone's route", (t) => {
   const remote = { radio: true, irc: true, heard: 3, route: 'lora' as const }
   t.deepStrictEqual(linkedOverview({ online: true, remote }), {
     tone: 'lora',
-    head: 'lora',
+    head: 'radio',
     why: 'via your phone · 3 radios heard',
     action: null
   })
@@ -135,7 +135,7 @@ test('with radios to pick from, the line asks which, and opens the radio', (t) =
 test('contacts close by over bluetooth are said beside the route', (t) => {
   const line = overview({ ...quiet, radio: 'on', lora: true, heard: 2, near: 1 })
   t.equal(line.tone, 'lora', 'bluetooth never sets the route')
-  t.equal(line.head, 'lora · bluetooth')
+  t.equal(line.head, 'radio · bluetooth')
   t.equal(line.why, '2 radios heard · 1 contact close by')
   t.equal(
     overview({ ...quiet, irc: 'on', ircLive: true, radio: 'on', near: 2 }).why,
@@ -149,7 +149,7 @@ test('contacts close by over bluetooth are said beside the route', (t) => {
 test('a path shown from before says it is loading, only where the line names it', (t) => {
   const held = { ...quiet, radio: 'connecting' as const, lora: true, held: ['lora'] }
   const line = overview(held)
-  t.equal(line.head, 'lora')
+  t.equal(line.head, 'radio')
   t.equal(line.why, 'radio loading', 'none heard yet, never 0')
   t.equal(line.loading, 'radio loading')
   t.equal(overview({ ...held, heard: 3 }).why, '3 radios heard')
@@ -159,7 +159,7 @@ test('a path shown from before says it is loading, only where the line names it'
 
   const remote = { radio: true, irc: true, heard: 1, route: 'lora' as const }
   const linked = linkedOverview({ online: true, remote, held: true })
-  t.equal(linked.head, 'lora')
+  t.equal(linked.head, 'radio')
   t.equal(linked.loading, 'finding your phone')
   const waiting = linkedOverview({ online: true, remote, loading: ['lora', 'irc'] })
   t.equal(waiting.loading, 'radio loading')
