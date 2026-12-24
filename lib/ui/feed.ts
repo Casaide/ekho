@@ -186,7 +186,10 @@ export default class Feed {
     if (recent.length === 0) {
       wanted.push(
         reuse('none', () =>
-          text('nothing yet. alerts show here as they come.', { color: colors.muted, fontSize: 12 })
+          text(style.say('nothing yet. alerts show here as they come.'), {
+            color: colors.muted,
+            fontSize: 12
+          })
         )
       )
     }

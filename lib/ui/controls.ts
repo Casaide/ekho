@@ -34,6 +34,7 @@ import {
   clock,
   dayLabel
 } from './kit.ts'
+import style from './style.ts'
 
 // What a tap is about to do, asked first or filled in.
 interface Asked {
@@ -141,13 +142,15 @@ export default class ControlsScreen {
     const content = this._list
     clear(content)
     if (fleets.error !== null) {
-      content.appendChild(says('controls did not start: ' + fleets.error, colors.failed))
+      content.appendChild(says(style.say('controls did not start: ' + fleets.error), colors.failed))
     } else if (role === null && !connecting) {
-      content.appendChild(says('nothing can be run until it answers. ekho keeps trying.'))
+      content.appendChild(
+        says(style.say('nothing can be run until it answers. ekho keeps trying.'))
+      )
     }
     if (role === 'pending') this._waiting(contact, content)
     if (role !== null && role !== 'pending' && things.length === 0) {
-      content.appendChild(says('nothing in it yet.'))
+      content.appendChild(says(style.say('nothing in it yet.')))
     }
     things.forEach((thing, i) => {
       if (i > 0) content.appendChild(rule())
@@ -159,9 +162,12 @@ export default class ControlsScreen {
   _waiting(contact: Contact, content: any): void {
     content.appendChild(
       says(
-        'nothing can be run until whoever runs ' +
-          displayName(contact) +
-          ' lets you in. on its console you are:'
+        style.say(
+          'nothing can be run until whoever runs ' +
+            displayName(contact) +
+            ' lets you in. on its console you are:',
+          [displayName(contact)]
+        )
       )
     )
     content.appendChild(
@@ -185,7 +191,7 @@ export default class ControlsScreen {
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
-    if (!online) top.appendChild(says(thing.old === 'forgotten' ? 'not known' : 'off'))
+    if (!online) top.appendChild(says(style.say(thing.old === 'forgotten' ? 'not known' : 'off')))
     if (wrong.length > 0) {
       top.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -257,7 +263,11 @@ export default class ControlsScreen {
   _logOf(contact: Contact, thing: Thing, now: number): any {
     const open = this._log === thing.key
     const name = view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
-      text(open ? 'hide log' : 'log ›', { color: colors.muted, fontSize: 13, lineHeight: 19 })
+      text(style.say(open ? 'hide log' : 'log ›'), {
+        color: colors.muted,
+        fontSize: 13,
+        lineHeight: 19
+      })
     ])
     const box = view({ gap: 8 }, [
       press(name, () => {
@@ -268,7 +278,7 @@ export default class ControlsScreen {
     ])
     if (!open) return box
     const lines = this.ui.fleets!.log(contact.fleet!, thing.key)
-    if (lines.length === 0) box.appendChild(says('nothing yet.'))
+    if (lines.length === 0) box.appendChild(says(style.say('nothing yet.')))
     // Another record began meanwhile, shorter than the page shown.
     if (this._from >= lines.length) this._from = 0
     let day = dayLabel(now, now)
@@ -378,7 +388,7 @@ export default class ControlsScreen {
       fields: fill.map(({ name, type }) => ({
         name,
         type,
-        input: input(type === 'bool' ? name + ' (yes or no)' : name)
+        input: input(type === 'bool' ? name + ' (yes or no)' : name, { exact: [name] })
       })),
       wrong: ''
     }

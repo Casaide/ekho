@@ -204,8 +204,15 @@ export function pairing(channel: RadioChannel, paired: string | null): string {
   return paired === null ? 'only on the radio' : 'one chat with irc ' + paired
 }
 
-// A setting in words, with on or off on the right; tapping flips it.
-export function switchRow(title: string, what: string, on: boolean, onpress: () => void): any {
+// A setting in words, with on or off on the right; tapping flips it. `names`:
+// those in it, shown as they are.
+export function switchRow(
+  title: string,
+  what: string,
+  on: boolean,
+  onpress: () => void,
+  names: string[] = []
+): any {
   return press(
     view(
       {
@@ -220,8 +227,8 @@ export function switchRow(title: string, what: string, on: boolean, onpress: () 
       },
       [
         view({ flex: 1, gap: 4 }, [
-          text(style.say(title), { color: colors.text, fontSize: 13 }),
-          text(style.say(what), { color: colors.soft, fontSize: 11, lineHeight: 16 })
+          text(style.say(title, names), { color: colors.text, fontSize: 13 }),
+          text(style.say(what, names), { color: colors.soft, fontSize: 11, lineHeight: 16 })
         ]),
         text(style.say(on ? 'on' : 'off'), {
           color: on ? colors.accent : colors.muted,

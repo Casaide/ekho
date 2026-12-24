@@ -87,7 +87,10 @@ export default class Devices {
     const app = waking.apps.find((a) => a.id === waking.app)?.name ?? 'your push app'
     const others = waking.apps.filter((a) => a.id !== waking.app)
     const use = others.map((a) =>
-      button('use ' + a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+      button('use ' + a.name, () => actions.usePushApp(a.id), {
+        ...chip(colors.accent),
+        names: [a.name]
+      })
     )
     switch (waking.status) {
       case 'app':

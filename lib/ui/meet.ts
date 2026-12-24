@@ -17,6 +17,7 @@ import {
   titled,
   crumbs
 } from './kit.ts'
+import style from './style.ts'
 
 // `‹ ~/add in person`: someone next to you, the three words both phones
 // show, and the two buttons. Nothing is saved until both people confirm.
@@ -61,7 +62,7 @@ export default class MeetScreen {
         avatar(keysSeed(meeting.card ?? {}), 38, { name: name ?? '' }),
         view({ flex: 1, gap: 3 }, [
           text(name ?? 'connecting…', { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
-          text('next to you', { color: colors.muted, fontSize: 11 })
+          text(style.say('next to you'), { color: colors.muted, fontSize: 11 })
         ])
       ])
     )

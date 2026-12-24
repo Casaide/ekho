@@ -79,11 +79,12 @@ function lined(value: string, style: { fontSize?: number }): object {
 
 export function input(
   placeholder: string,
-  opts: { secureTextEntry?: boolean; multiline?: boolean } = {}
+  opts: { secureTextEntry?: boolean; multiline?: boolean; exact?: string[] } = {}
 ): any {
-  const i = new TextInput(opts)
+  const { exact = [], ...own } = opts
+  const i = new TextInput(own)
   dimPlaceholder(i)
-  i.placeholder = style.say(placeholder)
+  i.placeholder = style.say(placeholder, exact)
   i.autoCapitalize = 'none'
   i.autoCorrect = false
   i.style = field()
@@ -417,7 +418,7 @@ export function primary(): { color: string } & object {
 
 // A label in a box that acts on a tap or click. Pointer events arrive on
 // views, so the text sits inside one. `exact`: someone's words or a name, shown
-// as they are in every look.
+// as they are in every look; `names`: those in it, if it's more than that.
 export function button(
   label: string,
   onpress: () => void,
@@ -426,14 +427,15 @@ export function button(
     fontSize?: number
     fontWeight?: string
     exact?: boolean
+    names?: string[]
     [key: string]: unknown
   },
   onhold?: () => void
 ): any {
-  const { color, fontSize = 12, fontWeight = 'normal', exact = false, ...box } = own
+  const { color, fontSize = 12, fontWeight = 'normal', exact = false, names = [], ...box } = own
   return press(
     view({ alignSelf: 'flex-start', ...box, cursor: 'pointer' }, [
-      text(exact ? label : style.say(label), { color, fontSize, fontWeight })
+      text(exact ? label : style.say(label, names), { color, fontSize, fontWeight })
     ]),
     onpress,
     onhold
@@ -860,8 +862,8 @@ export function pathRow(
   color: string,
   onpress?: () => void,
   lead: any = null,
-  // What it is starts with a name, shown as it is.
-  exact = false
+  // Those in what it is, shown as they are.
+  names: string[] = []
 ): any {
   const on = state === 'in use' || state === 'ready' || state === 'on' || state.startsWith('shown')
   const row = view(
@@ -875,7 +877,7 @@ export function pathRow(
     [
       ...(lead === null ? [] : [lead]),
       text(style.say(name), { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
-      text(exact ? detail : style.say(detail), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
+      text(style.say(detail, names), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
       text(style.say(state), { color: on ? colors.accent : colors.muted, fontSize: 12 })
     ]
   )
@@ -979,7 +981,7 @@ export function lock(locked: boolean, size = 12): any {
 
 // `// section`: a muted line above a group, with room above it so groups read
 // apart. `exact`: it starts with someone's name.
-export function label(value: string, exact = false): any {
+export function label(value: string, exact: boolean | string[] = false): any {
   const look = style.label(value, exact)
   return text(look.words, look.style)
 }

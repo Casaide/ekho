@@ -5,6 +5,7 @@ import type { Person } from '../presence.ts'
 import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
+import style from './style.ts'
 
 // Someone seen, `online` or `offline`: tapping opens their conversation,
 // starting one if there wasn't one. How they're around, and their nodes and
@@ -63,7 +64,11 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
     contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38, { name }),
     view({ flex: 1, gap: 3 }, [
       text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-      text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
+      text(
+        style.say('wrote ' + ago(messenger.now() - msg.time)),
+        { color: colors.muted, fontSize: 11 },
+        1
+      )
     ])
   ])
   if (!messenger.canOpen(msg)) return row

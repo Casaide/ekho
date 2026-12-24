@@ -1017,6 +1017,53 @@ test('the look and colour picked in the first run show at once, and nothing put 
   t.equal(ui.onboarding._profile._name.value, 'mira')
   ui.onboarding.next()
   t.equal(ui.onboarding.step, 'ways')
+
+  // A login typed, then back to try another look.
+  ui.form.host.value = 'irc.example.net'
+  ui.form.nick.value = 'mira'
+  ui.form.password.value = 'secret'
+  ui.setLook('signal')
+  t.equal(ui.form.host.value, 'irc.example.net')
+  t.equal(ui.form.nick.value, 'mira')
+  t.equal(ui.form.password.value, 'secret')
+})
+
+test('settings stays where it was when the look changes', async (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true })
+  const window = new Window(380, 500)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    window.hide()
+    ui.setTheme('phosphor')
+  })
+  ui.open('settings')
+  await until(() => {
+    ui._settings.at = 200
+    return ui._settings.at === 200
+  })
+  ui.setTheme('pink')
+  await until(() => ui._settings.at === 200)
+  t.equal(ui._settings.at, 200)
+})
+
+test('a name in the first run and in settings is as it is in the calm look', (t) => {
+  const messenger = new Messenger({ ircChannels: [] })
+  const ui = new Ui(messenger, actions(), { compact: true, onboarded: false, setup: fresh() })
+  t.teardown(() => ui.setLook('signal'))
+  ui.setLook('calm')
+  ui.setup = {
+    ...ui.setup,
+    irc: true,
+    nick: 'mira',
+    server: { ...ui.setup.server, host: 'irc.example.net' }
+  }
+  ui.irc.state = 'on'
+  ui.onboarding.goTo('ways')
+  t.ok(texts(ui.root).includes('mira on irc.example.net'))
+  ui.finishOnboarding()
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('irc.example.net · as mira'))
 })
 
 test('a theme chosen before shows from the start', (t) => {

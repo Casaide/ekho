@@ -27,7 +27,7 @@ import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import theme from '../theme.ts'
 import type { LookName } from '../theme.ts'
-import { wear } from './style.ts'
+import style, { wear } from './style.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
   avatar,
@@ -732,7 +732,7 @@ export default class Ui extends EventEmitter {
     this._left = view({ width: 320 })
     this._center = swipeable(view({ flex: 1 }))
     this._right = view({ width: 320 })
-    this._hint = text('pick a chat', { color: colors.muted, fontSize: 13, padding: 24 })
+    this._hint = text(style.say('pick a chat'), { color: colors.muted, fontSize: 13, padding: 24 })
     this._panes = view({ flex: 1, flexDirection: 'row' }, [
       this._left,
       view({ width: 1, backgroundColor: colors.line }),
@@ -787,6 +787,7 @@ export default class Ui extends EventEmitter {
     const drafts = this._thread.drafts()
     const settings = this._settings.at
     const first = this._onboarding.kept()
+    const login = this.form.kept()
     this._log.close()
     this._thread.close()
     clear(this.root)
@@ -798,6 +799,7 @@ export default class Ui extends EventEmitter {
     this._setup.joined = joined
     this._chats.requests = requests
     this._onboarding.restore(first)
+    this.form.restore(login)
     this.render()
     this._settings.at = settings
   }

@@ -28,11 +28,11 @@ export default {
   corner: { panel: 6, button: 4 },
 
   // Words of the app's own, never anyone's: as written, all in small letters.
-  say: (words: string) => words,
+  say: (words: string, _exact: string[] = []) => words,
   // Where a screen is, before its name: `~/settings/`.
   path: (words: string) => words,
   // Over a group of things: `// your devices`.
-  label(words: string, _exact = false) {
+  label(words: string, _exact: boolean | string[] = false) {
     return {
       words: '// ' + words,
       style: { color: colors.muted, fontSize: 11, fontWeight: 'normal', marginTop: 10 }

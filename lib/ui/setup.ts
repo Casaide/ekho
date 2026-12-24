@@ -59,7 +59,9 @@ export default class Setup {
     detach(this.ui.form.root)
     clear(content)
 
-    content.appendChild(text('irc', { color: colors.text, fontSize: 16, fontWeight: 'bold' }))
+    content.appendChild(
+      text(style.say('irc'), { color: colors.text, fontSize: 16, fontWeight: 'bold' })
+    )
     content.appendChild(
       text(
         "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
@@ -140,11 +142,13 @@ export default class Setup {
   chips(): any {
     const wrap = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
     if (this.channels === null) {
-      wrap.appendChild(text('log in to see them', { color: colors.muted, fontSize: 12 }))
+      wrap.appendChild(text(style.say('log in to see them'), { color: colors.muted, fontSize: 12 }))
       return wrap
     }
     if (this.channels.length === 0) {
-      wrap.appendChild(text('the server lists none', { color: colors.muted, fontSize: 12 }))
+      wrap.appendChild(
+        text(style.say('the server lists none'), { color: colors.muted, fontSize: 12 })
+      )
       return wrap
     }
 

@@ -17,6 +17,7 @@ import {
   titled
 } from './kit.ts'
 import { fact } from './machines.ts'
+import style from './style.ts'
 
 // Whose radio a Meshtastic contact link is, opened from a chat, pasted or
 // searched for: adding it to someone, and giving its key to your own radio.
@@ -36,7 +37,7 @@ export default class NodeScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
-        titled(text('a radio', { color: colors.text, fontSize: 18, fontWeight: 'bold' }))
+        titled(text(style.say('a radio'), { color: colors.text, fontSize: 18, fontWeight: 'bold' }))
       ]),
       this._body
     ])
@@ -86,14 +87,21 @@ export default class NodeScreen {
       const known = whose(holder)
       content.appendChild(
         known === null
-          ? says('this is how ekho reaches ' + displayName(holder) + '.')
-          : says(known + ' already has this radio.', colors.text)
+          ? says('this is how ekho reaches ' + displayName(holder) + '.', undefined, [
+              displayName(holder)
+            ])
+          : says(known + ' already has this radio.', colors.text, [displayName(holder)])
       )
       content.appendChild(
-        button('open ' + displayName(holder), () => this.ui.showInfo(holder), chip(colors.accent))
+        button('open ' + displayName(holder), () => this.ui.showInfo(holder), {
+          ...chip(colors.accent),
+          names: [displayName(holder)]
+        })
       )
       if (from === holder || (from !== null && known !== null)) {
-        if (from !== holder) content.appendChild(says(joinElsewhere(holder)))
+        if (from !== holder) {
+          content.appendChild(says(joinElsewhere(holder), undefined, [displayName(holder)]))
+        }
         return
       }
     }
@@ -125,19 +133,24 @@ export default class NodeScreen {
       content.appendChild(
         says(
           'sent under the name of ' + name + ', which anyone can use: ask them first.',
-          colors.irc
+          colors.irc,
+          [name]
         )
       )
     }
     content.appendChild(
-      button('add to ' + name, () => this._add(from), proven ? primary() : chip(colors.accent))
+      button('add to ' + name, () => this._add(from), {
+        ...(proven ? primary() : chip(colors.accent)),
+        names: [name]
+      })
     )
-    if (hasPrivateWay(from)) content.appendChild(says(radioFirst(from), colors.irc))
+    if (hasPrivateWay(from)) content.appendChild(says(radioFirst(from), colors.irc, [name]))
     if (holder !== null) {
       content.appendChild(
         says(
           'this joins ' + name + ' and ' + displayName(holder) + ' into one person, with one chat.',
-          colors.irc
+          colors.irc,
+          [name, displayName(holder)]
         )
       )
     }
@@ -246,6 +259,6 @@ function short(key: string): string {
   return key.slice(0, 4) + '…' + key.slice(-4)
 }
 
-function says(words: string, color: string = colors.muted): any {
-  return text(words, { color, fontSize: 12, lineHeight: 18 })
+function says(words: string, color: string = colors.muted, names: string[] = []): any {
+  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
 }

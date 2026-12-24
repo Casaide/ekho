@@ -21,6 +21,7 @@ import {
   bytes
 } from './kit.ts'
 import { switchRow, titleBar } from './radio.ts'
+import style from './style.ts'
 
 // Your picture, name and a line about you, to edit: in settings, and as a
 // step of the first run. Saved only when asked. The screen holding the form
@@ -112,7 +113,10 @@ export class ProfileForm {
     )
     if (picked) {
       this.root.appendChild(
-        text('new picture picked · save to share it', { color: colors.accent, fontSize: 11 })
+        text(style.say('new picture picked · save to share it'), {
+          color: colors.accent,
+          fontSize: 11
+        })
       )
     }
     const error = this._error ?? this.pick.error
@@ -231,7 +235,7 @@ export default class ProfileScreen {
     const profiling = this.ui.profiling
     if (profiling === null) {
       content.appendChild(
-        text("profiles aren't working right now. everything else is.", {
+        text(style.say("profiles aren't working right now. everything else is."), {
           color: colors.muted,
           fontSize: 12
         })
@@ -255,7 +259,7 @@ export default class ProfileScreen {
         )
       }
       content.appendChild(
-        text('your profile is set on your phone.', { color: colors.muted, fontSize: 12 })
+        text(style.say('your profile is set on your phone.'), { color: colors.muted, fontSize: 12 })
       )
       return
     }

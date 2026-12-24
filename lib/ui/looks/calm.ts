@@ -16,18 +16,30 @@ const NAMES: Record<string, string> = {
 // These begin with a small letter wherever they are.
 const SMALL = /^(ekho|ntfy)\b/
 
-// `turn on irc` as `Turn on IRC`: the first letter of each sentence, and names. Not one inside
-// an address or a channel's name.
-export function sentence(words: string): string {
-  const named = words.replace(/(?<![\w#@!./-])[a-z]+(?![\w#@/-]|\.\w)/g, (word) =>
-    Object.hasOwn(NAMES, word) ? NAMES[word] : word
-  )
-  const first = SMALL.test(named) ? named : named.replace(/^([^\p{L}\p{N}#@!/]*)(\p{Ll})/u, capital)
-  return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
-}
+// An address first, such as a server's.
+const ADDRESS = /^[\w-]+[.:/]\S/
 
-function capital(_: string, before: string, letter: string): string {
-  return before + letter.toUpperCase()
+// `turn on irc` as `Turn on IRC`: the first letter of each sentence, and names. Not one inside
+// an address or a channel's name, and nothing in `exact`: people's names, and what they wrote.
+export function sentence(words: string, exact: string[] = []): string {
+  const kept: [number, number][] = []
+  for (const part of exact) {
+    if (part === '') continue
+    for (let at = words.indexOf(part); at !== -1; at = words.indexOf(part, at + part.length)) {
+      kept.push([at, at + part.length])
+    }
+  }
+  const isKept = (at: number) => kept.some(([from, to]) => at >= from && at < to)
+  const capital = (all: string, before: string, letter: string, at: number) =>
+    isKept(at + before.length) ? all : before + letter.toUpperCase()
+
+  // Every change keeps the length, so where each part is stays true.
+  const named = words.replace(/(?<![\w#@!./-])[a-z]+(?![\w#@/-]|\.\w)/g, (word, at: number) =>
+    Object.hasOwn(NAMES, word) && !isKept(at) ? NAMES[word] : word
+  )
+  const small = SMALL.test(named) || ADDRESS.test(named)
+  const first = small ? named : named.replace(/^([^\p{L}\p{N}#@!/]*)(\p{Ll})/u, capital)
+  return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
 }
 
 // Calm: for people used to other messengers. The system's font, words written
@@ -41,9 +53,9 @@ export default {
 
   say: sentence,
   path: () => '',
-  label(words: string, exact = false) {
+  label(words: string, exact: boolean | string[] = false) {
     return {
-      words: exact ? words : sentence(words),
+      words: exact === true ? words : sentence(words, exact || []),
       style: { color: colors.soft, fontSize: 13, fontWeight: 'bold', marginTop: 14 }
     }
   },

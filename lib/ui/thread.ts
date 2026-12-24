@@ -792,7 +792,10 @@ export default class Thread {
       clear(this._face)
       this._face.appendChild(this.ui.face(contact, 36))
     }
-    this._sub.text = style.say(this.ui.reachLine(contact))
+    const line = this.ui.reachLine(contact)
+    // A machine's own words, when something in a room isn't right.
+    const own = contact.fleet !== null && roomLine(this.ui, contact).wrong
+    this._sub.text = own ? line : style.say(line)
     // A room has things to run, and nobody to write to.
     const room = contact.fleet !== null
     this._controls.style = {
@@ -1473,11 +1476,10 @@ export default class Thread {
     if (!mine && messenger.judged(contact, msg) && !messenger.mirrored) {
       if (messenger.standing(contact, msg) !== 'trusted' || messenger.isAlways(msg)) {
         actions.push(
-          button(
-            'mute ' + (msg.from ?? ''),
-            () => this._act(() => messenger.mute(msg)),
-            chip(colors.failed)
-          )
+          button('mute ' + (msg.from ?? ''), () => this._act(() => messenger.mute(msg)), {
+            ...chip(colors.failed),
+            names: [msg.from ?? '']
+          })
         )
       }
       if (msg.via === 'geo') {
@@ -1543,14 +1545,19 @@ export default class Thread {
       }
       // A stranger named like someone you saved.
       if (looks !== null) {
-        head.push(text('not your ' + displayName(looks), { color: colors.failed, fontSize: 11 }))
+        head.push(
+          text(style.say('not your ' + displayName(looks), [displayName(looks)]), {
+            color: colors.failed,
+            fontSize: 11
+          })
+        )
       }
       // Another key or login than theirs before; tapping the message says more.
       const change = changed(proven, msg)
       if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
-        head.push(text('looks automated', { color: colors.muted, fontSize: 11 }))
+        head.push(text(style.say('looks automated'), { color: colors.muted, fontSize: 11 }))
       }
     }
     // The path is in the details. In a channel with a bridged place it's on
@@ -1577,11 +1584,11 @@ export default class Thread {
           failed
             ? style.say('failed · ' + todo)
             : msg.bridged !== undefined
-              ? 'yours · copied from ' + msg.bridged
+              ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
               : isWaiting(msg)
-                ? onlyRelay(contact) !== null
-                  ? 'waiting for your relay'
-                  : 'waiting for a relay'
+                ? style.say(
+                    onlyRelay(contact) !== null ? 'waiting for your relay' : 'waiting for a relay'
+                  )
                 : style.say(msg.state),
           {
             color: failed
@@ -1616,7 +1623,7 @@ export default class Thread {
     const coming = report === null && this._coming(msg)
     if (translated || coming) {
       const word = coming ? 'translating' : 'translated'
-      head.push(text(word, { color: colors.muted, fontSize: 11 }))
+      head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
@@ -2130,7 +2137,7 @@ export default class Thread {
       const inside =
         preview === null
           ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
-              text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
+              text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
             ])
           : image(preview.image!, preview.turn, 232, 174, 'contain')
       const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
@@ -2146,7 +2153,7 @@ export default class Thread {
     const about = view({ flex: 1, gap: 3 }, [
       text(where, { color: colors.muted, fontSize: 11 }, 1),
       preview === null
-        ? text('loading preview', { color: colors.muted, fontSize: 12 }, 1)
+        ? text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
         : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
     ])
     if (preview?.description) {
@@ -2755,7 +2762,10 @@ export default class Thread {
     if (this._meant !== 'private' || this._locked(contact)) return false
     this._meant = 'asked'
     this._askedAt = messenger.now()
-    this.say('not private any more: send again to send it over ' + pathName(this._via(contact)))
+    const { word } = style.composer.send(true, colors.accent)
+    this.say(
+      'not private any more: ' + word + ' again to send it over ' + pathName(this._via(contact))
+    )
     this.render()
     return true
   }
@@ -3253,7 +3263,7 @@ function reactions(all: Reaction[], mine: boolean): any {
       [
         text(emoji, { color: colors.text, fontSize: 13 }),
         ...(who.length > 1 ? [text(String(who.length), { color: colors.soft, fontSize: 11 })] : []),
-        ...(failed ? [text('failed', { color: colors.failed, fontSize: 11 })] : [])
+        ...(failed ? [text(style.say('failed'), { color: colors.failed, fontSize: 11 })] : [])
       ]
     )
   })

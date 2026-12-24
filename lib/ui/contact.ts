@@ -197,10 +197,13 @@ export default class ContactScreen {
             ? displayName(by)
             : 'someone in this channel'
       content.appendChild(
-        text('picture set by ' + who + ' · ' + dayLabel(set.at, messenger.now()), {
-          color: colors.muted,
-          fontSize: 11
-        })
+        text(
+          style.say('picture set by ' + who + ' · ' + dayLabel(set.at, messenger.now()), [who]),
+          {
+            color: colors.muted,
+            fontSize: 11
+          }
+        )
       )
     }
     if (this.pick.error !== null) {
@@ -213,11 +216,16 @@ export default class ContactScreen {
       this._pictureLinks(contact, set !== null, note, () => this._share(contact, null))
     )
     content.appendChild(
-      text('everyone in this channel who uses ekho sees it, and can change it.' + this._limits(), {
-        color: colors.muted,
-        fontSize: 11,
-        lineHeight: 16
-      })
+      text(
+        style.say(
+          'everyone in this channel who uses ekho sees it, and can change it.' + this._limits()
+        ),
+        {
+          color: colors.muted,
+          fontSize: 11,
+          lineHeight: 16
+        }
+      )
     )
   }
 
@@ -293,11 +301,13 @@ export default class ContactScreen {
             view({ flex: 1, gap: 3 }, [
               text(called, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
               text(
-                saved
-                  ? 'in your contacts'
-                  : muted
-                    ? 'muted · tap to unmute'
-                    : 'not in your contacts',
+                style.say(
+                  saved
+                    ? 'in your contacts'
+                    : muted
+                      ? 'muted · tap to unmute'
+                      : 'not in your contacts'
+                ),
                 {
                   color: colors.muted,
                   fontSize: 11
@@ -314,7 +324,10 @@ export default class ContactScreen {
     }
     if (members.length > HERE) {
       content.appendChild(
-        text('and ' + (members.length - HERE) + ' more', { color: colors.muted, fontSize: 11 })
+        text(style.say('and ' + (members.length - HERE) + ' more'), {
+          color: colors.muted,
+          fontSize: 11
+        })
       )
     }
 
@@ -322,7 +335,7 @@ export default class ContactScreen {
     if (mine === null || (mine.name === '' && mine.picture === null)) {
       content.appendChild(link('add your name and picture', () => this.ui.open('profile')))
       content.appendChild(
-        text('so people in this channel who use ekho can see who you are.', {
+        text(style.say('so people in this channel who use ekho can see who you are.'), {
           color: colors.muted,
           fontSize: 11,
           lineHeight: 16
@@ -376,7 +389,7 @@ export default class ContactScreen {
     }
     if (leaving === null) {
       const ask = () => step({ of: contact.id, busy: false, error: null })
-      content.appendChild(button('leave ' + name, ask, chip(colors.failed)))
+      content.appendChild(button('leave ' + name, ask, { ...chip(colors.failed), names: [name] }))
       return
     }
     if (leaving.busy) {
@@ -490,7 +503,7 @@ export default class ContactScreen {
     const { content } = this._body
     if (!this.ui.takesMessages(radio)) {
       content.appendChild(
-        says(nick + ' is the radio ' + radio.id + ", which doesn't take messages.")
+        says(nick + ' is the radio ' + radio.id + ", which doesn't take messages.", [nick])
       )
       return
     }
@@ -500,10 +513,12 @@ export default class ContactScreen {
       return
     }
     const known = holder === null ? null : whose(holder)
-    content.appendChild(says('irc says ' + nick + ' is a radio too.'))
+    content.appendChild(says('irc says ' + nick + ' is a radio too.', [nick]))
     // Never theirs by a nick: they'd take that person's checks and keys.
     if (holder !== null && known !== null) {
-      content.appendChild(says(known + ' already has that radio. ' + joinElsewhere(holder)))
+      content.appendChild(
+        says(known + ' already has that radio. ' + joinElsewhere(holder), [displayName(holder)])
+      )
       return
     }
     content.appendChild(
@@ -516,10 +531,14 @@ export default class ContactScreen {
         chip(colors.lora)
       )
     )
-    if (hasPrivateWay(contact)) content.appendChild(says(radioFirst(contact)))
+    if (hasPrivateWay(contact)) {
+      content.appendChild(says(radioFirst(contact), [displayName(contact)]))
+    }
     if (holder !== null) {
       content.appendChild(
-        says('this joins them with ' + displayName(holder) + ' into one person, with one chat.')
+        says('this joins them with ' + displayName(holder) + ' into one person, with one chat.', [
+          displayName(holder)
+        ])
       )
     }
   }
@@ -531,16 +550,26 @@ export default class ContactScreen {
     if (found === null) return
     const { content } = this._body
     if (found.name !== '' && found.name !== name) {
-      content.appendChild(text('their name: ' + found.name, { color: colors.muted, fontSize: 11 }))
+      content.appendChild(
+        text(style.say('their name: ' + found.name, [found.name]), {
+          color: colors.muted,
+          fontSize: 11
+        })
+      )
     }
     if (found.about !== '') {
       content.appendChild(text(found.about, { color: colors.text, fontSize: 13 }))
     }
     content.appendChild(
-      text('from their public profile · ' + dayLabel(found.at * 1000, this.ui.messenger.now()), {
-        color: colors.muted,
-        fontSize: 11
-      })
+      text(
+        style.say(
+          'from their public profile · ' + dayLabel(found.at * 1000, this.ui.messenger.now())
+        ),
+        {
+          color: colors.muted,
+          fontSize: 11
+        }
+      )
     )
   }
 
@@ -597,10 +626,15 @@ export default class ContactScreen {
     for (const login of contact.logins) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
-          text('irc', { color: colors.irc, fontSize: 12, fontWeight: 'bold', width: 44 }),
+          text(style.say('irc'), {
+            color: colors.irc,
+            fontSize: 12,
+            fontWeight: 'bold',
+            width: 44
+          }),
           view({ flex: 1, gap: 2 }, [
             text(login.account + ' on ' + login.server, { color: colors.text, fontSize: 12 }),
-            text('their usual login', {
+            text(style.say('their usual login'), {
               color: colors.muted,
               fontSize: 11
             })
@@ -677,7 +711,10 @@ export default class ContactScreen {
       const { profile, via } = told
       if (profile.name !== '' && profile.name !== name) {
         content.appendChild(
-          text('their name: ' + profile.name, { color: colors.muted, fontSize: 11 })
+          text(style.say('their name: ' + profile.name, [profile.name]), {
+            color: colors.muted,
+            fontSize: 11
+          })
         )
       }
       if (profile.about !== '') {
@@ -754,7 +791,9 @@ export default class ContactScreen {
         content.appendChild(label('bitchat places in this chat'))
         content.appendChild(
           text(
-            'a bridge, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the bridge passes it on.',
+            style.say(
+              'a bridge, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the bridge passes it on.'
+            ),
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           )
         )
@@ -775,11 +814,16 @@ export default class ContactScreen {
           )
         }
         content.appendChild(
-          text('splitting gives a place its own chat again; what was said so far stays here.', {
-            color: colors.muted,
-            fontSize: 11,
-            lineHeight: 16
-          })
+          text(
+            style.say(
+              'splitting gives a place its own chat again; what was said so far stays here.'
+            ),
+            {
+              color: colors.muted,
+              fontSize: 11,
+              lineHeight: 16
+            }
+          )
         )
       }
 
@@ -844,6 +888,7 @@ export default class ContactScreen {
           asks.appendChild(
             button('whois ' + nick, () => this._ask(nick), {
               ...chip(colors.irc),
+              names: [nick],
               fontSize: 11,
               paddingVertical: 3,
               paddingHorizontal: 8
@@ -894,7 +939,8 @@ export default class ContactScreen {
             text(
               style.label(
                 name +
-                  " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread."
+                  " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
+                [name]
               ).words,
               { color: colors.muted, fontSize: 11, lineHeight: 17 }
             )
@@ -908,7 +954,10 @@ export default class ContactScreen {
       for (const chat of chats) {
         if (chat === null) continue
         content.appendChild(
-          button('open ' + displayName(chat), () => this.ui.select(chat), primary())
+          button('open ' + displayName(chat), () => this.ui.select(chat), {
+            ...primary(),
+            names: [displayName(chat)]
+          })
         )
       }
     } else {
@@ -946,7 +995,7 @@ export default class ContactScreen {
           button('mute and delete this chat', () => this._mute(contact), chip(colors.failed))
         )
         content.appendChild(
-          text('nothing more from them reaches you. unmute them in settings › muted.', {
+          text(style.say('nothing more from them reaches you. unmute them in settings › muted.'), {
             color: colors.muted,
             fontSize: 11
           })
@@ -966,7 +1015,7 @@ export default class ContactScreen {
     }
     if (here.length > HERE) {
       content.appendChild(
-        text('and ' + (here.length - HERE) + ' more: see contacts', {
+        text(style.say('and ' + (here.length - HERE) + ' more: see contacts'), {
           color: colors.muted,
           fontSize: 11
         })
@@ -984,7 +1033,10 @@ export default class ContactScreen {
     for (const writer of wrote.slice(0, HERE)) content.appendChild(writerRow(this.ui, writer))
     if (wrote.length > HERE) {
       content.appendChild(
-        text('and ' + (wrote.length - HERE) + ' more', { color: colors.muted, fontSize: 11 })
+        text(style.say('and ' + (wrote.length - HERE) + ' more'), {
+          color: colors.muted,
+          fontSize: 11
+        })
       )
     }
   }
@@ -1057,7 +1109,7 @@ export default class ContactScreen {
     const ask = messenger.asking(contact)
     if (ask !== null) {
       content.appendChild(label(name + ' wants to connect on ekho', true))
-      content.appendChild(says(whatConnects(messenger, ask)))
+      content.appendChild(says(whatConnects(messenger, ask), namesIn(messenger, ask)))
     }
     const asked = messenger.asked(contact)
     const title =
@@ -1074,7 +1126,8 @@ export default class ContactScreen {
           ? 'asked. waiting for ' + name + ' to say yes in ekho.'
           : 'sends them a short message. if they use ekho and say yes, ' +
               whyConnect(contact) +
-              PROFILES
+              PROFILES,
+        [name]
       )
     )
   }
@@ -1092,7 +1145,8 @@ export default class ContactScreen {
           failing: direct?.failing(contact.id) ?? false
         }),
         on,
-        () => messenger.setDirect(contact, !on)
+        () => messenger.setDirect(contact, !on),
+        [name]
       )
     )
   }
@@ -1118,8 +1172,12 @@ export default class ContactScreen {
       const on = url === chosen
       const up = messenger.nostr?.up(url) === true
       content.appendChild(
-        switchRow('use only ' + hostOf(url), onlyThis(contact, name, url, up), on, () =>
-          messenger.setOnlyRelay(contact, on ? null : url)
+        switchRow(
+          'use only ' + hostOf(url),
+          onlyThis(contact, name, url, up),
+          on,
+          () => messenger.setOnlyRelay(contact, on ? null : url),
+          [name, hostOf(url)]
         )
       )
     }
@@ -1133,7 +1191,9 @@ export default class ContactScreen {
     if (contact === null || typed === '') return
     const found = this._others(contact, typed)
     if (found.length === 0) {
-      this._matches.appendChild(text('nobody by that name', { color: colors.muted, fontSize: 11 }))
+      this._matches.appendChild(
+        text(style.say('nobody by that name'), { color: colors.muted, fontSize: 11 })
+      )
     }
     for (const { name, open } of found) {
       this._matches.appendChild(
@@ -1245,8 +1305,14 @@ export function whatConnects(messenger: Messenger, ask: Message): string {
   )
 }
 
-function says(words: string): any {
-  return text(style.say(words), { color: colors.muted, fontSize: 11, lineHeight: 16 })
+// Who `whatConnects` names.
+export function namesIn(messenger: Messenger, ask: Message): string[] {
+  const holder = messenger.askedAs(ask)
+  return holder === null ? [] : [displayName(holder)]
+}
+
+function says(words: string, names: string[] = []): any {
+  return text(style.say(words, names), { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }
 
 // The choices of what notifies you, and what each does.

@@ -48,6 +48,13 @@ test("the calm look writes the app's words as sentences", (t) => {
   t.equal(sentence('via irc.example.net'), 'Via irc.example.net', 'not in an address')
   t.equal(sentence('join #irc'), 'Join #irc', "nor a channel's name")
   t.equal(sentence('#hikers'), '#hikers')
+  t.equal(
+    sentence('irc.example.net · as mira'),
+    'irc.example.net · as mira',
+    'nor an address first'
+  )
+  t.equal(sentence('mira on irc', ['mira']), 'mira on IRC', "nor someone's name")
+  t.equal(sentence('open irc. ask j. smith', ['irc', 'j. smith']), 'Open irc. Ask j. smith')
   t.equal(sentence('!a7c3e91f'), '!a7c3e91f')
   t.equal(sentence('ekho is off. ntfy too'), 'ekho is off. ntfy too')
   t.equal(sentence('включи'), 'Включи')

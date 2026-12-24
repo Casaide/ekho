@@ -27,15 +27,15 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
-// ready, one while loading, none and faded when off. `exact`: its detail is a
-// name.
+// ready, one while loading, none and faded when off. `names`: those in its
+// detail.
 function way(
   name: string,
   detail: string,
   state: string,
   color: string,
   onpress: () => void,
-  exact = false
+  names: string[] = []
 ): any {
   const echo = new Echo(24)
   const lit =
@@ -50,7 +50,7 @@ function way(
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'
   })
-  return pathRow(name, detail, state, color, onpress, echo, exact)
+  return pathRow(name, detail, state, color, onpress, echo, names)
 }
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
@@ -71,18 +71,20 @@ export default class Settings {
     ])
   }
 
-  // How far down it is, to be put back there when it's built again: once more
-  // when it's laid out, as before that there's nowhere to scroll to.
+  // How far down it is, to be put back there when it's built again: tried until
+  // it holds, as the system has nowhere to scroll to for a moment after.
   get at(): number {
     return this._body.contentOffset.y
   }
 
   set at(y: number) {
-    if (y === 0) return
-    this._body.contentOffset = { y }
-    this._body.content.once('layout', () => {
-      if (!this._body.destroyed) this._body.contentOffset = { y }
-    })
+    let tries = 20
+    const move = () => {
+      if (y === 0 || this._body.destroyed) return
+      this._body.contentOffset = { y }
+      if (Math.abs(this.at - y) > 1 && tries-- > 0) setTimeout(move, 25)
+    }
+    move()
   }
 
   render(): void {
@@ -128,7 +130,7 @@ export default class Settings {
         colors.text,
         () => this.ui.open('profile'),
         null,
-        !!mine?.name
+        [mine?.name ?? '']
       )
     )
 
@@ -139,7 +141,15 @@ export default class Settings {
 
     content.appendChild(label('your devices'))
     content.appendChild(
-      pathRow('devices', this._devices(), '›', colors.text, () => this.ui.open('devices'))
+      pathRow(
+        'devices',
+        this._devices(),
+        '›',
+        colors.text,
+        () => this.ui.open('devices'),
+        null,
+        this.ui.linking.devices
+      )
     )
     // A linked device shows its phone's: that's the one to back up.
     if (this.ui.backups !== null && this.ui.linking.role !== 'linked') {
@@ -300,11 +310,14 @@ export default class Settings {
   _path(name: string, state: string, keeper: string | null): any {
     const role = this.ui.role(name)
     if (name === 'lora') {
-      const named = this.ui.radio.state === 'on'
-      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'), named)
+      const names = [this.ui.radioInfo.longName ?? '']
+      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'), names)
     }
     if (name === 'irc') {
-      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, () => this.ui.open('setup'))
+      const { messenger, setup } = this.ui
+      const names = [keeper ?? '', setup.server.host, messenger.irc?.nick ?? setup.nick]
+      const open = () => this.ui.open('setup')
+      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, open, names)
     }
     if (name === 'nostr') {
       const relays = this.ui.setup.relays.length
@@ -318,7 +331,9 @@ export default class Settings {
       )
     }
     if (name === 'log') {
-      return way('bluetooth', this._bluetooth(), role, colors.ble, () => this.ui.open('bluetooth'))
+      const names = this.ui.closeBy().map(displayName)
+      const open = () => this.ui.open('bluetooth')
+      return way('bluetooth', this._bluetooth(), role, colors.ble, open, names)
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length

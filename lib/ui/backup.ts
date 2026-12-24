@@ -108,8 +108,10 @@ export default class BackupScreen {
     } else if (backups.failed !== null) {
       content.appendChild(note("couldn't back up: " + why(backups.failed), colors.failed))
     } else if (backups.made !== null) {
-      content.appendChild(note('saved in your downloads: ' + backups.made, colors.accent))
-      content.appendChild(note('it opens with: ' + backups.opens, colors.text))
+      content.appendChild(
+        note('saved in your downloads: ' + backups.made, colors.accent, [backups.made])
+      )
+      content.appendChild(note('it opens with: ' + backups.opens, colors.text, [backups.opens!]))
     }
   }
 
@@ -136,6 +138,15 @@ export class RestoreForm {
     this.root = view({ gap: 10 })
   }
 
+  // The passphrase as typed, to build it again in another look.
+  kept(): string {
+    return this._words.value
+  }
+
+  fill(words: string): void {
+    this._words.value = words
+  }
+
   render(backups: Backups): void {
     detach(this._words)
     clear(this.root)
@@ -159,7 +170,7 @@ export class RestoreForm {
           : button('choose the file', () => void backups.choose(), this._choose())
       )
     } else {
-      add(note(backups.picked!, colors.text))
+      add(note(backups.picked!, colors.text, [backups.picked!]))
       add(label('its passphrase'))
       add(this._words)
       if (!this.first) {
@@ -194,6 +205,6 @@ function phrase(placeholder: string): any {
   return field
 }
 
-function note(value: string, color = colors.soft): any {
-  return text(style.say(value), { color, fontSize: 12, lineHeight: 18 })
+function note(value: string, color = colors.soft, names: string[] = []): any {
+  return text(style.say(value, names), { color, fontSize: 12, lineHeight: 18 })
 }

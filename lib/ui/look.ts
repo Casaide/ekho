@@ -36,7 +36,7 @@ export function lookPicker(ui: Ui): any {
                 fontSize: 14,
                 fontWeight: 'bold'
               }),
-              text(look.about, { color: colors.muted, fontSize: 12 })
+              text(style.say(look.about), { color: colors.muted, fontSize: 12 })
             ])
           ]),
           () => {

@@ -403,7 +403,7 @@ export default class Chats {
                   view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                     view({ flex: 1, flexDirection: 'row' }, [
                       failed
-                        ? text('failed · ', { ...look.preview, color: colors.failed })
+                        ? text(style.say('failed · '), { ...look.preview, color: colors.failed })
                         : view({}),
                       text(preview, { ...look.preview, flex: 1 }, 1)
                     ]),

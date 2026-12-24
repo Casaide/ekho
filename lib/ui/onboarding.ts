@@ -31,6 +31,8 @@ interface Kept {
   step: Step
   profile: ReturnType<ProfileForm['kept']>
   code: string
+  // A backup's passphrase.
+  words: string
 }
 
 // The first run, kept short: what ekho is, how it looks, the ways to reach
@@ -138,13 +140,19 @@ export default class Onboarding {
 
   // Where it is and what's been put in, to build it again in another look.
   kept(): Kept {
-    return { step: this.step, profile: this._profile.kept(), code: this._code.value }
+    return {
+      step: this.step,
+      profile: this._profile.kept(),
+      code: this._code.value,
+      words: this._restore.kept()
+    }
   }
 
-  restore({ step, profile, code }: Kept): void {
+  restore({ step, profile, code, words }: Kept): void {
     this.step = step
     this._profile.restore(profile)
     this._code.value = code
+    this._restore.fill(words)
   }
 
   goTo(step: Step): void {
@@ -348,7 +356,8 @@ export default class Onboarding {
           : 'a Meshtastic radio · off',
         colors.lora,
         setup.lora,
-        () => this.setUp('lora')
+        () => this.setUp('lora'),
+        [radio ?? '']
       )
     )
     content.appendChild(
@@ -361,7 +370,8 @@ export default class Onboarding {
           : 'a server you choose · off',
         colors.irc,
         setup.irc,
-        () => this.setUp('irc')
+        () => this.setUp('irc'),
+        [setup.nick, setup.server.host]
       )
     )
     content.appendChild(view({ height: 10 }))
@@ -476,7 +486,14 @@ function toggle(name: string, what: string, color: string, on: boolean, flip: ()
 }
 
 // A way that needs setting up: off, "set up ›"; on, how it's doing.
-function setUp(name: string, what: string, color: string, on: boolean, open: () => void): any {
+function setUp(
+  name: string,
+  what: string,
+  color: string,
+  on: boolean,
+  open: () => void,
+  names: string[]
+): any {
   return press(
     row(
       name,
@@ -485,18 +502,19 @@ function setUp(name: string, what: string, color: string, on: boolean, open: () 
       text(style.say(on ? 'on ›' : 'set up ›'), {
         color: on ? colors.accent : colors.text,
         fontSize: 14
-      })
+      }),
+      names
     ),
     open
   )
 }
 
-function row(name: string, what: string, color: string, end: any): any {
+function row(name: string, what: string, color: string, end: any, names: string[] = []): any {
   return view({ cursor: 'pointer' }, [
     view({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }, [
       view({ flex: 1, gap: 2 }, [
         text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
-        text(style.say(what), { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(what, names), { color: colors.muted, fontSize: 12 }, 1)
       ]),
       end
     ]),
