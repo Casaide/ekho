@@ -2603,13 +2603,20 @@ if (Bare.platform === 'android') {
 }
 
 // A chat or a message swiped sideways keeps the touch, which Android's lists
-// would take as it drifts up or down. Without it they still do, as before.
+// would take as it drifts up or down. Without it, or once it fails, they do.
 if (Bare.platform === 'android') {
   await starts.wait(
     'swiping',
     async () => {
       const { default: hold } = await import('bare-hold-touch-android')
-      setHoldTouch((node, on) => guard('swiping', () => hold(node._native, on)))
+      setHoldTouch((node, on) => {
+        try {
+          hold(node._native, on)
+        } catch (err) {
+          log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
+          setHoldTouch(() => {})
+        }
+      })
     },
     undefined
   )

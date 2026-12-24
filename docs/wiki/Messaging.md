@@ -25,7 +25,7 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 - **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
 - **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **nothing** in the topic's info.
 - **Posting.** Tap the topic's name and write under **post to this topic**. **unfollow** is there too.
-- **A picture of its own.** Tap the topic's name, then **add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
+- **A picture of its own.** Tap the topic's name, then **edit** and **add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
 - **What you missed.** Alerts sent while ekho was closed come in when you next open it, as long as your server still keeps them (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it.
 
 ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
@@ -182,6 +182,12 @@ A conversation opens on its latest 40 messages, so a busy channel opens quickly.
 
 A lit dot on the corner of a picture in chats means that person is online now (their radio heard lately, their nick on IRC, or their phone close by), or that room is live (a path that carries it is up). No dot: offline, and messages wait or go the slower way.
 
-Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.
+Swipe a chat in the list:
 
-To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **pin**, under the name. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.
+- **Right** marks it read. If it's read already, it marks it unread, so you remember to come back to it (on that device only).
+- **Left** opens two buttons. **pin** keeps it at the top of chats. **remove** takes it off the list.
+- **All the way left** removes it at once.
+
+Removing deletes nothing: tap **undo** just after, find it in search, or it comes back when someone writes in it. A pinned chat can't be removed until you unpin it.
+
+You can pin from a chat's info too (tap the name at the top): the pin is at the top right.
