@@ -180,6 +180,15 @@ public class Check {
     told.add(new Sealed(ana, 14, "meet here: " + map, now), me, names, ids, files, had, muted, now);
     expect("words with a position", told.talks.get(7).lines.peekLast().equals("meet here: a position"));
 
+    told.add(new Sealed(ana, 14, "↩️ \"Bo: see you…\": 👍🏽", now), me, names, ids, files, had, muted, now);
+    expect("a reaction, in words", told.talks.get(7).lines.peekLast().equals("reacted 👍🏽 to “see you…”"));
+    told.add(new Sealed(ana, 14, "↩ \"Bo: see you...\": ❤️", now), me, names, ids, files, had, muted, now);
+    expect("one a bridge wrote", told.talks.get(7).lines.peekLast().equals("reacted ❤️ to “see you…”"));
+    told.add(new Sealed(ana, 14, "↩️ \"Bo: the code\": 42", now), me, names, ids, files, had, muted, now);
+    expect("a reply, by who it's to", told.talks.get(7).lines.peekLast().equals("↩️ Bo: 42"));
+    told.add(new Sealed(ana, 14, "↩️ \"Bo: no end", now), me, names, ids, files, had, muted, now);
+    expect("not an answer", told.talks.get(7).lines.peekLast().equals("↩️ \"Bo: no end"));
+
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
     told.add(new Sealed(ana, 14, emoji, now), me, names, ids, files, had, muted, now);

@@ -1,6 +1,8 @@
 import tap from 'bare-tap'
 import Heard from '../lib/heard.ts'
-import Messenger, { isEmoji } from '../lib/messenger.ts'
+import Messenger from '../lib/messenger.ts'
+import { isEmoji } from '../lib/reactions.ts'
+import { brief } from '../lib/brief.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Notifier from '../lib/notifier.ts'
@@ -492,6 +494,13 @@ test("a reply and a reaction seen on irc first become the radio's too", (t) => {
   const { on, lines } = messenger.reactions(room)
   t.equal(messenger.thread(room).length - lines.size, 2, 'two lines show')
   t.equal(snow.reactions!.length + (on.get(snow) ?? []).length, 1, 'and one 👍')
+})
+
+test('in a list or a notification a reaction is said in words', (t) => {
+  t.equal(brief('↩️ "Hill|mt: Check": ✅'), 'reacted ✅ to “Check”')
+  t.equal(brief('↩️ "Hill|mt: snow up...": ❤️'), 'reacted ❤️ to “snow up…”')
+  t.equal(brief('↩️ "Hill|mt: snow up...": how deep?'), '↩️ Hill|mt: how deep?')
+  t.equal(brief('✈️'), '✈️', 'an emoji alone is a message')
 })
 
 test('the same answer to two messages, seen on irc first, stays with each', (t) => {

@@ -27,6 +27,7 @@ import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { bridgedAs, unmarked } from './nicks.ts'
+import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -1596,7 +1597,7 @@ export default class Messenger extends EventEmitter {
     const on = new Map<Message, Reaction[]>()
     const lines = new Map<Message, Message>()
     const thread = this.thread(contact)
-    if (!thread.some(isReaction)) return { on, lines }
+    if (!thread.some((m) => isReaction(m.text))) return { on, lines }
 
     const names = new Map<string, Message>()
     for (const msg of thread) {
@@ -1605,7 +1606,7 @@ export default class Messenger extends EventEmitter {
     }
     const said = new Map<string, Message[]>()
     for (const msg of thread) {
-      const reaction = isReaction(msg)
+      const reaction = isReaction(msg.text)
       if (reaction && msg.state !== 'failed' && !isWaiting(msg)) {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
@@ -1615,7 +1616,7 @@ export default class Messenger extends EventEmitter {
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
-        if (to !== undefined && !isReaction(to) && this._react(on, contact, to, msg, quoted)) {
+        if (to !== undefined && !isReaction(to.text) && this._react(on, contact, to, msg, quoted)) {
           lines.set(msg, to)
         }
       }
@@ -2116,7 +2117,7 @@ export default class Messenger extends EventEmitter {
       if (thread[i].state === 'received' && thread[i].notice !== true) since.push(thread[i])
     }
     // An emoji shown on a message is no line to read, as over LoRa.
-    const shown = since.some(isReaction) ? this.reactions(contact).lines : null
+    const shown = since.some((m) => isReaction(m.text)) ? this.reactions(contact).lines : null
     count += since.filter((m) => shown === null || !shown.has(m)).length
     // Late ones put above where it was read.
     for (; i >= 0; i--) if (thread[i].unseen === true && shown?.has(thread[i]) !== true) count++
@@ -3736,7 +3737,7 @@ export default class Messenger extends EventEmitter {
     if (why !== null) return this._hide(contact, msg, why)
 
     // An emoji on a message is one from each person, however alike they read.
-    if (foldable(msg.text) && !isReaction(msg)) {
+    if (foldable(msg.text) && !isReaction(msg.text)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -4138,24 +4139,11 @@ function besideIn(m: Incoming): { choices?: string[]; source?: string } {
   }
 }
 
-// Only an emoji, on what its text quotes.
-function isReaction(msg: Message): boolean {
-  const quoted = readReply(msg.text)
-  return quoted !== null && isEmoji(quoted.answer)
-}
-
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
 function unlinked(text: string): string {
   return parts(text)
     .map((p) => (p.url === null ? p.text : 'link'))
     .join('')
-}
-
-// Only emoji, and few: anything else is words. A number is one only as a
-// keycap, so a code is never taken for a reaction.
-export function isEmoji(text: string): boolean {
-  if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
 }
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a

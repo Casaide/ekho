@@ -1382,6 +1382,30 @@ test('a message in rebuilds its own row on chats, not the others', (t) => {
   t.equal(before.filter((row) => row.destroyed).length, 1, 'his rebuilt')
 })
 
+test('a reaction reads as one on chats, with who from in a channel', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'ivan',
+    text: '↩️ "maria|mt: anyone around...": 👍',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: false,
+    channel: 0
+  })
+  ui.render()
+  const lines = () => texts(ui._chats._list.content)
+  t.ok(lines().includes('ivan reacted 👍 to “anyone around…”'))
+  messenger.send(messenger.channel!, '↩️ "ivan: see you": ✅')
+  ui.render()
+  t.ok(lines().includes('you reacted ✅ to “see you”'))
+})
+
 test('opening ekho shows who was around and the way it sent, until it is sure', async (t) => {
   const ways: Record<string, WayState> = { lora: 'coming', irc: 'coming' }
   const time = clock()
