@@ -3409,9 +3409,7 @@ export default class Thread {
     return {
       key: [contact.id, node, nick, one.label].join(' '),
       face: () =>
-        saved === null
-          ? avatar(nameSeed(nick ?? node ?? one.label), 32, { name: one.label })
-          : this.ui.face(saved, 32),
+        saved === null ? avatar(nameSeed(nick ?? node ?? one.label), 32) : this.ui.face(saved, 32),
       label: one.label,
       about: one.known ?? '',
       lit,

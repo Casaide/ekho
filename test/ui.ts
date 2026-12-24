@@ -1065,7 +1065,7 @@ test('moved to the new look: said until answered, and undo puts the old one back
   t.notOk(shows(new Ui(new Messenger(), actions(), { compact: true })), 'not to anyone else')
 })
 
-test('the calm look: bubbles, sentences and letters, with what people wrote as it was', async (t) => {
+test('the calm look: bubbles and sentences, with what people wrote as it was', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -1103,7 +1103,7 @@ test('the calm look: bubbles, sentences and letters, with what people wrote as i
   shown = texts(ui.root)
   t.notOk(shown.some((s) => s.startsWith('~/')))
   t.ok(shown.includes('Chats'))
-  t.ok(shown.includes('G'), 'a letter for a face')
+  t.notOk(shown.includes('G'), 'a signal for a face, not a letter')
   t.ok(shown.includes('georgi'), 'a name as it is')
 
   ui.select(georgi)

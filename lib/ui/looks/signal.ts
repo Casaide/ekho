@@ -102,7 +102,7 @@ export default {
     return { height: 1, backgroundColor: colors.accent, opacity: 0.4, ...glow(colors.accent, 8) }
   },
 
-  // Initials or a picture in a rounded square: a thin border, a tinted ground.
+  // A signal or a picture in a rounded square: a thin border, a tinted ground.
   avatar(size: number) {
     return {
       box: {
@@ -116,8 +116,8 @@ export default {
         justifyContent: 'center',
         overflow: 'hidden'
       },
-      // Someone without a picture: their signal, or the first letter of their name.
-      letter: false
+      // Someone without a picture: their signal in lit cells, or as soft bars.
+      bars: false
     }
   },
 

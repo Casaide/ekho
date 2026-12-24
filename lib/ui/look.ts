@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import { looks, themes, find } from '../theme.ts'
 import type { Colors, Look } from '../theme.ts'
-import { colors, view, text, press } from './kit.ts'
+import { colors, view, text, press, softSignal } from './kit.ts'
 import style from './style.ts'
 
 // Choosing how ekho looks: each look drawn small as it is, in the colour on
@@ -119,11 +119,9 @@ function bubbles(c: Colors, { font }: Look): any[] {
           width: 22,
           height: 22,
           borderRadius: 11,
-          alignItems: 'center',
-          justifyContent: 'center',
           backgroundColor: c.well
         },
-        [text('M', { ...words, fontSize: 11, color: c.accent, fontWeight: 'bold' })]
+        softSignal('name:mia', 22, c.accent)
       ),
       text('Mia', { ...words, color: c.text, fontWeight: 'bold' })
     ]),

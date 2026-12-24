@@ -59,7 +59,7 @@ export default class MeetScreen {
     const name = meeting.card?.name ?? null
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-        avatar(keysSeed(meeting.card ?? {}), 38, { name: name ?? '' }),
+        avatar(keysSeed(meeting.card ?? {}), 38),
         view({ flex: 1, gap: 3 }, [
           text(name ?? 'connecting…', { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
           text(style.say('next to you'), { color: colors.muted, fontSize: 11 })

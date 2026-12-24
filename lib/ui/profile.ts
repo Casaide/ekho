@@ -102,8 +102,7 @@ export class ProfileForm {
     this.root.appendChild(
       view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
         avatar(this.ui.ownSeed(), 120, {
-          picture: picked ? this._preview : shown,
-          name: this._name.value
+          picture: picked ? this._preview : shown
         }),
         view({ flexDirection: 'row', gap: 16 }, [
           link(shown !== null || picked ? 'change picture' : 'add picture', () => this.pick.open()),
@@ -250,8 +249,7 @@ export default class ProfileScreen {
         content.appendChild(
           view({ alignItems: 'center', gap: 6, paddingVertical: 6 }, [
             avatar(this.ui.ownSeed(), 120, {
-              picture: profiling.mine(),
-              name: profiling.profiles.mine?.name ?? this.ui.suggestedName()?.name ?? ''
+              picture: profiling.mine()
             }),
             text(mine.name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }),
             ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 })] : [])
