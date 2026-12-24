@@ -5,6 +5,7 @@ import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
+import style from './style.ts'
 import {
   colors,
   view,
@@ -95,7 +96,7 @@ export default class ShareScreen {
   // Why it can't go to them, or null. Words can go to anyone.
   _why(contact: Contact): string | null {
     if (this.ui.incoming!.files.length === 0) return null
-    return this.ui.whyNoFile(contact)
+    return this.ui.whyNoFile(contact)?.short ?? null
   }
 
   _row(contact: Contact, why: string | null): any {
@@ -110,7 +111,7 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(why ?? this.ui.reachLine(contact), { color: colors.muted, fontSize: 11 }, 1)
+        text(style.say(why ?? this.ui.reachLine(contact)), { color: colors.muted, fontSize: 11 }, 1)
       ])
     ])
     if (why !== null) {

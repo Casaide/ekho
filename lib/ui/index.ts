@@ -58,6 +58,8 @@ import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
+import { unsendable } from './unsendable.ts'
+import type { Unsendable } from './unsendable.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
 import Devices from './devices.ts'
@@ -1087,9 +1089,9 @@ export default class Ui extends EventEmitter {
   }
 
   // A note above the message box, in place of the options it came from.
-  say(note: string | null): void {
+  say(note: string | null, names: string[] = []): void {
     this._thread.menu.show(false)
-    this._thread.say(note)
+    this._thread.say(note, names)
   }
 
   // Have the user pick a file for a contact.
@@ -1140,9 +1142,10 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Why no file can go to a contact, in words, or null when one can.
-  whyNoFile(contact: Contact): string | null {
-    return this.attachments === null ? "files didn't start" : this.attachments.why(contact)
+  // Why no file can go to a contact, or null when one can.
+  whyNoFile(contact: Contact): Unsendable | null {
+    const why = this.attachments === null ? 'off' : this.attachments.why(contact)
+    return why === null ? null : unsendable(this, contact, why)
   }
 
   // Shared from another app: who it's for is asked first. During the first

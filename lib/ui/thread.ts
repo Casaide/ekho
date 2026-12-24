@@ -77,6 +77,7 @@ import {
   font,
   fitted,
   clear,
+  placeholder,
   detach,
   label,
   clock,
@@ -487,19 +488,15 @@ export default class Thread {
     this._askedOf = null
     this._here = null
     this._picked = new Map()
-    this._noteText = text('', { color: colors.text, fontSize: 12 })
+    // As the lock's words are: marked at its side, with a cross to put it away.
+    const note = style.composer.note()
+    this._noteText = text('', note.words)
     this._note = press(
-      view(
-        {
-          display: 'none',
-          padding: 8,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderRadius: style.corner.panel,
-          backgroundColor: colors.panel
-        },
-        [this._noteText]
-      ),
+      view({ ...note.box, display: 'none' }, [
+        view(note.bar),
+        this._noteText,
+        view(note.close, [glyph('clear', colors.muted)])
+      ]),
       () => this.say(null)
     )
     this._typing = null
@@ -2496,9 +2493,7 @@ export default class Thread {
     if (picturing) {
       const inside =
         preview === null
-          ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
-              text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
-            ])
+          ? placeholder({ width: 232, height: 174, borderRadius: style.corner.panel - 4 })
           : image(preview.image!, preview.turn, 232, 174, 'contain')
       const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
       return press(
@@ -2513,7 +2508,10 @@ export default class Thread {
     const about = view({ flex: 1, gap: 3 }, [
       text(where, { color: colors.muted, fontSize: 11 }, 1),
       preview === null
-        ? text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
+        ? view({ gap: 7, paddingTop: 4 }, [
+            placeholder({ width: '90%', height: 10, borderRadius: 5 }),
+            placeholder({ width: '60%', height: 10, borderRadius: 5 })
+          ])
         : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
     ])
     if (preview?.description) {
@@ -2532,7 +2530,10 @@ export default class Thread {
       },
       [about]
     )
-    if (preview?.image) {
+    if (preview === null) {
+      const square = { width: 56, height: 56, borderRadius: style.corner.panel / 2 }
+      row.insertBefore(placeholder(square), about)
+    } else if (preview.image) {
       row.insertBefore(image(preview.image, preview.turn, 56, 56, 'cover'), about)
     }
     return press(row, open, hold)
@@ -3435,9 +3436,9 @@ export default class Thread {
     this.renderCompose()
   }
 
-  // A note above the box, or none.
-  say(note: string | null): void {
-    this._noteText.text = note ?? ''
+  // A note above the box, or none. `names`: what in it is shown as it is.
+  say(note: string | null, names: string[] = []): void {
+    this._noteText.text = note === null ? '' : style.say(note, names)
     this._note.style = { ...this._note.style, display: note === null ? 'none' : 'flex' }
   }
 
@@ -3448,7 +3449,9 @@ export default class Thread {
       this.renderCompose()
     }
     if (asked.name === 'usage') return this.say('use it as ' + asked.usage)
-    if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
+    if (asked.name === 'unknown') {
+      return this.say(asked.command + " isn't supported · " + USAGE, [asked.command, USAGE])
+    }
 
     // Too long: the counter is already red.
     const line = asked.name === 'me' ? this._filled(this._input.value) : this._input.value
@@ -3493,11 +3496,12 @@ export default class Thread {
       return done()
     }
 
-    const asking = this.ui.whois(asked.nick, (info) =>
-      this.say(whoisText(asked.nick, info) + '\ntap to close')
-    )
+    const asking = this.ui.whois(asked.nick, (info) => {
+      const said = whoisText(asked.nick, info)
+      this.say(said, [said])
+    })
     if (!asking) return this.say("whois needs IRC, which isn't connected")
-    this.say('whois ' + asked.nick + '…')
+    this.say('whois ' + asked.nick + '…', [asked.nick])
     done()
   }
 
@@ -3508,7 +3512,7 @@ export default class Thread {
     if (files.length === 0) return true
     const why = this.ui.whyNoFile(contact)
     if (why !== null) {
-      this.say("files can't go to them: " + why)
+      this.say(why.words, [this.ui.called(contact).name])
       return false
     }
     this._adding = []

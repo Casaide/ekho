@@ -141,7 +141,7 @@ shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
 shot docs/screenshots/phone-position-map.png 390x844 '100,372' "--position --map $aiko"
-shot docs/screenshots/phone-position-send.png 390x844 '26,764 100,725' "--map #mesh"
+shot docs/screenshots/phone-position-send.png 390x844 '26,764 100,699' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.
@@ -161,8 +161,8 @@ shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' 
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translations"
-shot docs/screenshots/phone-language.png 390x844 '26,764 100,725' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,725 100,551 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
+shot docs/screenshots/phone-language.png 390x844 '26,764 100,699' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,699 100,515 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # The same conversation in another colour, and in the other look, for the wiki.
 shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'

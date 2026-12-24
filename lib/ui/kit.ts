@@ -1147,6 +1147,27 @@ export function drop(node: any): void {
   step()
 }
 
+// Where something on its way will be: a plain shape that slowly dims and
+// lights, paint only. It rests after a while, as what never comes shouldn't
+// keep a phone drawing.
+const BREATH = 1400
+const BREATHS = 8
+
+export function placeholder(shape: object): any {
+  const node = view({ ...shape, backgroundColor: colors.line })
+  node.coming = true
+  const from = Date.now()
+  const step = () => {
+    if (node.destroyed) return
+    const t = (Date.now() - from) / BREATH
+    const done = t >= BREATHS
+    node.style = { ...node.style, opacity: done ? 1 : 0.7 + 0.3 * Math.cos(t * 2 * Math.PI) }
+    if (!done) setTimeout(step, 50)
+  }
+  step()
+  return node
+}
+
 export function ago(ms: number): string {
   if (ms === Infinity) return 'not heard'
   if (ms < 60_000) return 'just now'

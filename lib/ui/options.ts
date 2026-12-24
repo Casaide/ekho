@@ -1,15 +1,27 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { languageName } from '../languages.ts'
-import { view, text, press, scroll, clear } from './kit.ts'
+import { view, text, press, scroll, clear, button, primary, colors } from './kit.ts'
+import { glyph, chevron } from './icons.ts'
+import type { Kind } from './icons.ts'
+import type { Unsendable } from './unsendable.ts'
 import style from './style.ts'
 
 type Page = 'options' | 'languages' | 'file' | 'photo'
 
+// What each is called, on its line and over what that opens.
+const NAMES = {
+  photo: 'take a photo',
+  file: 'send a file',
+  position: 'send a position',
+  languages: 'translate to'
+}
+
 // What can be sent and chosen for the messages you write in a chat, over the
 // conversation just above the message box: a photo, a file, a position, and the language they go
-// out in. One line each, saying what it is now, and a tap opens its choices;
-// another is another line in `_options`. A tap anywhere else puts it away.
+// out in. One line each, and another is another line in `_options`. Only one
+// that opens a list has an arrow. One that can't be done here says so on its
+// line, and why on a tap. A tap anywhere else puts it all away.
 export default class MessageOptions {
   ui: Ui
   root: any
@@ -17,6 +29,8 @@ export default class MessageOptions {
 
   _page: Page
   _panel: any
+  _top: any
+  _frame: any
   _list: any
   _key: string
 
@@ -24,12 +38,14 @@ export default class MessageOptions {
     this.ui = ui
     this.open = false
     this._page = 'options'
+    this._top = view({})
     this._list = scroll({}, { flex: 1 })
+    this._frame = view({ display: 'none' }, [this._list])
     this._key = ''
     const away = press(view({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }), () =>
       this.show(false)
     )
-    this._panel = view(style.menu.panel(0), [this._list])
+    this._panel = view(style.menu.panel(), [this._top, this._frame])
     this.root = view({ ...style.menu.over(0), display: 'none' }, [away, this._panel])
   }
 
@@ -50,13 +66,16 @@ export default class MessageOptions {
   render(): void {
     const contact = this.ui.selected
     if (!this.open || contact === null) return
-    const rows = this._rows(contact)
-    const key = [contact.id, this._page, ...rows.map((r) => r.key)].join()
+    const { top, list } = this._parts(contact)
+    const key = [contact.id, this._page, ...[...top, ...list].map((p) => p.key)].join()
     if (key === this._key) return
     this._key = key
-    this._panel.style = style.menu.panel(rows.reduce((sum, r) => sum + (r.tall ?? 1), 0))
+    clear(this._top)
     clear(this._list.content)
-    for (const { node } of rows) this._list.content.appendChild(node())
+    for (const { node } of top) this._top.appendChild(node())
+    for (const { node } of list) this._list.content.appendChild(node())
+    this._frame.style =
+      list.length === 0 ? { display: 'none' } : { display: 'flex', ...style.menu.list(list.length) }
   }
 
   _turn(page: Page): void {
@@ -66,91 +85,152 @@ export default class MessageOptions {
     this.render()
   }
 
-  _rows(contact: Contact): Row[] {
-    if (this._page === 'languages') return this._languages(contact)
-    if (this._page === 'photo') {
-      return this._direct(contact, 'take a photo', 'open the camera', () =>
-        this.ui.sendPhoto(contact)
-      )
-    }
-    if (this._page === 'file') {
-      return this._direct(contact, 'send a file', 'choose a file', () => this.ui.sendFile(contact))
-    }
-    return this._options(contact)
+  // What's shown as it is, and what scrolls under it.
+  _parts(contact: Contact): { top: Part[]; list: Part[] } {
+    const page = this._page
+    if (page === 'options') return { top: this._options(contact), list: [] }
+    const head = heading(NAMES[page], () => this._turn('options'))
+    if (page === 'languages') return { top: [head], list: this._languages(contact) }
+    return { top: [head, this._before(contact, page)], list: [] }
   }
 
-  _options(contact: Contact): Row[] {
-    const rows: Row[] = []
+  _options(contact: Contact): Part[] {
+    const rows: Part[] = []
     const { attachments } = this.ui
-    // In a chat with everyone there's nobody to send it to.
-    if (attachments !== null && !contact.channel) {
-      const why = attachments.why(contact)
-      const sends = (label: string, page: Page, send: () => void) => {
-        const go = () => (attachments.connects(contact) ? this._turn(page) : send())
-        rows.push(row(label, '›', false, why === null ? go : () => this.ui.say(why)))
+    // In a chat with everyone, or with a machine, there's nobody to send it to.
+    if (attachments !== null && !contact.channel && contact.machine === null) {
+      const why = this.ui.whyNoFile(contact)
+      const sends = (page: 'photo' | 'file', icon: Kind) => {
+        const asks = why !== null || attachments.connects(contact)
+        const onpress = () => (asks ? this._turn(page) : this._send(contact, page))
+        rows.push(row(NAMES[page], { icon, shut: why?.short, onpress }))
       }
-      if (attachments.takes) sends('take a photo', 'photo', () => this.ui.sendPhoto(contact))
-      sends('send a file', 'file', () => this.ui.sendFile(contact))
+      if (attachments.takes) sends('photo', 'camera')
+      sends('file', 'file')
     }
-    rows.push(row('send a position', '›', false, () => this.ui.choosePosition(contact)))
+    rows.push(row(NAMES.position, { icon: 'map', onpress: () => this.ui.choosePosition(contact) }))
     if (this.ui.languages === null) return rows
+    // Off, it's one more plain line; on, it's lit and says which.
     const code = this.ui.languageOf(contact)
     return [
       ...rows,
-      row('translate to', code === null ? 'off ›' : languageName(code) + ' ›', code !== null, () =>
-        this._turn('languages')
-      )
+      row(NAMES.languages, {
+        icon: 'language',
+        now: code === null ? '' : languageName(code),
+        lit: code !== null,
+        more: true,
+        onpress: () => this._turn('languages')
+      })
     ]
   }
 
-  // What sending one shows them, before it's picked or taken.
-  _direct(contact: Contact, label: string, go: string, send: () => void): Row[] {
+  _send(contact: Contact, page: 'photo' | 'file'): void {
+    if (page === 'photo') this.ui.sendPhoto(contact)
+    else this.ui.sendFile(contact)
+  }
+
+  // Before one is picked or taken: why it can't go to them and what to do
+  // about it, or what sending it shows them.
+  _before(contact: Contact, page: 'photo' | 'file'): Part {
+    const why = this.ui.whyNoFile(contact)
+    if (why !== null) return this._why(why)
     const { name } = this.ui.called(contact)
     const words =
       'it goes straight from your phone to ' +
       name +
-      "'s, once they say yes. you'll each see the other's internet address."
-    return [
-      row('‹ ' + label, '', false, () => this._turn('options')),
-      {
-        key: words,
-        tall: 2.2,
-        node: () => view(style.menu.note(), [text(words, style.menu.words())])
-      },
-      row(go, '›', true, send)
-    ]
+      "'s, once they say yes." +
+      (this.ui.attachments!.connects(contact)
+        ? " you'll each see the other's internet address."
+        : '')
+    const label = page === 'photo' ? 'open the camera' : 'choose a file'
+    return note(words, [name], { label, onpress: () => this._send(contact, page) })
   }
 
-  _languages(contact: Contact): Row[] {
+  _why({ words, names, action }: Unsendable): Part {
+    if (action === null) return note(words, names, null)
+    const onpress = () => {
+      action.go()
+      if (action.done) this.show(false)
+      else this.render()
+    }
+    return note(words, names, { label: action.label, onpress })
+  }
+
+  _languages(contact: Contact): Part[] {
     const chosen = this.ui.languageOf(contact)
     // Those used in any chat first: the list is long.
     const used = new Set(Object.values(this.ui.writesIn))
     const { all } = this.ui.languages!
     const list = [...all.filter((l) => used.has(l.code)), ...all.filter((l) => !used.has(l.code))]
     const choice = (name: string, code: string | null) =>
-      row(name, code === chosen ? '✓' : '', code === chosen, () => {
-        this.show(false)
-        this.ui.writeIn(contact, code)
+      row(name, {
+        now: code === chosen ? '✓' : '',
+        lit: code === chosen,
+        onpress: () => {
+          this.show(false)
+          this.ui.writeIn(contact, code)
+        }
       })
-    return [
-      row('‹ translate to', '', false, () => this._turn('options')),
-      choice("don't translate", null),
-      ...list.map(({ code, name }) => choice(name, code))
-    ]
+    return [choice("don't translate", null), ...list.map(({ code, name }) => choice(name, code))]
   }
 }
 
-interface Row {
+interface Part {
   key: string
-  // How many lines it takes, when not one.
-  tall?: number
   node: () => any
 }
 
-function row(label: string, now: string, lit: boolean, onpress: () => void): Row {
-  const look = style.menu.row(lit)
+interface RowOptions {
+  icon?: Kind
+  // What it is now, on its right.
+  now?: string
+  lit?: boolean
+  // Why it can't be done here, in a word or two.
+  shut?: string
+  // Whether it opens a list to choose from.
+  more?: boolean
+  onpress: () => void
+}
+
+function row(label: string, opts: RowOptions): Part {
+  const { icon, now = '', lit = false, shut, more = false, onpress } = opts
+  const look = style.menu.row(lit, shut !== undefined)
+  const right = shut === undefined ? now : style.say(shut)
   return {
-    key: label + now,
-    node: () => press(view(look.box, [text(label, look.label, 1), text(now, look.now)]), onpress)
+    key: label + right,
+    node: () =>
+      press(
+        view(look.box, [
+          ...(icon === undefined ? [] : [glyph(icon, look.icon)]),
+          text(style.say(label), look.label, 1),
+          ...(right === '' ? [] : [text(right, look.now)]),
+          ...(more ? [chevron(look.icon)] : [])
+        ]),
+        onpress
+      )
+  }
+}
+
+function heading(label: string, onpress: () => void): Part {
+  const look = style.menu.head()
+  const line = () => [chevron(colors.soft, true), text(style.say(label), look.label, 1)]
+  return {
+    key: label,
+    node: () => view({}, [press(view(look.box, line()), onpress), view(look.line)])
+  }
+}
+
+function note(
+  words: string,
+  names: string[],
+  action: { label: string; onpress: () => void } | null
+): Part {
+  return {
+    key: words + (action?.label ?? ''),
+    node: () =>
+      view(style.menu.note(), [
+        text(style.say(words, names), style.menu.words()),
+        ...(action === null ? [] : [button(action.label, action.onpress, primary())])
+      ])
   }
 }

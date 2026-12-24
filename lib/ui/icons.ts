@@ -6,10 +6,21 @@ import type { Marked } from '../networks.ts'
 // phone: `settings` three sliders, `options` three
 // small dots (a message's, never the app's), `info` an i in a ring, `attach` a plus,
 // `clear` a cross, `map` a place's marker, `centre` a sight, `people`
-// someone's head and shoulders. Each sits in the same square target, so a bar keeps its
+// someone's head and shoulders, `camera`, `file` a page, `language` a globe. Each sits in the same square target, so a bar keeps its
 // shape from screen to screen.
 export type Kind =
-  'settings' | 'options' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre' | 'people'
+  | 'settings'
+  | 'options'
+  | 'info'
+  | 'attach'
+  | 'clear'
+  | 'pin'
+  | 'map'
+  | 'centre'
+  | 'people'
+  | 'camera'
+  | 'file'
+  | 'language'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -86,6 +97,25 @@ export function person(color: string, size: number): any {
   ])
 }
 
+// More behind a row, or with `back` the way out of it.
+export function chevron(color: string, back = false): any {
+  const turn = back ? -45 : 45
+  const bar = (top: number, deg: number) =>
+    view({
+      position: 'absolute',
+      left: 0.25,
+      top,
+      width: 7.5,
+      height: 1.5,
+      borderRadius: 0.75,
+      backgroundColor: color,
+      transform: [{ rotate: deg + 'deg' }]
+    })
+  const node = view({ width: 8, height: 12 }, [bar(2.8, turn), bar(7.7, -turn)])
+  node.chevron = back ? 'back' : 'more'
+  return node
+}
+
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
     return view(
@@ -152,6 +182,58 @@ export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'people') {
     return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
       person(color, 14)
+    ])
+  }
+  if (kind === 'camera') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    return view({ width: 20, height: 20 }, [
+      at({ left: 7, top: 2, width: 6, height: 3, borderRadius: 1, backgroundColor: color }),
+      at({
+        left: 1,
+        top: 4,
+        width: 18,
+        height: 13,
+        borderWidth: 1.5,
+        borderColor: color,
+        borderRadius: 3
+      }),
+      at({
+        left: 7,
+        top: 7.5,
+        width: 6,
+        height: 6,
+        borderWidth: 1.5,
+        borderColor: color,
+        borderRadius: 3
+      })
+    ])
+  }
+  if (kind === 'file') {
+    const line = (width: number) => view({ width, height: 1.5, backgroundColor: color })
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view(
+        {
+          width: 14,
+          height: 17,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderRadius: 2.5,
+          justifyContent: 'center',
+          paddingLeft: 2.5,
+          gap: 2.5
+        },
+        [line(6), line(6), line(3.5)]
+      )
+    ])
+  }
+  // A globe: its edge, a line of longitude either side and the equator.
+  if (kind === 'language') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const ring = { borderWidth: 1.5, borderColor: color }
+    return view({ width: 20, height: 20 }, [
+      at({ left: 1.5, top: 1.5, width: 17, height: 17, borderRadius: 8.5, ...ring }),
+      at({ left: 6.25, top: 1.5, width: 7.5, height: 17, borderRadius: 3.75, ...ring }),
+      at({ left: 2, top: 9.25, width: 16, height: 1.5, backgroundColor: color })
     ])
   }
   if (kind === 'centre') {
