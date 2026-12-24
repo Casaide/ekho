@@ -7,6 +7,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import javax.imageio.IIOImage;
@@ -44,11 +46,15 @@ public class PlainCheck {
 
     byte[] photo = photo(false);
     byte[] colours = part(0xe2, "ICC_PROFILE\0\1\1colours");
-    check("its colours stay", has(plain(with(photo, colours), 1), "ICC_PROFILE\0\1\1colours"));
-    byte[] turned = plain(with(photo, part(0xe1, "Exif\0\0" + PLACE)), 6);
-    check("turned: no place", !has(turned, PLACE));
-    check("turned: said", has(turned, "Exif\0\0MM\0*\0\0\0\10\0\1\1\22\0\3\0\0\0\1\0\6"));
-    check("turned: still drawn", pixels(turned, pixels(photo, null)) != null);
+    check("its colours stay", has(plain(with(photo, colours)), "ICC_PROFILE\0\1\1colours"));
+    for (boolean little : new boolean[] {false, true}) {
+      String kind = little ? "turned, little end first: " : "turned: ";
+      byte[] turned = plain(with(photo, turned(little, 6)));
+      check(kind + "no place", !has(turned, PLACE));
+      check(kind + "said", has(turned, "Exif\0\0MM\0*\0\0\0\10\0\1\1\22\0\3\0\0\0\1\0\6"));
+      check(kind + "still drawn", pixels(turned, pixels(photo, null)) != null);
+    }
+    check("a turn there isn't is left out", !has(plain(with(photo, turned(false, 9))), "Exif"));
     refused("nothing", new byte[0]);
     refused("not a photo", "not a photo".getBytes(StandardCharsets.ISO_8859_1));
     System.exit(failed);
@@ -72,23 +78,23 @@ public class PlainCheck {
 
   // The same picture, with no place in it.
   private static void same(String name, byte[] photo, byte[] given) throws IOException {
-    byte[] left = plain(given, 1);
+    byte[] left = plain(given);
     check(name + ": no place", !has(left, PLACE));
     check(name + ": the same picture", pixels(left, pixels(photo, null)) != null);
   }
 
   private static void refused(String name, byte[] given) {
     try {
-      plain(given, 1);
+      plain(given);
       check(name + ": refused", false);
     } catch (IOException e) {
       check(name + ": refused", true);
     }
   }
 
-  private static byte[] plain(byte[] photo, int upright) throws IOException {
+  private static byte[] plain(byte[] photo) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    Plain.copy(new ByteArrayInputStream(photo), out, upright);
+    Plain.copy(new ByteArrayInputStream(photo), out);
     return out.toByteArray();
   }
 
@@ -103,6 +109,19 @@ public class PlainCheck {
     byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
     int length = bytes.length + 2;
     return join(new byte[] {(byte) 0xff, (byte) marker, (byte) (length >> 8), (byte) length}, bytes);
+  }
+
+  // Exif with a place, and after it how it's turned.
+  private static byte[] turned(boolean little, int upright) {
+    ByteBuffer tiff = ByteBuffer.allocate(80);
+    tiff.order(little ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+    tiff.put((little ? "II" : "MM").getBytes(StandardCharsets.ISO_8859_1));
+    tiff.putShort((short) 42).putInt(8).putShort((short) 2);
+    tiff.putShort((short) 0x10e).putShort((short) 2).putInt(PLACE.length()).putInt(40);
+    tiff.putShort((short) 0x112).putShort((short) 3).putInt(1).putShort((short) upright);
+    tiff.position(40);
+    tiff.put(PLACE.getBytes(StandardCharsets.ISO_8859_1));
+    return part(0xe1, "Exif\0\0" + new String(tiff.array(), StandardCharsets.ISO_8859_1));
   }
 
   // Right after its start.

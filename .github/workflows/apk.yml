@@ -142,7 +142,7 @@ jobs:
       - if: inputs.listen || inputs.machine || inputs.film
         run: npm install --ignore-scripts --no-audit --no-fund
       # What scripts/test-pictures.py makes its photos with.
-      - if: inputs.pictures || inputs.photos || inputs.take
+      - if: inputs.pictures || inputs.photos
         run: |
           python3 -m pip install --break-system-packages pillow==13.0.0 pillow-heif==1.9.0 numpy
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

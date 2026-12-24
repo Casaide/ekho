@@ -6,6 +6,8 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 // A JPEG with the picture alone: what's needed to draw it and which way up it
 // goes. Everything else a camera adds is left behind, wherever it puts it:
@@ -15,15 +17,14 @@ import java.io.OutputStream;
 class Plain {
   private static final int SOI = 0xd8, EOI = 0xd9, SOS = 0xda;
 
-  // `upright`: how it's turned, as Exif numbers it, 1 to 8.
-  static void copy(InputStream from, OutputStream to, int upright) throws IOException {
+  static void copy(InputStream from, OutputStream to) throws IOException {
     InputStream in = new BufferedInputStream(from, 1 << 16);
     OutputStream out = new BufferedOutputStream(to, 1 << 16);
     if (in.read() != 0xff || in.read() != SOI) throw new IOException("Not a JPEG");
     out.write(0xff);
     out.write(SOI);
-    if (upright > 1 && upright <= 8) out.write(turned(upright));
 
+    boolean told = false;
     int marker = marker(in);
     while (marker != EOI) {
       // Those that stand alone.
@@ -41,6 +42,11 @@ class Plain {
         out.write(length >> 8);
         out.write(length & 0xff);
         out.write(body);
+      } else if (!told && marker == 0xe1 && starts(body, "Exif\0\0")) {
+        // The first is the one read.
+        told = true;
+        int upright = upright(body);
+        if (upright > 1 && upright <= 8) out.write(turned(upright));
       }
       marker = marker == SOS ? pixels(in, out) : marker(in);
     }
@@ -98,6 +104,24 @@ class Plain {
     int b = in.read();
     if (b < 0) throw new EOFException("Cut short");
     return b;
+  }
+
+  // How Exif says it's turned, 1 to 8; 1, as it is, when it doesn't.
+  private static int upright(byte[] exif) {
+    // Its own numbers count from after its name.
+    ByteBuffer tiff = ByteBuffer.wrap(exif, 6, exif.length - 6).slice();
+    try {
+      tiff.order(tiff.get(0) == 'I' ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+      int at = tiff.getInt(4);
+      int entries = tiff.getShort(at) & 0xffff;
+      for (int i = 0; i < entries; i++) {
+        int entry = at + 2 + i * 12;
+        if (tiff.getShort(entry) == 0x112) return tiff.getShort(entry + 8);
+      }
+    } catch (IndexOutOfBoundsException e) {
+      // Damaged: not worth not sending it for.
+    }
+    return 1;
   }
 
   // Exif that says only which way up it goes.

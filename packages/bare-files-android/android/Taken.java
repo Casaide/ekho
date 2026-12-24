@@ -5,7 +5,6 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.MatrixCursor;
-import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
@@ -54,7 +53,10 @@ public class Taken extends ContentProvider {
     File plain = new File(dir(context), name + ".plain");
     try {
       if (!took || file.length() == 0) return null;
-      plain(file, plain);
+      try (InputStream in = new FileInputStream(file);
+          OutputStream out = new FileOutputStream(plain)) {
+        Plain.copy(in, out);
+      }
       ParcelFileDescriptor open =
           ParcelFileDescriptor.open(plain, ParcelFileDescriptor.MODE_READ_ONLY);
       return new FilesBridge.Opened(open.detachFd(), name, plain.length());
@@ -64,16 +66,6 @@ public class Taken extends ContentProvider {
     } finally {
       file.delete();
       plain.delete();
-    }
-  }
-
-  // Cameras write where a photo was taken, and more, in it.
-  static void plain(File from, File to) throws IOException {
-    int upright =
-        new ExifInterface(from.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
-    try (InputStream in = new FileInputStream(from);
-        OutputStream out = new FileOutputStream(to)) {
-      Plain.copy(in, out, upright);
     }
   }
 
