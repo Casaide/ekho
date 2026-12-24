@@ -3693,6 +3693,18 @@ function hiddenText(node: any, value: string): boolean {
   return (node.children ?? []).some((child: any) => hiddenText(child, value))
 }
 
+// Every node under one that `is`.
+function nodes(node: any, is: (node: any) => boolean): any[] {
+  const under = (node.children ?? []).flatMap((child: any) => nodes(child, is))
+  return is(node) ? [node, ...under] : under
+}
+
+// What each line with an arrow to more says.
+function arrows(node: any): string[] {
+  const lines = nodes(node, (n) => (n.children ?? []).some((c: any) => c.chevron === 'more'))
+  return lines.flatMap((line) => texts(line))
+}
+
 // Every piece of text under a node, in order.
 function texts(node: any): string[] {
   const found: string[] = []
@@ -4137,21 +4149,47 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.ok(menu.open)
   t.deepStrictEqual(
     rows(),
-    ['send a position', '›', 'translate to', 'off ›'],
-    'one line for each option'
+    ['send a position', 'translate to'],
+    'one line for each option, nothing said of what is off'
   )
+  t.deepStrictEqual(arrows(menu.root), ['translate to'], 'an arrow only where there is a list')
   await tap('translate to', menu.root)
   t.deepStrictEqual(
     rows(),
-    ['‹ translate to', "don't translate", '✓', 'Bulgarian', 'German'],
+    ['translate to', "don't translate", '✓', 'Bulgarian', 'German'],
     'its choices, by name'
   )
+  // As with the keyboard up on a small phone.
+  menu.show(true, 560)
+  await tap('translate to', menu.root)
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(menu._panel.measure().y >= 0, 'its way back stays on the screen')
+  t.ok(menu._frame.measure().height > 46, 'over its list')
+  const sam = messenger.contacts.add({ nick: 'sam' })
+  const why = { short: 'no', words: 'why not, at length. '.repeat(20), names: [] }
+  const action = { label: 'do this', about: '', done: true, go: () => {} }
+  ui.attachments = { takes: false, connects: () => true, offered: () => false } as never
+  ui.whyNoFile = () => ({ ...why, action })
+  ui.select(sam)
+  menu.show(true, 560)
+  await tap('send a file', menu.root)
+  await new Promise((r) => setTimeout(r, 100))
+  const panel = menu._panel.measure()
+  const foot = menu._foot.measure()
+  t.ok(foot.height > 30 && foot.y + foot.height <= panel.y + panel.height, 'the button stays in it')
+  t.ok(menu._frame.measure().height > 20, 'and the words scroll')
+  ui.attachments = null
+  ui.select(travel)
+  menu.show(true)
   ui.select(hills)
   t.notOk(menu.open, 'another chat puts it away')
   ui.select(travel)
   await options('translate to')
+  thread._input.emit('focus')
+  t.notOk(menu.open, 'and so does going back to writing')
+  await options('translate to')
   t.ok(ui.goBack() && menu.open, 'back goes to the options first')
-  t.deepStrictEqual(rows(), ['send a position', '›', 'translate to', 'off ›'])
+  t.deepStrictEqual(rows(), ['send a position', 'translate to'])
   t.ok(ui.goBack() && ui.page === 'thread', 'then puts them away')
   t.notOk(menu.open)
 
@@ -4182,7 +4220,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
   type('and you?')
   t.ok(await shows('de:and you?'), 'as you type, with no tap')
   await options()
-  t.deepStrictEqual(rows(), ['send a position', '›', 'translate to', 'German ›'])
+  t.deepStrictEqual(rows(), ['send a position', 'translate to', 'German'])
   await tap('translate to', menu.root)
   await tap('Bulgarian', menu.root)
   t.ok(await shows('bg:and you?'), 'another language, translated again')
@@ -4208,7 +4246,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
   t.equal(thread._input.placeholder, 'message')
 })
 
-test('a page still being fetched says its preview is loading', (t) => {
+test('a page still being fetched shows the shape of its preview', (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   let preview: any = null
   const previews = { get: () => preview, tried: () => preview !== null, on() {} }
@@ -4224,18 +4262,20 @@ test('a page still being fetched says its preview is loading', (t) => {
   messenger.send(hills, 'https://example.test/lamp')
   ui.select(hills)
   ui.render()
-  t.ok(texts(ui.root).includes('loading preview'))
+  const awaited = () => nodes(ui.root, (node) => node.coming === true)
+  t.equal(awaited().length, 3, 'its picture and two lines, as shapes')
+  t.ok(texts(ui.root).includes('example.test/lamp'), 'and where it goes')
 
   preview = { site: 'example.test', title: 'A solar lamp', description: null, image: null }
   ui._thread._shown = ''
   ui.render()
   t.ok(texts(ui.root).includes('A solar lamp'))
-  t.notOk(texts(ui.root).includes('loading preview'))
+  t.equal(awaited().length, 0)
 
   preview = null
   messenger.send(hills, 'https://example.test/lamp.jpg')
   ui.render()
-  t.ok(texts(ui.root).includes('loading preview'), 'and a picture')
+  t.equal(awaited().length, 4, 'and a picture, as one more')
 })
 
 test('a photo taken with the camera turned is stood upright in its preview', (t) => {
@@ -4586,7 +4626,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   const page = 'https://example.test/hut'
   messenger.send(hills, page)
   draw()
-  t.ok(has('loading preview'))
+  t.equal(nodes(ui.root, (node) => node.coming === true).length, 3)
   t.ok(has('example.test/hut'), 'its card says the address meanwhile')
   t.notOk(has(page))
 

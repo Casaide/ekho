@@ -174,8 +174,8 @@ export default {
 
   menu: {
     ...signal.menu,
-    panel(rows: number) {
-      return { ...signal.menu.panel(rows), backgroundColor: colors.panel, borderRadius: 14 }
+    panel() {
+      return { ...signal.menu.panel(), backgroundColor: colors.panel, borderRadius: 14 }
     }
   },
 

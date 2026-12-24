@@ -1170,6 +1170,42 @@ export function drop(node: any): void {
   step()
 }
 
+// Where something on its way will be: a plain shape that slowly dims and
+// lights, all of them together, as each change of style lays the window out
+// again. They rest after a while, as what never comes shouldn't keep a phone
+// drawing.
+const BREATH = 1400
+const BREATHS = 8
+const awaited = new Map<any, number>()
+let breathing = false
+
+export function placeholder(shape: object): any {
+  const node = view({ ...shape, backgroundColor: colors.line })
+  node.coming = true
+  awaited.set(node, Date.now() + BREATH * BREATHS)
+  if (!breathing) {
+    breathing = true
+    setTimeout(breathe, 80)
+  }
+  return node
+}
+
+function breathe(): void {
+  const now = Date.now()
+  const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
+  for (const [node, until] of awaited) {
+    if (node.destroyed) {
+      awaited.delete(node)
+      continue
+    }
+    const done = now >= until
+    if (done) awaited.delete(node)
+    node.style = { ...node.style, opacity: done ? 1 : opacity }
+  }
+  breathing = awaited.size > 0
+  if (breathing) setTimeout(breathe, 80)
+}
+
 export function ago(ms: number): string {
   if (ms === Infinity) return 'not heard'
   if (ms < 60_000) return 'just now'
