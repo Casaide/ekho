@@ -7673,8 +7673,15 @@ test('a network icon follows who someone turns out to be, and quotes keep the wh
   ui.render()
   t.notOk(chats().includes('meshtastic'))
 
-  // In a list of people, as who is there and the setting change.
+  // In a list of people, as who they are, who is there and the setting change.
   const find = ui._chats._find
+  const hill = messenger.contacts.add({ node: '!a1b2c3d4', name: 'Hill', saved: true })
+  ui.presence.node({ id: '!a1b2c3d4', longName: 'Hill', shortName: 'HL' })
+  find.render('hill')
+  t.deepStrictEqual(marks(find.root), ['meshtastic'])
+  messenger.link(hill, { nick: 'tom' })
+  find.render('hill')
+  t.deepStrictEqual(marks(find.root), [])
   ui.presence.names('#hills', ['fern|mc'])
   find.render('fern')
   t.deepStrictEqual(marks(find.root), ['meshcore'])

@@ -72,9 +72,12 @@ export default class Find {
     const typed = query.trim() !== ''
 
     // Rebuild only when what's listed changed, not for every event.
-    const person = (p: Person) =>
-      p.name + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.map((n) => n.nick)
     const row = (c: Contact) => c.id + Object.values(this.ui.called(c)).join()
+    const person = (p: Person) => {
+      const contact = contactOf(this.ui, p)
+      const heard = p.nodes.map((n) => Math.round(n.heard / 60_000))
+      return [p.name, heard, p.nicks.map((n) => n.nick), contact && row(contact)].join()
+    }
     const key = [
       query,
       this._limit,
