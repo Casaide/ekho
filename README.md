@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/phone-chats.png" width="250" alt="Chats: people, channels, a public place and a home server in one list, sending over LoRa with 4 radios heard">
+  <img src="docs/screenshots/phone-chats.png" width="250" alt="Chats: people, channels, a public place and a home server in one list, sending by radio with 4 heard">
   &nbsp;
   <img src="docs/screenshots/phone-thread.png" width="250" alt="A conversation with Lena, with a reply and a reaction, private by radio and over the internet">
   &nbsp;
@@ -29,13 +29,13 @@
 
 You write to a person. ekho sends it by the first of these that reaches them, and says which, and whether others can read it.
 
-| Way            | Needs                             | Private                 |
-| -------------- | --------------------------------- | ----------------------- |
-| **Bluetooth**  | Their phone in the same room      | Yes                     |
-| **Direct**     | Internet, and a yes from you both | Yes                     |
-| **LoRa radio** | A Meshtastic radio, no internet   | Yes, if both radios can |
-| **Nostr**      | Internet                          | Yes                     |
-| **IRC**        | Internet, and a server you choose | No                      |
+| Way           | Needs                             | Private                 |
+| ------------- | --------------------------------- | ----------------------- |
+| **Bluetooth** | Their phone in the same room      | Yes                     |
+| **Direct**    | Internet, and a yes from you both | Yes                     |
+| **Radio**     | A Meshtastic radio, no internet   | Yes, if both radios can |
+| **Nostr**     | Internet                          | Yes                     |
+| **IRC**       | Internet, and a server you choose | No                      |
 
 - **Nobody else needs ekho.** People keep their Meshtastic app, IRC client or Nostr app. Bluetooth, direct connections and files are between two ekhos, and messages go the first two ways once you've added each other in person.
 - **Nothing public until you choose.** ekho joins no server or channel by itself.
@@ -88,6 +88,18 @@ You write to a person. ekho sends it by the first of these that reaches them, an
   <img src="docs/screenshots/desktop.png" width="820" alt="ekho on a computer: conversations, a thread and its details side by side">
 </p>
 
+## Two looks
+
+<p align="center">
+  <img src="docs/screenshots/phone-look.png" width="250" alt="Settings, look: calm and signal side by side, and four colours">
+  &nbsp;
+  <img src="docs/screenshots/phone-signal-chats.png" width="250" alt="Chats in signal, in green, like a terminal">
+  &nbsp;
+  <img src="docs/screenshots/phone-signal.png" width="250" alt="A conversation in signal, in green">
+</p>
+
+ekho starts in **Calm**, in blue. Prefer the terminal look it began with? Open **Settings › Look**, tap **Signal** and pick **Green**, or blue, purple or pink. You can change it whenever you like.
+
 ## Getting started
 
 ekho is new, and still being tested. Get the latest from the [releases page](https://github.com/Casaide/ekho/releases).
@@ -115,7 +127,7 @@ A radio pairs with one phone at a time, so disconnect it from the Meshtastic app
 No. Without one, ekho uses the internet and Bluetooth. With one, it works with no internet at all. Any Meshtastic radio with Bluetooth does, such as the Seeed T1000-E.
 
 **Who can read my messages?**
-A green lock means only the people in the chat. An open orange one means others could: an IRC server, a gateway, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
+A closed lock means only the people in the chat. An open one means others can too: the IRC server, a gateway, or people on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
 
 **Do messages arrive while ekho is closed?**
 Left in the background, ekho keeps listening. Swiped away, or closed by Android to save memory:
