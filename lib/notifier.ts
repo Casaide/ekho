@@ -10,7 +10,7 @@ import { isPhoto } from './photos.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
 import { ircLower } from './irc.ts'
-import { names } from './wake.ts'
+import { TEXT, names } from './wake.ts'
 import type { Wake } from './wake.ts'
 
 // The one notification all message requests share.
@@ -331,8 +331,9 @@ function urgency(msg: Message): number {
 // bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
 function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
   // As a wake-up has it now, and as one from an always-on device not updated.
+  const long = wake.text.length > TEXT
   const is = (told: string, text: string) =>
-    text === told || (told.endsWith('…') && text.startsWith(told.slice(0, -1)))
+    text === told || (long && told.endsWith('…') && text.startsWith(told.slice(0, -1)))
   const forms = [brief(msg.text), briefQuoted(msg.text), withoutKeys(msg.text), msg.text]
   // The radio has a reply's words alone; the bridge's copy says who they're to.
   const bare = msg.reply === undefined ? null : answer(wake.text)

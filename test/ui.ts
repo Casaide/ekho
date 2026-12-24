@@ -2828,8 +2828,20 @@ test('each path says whether it is private: a lock, one word, and who can read i
   const says = (nick: string) =>
     privacy(messenger, messenger.addContact({ name: nick, nicks: [nick] }), 'irc').says
   t.equal(says('petar'), 'the irc server can read it.', 'no gateway where there is none')
-  t.ok(says('hill|mt').endsWith('and so can the gateway that passes it on to their radio.'))
-  t.ok(says('blank|ns').endsWith('and so can the gateway that passes it on to them.'))
+  t.ok(says('hill|mt').endsWith('and so can the gateway between irc and their radio.'))
+  t.ok(says('blank|bc').endsWith('and so can the gateway between irc and bitchat.'))
+  // With both, by the nick a message was with.
+  for (const nicks of [
+    ['lena', 'Lena|mt'],
+    ['Lena|mt', 'lena']
+  ]) {
+    const both = { ...messenger.addContact({ name: 'lena' }), nicks }
+    const by = (address: string) => privacyOf(messenger, both, { via: 'irc', address }).says
+    t.notOk(by('lena').includes('gateway'))
+    t.ok(by('Lena|mt').includes('gateway'))
+    const also = privacyOf(messenger, both, { via: 'nostr', also: 'irc', address: 'ab' })
+    t.ok(also.says.includes('gateway'), 'and where that was not kept, never less than it may be')
+  }
   t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
   t.equal(privacy(messenger, sofia, 'geo').locked, false)
 

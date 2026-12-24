@@ -366,6 +366,8 @@ test('a reply notifies once, however a device or the radio has it', (t) => {
   t.equal(shown.length, 3)
   wake('Ivo|mt', '↩️ Hill: how deep?')
   t.equal(shown.length, 3, 'nor what the radio had first')
+  wake('Ivo|mt', '↩️ Hill: how…')
+  t.equal(shown.length, 4, 'one that ends in … itself is another')
 })
 
 test('what a channel notifies is kept after a restart, and an odd one is as if not chosen', (t) => {
