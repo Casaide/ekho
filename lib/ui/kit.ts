@@ -184,6 +184,7 @@ class Scroll extends ScrollView {
 // On a phone it shows only while the list moves, as the platform's does; on
 // a desktop it stays, faint, and can be dragged, or clicked to jump.
 const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
+const LINUX = Bare.platform === 'linux'
 const BAR = 3
 // What holds the bar: room for its glow on a phone, where it takes no
 // touches; on a desktop, a narrow strip a mouse can grab, so rows and the
@@ -686,11 +687,11 @@ export function gesture(
   // and nothing else, so a row never slides while the list scrolls.
   let axis: 'x' | 'y' | null = null
   const sideways = on.drag !== undefined
-  // How far it's been dragged: a touch is reported where it is on the
-  // moved view, so this is added back to know where the finger is.
+  // How far it's been dragged: a touch, and on Linux the mouse, is reported
+  // where it is on the moved view, so this is added back to know where it is.
   let dragged = 0
   const where = (e: { x: number; pointerType?: string }) =>
-    e.x + (e.pointerType === 'touch' ? dragged : 0)
+    e.x + (e.pointerType === 'touch' || (LINUX && e.pointerType === 'mouse') ? dragged : 0)
   let held: ReturnType<typeof setTimeout> | null = null
   const unhold = () => {
     if (held !== null) clearTimeout(held)

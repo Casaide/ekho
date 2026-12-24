@@ -67,6 +67,8 @@ export default class Chats {
   // The row swiped open, if one is: another touched, or the list scrolled,
   // shuts it.
   swiped: { open: Swipe | null }
+  // How far down the list is.
+  _top: number
   // What was just swiped off, to put it back; said for a while.
   _removed: any
   _forget: ReturnType<typeof setTimeout> | null
@@ -158,7 +160,12 @@ export default class Chats {
       )
     ])
     this._list = scroll({ paddingTop: 6 })
-    this._list.on('scroll', () => this.swiped.open?.shut())
+    this._top = 0
+    // Said again as rows come and go, too, with nothing scrolled.
+    this._list.on('scroll', ({ y }: { y: number }) => {
+      if (Math.abs(y - this._top) > 1) this.swiped.open?.shut()
+      this._top = y
+    })
 
     this.root = view({ flex: 1 }, [
       topBar([
