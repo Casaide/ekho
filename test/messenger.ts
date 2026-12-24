@@ -357,6 +357,28 @@ test('a radio joined by mistake comes off, and its messages are someone new', (t
   t.notEqual(messenger.contacts.byNode(IVAN), georgi)
 })
 
+test('without the radio, someone is never called by its name', (t) => {
+  const { radio, messenger } = setup()
+  // As the app has it: the long name, where a message brings the short one.
+  messenger.who = (node) => ({ node, name: 'Ivan Petrov', nick: null })
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  t.notEqual(ivan.name, 'Ivan Petrov')
+  messenger.takeOff(ivan, { node: IVAN })
+  t.equal(ivan.name, 'ivanp', 'the nick left')
+})
+
+test('a radio keeps its name when a nick comes off', (t) => {
+  const { radio, stream, messenger } = setup()
+  hearIvan(radio)
+  const ivan = messenger.contacts.byNode(IVAN)!
+  const { name } = ivan
+  stream.serve(':georgi!u@host PRIVMSG dom :hi\r\n')
+  messenger.join(ivan, messenger.contacts.byNick('georgi')!)
+  messenger.takeOff(ivan, { nick: 'georgi' })
+  t.equal(ivan.name, name)
+})
+
 test('the last way to someone never comes off', (t) => {
   const messenger = new Messenger({})
   t.notOk(canTakeOff(messenger.addContact({ nicks: ['ana'] })))

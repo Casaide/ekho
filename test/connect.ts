@@ -65,6 +65,18 @@ function yes(bo: Person) {
   return bo.messenger.connect(ana, bo.messenger.asking(ana))
 }
 
+test('someone taken off a contact takes their asking with them', (t) => {
+  const { ana, bo, toBo } = pair()
+  const cy = bo.messenger.contacts.add({ nick: 'cy' })
+  bo.messenger.link(cy, { nick: 'ana' })
+  ana.messenger.connect(toBo)
+  deliver(ana, bo)
+  t.ok(bo.messenger.asking(cy))
+
+  bo.messenger.takeOff(cy, { nick: 'ana' })
+  t.equal(bo.messenger.asking(cy), null, 'saying yes would give cy the key of ana')
+})
+
 test('the line asking to connect', (t) => {
   const code = newCode()
   const text = invite({ key: ANA, code })

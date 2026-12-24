@@ -744,17 +744,17 @@ export default class Messenger extends EventEmitter {
   // next is someone new. What was said so far stays in this chat, as nothing
   // says which of your lines were meant for whom.
   takeOff(contact: Contact, address: Named): void {
-    const gone = 'nick' in address ? address.nick : this.who(address.node).name
+    const gone = 'nick' in address ? address.nick : (this.who(address.node).name ?? address.node)
     this.contacts.forgetAddress(contact, address)
-    // Not called what the one taken off is, unless something else of theirs
-    // goes by it. Someone with a private way may have said that name there.
     const { nicks, nodes } = contact
-    const names = [...nicks.map(bare), ...nodes.map((node) => this.who(node).name ?? node)]
-    const called = gone !== null && [gone, bare(gone)].includes(contact.name)
-    const still = names.includes(contact.name) || nicks.includes(contact.name)
-    if (called && !still && !hasPrivateWay(contact)) {
-      contact.name = names[0]
-    }
+    const names = [...nicks, ...nodes.map((node) => this.who(node).name ?? node)]
+    const theirs = names.some((name) => [name, bare(name)].includes(contact.name))
+    // Not called what the one taken off is. A radio goes by a long name or a
+    // short one, and may have had another, so with a nick left it's that.
+    // Someone with a private way may have said the name there.
+    const called = [gone, bare(gone)].includes(contact.name)
+    const radios = 'node' in address && nicks.length > 0
+    if (!theirs && (called || radios) && !hasPrivateWay(contact)) contact.name = bare(names[0])
     this.emit('contacts')
   }
 
@@ -951,7 +951,9 @@ export default class Messenger extends EventEmitter {
   _invitation(msg: Message): Invitation | null {
     if (msg.state !== 'received' || (msg.via !== 'lora' && msg.via !== 'irc')) return null
     const ask = invited(msg.text)
-    return ask === null || ask.key === this._mine.nostr ? null : ask
+    if (ask === null || ask.key === this._mine.nostr) return null
+    // From a nick or a radio taken off them since: someone else asked.
+    return goesBy(this.contacts.get(msg.contact)!, msg.address!) ? ask : null
   }
 
   // Your lines asking them. One shown as failed may still have arrived, with

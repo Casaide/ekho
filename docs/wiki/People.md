@@ -84,7 +84,7 @@ It works for people in Bitchat places too: join someone there with their nick or
 
 ### Take someone apart again
 
-If you joined two people by mistake, open them, tap their name for their info, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own. What was said so far stays where it is, and you can join them again at any time.
+If you joined two people by mistake, open them, tap their name for their info, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
 
 It shows once they have more than one way to be reached. With a linked Mac, do it on the phone.
 
