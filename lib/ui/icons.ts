@@ -6,8 +6,8 @@ import type { Marked } from '../networks.ts'
 // phone: `settings` three sliders, `options` three small dots (a message's,
 // never the app's), `info` an i in a ring, `attach` a plus, `clear` a cross,
 // `map` a place's marker, `centre` a sight, `people` someone's head and
-// shoulders, `camera`, `file` a page, `language` a globe. Each sits in the same
-// square target, so a bar keeps its shape from screen to screen.
+// shoulders, `camera`, `file` a page, `language` a globe,
+// `react` a smiling face, `reply` an arrow back. Each sits in the same square target, so a bar keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
   | 'options'
@@ -21,6 +21,8 @@ export type Kind =
   | 'camera'
   | 'file'
   | 'language'
+  | 'react'
+  | 'reply'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -236,6 +238,43 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       at({ left: 2, top: 9.25, width: 16, height: 1.5, backgroundColor: color })
     ])
   }
+  // A ring with two eyes, and the lower half of a smaller one for its smile.
+  if (kind === 'react') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const ring = { borderWidth: 1.5, borderColor: color }
+    const eye = { top: 6, width: 2, height: 2, borderRadius: 1, backgroundColor: color }
+    return view({ width: 18, height: 18 }, [
+      at({ left: 0.5, top: 0.5, width: 17, height: 17, borderRadius: 8.5, ...ring }),
+      at({ left: 5.5, ...eye }),
+      at({ left: 10.5, ...eye }),
+      view(
+        { position: 'absolute', left: 4.5, top: 9.5, width: 9, height: 4.5, overflow: 'hidden' },
+        [at({ left: 0, top: -4.5, width: 9, height: 9, borderRadius: 4.5, ...ring })]
+      )
+    ])
+  }
+  // An arrow to the left, its tail bent down: the corner of a box, the rest cut off.
+  if (kind === 'reply') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const head = (top: number, deg: number) =>
+      at({
+        left: 0.5,
+        top,
+        width: 7,
+        height: 1.5,
+        borderRadius: 0.75,
+        backgroundColor: color,
+        transform: [{ rotate: deg + 'deg' }]
+      })
+    const corner = { borderWidth: 1.5, borderColor: color, borderRadius: 5 }
+    return view({ width: 18, height: 18 }, [
+      head(4.5, -45),
+      head(9, 45),
+      view({ position: 'absolute', left: 2, top: 6.75, width: 14, height: 8, overflow: 'hidden' }, [
+        at({ left: -8, top: 0, width: 22, height: 20, ...corner })
+      ])
+    ])
+  }
   if (kind === 'centre') {
     const tick = (style: object) => view({ position: 'absolute', backgroundColor: color, ...style })
     return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
@@ -263,13 +302,19 @@ export function glyph(kind: Kind, color = style.icon().color): any {
 }
 
 // The pressable carries its `icon` kind, so it can be found without words.
-export function icon(kind: Kind, onpress: () => void, color?: string): any {
-  const { target } = style.icon()
+// `height` is less than its width where it's in a line of text.
+export function icon(
+  kind: Kind,
+  onpress: () => void,
+  color?: string,
+  target = style.icon().target,
+  height = target
+): any {
   const node = press(
     view(
       {
         width: target,
-        height: target,
+        height,
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer'

@@ -127,7 +127,7 @@ Tap a message to react or reply. The reactions used most are in one row; **+** h
 
 To reply without opening anything, swipe the words of a message left.
 
-A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. Holding a message, its preview or its picture opens it too.
+A message with a link opens the link on a tap, so it has two buttons beside its time: a face to react and an arrow to reply. Holding a message, its preview or its picture opens the same as a tap does on others.
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 

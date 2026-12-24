@@ -1450,6 +1450,11 @@ function withIcon(node: any, kind: string): any {
   return null
 }
 
+function icons(node: any, kind: string): any[] {
+  const within = (node.children ?? []).flatMap((child: any) => icons(child, kind))
+  return node.icon === kind ? [node, ...within] : within
+}
+
 function pressable(node: any, label: string): any {
   for (const child of node.children ?? []) {
     const found = pressable(child, label)
@@ -4470,7 +4475,7 @@ test('a photo taken with the camera turned is stood upright in its preview', (t)
   t.equal(style('side').top, apple ? undefined : -29)
 })
 
-test('a message that is only a link shows a way to its details, and holding its card is one too', async (t) => {
+test('a message that is only a link shows how to react and reply, and holding its card is one too', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const opened: string[] = []
   const previews = {
@@ -4500,12 +4505,23 @@ test('a message that is only a link shows a way to its details, and holding its 
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  stream.serve(':ivo!u@h PRIVMSG #hills :https://example.test/ridge\r\n')
+  stream.serve(':ivo!u@h PRIVMSG #hills :none here either\r\n')
+  const [ours, , theirs] = messenger.thread(hills)
+  ui.render()
   const details = () => texts(ui._thread._detail).some((s) => s.includes('reply'))
-  t.equal(texts(ui.root).filter((s) => s === '•••').length, 1, 'only where a tap opens the link')
-  await press(pressable(ui.root, '•••'), 20)
-  t.ok(details(), 'reply, react and details')
+  const count = (kind: string) => icons(ui._thread._list, kind)
+  t.equal(count('reply').length, 2, 'only where a tap opens the link')
+  t.equal(count('react').length, 1, 'and only theirs can be reacted to')
+  await press(count('react')[0], 20)
+  t.ok(texts(ui._thread._detail).includes('👍'), 'the reactions, and the rest')
+  t.equal(ui._thread._open, theirs)
   ui._thread._act(() => {})
   t.notOk(details())
+  await press(count('reply')[0], 20)
+  t.equal(ui._thread._replyTo, ours, 'straight to a reply')
+  t.notOk(details(), 'with nothing opened first')
+  ui._thread._reply(null)
 
   await press(pressable(ui.root, 'A hut'), 20)
   t.deepStrictEqual(opened, ['https://example.test/hut'], 'a tap on the card opens the link')
