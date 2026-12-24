@@ -393,7 +393,11 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   ana.messenger.link(toBo, { node: '!b0b0b0b0' })
   ana.messenger.heard.mark('!b0b0b0b0')
   ui.render()
-  t.ok(texts(ui._thread._list).includes(WAITING))
+  t.ok(
+    texts(ui._thread._list).includes(
+      'once they say yes, you can also chat privately over the internet, when the radio is out of reach.'
+    )
+  )
   t.equal(ana.messenger.routeFor(toBo), 'lora')
   yes(bo)
   relay(bo, ana)
