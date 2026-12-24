@@ -54,12 +54,15 @@ class Relay {
   frames: any[][]
   refuse: string | null
   silent: boolean
+  // Refuses every question.
+  closes: boolean
 
   constructor(events: Event[] = []) {
     this.events = new Map(events.map((e) => [e.pubkey, e]))
     this.frames = []
     this.refuse = null
     this.silent = false
+    this.closes = false
   }
 
   connect(): any {
@@ -72,6 +75,7 @@ class Relay {
       if (this.silent) return
       const [type, id, filter] = msg
       queueMicrotask(() => {
+        if (type === 'REQ' && this.closes) return say('CLOSED', id, 'restricted: no')
         if (type === 'REQ') {
           for (const key of filter.authors) {
             if (this.events.has(key)) say('EVENT', id, this.events.get(key))
@@ -228,6 +232,40 @@ test('until ekho knows your profile, what is out there is left as it is', async 
   t.equal(relay.frames.length, sent)
 })
 
+test("a relay that won't say what it holds keeps nothing from the others", async (t) => {
+  const c = clock()
+  const [a, b] = [new Relay(), new Relay()]
+  b.closes = true
+  const publics = new PublicProfiles(ME, { now: c.now })
+  publics.attach('wss://a', a.connect())
+  publics.attach('wss://b', b.connect())
+  publics.publish(profile('Dom'))
+  await settle()
+  t.equal(a.says(keyOf(ME)).name, 'Dom')
+  publics.publish(null)
+  await settle()
+  t.deepStrictEqual(a.says(keyOf(ME)), {})
+  for (let i = 0; i < 8; i++) {
+    c.tick(60_000)
+    publics.check()
+    await settle(5)
+  }
+  t.equal(b.of('REQ').length, 4, 'and is asked only a few times')
+})
+
+test('a relay that says it has a newer one, and shows none, is left alone', async (t) => {
+  const relay = new Relay()
+  relay.refuse = 'replaced: have newer event'
+  const publics = new PublicProfiles(ME)
+  publics.attach('wss://a', relay.connect())
+  publics.publish(profile('Dom'))
+  for (let i = 0; i < 8; i++) {
+    await settle(5)
+    publics.check()
+  }
+  t.equal(relay.of('EVENT').length, 4)
+})
+
 test('a relay that never takes it is left alone after a few tries', async (t) => {
   const relay = new Relay()
   relay.refuse = 'error: too large'
@@ -276,6 +314,8 @@ test('leaving a relay takes it down there, and nowhere else', async (t) => {
   await settle()
   t.deepStrictEqual(a.says(keyOf(ME)), {})
   t.equal(b.says(keyOf(ME)).name, 'Dom')
+  const at = (relay: Relay) => relay.events.get(keyOf(ME))!.created_at
+  t.ok(at(b) > at(a), 'someone reading both still sees it')
   publics.attach('wss://a', a.connect())
   await settle()
   t.equal(a.says(keyOf(ME)).name, 'Dom', 'back, once it is one of yours again')

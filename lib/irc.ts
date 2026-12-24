@@ -493,17 +493,15 @@ export default class Irc extends EventEmitter {
         return this._real(msg.params[5], (msg.params[7] ?? '').replace(/^\d+ ?/, ''))
 
       case '315':
-        return this._nextWho()
+      case '403':
+      case '442':
+        if (msg.params[1]?.toLowerCase() === this._whos[0]?.toLowerCase()) this._nextWho()
+        return
 
       // Not now, or not at all, in place of an answer.
       case '263':
       case '421':
         if (msg.params[1]?.toUpperCase() === 'WHO') this._nextWho()
-        return
-
-      case '403':
-      case '442':
-        if (msg.params[1]?.toLowerCase() === this._whos[0]?.toLowerCase()) this._nextWho()
         return
 
       case 'PART':

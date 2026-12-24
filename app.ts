@@ -312,7 +312,9 @@ const makePublics = () =>
     'public profiles',
     () => {
       const server = () => setup.server.host
-      const made = new PublicProfiles(nostrSecret, { saved: saved?.public ?? null, server })
+      // Nothing about someone kept to one relay goes to the others.
+      const never = (key: string) => Boolean(messenger.contacts.byNostr(key)?.onlyRelay)
+      const made = new PublicProfiles(nostrSecret, { saved: saved?.public ?? null, server, never })
       made.on('change', save)
       return made
     },

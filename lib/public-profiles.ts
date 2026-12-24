@@ -46,7 +46,9 @@ interface Relay {
   // When it was asked for ours, null while it isn't; and whether it answered.
   asked: number | null
   answered: boolean
-  // It took too long, and isn't waited for.
+  // How often it was asked.
+  reads: number
+  // It took too long or won't say, and isn't waited for.
   late: boolean
   // The one of ours it holds, and one on its way to it.
   has: string | null
@@ -77,6 +79,8 @@ export default class PublicProfiles extends EventEmitter {
   now: () => number
   // The IRC server we're on.
   server: () => string
+  // Whose key no relay is to be asked about.
+  never: (key: string) => boolean
   event: Event | null
 
   _secret: Uint8Array
@@ -86,6 +90,8 @@ export default class PublicProfiles extends EventEmitter {
   _relays: Map<string, Relay>
   // Relays that hung up as ours was on its way, which, and how often.
   _hungUp: Map<string, { id: string; times: number }>
+  // Relays that didn't answer last time, not waited for the next.
+  _late: Set<string>
   // The newest of each key, null when it says nothing.
   _found: Map<string, { at: number; id: string; profile: Shown | null }>
   // When each was last asked for.
@@ -97,19 +103,26 @@ export default class PublicProfiles extends EventEmitter {
 
   constructor(
     secret: Uint8Array,
-    opts: { saved?: PublicJSON | null; now?: () => number; server?: () => string } = {}
+    opts: {
+      saved?: PublicJSON | null
+      now?: () => number
+      server?: () => string
+      never?: (key: string) => boolean
+    } = {}
   ) {
     super()
 
     this.publicKey = pure.getPublicKey(secret)
     this.now = opts.now ?? Date.now
     this.server = opts.server ?? (() => '')
+    this.never = opts.never ?? (() => false)
     this.event = opts.saved?.event ?? null
 
     this._secret = secret
     this._wish = undefined
     this._relays = new Map()
     this._hungUp = new Map()
+    this._late = new Set()
     this._found = new Map()
     this._asked = new Map()
     this._due = new Set()
@@ -129,7 +142,8 @@ export default class PublicProfiles extends EventEmitter {
       socket,
       asked: null,
       answered: false,
-      late: false,
+      reads: 0,
+      late: this._late.has(url),
       has: null,
       going: null,
       tries: 0,
@@ -183,6 +197,10 @@ export default class PublicProfiles extends EventEmitter {
     relay.socket.write(JSON.stringify(['EVENT', this._deleting(id)]))
     relay.socket.write(JSON.stringify(['EVENT', empty]))
     this.detach(url)
+    if (!this._wish) return
+    // Whoever reads both relays goes by the newest: ours again, after that one.
+    this._made(this._signed(PROFILE, content, tags, empty.created_at + 1))
+    this._settle()
   }
 
   // Ours for anyone to read from now on, or null to take it down.
@@ -199,8 +217,8 @@ export default class PublicProfiles extends EventEmitter {
         relay.going = null
       }
       if (relay.answered || relay.asked === null || this.now() - relay.asked < ANSWER) continue
-      relay.late = true
-      relay.asked = null
+      this._isLate(relay)
+      if (relay.reads < TRIES) relay.asked = null
     }
     this._settle()
   }
@@ -210,7 +228,7 @@ export default class PublicProfiles extends EventEmitter {
   of(key: string, { ask = true }: { ask?: boolean } = {}): Shown | null {
     if (key === this.publicKey) return null
     const asked = this._asked.get(key)
-    if (ask && (asked === undefined || this.now() - asked >= AGAIN)) {
+    if (ask && (asked === undefined || this.now() - asked >= AGAIN) && !this.never(key)) {
       this._due.add(key)
       this._soon()
     }
@@ -218,11 +236,11 @@ export default class PublicProfiles extends EventEmitter {
   }
 
   // Someone's by their nick on the server we're on.
-  ofNick(nick: string): Shown | null {
+  ofNick(nick: string, opts: { ask?: boolean } = {}): Shown | null {
     const lowered = ircLower(nick)
     const key = this._nicks.get(lowered)
     if (key === undefined) return null
-    const found = this.of(key)
+    const found = this.of(key, opts)
     return found?.irc.includes(ircAddress(lowered, this.server())) ? found : null
   }
 
@@ -265,6 +283,7 @@ export default class PublicProfiles extends EventEmitter {
     for (const relay of relays) {
       if (relay.asked !== null) continue
       relay.asked = this.now()
+      relay.reads++
       relay.socket.write(
         JSON.stringify(['REQ', MINE, { kinds: [PROFILE], authors: [this.publicKey], limit: 1 }])
       )
@@ -296,13 +315,22 @@ export default class PublicProfiles extends EventEmitter {
         : write(this._wish, before === null ? '' : before.content)
     if (before !== null && sameFields(before.content, content)) return
     const at = Math.max(this._seconds(), (before?.created_at ?? 0) + 1)
-    this.event = this._signed(PROFILE, content, before?.tags ?? [], at)
-    for (const relay of this._relays.values()) relay.tries = 0
-    this.emit('change')
+    this._made(this._signed(PROFILE, content, before?.tags ?? [], at))
     if (this._wish !== null || before === null) return
     // Taken down: relays are asked to delete it too, not only replace it.
     const gone = JSON.stringify(['EVENT', this._deleting(before.id)])
     for (const relay of this._relays.values()) relay.socket.write(gone)
+  }
+
+  _made(event: Event): void {
+    this.event = event
+    for (const relay of this._relays.values()) relay.tries = 0
+    this.emit('change')
+  }
+
+  _isLate(relay: Relay): void {
+    relay.late = true
+    this._late.add(relay.url)
   }
 
   _deleting(id: string): Event {
@@ -386,6 +414,10 @@ export default class PublicProfiles extends EventEmitter {
     } else if (reason.startsWith('replaced:')) {
       // It has a newer one, which we haven't seen.
       relay.going = null
+      if (relay.tries >= TRIES) {
+        relay.refused = id
+        return
+      }
       relay.asked = null
       relay.answered = false
     }
@@ -403,12 +435,16 @@ export default class PublicProfiles extends EventEmitter {
       return
     }
     if (type === 'CLOSED') {
-      relay.asked = relay.answered ? relay.asked : null
+      // It won't say: no reason to keep ours from the others.
+      if (relay.answered) return
+      this._isLate(relay)
+      this._settle()
       return
     }
     if (type !== 'EOSE') return
     relay.socket.write(JSON.stringify(['CLOSE', MINE]))
     relay.answered = true
+    this._late.delete(relay.url)
     this._settle()
   }
 

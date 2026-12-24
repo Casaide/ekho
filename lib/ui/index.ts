@@ -1839,7 +1839,7 @@ export default class Ui extends EventEmitter {
     }
     if (contact.nostr.length > 0) return null
     for (const nick of contact.nicks) {
-      const found = this.publics.ofNick(nick)
+      const found = this.publics.ofNick(nick, { ask })
       if (found !== null) return found
     }
     return null
