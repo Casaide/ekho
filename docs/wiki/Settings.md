@@ -60,9 +60,9 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 
 ## Updates
 
-When a newer ekho is out, one line at the top of your chats says so. Tap **what's new** to read what changed, **update** to get it, or the cross to put it away: it won't come back for that version. After an update, the same place tells you once what's new.
+When a newer ekho is out, one line at the top of your chats says so, and where it comes from: the store you got ekho from, or GitHub. Tap **what's new** to read what changed, **update** to get it, or the cross to put it away: it won't come back for that version. After an update, the same place tells you once what's new.
 
-- **From Google Play:** it downloads while you keep using ekho, then **restart** finishes it.
+- **From Google Play:** Google asks you first, then it downloads while you keep using ekho, then **restart** finishes it.
 - **From another store:** ekho opens the store. The line comes a day after the release, as stores take a while.
 - **From GitHub, and on a Mac:** the new version downloads in your browser; open it to install.
 

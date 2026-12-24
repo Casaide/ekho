@@ -1,5 +1,5 @@
 import type Ui from './index.ts'
-import type { Notice } from '../updates.ts'
+import type { Notice, Source } from '../updates.ts'
 import { linesOf } from '../release.ts'
 import {
   colors,
@@ -22,13 +22,39 @@ import style from './style.ts'
 
 const RELEASES = 'https://github.com/Casaide/ekho/releases'
 
+// Where an update comes from, and what a tap on its button does.
+const PLACES: Record<Source, string> = {
+  play: 'Google Play',
+  store: 'your app store',
+  github: 'GitHub'
+}
+const HOW: Record<Source, string> = {
+  play: 'Updates come from Google Play, like for your other apps. It asks you first.',
+  store: 'Updates come from the app store you got ekho from. This opens it.',
+  github:
+    'Updates come from GitHub. This downloads the new one in your browser; open it to install.'
+}
+
 // One line over your chats: a newer ekho, or that this one is new. A tap on
 // the words says what's new, the button gets it, and the cross puts it away.
+// Where it comes from is said before the tap, as not everyone expects a store
+// to open.
 export function newsLine(ui: Ui, notice: Notice): any {
   const { kind, notes } = notice
+  const small = [
+    ...(kind === 'out' ? ['from ' + PLACES[ui.updates!.source!]] : []),
+    ...(notes === '' ? [] : ["what's new ›"])
+  ]
   const words = view({ gap: 2, ...(notes === '' ? {} : { cursor: 'pointer' }) }, [
     text(says(notice), { color: colors.text, fontSize: 13 }, 1),
-    ...(notes === '' ? [] : [text("what's new ›", { color: colors.muted, fontSize: 11 })])
+    ...(small.length === 0
+      ? []
+      : [
+          view(
+            { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+            small.map((words) => text(words, { color: colors.muted, fontSize: 11 }))
+          )
+        ])
   ])
   return view(
     {
@@ -102,6 +128,9 @@ export default class WhatsNew {
     clear(content)
     if (out !== null) {
       content.appendChild(title(says({ ...out, percent: 0 })))
+      if (out.kind === 'out') {
+        content.appendChild(text(HOW[updates.source!], { color: colors.soft, fontSize: 13 }))
+      }
       if (out.kind !== 'downloading') content.appendChild(getIt(this.ui, out, primary()))
       for (const line of drawn(out.notes)) content.appendChild(line)
     }

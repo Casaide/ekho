@@ -543,7 +543,7 @@ What JS can't catch is a native abort: a JNI call left with a Java exception pen
 
 ## Telling people about updates
 
-One line at the top of chats says a newer ekho is out, with what's new a tap away and a button to get it (`lib/updates.ts`, `lib/ui/whats-new.ts`). After an update, the same place says so once, with what's new in this one. Nothing pops up, and nothing is fetched or installed without a tap. A line put away stays away, the next release waits at least a day after that, and settings keep both.
+One line at the top of chats says a newer ekho is out, where it comes from (a tester didn't expect a store), with what's new a tap away and a button to get it (`lib/updates.ts`, `lib/ui/whats-new.ts`). After an update, the same place says so once, with what's new in this one. Nothing pops up, and nothing is fetched or installed without a tap. A line put away stays away, the next release waits at least a day after that, and settings keep both.
 
 - **How ekho hears.** Each release signs a Nostr event (kind 30078) and gives it to the four relays every ekho starts with; ekho asks its own relays for it over the sockets its messages use, so no new server sees anyone's address. A relay can tell from the question that this is ekho. Asking GitHub was the alternative: it would see everyone's address. With Nostr off, or only relays of one's own, nothing is heard.
 - **Whose word.** Only the release job's key counts. Its public half is written into the app as it's built (`lib/release.json`, by `scripts/release-notice.ts`), so there's no key to paste, and a release made without one listens for nothing. A new key is heard only from the first ekho built with it. A relay can hold back the newest, never make one up; an older version is never offered.

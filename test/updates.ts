@@ -235,6 +235,7 @@ test('the line over chats offers it, opens what is new, and goes when put away',
     ekho.take(told('0.83.0'))
     ui.render()
     t.ok(shows(ui, 'ekho 0.83.0 is out'))
+    t.ok(shows(ui, 'from GitHub'), 'where it comes from, before the tap')
     ekho.event = null
     ;(ekho as any)._out = null
     ui.render()
@@ -245,6 +246,7 @@ test('the line over chats offers it, opens what is new, and goes when put away',
   ekho.play(playing('available'))
   ui.render()
   t.ok(!shows(ui, "what's new ›"))
+  t.ok(shows(ui, 'from Google Play'))
   ekho.take(told('0.83.0'))
   ui.render()
   await press(ui, 'update')
@@ -252,6 +254,7 @@ test('the line over chats offers it, opens what is new, and goes when put away',
   await press(ui, "what's new ›")
   t.equal(ui.page, 'whats-new')
   t.ok(shows(ui, 'Pin chats.'))
+  t.ok(shows(ui, 'Updates come from Google Play'), 'and what the button does')
   t.ok(shows(ui, 'the one you have'))
   t.ok(ui.goBack())
   t.equal(ui.page, 'chats')
