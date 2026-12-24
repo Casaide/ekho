@@ -168,6 +168,12 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Conversations met in person go on both ways after a restore
 - [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after; then the steps go in the wiki
 
+## Telling people about updates
+
+- [x] A line in chats when a newer ekho is out, told over Nostr, and what's new after updating
+- [x] Google Play's own prompt, for copies from Play
+- [ ] Tried on a phone: a copy from Play through its prompt to the restart, and one from App Lounge
+
 ## Experiment: over-the-air updates with Pear
 
 Ship JavaScript changes without a new APK: the signed APK is the native shell, and Pear delivers the app code inside it, so a published release reaches the phone automatically.

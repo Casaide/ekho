@@ -1,6 +1,7 @@
 import { valid } from 'anypath/geohash'
 import { parseInvite, type Invite } from 'anypath/ways'
 import { isPublicKey } from './public-key.ts'
+import { SUGGESTED_RELAYS } from './relays.ts'
 
 // How the user set ekho up: which paths are on, the IRC server and login,
 // the channels joined, and whether the radio's channel messages show. Chosen
@@ -159,15 +160,6 @@ export function server(typed: string, port: number, tls: boolean): Server | null
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null
   return { host, port, tls }
 }
-
-// Well-known public relays, the ones Bitchat ships with: a new setup starts
-// with them, and the Nostr screen offers again any taken away.
-export const SUGGESTED_RELAYS = [
-  'wss://relay.damus.io',
-  'wss://nos.lol',
-  'wss://relay.primal.net',
-  'wss://offchain.pub'
-]
 
 // A relay as typed: a wss:// URL, or a bare host taken as one. Null when it
 // isn't one. Plain ws:// is refused: a relay sees who asks for what.

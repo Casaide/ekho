@@ -57,6 +57,9 @@ export interface Around extends Seen {
   // Here rather than an entry of its own, which an older ekho takes for
   // something else.
   where?: Record<string, Spot>
+  // The last release told of (lib/updates.ts), only when there's another and
+  // once each start: a linked device has no relays of its own to hear it on.
+  release?: unknown
   // The phone's Nostr key, which its own pictures in a channel are signed by.
   me?: string | null
   // It takes `react`, and `reply` in `send` (missing from an older phone).
@@ -128,6 +131,7 @@ export default class Hub extends EventEmitter {
   _aroundTimer: ReturnType<typeof setTimeout> | null
   _where: Record<string, Spot> | null
   _whereJson: string
+  _release: { id: string } | null
   // Chats whose hidden lines changed, written at most once per `every`.
   _hidden: Set<string>
   _hiddenAt: number
@@ -160,6 +164,7 @@ export default class Hub extends EventEmitter {
     this._aroundTimer = null
     this._where = null
     this._whereJson = ''
+    this._release = null
     this._hidden = new Set()
     this._hiddenAt = 0
     this._hiddenTimer = null
@@ -238,6 +243,14 @@ export default class Hub extends EventEmitter {
     this._appendWhere()
   }
 
+  // A newer ekho is out, by its signed event: which device it's for, each
+  // works out.
+  release(event: { id: string }): void {
+    if (event.id === this._release?.id) return
+    this._release = event
+    this._appendRelease()
+  }
+
   // Number what isn't yet, and start the feed with the whole state if it's
   // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
@@ -278,6 +291,7 @@ export default class Hub extends EventEmitter {
     this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
     if (this._where !== null) this._appendWhere()
     else if (this._around !== null) this._append({ type: 'around', around: this._around })
+    this._appendRelease()
     // Every profile again: a device that dropped one, as with profiles off
     // that run, has them back from the whole state.
     if (!profiles) return this._appendProfiles()
@@ -540,14 +554,20 @@ export default class Hub extends EventEmitter {
     this._append({ type: 'around', around: { ...this._around, where: this._where! } })
   }
 
+  _appendRelease(): void {
+    if (this._around === null || this._release === null) return
+    this._append({ type: 'around', around: { ...this._around, release: this._release } })
+  }
+
   _appendAround(): void {
     const json = JSON.stringify(this._around)
     if (json === this._aroundJson) return
     const first = this._aroundJson === ''
     this._aroundJson = json
     this._aroundAt = Date.now()
-    if (first && this._where !== null) return this._appendWhere()
-    this._append({ type: 'around', around: this._around! })
+    if (first && this._where !== null) this._appendWhere()
+    else this._append({ type: 'around', around: this._around! })
+    if (first) this._appendRelease()
   }
 
   // Each profile newer than the feed has, once.

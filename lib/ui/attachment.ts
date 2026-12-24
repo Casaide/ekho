@@ -30,6 +30,9 @@ export interface Doing {
   open(): void
   // At a photo, large.
   look(): void
+  // What to do with its message: react, reply, and what's known of it.
+  more(): void
+  reply(): void
 }
 
 // The most room a photo takes in a chat, and the least, for one so long and
@@ -77,7 +80,7 @@ export function standing(r: FileRecord, now: Now): string {
 }
 
 // The same as this look writes it.
-function says(r: FileRecord, now: Now): string {
+export function says(r: FileRecord, now: Now): string {
   return style.say(standing(r, now), [now.name])
 }
 
@@ -102,7 +105,8 @@ export function progress(node: any, r: FileRecord, now: Now): void {
 
 // A file in a chat: its name, how big it is, how far it got, and what can be
 // done with it. `r` is null on a linked device, and for one long over. A photo
-// that can be shown is, in place of its name.
+// that can be shown is, in place of its name. A tap anywhere but on its buttons
+// is on the message: a photo opens, and a long press has the rest.
 export function attachment(
   msg: Message,
   r: FileRecord | null,
@@ -120,7 +124,7 @@ export function attachment(
             ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
           ])
         ]
-      : [picture(photo, doing.look)]
+      : [picture(photo)]
   const words = r === null ? (linked ? style.say('the file is on your phone') : '') : says(r, now)
   let across: any = null
   let left: any = null
@@ -141,22 +145,21 @@ export function attachment(
   const shows = photo !== null && r?.way !== 'out'
   if (words !== '' && !shows) lines.push(said)
   const actions = r === null || shows ? [] : choices(r, now, doing)
+  const root = view({
+    gap: 8,
+    ...(photo === null ? { padding: 12 } : { padding: 4, maxWidth: '100%', alignSelf: side(msg) }),
+    borderRadius: style.corner.panel,
+    borderWidth: 1,
+    borderColor: colors.edge,
+    backgroundColor: colors.panel
+  })
+  // The buttons beside it, not in it, so a tap on one isn't one on this too.
+  const { look, more, reply } = doing
+  const body = view({ gap: 8, cursor: 'pointer' }, lines)
+  root.appendChild(press(body, photo === null ? more : look, more, reply, root))
   if (actions.length > 0) {
-    lines.push(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
+    root.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
   }
-  const root = view(
-    {
-      gap: 8,
-      ...(photo === null
-        ? { padding: 12 }
-        : { padding: 4, maxWidth: '100%', alignSelf: side(msg) }),
-      borderRadius: style.corner.panel,
-      borderWidth: 1,
-      borderColor: colors.edge,
-      backgroundColor: colors.panel
-    },
-    lines
-  )
   return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
 }
 
@@ -164,14 +167,11 @@ function side(msg: Message): string {
   return msg.state === 'received' ? 'flex-start' : 'flex-end'
 }
 
-function picture({ file, width, height }: Photo, look: () => void): any {
+function picture({ file, width, height }: Photo): any {
   const scale = Math.min(WIDE / width, TALL / height, 1)
   const across = Math.max(LEAST, Math.round(width * scale))
   const down = Math.max(LEAST, Math.round(height * scale))
-  return press(
-    view({ cursor: 'pointer', alignSelf: 'flex-start' }, [image(file, 0, across, down, 'contain')]),
-    look
-  )
+  return view({ alignSelf: 'flex-start' }, [image(file, 0, across, down, 'contain')])
 }
 
 // Whether agreeing to connect is what it waits for.

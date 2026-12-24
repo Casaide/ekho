@@ -88,6 +88,7 @@ import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
 import type PublicProfiles from '../public-profiles.ts'
 import type { Shown } from '../public-profiles.ts'
+import type Updates from '../updates.ts'
 import type Nearby from '../nearby.ts'
 import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
@@ -108,6 +109,7 @@ import Setup from './setup.ts'
 import type { Channel } from './setup.ts'
 import LogScreen from './log.ts'
 import MutedScreen from './muted.ts'
+import WhatsNew from './whats-new.ts'
 import ShareScreen from './share.ts'
 import Onboarding from './onboarding.ts'
 import { LinkCard } from './linking.ts'
@@ -181,6 +183,8 @@ export interface UiActions {
   toggleTranslate(): void
   // Phones close by, over Bluetooth, on or off.
   setBluetooth(on: boolean): void
+  // Get the newer ekho there is, or restart into one that's here.
+  update(): void
   // Close ekho, for a restore to take over when it's opened again.
   quit(): void
 }
@@ -246,6 +250,7 @@ const PAGES = [
   'setup',
   'log',
   'muted',
+  'whats-new',
   'share'
 ] as const
 
@@ -402,6 +407,8 @@ export default class Ui extends EventEmitter {
   // Profiles anyone may see, on a device with relays of its own; null on a
   // linked one.
   publics: PublicProfiles | null
+  // Whether there's a newer ekho, once that's started.
+  updates: Updates | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   // The look on, by name.
@@ -502,6 +509,7 @@ export default class Ui extends EventEmitter {
   _setup!: Setup
   _log!: LogScreen
   _muted!: MutedScreen
+  _whatsNew!: WhatsNew
   _share!: ShareScreen
   _onboarding!: Onboarding
 
@@ -589,6 +597,7 @@ export default class Ui extends EventEmitter {
     this.meeting = null
     this.profiling = null
     this.publics = null
+    this.updates = null
     this.sharing = null
     this.machines = null
     this.adding = null
@@ -767,6 +776,7 @@ export default class Ui extends EventEmitter {
     this._setup = new Setup(this)
     this._log = new LogScreen(this)
     this._muted = new MutedScreen(this)
+    this._whatsNew = new WhatsNew(this)
     this._share = new ShareScreen(this)
     this._onboarding = new Onboarding(this)
 
@@ -2028,6 +2038,12 @@ export default class Ui extends EventEmitter {
     return this.shownBy(this.publicOf(contact))
   }
 
+  setUpdates(updates: Updates): void {
+    this.updates = updates
+    updates.on('change', () => this.schedule())
+    this.schedule()
+  }
+
   setPublics(publics: PublicProfiles): void {
     this.publics = publics
     publics.off('update', this._found)
@@ -2318,6 +2334,7 @@ export default class Ui extends EventEmitter {
       this._setup,
       this._log,
       this._muted,
+      this._whatsNew,
       this._share,
       this._onboarding
     ]
@@ -2351,6 +2368,7 @@ export default class Ui extends EventEmitter {
       setup: this._setup,
       log: this._log,
       muted: this._muted,
+      'whats-new': this._whatsNew,
       share: this._share
     }
     return screens[page]

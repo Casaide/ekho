@@ -34,6 +34,7 @@ if [ -z "$WORKER" ]; then
     --defer bare-pick-image-android \
     --defer bare-files-android \
     --defer bare-unifiedpush-android \
+    --defer bare-play-update-android \
     --defer bare-pick-image-darwin \
     --defer bare-pick-file-darwin \
     --name ekho \

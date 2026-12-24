@@ -61,7 +61,9 @@ import MessageOptions from './options.ts'
 import Offers from './offers.ts'
 import type { Offer } from './offers.ts'
 import { awayOf, placeOf } from './position.ts'
-import { attachment, attachmentKey, progress } from './attachment.ts'
+import { attachment, attachmentKey, progress, says as standsNow } from './attachment.ts'
+import { isPhoto } from '../photos.ts'
+import { size } from '../sizes.ts'
 import { image } from './image.ts'
 import type { Now } from './attachment.ts'
 import type { FileRecord, Picked } from '../files.ts'
@@ -1595,6 +1597,8 @@ export default class Thread {
     const look = msg.state === 'failed' ? chip(colors.accent) : primary()
     const wide = { flexGrow: 1, alignItems: 'center', paddingVertical: 11, fontSize: 14 }
     actions.push(button('reply', () => this._reply(msg), { ...look, ...wide }))
+    // A file is no words to translate or copy.
+    if (msg.file !== undefined) return actions
     // Any message of theirs can be translated, or shown as written again:
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
@@ -1683,6 +1687,27 @@ export default class Thread {
     if (!mine && msg.automated !== undefined) {
       rows.push(row('auto', style.say('looks automated: ' + automatedWhy(msg.automated))))
     }
+    const reacts = byEmoji(this._reactions(msg)).map(([emoji, who]) => {
+      const names = who.map((r) =>
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+      )
+      const said = style.say(
+        names.join(', '),
+        who.map((r) => r.from ?? '')
+      )
+      return row(emoji, said)
+    })
+    // What went over a path only said there's a file: it goes another way.
+    if (msg.file !== undefined) {
+      const { name, size: bytes } = msg.file
+      rows.push(row('file', name + (bytes > 0 ? ' · ' + size(bytes) : '')), ...reacts)
+      const record = this.ui.attachments?.of(msg) ?? null
+      const stands = record === null ? '' : standsNow(record, this._fileNow(contact, record))
+      if (stands !== '') rows.push(row('state', stands))
+      const straight = 'it goes straight between your phones, so only you two can open it'
+      rows.push(row('private', style.say(straight), lockColor(true)))
+      return rows
+    }
     const english = mine
       ? (msg.wrote ?? null)
       : (this.ui.translator?.translation(this._question(msg)) ?? null)
@@ -1710,20 +1735,7 @@ export default class Thread {
         pathColor(msg.via)
       )
     )
-    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
-      const names = who.map((r) =>
-        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
-      )
-      rows.push(
-        row(
-          emoji,
-          style.say(
-            names.join(', '),
-            who.map((r) => r.from ?? '')
-          )
-        )
-      )
-    }
+    rows.push(...reacts)
     const lock = privacyOf(this.ui.messenger, contact, msg)
     rows.push(
       row(
@@ -2104,7 +2116,9 @@ export default class Thread {
     // Where a tap opens the link, reacting and replying are here to see;
     // holding anywhere on the message has them too, with the rest. No one reacts
     // to their own.
-    if (urls.length > 0 && !plain && !failed) {
+    // A photo opens on a tap too.
+    const photo = msg.file !== undefined && (this.ui.attachments?.photo(msg) ?? null) !== null
+    if (photo || (urls.length > 0 && !plain && !failed)) {
       const does = [icon('reply', () => this._reply(msg), colors.soft, ...LINE)]
       if (!mine) does.unshift(icon('react', () => this._hold(msg), colors.soft, ...LINE))
       head.push(view({ flexDirection: 'row' }, does))
@@ -2221,7 +2235,7 @@ export default class Thread {
       above.push(
         press(
           view({ paddingVertical: 6, cursor: 'pointer' }, [
-            answers(name, read(original.text)?.answer ?? this._question(original), 18)
+            answers(name, this._saidIn(original), 18)
           ]),
           () => this._leadTo(original),
           () => this._hold(msg)
@@ -2239,7 +2253,7 @@ export default class Thread {
       )
     }
     const on = this._reactions(msg)
-    if (on.length > 0) children.push(reactions(on, mine))
+    if (on.length > 0 && msg.file === undefined) children.push(reactions(on, mine))
     if (msg.repeats !== undefined) {
       children.push(
         text('+' + msg.repeats + ' more said this', {
@@ -2267,8 +2281,16 @@ export default class Thread {
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
       this._files.set(msg, card)
-      const order = under ? [card, top] : [top, card]
-      return view({ gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }, order)
+      if (selected) card.style = { ...card.style, borderColor: colors.accent }
+      // Its words aren't shown: its card is the message.
+      bubble.destroy()
+      const whole = [...above, card, ...(on.length > 0 ? [reactions(on, mine)] : [])]
+      const node = view(
+        { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' },
+        under ? [...whole, top] : whole
+      )
+      this._bubbles.set(node, card)
+      return node
     }
     // Links open from their own cards, beside the message rather than in
     // it, so a tap on one doesn't also open the message's details.
@@ -2325,6 +2347,12 @@ export default class Thread {
       backgroundColor: selected ? colors.panel : colors.ground
     }
     return view({ ...whole, ...marked }, [...above, ...cards, ...(under ? [top] : [])])
+  }
+
+  // A message as a reply to it shows it.
+  _saidIn(msg: Message): string {
+    if (msg.file !== undefined) return '📎 ' + (isPhoto(msg.file.name) ? 'photo' : msg.file.name)
+    return read(msg.text)?.answer ?? this._question(msg)
   }
 
   // A machine's question without the answers it lists: they're its buttons.
@@ -2424,7 +2452,9 @@ export default class Thread {
       stop: () => attachments!.files.stop(record!),
       connect: () => attachments!.allow(contact),
       open: () => this.ui.openFile(record!),
-      look: () => this.ui.showPhoto(msg, photo!)
+      look: () => this.ui.showPhoto(msg, photo!),
+      more: () => this._toggle(msg),
+      reply: () => this._reply(msg)
     }
     return attachment(msg, record, this._fileNow(contact, record), messenger.mirrored, doing, photo)
   }

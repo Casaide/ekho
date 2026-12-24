@@ -250,6 +250,28 @@ test('where radios are is written only when one moved, and again with the whole 
   hub.close()
 })
 
+test('a newer ekho is told of once, with what the phone sees and the whole state', async (t) => {
+  const { hub, feed, mirror } = await linked()
+  const seen: any[] = []
+  mirror.on('release', (event: unknown) => seen.push(event))
+  hub.release({ id: 'one' })
+  hub.around(around({ '#bulgaria': ['dom'] }))
+  await settle()
+  t.deepStrictEqual(seen, [{ id: 'one' }], 'with the first there is to go with')
+  const at = feed.length
+  hub.release({ id: 'one' })
+  await settle()
+  t.equal(feed.length, at)
+  hub.release({ id: 'two' })
+  hub.snapshot()
+  await settle()
+  t.deepStrictEqual(
+    seen.map((e) => e.id),
+    ['one', 'two', 'two']
+  )
+  hub.close()
+})
+
 test('what the phone sees is written once while unchanged, and at most once a while', async (t) => {
   const { hub, feed } = await linked()
   const at = feed.length

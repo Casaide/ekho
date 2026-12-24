@@ -84,6 +84,14 @@ const parts: Record<string, Check> = {
         ['id', 'pubkey', 'content', 'sig'].every((name) => string(v.event[name])) &&
         Number.isInteger(v.event.created_at) &&
         array(v.event.tags))),
+  // The last release told of, and what was put away (lib/updates.ts).
+  updates: (v) =>
+    object(v) &&
+    /^\d+\.\d+\.\d+$/.test(v.ran) &&
+    (v.updated === null || Number.isInteger(v.updated)) &&
+    (v.event === null || object(v.event)) &&
+    (v.dismissed === null ||
+      (object(v.dismissed) && string(v.dismissed.version) && Number.isInteger(v.dismissed.at))),
   ntfySeen: (v) =>
     object(v) &&
     Object.values(v as Record<string, any>).every(

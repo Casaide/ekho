@@ -233,6 +233,15 @@ base64 -w0 release.keystore   # the value of ANDROID_KEYSTORE
 
 Keep the keystore safe: Android only installs updates signed with the same key, so switching keys means uninstalling once.
 
+Older versions are told of a release once it's out, over Nostr, by a notice signed with a key of its own. Make it once, and keep the copy: ekho built with one key takes no other's word.
+
+```
+mkdir -p ~/Keys && (umask 077 && openssl rand -hex 32 > ~/Keys/ekho-release-notice.key)
+gh secret set RELEASE_NOTICE_KEY --repo Casaide/ekho < ~/Keys/ekho-release-notice.key
+```
+
+Without that secret, releases go out the same and nobody is told. The first release made with it tells nobody who has an older one, as those don't know the key.
+
 ### Releasing to testers (Google Play)
 
 Each release can also go to Google Play's closed test: testers you name by email, after Google's review of each one. The release workflow builds an app bundle (`bare-build --package`), signs it with the upload key, and sends it with fastlane (`fastlane/Fastfile`). The version code comes from the release's version (`major * 1000000 + minor * 1000 + patch`), so each release is higher than the last.
