@@ -344,10 +344,11 @@ export default class Thread {
   // What lights up in a message's view when a reply leads to it, and what's
   // lit now, with the colour it goes back to.
   _bubbles: WeakMap<any, any>
-  // What's said over each message, and whose name each stranger's is like,
-  // for one redraw: either can change with the next.
+  // What's said over each message, whose name each stranger's is like, and how
+  // each shows, for one redraw: any can change with the next.
   _saying: Map<Message, string>
   _alikes: Map<string, Contact | null>
+  _faces: Map<Message, Face>
   // Emoji sent as lines of their own, by the message they're on, and those
   // lines, which aren't shown.
   _reacted: { on: Map<Message, Reaction[]>; lines: Map<Message, Message> }
@@ -458,6 +459,7 @@ export default class Thread {
     this._bubbles = new WeakMap()
     this._saying = new Map()
     this._alikes = new Map()
+    this._faces = new Map()
     this._reacted = { on: new Map(), lines: new Map() }
     this._lit = null
     this._placing = false
@@ -847,6 +849,7 @@ export default class Thread {
     if (contact === null) return
     this._saying.clear()
     this._alikes.clear()
+    this._faces.clear()
 
     this._takeDraft(contact)
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
@@ -943,6 +946,8 @@ export default class Thread {
       ...thread
         .slice(-this._page)
         .map((m) => (contact.channel && m.state === 'received' ? this._says(contact, m) : '')),
+      // A picture often comes later, and saving someone puts a ring round theirs.
+      ...thread.slice(-this._page).map((m) => this._lineFace(contact, m)),
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
@@ -1812,18 +1817,25 @@ export default class Thread {
   // Whether something about who sent it has to be said beside their name.
   _doubts(contact: Contact, msg: Message): string {
     const { messenger } = this.ui
-    // Every contact is gone through for a stranger's name: once a redraw.
-    const stranger = messenger.standing(contact, msg) === 'stranger' && msg.from !== null
-    let looks = stranger ? this._alikes.get(msg.from!) : null
-    if (looks === undefined) {
-      looks = messenger.lookalike(contact, msg)
-      this._alikes.set(msg.from!, looks)
-    }
+    const looks = this._alike(contact, msg)
     return [
       looks === null ? '' : displayName(looks),
       changed(messenger.trust(msg), msg) ?? '',
       msg.automated === undefined ? '' : 'automated'
     ].join('')
+  }
+
+  // The contact a stranger's name looks like, if any.
+  _alike(contact: Contact, msg: Message): Contact | null {
+    const { messenger } = this.ui
+    if (messenger.standing(contact, msg) !== 'stranger' || msg.from === null) return null
+    // Every contact is gone through for a stranger's name: once a redraw.
+    let looks = this._alikes.get(msg.from)
+    if (looks === undefined) {
+      looks = messenger.lookalike(contact, msg)
+      this._alikes.set(msg.from, looks)
+    }
+    return looks
   }
 
   // A reaction to a message that isn't here, in a look where one is a line
@@ -1880,26 +1892,40 @@ export default class Thread {
   // is anyone else, with no picture.
   _faceOf(contact: Contact, msg: Message): Face | null {
     if (!style.message.quiet || !contact.channel || msg.state !== 'received') return null
+    let face = this._faces.get(msg)
+    if (face === undefined) this._faces.set(msg, (face = this._faceNow(contact, msg)))
+    return face
+  }
+
+  _faceNow(contact: Contact, msg: Message): Face {
     const { messenger } = this.ui
-    const sender = messenger.trust(msg) === 'suspect' ? null : messenger.sender(msg)
+    const doubtful = messenger.trust(msg) === 'suspect'
+    const sender = doubtful ? null : messenger.sender(msg)
     // As they'd be once a contact, so a tap on them doesn't change it.
     const known = msg.via === 'lora' ? msg.address! : this._named(contact, msg)
     const seed = sender === null ? nameSeed(known) : seedOf(sender)
-    const saved = sender?.saved === true && messenger.lookalike(contact, msg) === null
+    const saved = sender?.saved === true
     const tones = style.message.tones()
+    // A picture of their own could be a copy of the one they're named like.
+    const hidden = doubtful || this._alike(contact, msg) !== null
     return {
       seed,
       saved,
       color: saved ? colors.accent : tones[toneOf(seed, tones.length)],
-      picture: sender === null ? this._published(msg) : this.ui.picture(sender)
+      picture: hidden ? null : sender === null ? this._published(msg) : this.ui.picture(sender)
     }
+  }
+
+  // All that changes how it's drawn, but the look and its colour.
+  _lineFace(contact: Contact, msg: Message): string {
+    const face = this._faceOf(contact, msg)
+    return face === null ? '' : [face.seed, face.saved, face.picture].join(' ')
   }
 
   // The picture in the public profile of someone on IRC who's no contact.
   _published(msg: Message): string | null {
-    const { messenger, publics } = this.ui
-    if (msg.via !== 'irc' || messenger.trust(msg) === 'suspect') return null
-    return this.ui.shownBy(publics?.ofNick(msg.from!) ?? null)
+    if (msg.via !== 'irc') return null
+    return this.ui.shownBy(this.ui.publics?.ofNick(msg.from!) ?? null)
   }
 
   // Drawn at the start of what they say; a contact's has a ring round it.
@@ -2141,7 +2167,7 @@ export default class Thread {
     )
     // Under the same name, with nothing over it: gone, not left with no one to
     // destroy it.
-    if (goesOn && !look.under && msg.file === undefined) {
+    if (goesOn && msg.file === undefined) {
       top.destroy()
       this._locks.delete(msg.id)
     }
@@ -2983,7 +3009,7 @@ export default class Thread {
         : []),
       // And what's said beside their name, which saving someone can change.
       contact.channel && msg.state === 'received' ? this._says(contact, msg) : '',
-      this._faceOf(contact, msg)?.picture,
+      this._lineFace(contact, msg),
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',

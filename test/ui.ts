@@ -1039,6 +1039,20 @@ test('a busy channel in calm: a picture beside what each says, a ring round a co
   t.equal(faces().length, 5, 'and that one is not one with them')
   t.notEqual(called('mira').style.color, accent)
 
+  // Someone saved, and what pictures come, while the channel is open.
+  messenger.save(messenger.addContact({ name: 'ivo', nicks: ['ivo'] }), true)
+  ui.render()
+  t.equal(ringed().length, 3, 'saved, a ring')
+  const pictured = () => faces().filter((n) => every(n).some((one) => one.source !== undefined))
+  t.equal(pictured().length, 0)
+  const file = './docs/screenshots/demo-hut.jpg'
+  ui.publics = { ofNick: (nick: string) => ({ nick }), of: () => null } as never
+  ui.profiling = { shown: () => file, picture: () => null, from: () => null, room: () => null }
+  stream.serve(':m1ra!u@host PRIVMSG #sofia :it is me\r\n')
+  ui.render()
+  t.ok(texts(ui._thread.root).some((s: string) => s.startsWith('Not your')))
+  t.equal(pictured().length, 1, 'petra’s own, and none for one named like a contact')
+
   ui.setLook('signal')
   t.equal(faces().length, 0, 'none in the other look')
 })
