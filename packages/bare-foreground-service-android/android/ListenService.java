@@ -68,6 +68,8 @@ public class ListenService extends Service implements Relay.Listener {
   private String pub = null;
   private byte[] secret = null;
   private final Map<String, String> names = new HashMap<>();
+  // What each goes by, here and to themselves.
+  private final Map<String, java.util.Set<String>> called = new HashMap<>();
   // How ekho notifies of each: by key, { id, person, picture }.
   private JSONObject chats = null;
   private final Map<String, Integer> ids = new HashMap<>();
@@ -235,10 +237,16 @@ public class ListenService extends Service implements Relay.Listener {
     chats = config.optJSONObject("chats");
     ids.clear();
     files.clear();
+    called.clear();
     for (String k : names.keySet()) {
       JSONObject chat = chats == null ? null : chats.optJSONObject(k);
       if (chat != null) ids.put(k, chat.optInt("id"));
       if (chat != null && chat.optBoolean("files")) files.add(k);
+      JSONArray by = chat == null ? null : chat.optJSONArray("called");
+      if (by == null) continue;
+      java.util.Set<String> all = new java.util.HashSet<>();
+      for (int i = 0; i < by.length(); i++) all.add(by.optString(i));
+      called.put(k, all);
     }
     muted.clear();
     JSONArray mutes = config.optJSONArray("muted");
@@ -361,7 +369,7 @@ public class ListenService extends Service implements Relay.Listener {
             Sealed message = Sealed.open(wrap, secret);
             if (message == null) return;
             long now = System.currentTimeMillis() / 1000;
-            int said = told.add(message, pub, names, ids, files, had, muted, now);
+            int said = told.add(message, pub, names, ids, files, had, called, muted, now);
             if (said == Told.CONTACT) tellSoon();
             if (said == Told.STRANGER) strangersSoon();
           } finally {
