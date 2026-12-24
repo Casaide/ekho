@@ -57,8 +57,8 @@ export interface Around extends Seen {
   // Here rather than an entry of its own, which an older ekho takes for
   // something else.
   where?: Record<string, Spot>
-  // The last release told of (lib/updates.ts), only when there's another: a
-  // linked device has no relays of its own to hear it on.
+  // The last release told of (lib/updates.ts), only when there's another and
+  // once each start: a linked device has no relays of its own to hear it on.
   release?: unknown
   // The phone's Nostr key, which its own pictures in a channel are signed by.
   me?: string | null

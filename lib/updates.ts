@@ -211,7 +211,7 @@ export default class Updates extends EventEmitter {
     if (this.event !== null && event.created_at <= this.event.created_at) return
     if (!Array.isArray(event.tags) || !event.tags.some(isName) || !verified(event)) return
     const said = read(event.content)
-    if (said === null) return
+    if (said === null || (this._out !== null && newer(this._out.version, said.version))) return
     const { id, pubkey, created_at, kind, tags, content, sig } = event
     this.event = { id, pubkey, created_at, kind, tags, content, sig }
     this._out = said

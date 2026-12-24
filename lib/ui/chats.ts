@@ -239,7 +239,7 @@ export default class Chats {
   // Only rebuilt when it says something else, as everything here.
   _renderNews(): void {
     const notice = this.searching ? null : (this.ui.updates?.notice ?? null)
-    const key = notice === null ? '' : [notice.kind, notice.version, notice.percent].join()
+    const key = notice === null ? '' : Object.values(notice).join()
     if (key === this._newsKey) return
     this._newsKey = key
     clear(this._news)

@@ -98,6 +98,8 @@ test('an older release is never offered, nor taken over a newer', (t) => {
   ekho.take(told('0.84.0', { at: 3000 }))
   ekho.take(told('0.83.0', { at: 2000 }))
   t.equal(ekho.notice!.version, '0.84.0', 'a relay that missed one is behind')
+  ekho.take(told('0.83.0', { at: 4000 }))
+  t.equal(ekho.notice!.version, '0.84.0', 'an old one told again')
   t.ok(newer('0.100.0', '0.99.9'))
 })
 
@@ -238,6 +240,11 @@ test('the line over chats offers it, opens what is new, and goes when put away',
     ui.render()
   }
 
+  // Play can say so before a relay says what's new in it.
+  ekho.source = 'play'
+  ekho.play(playing('available'))
+  ui.render()
+  t.ok(!shows(ui, "what's new ›"))
   ekho.take(told('0.83.0'))
   ui.render()
   await press(ui, 'update')

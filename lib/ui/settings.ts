@@ -20,6 +20,7 @@ import {
 import { themes } from '../theme.ts'
 import { Echo } from './echo.ts'
 import style from './style.ts'
+import { says } from './whats-new.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
 
 // What ekho sends and who sees it. Google Play wants it reachable from the
@@ -201,8 +202,8 @@ export default class Settings {
       content.appendChild(
         pathRow(
           "what's new",
-          out === null ? 'in this version' : 'ekho ' + out.version + ' is out',
-          out === null ? '›' : 'update ›',
+          out === null ? 'in this version' : says(out),
+          '›',
           out === null ? colors.muted : colors.accent,
           () => this.ui.open('whats-new')
         )

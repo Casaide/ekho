@@ -56,7 +56,7 @@ function away(ui: Ui): any {
   )
 }
 
-function says({ kind, version, percent }: Notice): string {
+export function says({ kind, version, percent }: Notice): string {
   if (kind === 'updated') return 'updated to ekho ' + version
   if (kind === 'ready') return 'ekho ' + version + ' is ready'
   if (kind === 'downloading') {

@@ -129,8 +129,9 @@ public class UpdateBridge {
 
   private static void moved(InstallState install) {
     int state = stateOf(install.installStatus());
-    // Failed or cancelled: whether it can still be had is Play's to say.
-    if (state == NONE) check();
+    // Failed or cancelled: whether it can still be had is Play's to say. So is
+    // which version, for one going on since before this process.
+    if (state == NONE || code == 0) check();
     else {
       nativeOnState(
           state, code, percent(install.bytesDownloaded(), install.totalBytesToDownload()));
@@ -154,9 +155,9 @@ public class UpdateBridge {
     return total <= 0 ? 0 : (int) (done * 100 / total);
   }
 
+  // Not reached, or not Play's copy: what it said last stands.
   private static void failed(Exception e) {
-    Log.i(TAG, "no update from Play: " + e.getMessage());
-    nativeOnState(NONE, 0, 0);
+    Log.i(TAG, "no answer from Play: " + e.getMessage());
   }
 
   private static void main(Runnable run) {
@@ -169,7 +170,6 @@ public class UpdateBridge {
       run.run();
     } catch (RuntimeException | LinkageError e) {
       Log.w(TAG, e);
-      nativeOnState(NONE, 0, 0);
     }
   }
 }
