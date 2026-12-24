@@ -817,6 +817,116 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   t.equal(ui.reachLine(contact), 'attic computer is off')
 })
 
+test('a press shows at once, and only what changed is drawn anew', async (t) => {
+  const { fleets, key, asked, say, puzzle, describe, at } = await room(t)
+  at.caps = JSON.stringify(ATTIC)
+  at.state = { photos: 'up', wifi: 'up', door: false }
+  at.answers = false
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  fleets.use([key])
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  await until(() => fleets.things(key)[0]?.old === null)
+  ui.select(contact)
+  const { root } = ui._controls as any
+  const holding = (words: string, node: any = root): any => {
+    if (node.text === words) return node
+    for (const child of node.children ?? []) {
+      const found = holding(words, child)
+      if (found !== null) return found
+    }
+    return null
+  }
+  const wifi = holding('wifi')
+  const photos = holding('photos')
+  const name = holding('attic computer')
+  t.ok(wifi !== null && photos !== null)
+  // What a tap does, with no redraw of the test's own after it.
+  const tap = async (words: string) => {
+    let node = holding(words)
+    while (!(node.listenerCount('pointerdown') > 0)) node = node.parent
+    node.emit('pointerdown', { x: 2, y: 2 })
+    node.emit('pointerup', { x: 2, y: 2 })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  await tap('restart')
+  await tap('restart photos')
+  t.ok(holding('restart …'), 'running, asked first')
+  await tap('lights')
+  t.ok(holding('lights …'), 'running, not asked')
+  t.ok(holding('wifi') === wifi, 'the rest of it is as it was')
+  t.ok(holding('attic computer') === name)
+  t.ok(photos.destroyed, 'the pressed one is drawn anew')
+
+  // What it answers and what changes by it, in a room that never stops saying
+  // things.
+  await until(() => asked.length === 2)
+  for (let i = 0; i < 20; i++) {
+    const state = { photos: 'up', wifi: 'up', door: false, floor: 'mopped ' + i }
+    say('state', { key: puzzle, state: JSON.stringify(state), ts: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  await until(() => holding('mopped 19') !== null, 400)
+  t.ok(holding('wifi') === wifi)
+  say('result', { id: 2, ok: true, result: '"ok"' })
+  await until(() => holding('lights') !== null, 400)
+  t.pass('and its answer soon after')
+
+  // Another place in the list, and gone from it.
+  const { state } = ATTIC
+  const less = { ...ATTIC, state: state.filter((f) => f.name !== 'photos') }
+  say('subsystem', describe({ caps: JSON.stringify(less) }))
+  say('state', { key: puzzle, state: JSON.stringify({ wifi: 'up' }), ts: 0 })
+  await until(() => holding('photos') === null)
+  t.ok(holding('attic computer') && holding('restart photos …'))
+})
+
+test('the same machine in two rooms is run in the one looked at, and its log draws again', async (t: any) => {
+  const about = describes(JSON.stringify(ATTIC), 'attic')
+  const thing = { key: 'c', online: true, described: true, about, old: null, runs: new Map() }
+  const day = 86_400_000
+  const noon = new Date(2026, 5, 20, 12).getTime()
+  // By the room's clock, which may be set back: a day can come twice.
+  const at = [noon, noon - day, noon, noon - day, noon - day]
+  const log = at.map((at) => ({ text: 'moved', detail: '', failed: false, at }))
+  const ran: string[] = []
+  const messenger = new Messenger({ now: () => noon })
+  const ui = new Ui(messenger, {} as never, { compact: true }) as any
+  ui.fleets = {
+    error: null,
+    identity: null,
+    role: () => 'user',
+    shown: () => 'user',
+    connecting: () => false,
+    things: () => [{ ...thing, state: { photos: 'up' } }],
+    log: () => log,
+    run: (room: string) => ran.push(room) > 0
+  }
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const rooms = ['a', 'b'].map((k) => messenger.addFleet(k.repeat(64), 'room ' + k))
+  for (const room of rooms) {
+    ui.select(room)
+    await press(ui, 'lights')
+  }
+  t.deepStrictEqual(ran, ['a'.repeat(64), 'b'.repeat(64)])
+
+  await press(ui, 'everything it reported ›')
+  log.unshift({ text: 'solved', detail: '', failed: false, at: noon })
+  ui.render()
+  const shown = texts(ui._controls.root)
+  t.ok(shown.includes('solved'))
+  t.equal(shown.filter((s) => s === 'moved').length, 5)
+})
+
 test('a log has all a thing reported, asked for again after a restart', async (t) => {
   const record: any[] = []
   const now = () => 2_000_000

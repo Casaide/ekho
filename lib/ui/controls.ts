@@ -70,6 +70,12 @@ export default class ControlsScreen {
   _log: string | null
   _from: number
   _drawn: string
+  // The room drawn, and its pieces, by what each shows, to be used again while
+  // that's the same: a tap, or one value changing, draws only its own piece
+  // anew.
+  _room: string | null
+  _pieces: Map<string, any>
+  _next: Map<string, any>
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -84,6 +90,9 @@ export default class ControlsScreen {
     this._log = null
     this._from = 0
     this._drawn = ''
+    this._room = null
+    this._pieces = new Map()
+    this._next = new Map()
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
     this._body.content.appendChild(this._list)
@@ -147,31 +156,63 @@ export default class ControlsScreen {
       things.map((t) => [t, [...t.runs], [...t.about.events]])
     ])
     if (drawn === this._drawn) return
-    this._drawn = drawn
-    clear(this._face)
-    this._face.appendChild(this.ui.face(contact, 36))
-    const content = this._list
-    clear(content)
-    if (fleets.error !== null) {
-      content.appendChild(says(style.say('controls did not start: ' + fleets.error), colors.failed))
-    } else if (role === null && !connecting) {
-      content.appendChild(
-        says(style.say('nothing can be run until it answers. ekho keeps trying.'))
-      )
+    // Until it's all drawn, it isn't.
+    this._drawn = ''
+    // Another room's buttons are never used again: they run what's in that one.
+    if (this._room !== contact.id) {
+      this._room = contact.id
+      this._pieces = new Map()
+      clear(this._list)
     }
-    if (role === 'pending') this._waiting(contact, content)
+    this._next = new Map()
+    const face = [contact.id, displayName(contact), this.ui.picture(contact)]
+    fill(this._face, [this._piece('face', face, () => this.ui.face(contact, 36))])
+    const wanted: any[] = []
+    const note = (words: string, color?: string) =>
+      wanted.push(this._piece('note', [words, color], () => says(words, color)))
+    if (fleets.error !== null) {
+      note(style.say('controls did not start: ' + fleets.error), colors.failed)
+    } else if (role === null && !connecting) {
+      note(style.say('nothing can be run until it answers. ekho keeps trying.'))
+    }
+    if (role === 'pending') {
+      const key = [displayName(contact), fleets.identity]
+      wanted.push(this._piece('waiting', key, () => this._waiting(contact)))
+    }
     if (role !== null && role !== 'pending' && things.length === 0) {
-      content.appendChild(says(style.say('nothing in it yet.')))
+      note(style.say('nothing in it yet.'))
     }
     things.forEach((thing, i) => {
-      if (i > 0) content.appendChild(rule())
-      content.appendChild(this._thing(contact, thing, fleets.role(contact.fleet!)))
+      if (i > 0) wanted.push(this._piece('rule', thing.key, () => rule()))
+      wanted.push(this._thing(contact, thing, fleets.role(contact.fleet!)))
     })
+    fill(this._list, wanted)
+    this._pieces = this._next
+    this._drawn = drawn
+  }
+
+  // One piece of it: the one drawn before, while it shows the same.
+  _piece(kind: string, shows: unknown, make: () => any): any {
+    const said = kind + ' ' + JSON.stringify(shows)
+    // Two that show the same are two.
+    let key = said
+    for (let n = 2; this._next.has(key); n++) key = said + ' ' + n
+    const before = this._pieces.get(key)
+    const node = before === undefined || before.destroyed ? make() : before
+    this._next.set(key, node)
+    return node
+  }
+
+  // A box that stays, whatever changes in it.
+  _group(name: string, style: object, inside: any[]): any {
+    const box = this._piece('group', name, () => view(style))
+    fill(box, inside)
+    return box
   }
 
   // Until someone there lets us: what to tell them.
-  _waiting(contact: Contact, content: any): void {
-    content.appendChild(
+  _waiting(contact: Contact): any {
+    return view({}, [
       says(
         style.say(
           'nothing can be run until whoever runs ' +
@@ -179,125 +220,160 @@ export default class ControlsScreen {
             ' lets you in. on its console you are:',
           [displayName(contact)]
         )
-      )
-    )
-    content.appendChild(
+      ),
       text((this.ui.fleets!.identity ?? '').slice(0, 12), {
         color: colors.text,
         fontSize: 15,
         fontWeight: 'bold',
         paddingVertical: 6
       })
-    )
+    ])
   }
 
   // Its name and what it's doing, then what it can do, then how the rest of it
   // stands. ekho says nothing of its own but what it reports as wrong.
   _thing(contact: Contact, thing: Thing, role: string | null): any {
-    const { about, state, online } = thing
+    const { about, state, online, key } = thing
     const now = this.ui.messenger.now()
     const all = online ? stands(about, state) : NOTHING
     const { words, bars, rows, stats, details } = all
-    const wrong = faults(all, now)
-    const top = view({ gap: 5 }, [
-      text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
-    ])
-    if (!online) top.appendChild(says(style.say(thing.old === 'forgotten' ? 'not known' : 'off')))
-    if (wrong.length > 0) {
-      top.appendChild(
-        view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          light('wrong'),
-          text(firstOf(wrong, MOST_NAMED), {
-            color: colors.failed,
-            fontSize: 13,
-            lineHeight: 19,
-            flex: 1
-          })
-        ])
-      )
-    }
-    if (words.length > 0) top.appendChild(says(words.join(' · '), colors.soft))
-    const box = view({ gap: 16, paddingTop: 14, paddingBottom: 18 }, [top])
-    for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
+    const wrong = firstOf(faults(all, now), MOST_NAMED)
+    const off = online ? null : thing.old === 'forgotten' ? 'not known' : 'off'
+    const parts: any[] = []
+    const add = (kind: string, shows: unknown[], make: () => any) =>
+      parts.push(this._piece(kind, [key, ...shows], make))
+    add('top', [about.name, off, wrong, words], () => top(about.name, off, wrong, words))
+    bars.forEach((one, i) => {
+      const label = one.label + part(one.progress)
+      add('bar', [i, label, one.progress], () => bar(label, one.progress ?? 0))
+    })
 
     const can = online && thing.old === null && (role === 'admin' || role === 'user')
-    const run = (command: Command, label: string, style: object = {}) =>
-      this._button(contact, thing, command, label, can, style)
+    // A button as it's drawn: its words, and whether it's running.
+    const as = (command: Command, label: string): Run => ({
+      command,
+      label,
+      running: thing.runs.get(command.name)?.state === 'running'
+    })
+    const run = (one: Run, style: object = {}) => this._button(contact, key, one, can, style)
     const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
     const known = (row: Row, most: number) => this._details(thing, row, details, most, now)
 
     const rest = about.commands.filter((c) => !rows.some((r) => c.on === r.name))
     if (online && rest.length > 0) {
-      box.appendChild(paired(rest, (c) => labelled(c, state), run))
+      const runs = rest.map((c) => as(c, labelled(c, state)))
+      const drawn = twos(runs).map((two, i) =>
+        this._piece('run', [key, i, can, two], () => buttons(two, run))
+      )
+      parts.push(this._group('rest ' + key, { gap: 8 }, drawn))
     }
     const ends = rest.flatMap((c) => ended(thing, c))
-    if (ends.length > 0) box.appendChild(view({ gap: 6 }, ends))
+    if (ends.length > 0) add('ends', [ends], () => view({ gap: 6 }, ends.map(ending)))
 
     const runs = rows.filter((r) => at(r).length > 0)
     if (runs.length > 0) {
-      const drawn = runs.map((r) => {
-        const said = (c: Command) => beside(labelOf(c, state), r) + further(c)
-        const buttons = at(r)
-        const short = buttons.length === 1 && said(buttons[0]).length <= BESIDE
-        return line(r, known(r, 2), {
-          beside: short ? run(buttons[0], said(buttons[0])) : null,
-          below: [
-            ...(short ? [] : [paired(buttons, said, run)]),
-            ...buttons.flatMap((c) => ended(thing, c))
-          ]
+      const drawn = runs.map((r, i) => {
+        const its = at(r).map((c) => as(c, beside(labelOf(c, state), r) + further(c)))
+        const more = known(r, 2)
+        const over = at(r).flatMap((c) => ended(thing, c))
+        return this._piece('line', [key, i, can, r, more, its, over], () => {
+          const short = its.length === 1 && its[0].label.length <= BESIDE
+          const below = short
+            ? []
+            : [
+                view(
+                  { gap: 8 },
+                  twos(its).map((two) => buttons(two, run))
+                )
+              ]
+          return ruled(
+            i > 0,
+            line(r, more, {
+              beside: short ? run(its[0]) : null,
+              below: [...below, ...over.map(ending)]
+            })
+          )
         })
       })
-      box.appendChild(ruled(drawn))
+      parts.push(this._group('runs ' + key, {}, drawn))
     }
 
     if (stats.length > 0) {
-      box.appendChild(
-        columns(
-          stats.map((r) => stat(r, now)),
-          16
-        )
+      const drawn = stats.map((r) => ({ ...r, says: reads(r, now) }))
+      const rowsOf = pairs(drawn, () => true).map((two, i) =>
+        this._piece('stats', [key, i, two], () => across(two.map(stat)))
       )
+      parts.push(this._group('stats ' + key, { gap: 16 }, rowsOf))
     }
     const others = rows.filter((r) => !runs.includes(r))
     const plain = others.filter((r) => r.is === 'plain')
     if (plain.length > 0) {
-      box.appendChild(ruled(plain.map((r) => line(r, known(r, 2), { beside: null, below: [] }))))
+      const drawn = plain.map((r, i) => {
+        const more = known(r, 2)
+        return this._piece('plain', [key, i, r, more], () =>
+          ruled(i > 0, line(r, more, { beside: null, below: [] }))
+        )
+      })
+      parts.push(this._group('plain ' + key, {}, drawn))
     }
     const lit = others.filter((r) => r.is !== 'plain')
-    if (lit.length > 0) box.appendChild(grid(lit.map((r) => ({ row: r, more: known(r, 1) }))))
-    box.appendChild(this._logOf(contact, thing, now))
-    return box
+    if (lit.length > 0) {
+      const cells = lit.map((row) => ({ row, more: known(row, 1) }))
+      const drawn = pairs(cells, () => true).map((two, i) =>
+        this._piece('lit', [key, i, two], () =>
+          view({ gap: 12 }, [
+            across(two.map(cell)),
+            ...two.flatMap(({ more }) => more.all.map(fact))
+          ])
+        )
+      )
+      parts.push(this._group('lit ' + key, { gap: 12 }, drawn))
+    }
+    parts.push(this._logOf(contact, thing, now))
+    return this._group('thing ' + key, { gap: 16, paddingTop: 14, paddingBottom: 18 }, parts)
   }
 
   // Everything it reported lately, at a tap, newest first. Behind it as most
   // of that is of use only when something isn't as it should be.
   _logOf(contact: Contact, thing: Thing, now: number): any {
     const open = this._log === thing.key
-    const name = view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
-      text(style.say(open ? 'hide reports' : 'everything it reported ›'), {
-        color: colors.muted,
-        fontSize: 13,
-        lineHeight: 19
-      })
-    ])
-    const box = view({ gap: 8 }, [
-      press(name, () => {
-        this._log = open ? null : thing.key
-        this._from = 0
-        this.render()
-      })
-    ])
-    if (!open) return box
-    const lines = this.ui.fleets!.log(contact.fleet!, thing.key)
-    if (lines.length === 0) box.appendChild(says(style.say('nothing yet.')))
+    const { key } = thing
+    const parts = [
+      this._piece('log', [key, open], () =>
+        press(
+          view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
+            text(style.say(open ? 'hide reports' : 'everything it reported ›'), {
+              color: colors.muted,
+              fontSize: 13,
+              lineHeight: 19
+            })
+          ]),
+          () => {
+            this._log = open ? null : key
+            this._from = 0
+            this.render()
+          }
+        )
+      )
+    ]
+    const box = () => this._group('log ' + key, { gap: 8 }, parts)
+    if (!open) return box()
+    const lines = this.ui.fleets!.log(contact.fleet!, key)
+    if (lines.length === 0) {
+      parts.push(this._piece('empty', key, () => says(style.say('nothing yet.'))))
+    }
     // Another record began meanwhile, shorter than the page shown.
     if (this._from >= lines.length) this._from = 0
     let day = dayLabel(now, now)
     for (const one of lines.slice(this._from, this._from + LINES)) {
       const its = dayLabel(one.at, now)
-      if (its !== day) box.appendChild(text(its, { color: colors.muted, fontSize: 11 }))
+      if (its !== day) {
+        parts.push(
+          this._piece('day', [key, its], () => text(its, { color: colors.muted, fontSize: 11 }))
+        )
+      }
       day = its
-      box.appendChild(logged(one))
+      parts.push(this._piece('logged', [key, one], () => logged(one)))
     }
     // A page at a time: each new line draws the screen again.
     const turn = (words: string, by: number) =>
@@ -309,11 +385,17 @@ export default class ControlsScreen {
         },
         { ...chip(colors.muted), fontSize: 13 }
       )
-    const pages = view({ flexDirection: 'row', gap: 8 })
-    if (this._from > 0) pages.appendChild(turn('newer', -LINES))
-    if (lines.length > this._from + LINES) pages.appendChild(turn('older', LINES))
-    box.appendChild(pages)
-    return box
+    const newer = this._from > 0
+    const older = lines.length > this._from + LINES
+    parts.push(
+      this._piece('pages', [key, newer, older], () =>
+        view({ flexDirection: 'row', gap: 8 }, [
+          ...(newer ? [turn('newer', -LINES)] : []),
+          ...(older ? [turn('older', LINES)] : [])
+        ])
+      )
+    )
+    return box()
   }
 
   // What's known of one part of a thing: the first of it under its name, and
@@ -338,7 +420,7 @@ export default class ControlsScreen {
             .join(' · '),
       high: known.some(isHigh),
       closed: more && !open,
-      all: open ? known.map((r) => fact(r, now)) : [],
+      all: open ? known.map((r) => ({ ...r, says: reads(r, now) })) : [],
       onpress: more
         ? () => {
             this._open = open ? null : id
@@ -350,18 +432,16 @@ export default class ControlsScreen {
 
   _button(
     contact: Contact,
-    thing: Thing,
-    command: Command,
-    label: string,
+    thing: string,
+    { command, label, running }: Run,
     can: boolean,
     style: object
   ): any {
-    const running = thing.runs.get(command.name)?.state === 'running'
     const lit = can && !running
     return button(
       label + (running ? ' …' : ''),
       () => {
-        if (lit) this._tap(contact, thing.key, command)
+        if (lit) this._tap(contact, thing, command)
       },
       {
         ...chip(lit ? colors.text : colors.hint),
@@ -386,7 +466,7 @@ export default class ControlsScreen {
     if (ask === null && fill.length === 0) {
       // Not asked, its button is dim already.
       this._run(contact, key, command, args)
-      return this.ui.render()
+      return this.render()
     }
     this._asked = {
       contact: contact.id,
@@ -447,6 +527,7 @@ export default class ControlsScreen {
       return this._renderSheet()
     }
     this.cancel()
+    this.render()
   }
 
   // Whether it was asked: gone meanwhile, it isn't run later.
@@ -502,13 +583,23 @@ function light(is: Row['is']): any {
   return dot(is !== 'unknown', is === 'busy' ? colors.muted : COLORS[is]())
 }
 
+// A reading, in the words it's drawn with.
+type Said = Reading & { says: string }
+
+// A button: what it runs, its words, and whether that's running.
+interface Run {
+  command: Command
+  label: string
+  running: boolean
+}
+
 // What's known of one part of a thing, as drawn beside its name.
 interface More {
   caption: string
   high: boolean
   // Whether there's more of it, at a tap.
   closed: boolean
-  all: any[]
+  all: Said[]
   onpress: (() => void) | null
 }
 
@@ -549,60 +640,44 @@ function line(row: Row, more: More, runs: { beside: any; below: any[] }): any {
   if (runs.beside !== null) all.push(runs.beside)
   return view({ paddingVertical: runs.beside === null ? 10 : 8, gap: 8 }, [
     view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, all),
-    ...more.all,
+    ...more.all.map(fact),
     ...runs.below
   ])
 }
 
-// Those that only say whether they're well, two beside each other, what's
-// opened of one under both.
-function grid(cells: { row: Row; more: More }[]): any {
-  const cell = ({ row, more }: { row: Row; more: More }) =>
-    view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-      light(row.is),
-      named(
-        row,
-        more,
-        { color: row.is === 'ok' ? colors.soft : colors.text, fontSize: 13, lineHeight: 19 },
-        row.is === 'ok' ? '' : row.value
-      )
-    ])
-  return view(
-    { gap: 12 },
-    pairs(cells, () => true).flatMap((two) => [
-      columns(two.map(cell)),
-      ...two.flatMap(({ more }) => more.all)
-    ])
-  )
-}
-
-// Lines under each other, a faint rule between.
-function ruled(lines: any[]): any {
-  return view(
-    {},
-    lines.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
-  )
-}
-
-function columns(cells: any[], gap = 12): any {
-  return view(
-    { gap },
-    pairs(cells, () => true).map((two) =>
-      view(
-        { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
-        two.length === 1 ? [two[0], view({ flex: 1 })] : two
-      )
+// One that only says whether it's well.
+function cell({ row, more }: { row: Row; more: More }): any {
+  return view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+    light(row.is),
+    named(
+      row,
+      more,
+      { color: row.is === 'ok' ? colors.soft : colors.text, fontSize: 13, lineHeight: 19 },
+      row.is === 'ok' ? '' : row.value
     )
+  ])
+}
+
+// One of the lines under each other, a faint rule over all but the first.
+function ruled(rules: boolean, line: any): any {
+  return view({}, rules ? [rule(colors.faint), line] : [line])
+}
+
+// Two beside each other, one alone as wide as if there were.
+function across(two: any[]): any {
+  return view(
+    { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+    two.length === 1 ? [two[0], view({ flex: 1 })] : two
   )
 }
 
 // One thing a machine measures of itself.
-function stat(reading: Reading, now: number): any {
+function stat(reading: Said): any {
   const { label, value, of } = reading
   const color = isHigh(reading) ? colors.failed : colors.text
   const box = view({ flex: 1, gap: 3 }, [
     text(label, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
-    text(reads(reading, now), { color, fontSize: 14, lineHeight: 20 })
+    text(reading.says, { color, fontSize: 14, lineHeight: 20 })
   ])
   if (of !== null && typeof value === 'number') {
     box.appendChild(track(value / of, isHigh(reading) ? colors.failed : colors.accent))
@@ -611,11 +686,11 @@ function stat(reading: Reading, now: number): any {
 }
 
 // One thing known of a part of it, once opened.
-function fact(reading: Reading, now: number): any {
+function fact(reading: Said): any {
   const color = isHigh(reading) ? colors.failed : colors.soft
   return view({ flexDirection: 'row', gap: 12, paddingLeft: 17 }, [
     text(reading.label, { color: colors.muted, fontSize: 12, lineHeight: 17, flex: 1 }),
-    text(reads(reading, now), { color, fontSize: 12, lineHeight: 17, flex: 1, textAlign: 'right' })
+    text(reading.says, { color, fontSize: 12, lineHeight: 17, flex: 1, textAlign: 'right' })
   ])
 }
 
@@ -634,20 +709,15 @@ function logged({ at, text: words, detail, failed }: Line): any {
 }
 
 // What it can do, two buttons beside each other where their words fit.
-function paired(
-  commands: Command[],
-  said: (c: Command) => string,
-  run: (c: Command, label: string, style: object) => any
-): any {
+function twos(runs: Run[]): Run[][] {
+  return pairs(runs, (one) => one.label.length <= HALF)
+}
+
+function buttons(two: Run[], run: (one: Run, style: object) => any): any {
   const style = { flex: 1, alignItems: 'center' }
   return view(
-    { gap: 8 },
-    pairs(commands, (c) => said(c).length <= HALF).map((some) =>
-      view(
-        { flexDirection: 'row', gap: 8 },
-        some.map((c) => run(c, said(c), style))
-      )
-    )
+    { flexDirection: 'row', gap: 8 },
+    two.map((one) => run(one, style))
   )
 }
 
@@ -676,11 +746,41 @@ function further({ args, toggle }: Command): string {
 }
 
 // How its last run ended, where there's something to say.
-function ended(thing: Thing, command: Command): any[] {
+function ended(thing: Thing, command: Command): { words: string; failed: boolean }[] {
   const run = thing.runs.get(command.name)
   if (run === undefined || run.why === '') return []
-  const color = run.state === 'failed' ? colors.failed : colors.irc
-  return [text(command.label + ': ' + run.why, { color, fontSize: 12, lineHeight: 17 })]
+  return [{ words: command.label + ': ' + run.why, failed: run.state === 'failed' }]
+}
+
+function ending({ words, failed }: { words: string; failed: boolean }): any {
+  return text(words, { color: failed ? colors.failed : colors.irc, fontSize: 12, lineHeight: 17 })
+}
+
+// Its name and what it's doing, over what it can do.
+function top(name: string, off: string | null, wrong: string, words: string[]): any {
+  const box = view({ gap: 5 }, [
+    text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
+  ])
+  if (off !== null) box.appendChild(says(style.say(off)))
+  if (wrong !== '') {
+    box.appendChild(
+      view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+        light('wrong'),
+        text(wrong, { color: colors.failed, fontSize: 13, lineHeight: 19, flex: 1 })
+      ])
+    )
+  }
+  if (words.length > 0) box.appendChild(says(words.join(' · '), colors.soft))
+  return box
+}
+
+// A box's children made `wanted`, moving only what's out of place.
+function fill(box: any, wanted: any[]): void {
+  const keep = new Set(wanted)
+  for (const child of [...box.children]) if (!keep.has(child)) child.destroy()
+  wanted.forEach((node, i) => {
+    if (box.children[i] !== node) box.insertChild(node, i)
+  })
 }
 
 function part(progress: number | null): string {
