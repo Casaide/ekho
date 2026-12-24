@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
+import { isReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
@@ -346,10 +347,13 @@ export default class Chats {
 
     // A report first: its name is only known in the brackets it came in.
     const said = msg?.state === 'received' ? withoutReport(msg.text) : (msg?.text ?? '')
+    // `Ana reacted 👍 to “see you…”`, and in a chat of two, only yours says who.
+    const reacted = isReaction(said)
+    const theirs = msg?.from && contact.channel ? msg.from + (reacted ? ' ' : ': ') : ''
     const preview =
       msg === null
         ? ''
-        : (msg.from && contact.channel ? msg.from + ': ' : '') +
+        : (reacted && msg.state !== 'received' ? 'you ' : theirs) +
           brief(said, (node) => this.ui.presence.nodeName(node))
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.

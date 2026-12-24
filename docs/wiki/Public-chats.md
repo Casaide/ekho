@@ -25,6 +25,6 @@ Hold a message and tap **mute**: everything from that person is hidden in every 
 
 In a place, everyone gets a new key, so even a friend looks like a stranger. Hold their message and tap **always show**, and they're never hidden there.
 
-Muting works on the phone, where messages arrive; a linked Mac shows what the phone shows. Unmuting brings their hidden messages back. The bridge's radio, which repeats IRC lines on the mesh, is never limited or muted: it speaks for everyone on IRC.
+Muting works on the phone, where messages arrive; a linked Mac shows what the phone shows. Unmuting brings their hidden messages back. The gateway's radio, which repeats IRC lines on the mesh, is never limited or muted: it speaks for everyone on IRC.
 
 Direct messages from people you haven't saved already wait apart, as requests: see [[People]].

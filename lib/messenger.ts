@@ -29,6 +29,7 @@ import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
+import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -1618,7 +1619,7 @@ export default class Messenger extends EventEmitter {
     const on = new Map<Message, Reaction[]>()
     const lines = new Map<Message, Message>()
     const thread = this.thread(contact)
-    if (!thread.some(isReaction)) return { on, lines }
+    if (!thread.some((m) => isReaction(m.text))) return { on, lines }
 
     const names = new Map<string, Message>()
     for (const msg of thread) {
@@ -1627,7 +1628,7 @@ export default class Messenger extends EventEmitter {
     }
     const said = new Map<string, Message[]>()
     for (const msg of thread) {
-      const reaction = isReaction(msg)
+      const reaction = isReaction(msg.text)
       if (reaction && msg.state !== 'failed' && !isWaiting(msg)) {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
@@ -1637,7 +1638,7 @@ export default class Messenger extends EventEmitter {
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
-        if (to !== undefined && !isReaction(to) && this._react(on, contact, to, msg, quoted)) {
+        if (to !== undefined && !isReaction(to.text) && this._react(on, contact, to, msg, quoted)) {
           lines.set(msg, to)
         }
       }
@@ -1663,7 +1664,10 @@ export default class Messenger extends EventEmitter {
     const address = mine ? null : (msg.from ?? contact.id)
     const known = on.get(to) ?? []
     const all = [...(to.reactions ?? []), ...known]
-    const theirs = all.filter((r) => r.address === address)
+    // The radio's own, and the bridge's copy of it on IRC, are one.
+    const theirs = all.filter(
+      (r) => r.address === address || (from !== null && r.from !== null && bridgedAs(r.from, from))
+    )
     if (theirs.some((r) => r.emoji === emoji)) return true
     if (theirs.length >= EACH || all.length >= REACTIONS) return false
     on.set(to, [...known, { emoji, from, address, ...(mine ? { state: msg.state } : {}) }])
@@ -2135,7 +2139,7 @@ export default class Messenger extends EventEmitter {
       if (thread[i].state === 'received' && thread[i].notice !== true) since.push(thread[i])
     }
     // An emoji shown on a message is no line to read, as over LoRa.
-    const shown = since.some(isReaction) ? this.reactions(contact).lines : null
+    const shown = since.some((m) => isReaction(m.text)) ? this.reactions(contact).lines : null
     count += since.filter((m) => shown === null || !shown.has(m)).length
     // Late ones put above where it was read.
     for (; i >= 0; i--) if (thread[i].unseen === true && shown?.has(thread[i]) !== true) count++
@@ -3046,6 +3050,8 @@ export default class Messenger extends EventEmitter {
     // A channel that's hidden.
     if (contact === null) return
 
+    if (this._heardToo(contact, m)) return
+
     const answered = m.reply ? this._byPacket(contact, m.reply) : null
     const emoji = m.reply && m.emoji === true && isEmoji(m.text)
     if (emoji && answered !== null) return this._onreaction(contact, answered, m)
@@ -3066,6 +3072,51 @@ export default class Messenger extends EventEmitter {
       ...(m.direct ? this._lockOf(contact, m) : {}),
       ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  // A channel message whose copy the bridge had on IRC first, as while no radio
+  // was heard yet: that line is it, now as our radio has it. Else it would show
+  // twice, and be answered in words though a radio could be told which it is.
+  _heardToo(contact: Contact, m: RadioMessage): boolean {
+    if (m.direct || !m.id || m.emoji || contact.nicks.length === 0) return false
+    if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
+    const theirs = same(m.text)
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    // On IRC a reply quotes what it answers: the same answer to something else
+    // is another line.
+    const said = (text: string) => {
+      const quoted = m.reply ? readReply(text) : null
+      if (quoted === null) return text
+      // Links are quoted as ekho does (`_quotable`) or as they are.
+      const forms = quotedAs(quoted.words)
+      const fits =
+        answered === null ||
+        [this._quotable(answered), words(answered.text)].some((form) => forms.includes(form))
+      return fits ? quoted.answer : text
+    }
+    const copy = recent(
+      this.thread(contact),
+      this.now(),
+      (line) =>
+        line.state === 'received' &&
+        line.via === 'irc' &&
+        /\|mt$/i.test(line.from!) &&
+        bridgedAs(m.name, line.from!) &&
+        same(said(line.text)) === theirs
+    )
+    if (copy === undefined) return false
+    const { text, name: from, from: address, id: packet, hops } = m
+    // What it answers isn't here by its packet: its words still say it.
+    const reply = answered === null ? {} : { text, reply: this._quote(answered, m.reply!) }
+    Object.assign(copy, { via: 'lora', from, address, packet, hops, ...reply })
+    // What IRC said of who sent it was of the bridge.
+    delete copy.proof
+    delete copy.unnamed
+    this._noteKey(contact, copy)
+    const sender = this._senderOf(contact, copy)
+    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) copy.also = 'irc'
+    this.emit('update', copy)
+    return true
   }
 
   // How a radio message to us alone came: locked to our radio or not, if ours
@@ -3712,7 +3763,7 @@ export default class Messenger extends EventEmitter {
     if (why !== null) return this._hide(contact, msg, why)
 
     // An emoji on a message is one from each person, however alike they read.
-    if (foldable(msg.text) && !isReaction(msg)) {
+    if (foldable(msg.text) && !isReaction(msg.text)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3863,6 +3914,7 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        if (msg.packet !== undefined) twin.packet = msg.packet
         linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
@@ -3997,8 +4049,9 @@ function listen(emitter: EventEmitter, handlers: Record<string, (...args: any[])
 
 // The packet others name a message by: only one that went over LoRa has one.
 function packetOf(msg: Message): number | null {
-  if (msg.via !== 'lora') return null
-  return (msg.state === 'received' ? msg.packet : msg.id) || null
+  // One heard on IRC first came over the radio too (`also`).
+  if (msg.state === 'received') return msg.packet || null
+  return msg.via === 'lora' ? msg.id || null : null
 }
 
 // As another device now has it: what it no longer has is gone here too.
@@ -4007,6 +4060,8 @@ function take(ours: Message, msg: Message): void {
   if (msg.reactions === undefined) delete ours.reactions
   if (msg.link === undefined) delete ours.link
   if (msg.key === undefined) delete ours.key
+  if (msg.proof === undefined) delete ours.proof
+  if (msg.unnamed === undefined) delete ours.unnamed
   // Sent again another way, it goes by another name.
   if (msg.rumor === undefined) delete ours.rumor
   if (msg.origin === undefined) delete ours.origin
@@ -4110,24 +4165,11 @@ function besideIn(m: Incoming): { choices?: string[]; source?: string } {
   }
 }
 
-// Only an emoji, on what its text quotes.
-function isReaction(msg: Message): boolean {
-  const quoted = readReply(msg.text)
-  return quoted !== null && isEmoji(quoted.answer)
-}
-
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
 function unlinked(text: string): string {
   return parts(text)
     .map((p) => (p.url === null ? p.text : 'link'))
     .join('')
-}
-
-// Only emoji, and few: anything else is words. A number is one only as a
-// keycap, so a code is never taken for a reaction.
-export function isEmoji(text: string): boolean {
-  if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
 }
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a
