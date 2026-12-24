@@ -8,9 +8,9 @@
 
 Every way ekho can send a message, in the order it tries them: the first that reaches someone is used. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
 
-- **bluetooth and direct**: your contacts' phones close by, or connected to yours directly over the internet if you both said yes (see [[People]]), tried first while there is one. On from the start; turn it off from its screen. Computers without Bluetooth don't show it, as in the picture. See [[Bluetooth]].
+- **bluetooth and direct**: your contacts' phones close by, or connected to yours directly over the internet if you both said yes (see [[People]]), tried first while there is one. Bluetooth is on from the start; turn it off from its screen. A computer without Bluetooth shows the row only while someone is connected directly. See [[Bluetooth]].
 - **radio**: your Meshtastic radio. Connect or disconnect it, change to another, share it as a code (see [[People]]), make a private channel (see [[Channels]]), choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
-- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. Each message goes to all of them at once, so they have no order. With one of your own there, you and a contact can keep to it: see [[People]].
+- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. Each message goes to all of them at once, so they have no order. With one of your own there, you and a contact can keep to it, and then your messages go to that one alone: see [[People]].
 - **irc**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a feed of alerts. See [[Messaging]].
 - **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
@@ -65,4 +65,4 @@ Long lists have ekho's own scrollbar, a thin bar in your colour at the right edg
 
 - **privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
 
-- **version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **about** too. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to this page.
+- **version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **about** too. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to that page.

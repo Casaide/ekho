@@ -59,9 +59,12 @@ export default class Settings {
   root: any
 
   _body: any
+  // Where it's to be put back to, until it is.
+  _to: number | null
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._to = null
     this._body = scroll({ padding: 18, gap: 10 })
     // Back to chats, the home screen.
     this.root = view({ flex: 1 }, [
@@ -70,21 +73,23 @@ export default class Settings {
     ])
   }
 
-  // How far down it is, to be put back there when it's built again: tried until
-  // it moves, as the system has nowhere to scroll to for a moment after. A
-  // page that's shorter now stops at its end.
+  // How far down it is, to be put back there once it's built again and shown.
   get at(): number {
-    return this._body.contentOffset.y
+    return this._to ?? this._body.contentOffset.y
   }
 
   set at(y: number) {
-    let tries = 20
-    const move = () => {
-      if (y === 0 || this._body.destroyed) return
-      this._body.contentOffset = { y }
-      if (this.at === 0 && tries-- > 0) setTimeout(move, 25)
-    }
-    move()
+    this._to = y === 0 ? null : y
+  }
+
+  // Tried until it moves, as the system has nowhere to scroll to for a moment
+  // after it's shown. A page that's shorter now stops at its end.
+  _move(tries = 20): void {
+    if (this._to === null || this._body.destroyed) return
+    this._body.contentOffset = { y: this._to }
+    if (this._body.contentOffset.y === 0 && tries > 0) {
+      setTimeout(() => this._move(tries - 1), 25)
+    } else this._to = null
   }
 
   render(): void {
@@ -152,6 +157,7 @@ export default class Settings {
 
     content.appendChild(section('more'))
     content.appendChild(group(this._more()))
+    this._move()
   }
 
   // Everything else, each on a screen of its own.
@@ -268,15 +274,17 @@ export default class Settings {
       const { contacts, across } = this.ui.messenger
       const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
       const names = [...this.ui.closeBy(), ...direct].map(displayName)
+      const near = this.ui.closeBy().length > 0
       const reach =
         direct.length === 0
           ? this._bluetooth()
-          : (this.ui.closeBy().length === 0 ? '' : this._bluetooth() + ' · ') +
+          : (near || this.ui.bluetoothProblem() !== null ? this._bluetooth() + ' · ' : '') +
             (direct.length === 1 ? displayName(direct[0]) : direct.length + ' contacts') +
             ' connected directly'
       const open = () => this.ui.open('bluetooth')
       const state = direct.length === 0 ? role : 'in use'
-      return way('bluetooth and direct', reach, state, colors.ble, open, names)
+      const called = this.ui.nearby === null ? 'direct' : 'bluetooth and direct'
+      return way(called, reach, state, colors.ble, open, names)
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length

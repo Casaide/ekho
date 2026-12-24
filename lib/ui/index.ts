@@ -849,9 +849,12 @@ export default class Ui extends EventEmitter {
     if (this._taps < TAPS) return
     this._taps = 0
     this.developer = !this.developer
-    if (!this.developer && this.page === 'log') {
-      this.page = this.tab
-      this._history = []
+    if (!this.developer) {
+      this._history = this._history.filter(({ page }) => page !== 'log')
+      if (this.page === 'log') {
+        this.page = this.tab
+        this._history = []
+      }
     }
     this.emit('developer', this.developer)
     this.render()
@@ -901,8 +904,8 @@ export default class Ui extends EventEmitter {
     this._onboarding.restore(first)
     this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
-    this.render()
     this._settings.at = settings
+    this.render()
   }
 
   // Navigation.

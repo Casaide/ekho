@@ -96,11 +96,16 @@ export default class NostrScreen {
     content.appendChild(label('relays'))
     if (relays.length > 1) {
       content.appendChild(
-        text(style.say('each message goes to all of these at once. none comes first.'), {
-          color: colors.muted,
-          fontSize: 12,
-          lineHeight: 18
-        })
+        text(
+          style.say(
+            'each message goes to all of these at once, none first. to someone you keep to one relay, only there.'
+          ),
+          {
+            color: colors.muted,
+            fontSize: 12,
+            lineHeight: 18
+          }
+        )
       )
     }
     if (relays.length === 0) {

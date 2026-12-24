@@ -300,6 +300,14 @@ test('the log is for developers: seven taps on the name show it, seven more hide
   t.notOk(ui.developer)
   t.deepStrictEqual(saved, [true, false])
   t.ok(ui.page !== 'log', 'the log closes')
+
+  // Nor is there a way back to it.
+  for (let i = 0; i < 7; i++) ui.tapName()
+  ui.open('log')
+  ui.open('about')
+  for (let i = 0; i < 7; i++) ui.tapName()
+  ui.goBack()
+  t.notEqual(ui.page, 'log')
 })
 
 test('developer options come back as saved', (t) => {
@@ -1176,14 +1184,25 @@ test('settings stays where it was when the look changes', async (t) => {
     window.hide()
     ui.setTheme('phosphor')
   })
+  const down = () => ui._settings._body.contentOffset.y
   ui.open('settings')
   await until(() => {
-    ui._settings.at = 200
-    return ui._settings.at === 200
+    ui._settings._body.contentOffset = { y: 200 }
+    return down() === 200
   })
+  // Picked on a screen of its own, twice, then back.
+  ui.open('look')
   ui.setTheme('pink')
-  await until(() => ui._settings.at === 200)
-  t.equal(ui._settings.at, 200)
+  ui.setTheme('purple')
+  await new Promise((r) => setTimeout(r, 700))
+  ui.goBack()
+  await until(() => down() === 200)
+  t.equal(down(), 200)
+
+  // Beside it, or from the card that undoes the new look.
+  ui.setTheme('pink')
+  await until(() => down() === 200)
+  t.equal(down(), 200)
 })
 
 test('a name in the first run and in settings is as it is in the calm look', (t) => {
@@ -2333,17 +2352,25 @@ test('a contact connected directly shows with bluetooth, as both are one way', (
   t.teardown(() => window.hide())
   const lena = messenger.addContact({ name: 'Lena', ble: ['a1'.repeat(32)], saved: true })
   ui.open('settings')
-  t.notOk(texts(ui.root).includes('bluetooth and direct'), 'no bluetooth here, and nobody direct')
+  t.notOk(texts(ui.root).includes('direct'), 'no bluetooth here, and nobody direct')
 
   messenger.across = new Set([lena.id])
   ui.render()
   const shown = texts(ui.root)
-  const at = shown.indexOf('bluetooth and direct')
+  const at = shown.indexOf('direct')
   t.ok(at !== -1 && at < shown.indexOf('radio'), 'tried first')
   t.equal(shown[at + 1], 'Lena connected directly')
   t.equal(shown[at + 2], 'in use')
   ui.open('bluetooth')
   t.ok(texts(ui.root).includes('Lena'))
+  t.notOk(texts(ui.root).includes('phones close by'), 'no switch for what it lacks')
+
+  // With Bluetooth, but the phone's is off: said still.
+  ui.nearby = { linked: () => [], radio: 'waiting', bt: { state: 'waiting' }, stop() {} } as never
+  ui.setup.bluetooth = true
+  ui.open('settings')
+  t.ok(texts(ui.root).includes("is your phone's bluetooth on? · Lena connected directly"))
+  t.ok(texts(ui.root).includes('bluetooth and direct'))
 })
 
 test('the nostr screen says relays have no order, once there are two', (t) => {
@@ -2356,7 +2383,8 @@ test('the nostr screen says relays have no order, once there are two', (t) => {
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
-  const says = 'each message goes to all of these at once. none comes first.'
+  const says =
+    'each message goes to all of these at once, none first. to someone you keep to one relay, only there.'
   ui.open('nostr')
   t.notOk(texts(ui.root).includes(says))
   ui.setup.relays = ['wss://one.example', 'wss://two.example']

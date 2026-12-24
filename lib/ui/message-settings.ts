@@ -8,22 +8,19 @@ export default class MessageSettings {
   ui: Ui
   root: any
 
+  _back: any
   _body: any
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._back = back(() => this.ui.back())
     this._body = scroll({ padding: 18, gap: 10 })
-    this.root = view({ flex: 1 }, [
-      titleBar(
-        back(() => this.ui.goBack()),
-        'messages'
-      ),
-      this._body
-    ])
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'messages'), this._body])
   }
 
   render(): void {
     const content = this._body.content
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     clear(content)
 
     const translate = this._translate()
