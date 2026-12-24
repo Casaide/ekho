@@ -197,7 +197,7 @@ export default class PublicProfiles extends EventEmitter {
     relay.socket.write(JSON.stringify(['EVENT', this._deleting(id)]))
     relay.socket.write(JSON.stringify(['EVENT', empty]))
     this.detach(url)
-    if (!this._wish) return
+    if (this._wish === null) return
     // Whoever reads both relays goes by the newest: ours again, after that one.
     this._made(this._signed(PROFILE, content, tags, empty.created_at + 1))
     this._settle()
@@ -366,7 +366,8 @@ export default class PublicProfiles extends EventEmitter {
     ;(this._timer as any).unref()
   }
 
-  _ask(relays: Relay[], keys: string[]): void {
+  _ask(relays: Relay[], wanted: string[]): void {
+    const keys = wanted.filter((key) => !this.never(key))
     for (let i = 0; i < keys.length; i += BATCH) {
       const id = 'public-' + ++this._subs
       const filter = { kinds: [PROFILE], authors: keys.slice(i, i + BATCH) }
