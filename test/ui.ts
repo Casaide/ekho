@@ -1068,6 +1068,29 @@ test('a busy channel in calm: a picture beside what each says, a ring round a co
   t.equal(faces().length, 0, 'none in the other look')
 })
 
+test('someone from a place, by their copy on IRC, looks the same once opened', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm' })
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':ivo|ns!u@host PRIVMSG #sofia :hello\r\n')
+  const sofia = messenger.contacts.get('#sofia')!
+  const [msg] = messenger.thread(sofia)
+  msg.place = { cell: 'sx8df', key: 'ab'.repeat(32), name: 'ivo#abab' }
+  ui.select(sofia)
+  const every = (node: any): any[] => [node, ...(node.children ?? []).flatMap(every)]
+  const drawn = () => {
+    const face = every(ui._thread._list).find((n) => n.style?.width === 34)
+    return JSON.stringify(every(face).map((n) => n.style))
+  }
+  const before = drawn()
+  messenger.placePerson(msg)
+  ui.render()
+  t.equal(drawn(), before)
+})
+
 test('two with one name in a channel are never shown as one', (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true, look: 'calm' })

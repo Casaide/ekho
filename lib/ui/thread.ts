@@ -1906,7 +1906,8 @@ export default class Thread {
     const doubtful = messenger.trust(msg) === 'suspect'
     const sender = doubtful ? null : messenger.sender(msg)
     // As they'd be once a contact, so a tap on them doesn't change it.
-    const known = msg.via === 'lora' ? msg.address! : this._named(contact, msg)
+    const named = msg.place?.name ?? this._named(contact, msg)
+    const known = msg.via === 'lora' ? msg.address! : named
     const seed = sender === null ? nameSeed(known) : seedOf(sender)
     const saved = sender?.saved === true
     const tones = style.message.tones()

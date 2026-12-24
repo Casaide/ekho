@@ -1103,11 +1103,12 @@ export function avatar(
   const color = opts.color ?? colors.accent
   const ground = mix(color, colors.ground, 0.24)
   const box = opts.tinted ? { ...look.box, borderColor: ground, backgroundColor: ground } : look.box
-  const face = look.bars ? softSignal(seed, size, color) : signal(seed, size, color)
-  if (!opts.picture) return view(box, face)
+  const face = () => (look.bars ? softSignal(seed, size, color) : signal(seed, size, color))
+  if (!opts.picture) return view(box, face())
 
   // bare-native doesn't clip children, so the picture is sized to the box
-  // inside its border. One that won't decode leaves the signal.
+  // inside its border. One that won't decode gives way to the
+  // signal, drawn only then: views never placed are never freed.
   const image = new Image()
   image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
   image.source = opts.picture
@@ -1115,7 +1116,7 @@ export function avatar(
   const node = view(box, [image])
   image.on('error', () => {
     clear(node)
-    for (const cell of face) node.appendChild(cell)
+    for (const cell of face()) node.appendChild(cell)
   })
   return node
 }
