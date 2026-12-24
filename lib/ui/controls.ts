@@ -2,7 +2,17 @@ import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Thing } from '../fleets.ts'
 import type { Command, Reading, Row, Standing } from '../describes.ts'
-import { argsOf, asks, beside, isHigh, labelOf, reads, stands, verdict } from '../describes.ts'
+import {
+  argsOf,
+  asks,
+  beside,
+  faults,
+  firstOf,
+  isHigh,
+  labelOf,
+  reads,
+  stands
+} from '../describes.ts'
 import { displayName } from '../contacts.ts'
 import {
   colors,
@@ -91,11 +101,14 @@ export default class ControlsScreen {
     const { fleets } = this.ui
     if (contact === null || contact.fleet === null || fleets === null) return
     if (this._asked !== null && this._asked.contact !== contact.id) this.cancel()
-    const role = fleets.role(contact.fleet)
+    const role = fleets.shown(contact.fleet)
     const things = fleets.things(contact.fleet)
     this._title.text = displayName(contact)
     this._sub.text = standing(this.ui, contact)
-    this._sub.style = { ...this._sub.style, color: role === null ? colors.failed : colors.muted }
+    const connecting = fleets.connecting(contact.fleet)
+    const off = fleets.error !== null || (role === null && !connecting)
+    const color = off ? colors.failed : colors.muted
+    this._sub.style = { ...this._sub.style, color }
 
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.
     const drawn = JSON.stringify([
@@ -103,6 +116,8 @@ export default class ControlsScreen {
       displayName(contact),
       this.ui.picture(contact),
       role,
+      fleets.role(contact.fleet),
+      connecting,
       fleets.error,
       fleets.identity,
       this._open,
@@ -118,7 +133,7 @@ export default class ControlsScreen {
     clear(content)
     if (fleets.error !== null) {
       content.appendChild(says('controls did not start: ' + fleets.error, colors.failed))
-    } else if (role === null) {
+    } else if (role === null && !connecting) {
       content.appendChild(says('nothing can be run until it answers. ekho keeps trying.'))
     }
     if (role === 'pending') this._waiting(contact, content)
@@ -127,7 +142,7 @@ export default class ControlsScreen {
     }
     things.forEach((thing, i) => {
       if (i > 0) content.appendChild(rule())
-      content.appendChild(this._thing(contact, thing, role))
+      content.appendChild(this._thing(contact, thing, fleets.role(contact.fleet!)))
     })
   }
 
@@ -150,28 +165,65 @@ export default class ControlsScreen {
     )
   }
 
-  // Its name and whether it's well, then what it says of itself, each part of
-  // it that can be run where it stands, and what else it can do.
+  // Its name and what it's doing, then what it can do, then how the rest of it
+  // stands. ekho says nothing of its own but what it reports as wrong.
   _thing(contact: Contact, thing: Thing, role: string | null): any {
     const { about, state, online } = thing
     const now = this.ui.messenger.now()
     const all = online ? stands(about, state) : NOTHING
     const { words, bars, rows, stats, details } = all
-    const well = verdict(all, now)
+    const wrong = faults(all, now)
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
-    if (!online) top.appendChild(says(role === null ? 'not known' : 'off'))
-    if (well !== null) {
+    if (!online) top.appendChild(says(thing.old === 'forgotten' ? 'not known' : 'off'))
+    if (wrong.length > 0) {
       top.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          light(well.is),
-          text(well.words, { color: COLORS[well.is](), fontSize: 13, lineHeight: 19, flex: 1 })
+          light('wrong'),
+          text(firstOf(wrong, MOST_NAMED), {
+            color: colors.failed,
+            fontSize: 13,
+            lineHeight: 19,
+            flex: 1
+          })
         ])
       )
     }
     if (words.length > 0) top.appendChild(says(words.join(' · '), colors.soft))
     const box = view({ gap: 16, paddingTop: 14, paddingBottom: 18 }, [top])
+    for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
+
+    const can = online && thing.old === null && (role === 'admin' || role === 'user')
+    const run = (command: Command, label: string, style: object = {}) =>
+      this._button(contact, thing, command, label, can, style)
+    const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
+    const known = (row: Row, most: number) => this._details(thing, row, details, most, now)
+
+    const rest = about.commands.filter((c) => !rows.some((r) => c.on === r.name))
+    if (online && rest.length > 0) {
+      box.appendChild(paired(rest, (c) => labelled(c, state), run))
+    }
+    const ends = rest.flatMap((c) => ended(thing, c))
+    if (ends.length > 0) box.appendChild(view({ gap: 6 }, ends))
+
+    const runs = rows.filter((r) => at(r).length > 0)
+    if (runs.length > 0) {
+      const drawn = runs.map((r) => {
+        const said = (c: Command) => beside(labelOf(c, state), r) + further(c)
+        const buttons = at(r)
+        const short = buttons.length === 1 && said(buttons[0]).length <= BESIDE
+        return line(r, known(r, 2), {
+          beside: short ? run(buttons[0], said(buttons[0])) : null,
+          below: [
+            ...(short ? [] : [paired(buttons, said, run)]),
+            ...buttons.flatMap((c) => ended(thing, c))
+          ]
+        })
+      })
+      box.appendChild(ruled(drawn))
+    }
+
     if (stats.length > 0) {
       box.appendChild(
         columns(
@@ -180,44 +232,13 @@ export default class ControlsScreen {
         )
       )
     }
-    for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
-
-    const can = online && (role === 'admin' || role === 'user')
-    const run = (command: Command, label: string, style: object = {}) =>
-      this._button(contact, thing, command, label, can, style)
-    const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
-    const known = (row: Row, most: number) => this._details(thing, row, details, most, now)
-
-    const lines = rows.filter((r) => r.is === 'plain' || at(r).length > 0)
-    if (lines.length > 0) {
-      const drawn = lines.map((r) => {
-        const named = (c: Command) => beside(labelOf(c, state), r) + further(c)
-        const buttons = at(r)
-        const short = buttons.length === 1 && named(buttons[0]).length <= BESIDE
-        return line(r, known(r, 2), {
-          beside: short ? run(buttons[0], named(buttons[0])) : null,
-          below: [
-            ...(buttons.length > 0 && !short ? [paired(buttons, named, run)] : []),
-            ...buttons.flatMap((c) => ended(thing, c))
-          ]
-        })
-      })
-      box.appendChild(
-        view(
-          {},
-          drawn.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
-        )
-      )
+    const others = rows.filter((r) => !runs.includes(r))
+    const plain = others.filter((r) => r.is === 'plain')
+    if (plain.length > 0) {
+      box.appendChild(ruled(plain.map((r) => line(r, known(r, 2), { beside: null, below: [] }))))
     }
-    const quiet = rows.filter((r) => !lines.includes(r))
-    if (quiet.length > 0) box.appendChild(grid(quiet.map((r) => ({ row: r, more: known(r, 1) }))))
-
-    const rest = about.commands.filter((c) => !lines.some((r) => c.on === r.name))
-    if (online && rest.length > 0) {
-      box.appendChild(paired(rest, (c) => labelled(c, state), run))
-    }
-    const ends = rest.flatMap((c) => ended(thing, c))
-    if (ends.length > 0) box.appendChild(view({ gap: 6 }, ends))
+    const lit = others.filter((r) => r.is !== 'plain')
+    if (lit.length > 0) box.appendChild(grid(lit.map((r) => ({ row: r, more: known(r, 1) }))))
     return box
   }
 
@@ -287,7 +308,11 @@ export default class ControlsScreen {
     const ask = asks(command, thing.state)
     const label = labelOf(command, thing.state)
     const fill = command.toggle === null ? command.args : []
-    if (ask === null && fill.length === 0) return this._run(contact, key, command, args)
+    if (ask === null && fill.length === 0) {
+      // Not asked, its button is dim already.
+      this._run(contact, key, command, args)
+      return this.ui.render()
+    }
     this._asked = {
       contact: contact.id,
       thing: key,
@@ -341,45 +366,49 @@ export default class ControlsScreen {
       }
       args[name] = value
     }
+    if (contact !== null && !this._run(contact, asked.thing, asked.command, args)) {
+      asked.wrong = "not sent: it can't be reached just now."
+      for (const field of asked.fields) detach(field.input)
+      return this._renderSheet()
+    }
     this.cancel()
-    if (contact !== null) this._run(contact, asked.thing, asked.command, args)
   }
 
-  // Gone meanwhile, it isn't run later, and the screen says it's off.
-  _run(contact: Contact, key: string, command: Command, args: Record<string, unknown>): void {
-    if (!this.ui.fleets!.run(contact.fleet!, key, command.name, args)) this.ui.render()
+  // Whether it was asked: gone meanwhile, it isn't run later.
+  _run(contact: Contact, key: string, command: Command, args: Record<string, unknown>): boolean {
+    return this.ui.fleets!.run(contact.fleet!, key, command.name, args)
   }
 }
 
 // How it stands with a room, under its name.
 export function standing(ui: Ui, contact: Contact): string {
   if (ui.linking.role === 'linked') return 'controlled from your phone'
-  if (ui.fleets === null || ui.fleets.error !== null) return "can't be controlled here"
-  const role = ui.fleets?.role(contact.fleet!) ?? null
-  if (role === null) return 'not connected'
+  const { fleets } = ui
+  if (fleets === null || fleets.error !== null) return "can't be controlled here"
+  // As last known, while ekho connects again.
+  const role = fleets.shown(contact.fleet!)
+  if (role === null) return fleets.connecting(contact.fleet!) ? 'connecting' : 'not connected'
   return role === 'pending' ? 'waiting to be let in' : 'connected'
 }
 
-// What it's worth knowing about a room under its name: what isn't well in it,
-// or that all is, where anything there says so.
-export function wellbeing(ui: Ui, contact: Contact): { words: string; wrong: boolean } {
+// What's worth knowing about a room under its name: how it stands with it, or
+// what's off in it or reported as wrong.
+export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: boolean } {
   const words = standing(ui, contact)
   if (words !== 'connected') return { words, wrong: false }
-  const things = ui.fleets!.things(contact.fleet!)
   const now = ui.messenger.now()
-  const off = things.filter((t) => !t.online).map((t) => t.about.name + ' is off')
-  const wells = things
-    .filter((t) => t.online)
-    .map((t) => verdict(stands(t.about, t.state), now))
-    .filter((well) => well !== null)
-  const not = wells.filter((well) => well.is !== 'ok')
-  const count = off.length + not.reduce((sum, well) => sum + well.not, 0)
-  if (count === 0) return { words: wells.length > 0 ? 'all well' : words, wrong: false }
-  const wrong = off.length > 0 || not.some((well) => well.is === 'wrong')
-  if (count === 1) return { words: off[0] ?? not[0].words, wrong }
-  // Several not known yet, or starting, are no fault.
-  return { words: wrong ? count + ' not well' : words, wrong }
+  const wrong = ui
+    .fleets!.things(contact.fleet!)
+    .filter((t) => t.old !== 'forgotten')
+    .flatMap((t) => (t.online ? faults(stands(t.about, t.state), now) : [t.about.name + ' is off']))
+  if (wrong.length === 0) return { words, wrong: false }
+  // It has little room there.
+  const more = wrong.length > 1 ? ' +' + (wrong.length - 1) : ''
+  return { words: wrong[0] + more, wrong: true }
 }
+
+// What's wrong with a thing, named one by one up to this many.
+const MOST_NAMED = 3
 
 const NOTHING: Standing = { words: [], bars: [], rows: [], stats: [], details: new Map() }
 
@@ -466,6 +495,14 @@ function grid(cells: { row: Row; more: More }[]): any {
       columns(two.map(cell)),
       ...two.flatMap(({ more }) => more.all)
     ])
+  )
+}
+
+// Lines under each other, a faint rule between.
+function ruled(lines: any[]): any {
+  return view(
+    {},
+    lines.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
   )
 }
 

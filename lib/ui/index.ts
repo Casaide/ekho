@@ -59,7 +59,7 @@ import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
 import MachinesScreen from './machines.ts'
-import ControlsScreen, { wellbeing } from './controls.ts'
+import ControlsScreen, { roomLine } from './controls.ts'
 import type Fleets from '../fleets.ts'
 import NodeScreen from './node.ts'
 import ChannelScreen from './channel.ts'
@@ -1630,7 +1630,7 @@ export default class Ui extends EventEmitter {
   // which, is a tap away in their info.
   reachLine(contact: Contact): string {
     if (contact.channel) return roomOf(this.messenger, contact).reach
-    if (contact.fleet !== null) return wellbeing(this, contact).words
+    if (contact.fleet !== null) return roomLine(this, contact).words
     // Nothing says whether a machine is on.
     if (contact.machine !== null && waysTo(contact).length === 1) return 'machine'
     if (onlyInPlaces(contact)) return 'on bitchat'
@@ -1835,7 +1835,9 @@ export default class Ui extends EventEmitter {
   }
 
   _around(contact: Contact): boolean {
-    if (contact.fleet !== null) return (this.fleets?.role(contact.fleet) ?? null) !== null
+    if (contact.fleet !== null) {
+      return (this.fleets?.shown(contact.fleet) ?? null) !== null
+    }
     // Nobody can be seen from here without the phone.
     if (this.linking.role === 'linked') {
       if (!this._phoneShows()) return false

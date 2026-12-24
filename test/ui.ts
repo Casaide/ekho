@@ -13,6 +13,8 @@ import { addPerson, personRow } from '../lib/ui/people.ts'
 import { wrapped } from '../lib/ui/thread.ts'
 import { PRIVACY } from '../lib/ui/settings.ts'
 import Marks from '../lib/ui/marks.ts'
+import appMenu from '#app-menu'
+import command from '#app-menu-command'
 import { press, view, scroll, drag, input, colors } from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
@@ -55,7 +57,7 @@ import { contactLink } from '../lib/radio-link.ts'
 import { channelLink, invite as inviteTo } from '../lib/channel-link.ts'
 import { radioChannel } from '../lib/psk.ts'
 
-const { Window } = native
+const { Window, Clipboard } = native
 
 // Conversations as logs, as every device that isn't linked has them.
 function logs(t: any): LogCarrier {
@@ -4833,6 +4835,41 @@ test('an empty field reads dimmer than anything typed, in every theme', (t) => {
   t.ok(shown.attributesAt(0).foregroundColor)
   field.destroy()
 })
+
+test('a Mac copies, cuts, pastes and selects all with the keyboard', async (t) => {
+  if (command === null) return
+  appMenu('ekho')
+  const had = (await Clipboard.hasString()) ? await Clipboard.getString() : null
+  const window = new Window(380, 200)
+  // The one line kind and the message box's.
+  for (const multiline of [false, true]) {
+    const field: any = input('message', { multiline })
+    window.content(view({ flex: 1 }, [field]))
+    window.show()
+    field.focus()
+    await settled()
+    field.value = 'see you at the hut'
+    Clipboard.setString('before')
+
+    command('a')
+    t.deepStrictEqual(field.selection, { start: 0, end: 18 }, 'all of it selected')
+    command('c')
+    t.equal(await Clipboard.getString(), 'see you at the hut')
+    t.equal(field.value, 'see you at the hut', 'and still there')
+    command('x')
+    t.equal(field.value, '')
+    command('v')
+    t.equal(field.value, 'see you at the hut')
+  }
+  window.hide()
+  // Tests run on people's own Macs too: words copied there are put back.
+  if (had !== null) Clipboard.setString(had)
+})
+
+// The window in front, which macOS does in its own time.
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 500))
+}
 
 function contrast(a: string, b: string): number {
   const light = (color: string) =>

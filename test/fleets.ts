@@ -16,7 +16,8 @@ import {
   labelOf,
   stands,
   stateOf,
-  verdict,
+  faults,
+  firstOf,
   beside,
   reads
 } from '../lib/describes.ts'
@@ -90,7 +91,16 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
   const follows: any[] = []
   let tell: any = null
   let send: any = null
-  const at = { epoch: 'one', role: 'user', answers: true, state: {} as object }
+  const at = {
+    epoch: 'one',
+    role: 'user',
+    answers: true,
+    lets: true,
+    adopted: true,
+    online: true,
+    caps: JSON.stringify(PUZZLE),
+    state: {} as object | null
+  }
   const server = testnet.createNode().createServer((conn: any) => {
     conns.push(conn)
     conn.on('error', () => {})
@@ -99,9 +109,10 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
       attestation({ proof }) {
         const info = IdentityKey.verify(proof, null, { expectedDevice: conn.remotePublicKey })
         said.push(b4a.toString(info.identityPublicKey, 'hex'))
+        if (!at.lets) return
         send.hello({ role: at.role })
         send.subsystem(describe())
-        send.state({ key: puzzle, state: JSON.stringify(at.state), ts: 0 })
+        if (at.state !== null) send.state({ key: puzzle, state: JSON.stringify(at.state), ts: 0 })
       },
       invoke(m) {
         asked.push([m.name, JSON.parse(m.args)])
@@ -132,11 +143,11 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
   })
   const describe = (own = {}) => ({
     key: puzzle,
-    adopted: true,
-    online: true,
+    adopted: at.adopted,
+    online: at.online,
     appId: 'tile-puzzle',
     appVersion: '1',
-    caps: JSON.stringify(PUZZLE),
+    caps: at.caps,
     ...own
   })
   await server.listen(keyPair)
@@ -213,8 +224,7 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
   )
 })
 
-test('what is not well is said first, by name, and a command stands with what it is for', (t) => {
-  const up = { ok: 'up', busy: ['starting', 'restarting'] }
+test('what it says is wrong is said first, by name, and a command stands with what it is for', (t) => {
   const about = describes(JSON.stringify(ATTIC), 'attic')
   t.deepStrictEqual(
     about.commands.map((c) => c.on),
@@ -222,7 +232,7 @@ test('what is not well is said first, by name, and a command stands with what it
   )
   const all = (state: object) => stands(about, state as Record<string, unknown>)
   const now = (state: object) => all(state).rows
-  const said = (state: object) => verdict(all(state), 0)
+  const wrong = (state: object) => faults(all(state), 0)
   const well = { photos: 'up', wifi: 'up', door: false, floor: '2nd' }
   t.deepStrictEqual(
     now(well).map((r) => [r.label, r.value, r.is]),
@@ -233,33 +243,17 @@ test('what is not well is said first, by name, and a command stands with what it
       ['floor', '2nd', 'plain']
     ]
   )
-  t.deepStrictEqual(said(well), { words: 'all well', is: 'ok', not: 0 })
-  t.deepStrictEqual(said({ ...well, photos: 'restarting', wifi: 'failed' }), {
-    words: 'wifi: failed · photos: restarting',
-    is: 'wrong',
-    not: 2
-  })
-  t.equal(said({ ...well, photos: 'starting' })!.is, 'busy')
-  t.equal(said({ photos: 'up', door: true })!.words, 'door open: yes · wifi: not known')
-  t.equal(said({})!.words, 'not known yet', 'which is not all well')
+  t.deepStrictEqual(wrong(well), [], 'and nothing of its own where there is nothing')
+  t.deepStrictEqual(wrong({ ...well, photos: 'restarting', wifi: 'failed' }), ['wifi: failed'])
+  t.deepStrictEqual(wrong({ photos: 'up', door: true }), ['door open: yes'])
+  t.deepStrictEqual(wrong({}), [], 'not known is no fault')
   const never = describes(
     JSON.stringify({ state: [{ name: 'floor' }, { name: 'b', ok: [] }] }),
     'x'
   )
-  t.equal(verdict(stands(never, { floor: '2nd', b: 'x' }), 0), null)
-  const song = {
-    commands: [{ name: 'skip', on: 'song' }],
-    state: [{ name: 'song' }, { name: 'on', ok: true }]
-  }
-  const player = describes(JSON.stringify(song), 'player')
-  t.equal(verdict(stands(player, { on: true }), 0)!.is, 'ok', 'no song on is nothing wrong')
-  const many = Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, ...up }))
-  const down = Object.fromEntries(many.map((f) => [f.name, 'stopped']))
-  t.ok(
-    verdict(stands(describes(JSON.stringify({ state: many }), 'x'), down), 0)!.words.endsWith(
-      's2: stopped · and 3 more'
-    )
-  )
+  t.deepStrictEqual(faults(stands(never, { floor: '2nd', b: 'x' }), 0), [])
+  t.equal(firstOf(['a', 'b', 'c'], 3), 'a · b · c')
+  t.equal(firstOf(['a', 'b', 'c'], 1), 'a · and 2 more')
 
   const [photos] = now(well)
   t.equal(beside('restart photos', photos), 'restart')
@@ -302,9 +296,9 @@ test('what it measures reads in plain words, and says when it is worth looking a
   t.deepStrictEqual([...all.details.keys()], ['photos'])
   t.equal(reads(all.details.get('photos')![0], now), '1 hour ago')
   t.equal(all.rows.length, 1, 'neither is a line of its own')
-  t.equal(verdict(all, now)!.words, 'all well')
+  t.deepStrictEqual(faults(all, now), [])
   const hot = read([{ label: 'temperature', value: 75, unit: '°C', high: 75 }])
-  t.deepStrictEqual(verdict(hot, now), { words: 'temperature: 75 °C', is: 'wrong', not: 1 })
+  t.deepStrictEqual(faults(hot, now), ['temperature: 75 °C'])
   t.deepStrictEqual(read({ odd: true }).stats, [])
   const odd = [
     { label: 'a', value: 48.312000000000005, unit: '°C' },
@@ -389,7 +383,7 @@ test('no answer says it may have run, and is never run again by itself', async (
   t.equal(asked.length, 1)
 })
 
-test('cut off, nothing old is shown or run, and it comes back as the same person', async (t) => {
+test('cut off, nothing is run, and it comes back as the same person', async (t) => {
   const { fleets, key, thing, at, said, conns, asked } = await room(t)
   at.answers = false
   at.state = { playing: true }
@@ -401,16 +395,11 @@ test('cut off, nothing old is shown or run, and it comes back as the same person
   fleets.on('change', () => {
     if (fleets.role(key) !== null || gone !== null) return
     const [now] = fleets.things(key)
-    gone = [
-      now.online,
-      now.state,
-      now.runs.get('reset')!.state,
-      fleets.run(key, thing, 'reset', {})
-    ]
+    gone = [now.old, now.runs.get('reset')!.state, fleets.run(key, thing, 'reset', {})]
   })
   conns[0].destroy()
   await until(() => gone !== null)
-  t.deepStrictEqual(gone, [false, {}, 'unknown', false])
+  t.deepStrictEqual(gone, ['all', 'unknown', false])
 
   await until(() => fleets.role(key) === 'user')
   t.equal(asked.length, 1, 'not run again')
@@ -640,6 +629,91 @@ test('words that are not any say so, and break nothing else', async (t) => {
   t.ok(fleets.toJSON()!.words !== 'not the words', 'with no room left, the next makes new ones')
 })
 
+test('what was last known stays as it is while it connects again', async (t) => {
+  const { fleets, key, thing, at, say, puzzle, describe } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  t.equal(ui.reachLine(contact), 'not connected')
+  fleets.use([key])
+  t.equal(ui.reachLine(contact), 'connecting')
+  at.state = { photos: 'stopped' }
+  at.caps = JSON.stringify(ATTIC)
+  await until(() => fleets.things(key)[0]?.state.photos === 'stopped')
+
+  // Every look at it from here on, as ekho leaves the screen and comes back.
+  const seen = new Set<string>()
+  const look = () => {
+    const [{ online, state }] = fleets.things(key)
+    seen.add([online, state.photos, ui.reachLine(contact), ui.isOnline(contact)].join())
+  }
+  fleets.on('change', look)
+  fleets.onScreen(false)
+  look()
+  fleets.onScreen(true)
+  look()
+  t.notOk(fleets.run(key, thing, 'restart-photos', {}), 'nothing is run by it')
+  await until(() => fleets.role(key) === 'user' && fleets.things(key)[0].old === null)
+  look()
+  t.deepStrictEqual([...seen], ['true,stopped,photos: stopped,true'])
+
+  // Nor with it off, with nothing there, or waiting to be let in.
+  const same = async (told: () => boolean) => {
+    const before = [ui.reachLine(contact), ui.isOnline(contact)].join()
+    const lines = new Set<string>()
+    const glance = () => lines.add([ui.reachLine(contact), ui.isOnline(contact)].join())
+    fleets.removeListener('change', look)
+    fleets.on('change', glance)
+    fleets.onScreen(false)
+    glance()
+    fleets.onScreen(true)
+    glance()
+    await until(() => fleets.role(key) !== null && told())
+    glance()
+    fleets.removeListener('change', glance)
+    t.deepStrictEqual([...lines], [before])
+  }
+  at.online = false
+  say('subsystem', describe())
+  await until(() => !fleets.things(key)[0].online)
+  t.equal(ui.reachLine(contact), 'attic computer is off')
+  await same(() => fleets.things(key)[0].old === null)
+  at.adopted = false
+  say('subsystem', describe())
+  await until(() => fleets.things(key).length === 0)
+  t.equal(ui.reachLine(contact), 'connected')
+  await same(() => true)
+  at.role = 'pending'
+  say('hello', { role: 'pending' })
+  await until(() => fleets.role(key) === 'pending')
+  await same(() => true)
+})
+
+test('what nobody says again is not known any more', async (t) => {
+  const { fleets, key, at, conns } = await room(t, { remember: 300, settle: 100 })
+  at.state = { playing: true }
+  fleets.use([key])
+  await until(() => fleets.things(key)[0]?.state.playing === true)
+  // Back, its Master Control says who's there but not how it is.
+  at.state = null
+  conns[0].destroy()
+  await until(() => fleets.role(key) === null)
+  await until(() => fleets.role(key) === 'user')
+  t.equal(fleets.things(key)[0].state.playing, true)
+  await until(() => fleets.things(key)[0].old === null)
+  t.ok(fleets.things(key)[0].online)
+  t.deepStrictEqual(fleets.things(key)[0].state, {})
+
+  // Nothing answers any more.
+  at.lets = false
+  conns.at(-1).destroy()
+  t.ok(fleets.things(key)[0].online)
+  await until(() => !fleets.things(key)[0].online)
+  t.equal(fleets.role(key), null)
+  t.notOk(fleets.connecting(key))
+})
+
 test('off screen it lets go, and comes back', async (t) => {
   const { fleets, key, needs } = await room(t)
   fleets.use([key])
@@ -663,7 +737,7 @@ test('its words are kept, so it is known as the same after a restart', async (t)
   t.equal(said[0], said[1])
 })
 
-test('a room says what is not well in it, and restarts it where it stands', async (t) => {
+test('a room says what is wrong in it, and restarts it where it stands', async (t) => {
   const { fleets, key, asked, say, puzzle, describe, at } = await room(t)
   at.state = { photos: 'up', wifi: 'up', door: false }
   const messenger = new Messenger()
@@ -679,11 +753,11 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
   say('subsystem', describe({ caps: JSON.stringify(ATTIC) }))
   await until(() => fleets.things(key)[0]?.about.name === 'attic computer')
   ui.select(contact)
-  t.equal(ui.reachLine(contact), 'all well')
+  t.equal(ui.reachLine(contact), 'connected')
   const shown = () => texts(ui._screenFor(ui.page).root)
   await press(ui, 'controls')
-  t.ok(shown().includes('all well'))
-  t.ok(shown().includes('wifi'), 'well: its name and its light')
+  const order = ['lights', 'photos', 'wifi'].map((s) => shown().findIndex((l) => l.startsWith(s)))
+  t.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], 'what it can do comes first')
   t.notOk(
     shown().some((s) => s.startsWith('restart photos')),
     'its row says which'
@@ -696,6 +770,13 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
   await until(() => shown().includes('photos: stopped'))
   await press(ui, 'restart')
   t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
+  fleets.onScreen(false)
+  await press(ui, 'restart photos')
+  t.ok(shown().includes("not sent: it can't be reached just now."))
+  at.state = state
+  at.caps = JSON.stringify(ATTIC)
+  fleets.onScreen(true)
+  await until(() => fleets.role(key) === 'user' && fleets.things(key)[0].old === null)
   await press(ui, 'restart photos')
   await until(() => asked.length === 1)
   t.equal(asked[0][0], 'restart-photos')
@@ -717,7 +798,7 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
 
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
   await until(() => fleets.things(key)[0].state.wifi === 'failed')
-  t.equal(ui.reachLine(contact), '2 not well')
+  t.equal(ui.reachLine(contact), 'photos: stopped +1')
   // Several on their way are no fault.
   const busy = { photos: 'starting', wifi: 'up' }
   say('state', { key: puzzle, state: JSON.stringify(busy), ts: 0 })
