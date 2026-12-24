@@ -1,6 +1,5 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
-import { displayName } from '../contacts.ts'
 import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear } from './kit.ts'
 import style from './style.ts'
@@ -106,7 +105,7 @@ export default class MessageOptions {
 
   // What sending one shows them, before it's picked or taken.
   _direct(contact: Contact, label: string, go: string, send: () => void): Row[] {
-    const name = displayName(contact)
+    const { name } = this.ui.called(contact)
     const words =
       'it goes straight from your phone to ' +
       name +

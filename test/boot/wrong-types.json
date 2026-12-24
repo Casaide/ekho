@@ -3,6 +3,7 @@
   "inBulgarian": ["#hilltops"],
   "originals": "yes",
   "loadLinks": "yes",
+  "networkIcons": "yes",
   "where": [1],
   "shown": "everyone",
   "phone": { "status": { "radio": "on" }, "near": [] },

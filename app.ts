@@ -907,6 +907,7 @@ function state() {
     writesIn: ui.writesIn,
     originals: ui.originals,
     loadLinks: ui.loadLinks,
+    networkIcons: ui.networkIcons,
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
@@ -1711,6 +1712,7 @@ const ui = new Ui(
     writesIn: saved?.writesIn ?? {},
     originals: saved?.originals ?? false,
     loadLinks: saved?.loadLinks ?? true,
+    networkIcons: saved?.networkIcons ?? true,
     where,
     watching,
     steady,
@@ -1766,6 +1768,7 @@ ui.on('pin', save)
 ui.on('writesIn', save)
 ui.on('originals', save)
 ui.on('loadLinks', save)
+ui.on('networkIcons', save)
 ui.on('theme', (name) => {
   theme = name as string
   saveNow()

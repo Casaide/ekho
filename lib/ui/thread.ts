@@ -40,6 +40,7 @@ import {
   spots,
   suggest
 } from '../mentions.ts'
+import type { Marked } from '../networks.ts'
 import { bare, unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
 import { nameSeed } from '../sigil.ts'
@@ -60,7 +61,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph } from './icons.ts'
+import { icon, glyph, networkMark } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
 import {
@@ -208,6 +209,9 @@ export default class Thread {
 
   _back: any
   _title: any
+  // Beside the name, the network they're on, and which is drawn.
+  _network: any
+  _networkOf: Marked | null
   // The lock by it, as in chats: every way it has is private.
   _code: any
   _private: any
@@ -345,6 +349,8 @@ export default class Thread {
 
     this._back = back(() => this.ui.back())
     this._title = text('', { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1)
+    this._network = view({ display: 'none' })
+    this._networkOf = null
     this._code = text('', { color: colors.geo, fontSize: 13 }, 1)
     this._private = view({}, [padlock(true, 13)])
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
@@ -545,6 +551,7 @@ export default class Thread {
             titled(
               view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                 view({ flexShrink: 1 }, [this._title]),
+                this._network,
                 this._code,
                 this._private
               ]),
@@ -651,7 +658,7 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(displayName(contact) + ' wants to connect on ekho', {
+          text(this.ui.called(contact).name + ' wants to connect on ekho', {
             color: colors.text,
             fontSize: 12
           }),
@@ -684,7 +691,7 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(displayName(contact) + ' wants to connect directly', {
+          text(this.ui.called(contact).name + ' wants to connect directly', {
             color: colors.text,
             fontSize: 12
           }),
@@ -702,7 +709,7 @@ export default class Thread {
   _renderRelay(contact: Contact): void {
     const { messenger } = this.ui
     const url = contact.onlyRelay!.theirs!.url!
-    const name = displayName(contact)
+    const { name } = this.ui.called(contact)
     this._request.appendChild(
       view(
         {
@@ -780,7 +787,14 @@ export default class Thread {
 
     this._takeDraft(contact)
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
-    this._title.text = displayName(contact)
+    const { name, network } = this.ui.called(contact)
+    this._title.text = name
+    if (this._networkOf !== network) {
+      this._networkOf = network
+      clear(this._network)
+      if (network !== null) this._network.appendChild(networkMark(network))
+      this._network.style = { display: network === null ? 'none' : 'flex' }
+    }
     this._code.text = codeOf(contact)
     this._code.style = { ...this._code.style, display: codeOf(contact) === '' ? 'none' : 'flex' }
     this._private.style = {
@@ -862,7 +876,8 @@ export default class Thread {
       ...thread.slice(-this._page).map((m) => this._plain(contact, m)),
       ...this._unhidden,
       ...this._unlocked,
-      this.ui.loadLinks
+      this.ui.loadLinks,
+      this.ui.networkIcons
     ].join('|')
     const kept = this._kept
     this._kept = false
@@ -1530,7 +1545,8 @@ export default class Thread {
       const known = sender?.saved === true && proven !== 'suspect' && looks === null
       // With one person, the top of the chat names them, so their lines don't.
       if (contact.channel) {
-        const name = text(this._named(contact, msg), {
+        const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
+        const name = text(from, {
           color: known ? colors.accent : colors.text,
           fontSize: 11,
           fontWeight: 'bold'
@@ -1541,6 +1557,7 @@ export default class Thread {
             ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
             : name
         )
+        if (network !== null) head.push(networkMark(network, colors.muted))
       }
       // One machine sends for several things: which this is.
       if (msg.source !== undefined) {
@@ -1952,7 +1969,7 @@ export default class Thread {
     const connects = attachments?.connects(contact) === true
     const near = this.ui.closeBy().includes(contact)
     return {
-      name: displayName(contact),
+      name: this.ui.called(contact).name,
       moving: record !== null && attachments!.files.runs(record),
       saving: record !== null && attachments!.files.saves(record),
       connects,
@@ -1985,7 +2002,9 @@ export default class Thread {
   // Who said what a reply answers: as we know them, whatever the reply says.
   _saidBy(contact: Contact, msg: Message): string {
     if (msg.state !== 'received') return 'you'
-    return contact.channel ? this._named(contact, msg) : (msg.source ?? displayName(contact))
+    return contact.channel
+      ? this.ui.calledIn(contact, msg, this._named(contact, msg)).name
+      : (msg.source ?? this.ui.called(contact).name)
   }
 
   // Who a received line shows as from.
@@ -2202,7 +2221,7 @@ export default class Thread {
   _invitation(contact: Contact, msg: Message, ask: AskStands): any {
     const { messenger } = this.ui
     const mine = msg.state !== 'received'
-    const name = displayName(contact)
+    const { name } = this.ui.called(contact)
     // Yours to answer, with this very line.
     const yours = this._answerable(contact, msg)
     const how = {
@@ -2511,6 +2530,7 @@ export default class Thread {
       this._mentioned(msg),
       this._stands(contact, msg),
       this._positionKey(contact, msg),
+      this.ui.networkIcons,
       Math.round(this._width)
     ].join('\u0000')
   }
@@ -2603,7 +2623,7 @@ export default class Thread {
     if (files.length === 0) return
     const how =
       'straight from your phone to ' +
-      displayName(contact) +
+      this.ui.called(contact).name +
       "'s, once they say yes." +
       (connects ? " you'll each see the other's internet address." : '')
     const remove = link('remove', () => {
@@ -2657,7 +2677,7 @@ export default class Thread {
       else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
       else if (via !== 'lora' || messenger.radioLock(contact) !== 'locked') {
         if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
-        why += 'add ' + displayName(contact) + ' in person to talk privately.'
+        why += 'add ' + this.ui.called(contact).name + ' in person to talk privately.'
       }
     }
     const across = via === 'log' && messenger.across.has(contact.id)

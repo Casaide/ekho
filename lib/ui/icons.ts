@@ -1,5 +1,6 @@
-import { view, text, press } from './kit.ts'
+import { colors, view, text, press } from './kit.ts'
 import style from './style.ts'
+import type { Marked } from '../networks.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
 // phone: `settings` three sliders, `options` three
@@ -9,6 +10,66 @@ import style from './style.ts'
 // shape from screen to screen.
 export type Kind =
   'settings' | 'options' | 'info' | 'attach' | 'clear' | 'pin' | 'map' | 'centre' | 'people'
+
+// The network someone is on, small enough to go after a name: Meshtastic a
+// node linked to two others, MeshCore a ring round its core, Bitchat a speech
+// bubble, Nostr its letter.
+export function networkMark(network: Marked, color: string = colors.soft): any {
+  const at = (style: object) => view({ position: 'absolute', ...style })
+  const box = { width: 13, height: 13, alignSelf: 'center' }
+  let node
+  if (network === 'meshtastic') {
+    const dot = (left: number, top: number) =>
+      at({ left, top, width: 5, height: 5, borderRadius: 2.5, backgroundColor: color })
+    const line = (left: number, turn: number) =>
+      at({
+        left,
+        top: 5.75,
+        width: 9,
+        height: 1.5,
+        backgroundColor: color,
+        transform: [{ rotate: turn + 'deg' }]
+      })
+    node = view(box, [line(0, -63), line(4, 63), dot(4, 0), dot(0, 8), dot(8, 8)])
+  } else if (network === 'meshcore') {
+    const ring = { ...box, borderRadius: 6.5, borderWidth: 1.5, borderColor: color }
+    node = view({ ...ring, alignItems: 'center', justifyContent: 'center' }, [
+      view({ width: 5, height: 5, borderRadius: 2.5, backgroundColor: color })
+    ])
+  } else if (network === 'bitchat') {
+    node = view(box, [
+      at({
+        left: 0,
+        top: 1,
+        width: 13,
+        height: 10,
+        borderWidth: 1.5,
+        borderColor: color,
+        borderTopLeftRadius: 5,
+        borderTopRightRadius: 5,
+        borderBottomRightRadius: 5,
+        borderBottomLeftRadius: 0
+      })
+    ])
+  } else {
+    const upright = (left: number) =>
+      at({ left, top: 1.5, width: 2, height: 10, backgroundColor: color })
+    node = view(box, [
+      upright(1.5),
+      upright(9.5),
+      at({
+        left: 0.5,
+        top: 5.5,
+        width: 12,
+        height: 2,
+        backgroundColor: color,
+        transform: [{ rotate: '51deg' }]
+      })
+    ])
+  }
+  node.network = network
+  return node
+}
 
 // Someone, as wide as `size`: a head over shoulders.
 export function person(color: string, size: number): any {

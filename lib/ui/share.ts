@@ -3,6 +3,7 @@ import type { Contact } from '../types.ts'
 import type { Picked } from '../files.ts'
 import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
+import { networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
 import {
   colors,
@@ -98,13 +99,15 @@ export default class ShareScreen {
   }
 
   _row(contact: Contact, why: string | null): any {
+    const { name, network } = this.ui.called(contact)
     const row = view({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, [
       this.ui.face(contact),
       view({ flex: 1, gap: 3 }, [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           view({ flexShrink: 1 }, [
-            text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
           ]),
+          ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
         text(why ?? this.ui.reachLine(contact), { color: colors.muted, fontSize: 11 }, 1)

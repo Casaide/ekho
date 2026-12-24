@@ -4,6 +4,9 @@ import type { Writer } from '../messenger.ts'
 import type { Person } from '../presence.ts'
 import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
+import type { Called } from '../networks.ts'
+import { calledSeen } from '../networks.ts'
+import { networkMark } from './icons.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
 import style from './style.ts'
 
@@ -12,7 +15,7 @@ import style from './style.ts'
 // nicks, are in their info.
 export function personRow(ui: Ui, person: Person, contact: Contact | null): any {
   const { messenger } = ui
-  const name = contact !== null ? displayName(contact) : person.name
+  const { name, network } = contact !== null ? ui.called(contact) : seenAs(ui, person)
   const online =
     person.nodes.some((n) => n.heard < messenger.heard.window) ||
     person.nicks.length > 0 ||
@@ -35,7 +38,10 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
             }),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
+            view({ flexShrink: 1 }, [
+              text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1)
+            ]),
+            ...(network === null ? [] : [networkMark(network)]),
             dot(online)
           ]),
           text(
@@ -74,6 +80,10 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   if (!messenger.canOpen(msg)) return row
   row.style = { ...row.style, cursor: 'pointer' }
   return press(row, () => ui.showInfo(messenger.placePerson(msg)))
+}
+
+function seenAs(ui: Ui, person: Person): Called {
+  return ui.networkIcons ? calledSeen(person) : { name: person.name, network: null }
 }
 
 // The picture on the public profile of someone on IRC, or null.

@@ -27,7 +27,7 @@ import {
   phones
 } from './kit.ts'
 import { Echo } from './echo.ts'
-import { icon, glyph } from './icons.ts'
+import { icon, glyph, networkMark } from './icons.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 
@@ -327,6 +327,7 @@ export default class Chats {
     return [
       contact.id,
       displayName(contact),
+      this.ui.networkIcons,
       this.ui.picture(contact),
       msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
       messenger.unread(contact),
@@ -343,13 +344,14 @@ export default class Chats {
     const msg = messenger.thread(contact).at(-1) ?? null
     const unread = messenger.unread(contact)
     const selected = this.ui.selected !== null && this.ui.selected.id === contact.id
-    const name = displayName(contact)
+    const { name, network } = this.ui.called(contact)
+    const from = msg?.from && contact.channel ? this.ui.calledIn(contact, msg) : null
 
     // A report first: its name is only known in the brackets it came in.
     const said = msg?.state === 'received' ? withoutReport(msg.text) : (msg?.text ?? '')
     // `Ana reacted 👍 to “see you…”`, and in a chat of two, only yours says who.
     const reacted = isReaction(said) || loneReaction(said) !== null
-    const theirs = msg?.from && contact.channel ? msg.from + (reacted ? ' ' : ': ') : ''
+    const theirs = from !== null ? from.name + (reacted ? ' ' : ': ') : ''
     const preview =
       msg === null
         ? ''
@@ -384,6 +386,7 @@ export default class Chats {
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
               text(name, look.name, 1),
+              ...(network === null ? [] : [networkMark(network)]),
               ...(code === '' ? [] : [text(code, { color: colors.geo, fontSize: 11 })]),
               ...(allPrivate(messenger, contact)
                 ? [view({ alignSelf: 'center' }, [lock(true, 11)])]
@@ -405,10 +408,13 @@ export default class Chats {
               ? []
               : [
                   view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-                    view({ flex: 1, flexDirection: 'row' }, [
+                    view({ flex: 1, flexDirection: 'row', alignItems: 'center' }, [
                       failed
                         ? text(style.say('failed · '), { ...look.preview, color: colors.failed })
                         : view({}),
+                      ...(from === null || from.network === null
+                        ? []
+                        : [view({ marginRight: 6 }, [networkMark(from.network, colors.muted)])]),
                       text(preview, { ...look.preview, flex: 1 }, 1)
                     ]),
                     unread > 0 ? count() : view({})

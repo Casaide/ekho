@@ -16,6 +16,8 @@ import type { Contact, Message, Notify } from '../types.ts'
 import { isPlace, isTopic } from '../messenger.ts'
 import type Messenger from '../messenger.ts'
 import type { Person } from '../presence.ts'
+import { NETWORKS } from '../networks.ts'
+import { networkMark } from './icons.ts'
 import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
 import PicturePick from './picture.ts'
@@ -648,7 +650,8 @@ export default class ContactScreen {
     const contact = this.ui.selected
     if (contact === null) return
     const { messenger } = this.ui
-    const name = displayName(contact)
+    // Its own screen, so the name alone says who.
+    const { name, network } = this.ui.called(contact)
 
     // Always: on a desktop the details take the middle pane, and back is the
     // way to the conversation.
@@ -684,11 +687,22 @@ export default class ContactScreen {
       view({ flexDirection: 'row', alignItems: 'center', gap: 14 }, [
         this.ui.face(contact, 52),
         view({ flex: 1, gap: 4 }, [
-          text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' }),
+          view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
+            view({ flexShrink: 1 }, [
+              text(name, { color: colors.text, fontSize: 17, fontWeight: 'bold' })
+            ]),
+            ...(network === null ? [] : [networkMark(network)])
+          ]),
           text(
             contact.channel
               ? roomOf(messenger, contact).info
-              : [this.ui.reachLine(contact), known(contact), ...added(contact)].join(' · '),
+              : [
+                  this.ui.reachLine(contact),
+                  // What the icon means, in words.
+                  ...(network === null || onlyInPlaces(contact) ? [] : ['on ' + NETWORKS[network]]),
+                  known(contact),
+                  ...added(contact)
+                ].join(' · '),
             { color: colors.muted, fontSize: 11 }
           )
         ])
