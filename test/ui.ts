@@ -1401,9 +1401,16 @@ test('a reaction reads as one on chats, with who from in a channel', (t) => {
   ui.render()
   const lines = () => texts(ui._chats._list.content)
   t.ok(lines().includes('ivan reacted 👍 to “anyone around…”'))
+  const heard = { snr: 1, rssi: -90, hops: 0, direct: false, channel: 0 }
+  const more = { from: '!a1b2c3d4', name: 'ivan', text: '😅', id: 9, reply: 8, emoji: true }
+  radio.emit('message', { ...heard, ...more })
+  ui.render()
+  t.ok(lines().includes('ivan reacted 😅'), 'on a message not here')
   messenger.send(messenger.channel!, '↩️ "ivan: see you": ✅')
   ui.render()
   t.ok(lines().includes('you reacted ✅ to “see you”'))
+  ui.select(messenger.channel!)
+  t.ok(texts(ui.root).includes('reacted 😅'), 'and in the chat')
 })
 
 test('opening ekho shows who was around and the way it sent, until it is sure', async (t) => {

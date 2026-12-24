@@ -503,6 +503,36 @@ test('in a list or a notification a reaction is said in words', (t) => {
   t.equal(brief('✈️'), '✈️', 'an emoji alone is a message')
 })
 
+test("a radio's reaction to an irc line the bridge said on the mesh shows on that line", (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const ivo = { from: '!0b1a6000', name: 'Ivo', emoji: true }
+  say('petar', 'https://example.com/snow')
+  hear('petar: https://example.com/snow', { ...irc, id: 51 })
+  hear('😅', { ...ivo, id: 52, reply: 51 })
+  const [link] = messenger.thread(room)
+  t.equal(messenger.thread(room).length, 1)
+  t.deepStrictEqual(
+    link.reactions!.map((r) => r.emoji),
+    ['😅']
+  )
+
+  quiet()
+  const ours = messenger.send(room, 'who is up there today?')
+  t.equal(ours.via, 'irc')
+  hear('who is up there today?', { ...irc, id: 53 })
+  hear('👍', { ...ivo, id: 54, reply: 53 })
+  t.equal(ours.reactions!.length, 1, 'ours too')
+
+  say('petar', 'ok')
+  say('maria', 'ok')
+  hear('ok', { ...irc, id: 55 })
+  hear('👍', { ...ivo, id: 56, reply: 55 })
+  const last = messenger.thread(room).at(-1)!
+  t.equal(last.text, '↩️ 👍', 'whose it is not known: a line of its own')
+  t.equal(brief(last.text), 'reacted 👍')
+})
+
 test('the same answer to two messages, seen on irc first, stays with each', (t) => {
   const { messenger, room, say, hear } = bridged()
   say('Lena_hill|mt', 'coming on friday then?')
