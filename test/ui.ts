@@ -7576,3 +7576,146 @@ test("an iPhone's line shows the radio that wrote it, and when its place is from
   messenger.thread(ridge)[0].time -= 3 * 24 * 3_600_000
   t.ok(has('· from today'), 'a place heard long after is not what was shared')
 })
+
+// The networks marked under a node, in order.
+function marks(node: any): string[] {
+  const own = node.network === undefined ? [] : [node.network]
+  return [...own, ...(node.children ?? []).flatMap(marks)]
+}
+
+test("an icon of the network takes the place of a name's ending, in chats, a channel and info", (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':maya!u@h JOIN #hills\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  for (const from of ['rowan|mt', 'rowan|mc', 'rowan']) {
+    stream.serve(
+      ':' + from + '!u@h PRIVMSG #hills :hello from ' + from.length + from.at(-1) + '\r\n'
+    )
+  }
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  const list = () => ui._thread._list.content
+  t.equal(texts(list()).filter((v) => v === 'rowan').length, 3, 'by name alone')
+  t.deepStrictEqual(marks(list()), ['meshtastic', 'meshcore'], 'told apart; none on irc itself')
+
+  stream.serve(':rowan|mc!u@h PRIVMSG maya :just us\r\n')
+  const rowan = messenger.contacts.byNick('rowan|mc')!
+  messenger.save(rowan, true)
+  stream.serve(':rowan|mt!u@h PRIVMSG #hills :off now\r\n')
+  ui.back()
+  ui.render()
+  const chats = ui._chats._list.content
+  t.notOk(texts(chats).some((v) => v.includes('|m')))
+  t.ok(texts(chats).includes('rowan: off now'))
+  t.deepStrictEqual(marks(chats).sort(), ['meshcore', 'meshtastic'])
+
+  ui.select(rowan)
+  t.ok(texts(ui.root).includes('rowan'))
+  t.deepStrictEqual(marks(ui._thread.root), ['meshcore'], 'beside the name at the top')
+  messenger.send(rowan, 'hi')
+  t.ok(stream.lines.includes('PRIVMSG rowan|mc :hi'), 'written to by the whole nick')
+
+  ui.showInfo(rowan)
+  const info = texts(ui._contact.root)
+  t.ok(
+    info.some((v) => v.includes('on MeshCore')),
+    'what the icon means, in words'
+  )
+  t.ok(info.includes('rowan|mc'), 'and the whole nick')
+  t.ok(info.includes('whois rowan|mc'))
+  t.deepStrictEqual(marks(ui._contact.root), ['meshcore'])
+})
+
+test('turned off in settings, names show as they come, with no icon', async (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':maya!u@h JOIN #hills\r\n')
+  stream.serve(':rowan|mc!u@h PRIVMSG #hills :hello\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  t.deepStrictEqual(marks(ui._thread.root), ['meshcore'])
+
+  let saved = 0
+  ui.on('networkIcons', () => saved++)
+  ui.back()
+  ui.open('settings')
+  await tapped(pressable(ui.root, 'the network someone is on, by their name'))
+  t.equal(saved, 1, 'kept')
+  t.equal(ui.networkIcons, false)
+  t.ok(texts(ui.root).includes('names show as they come, such as lena|mt'))
+  ui.select(hills)
+  t.ok(texts(ui._thread.root).includes('rowan|mc'))
+  t.deepStrictEqual(marks(ui._thread.root), [])
+  ui.open('chats')
+  t.ok(texts(ui._chats.root).includes('rowan|mc: hello'))
+  t.deepStrictEqual(marks(ui._chats.root), [])
+})
+
+test('a network icon follows who someone turns out to be, and quotes keep the whole nick', (t) => {
+  const stream = new FakeStream()
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':maya!u@h JOIN #hills\r\n')
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+
+  stream.serve(':rowan|mt!u@h PRIVMSG #hills :the hut is open today\r\n')
+  stream.serve(':rowan|mc!u@h PRIVMSG #hills :that path is shut today\r\n')
+  stream.serve(':ana!u@h PRIVMSG #hills :↩️ "rowan|mt: the hut...": good\r\n')
+  stream.serve(':kit!u@h PRIVMSG #hills :↩️ "rowan|mc: that path...": oh no\r\n')
+  ui.select(messenger.contacts.get('#hills')!)
+  const said = texts(ui._thread._list.content)
+  t.ok(said.includes('↩️ rowan|mt: the hut is open today'), 'no icon there, so whole')
+  t.ok(said.includes('↩️ rowan|mc: that path is shut today'))
+
+  // Someone on the radio turns out to be on IRC too: no longer on one network.
+  const tomas = messenger.contacts.add({ node: '!5b0d2c44', name: 'Tomas', saved: true })
+  messenger.send(tomas, 'hi')
+  ui.open('chats')
+  ui.render()
+  const chats = () => marks(ui._chats._list.content)
+  t.ok(chats().includes('meshtastic'))
+  messenger.link(tomas, { nick: 'tomas' })
+  ui.render()
+  t.notOk(chats().includes('meshtastic'))
+
+  // In a list of people, as who they are, who is there and the setting change.
+  const find = ui._chats._find
+  const hill = messenger.contacts.add({ node: '!a1b2c3d4', name: 'Hill', saved: true })
+  ui.presence.node({ id: '!a1b2c3d4', longName: 'Hill', shortName: 'HL' })
+  find.render('hill')
+  t.deepStrictEqual(marks(find.root), ['meshtastic'])
+  messenger.link(hill, { nick: 'tom' })
+  find.render('hill')
+  t.deepStrictEqual(marks(find.root), [])
+  ui.presence.names('#hills', ['fern|mc'])
+  find.render('fern')
+  t.deepStrictEqual(marks(find.root), ['meshcore'])
+  ui.presence.names('#hills', ['fern|bc'])
+  find.render('fern')
+  t.deepStrictEqual(marks(find.root), ['bitchat'])
+  ui.presence.names('#hills', ['fern|bc', 'fern|mc'])
+  ui.setNetworkIcons(false)
+  find.render('fern')
+  t.deepStrictEqual(marks(find.root), [])
+  t.ok(texts(find.root).includes('fern|bc') && texts(find.root).includes('fern|mc'))
+})

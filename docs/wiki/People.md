@@ -71,6 +71,21 @@ Hold a message in a channel for its details. If it's from one of your contacts u
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
+## The icon after a name
+
+Some IRC servers have a gateway that brings in people from other networks, and ends their nicks with where they're from: `Rowan|mt`, `Rowan|mc`. ekho shows the name alone, with a small icon after it:
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-networks.png" width="260" alt="A channel where each name has its network's icon after it, and two people called Rowan are on different networks">
+
+- three linked dots: **Meshtastic**
+- a ring with a dot in it: **MeshCore**
+- a speech bubble: **Bitchat**
+- an N: **Nostr**
+
+Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **on MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
+
+Rather see names as they come? Turn **icons** off in [[Settings]].
+
 ## One person, two paths
 
 The same person often shows up twice: as their radio node, and as their IRC nick (`Tomas` and `Tomas|mt` are the same person). ekho can't know that by itself, as anyone can type any nick. You can:

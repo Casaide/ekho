@@ -446,6 +446,27 @@ test('ekho closed while copying says so, and leaves nothing behind', async (t: a
   await until(() => ann.folders() === 0)
 })
 
+test('closing waits for a file still being copied', async (t: any) => {
+  const { ann } = pair(t)
+  let first = () => {}
+  const reading = new Promise<void>((resolve) => (first = resolve))
+  const chunks = (async function* () {
+    yield crypto.randomBytes(2 * 1024 * 1024)
+    first()
+    await settle(300)
+    yield crypto.randomBytes(1000)
+  })()
+  let released = false
+  const close = () => (released = true)
+  const offering = ann.files.offer('bob', { name: 'a', size: null, chunks, close })
+  await reading
+  await ann.files.close()
+  t.equal(ann.only.state, 'failed')
+  t.equal(ann.folders(), 0, 'and nothing of it is left')
+  await offering
+  t.ok(released)
+})
+
 test('names are safe to show and to save', (t: any) => {
   t.equal(clean('../../etc/passwd'), 'passwd')
   t.equal(clean('C:\\a\\b.txt'), 'b.txt')

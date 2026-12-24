@@ -48,6 +48,8 @@ import {
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
 import { displayName, onlyInPlaces, waysTo } from '../contacts.ts'
+import type { Called } from '../networks.ts'
+import { called, calledIn } from '../networks.ts'
 import { isPlace, isTopic, PREFER } from '../messenger.ts'
 import type { Status } from '../messenger.ts'
 import type { Via } from '../types.ts'
@@ -339,6 +341,9 @@ export default class Ui extends EventEmitter {
   // Links people send show what they lead to by themselves, which tells each
   // site our address; off, each waits for a tap. Saved (`loadLinks`).
   loadLinks: boolean
+  // Names show without the ending a bridge gives them (`lena|mt`), an icon of
+  // the network in its place. Saved (`networkIcons`).
+  networkIcons: boolean
   // Phones close by, where Bluetooth is: null in tests and elsewhere.
   nearby: Nearby | null
   // What's shown as on or off, without flickering while things connect.
@@ -508,6 +513,7 @@ export default class Ui extends EventEmitter {
       writesIn?: Record<string, string>
       originals?: boolean
       loadLinks?: boolean
+      networkIcons?: boolean
       where?: Where
       watching?: Watching
       nearby?: Nearby
@@ -543,6 +549,7 @@ export default class Ui extends EventEmitter {
     this.writesIn = opts.writesIn ?? {}
     this.originals = opts.originals ?? false
     this.loadLinks = opts.loadLinks ?? true
+    this.networkIcons = opts.networkIcons ?? true
     this.where = opts.where ?? new Where()
     this.watching = opts.watching ?? null
     this.nearby = opts.nearby ?? null
@@ -1365,6 +1372,30 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  setNetworkIcons(on: boolean): void {
+    this.networkIcons = on
+    this.emit('networkIcons')
+    this.render()
+  }
+
+  // A contact's name as shown, and the network to mark beside it.
+  called(contact: Contact): Called {
+    return this.networkIcons ? called(contact) : { name: displayName(contact), network: null }
+  }
+
+  // Who a received line in a channel is from, and the network it was written
+  // on. Not where everyone is on one, a place or a channel only on the radio.
+  calledIn(channel: Contact, msg: Message, name = msg.from!): Called {
+    const mixed = roomOf(this.messenger, channel).paths.some((p) => p.network === 'irc')
+    if (!this.networkIcons || !mixed) return { name, network: null }
+    const sender = this.messenger.sender(msg)
+    const nick =
+      name === msg.from
+        ? msg.via === 'irc'
+        : sender !== null && sender.alias === null && sender.nicks.includes(name)
+    return calledIn(msg, name, { nick, bridged: channel.places.length > 0 })
+  }
+
   isPinned(contact: Contact): boolean {
     return this.pinned.includes(contact.id)
   }
@@ -1990,7 +2021,7 @@ export default class Ui extends EventEmitter {
   // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
     const picture = this.picture(contact)
-    const name = displayName(contact)
+    const { name } = this.called(contact)
     if (!contact.channel) return avatar(seedOf(contact), size, { picture, name })
     const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
     return avatar(seedOf(contact), size, { color, picture, name })

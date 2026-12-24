@@ -77,6 +77,8 @@ function person(t: any, key: string, other: string, name: string) {
   ui.render()
   t.teardown(async () => {
     await files.close()
+    // Its photo is made after the file has gone, and not waited for.
+    await photos._making
     fs.rmSync(root, { recursive: true, force: true })
   })
   return {
@@ -181,6 +183,9 @@ test('a photo is taken and sent in one go', async (t: any) => {
   ana.ui._thread._toggleMenu()
   await press(ana.ui, 'take a photo')
   await until(() => ana.files.records.length === 2)
+  const second = ana.files.records[1]
+  await until(() => ana.photos.get('out', second.id) !== null)
+  t.ok(second.state !== 'failed')
 })
 
 test('a photo not taken after all sends nothing, and one that fails says so', async (t: any) => {
