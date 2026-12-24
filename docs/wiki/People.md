@@ -4,7 +4,7 @@ Find anyone from the search at the top of **chats**. Tap it before typing and it
 
 ## Save to contacts
 
-Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
+Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save**. They show under **saved contacts** in search, seen or not. To take them out again, tap **edit**, then **remove from contacts**; your conversation stays either way.
 
 ## Your profile and pictures
 
@@ -38,7 +38,7 @@ Adding someone in person (see [[Bluetooth]]) swaps keys between your phones, so 
 
 If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and ekho knows their messages by it from then on. A new phone can't vouch for itself: meet again.
 
-If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
+If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them, tap **edit** and use **same person as…** to join the two.
 
 ## Let someone through Do Not Disturb (Android)
 
@@ -90,16 +90,16 @@ Rather see names as they come? Turn **icons** off in **settings › look**.
 
 The same person often shows up twice: as their radio node, and as their IRC nick (`Tomas` and `Tomas|mt` are the same person). ekho can't know that by itself, as anyone can type any nick. You can:
 
-1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
+1. Open one of them, tap **edit**, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
 4. From then on, the same message from them over both paths within two minutes shows once. Tap it, then **details**, to see that it came both ways.
 
-It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
+It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **edit**, then **not them** beside the place in their info, takes it off again (on the phone).
 
 ### Take someone apart again
 
-If you joined two people by mistake, open them, tap their name for their info, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
+If you joined two people by mistake, open them, tap their name for their info, then **edit**, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
 
 It shows once they have more than one way to be reached. With a linked Mac, do it on the phone.
 
@@ -120,7 +120,7 @@ If the nick belongs to someone's radio, shown on IRC by a gateway, ekho asks by 
 Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into the search on **chats** or into someone's info. Then:
 
 - **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, messages go by radio instead whenever yours hears others nearby, unless your phones are connected directly.
-- If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know and join them under **same person as…**.
+- If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know, tap **edit** and join them under **same person as…**.
 - **give my radio its key** hands the radio's key to yours. Your radio can then encrypt what you send to that radio alone, without having heard it first. It's sent over Bluetooth or USB, so do it on the device your radio is connected to.
 - If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it, or someone may be posing as them: ask before you replace it. Your radio can still refuse a new key.
 - A relay or a gateway that **doesn't take messages** can't be added, as nobody would read what you send it.

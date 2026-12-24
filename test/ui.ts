@@ -15,7 +15,17 @@ import { PRIVACY } from '../lib/ui/about.ts'
 import Marks from '../lib/ui/marks.ts'
 import appMenu from '#app-menu'
 import command from '#app-menu-command'
-import { press, view, scroll, drag, input, colors, when, dayLabel } from '../lib/ui/kit.ts'
+import {
+  press,
+  view,
+  scroll,
+  drag,
+  input,
+  colors,
+  when,
+  dayLabel,
+  setHoldTouch
+} from '../lib/ui/kit.ts'
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
 import { find, themes } from '../lib/theme.ts'
@@ -1248,6 +1258,7 @@ test('in the calm look what people call themselves, and what they wrote, stays a
 
   ui.showInfo(kuku)
   shows('How ekho reaches kuku')
+  ui._contact._edit()
   shows('Add another way to reach kuku')
   stream.serve(':kuku!u@h PRIVMSG #hills :hello all\r\n')
   messenger.mute(messenger.thread(messenger.contacts.get('#hills')!).at(-1)!)
@@ -1262,11 +1273,14 @@ test('a contact with one way to reach them has no order to it; with two, it says
   ui.showInfo(lena)
   t.ok(texts(ui.root).includes('// how ekho reaches lena'))
   t.notOk(texts(ui.root).includes('1'))
-  t.ok(texts(ui.root).includes('// add another way to reach lena'), 'what the field is for')
+  t.notOk(texts(ui.root).includes('// add another way to reach lena'), 'only once editing')
   const shown = texts(ui.root)
-  for (const first of ['message', 'pin', 'save to contacts']) {
-    t.ok(shown.indexOf(first) < shown.indexOf('// how ekho reaches lena'), first + ' comes first')
+  for (const first of ['message', 'save', 'edit']) {
+    const at = shown.indexOf(first)
+    t.ok(at !== -1 && at < shown.indexOf('// how ekho reaches lena'), first + ' comes first')
   }
+  ui._contact._edit()
+  t.ok(texts(ui.root).includes('// add another way to reach lena'), 'what the field is for')
 
   lena.nicks.push('lena')
   ui.render()
@@ -1520,12 +1534,13 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   ui.select(varna)
   ui.open('contact')
   ui.render()
-  const pin = pressable(ui.root, 'pin')!
-  pin.emit('pointerdown', { x: 5, y: 5 })
-  pin.emit('pointerup', { x: 5, y: 5 })
+  const pin = () => nodes(ui.root, (node) => node.icon === 'pin' && node.pinned !== undefined)[0]
+  t.notOk(pin().pinned)
+  pin().emit('pointerdown', { x: 5, y: 5 })
+  pin().emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.deepStrictEqual(saved, [['#varna']], 'saved')
-  t.ok(texts(ui.root).includes('unpin'), 'the button turns round')
+  t.ok(pin().pinned, 'and the pin shows it')
   t.equal(order(), 'varna first', 'pinned goes to the top')
 
   ui.clear(varna)
@@ -1555,123 +1570,267 @@ test('a chat swiped away comes back with a message sent before the last one', as
   t.ok(texts(ui.root).includes('alerts'))
 })
 
-test('a chat slides away only on a sideways swipe, never while the list scrolls', async (t) => {
+// A chat's row, and a finger on it: where it is on the screen, though a touch
+// is reported where it lands on the row, which moves with it.
+function swiping(t: any, opts: object = {}) {
   const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
+  const ui = new Ui(messenger, actions(), { compact: true, ...opts })
   const cleared: string[] = []
-  const ui = new Ui(messenger, actions(), { compact: true })
-  // Kept, not cleared, so each case swipes the same row again; it slides
-  // back to where it was before the next.
+  // Kept, not cleared, so a test swipes the same row again.
   ui.clear = (contact: any) => cleared.push(contact.id)
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
-  t.teardown(() => window.hide())
+  t.teardown(() => {
+    window.hide()
+    setHoldTouch(() => {})
+  })
+  const held: boolean[] = []
+  setHoldTouch((_node, on) => held.push(on))
   ui.render()
 
-  const row = () => pressable(ui.root, '#sofia')!
-  // A touch is reported where it lands on the row, which moves with the
-  // finger: `at` gives where the finger is on screen, made relative.
-  const touch = (
-    moves: [number, number][],
-    end: 'pointerup' | 'pointercancel',
-    pointerType = 'mouse'
-  ) => {
-    const node = row()
-    node.style = { ...node.style, transform: [], opacity: 1 }
-    let shift = 0
-    const at = (x: number, y: number) => {
-      const e = { x: x - shift, y, pointerType }
-      return e
-    }
-    node.emit('pointerdown', at(200, 100))
-    for (const [x, y] of moves) {
-      node.emit('pointermove', at(x, y))
-      if (pointerType === 'touch') shift = node.style.transform?.[0]?.translateX ?? 0
-    }
-    const [x, y] = moves.at(-1)!
-    node.emit(end, at(x, y))
-  }
-  const wait = () => new Promise((r) => setTimeout(r, 600))
-  // A swipe that counts slides away over a few frames first: waited for,
-  // not timed, since a busy runner's frames run late.
-  const removed = async (n: number) => {
-    for (let i = 0; i < 50 && cleared.length < n; i++) {
+  const row = (name = '#sofia') => pressable(ui._chats.root, name)!
+  const at = (name?: string) => row(name)?.style.transform?.[0]?.translateX ?? 0
+  // Until nothing slides, however slow the machine.
+  const settled = async () => {
+    const places = () => [at(), at('#varna')].join()
+    for (let was = '', same = 0; same < 4; was = places()) {
       await new Promise((r) => setTimeout(r, 100))
+      same = places() === was ? same + 1 : 0
     }
-    await wait()
   }
+  // From 200, 100 by each step in turn, then let go.
+  const touch = async (
+    moves: [number, number][],
+    end: 'pointerup' | 'pointercancel' = 'pointerup',
+    name?: string
+  ) => {
+    const node = row(name)
+    const from = at(name)
+    const shift = () => (node.style.transform?.[0]?.translateX ?? 0) - from
+    const on = (x: number, y: number) => ({ x: x - shift(), y, pointerType: 'touch' })
+    node.emit('pointerdown', on(200, 100))
+    for (const [x, y] of moves) node.emit('pointermove', on(x, y))
+    const [x, y] = moves.at(-1) ?? [200, 100]
+    node.emit(end, on(x, y))
+    await settled()
+  }
+  // What's behind a row swiped open.
+  const button = (name: string) => pressable(ui._chats.root, name)
+  return { messenger, ui, cleared, held, row, at, touch, button, settled }
+}
 
-  // Up first, which settles it as a scroll, then sideways: never a swipe.
-  touch(
-    [
-      [199, 92],
-      [150, 95],
-      [100, 96]
-    ],
-    'pointerup'
-  )
-  await wait()
-  t.deepStrictEqual(cleared, [], 'a scroll that turns sideways removes nothing')
-  t.notOk(row().style.transform?.length, 'and the row never moved')
+test('a chat swiped sideways keeps the finger, up or down gives it to the list', async (t) => {
+  const { held, at, touch, cleared } = swiping(t)
+  await touch([
+    [199, 92],
+    [150, 95],
+    [40, 96]
+  ])
+  t.deepStrictEqual(held, [true, false], 'held as it lands, given back once it goes up')
+  t.equal(at(), 0, 'and the row never moved, sideways as it went after')
+  t.deepStrictEqual(cleared, [])
 
-  // Sideways first, then drifting down, as a thumb does.
-  touch(
-    [
-      [192, 101],
-      [140, 120],
-      [100, 150]
-    ],
-    'pointerup'
-  )
-  await removed(1)
-  t.deepStrictEqual(cleared, ['#sofia'], 'a sideways swipe that drifts down still removes it')
+  held.length = 0
+  await touch([
+    [192, 109],
+    [150, 140],
+    [110, 190]
+  ])
+  t.deepStrictEqual(held, [true], 'a slanted swipe is the row to its end')
+  t.equal(at(), -160, 'open')
+})
 
-  // The same on a phone, where the row moves under the finger.
-  touch(
+test('a chat swiped left opens pin and remove, and only a long swipe removes by itself', async (t) => {
+  const { ui, at, touch, button, cleared } = swiping(t)
+  await touch([
+    [180, 101],
+    [165, 102]
+  ])
+  t.equal(at(), 0, 'let go short: back in its place')
+
+  await touch([
+    [180, 101],
+    [120, 104]
+  ])
+  t.equal(at(), -160, 'open on two')
+  t.deepStrictEqual(cleared, [], 'with nothing removed')
+  await tapped(button('remove'))
+  await until(() => cleared.length === 1)
+  t.deepStrictEqual(cleared, ['#sofia'])
+
+  await touch(
     [
-      [192, 101],
-      [150, 104],
-      [100, 110]
+      [180, 101],
+      [120, 104]
     ],
     'pointerup',
-    'touch'
+    '#varna'
   )
-  await removed(2)
-  t.deepStrictEqual(cleared, ['#sofia', '#sofia'], 'and with touch')
+  await tapped(button('pin'))
+  await until(() => ui.pinned.length === 1)
+  t.deepStrictEqual(ui.pinned, ['#varna'])
+})
 
-  // Sideways half way, then the list takes the touch as it drifts.
-  touch(
-    [
-      [192, 101],
-      [160, 110]
-    ],
-    'pointercancel',
-    'touch'
-  )
-  await removed(3)
-  t.equal(cleared.length, 3, 'a swipe the list took half way still counts')
+test('a long swipe left removes a chat, though not one the list took', async (t) => {
+  const { touch, cleared, at } = swiping(t)
+  const far: [number, number][] = [
+    [150, 101],
+    [-80, 120]
+  ]
+  await touch(far, 'pointercancel')
+  t.deepStrictEqual(cleared, [])
+  t.equal(at(), -160, 'open, to say')
+  await touch([], 'pointerup')
+  t.equal(at(), 0, 'a tap shuts it')
+  await touch(far)
+  t.deepStrictEqual(cleared, ['#sofia'])
+})
 
-  // Not far enough before the list took it: it slides back.
-  touch(
-    [
-      [192, 101],
-      [185, 112]
-    ],
-    'pointercancel',
-    'touch'
-  )
-  await wait()
-  t.equal(cleared.length, 3, 'a short one taken by the list does nothing')
+test('a chat swiped off the list can be put back', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  t.teardown(() => clearTimeout(ui._chats._forget!))
+  let saved = 0
+  ui.on('clear', () => saved++)
+  ui.render()
+  const sofia = messenger.contacts.get('#sofia')!
+  const listed = () => texts(ui._chats._list).includes('#sofia')
+  ui._chats._remove(sofia)
+  t.notOk(listed())
+  t.ok(texts(ui._chats._removed).includes('removed #sofia. nothing in it is deleted.'))
+  await tapped(pressable(ui._chats._removed, 'undo'))
+  t.ok(listed())
+  t.equal(saved, 2, 'and saved both times')
+  t.equal(ui._chats._removed.style.display, 'none')
+})
 
-  touch(
+test('a tap that slips a little sideways still opens the chat', async (t) => {
+  const { ui, touch, at } = swiping(t)
+  const picked: string[] = []
+  ui.pick = (contact: any) => picked.push(contact.id)
+  for (const x of [189, 211]) await touch([[x, 101]])
+  t.deepStrictEqual(picked, ['#sofia', '#sofia'])
+  t.equal(at(), 0)
+})
+
+test('a second finger put on a chat moves nothing', async (t) => {
+  const { row, at, cleared, settled } = swiping(t)
+  const node = row()
+  const on = (x: number, pointerId: number) => ({ x, y: 100, pointerId, pointerType: 'touch' })
+  node.emit('pointerdown', on(40, 0))
+  node.emit('pointerdown', on(330, 1))
+  node.emit('pointermove', on(41, 0))
+  node.emit('pointermove', on(330, 1))
+  node.emit('pointerup', on(330, 1))
+  node.emit('pointerup', on(41, 0))
+  await settled()
+  t.equal(at(), 0)
+  t.deepStrictEqual(cleared, [])
+})
+
+test('a chat swiped open stays open as a line comes in', async (t) => {
+  const { messenger, ui, touch, row, at } = swiping(t)
+  await touch([
+    [180, 101],
+    [120, 104]
+  ])
+  const before = row()
+  messenger.send(messenger.contacts.get('#sofia')!, 'a line')
+  ui.render()
+  t.ok(row() !== before, 'drawn anew')
+  t.equal(at(), -160)
+})
+
+test('a message request swiped right goes back to chats', async (t) => {
+  const { messenger, ui, touch, button } = swiping(t)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':mira!u@h PRIVMSG ana :hello\r\n')
+  let back = 0
+  ui.swipeBack = () => back++
+  ui.showRequests(true)
+  ui.render()
+  await touch(
     [
-      [192, 101],
-      [180, 102]
+      [220, 101],
+      [290, 104]
     ],
-    'pointerup'
+    'pointerup',
+    'mira'
   )
-  await wait()
-  t.equal(cleared.length, 3, 'nor does a short one let go')
+  t.equal(back, 1)
+  await touch(
+    [
+      [180, 101],
+      [120, 104]
+    ],
+    'pointerup',
+    'mira'
+  )
+  t.ok(button('remove'))
+  t.notOk(button('pin'), 'one thing to do with it')
+})
+
+test('a pinned chat swiped left is only unpinned, however far it goes', async (t) => {
+  const { ui, touch, cleared, at, button } = swiping(t, { pinned: ['#sofia'] })
+  await touch([
+    [150, 101],
+    [-80, 120]
+  ])
+  t.deepStrictEqual(cleared, [])
+  t.equal(at(), -80, 'room for one')
+  t.equal(button('remove'), null)
+  await tapped(button('unpin'))
+  await until(() => ui.pinned.length === 0)
+  t.deepStrictEqual(ui.pinned, [])
+})
+
+test('one chat is open at a time, and scrolling shuts it', async (t) => {
+  const { ui, touch, at, settled } = swiping(t)
+  const open: [number, number][] = [
+    [180, 101],
+    [120, 104]
+  ]
+  await touch(open)
+  await touch(open, 'pointerup', '#varna')
+  t.equal(at(), 0, 'the other opened')
+  t.equal(at('#varna'), -160)
+  ui._chats._list.emit('scroll', { x: 0, y: 0 })
+  await settled()
+  t.equal(at('#varna'), -160, 'not by the list being drawn')
+  ui._chats._list.emit('scroll', { x: 0, y: 40 })
+  await settled()
+  t.equal(at('#varna'), 0)
+})
+
+test('a chat swiped right is read, and swiped again is unread', async (t) => {
+  const { messenger, touch, at } = swiping(t)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const sofia = messenger.contacts.get('#sofia')!
+  const right: [number, number][] = [
+    [220, 101],
+    [290, 110]
+  ]
+  await touch(right)
+  t.equal(messenger.unread(sofia), 0, 'nothing in it to read')
+
+  stream.serve(':mira!u@h PRIVMSG #sofia :one\r\n')
+  stream.serve(':mira!u@h PRIVMSG #sofia :two\r\n')
+  await until(() => messenger.unread(sofia) === 2)
+  await touch(right)
+  t.equal(messenger.unread(sofia), 0, 'read')
+  t.equal(at(), 0, 'and back in its place')
+  await touch(right)
+  t.equal(messenger.unread(sofia), 1, 'unread, to come back to')
+  await touch([
+    [220, 101],
+    [235, 102]
+  ])
+  t.equal(messenger.unread(sofia), 1, 'let go short: as it was')
 })
 
 test('a sound link with a stray % opens its conversation', (t) => {
@@ -3754,13 +3913,13 @@ test('a radio chat says private when both radios have keys, and only a new key i
   radio.emit('keys')
   ui.render()
   t.equal(ui._thread._route.text, 'not private')
-  t.ok(ui._thread._privacy.text.includes('your radio has no key'))
+  t.ok(told(ui._thread).some((line) => line.includes('your radio has no key')))
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
   t.equal(ui._thread._route.text, 'private')
-  t.ok(ui._thread._privacy.text.startsWith('only you and Ana can read it'))
-  t.notOk(ui._thread._privacy.text.includes('in person'), 'nothing more to do')
+  t.ok(told(ui._thread)[0].startsWith('only you and Ana can read it'))
+  t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
 
   hear('3'.repeat(64))
@@ -4071,11 +4230,13 @@ test('a swipe still takes a chat off when its row is rebuilt as it slides', asyn
   window.show()
   t.teardown(() => window.hide())
   ui.render()
+  await until(() => ui._chats.root.width !== 0)
+  await settled()
   const row = pressable(ui.root, '#sofia')!
   row.emit('pointerdown', { x: 200, y: 100 })
   row.emit('pointermove', { x: 150, y: 101 })
-  row.emit('pointermove', { x: 60, y: 102 })
-  row.emit('pointerup', { x: 60, y: 102 })
+  row.emit('pointermove', { x: -40, y: 102 })
+  row.emit('pointerup', { x: -40, y: 102 })
   // A redraw that waited for the touch rebuilds the row mid-slide.
   row.destroy()
   for (let i = 0; i < 50 && cleared.length === 0; i++) {
@@ -4315,11 +4476,22 @@ test('options by the text pick the language a chat goes out in, shown before it 
     ['translate to', "don't translate", '✓', 'Bulgarian', 'German'],
     'its choices, by name'
   )
-  // As with the keyboard up on a small phone.
-  menu.show(true, 560)
+  // With little room over the message box. Counted from the window's own height:
+  // a Mac makes one no taller than its screen.
+  const { height } = ui.root.measure()
+  const inside = () => {
+    const { y, height } = menu._panel.measure()
+    return y >= 8 && y + height <= menu.root.measure().height - 8
+  }
+  menu.show(true, height - 90)
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(inside(), 'the options')
+  t.ok(menu._frame.measure().height < 2 * 46, 'which scroll')
+  menu.show(true, height - 130)
   await tap('translate to', menu.root)
   await new Promise((r) => setTimeout(r, 100))
-  t.ok(menu._panel.measure().y >= 0, 'its way back stays on the screen')
+  t.equal(menu.root.measure().height, 130)
+  t.ok(inside(), 'its way back stays on the screen')
   t.ok(menu._frame.measure().height > 46, 'over its list')
   const sam = messenger.contacts.add({ nick: 'sam' })
   const why = { short: 'no', words: 'why not, at length. '.repeat(20), names: [] }
@@ -4327,9 +4499,10 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.attachments = { takes: false, connects: () => true, offered: () => false } as never
   ui.whyNoFile = () => ({ ...why, action })
   ui.select(sam)
-  menu.show(true, 560)
+  menu.show(true, height - 170)
   await tap('send a file', menu.root)
   await new Promise((r) => setTimeout(r, 100))
+  t.ok(inside())
   const panel = menu._panel.measure()
   const foot = menu._foot.measure()
   t.ok(foot.height > 30 && foot.y + foot.height <= panel.y + panel.height, 'the button stays in it')
@@ -4729,6 +4902,9 @@ test('a sheet left open is not in the way of back in another chat', (t) => {
 
 test('swiping a message to the left answers it, and it slides back', async (t) => {
   const { messenger, ui, hills, stream } = hillside(t)
+  const held: boolean[] = []
+  setHoldTouch((_node, on) => held.push(on))
+  t.teardown(() => setHoldTouch(() => {}))
   stream.serve(':ivo!u@h PRIVMSG #hills :anyone up the hill?\r\n')
   const [msg] = messenger.thread(hills)
   ui.render()
@@ -4749,13 +4925,20 @@ test('swiping a message to the left answers it, and it slides back', async (t) =
   }
   t.ok(await drag(-40), 'slides back')
   t.equal(ui._thread._replyTo, null, 'let go short: nothing')
+  t.deepStrictEqual(held, [true], 'the list never took it')
   await drag(-100, 90)
   t.equal(ui._thread._replyTo, null, 'mostly down: the list scrolling')
+  t.deepStrictEqual(held, [true, true, false], 'as it was given back')
 
   t.ok(await drag(-120), 'back in its place')
   t.equal(ui._thread._replyTo, msg)
   t.equal(ui._thread._open, null, 'with nothing opened')
 })
+
+// What the note over the message box says, line by line.
+function told(thread: any): string[] {
+  return texts(thread._told)
+}
 
 function hillside(t: any) {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
@@ -4982,6 +5165,7 @@ test('same person as: a search, not a list of everyone', async (t) => {
   ui.select(dom)
   ui.open('contact')
   ui.render()
+  ui._contact._edit()
   t.notOk(texts(ui.root).includes('Person 3'), 'nobody listed before typing')
 
   ui._contact._same.value = 'dom'
@@ -5011,6 +5195,8 @@ test('someone joined by mistake is taken apart with "not them"', async (t) => {
   ui.select(ana)
   ui.open('contact')
   ui.render()
+  t.notOk(texts(ui.root).includes('not them'), 'only once editing')
+  ui._contact._edit()
   t.equal(texts(ui.root).filter((v) => v === 'not them').length, 2, 'beside each nick')
 
   const off = pressable(ui.root, 'not them')!
@@ -5155,7 +5341,7 @@ test('a chat has a lock when every way it has is private', (t) => {
   ui.render()
   t.ok(shown())
   t.equal(ui._thread._route.text, 'private', 'nostr is off, and still the only way to them')
-  t.ok(ui._thread._privacy.text.endsWith('nostr'), 'so the message box says the same')
+  t.ok(told(ui._thread).at(-1)!.endsWith('nostr'), 'so the message box says the same')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -6445,7 +6631,7 @@ test('the message box and send say private or not, before it goes', (t) => {
   type('hi')
   t.equal(thread._route.text, 'not private')
   t.equal(send(), colors.irc)
-  t.ok(thread._privacy.text.includes('add tomas in person to talk privately'))
+  t.ok(told(thread).includes('add tomas in person to talk privately.'))
 })
 
 test('a path that drops and comes back moves only the locks, not the messages', (t) => {
@@ -6717,7 +6903,7 @@ test('/msg is over irc wherever it is typed, and the box says so', (t) => {
   type('/msg lena hi')
   t.equal(thread._route.text, 'not private')
   t.equal(thread._composer._send.style.backgroundColor, colors.irc)
-  t.ok(thread._privacy.text.includes('/msg always goes over irc'))
+  t.ok(told(thread).some((line) => line.includes('/msg always goes over irc')))
   thread._clearDraft()
   t.equal(thread._route.text, 'private')
 })
@@ -7027,11 +7213,58 @@ async function tapped(node: any) {
   await new Promise((r) => setTimeout(r, 50))
 }
 
+test('a name typed is kept when you leave without done, and nothing is left open', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  ui.showInfo(lena)
+  ui._contact._edit()
+  ui._contact._alias.value = 'Boss'
+  ui.back()
+  ui.render()
+  t.equal(lena.alias, 'Boss')
+  ui.showInfo(lena)
+  ui.render()
+  t.ok(texts(ui._contact.root).includes('edit'))
+  t.notOk(texts(ui._contact.root).includes('done'))
+})
+
+test('a name that came with joining two people is kept', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const other = messenger.contacts.add({ nick: 'lena', name: 'lena' })
+  messenger.rename(other, 'Boss')
+  ui.showInfo(lena)
+  ui._contact._edit()
+  messenger.join(lena, other)
+  ui.render()
+  t.equal(ui._contact._alias.value, 'Boss')
+  ui._contact._edit()
+  t.equal(lena.alias, 'Boss')
+})
+
+test('beside a chat, a name typed is kept when another chat is opened', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: false })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  const ivo = messenger.contacts.add({ nick: 'ivo', name: 'ivo' })
+  ui.info = true
+  ui.select(lena)
+  ui.render()
+  ui._side._edit()
+  ui._side._alias.value = 'Boss'
+  ui.select(ivo)
+  ui.render()
+  t.equal(lena.alias, 'Boss')
+  t.equal(ivo.alias, null)
+})
+
 test('a machine is renamed for good, with no alias beside another name', async (t) => {
   const { messenger, ui } = withMachines(t)
   const contact = messenger.addMachine(NAS)
   ui.showInfo(contact)
-  await tapped(pressable(ui.root, 'rename')!)
+  await tapped(pressable(ui.root, 'edit')!)
   t.equal(ui._contact._alias.value, NAS.name, 'starting from the name it has')
   t.notOk(texts(ui.root).some((s) => s.includes('alias')))
   ui._contact._alias.value = ' the box '
@@ -7040,7 +7273,7 @@ test('a machine is renamed for good, with no alias beside another name', async (
   t.equal(contact.alias, null)
   t.notOk(texts(ui.root).includes(NAS.name), 'the old name is gone')
 
-  await tapped(pressable(ui.root, 'rename')!)
+  await tapped(pressable(ui.root, 'edit')!)
   ui._contact._alias.value = ''
   ui._contact._alias.emit('submit')
   t.equal(contact.name, 'the box', 'never left without one')
@@ -8262,7 +8495,7 @@ test("an icon of the network takes the place of a name's ending, in chats, a cha
     'what the icon means, in words'
   )
   t.ok(info.includes('rowan|mc'), 'and the whole nick')
-  t.ok(info.includes('whois rowan|mc'))
+  t.ok(info.includes('whois'))
   t.deepStrictEqual(marks(ui._contact.root), ['meshcore'])
 })
 
