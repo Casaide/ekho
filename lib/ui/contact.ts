@@ -578,7 +578,7 @@ export default class ContactScreen {
   _proofs(contact: Contact, name: string): void {
     const content = this._body.content
     if (contact.verified === null) return
-    content.appendChild(label('keys of ' + name))
+    content.appendChild(label('keys of ' + name, [name]))
     for (const proof of contact.proofs.filter((p) => p.retired === undefined)) {
       content.appendChild(
         view({ flexDirection: 'row', gap: 10, paddingVertical: 4 }, [
@@ -743,7 +743,7 @@ export default class ContactScreen {
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
     if (!placed) {
-      content.appendChild(label('how ekho reaches ' + name + ' · first that works'))
+      content.appendChild(label('how ekho reaches ' + name + ' · first that works', [name]))
     }
 
     let order = 1

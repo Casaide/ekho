@@ -1178,7 +1178,9 @@ export default class Thread {
     this._unlight()
     const node = this._bubbles.get(whole) ?? whole
     const was = node.style.backgroundColor
-    node.style = { ...node.style, borderRadius: style.corner.panel, backgroundColor: colors.line }
+    // A bubble keeps its own corners.
+    const { borderRadius = style.corner.panel } = node.style
+    node.style = { ...node.style, borderRadius, backgroundColor: colors.line }
     this._lit = { node, was, timer: setTimeout(() => this._unlight(), LIT) }
   }
 

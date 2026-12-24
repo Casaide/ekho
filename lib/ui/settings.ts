@@ -72,7 +72,8 @@ export default class Settings {
   }
 
   // How far down it is, to be put back there when it's built again: tried until
-  // it holds, as the system has nowhere to scroll to for a moment after.
+  // it moves, as the system has nowhere to scroll to for a moment after. A
+  // page that's shorter now stops at its end.
   get at(): number {
     return this._body.contentOffset.y
   }
@@ -82,7 +83,7 @@ export default class Settings {
     const move = () => {
       if (y === 0 || this._body.destroyed) return
       this._body.contentOffset = { y }
-      if (Math.abs(this.at - y) > 1 && tries-- > 0) setTimeout(move, 25)
+      if (this.at === 0 && tries-- > 0) setTimeout(move, 25)
     }
     move()
   }
