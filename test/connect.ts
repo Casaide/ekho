@@ -343,7 +343,7 @@ test('asked by someone with a radio, which may be private already, it says what 
   const { messenger } = person('ana', ANA)
   const byRadio = messenger.contacts.add({ name: 'bo', node: '!a7c3e91f' })
   const why = whyConnect(byRadio)
-  t.equal(why, 'when the radio is out of reach, you chat privately over the internet.')
+  t.equal(why, 'you chat privately over the internet when the radio is out of reach.')
   t.ok(messenger.canConnect(byRadio))
 })
 
@@ -394,7 +394,7 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   ui.render()
   t.ok(
     texts(ui._thread._list).includes(
-      'once they say yes, when the radio is out of reach, you chat privately over the internet, not over irc.'
+      'once they say yes, you chat privately over the internet when the radio is out of reach.'
     )
   )
   t.equal(ana.messenger.routeFor(toBo), 'lora')

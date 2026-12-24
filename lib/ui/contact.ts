@@ -1161,9 +1161,9 @@ const PROFILES = " you see each other's profile too."
 // What two people gain by connecting, over the way they talk now. A chat by
 // radio can be private already, so it isn't said to become so.
 export function whyConnect(contact: Contact): string {
-  if (contact.nodes.length === 0) return 'new messages go privately. on irc, others can read them.'
-  const instead = contact.nicks.length > 0 ? ', not over irc' : ''
-  return 'when the radio is out of reach, you chat privately over the internet' + instead + '.'
+  return contact.nodes.length > 0
+    ? 'you chat privately over the internet when the radio is out of reach.'
+    : 'new messages go privately. on irc, others can read them.'
 }
 
 // What saying yes to being asked does, and what to be sure of first.
