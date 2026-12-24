@@ -5005,6 +5005,12 @@ test('a tap on what a reply answers goes to it, however far up, and lights it', 
   t.equal(texts(thread._list).filter((s) => s.includes('far up')).length, 2, 'and no line')
   await wait(400)
 
+  hear('↩️ "mila|mt: not here...": 👍')
+  ui.render()
+  t.ok(texts(thread._list).includes('↩️ mila: not here...'), 'to one not here: above, as quoted')
+  t.ok(texts(thread._list).includes('👍'), 'and the answer alone')
+  await wait(400)
+
   // In view already: only lit.
   const end = thread._list.contentOffset.y
   await pressOn(ui, '↩️ ivan: far up')

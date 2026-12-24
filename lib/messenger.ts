@@ -26,7 +26,7 @@ import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
-import { unmarked } from './nicks.ts'
+import { bridgedAs, unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -1520,7 +1520,8 @@ export default class Messenger extends EventEmitter {
     }
     if (quoted === null) return null
     const before = thread.slice(0, thread.indexOf(msg))
-    const said = before.filter((m) => this._quotable(m) === quoted.words)
+    const forms = quotedAs(quoted.words)
+    const said = before.filter((m) => forms.includes(this._quotable(m)))
     const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
   }
@@ -1579,8 +1580,9 @@ export default class Messenger extends EventEmitter {
       const sure = contact.channel || quoted.name === 'me' || named.length > 0
       return sure ? named : lately
     }
+    const forms = quotedAs(quoted.words)
     const hidden = this.hidden(contact).filter(
-      (m) => m.time <= msg.time && this._quotable(m) === quoted.words
+      (m) => m.time <= msg.time && forms.includes(this._quotable(m))
     )
     return fits(hidden).length > 0 ? [] : fits(said)
   }
@@ -1608,7 +1610,7 @@ export default class Messenger extends EventEmitter {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
         if (to === undefined) {
-          const before = said.get(quoted.words) ?? []
+          const before = quotedAs(quoted.words).flatMap((words) => said.get(words) ?? [])
           const meant = this._meant(contact, msg, quoted, before, REACTION_BACK)
           if (meant.length === 1) to = meant[0]
         }
@@ -1668,7 +1670,7 @@ export default class Messenger extends EventEmitter {
       : msg.from === null
         ? [...contact.nicks, contact.name]
         : [msg.from]
-    return names.some((n) => n && unmarked(n) === unmarked(name))
+    return names.some((n) => n && (unmarked(n) === unmarked(name) || bridgedAs(n, name)))
   }
 
   _of(msg: Message): Contact {
@@ -4044,6 +4046,15 @@ function answering(quoted: Quote): string {
 // itself, or every reply to the same person would read alike.
 function said(text: string): string {
   return (readReply(text)?.answer ?? text).slice(0, QUOTED)
+}
+
+// How the words a reply quotes may read as ekho quotes them. A bridge that
+// writes a radio's reactions this way cuts with three dots where we write `…`,
+// and may add them with nothing left out.
+function quotedAs(words: string): string[] {
+  if (!words.endsWith('...')) return [words]
+  const whole = words.slice(0, -3)
+  return whole === '' ? [words] : [words, whole + '…', whole]
 }
 
 // The name both ends know a message by, where they share one: its id on

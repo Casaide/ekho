@@ -2,7 +2,7 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
-import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
+import { EACH, RELAY_SEES, hostOf, whatConnects, whyConnect } from './contact.ts'
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
@@ -39,7 +39,7 @@ import {
   spots,
   suggest
 } from '../mentions.ts'
-import { unmarked } from '../nicks.ts'
+import { bare, unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
 import { nameSeed } from '../sigil.ts'
 import { command, goesOut, literal, completions, COMMANDS, USAGE } from '../commands.ts'
@@ -1637,8 +1637,12 @@ export default class Thread {
     // What a reply answers goes above it, and a tap there leads to it. Where
     // the text says it, it isn't written out twice.
     const original = this.ui.messenger.original(msg)
+    // One not here, or not surely, is shown as the text quotes it, and leads
+    // nowhere.
+    const quoted = original === null && msg.reply === undefined ? read(msg.text) : null
     const unlinked = (value: string) => {
-      const words = original === null || msg.reply !== undefined ? value : answer(value)
+      const inText = quoted !== null || (original !== null && msg.reply === undefined)
+      const words = inText ? answer(value) : value
       const rest = without(words, (url) => carded.includes(url))
       // The pin goes with its position.
       return rest === PIN && value !== PIN ? '' : rest
@@ -1680,7 +1684,7 @@ export default class Thread {
       const under = coming
         ? text(sent, { fontSize: 14, lineHeight: 20, opacity: 0 })
         : plain
-          ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
+          ? text(unlinked(english!), { color: colors.soft, fontSize: 14, lineHeight: 20 })
           : this._body(unlinked(english!), colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
@@ -1724,6 +1728,10 @@ export default class Thread {
       )
     } else if (msg.reply !== undefined) {
       children.unshift(answers(msg.reply.name, msg.reply.text, 12))
+    } else if (quoted !== null) {
+      children.unshift(
+        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, 12)
+      )
     }
     const on = this._reactions(msg)
     if (on.length > 0) children.push(reactions(on, mine))
@@ -2176,11 +2184,11 @@ export default class Thread {
     // Yours to answer, with this very line.
     const yours = this._answerable(contact, msg)
     const how = {
-      yes: 'connected. you can chat privately now',
+      yes: 'connected. you can chat privately over the internet now',
       waiting: mine
         ? msg.state === 'failed'
           ? 'it may not have arrived'
-          : 'waiting for ' + name + ' to say yes in ekho'
+          : 'once they say yes, ' + whyConnect(contact)
         : this.ui.setup.nostr
           ? yours
             ? whatConnects(messenger, msg)
@@ -2189,11 +2197,14 @@ export default class Thread {
       open: null
     }[ask]
     const words = view({ gap: 3, cursor: 'pointer' }, [
-      text(mine ? 'you asked ' + name + ' to chat privately' : name + ' asked to chat privately', {
-        color: colors.text,
-        fontSize: 13,
-        fontWeight: 'bold'
-      }),
+      text(
+        mine ? 'you asked ' + name + ' to connect on ekho' : name + ' asked to connect on ekho',
+        {
+          color: colors.text,
+          fontSize: 13,
+          fontWeight: 'bold'
+        }
+      ),
       ...(how === null
         ? []
         : [
