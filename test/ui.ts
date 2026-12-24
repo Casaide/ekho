@@ -89,6 +89,7 @@ function actions(own = {}) {
     unfollowTopic() {},
     followPlace() {},
     setMapPeople() {},
+    setPublicProfile() {},
     unfollowPlace() {},
     linkPlace() {},
     unlinkPlace() {},

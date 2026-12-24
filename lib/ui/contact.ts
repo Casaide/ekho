@@ -517,6 +517,26 @@ export default class ContactScreen {
     }
   }
 
+  // What someone who hasn't sent you a profile shows everyone.
+  _public(contact: Contact, name: string): void {
+    this.ui.askReal(contact)
+    const found = this.ui.publicOf(contact)
+    if (found === null) return
+    const { content } = this._body
+    if (found.name !== '' && found.name !== name) {
+      content.appendChild(text('their name: ' + found.name, { color: colors.muted, fontSize: 11 }))
+    }
+    if (found.about !== '') {
+      content.appendChild(text(found.about, { color: colors.text, fontSize: 13 }))
+    }
+    content.appendChild(
+      text('from their public profile · ' + dayLabel(found.at * 1000, this.ui.messenger.now()), {
+        color: colors.muted,
+        fontSize: 11
+      })
+    )
+  }
+
   // The keys got from meeting them, or from adding a machine: a plain list.
   // Nothing for anyone else, as having none is nothing against them.
   _proofs(contact: Contact, name: string): void {
@@ -667,7 +687,7 @@ export default class ContactScreen {
           { color: colors.muted, fontSize: 11 }
         )
       )
-    }
+    } else this._public(contact, name)
 
     if (this._editing) {
       // A machine has one name, yours to change; a person's own stays theirs.

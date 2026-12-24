@@ -20,7 +20,7 @@ import {
   primary,
   bytes
 } from './kit.ts'
-import { titleBar } from './radio.ts'
+import { switchRow, titleBar } from './radio.ts'
 
 // Your picture, name and a line about you, to edit: in settings, and as a
 // step of the first run. Saved only when asked. The screen holding the form
@@ -241,16 +241,24 @@ export default class ProfileScreen {
 
     content.appendChild(
       view({ gap: 2, paddingTop: 6 }, [
-        text('who sees this · your saved contacts, and people in your private channels', {
-          color: colors.text,
-          fontSize: 12
-        }),
         text(
-          'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. only a small copy of the picture goes; where and when it was taken stays here.',
+          'who sees this · ' +
+            (this.ui.setup.publicProfile
+              ? 'everyone'
+              : 'your saved contacts, and people in your private channels'),
+          { color: colors.text, fontSize: 12 }
+        ),
+        text(
+          (this.ui.setup.publicProfile
+            ? ''
+            : 'sent privately, from your phone or over nostr. a channel gets your name and picture, and its details have a switch to turn that off. ') +
+            'only a small copy of the picture goes; where and when it was taken stays here.',
           { color: colors.muted, fontSize: 11, lineHeight: 16 }
         )
       ])
     )
+
+    this._public(content)
 
     content.appendChild(label('how others see you'))
     const radio = this.ui.radioInfo
@@ -266,7 +274,9 @@ export default class ProfileScreen {
       ],
       ['irc', nick || 'none', this.ui.setup.server.host, colors.irc],
       ['places', nick || 'anon', '', colors.geo],
-      ['nostr', 'no public profile', '', colors.nostr]
+      this.ui.setup.publicProfile
+        ? ['nostr', profiling.profiles.mine?.name || 'no name', 'public profile', colors.nostr]
+        : ['nostr', 'no public profile', '', colors.nostr]
     ]
     for (const [path, name, note, color] of rows) {
       content.appendChild(
@@ -279,6 +289,40 @@ export default class ProfileScreen {
         ])
       )
     }
+  }
+
+  // Letting anyone see it: off until turned on, with what that gives away.
+  _public(content: any): void {
+    if (this.ui.publics === null) return
+    const { setup } = this.ui
+    const on = setup.publicProfile
+    content.appendChild(label('public profile'))
+    content.appendChild(
+      switchRow(
+        'show my profile to everyone',
+        on
+          ? 'people on ekho see your picture, name and line without adding you.'
+          : 'only the people above see it.',
+        on,
+        () => {
+          // What's typed is what goes out: never an older one.
+          if (!on && !this.form.save()) return
+          this.ui.actions.setPublicProfile(!on)
+        }
+      )
+    )
+    content.appendChild(
+      text(
+        (setup.nostr ? '' : 'nostr is off, so nothing changes until you turn it on. ') +
+          (on ? 'it goes' : 'once on, it goes') +
+          ' to your nostr relays, where anyone can read it, in other apps too' +
+          (setup.nick === ''
+            ? '. '
+            : ', and shows that your irc nick and nostr key are both you. ') +
+          'turning this off takes it down, but copies people made can stay.',
+        { color: colors.muted, fontSize: 11, lineHeight: 16 }
+      )
+    )
   }
 }
 

@@ -72,6 +72,14 @@ const parts: Record<string, Check> = {
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
   nostr: string,
   nostrSeen: (v) => object(v) && (v.since === null || Number.isInteger(v.since)) && seen(v.seen),
+  // Your public profile as last published (lib/public-profiles.ts).
+  public: (v) =>
+    object(v) &&
+    (v.event === null ||
+      (object(v.event) &&
+        ['id', 'pubkey', 'content', 'sig'].every((name) => string(v.event[name])) &&
+        Number.isInteger(v.event.created_at) &&
+        array(v.event.tags))),
   ntfySeen: (v) =>
     object(v) &&
     Object.values(v as Record<string, any>).every(

@@ -18,6 +18,8 @@ export interface KeepSetup {
   nick: string
   password: string
   channels: string[]
+  // The real name to go by there; without one, the nick.
+  realname?: string
 }
 
 // On that device: follows what the phone tells devices that keep IRC
