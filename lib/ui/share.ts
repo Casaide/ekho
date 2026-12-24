@@ -111,11 +111,7 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(
-          style.say(why ?? this.ui.reachLine(contact), [name]),
-          { color: colors.muted, fontSize: 11 },
-          1
-        )
+        text(style.say(why ?? this.ui.reachLine(contact)), { color: colors.muted, fontSize: 11 }, 1)
       ])
     ])
     if (why !== null) {

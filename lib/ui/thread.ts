@@ -3478,9 +3478,9 @@ export default class Thread {
     this.renderCompose()
   }
 
-  // A note above the box, or none.
-  say(note: string | null): void {
-    this._noteText.text = style.say(note ?? '')
+  // A note above the box, or none. `names`: what in it is shown as it is.
+  say(note: string | null, names: string[] = []): void {
+    this._noteText.text = note === null ? '' : style.say(note, names)
     this._note.style = { ...this._note.style, display: note === null ? 'none' : 'flex' }
   }
 
