@@ -347,7 +347,9 @@ export default class Chats {
       contact.id,
       displayName(contact),
       this.ui.picture(contact),
-      msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
+      msg
+        ? msg.id + msg.state + msg.via + msg.text.length + ',' + when(msg.time, messenger.now())
+        : '',
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
       messenger.radioChannel(contact),

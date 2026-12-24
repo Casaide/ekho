@@ -67,6 +67,8 @@ export default class Notifier {
   _woken: { contact: string; from: string; text: string; at: number }[]
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
+  // Messages told of, so the rest of a paste isn't.
+  _told: WeakSet<Message>
   // Old lines waiting to be one notification, by conversation: the last.
   _gathered: Map<string, { msg: Message; timer: ReturnType<typeof setTimeout> }>
 
@@ -97,8 +99,12 @@ export default class Notifier {
     this._woken = []
     this._named = new Map()
     this._gathered = new Map()
+    this._told = new WeakSet()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
+    messenger.on('more', (line: Message, msg: Message, contact: Contact) =>
+      this._onmessage(line, contact, msg)
+    )
     messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
       this._onreaction(reaction, msg, contact)
     )
@@ -197,12 +203,15 @@ export default class Notifier {
     })
   }
 
-  _onmessage(msg: Message, contact: Contact): void {
+  // `whole`: the message this is a line of, when it's more of a paste. One
+  // paste notifies once.
+  _onmessage(msg: Message, contact: Contact, whole = msg): void {
     if (msg.state !== 'received' || msg.notice === true) return
     if (this.elsewhere(msg)) return
     // Even on screen: its wake-up stands for it and nothing said later.
     const woken = this._wasWoken(contact, msg)
-    if (this.foreground || woken) return
+    if (woken) this._told.add(whole)
+    if (this.foreground || woken || this._told.has(whole)) return
     const all = contact.channel && this.messenger.notifies(contact) === 'all'
     if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
@@ -212,6 +221,7 @@ export default class Notifier {
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
     }
+    this._told.add(whole)
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
     if (all && this.messenger.now() - msg.time > OLD) return this._gather(contact, msg)
     // Through Do Not Disturb only when it's proven to be from someone you
@@ -334,7 +344,9 @@ function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
   const long = wake.text.length > TEXT
   const is = (told: string, text: string) =>
     text === told || (long && told.endsWith('…') && text.startsWith(told.slice(0, -1)))
-  const forms = [brief(msg.text), briefQuoted(msg.text), withoutKeys(msg.text), msg.text]
+  // A line of a paste has a wake-up of its own.
+  const lines = msg.via === 'irc' ? msg.text.split('\n') : []
+  const forms = [brief(msg.text), briefQuoted(msg.text), withoutKeys(msg.text), msg.text, ...lines]
   // The radio has a reply's words alone; the bridge's copy says who they're to.
   const bare = msg.reply === undefined ? null : answer(wake.text)
   if (!forms.some((text) => is(wake.text, text) || (bare !== null && is(bare, text)))) return false

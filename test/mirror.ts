@@ -8,14 +8,14 @@ import { displayName } from '../lib/contacts.ts'
 import Profiles from '../lib/profiles.ts'
 import type { Command } from '../lib/types.ts'
 import { jpegOf } from './crop.ts'
-import { FakeGeo, FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeGeo, FakeLog, FakeNostr, FakeRadio, FakeStream, settle, typing } from './helpers.ts'
 
 const { test } = tap
 
 // The phone, holding IRC, with a conversation from before it was linked.
 function phone() {
   const stream = new FakeStream()
-  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria', now: typing() })
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
   stream.serve(':georgi!u@h PRIVMSG dom :are you up?\r\n')

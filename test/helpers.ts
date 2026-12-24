@@ -68,6 +68,13 @@ export function clock(start = 1000): { now: () => number; tick: (ms: number) => 
   return { now: () => time, tick: (ms) => (time += ms) }
 }
 
+// The time where each line is typed after the last, not pasted with it
+// (lib/pasted.ts): on by a little each time it's asked.
+export function typing(): () => number {
+  let asked = 0
+  return () => Date.now() + 150 * asked++
+}
+
 // A Hypercore stand-in with JSON values, as the feed and outboxes use: kept
 // in memory, copied in and out as replication would.
 export class FakeLog<T> extends EventEmitter {

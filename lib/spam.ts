@@ -121,6 +121,12 @@ export default class Shield {
     this._catching = this.now() + CATCH_UP
   }
 
+  // Whether that's still so.
+  get catching(): boolean {
+    this._slept()
+    return this.now() < this._catching
+  }
+
   // Called every few seconds while the app runs, so a gap says the phone
   // slept, whether or not Android said so. A line can wake it before the
   // next tick, so each line looks too.
