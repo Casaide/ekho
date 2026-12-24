@@ -73,7 +73,7 @@ final class Told {
       strangers++;
       return STRANGER;
     }
-    String text = offer ? offering(message, had) : withoutPositions(withoutKeys(message.content.trim()));
+    String text = offer ? offering(message, had) : withoutQuote(message.content.trim());
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     // Without an id, ekho wrote the list before it gave them: by the key.
@@ -162,6 +162,41 @@ final class Told {
 
   private static String withoutPositions(String text) {
     return POSITION.matcher(text).replaceAll("a position");
+  }
+
+  // An answer quotes what it's to: a reaction in words, and a reply without the
+  // words it quotes, as in ekho's lib/reactions.ts.
+  private static final Pattern WORDS = Pattern.compile("[\\p{L}\\s]|\\p{N}(?!\\uFE0F?\\u20E3)");
+  private static final Pattern EMOJI =
+      Pattern.compile("[\\x{1F000}-\\x{1FAFF}\\x{2190}-\\x{2BFF}\\x{3030}\\x{303D}\\x{3297}\\x{3299}\\x{203C}\\x{2049}\\x{2122}\\x{2139}\\x{A9}\\x{AE}\\x{20E3}]");
+
+  // What a bridge adds to a name, as `bare` in ekho's lib/nicks.ts.
+  private static final Pattern MARK =
+      Pattern.compile("(.)\\|(mt|mc|bc|ns)$", Pattern.CASE_INSENSITIVE);
+
+  private static String tidy(String text) {
+    return withoutPositions(withoutKeys(text));
+  }
+
+  private static String withoutQuote(String text) {
+    String open = text.startsWith("↩️ \"") ? "↩️ \"" : "↩ \"";
+    if (!text.startsWith(open)) return tidy(text);
+    // Looked for only as far as a quote can go.
+    String head = text.substring(0, Math.min(256, text.length()));
+    int end = head.indexOf('"', open.length());
+    int at = head.indexOf(": ", open.length());
+    if (end == -1 || at == -1 || at >= end || !head.startsWith("\": ", end)) return tidy(text);
+    String answer = text.substring(end + 3);
+    boolean emoji =
+        answer.codePointCount(0, answer.length()) <= 10
+            && !WORDS.matcher(answer).find()
+            && EMOJI.matcher(answer).find();
+    if (!emoji) {
+      String name = MARK.matcher(head.substring(open.length(), at)).replaceAll("$1");
+      return "↩️ " + tidy(name) + ": " + tidy(answer);
+    }
+    String words = head.substring(at + 2, end).replaceAll("\\.\\.\\.$", "…");
+    return "reacted " + answer + " to “" + tidy(words) + "”";
   }
 
   private static String shorten(String text) {

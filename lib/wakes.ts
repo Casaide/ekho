@@ -6,7 +6,7 @@ import type { Log, Record } from 'anypath/history'
 import { send, topic } from 'anypath/push'
 import type { Outcome, Post, Subscription, Urgency, Vapid } from 'anypath/push'
 import { ircLower } from './irc.ts'
-import { wakes } from './wake.ts'
+import { TEXT, wakes } from './wake.ts'
 import type { Rules, Wake } from './wake.ts'
 
 // What a phone hands its always-on device to be woken with, sealed to that
@@ -45,7 +45,6 @@ export type PushState = 'waiting' | 'on' | 'failing' | 'gone'
 // Room for a long IRC line and its JSON around it; every wake-up is padded to
 // this, so its size says nothing.
 const PAD = 1536
-const TEXT = 1000
 
 // On an always-on device: reads its own history core as it grows, and for
 // each message that should notify a phone (lib/wake.ts), pushes a wake-up to

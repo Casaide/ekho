@@ -721,7 +721,8 @@ test('onboarding: you set your picture and name after the ways, or skip it', asy
   t.teardown(() => window.hide())
 
   const onboarding = ui.onboarding
-  t.deepStrictEqual(onboarding.steps().slice(0, 3), ['welcome', 'ways', 'you'])
+  t.deepStrictEqual(onboarding.steps().slice(0, 4), ['welcome', 'look', 'ways', 'you'])
+  onboarding.next()
   onboarding.next()
   onboarding.next()
   t.equal(onboarding.step, 'you')

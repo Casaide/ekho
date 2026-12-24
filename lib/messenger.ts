@@ -29,6 +29,7 @@ import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
+import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -217,6 +218,24 @@ const TWIN_WINDOW = 2 * 60 * 1000
 function same(text: string): string {
   return text.trim().replace(/\s+/g, ' ')
 }
+
+// Whether what a bridge's radio said is a line from IRC, with who said it
+// before it or not, or a part of one too long for a packet. A paste is repeated
+// a line at a time.
+function repeats(text: string, nick: string, line: string): 'whole' | 'part' | null {
+  const [heard, whole] = [same(text), same(line)]
+  const starts = [nick + ': ', '<' + nick + '> ', '[' + nick + '] ', '(' + nick + ') ']
+  const named = starts.find((start) => heard.toLowerCase().startsWith(start.toLowerCase()))
+  const words = named === undefined ? heard : heard.slice(named.length)
+  const each = [whole, ...line.split('\n').map(same)]
+  if (each.includes(heard) || each.includes(words)) return 'whole'
+  return words.length >= PART && whole.includes(words) ? 'part' : null
+}
+
+// How much of a line is surely a part of it, and the most packets one is kept
+// with.
+const PART = 20
+const REPEATS = 4
 
 // The long name of the motaba bridge's radio, which repeats IRC lines onto
 // the mesh.
@@ -1624,7 +1643,7 @@ export default class Messenger extends EventEmitter {
     const on = new Map<Message, Reaction[]>()
     const lines = new Map<Message, Message>()
     const thread = this.thread(contact)
-    if (!thread.some(isReaction)) return { on, lines }
+    if (!thread.some((m) => isReaction(m.text))) return { on, lines }
 
     const names = new Map<string, Message>()
     for (const msg of thread) {
@@ -1633,7 +1652,7 @@ export default class Messenger extends EventEmitter {
     }
     const said = new Map<string, Message[]>()
     for (const msg of thread) {
-      const reaction = isReaction(msg)
+      const reaction = isReaction(msg.text)
       if (reaction && msg.state !== 'failed' && !isWaiting(msg)) {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
@@ -1643,7 +1662,7 @@ export default class Messenger extends EventEmitter {
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
-        if (to !== undefined && !isReaction(to) && this._react(on, contact, to, msg, quoted)) {
+        if (to !== undefined && !isReaction(to.text) && this._react(on, contact, to, msg, quoted)) {
           lines.set(msg, to)
         }
       }
@@ -1670,7 +1689,10 @@ export default class Messenger extends EventEmitter {
     const address = mine ? null : (msg.from ?? contact.id)
     const known = on.get(to) ?? []
     const all = [...(to.reactions ?? []), ...known]
-    const theirs = all.filter((r) => r.address === address)
+    // The radio's own, and the bridge's copy of it on IRC, are one.
+    const theirs = all.filter(
+      (r) => r.address === address || (from !== null && r.from !== null && bridgedAs(r.from, from))
+    )
     if (theirs.some((r) => r.emoji === emoji)) return true
     if (theirs.length >= EACH || all.length >= REACTIONS) return false
     on.set(to, [...known, { emoji, from, address, ...(mine ? { state: msg.state } : {}) }])
@@ -2146,7 +2168,7 @@ export default class Messenger extends EventEmitter {
       if (thread[i].state === 'received' && thread[i].notice !== true) since.push(thread[i])
     }
     // An emoji shown on a message is no line to read, as over LoRa.
-    const shown = since.some(isReaction) ? this.reactions(contact).lines : null
+    const shown = since.some((m) => isReaction(m.text)) ? this.reactions(contact).lines : null
     count += since.filter((m) => shown === null || !shown.has(m)).length
     // Late ones put above where it was read.
     for (; i >= 0; i--) if (thread[i].unseen === true && shown?.has(thread[i]) !== true) count++
@@ -3055,13 +3077,15 @@ export default class Messenger extends EventEmitter {
     // named "irc". While we're on IRC we have each line already, with who
     // said it, so the radio's copy is skipped; without IRC it's the only way
     // to see them, and kept.
-    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return
+    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return this._repeated(m)
 
     const contact = m.direct
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
       : this._roomFor(m.channel ?? 0)
     // A channel that's hidden.
     if (contact === null) return
+
+    if (this._heardToo(contact, m)) return
 
     const answered = m.reply ? this._byPacket(contact, m.reply) : null
     const emoji = m.reply && m.emoji === true && isEmoji(m.text)
@@ -3085,6 +3109,74 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // An IRC line, ours too, that the bridge's radio said on the mesh: people
+  // there react and reply to that packet, so it's kept with the line. Only
+  // where it can be just one line.
+  _repeated(m: RadioMessage): void {
+    const contact = this._roomFor(m.channel ?? 0)
+    if (contact === null || !m.id) return
+    const since = this.now() - TWIN_WINDOW
+    const lines: Message[] = []
+    const parts: Message[] = []
+    // One hidden here may be the one.
+    for (const line of [...this.thread(contact), ...this.hidden(contact)]) {
+      if (line.time < since || line.via !== 'irc' || line.state === 'failed') continue
+      const how = repeats(m.text, line.from ?? this.irc?.nick ?? '', line.text)
+      if (how === 'whole') lines.push(line)
+      if (how === 'part') parts.push(line)
+    }
+    const [line, other] = lines.length > 0 ? lines : parts
+    if (line === undefined || other !== undefined || !this.thread(contact).includes(line)) return
+    const most = Math.max(REPEATS, line.text.split('\n').length)
+    line.repeated = [...(line.repeated ?? []), m.id].slice(-most)
+    this.emit('update', line)
+  }
+
+  // A channel message whose copy the bridge had on IRC first, as while no radio
+  // was heard yet: that line is it, now as our radio has it. Else it would show
+  // twice, and be answered in words though a radio could be told which it is.
+  _heardToo(contact: Contact, m: RadioMessage): boolean {
+    if (m.direct || !m.id || m.emoji || contact.nicks.length === 0) return false
+    if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
+    const theirs = same(m.text)
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    // On IRC a reply quotes what it answers: the same answer to something else
+    // is another line.
+    const said = (text: string) => {
+      const quoted = m.reply ? readReply(text) : null
+      if (quoted === null) return text
+      // Links are quoted as ekho does (`_quotable`) or as they are.
+      const forms = quotedAs(quoted.words)
+      const fits =
+        answered === null ||
+        [...this._quotable(answered), words(answered.text)].some((form) => forms.includes(form))
+      return fits ? quoted.answer : text
+    }
+    const copy = recent(
+      this.thread(contact),
+      this.now(),
+      (line) =>
+        line.state === 'received' &&
+        line.via === 'irc' &&
+        /\|mt$/i.test(line.from!) &&
+        bridgedAs(m.name, line.from!) &&
+        same(said(line.text)) === theirs
+    )
+    if (copy === undefined) return false
+    const { text, name: from, from: address, id: packet, hops } = m
+    // What it answers isn't here by its packet: its words still say it.
+    const reply = answered === null ? {} : { text, reply: this._quote(answered, m.reply!) }
+    Object.assign(copy, { via: 'lora', from, address, packet, hops, ...reply })
+    // What IRC said of who sent it was of the bridge.
+    delete copy.proof
+    delete copy.unnamed
+    this._noteKey(contact, copy)
+    const sender = this._senderOf(contact, copy)
+    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) copy.also = 'irc'
+    this.emit('update', copy)
+    return true
+  }
+
   // How a radio message to us alone came: locked to our radio or not, if ours
   // says, and by whose key. Only the radio with that key can have made it. A
   // radio keeps the first key it hears for another, so a new one means ours
@@ -3104,7 +3196,11 @@ export default class Messenger extends EventEmitter {
   }
 
   _byPacket(contact: Contact, packet: number): Message | null {
-    return latest(this.thread(contact), -Infinity, (m) => packetOf(m) === packet)
+    return latest(
+      this.thread(contact),
+      -Infinity,
+      (m) => packetOf(m) === packet || m.repeated?.includes(packet) === true
+    )
   }
 
   // Someone's emoji on a message: shown on it, once each, a few from any
@@ -3736,7 +3832,7 @@ export default class Messenger extends EventEmitter {
     // the same one over and over is.
     const block = paced && this._continues(contact, msg) ? this._blocks.get(contact.id)! : null
     const again = block !== null && same(block.last) === same(msg.text)
-    if (foldable(msg.text) && !isReaction(msg)) {
+    if (foldable(msg.text) && !isReaction(msg.text)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3914,6 +4010,7 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        if (msg.packet !== undefined) twin.packet = msg.packet
         linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
@@ -4050,8 +4147,9 @@ function listen(emitter: EventEmitter, handlers: Record<string, (...args: any[])
 
 // The packet others name a message by: only one that went over LoRa has one.
 function packetOf(msg: Message): number | null {
-  if (msg.via !== 'lora') return null
-  return (msg.state === 'received' ? msg.packet : msg.id) || null
+  // One heard on IRC first came over the radio too (`also`).
+  if (msg.state === 'received') return msg.packet || null
+  return msg.via === 'lora' ? msg.id || null : null
 }
 
 // As another device now has it: what it no longer has is gone here too.
@@ -4060,6 +4158,8 @@ function take(ours: Message, msg: Message): void {
   if (msg.reactions === undefined) delete ours.reactions
   if (msg.link === undefined) delete ours.link
   if (msg.key === undefined) delete ours.key
+  if (msg.proof === undefined) delete ours.proof
+  if (msg.unnamed === undefined) delete ours.unnamed
   // Sent again another way, it goes by another name.
   if (msg.rumor === undefined) delete ours.rumor
   if (msg.origin === undefined) delete ours.origin
@@ -4163,24 +4263,11 @@ function besideIn(m: Incoming): { choices?: string[]; source?: string } {
   }
 }
 
-// Only an emoji, on what its text quotes.
-function isReaction(msg: Message): boolean {
-  const quoted = readReply(msg.text)
-  return quoted !== null && isEmoji(quoted.answer)
-}
-
 // Links as a word: what's quoted goes out as ours, and theirs aren't.
 function unlinked(text: string): string {
   return parts(text)
     .map((p) => (p.url === null ? p.text : 'link'))
     .join('')
-}
-
-// Only emoji, and few: anything else is words. A number is one only as a
-// keycap, so a code is never taken for a reaction.
-export function isEmoji(text: string): boolean {
-  if ([...text].length > 10 || /[\p{L}\s]|\p{N}(?!\uFE0F?\u20E3)/u.test(text)) return false
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(text)
 }
 
 // Same as bare-meshtastic: 32 bits, never zero. Used to match acks, not a

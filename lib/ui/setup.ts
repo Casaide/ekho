@@ -12,8 +12,10 @@ import {
   label,
   back,
   topBar,
-  titled
+  titled,
+  crumbs
 } from './kit.ts'
+import style from './style.ts'
 
 export interface Channel {
   name: string
@@ -45,15 +47,7 @@ export default class Setup {
     this._body = scroll({ padding: 18, gap: 14 })
 
     this.root = view({ flex: 1 }, [
-      topBar([
-        this._back,
-        titled(
-          view({ flexDirection: 'row' }, [
-            text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-            text('irc', { color: colors.text, fontSize: 18, fontWeight: 'bold' })
-          ])
-        )
-      ]),
+      topBar([this._back, titled(crumbs('~/settings/', 'irc'))]),
       this._body
     ])
   }
@@ -65,7 +59,9 @@ export default class Setup {
     detach(this.ui.form.root)
     clear(content)
 
-    content.appendChild(text('irc', { color: colors.text, fontSize: 16, fontWeight: 'bold' }))
+    content.appendChild(
+      text(style.say('irc'), { color: colors.text, fontSize: 16, fontWeight: 'bold' })
+    )
     content.appendChild(
       text(
         "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
@@ -113,7 +109,7 @@ export default class Setup {
         padding: 12,
         borderWidth: 1,
         borderColor: colors.line,
-        borderRadius: 6,
+        borderRadius: style.corner.panel,
         backgroundColor: colors.panel
       },
       []
@@ -146,11 +142,13 @@ export default class Setup {
   chips(): any {
     const wrap = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })
     if (this.channels === null) {
-      wrap.appendChild(text('log in to see them', { color: colors.muted, fontSize: 12 }))
+      wrap.appendChild(text(style.say('log in to see them'), { color: colors.muted, fontSize: 12 }))
       return wrap
     }
     if (this.channels.length === 0) {
-      wrap.appendChild(text('the server lists none', { color: colors.muted, fontSize: 12 }))
+      wrap.appendChild(
+        text(style.say('the server lists none'), { color: colors.muted, fontSize: 12 })
+      )
       return wrap
     }
 
@@ -160,11 +158,10 @@ export default class Setup {
       const radio = messenger.radioChannelOf(channel.name) !== null
       const label = channel.name + ' · ' + channel.users + ' · ' + (radio ? 'radio' : 'irc only')
       wrap.appendChild(
-        button(
-          label,
-          () => this.ui.actions.toggleChannel(channel.name),
-          chip(on ? colors.accent : colors.muted)
-        )
+        button(label, () => this.ui.actions.toggleChannel(channel.name), {
+          ...chip(on ? colors.accent : colors.muted),
+          exact: true
+        })
       )
     }
     return wrap

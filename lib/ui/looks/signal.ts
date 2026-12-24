@@ -9,7 +9,7 @@ const { colors } = theme
 // Another look is another module of this shape, chosen in `../style.ts`.
 
 const glow = (color: string, radius: number) =>
-  theme.current.theme.glow
+  theme.current.look.glow
     ? {
         shadowColor: color,
         shadowOpacity: 0.9,
@@ -23,6 +23,52 @@ export default {
 
   space: { edge: 18, row: 12, gap: 12, tight: 6 },
   size: { title: 22, heading: 18, name: 14, body: 14, small: 12, tiny: 11, input: 15 },
+
+  // How round the corners are: of a panel or a card, and of a button.
+  corner: { panel: 6, button: 4 },
+
+  // Words of the app's own, never anyone's: as written, all in small letters.
+  say: (words: string, _exact: string[] = []) => words,
+  // Where a screen is, before its name: `~/settings/`.
+  path: (words: string) => words,
+  // Over a group of things: `// your devices`.
+  label(words: string, _exact: boolean | string[] = false) {
+    return {
+      words: '// ' + words,
+      style: { color: colors.muted, fontSize: 11, fontWeight: 'normal', marginTop: 10 }
+    }
+  },
+
+  // A message in a conversation.
+  message: {
+    // Its time and how it went over it, where a name isn't there already.
+    under: false,
+    size: 14,
+    line: 20,
+    // The most a letter takes across.
+    letter: 8.4,
+    // Ours are set against the right.
+    align: (mine: boolean) => (mine ? 'right' : 'left'),
+    // As wide as its words, or as a message gets.
+    fits: false,
+    // What it answers and its reactions, in from its sides.
+    inset: 12,
+    box(_mine: boolean, selected: boolean, _failed: boolean): object {
+      return {
+        gap: 6,
+        padding: 6,
+        borderRadius: 6,
+        backgroundColor: selected ? colors.panel : colors.ground
+      }
+    },
+    // The bar beside it, in whose it is.
+    bar(mine: boolean, failed: boolean): object | null {
+      return {
+        width: 2,
+        backgroundColor: failed ? colors.failed : mine ? colors.accent : colors.edge
+      }
+    }
+  },
 
   // A screen's title, `~/chats`: the prompt in the accent.
   title(size = 22) {
@@ -51,7 +97,8 @@ export default {
         justifyContent: 'center',
         overflow: 'hidden'
       },
-      letters: { color: colors.accent, fontWeight: 'bold' }
+      // Someone without a picture: their signal, or the first letter of their name.
+      letter: false
     }
   },
 
@@ -75,6 +122,8 @@ export default {
       preview: { color: colors.soft, fontSize: 12 },
       time: { color: colors.muted, fontSize: 11 },
       count: { color: colors.accent, fontSize: 12, fontWeight: 'bold' },
+      // Behind how many are unread; the logo's arcs beside it where there's none.
+      badge: null as object | null,
       // On the corner of a face: someone online, a room live.
       here: {
         position: 'absolute',
@@ -88,7 +137,7 @@ export default {
         backgroundColor: colors.accent,
         ...glow(colors.accent, 6)
       },
-      divider: { height: 1, backgroundColor: colors.line, marginLeft: 18 }
+      divider: { height: 1, backgroundColor: colors.line, marginLeft: 18 } as object
     }
   },
 
@@ -102,7 +151,7 @@ export default {
       line: { height: 1, backgroundColor: colors.line },
       slash: { color: colors.accent, fontSize: 15, fontWeight: 'bold' },
       hint: { color: colors.hint, fontSize: 14 },
-      field: { fontFamily: theme.font, color: colors.text, fontSize: 14, padding: 0 },
+      field: { fontFamily: theme.current.look.font, color: colors.text, fontSize: 14, padding: 0 },
       cancel: {
         color: colors.soft,
         fontSize: 14,
@@ -387,6 +436,7 @@ export default {
     },
     send(ready: boolean, color: string) {
       return {
+        word: 'SEND',
         box: {
           height: 40,
           paddingHorizontal: 18,

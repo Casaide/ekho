@@ -22,6 +22,7 @@ import {
 } from './kit.ts'
 import { titleBar } from './radio.ts'
 import { PUSH_APPS, refusal } from './devices.ts'
+import style from './style.ts'
 
 // `~/settings/machines`: servers, scripts and homes that message you, and
 // adding one from the link it shows, pasted here or opened from its code. It
@@ -119,7 +120,8 @@ export default class MachinesScreen {
             '. add it only if you just set ' +
             called +
             ' up again.',
-          colors.failed
+          colors.failed,
+          [called, from, to]
         )
       )
     }
@@ -250,11 +252,14 @@ export function standing(ui: Ui, contact: Contact): any[] {
   if (machines === null) return []
   const name = displayName(contact)
   const status = machines.status(contact)
+  const about = (words: string, color?: string) => says(words, color, [name])
   const again = (words: string) =>
     button(words, () => void machines.use(machines.app() ?? machines.apps()[0].id), primary())
   const pick = machines
     .apps()
-    .map((a) => button(a.name, () => void machines.use(a.id), chip(colors.accent)))
+    .map((a) =>
+      button(a.name, () => void machines.use(a.id), { ...chip(colors.accent), exact: true })
+    )
   const find = button(
     'find a push app',
     () => ui.actions.openUrl(PUSH_APPS),
@@ -265,12 +270,12 @@ export function standing(ui: Ui, contact: Contact): any[] {
   const own = ui.ownKey()
   const yours = own === null ? [] : [fact('your key', shortKey(own))]
   // Linked, it's the phone's: its machine, and its key.
-  if (linked(ui)) return [says(name + ' messages you through your phone.'), ...yours]
+  if (linked(ui)) return [about(name + ' messages you through your phone.'), ...yours]
   const relays = machineRelays(contact).length > 0
   switch (status) {
     case 'off':
       return [
-        says('nostr is off, so ' + name + ' can’t message you, nor you it.', colors.failed),
+        about('nostr is off, so ' + name + ' can’t message you, nor you it.', colors.failed),
         row([button('turn on nostr', () => ui.actions.setNostr(true), primary())])
       ]
     case 'away':
@@ -283,7 +288,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
       ]
     case 'on':
       return [
-        says(
+        about(
           machines.here
             ? name +
                 ' can message you, even when ekho is closed' +
@@ -294,7 +299,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
       ]
     case 'telling':
       return [
-        says(
+        about(
           'telling ' +
             name +
             ' how to reach you… ' +
@@ -304,7 +309,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
       ]
     case 'told':
       return [
-        says(
+        about(
           name +
             ' was told how to reach you, and hasn’t written since. if it asks about your key, compare it with this one and say yes there.'
         ),
@@ -315,7 +320,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
       return [says('waiting for your push app to answer… if it doesn’t, open it once.')]
     case 'app':
       return [
-        says(
+        about(
           'you can message ' +
             name +
             ', but its messages can’t reach you yet: install a push app, such as ntfy or sunup, open it once, then come back.'
@@ -327,7 +332,7 @@ export function standing(ui: Ui, contact: Contact): any[] {
     case 'refused': {
       const app = machines.apps().find((a) => a.id === machines.app())?.name ?? 'your push app'
       return [
-        says(refusal(app, machines.reason(contact)), colors.failed),
+        says(refusal(app, machines.reason(contact)), colors.failed, [app]),
         row(machines.apps().length === 0 ? [find] : [again('try again')])
       ]
     }
@@ -367,8 +372,8 @@ export function fact(name: string, value: string): any {
   ])
 }
 
-function says(words: string, color: string = colors.muted): any {
-  return text(words, { color, fontSize: 12, lineHeight: 18 })
+function says(words: string, color: string = colors.muted, names: string[] = []): any {
+  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
 }
 
 function linked(ui: Ui): boolean {

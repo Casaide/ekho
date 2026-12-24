@@ -17,6 +17,7 @@ import {
 } from './kit.ts'
 import { titleBar } from './radio.ts'
 import type { Found } from '../towns.ts'
+import style from './style.ts'
 
 // `~/settings/places`: Bitchat's location channels you follow, each a
 // geohash cell and a public channel. None is followed for you.
@@ -62,7 +63,9 @@ export default class PlacesScreen {
 
     content.appendChild(
       text(
-        'public chats for everyone in an area, the same ones people see in the bitchat app. anyone there can read them. you show as your irc nick with a short tag after it, different in each place, so nobody can tell it is you in two places.',
+        style.say(
+          'public chats for everyone in an area, the same ones people see in the bitchat app. anyone there can read them. you show as your irc nick with a short tag after it, different in each place, so nobody can tell it is you in two places.'
+        ),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
@@ -72,7 +75,9 @@ export default class PlacesScreen {
     if (places.length === 0) {
       content.appendChild(
         text(
-          "type a town to find its place, about 5 km across. or paste a place's code from the bitchat app (#sx2ty): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km",
+          style.say(
+            "type a town to find its place, about 5 km across. or paste a place's code from the bitchat app (#sx2ty): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km"
+          ),
           {
             color: colors.muted,
             fontSize: 12,
@@ -102,7 +107,7 @@ export default class PlacesScreen {
     )
     this._renderFound()
     content.appendChild(
-      text('town names adapted from geonames.org (cc by 4.0)', {
+      text(style.say('town names adapted from geonames.org (cc by 4.0)'), {
         color: colors.muted,
         fontSize: 11
       })
@@ -194,6 +199,8 @@ function row(name: string, detail: string, following: boolean, follow: () => voi
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
     text(name, { color: colors.text, fontSize: 12 }),
     text(detail, { color: colors.muted, fontSize: 11, flex: 1 }),
-    following ? text('following', { color: colors.muted, fontSize: 11 }) : link('follow', follow)
+    following
+      ? text(style.say('following'), { color: colors.muted, fontSize: 11 })
+      : link('follow', follow)
   ])
 }

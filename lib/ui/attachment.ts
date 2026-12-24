@@ -5,6 +5,7 @@ import type { Message } from '../types.ts'
 import { size } from '../sizes.ts'
 import { image } from './image.ts'
 import { view, text, button, press, chip, colors } from './kit.ts'
+import style from './style.ts'
 
 // What a file's line needs to know about it besides what the file says.
 export interface Now {
@@ -144,7 +145,7 @@ export function attachment(
       ...(photo === null
         ? { padding: 12 }
         : { padding: 4, maxWidth: '100%', alignSelf: side(msg) }),
-      borderRadius: 6,
+      borderRadius: style.corner.panel,
       borderWidth: 1,
       borderColor: colors.edge,
       backgroundColor: colors.panel

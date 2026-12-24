@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
 import { colors, view, text, scroll, clear, label, back, button, primary } from './kit.ts'
+import style from './style.ts'
 import { titleBar, switchRow } from './radio.ts'
 
 // `~/settings/bluetooth`: phones close by. The switch, who of your contacts
@@ -66,5 +67,5 @@ export default class BluetoothScreen {
 }
 
 function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }

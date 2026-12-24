@@ -1,6 +1,7 @@
 import b4a from 'b4a'
 import { invited } from './connect.ts'
 import { MAX_TEXT } from './irc.ts'
+import { isReaction } from './reactions.ts'
 import { parseReport } from './signal-report.ts'
 import { read as readReply } from 'anypath/replies'
 import type { Message } from './types.ts'
@@ -87,14 +88,12 @@ function sameSender(a: Message, b: Message): boolean {
 // are each shown their own way.
 function plain(msg: Message): boolean {
   const name = msg.from ?? msg.address!
-  const quoted = readReply(msg.text)
   return (
     !/\|[a-z]{2}$/i.test(name) &&
     !msg.text.startsWith('* ' + name + ' ') &&
     invited(msg.text) === null &&
     parseReport(msg.text) === null &&
-    // An emoji on a message, as text: an answer with no words.
-    (quoted === null || /\p{L}/u.test(quoted.answer))
+    !isReaction(msg.text)
   )
 }
 

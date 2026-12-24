@@ -100,9 +100,10 @@ ekho is new, and still being tested. Get the latest from the [releases page](htt
 
 Then ekho asks a few things, all of which you can skip or change later:
 
-1. **Ways to reach people.** Private messages over the internet and Bluetooth are on. Add a radio or an IRC server if you have one.
-2. **You.** A name and a picture, for people you save and people in your private channels.
-3. **A friend.** If they're next to you, add each other in person.
+1. **How ekho should look.** Like other messengers or like a terminal, in one of four colours.
+2. **Ways to reach people.** Private messages over the internet and Bluetooth are on. Add a radio or an IRC server if you have one.
+3. **You.** A name and a picture, for people you save and people in your private channels.
+4. **A friend.** If they're next to you, add each other in person.
 
 A radio pairs with one phone at a time, so disconnect it from the Meshtastic app first. The [guide](https://github.com/Casaide/ekho/wiki/Getting-started) has each step.
 
@@ -114,7 +115,7 @@ A radio pairs with one phone at a time, so disconnect it from the Meshtastic app
 No. Without one, ekho uses the internet and Bluetooth. With one, it works with no internet at all. Any Meshtastic radio with Bluetooth does, such as the Seeed T1000-E.
 
 **Who can read my messages?**
-A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
+A green lock means only the people in the chat. An open orange one means others could: an IRC server, a gateway, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
 
 **Do messages arrive while ekho is closed?**
 Left in the background, ekho keeps listening. Swiped away, or closed by Android to save memory:

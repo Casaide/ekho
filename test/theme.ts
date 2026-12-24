@@ -1,31 +1,98 @@
 import tap from 'bare-tap'
-import theme, { themes, find, apply } from '../lib/theme.ts'
-import { thumb, offsetAt } from '../lib/ui/kit.ts'
+import theme, { themes, looks, find, findLook, starting } from '../lib/theme.ts'
+import style, { wear } from '../lib/ui/style.ts'
+import { sentence } from '../lib/ui/looks/calm.ts'
+import { thumb, offsetAt, initial } from '../lib/ui/kit.ts'
 
 const { test } = tap
 
-test('every theme names the same colours, and the first is the default', (t) => {
-  const keys = Object.keys(themes[0].colors).sort()
+test('every colour has the same names in every look, and the first is the default', (t) => {
+  const keys = Object.keys(themes[0].looks.signal).sort()
   for (const each of themes) {
-    t.deepStrictEqual(Object.keys(each.colors).sort(), keys, each.name + ' has every colour')
-    t.ok(each.about.length > 0, each.name + ' says what it looks like')
+    for (const look of looks) {
+      const colors = each.looks[look.name]
+      t.deepStrictEqual(Object.keys(colors).sort(), keys, each.name + ' in ' + look.name)
+    }
   }
   t.equal(find(null).name, 'phosphor')
   t.equal(find('from a later version').name, 'phosphor', 'an unknown name gets the default')
   t.equal(find('lumen').name, 'lumen')
+  t.equal(findLook(null).name, 'signal')
+  t.equal(findLook('from a later version').name, 'signal')
 })
 
-test('applying a theme changes the one set of colours every screen reads', (t) => {
-  const { colors } = theme
-  t.teardown(() => apply(null))
+test('ekho opens in what was chosen, or else calm in blue', async (t) => {
+  const calm = { look: 'calm', theme: 'lumen', before: null }
+  t.deepStrictEqual(starting(null), calm)
+  t.deepStrictEqual(starting({ onboarded: false }), calm, 'the first run not finished')
 
-  t.equal(apply('lumen').name, 'lumen')
-  t.equal(colors.ground, find('lumen').colors.ground)
-  t.equal(theme.current.theme.glow, true, 'lumen glows')
+  const chosen = { look: 'signal', theme: 'pink' }
+  t.deepStrictEqual(starting({ onboarded: false, ...chosen }), { ...chosen, before: null })
+  t.deepStrictEqual(starting({ onboarded: true, ...chosen }), { ...chosen, before: null })
+})
 
-  apply('phosphor')
+test('one in use before there were looks is moved once, and keeps what it had until told', async (t) => {
+  const before = { look: 'signal', theme: 'phosphor' }
+  const moved = { look: 'calm', theme: 'lumen', before }
+  t.deepStrictEqual(starting({ onboarded: true }), moved)
+  t.deepStrictEqual(starting({ onboarded: true, ...moved }), moved, 'closed before they answered')
+  t.deepStrictEqual(starting({ onboarded: true, ...moved, before: null }), {
+    ...moved,
+    before: null
+  })
+
+  const pink = starting({ onboarded: true, theme: 'pink' })
+  t.deepStrictEqual(pink.before, { look: 'signal', theme: 'pink' }, 'with the colour they chose')
+  t.deepStrictEqual(starting({ ...pink, onboarded: true, look: null }), pink, 'a damaged look')
+  t.deepStrictEqual(starting({ onboarded: true, ...before }), { ...before, before: null }, 'undone')
+})
+
+test('a colour and a look change the one set every screen reads', (t) => {
+  const { colors, current } = theme
+  t.teardown(() => wear(null))
+
+  wear('lumen')
+  t.equal(colors.ground, find('lumen').looks.signal.ground)
+  t.equal(current.look.glow, true, 'signal glows')
+  t.equal(style.say('turn on irc'), 'turn on irc')
+
+  wear('lumen', 'calm')
+  t.equal(colors.ground, find('lumen').looks.calm.ground)
+  t.equal(current.look.glow, false)
+  t.equal(style.say('turn on irc'), 'Turn on IRC')
+
+  wear('phosphor')
   t.equal(colors.ground, '#0A0D0C', 'back to the first look')
-  t.equal(theme.current.theme.glow, true, 'phosphor glows too')
+  t.equal(style.name, 'signal')
+})
+
+test("the calm look writes the app's words as sentences", (t) => {
+  t.equal(sentence('no radio, irc off'), 'No radio, IRC off')
+  t.equal(sentence('failed. tap to retry'), 'Failed. Tap to retry')
+  t.equal(sentence('lora radio'), 'LoRa radio')
+  t.equal(sentence('+ add someone'), '+ Add someone')
+  t.equal(sentence('via irc.example.net'), 'Via irc.example.net', 'not in an address')
+  t.equal(sentence('join #irc'), 'Join #irc', "nor a channel's name")
+  t.equal(sentence('#hikers'), '#hikers')
+  t.equal(
+    sentence('irc.example.net · as mira'),
+    'irc.example.net · as mira',
+    'nor an address first'
+  )
+  t.equal(sentence('mira on irc', ['mira']), 'mira on IRC', "nor someone's name")
+  t.equal(sentence('open irc. ask j. smith', ['irc', 'j. smith']), 'Open irc. Ask j. smith')
+  t.equal(sentence('!a7c3e91f'), '!a7c3e91f')
+  t.equal(sentence('ekho is off. ntfy too'), 'ekho is off. ntfy too')
+  t.equal(sentence('включи'), 'Включи')
+  t.equal(sentence(''), '')
+})
+
+test('a face without a picture has the first letter of a name', (t) => {
+  t.equal(initial('ana'), 'A')
+  t.equal(initial('#hills'), 'H')
+  t.equal(initial('👾 root'), 'R')
+  t.equal(initial('👾'), '👾')
+  t.equal(initial(''), '')
 })
 
 test('the scrollbar is as long as the share shown, and follows the offset', (t) => {

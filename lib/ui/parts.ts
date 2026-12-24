@@ -16,6 +16,7 @@ import {
   pathRow,
   press
 } from './kit.ts'
+import style from './style.ts'
 import { server } from '../setup.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
@@ -41,7 +42,7 @@ export class DeviceCard {
     this.ui = ui
 
     this._dot = view({})
-    this._title = text('your radio', {
+    this._title = text(style.say('your radio'), {
       color: colors.text,
       fontSize: 14,
       fontWeight: 'bold',
@@ -59,13 +60,13 @@ export class DeviceCard {
         padding: 14,
         borderWidth: 1,
         borderColor: colors.line,
-        borderRadius: 6,
+        borderRadius: style.corner.panel,
         backgroundColor: colors.panel
       },
       [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           this._dot,
-          text('lora', { color: colors.lora, fontSize: 14, fontWeight: 'bold' }),
+          text(style.say('lora'), { color: colors.lora, fontSize: 14, fontWeight: 'bold' }),
           this._title,
           this._role
         ]),
@@ -87,7 +88,8 @@ export class DeviceCard {
 
     clear(this._dot)
     this._dot.appendChild(dot(on))
-    this._title.text = on && info.longName ? info.longName : (choice.chosen?.name ?? 'your radio')
+    this._title.text =
+      on && info.longName ? info.longName : (choice.chosen?.name ?? style.say('your radio'))
     this._roleIs(this.ui.role('lora'))
 
     const words: Record<string, string> = {
@@ -97,7 +99,7 @@ export class DeviceCard {
       waiting: radio.detail,
       failed: radio.detail
     }
-    status(this._state, this._wheel, radio, words[radio.state])
+    status(this._state, this._wheel, radio, style.say(words[radio.state]))
 
     clear(this._details)
     if (on) {
@@ -131,13 +133,13 @@ export class DeviceCard {
     const { radio, choice, actions } = this.ui
     clear(this._dot)
     this._dot.appendChild(dot(false))
-    this._title.text = 'which radio?'
+    this._title.text = style.say('which radio?')
     this._roleIs('off')
     const none = 'looking: turn your radio on, and disconnect it from the Meshtastic app'
     const looking = choice.found.length === 0 ? none : 'tap yours. ekho stays with it.'
     // Bluetooth off or not allowed: said, as nothing more will turn up.
     const failed = radio.state === 'failed' || radio.state === 'waiting'
-    status(this._state, this._wheel, radio, failed ? radio.detail : looking)
+    status(this._state, this._wheel, radio, style.say(failed ? radio.detail : looking))
 
     clear(this._details)
     for (const found of choice.found) this._details.appendChild(this._found(found))
@@ -164,8 +166,8 @@ export class DeviceCard {
           cursor: 'pointer'
         },
         [
-          text(name ?? 'radio with no name', { color: colors.text, fontSize: 14 }, 1),
-          text(mine ? how + ' · used last' : how, { color: colors.muted, fontSize: 11 })
+          text(name ?? style.say('radio with no name'), { color: colors.text, fontSize: 14 }, 1),
+          text(style.say(mine ? how + ' · used last' : how), { color: colors.muted, fontSize: 11 })
         ]
       ),
       () => actions.pickRadio(found)
@@ -188,7 +190,7 @@ export class DeviceCard {
   }
 
   _roleIs(role: Role): void {
-    this._role.text = role
+    this._role.text = style.say(role)
     this._role.style = { color: role === 'in use' ? colors.accent : colors.muted, fontSize: 12 }
   }
 
@@ -197,12 +199,12 @@ export class DeviceCard {
     const status = this.ui.messenger.status()
     clear(this._dot)
     this._dot.appendChild(dot(proxied.on))
-    this._title.text = 'via your phone'
+    this._title.text = style.say('via your phone')
     const remote = this.ui.messenger.remote
     this._roleIs(remoteRole(remote))
     this._wheel.animating = false
     this._wheel.style = { ...this._wheel.style, display: 'none' }
-    this._state.text = proxied.state
+    this._state.text = style.say(proxied.state)
 
     clear(this._details)
     if (this.ui.linking.online) {
@@ -222,7 +224,7 @@ const STALE = 20 * 60_000
 
 function row(name: string, value: string, color = colors.text): any {
   return view({ flexDirection: 'row' }, [
-    text(name, { color: colors.muted, fontSize: 12, width: 110 }),
+    text(style.say(name), { color: colors.muted, fontSize: 12, width: 110 }),
     text(value, { color, fontSize: 12, flex: 1 })
   ])
 }
@@ -233,6 +235,9 @@ function remoteRole(remote: Status | null): Role {
   if (remote.heard === 0) return NOBODY
   return remote.route === 'lora' ? 'in use' : 'ready'
 }
+
+// An IRC login as typed.
+type Typed = { host: string; port: string; nick: string; password: string; tls: boolean }
 
 // The IRC login: server, nick and password while logged out, the state, and
 // the buttons that fit. Shown on onboarding and on the IRC setup screen. No
@@ -296,6 +301,26 @@ export class IrcForm {
     ])
   }
 
+  // What's typed, to build it again in another look.
+  kept(): Typed {
+    const { host, port, nick, password } = this
+    return {
+      host: host.value,
+      port: port.value,
+      nick: nick.value,
+      password: password.value,
+      tls: this.tls
+    }
+  }
+
+  restore({ host, port, nick, password, tls }: Typed): void {
+    this.host.value = host
+    this.port.value = port
+    this.nick.value = nick
+    this.password.value = password
+    this.tls = tls
+  }
+
   notice(value: string): void {
     this._notice.text = 'NickServ: ' + value
   }
@@ -319,9 +344,10 @@ export class IrcForm {
       waiting: irc.detail,
       failed: irc.detail
     }
-    status(this._state, this._wheel, irc, words[irc.state])
+    const names = [via ?? '', setup.nick, nick, setup.server.host]
+    status(this._state, this._wheel, irc, style.say(words[irc.state], names))
     if (this.problem !== '' && irc.state === 'off') {
-      this._state.text = this.problem
+      this._state.text = style.say(this.problem)
       this._state.style = { ...this._state.style, color: colors.failed }
     }
 

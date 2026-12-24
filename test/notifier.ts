@@ -3,7 +3,7 @@ import { invite, newChannel, withoutKeys } from '../lib/channel-link.ts'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier, { notificationId } from '../lib/notifier.ts'
-import { FakeStream, typing } from './helpers.ts'
+import { FakeRadio, FakeStream, typing } from './helpers.ts'
 
 const { test } = tap
 
@@ -329,6 +329,45 @@ test('a wake-up from a channel set to all shows once, unless muted or here alrea
   messenger.setNotify(messenger.channel!, 'none')
   wake('dom, hello?')
   t.equal(shown.length, 3)
+})
+
+test('a reply notifies once, however a device or the radio has it', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  notifier.foreground = false
+  messenger.setNotify(messenger.channel!, 'all')
+  let id = 0
+  const wake = (from: string, text: string) =>
+    notifier.wake({
+      v: 1,
+      id: 'abcd:' + ++id,
+      conversation: 'irc:#bulgaria',
+      from,
+      text,
+      channel: true,
+      quiet: false,
+      count: 1,
+      at: Date.now()
+    })
+  const map = 'https://www.openstreetmap.org/?mlat=46.36&mlon=-14.11'
+  stream.serve(':ivo!u@h PRIVMSG #bulgaria :↩️ "Hill|mt: where…": ' + map + '\r\n')
+  t.equal(shown.length, 1)
+  t.equal(shown[0].body, '↩️ Hill: a position')
+  wake('ivo', '↩️ Hill: a position')
+  wake('ivo', '↩️ "Hill|mt: where…": a position')
+  t.equal(shown.length, 1, 'as an always-on device has it, updated or not')
+
+  const heard = { snr: 1, rssi: -90, hops: 0, direct: false, channel: 0 }
+  radio.emit('message', { ...heard, from: '!a1b2c3d4', name: 'Hill', text: 'snow up', id: 41 })
+  const ivo = { ...heard, from: '!b1b2c3d4', name: 'Ivo' }
+  radio.emit('message', { ...ivo, text: 'how deep?', id: 42, reply: 41 })
+  t.equal(shown.length, 3)
+  wake('Ivo|mt', '↩️ Hill: how deep?')
+  t.equal(shown.length, 3, 'nor what the radio had first')
+  wake('Ivo|mt', '↩️ Hill: how…')
+  t.equal(shown.length, 4, 'one that ends in … itself is another')
 })
 
 test('what a channel notifies is kept after a restart, and an odd one is as if not chosen', (t) => {

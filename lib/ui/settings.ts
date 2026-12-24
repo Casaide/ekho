@@ -17,7 +17,7 @@ import {
   text,
   press
 } from './kit.ts'
-import { themes } from '../theme.ts'
+import { lookPicker } from './look.ts'
 import { Echo } from './echo.ts'
 import style from './style.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
@@ -27,8 +27,16 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
-// ready, one while loading, none and faded when off.
-function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
+// ready, one while loading, none and faded when off. `names`: those in its
+// detail.
+function way(
+  name: string,
+  detail: string,
+  state: string,
+  color: string,
+  onpress: () => void,
+  names: string[] = []
+): any {
   const echo = new Echo(24)
   const lit =
     state === 'in use'
@@ -42,7 +50,7 @@ function way(name: string, detail: string, state: string, color: string, onpress
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'
   })
-  return pathRow(name, detail, state, color, onpress, echo)
+  return pathRow(name, detail, state, color, onpress, echo, names)
 }
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
@@ -63,6 +71,23 @@ export default class Settings {
     ])
   }
 
+  // How far down it is, to be put back there when it's built again: tried until
+  // it moves, as the system has nowhere to scroll to for a moment after. A
+  // page that's shorter now stops at its end.
+  get at(): number {
+    return this._body.contentOffset.y
+  }
+
+  set at(y: number) {
+    let tries = 20
+    const move = () => {
+      if (y === 0 || this._body.destroyed) return
+      this._body.contentOffset = { y }
+      if (this.at === 0 && tries-- > 0) setTimeout(move, 25)
+    }
+    move()
+  }
+
   render(): void {
     const content = this._body.content
     clear(content)
@@ -77,12 +102,15 @@ export default class Settings {
       echo,
       view({ flex: 1, gap: 4 }, [
         // Only what's up now can be said to send.
-        text(live && line.loading === undefined ? 'sending over ' + line.head : line.head, {
-          color: tone,
-          fontSize: 15,
-          fontWeight: 'bold'
-        }),
-        text(line.loading ?? line.why, { color: colors.soft, fontSize: 12 }, 2)
+        text(
+          style.say(live && line.loading === undefined ? 'sending over ' + line.head : line.head),
+          {
+            color: tone,
+            fontSize: 15,
+            fontWeight: 'bold'
+          }
+        ),
+        text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 2)
       ]),
       ...(line.action === null ? [] : [text('›', { color: colors.accent, fontSize: 16 })])
     ])
@@ -101,7 +129,9 @@ export default class Settings {
         mine === null ? 'add a picture and name' : mine.name || 'your picture',
         '›',
         colors.text,
-        () => this.ui.open('profile')
+        () => this.ui.open('profile'),
+        null,
+        [mine?.name ?? '']
       )
     )
 
@@ -112,7 +142,15 @@ export default class Settings {
 
     content.appendChild(label('your devices'))
     content.appendChild(
-      pathRow('devices', this._devices(), '›', colors.text, () => this.ui.open('devices'))
+      pathRow(
+        'devices',
+        this._devices(),
+        '›',
+        colors.text,
+        () => this.ui.open('devices'),
+        null,
+        this.ui.linking.devices
+      )
     )
     // A linked device shows its phone's: that's the one to back up.
     if (this.ui.backups !== null && this.ui.linking.role !== 'linked') {
@@ -171,16 +209,8 @@ export default class Settings {
       )
     )
 
-    // Each colour's name in itself, so the list shows what you'd get.
-    content.appendChild(label('colour'))
-    for (const theme of themes) {
-      const on = theme.name === this.ui.theme
-      content.appendChild(
-        pathRow(theme.name, theme.about, on ? 'on' : 'try', theme.colors.accent, () => {
-          if (!on) this.ui.setTheme(theme.name)
-        })
-      )
-    }
+    content.appendChild(label('look'))
+    content.appendChild(lookPicker(this.ui))
 
     if (this.ui.developer) {
       content.appendChild(label('developer'))
@@ -281,10 +311,14 @@ export default class Settings {
   _path(name: string, state: string, keeper: string | null): any {
     const role = this.ui.role(name)
     if (name === 'lora') {
-      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'))
+      const names = [this.ui.radioInfo.longName ?? '']
+      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'), names)
     }
     if (name === 'irc') {
-      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, () => this.ui.open('setup'))
+      const { messenger, setup } = this.ui
+      const names = [keeper ?? '', setup.server.host, messenger.irc?.nick ?? setup.nick]
+      const open = () => this.ui.open('setup')
+      return way('irc', this._irc(keeper), this._ircRole(), colors.irc, open, names)
     }
     if (name === 'nostr') {
       const relays = this.ui.setup.relays.length
@@ -298,7 +332,9 @@ export default class Settings {
       )
     }
     if (name === 'log') {
-      return way('bluetooth', this._bluetooth(), role, colors.ble, () => this.ui.open('bluetooth'))
+      const names = this.ui.closeBy().map(displayName)
+      const open = () => this.ui.open('bluetooth')
+      return way('bluetooth', this._bluetooth(), role, colors.ble, open, names)
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length

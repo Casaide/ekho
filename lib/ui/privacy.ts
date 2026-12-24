@@ -36,22 +36,24 @@ export function wentPrivate(messenger: Messenger, contact: Contact, msg: Line): 
   return privacyOf(messenger, contact, msg).locked
 }
 
-type Line = Pick<Message, 'via' | 'also' | 'key'>
+type Line = Pick<Message, 'via' | 'also' | 'key'> & Partial<Pick<Message, 'address'>>
 
 // Who can read a message, as it went. One that came both ways (`also`) is
 // only as private as the open one.
 export function privacyOf(messenger: Messenger, contact: Contact, msg: Line): Privacy {
   const key = keyOf(messenger, contact, msg)
-  const first = path(contact, msg.via, key, asWent(key))
+  const first = path(contact, msg.via, key, asWent(key), nicksOf(contact, msg.address))
   if (msg.also === undefined || !first.locked) return first
-  const second = path(contact, msg.also, key, asWent(key))
+  // Which nick the copy was with isn't kept, so any of theirs.
+  const second = path(contact, msg.also, key, asWent(key), contact.nicks)
   if (second.locked) return first
   return open('the same words also came over ' + msg.also + ': ' + second.says)
 }
 
 // Who could read what's sent on a path now.
 export function privacy(messenger: Messenger, contact: Contact, via: Via): Privacy {
-  return path(contact, via, keyNow(messenger, contact), messenger.radioLock(contact))
+  const key = keyNow(messenger, contact)
+  return path(contact, via, key, messenger.radioLock(contact), nicksOf(contact))
 }
 
 // How a radio message to one person went, from what was kept with it.
@@ -97,7 +99,7 @@ function keyOf(messenger: Messenger, contact: Contact, msg: Line): Key {
   return now === 'private' && !saysPrivate(contact) ? null : now
 }
 
-function path(contact: Contact, via: Via, key: Key, lock: Lock): Privacy {
+function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[]): Privacy {
   if (via === 'nostr' || via === 'log') {
     const says = 'only you and ' + displayName(contact) + ' can read it.'
     if (via === 'log') return locked(says)
@@ -120,11 +122,26 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock): Privacy {
     return open(
       contact.channel
         ? 'everyone in the channel can read it, and so can the server.'
-        : 'the server, and any bridge on the way, can read it.'
+        : 'the irc server can read it' + gateway(nicks) + '.'
     )
   }
   if (via === 'ntfy') return open('anyone following this topic can read it, and so can the server.')
   return open('anyone following this place can read it.')
+}
+
+// The nick a message by IRC was with, or goes to: the first of theirs.
+function nicksOf(contact: Contact, address: string | null = null): string[] {
+  return address === null ? contact.nicks.slice(0, 1) : [address]
+}
+
+// Someone on another network shows on IRC under a nick with a mark of it, and
+// whoever passes messages on between the two reads them.
+function gateway(nicks: string[]): string {
+  const marks = nicks.map((nick) => /.\|(mt|mc|bc|ns)$/i.exec(nick)?.[1].toLowerCase())
+  const mark = marks.find((m) => m !== undefined)
+  if (mark === undefined) return ''
+  const other = mark === 'bc' ? 'bitchat' : mark === 'ns' ? 'their network' : 'their radio'
+  return ', and so can the gateway between irc and ' + other
 }
 
 function byRadio(name: string, lock: Lock): Privacy {

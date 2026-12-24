@@ -9,11 +9,11 @@ The line at the top of **chats** says how messages go out right now, such as `lo
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
 2. **LoRa**, while your radio has heard any other in the last 15 minutes and knows theirs.
 3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it. If you two keep to one relay, it waits for that one.
-4. **IRC**, if they have a nick. A server with a bridge carries it into the mesh.
+4. **IRC**, if they have a nick. A server with a gateway carries it into the mesh.
 
 If nothing else reaches someone you added in person, the message waits for their phone. A channel goes over the radio while others are heard, and over IRC otherwise, if it's on both.
 
-A message never goes two ways at once: a bridge copies one path onto the other, so people would get it twice.
+A message never goes two ways at once: a gateway copies one path onto the other, so people would get it twice.
 
 ### ntfy
 
@@ -36,11 +36,11 @@ ntfy topics aren't private: the server reads every message. A machine that shoul
 
 A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a town: ekho lists the towns with that name, with their region and country, and **follow** joins the town's place, about 5 km across. Bulgarian towns work in Cyrillic too (`Русе`). Or type the place's code, the way Bitchat names it (`gcx4z`, also called a [geohash](https://geohash.org)): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km. Share the code so others can join. Add a name after it to call the place that (`gcx4z york`), or rename it later from its details. Each place becomes a chat named for its town (**York**), or **near** one when no town is inside it (**near York**), or the biggest town's **area** for a bigger place (**York area**); your own name wins. A place doesn't follow town limits: people just across its edge are in the next one. Its details show its region and country, its size and its code. A place far from any town is called by its code (`#gcx4z`). Town names come from a list built into ekho (adapted from [GeoNames](https://www.geonames.org), CC BY 4.0), so they work offline. Places are marked `bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. Tap a name to see who it is, or to join them with someone you know (see [[People]]). You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
 
-#### Places a bridge copies onto a channel
+#### Places a gateway copies onto a channel
 
-Some IRC servers run a bridge, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the bridge's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **show as one chat** and **keep apart**. ekho never joins them by itself.
+Some IRC servers run a gateway, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the gateway's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **show as one chat** and **keep apart**. ekho never joins them by itself.
 
-As one chat, the place moves into the channel, and every message is marked with where it came from (`[lora]`, `[irc]`, `[bitchat]`). A message that arrived both ways shows once, marked with both (`[irc + bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the bridge passes it on to the place: the line above the message box says so. Your own messages that the bridge copies back fold into the one you sent. **split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
+As one chat, the place moves into the channel, and every message is marked with where it came from (`[lora]`, `[irc]`, `[bitchat]`). A message that arrived both ways shows once, marked with both (`[irc + bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the gateway passes it on to the place: the line above the message box says so. Your own messages that the gateway copies back fold into the one you sent. **split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
 
 If you haven't joined them, your message in the place still shows in the channel as yours, marked **copied from** the place, and the same the other way round.
 
@@ -73,10 +73,10 @@ A message goes by whichever way is up. When that stops being private, because No
 
 <br clear="right">
 
-| Lock        | Path                                                                                              | Who can read it                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                  |
-| not private | IRC, a public radio channel, places, ntfy                                                         | The server, the bridge, or anyone listening: write as if it's public. |
+| Lock        | Path                                                                                              | Who can read it                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                   |
+| not private | IRC, a public radio channel, places, ntfy                                                         | The server, the gateway, or anyone listening: write as if it's public. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 

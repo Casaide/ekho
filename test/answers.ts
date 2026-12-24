@@ -1,11 +1,14 @@
 import tap from 'bare-tap'
-import Messenger, { isEmoji } from '../lib/messenger.ts'
+import Heard from '../lib/heard.ts'
+import Messenger from '../lib/messenger.ts'
+import { isEmoji } from '../lib/reactions.ts'
+import { brief } from '../lib/brief.ts'
 import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Notifier from '../lib/notifier.ts'
 import Irc from '../lib/irc.ts'
 import type { Message } from '../lib/types.ts'
-import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle, typing } from './helpers.ts'
+import { FakeLog, FakeNostr, FakeRadio, FakeStream, clock, settle, typing } from './helpers.ts'
 
 const { test } = tap
 
@@ -422,6 +425,237 @@ test("a radio's reaction that a bridge writes on irc shows on its message", (t) 
   const long = say('ivo', 'ok so lets go')
   say('mila', '↩️ "ivo: ok so…": 🔥')
   t.deepStrictEqual([on(dots), on(long)], [[], ['🔥']])
+})
+
+// A mesh channel paired with one on IRC, where the bridge's copies come first,
+// as while no radio has been heard for a while.
+function bridged() {
+  const { now, tick } = clock(Date.now())
+  const heard = new Heard({ now })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#hills', now, heard })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  const room = messenger.channel!
+  const say = (nick: string, text: string, to = '#hills') =>
+    stream.serve(':' + nick + '!u@h PRIVMSG ' + to + ' :' + text + '\r\n')
+  const hear = (text: string, more: object = {}) =>
+    radio.emit('message', {
+      from: LENA,
+      name: 'Lena@hill',
+      text,
+      snr: 5,
+      rssi: -90,
+      hops: 1,
+      direct: false,
+      channel: 0,
+      reply: null,
+      emoji: false,
+      ...more
+    })
+  const reacted = () => {
+    const { text, opts } = radio.sent.at(-1)!
+    return [text, opts.reply]
+  }
+  // No radio heard lately, so IRC's copies count.
+  const quiet = () => tick(60 * 60 * 1000)
+  return { messenger, radio, room, say, hear, reacted, quiet }
+}
+
+test("a radio's line seen on irc first is still answered the radio's way", (t) => {
+  const { messenger, room, say, hear, reacted } = bridged()
+  say('Lena_hill|mt', 'anyone up?')
+  hear('anyone up?', { id: 41 })
+  t.equal(messenger.thread(room).length, 1, 'one line')
+  const [line] = messenger.thread(room)
+  t.equal(line.from, 'Lena@hill')
+  messenger.react(line, '👍')
+  t.deepStrictEqual(reacted(), ['👍', { id: 41, emoji: true }])
+  t.equal(line.reactions!.length, 1)
+
+  hear('anyone up?', { id: 42 })
+  t.equal(messenger.thread(room).length, 2, 'said again: another line')
+})
+
+test("a reply and a reaction seen on irc first become the radio's too", (t) => {
+  const { messenger, room, say, hear } = bridged()
+  say('Lena_hill|mt', 'snow up here today')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: snow up...": how deep?')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: snow up...": 👍')
+  hear('snow up here today', { id: 41 })
+  const ivo = { from: '!0b1a6000', name: 'Ivo' }
+  hear('how deep?', { ...ivo, id: 42, reply: 41 })
+  hear('👍', { ...ivo, id: 43, reply: 41, emoji: true })
+  const [snow, deep] = messenger.thread(room)
+  t.deepStrictEqual([deep.text, deep.reply!.packet, deep.packet], ['how deep?', 41, 42])
+  const { on, lines } = messenger.reactions(room)
+  t.equal(messenger.thread(room).length - lines.size, 2, 'two lines show')
+  t.equal(snow.reactions!.length + (on.get(snow) ?? []).length, 1, 'and one 👍')
+})
+
+test('in a list or a notification a reaction is said in words', (t) => {
+  t.equal(brief('↩️ "Hill|mt: Check": ✅'), 'reacted ✅ to “Check”')
+  t.equal(brief('↩️ "Hill|mt: snow up...": ❤️'), 'reacted ❤️ to “snow up…”')
+  t.equal(brief('↩️ "Hill|mt: snow up...": how deep?'), '↩️ Hill: how deep?')
+  t.equal(brief('✈️'), '✈️', 'an emoji alone is a message')
+})
+
+test("a radio's reaction to an irc line the bridge said on the mesh shows on that line", (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const ivo = { from: '!0b1a6000', name: 'Ivo', emoji: true }
+  say('petar', 'https://example.com/snow')
+  hear('petar: https://example.com/snow', { ...irc, id: 51 })
+  hear('😅', { ...ivo, id: 52, reply: 51 })
+  const [link] = messenger.thread(room)
+  t.equal(messenger.thread(room).length, 1)
+  t.deepStrictEqual(
+    link.reactions!.map((r) => r.emoji),
+    ['😅']
+  )
+
+  quiet()
+  const ours = messenger.send(room, 'who is up there today?')
+  t.equal(ours.via, 'irc')
+  hear('who is up there today?', { ...irc, id: 53 })
+  hear('👍', { ...ivo, id: 54, reply: 53 })
+  t.equal(ours.reactions!.length, 1, 'ours too')
+
+  say('petar', 'ok')
+  say('maria', 'ok')
+  hear('ok', { ...irc, id: 55 })
+  hear('👍', { ...ivo, id: 56, reply: 55 })
+  const last = messenger.thread(room).at(-1)!
+  t.equal(last.text, '↩️ 👍', 'whose it is not known: a line of its own')
+  t.equal(brief(last.text), 'reacted 👍')
+})
+
+test('a line the bridge said on the mesh is only ever kept with the one it is', (t) => {
+  const { messenger, room, say, hear } = bridged()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const find = (id: number) => messenger.thread(room).filter((m) => m.repeated?.includes(id))
+  say('petar', 'the hut has power again')
+  say('maria', 'petar said the hut has power again, great')
+  hear('the hut has power again', { ...irc, id: 61 })
+  t.deepStrictEqual(
+    find(61).map((m) => m.from),
+    ['petar'],
+    'the whole line, not a part of another'
+  )
+
+  say('dom[m]', 'ok')
+  hear('dom[m]: ok', { ...irc, id: 62 })
+  t.equal(find(62).length, 1)
+
+  messenger.mute(messenger.thread(room)[0])
+  say('petar', 'see you there')
+  say('maria', 'see you there')
+  hear('see you there', { ...irc, id: 63 })
+  t.equal(find(63).length, 0, "one hidden may be the one, so it isn't maria's")
+})
+
+test('a paste the bridge repeats a line at a time takes an answer to any of them', (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  // Past what queued while the radio connected, which is never joined.
+  quiet()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const lines = ['bring these:', 'rope', 'two lamps', 'water', 'gloves', 'a map']
+  for (const line of lines) say('petar', line)
+  lines.forEach((line, i) => hear('petar: ' + line, { ...irc, id: 71 + i }))
+  const paste = messenger.thread(room).at(-1)!
+  t.equal(paste.text, lines.join('\n'))
+
+  hear('👍', { from: '!0000d00d', name: 'Ivo', id: 90, reply: 71, emoji: true })
+  hear('🎒', { from: '!0000d00d', name: 'Ivo', id: 91, reply: 76, emoji: true })
+  t.deepStrictEqual(
+    paste.reactions?.map((r) => r.emoji),
+    ['👍', '🎒']
+  )
+})
+
+test('an answer by radio to a message not here is taken beside one also sent in a log', (t) => {
+  const { messenger, hear } = setup()
+  hear('hi', { id: 11 })
+  const lena = messenger.contacts.byNode(LENA)!
+  messenger.thread(lena)[0].copies = 1
+  hear('yes', { id: 12, reply: 99 })
+  t.equal(messenger.thread(lena).at(-1)!.text, 'yes')
+})
+
+test('the same answer to two messages, seen on irc first, stays with each', (t) => {
+  const { messenger, room, say, hear } = bridged()
+  say('Lena_hill|mt', 'coming on friday then?')
+  say('Lena_hill|mt', 'bring the ropes too?')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: coming on...": yes')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: bring the...": yes')
+  hear('coming on friday then?', { id: 41 })
+  hear('bring the ropes too?', { id: 42 })
+  hear('yes', { from: '!0b1a6000', name: 'Ivo', id: 43, reply: 41 })
+  const [, , friday, ropes] = messenger.thread(room)
+  t.deepStrictEqual([friday.packet, friday.reply!.packet], [43, 41])
+  t.equal(ropes.via, 'irc')
+})
+
+test("a name cut to fit a nick is still that radio's", (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  say('The_old_hut_above_the_villa|mt', 'come on over')
+  hear('come on over', { id: 41, name: 'The old hut above the village' })
+  t.equal(messenger.thread(room).length, 1)
+
+  quiet()
+  say('The_old|mt', 'fire is lit')
+  hear('fire is lit', { id: 42, name: 'The old hut' })
+  t.equal(messenger.thread(room).length, 3, "one with room left wasn't cut")
+
+  quiet()
+  say('Old_mill_by_the_river_W|mt', 'test')
+  hear('test', { id: 43, name: 'Old mill by the river W 2' })
+  t.equal(messenger.thread(room).length, 5, 'nor one a letter short of full')
+})
+
+test('from someone joined across both paths, irc first, too', (t) => {
+  const { messenger, hear, say, reacted } = bridged()
+  const lena = messenger.contacts.add({ name: 'Lena', node: LENA, nicks: ['lena'] })
+  say('lena', 'coming?', 'ana')
+  hear('coming?', { id: 41, direct: true })
+  t.equal(messenger.thread(lena).length, 1)
+  messenger.react(messenger.thread(lena)[0], '👍')
+  t.deepStrictEqual(reacted(), ['👍', { id: 41, emoji: true }])
+})
+
+test('someone muted on the radio stays apart', (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  hear('hi', { id: 40 })
+  messenger.mute(messenger.thread(room)[0])
+  quiet()
+  say('Lena_hill|mt', 'anyone up?')
+  hear('anyone up?', { id: 41 })
+  t.notOk(messenger.thread(room).some((m) => m.packet === 41))
+  t.equal(messenger.thread(room).at(-1)!.via, 'irc')
+})
+
+test("what irc said of a line that's now the radio's goes on linked devices too", async (t) => {
+  const { messenger: phone, room, say, hear } = bridged()
+  const feed = new FakeLog()
+  const hub = new Hub(phone, feed as never)
+  hub.snapshot()
+  const mac = new Messenger({ mesh: true, ircChannel: '#hills' })
+  const mirror = new Mirror(mac, feed as never, new FakeLog() as never)
+  say('Lena_hill|mt', 'anyone up?')
+  const [line] = phone.thread(room)
+  line.unnamed = 'irc.example.net'
+  phone.emit('update', line)
+  await settle()
+  await mirror.update()
+  t.equal(mac.thread(mac.contacts.get(room.id)!)[0].unnamed, 'irc.example.net')
+  hear('anyone up?', { id: 41 })
+  await settle()
+  await mirror.update()
+  const [theirs] = mac.thread(mac.contacts.get(room.id)!)
+  t.deepStrictEqual([theirs.via, theirs.unnamed, theirs.from], ['lora', undefined, 'Lena@hill'])
 })
 
 test('from a linked device, what a reply over nostr answers goes with it', async (t) => {
