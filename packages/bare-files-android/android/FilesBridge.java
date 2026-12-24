@@ -15,7 +15,10 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
+import java.util.Random;
 import org.json.JSONException;
 
 // Between the addon and Android's files: one the user picks is handed over
@@ -25,6 +28,9 @@ public class FilesBridge {
   static native void nativeOnPicked(int id, int fd, String name, long size);
 
   static native void nativeOnShared();
+
+  // This run of ekho, to tell an answer to it from one to a run before.
+  static final int RUN = new Random().nextInt();
 
   private static Application app;
   // Set once the addon is loaded and its native method registered: a
@@ -44,7 +50,27 @@ public class FilesBridge {
     app.startActivity(intent);
   }
 
-  // `fd` is -1 when nothing was picked, -2 when it couldn't be opened.
+  // The same for a photo taken now, in the phone's camera app.
+  public static void take(int id) {
+    Intent intent = new Intent(app, TakeActivity.class);
+    intent.putExtra("id", id);
+    intent.putExtra("run", RUN);
+    String now = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
+    intent.putExtra("name", "photo-" + now + ".jpg");
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    app.startActivity(intent);
+  }
+
+  // Brings the app itself to the front, starting it if it isn't running.
+  static Intent launch(Context context) {
+    Intent launch =
+        context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    return launch;
+  }
+
+  // `fd` is -1 when nothing was picked, -2 when it couldn't be opened, -3 when
+  // there's no camera app, -4 when the photo it took couldn't be read.
   static void done(int id, int fd, String name, long size) {
     if (registered) nativeOnPicked(id, fd, name, size);
   }

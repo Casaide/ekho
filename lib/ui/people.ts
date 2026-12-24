@@ -28,7 +28,9 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
       [
         contact !== null
           ? ui.face(contact)
-          : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name)),
+          : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name), 38, {
+              picture: publicPicture(ui, person)
+            }),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
             text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
@@ -66,6 +68,15 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   if (!messenger.canOpen(msg)) return row
   row.style = { ...row.style, cursor: 'pointer' }
   return press(row, () => ui.showInfo(messenger.placePerson(msg)))
+}
+
+// The picture on the public profile of someone on IRC, or null.
+function publicPicture(ui: Ui, person: Person): string | null {
+  for (const { nick } of person.nicks) {
+    const found = ui.publics?.ofNick(nick) ?? null
+    if (found !== null) return ui.shownBy(found)
+  }
+  return null
 }
 
 export function contactOf(ui: Ui, person: Person): Contact | null {

@@ -8,6 +8,7 @@ import ProfileLinks from './profile-link.ts'
 import ProfileNostr from './profile-nostr.ts'
 import type Messenger from './messenger.ts'
 import type { Profile } from './profiles.ts'
+import type { Shown } from './public-profiles.ts'
 import type { Member } from './rooms.ts'
 import type { Contact } from './types.ts'
 
@@ -199,6 +200,11 @@ export default class Profiling {
   // The file of the picture on someone's card in a private channel.
   member({ key, at, picture }: Member): string | null {
     return this._file('member-' + key, at, picture)
+  }
+
+  // The file of the picture in someone's public profile.
+  shown({ key, at, picture }: Shown): string | null {
+    return this._file('public-' + key, at, picture)
   }
 
   // The file of the picture set for a room, or null for none.

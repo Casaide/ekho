@@ -11,6 +11,9 @@ export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
   // device sends none.
   pick?: (() => Promise<Picked | null>) | null
+  // Have them take a photo now, the same way. Without it, there's no camera
+  // to ask here.
+  take?: (() => Promise<Picked | null>) | null
   // Open one that was saved.
   open?: (ref: string) => void
   // Whether a contact's phone is close by, over Bluetooth.
@@ -18,6 +21,9 @@ export interface AttachmentsOptions {
   // Shows photos in the chat; without it they're files like any other.
   photos?: Photos | null
 }
+
+// More than a photo takes.
+const PHOTO = 50 * 1024 * 1024
 
 interface Link {
   conn: any
@@ -35,6 +41,7 @@ export default class Attachments extends EventEmitter {
 
   _messenger: Messenger
   _pick: (() => Promise<Picked | null>) | null
+  _take: (() => Promise<Picked | null>) | null
   _open: (ref: string) => void
   _near: (contact: Contact) => boolean
   _photos: Photos | null
@@ -52,6 +59,7 @@ export default class Attachments extends EventEmitter {
 
     this._messenger = messenger
     this._pick = opts.pick ?? null
+    this._take = opts.take ?? null
     this._open = opts.open ?? noop
     this._near = opts.near ?? (() => false)
     this._photos = opts.photos ?? null
@@ -108,6 +116,11 @@ export default class Attachments extends EventEmitter {
     this._known()
   }
 
+  // Whether a photo can be taken here.
+  get takes(): boolean {
+    return this._take !== null
+  }
+
   // Why no file can go to a contact, in words for the user, or null when
   // one can.
   why(contact: Contact): string | null {
@@ -134,11 +147,40 @@ export default class Attachments extends EventEmitter {
   }
 
   // Have the user pick a file, and offer it. False if they didn't. Rejects
-  // with EMPTY or NO_SPACE, or as the picker does.
-  async send(contact: Contact): Promise<boolean> {
-    const picked = await this._pick!()
+  // with EMPTY or NO_SPACE, NOBODY if it can't go to them any more, or as the
+  // picker does.
+  send(contact: Contact): Promise<boolean> {
+    return this._ask(contact, this._pick!)
+  }
+
+  // The same with a photo they take now. Rejects with NO_CAMERA or NO_PHOTO
+  // too.
+  async take(contact: Contact): Promise<boolean> {
+    // Before, as the photo is nowhere else.
+    await this.files.room(PHOTO)
+    return this._ask(contact, this._take!)
+  }
+
+  async _ask(contact: Contact, ask: () => Promise<Picked | null>): Promise<boolean> {
+    let { id } = contact
+    // Joined with someone while they choose: it's theirs.
+    const merged = (from: any, to: any) => {
+      if (from === id) id = to
+    }
+    this._messenger.on('merged', merged)
+    let picked: Picked | null
+    try {
+      picked = await ask()
+    } finally {
+      this._messenger.off('merged', merged)
+    }
     if (picked === null) return false
-    await this.offer(contact, picked)
+    const now = this._messenger.contacts.get(id)
+    if (now === null || this.why(now) !== null) {
+      picked.close()
+      throw new Error('NOBODY')
+    }
+    await this.offer(now, picked)
     return true
   }
 

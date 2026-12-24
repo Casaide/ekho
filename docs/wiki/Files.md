@@ -10,6 +10,12 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
 3. If it's a photo, it shows in your chat. They see its name and size, and choose **download** or **no thanks**. Nothing is sent before they say yes.
 
+## Take a photo and send it
+
+On Android, tap the three dots, then **take a photo**. Your phone's camera opens; once you say the photo is good, it's offered to them like any file. Going back from the camera sends nothing.
+
+The photo isn't kept in your gallery, only a smaller copy in the chat. ekho sends the picture alone, without where or when it was taken, which many cameras write into a photo. A photo or file you choose yourself goes as it is.
+
 ## From another app
 
 On Android, ekho is in the share menu of other apps: photos, files, links and words.

@@ -7,6 +7,7 @@ import { describes, labelOf, parse, stateOf } from './describes.ts'
 import type { Description } from './describes.ts'
 import { PROTOCOL, RECORD, messages } from './fleet-codec.ts'
 import type { Fields } from './fleet-codec.ts'
+import FleetLog, { inShort } from './fleet-log.ts'
 
 // Where the DHT comes from (lib/devices.ts), as for direct connections.
 interface Net {
@@ -46,6 +47,14 @@ export interface Happened {
   at: number | null
 }
 
+// A line of what one thing reported, as shown in its log.
+export interface Line {
+  text: string
+  detail: string
+  failed: boolean
+  at: number
+}
+
 // How far into a Master Control's record we are.
 export interface Place {
   epoch: string
@@ -74,6 +83,7 @@ interface Fleet {
   // The one it had when last connected, until that's too long ago.
   had: Role | null
   things: Map<string, Thing>
+  log: FleetLog
   conn: any
   dialing: boolean
   send: ((m: Fields) => void) | null
@@ -212,6 +222,7 @@ export default class Fleets extends EventEmitter {
         role: null,
         had: null,
         things: new Map(),
+        log: new FleetLog(),
         conn: null,
         dialing: false,
         send: null,
@@ -269,6 +280,25 @@ export default class Fleets extends EventEmitter {
   // Those approved there, in the order it named them.
   things(key: string): Thing[] {
     return [...(this._fleets.get(key)?.things.values() ?? [])]
+  }
+
+  // All it reported lately, newest first.
+  log(key: string, thing: string): Line[] {
+    const fleet = this._fleets.get(key)
+    const about = fleet?.things.get(thing)?.about
+    if (fleet === undefined || about === undefined) return []
+    return fleet.log
+      .of(thing)
+      .map(({ kind, name, detail, who, ok, at }) => {
+        if (kind === 'event') {
+          const label = about.events.get(name)?.label ?? inShort(name)
+          return { text: label + (who === null ? '' : ' · ' + who), detail, failed: false, at }
+        }
+        const label = about.commands.find((one) => one.name === name)?.label ?? inShort(name)
+        const text = ran(who ?? 'someone', label, stateOfRun(ok))
+        return { text, detail, failed: ok === false, at }
+      })
+      .reverse()
   }
 
   // Runs it once. False when it can't be asked for now: nothing waits to be
@@ -491,7 +521,10 @@ export default class Fleets extends EventEmitter {
     this._told(fleet)
     if (fleet.role === 'pending') {
       // One that keeps a record says nothing to those it hasn't let in.
-      if (fleet.follow !== null) fleet.things.clear()
+      if (fleet.follow !== null) {
+        fleet.things.clear()
+        fleet.log.clear()
+      }
     } else this._follow(fleet)
     this.emit('change', fleet.key)
   }
@@ -538,13 +571,21 @@ export default class Fleets extends EventEmitter {
 
   _onevent(fleet: Fleet, m: Fields): void {
     const thing = fleet.things.get(b4a.toString(m.key, 'hex'))
-    const event = thing?.about.events.get(m.name)
-    if (thing === undefined || event === undefined) return
+    if (thing === undefined) return
     // Only by its own name can it be told to be from what you just ran.
     const mine = [...fleet.pending.values()].find(
       (one) => one.label !== null && one.name === m.name && one.thing.key === thing.key
     )
-    const text = event.label + (mine === undefined ? '' : ' · you')
+    const who = mine === undefined ? null : 'you'
+    const name = short(m.name)
+    if (name !== null) {
+      const detail = inShort(anyOf(m.payload))
+      fleet.log.add(thing.key, { kind: 'event', name, detail, who, ok: null, at: this._now() })
+      this.emit('change', fleet.key)
+    }
+    const event = thing.about.events.get(m.name)
+    if (event === undefined) return
+    const text = event.label + (who === null ? '' : ' · ' + who)
     const said = this._say(fleet, thing, { text, change: event.change, at: null })
     if (said && mine !== undefined) mine.told = true
   }
@@ -564,7 +605,10 @@ export default class Fleets extends EventEmitter {
   _follow(fleet: Fleet): void {
     if (fleet.follow === null || fleet.role === null || fleet.role === 'pending') return
     const place = this.places[fleet.key] ?? { epoch: '', since: 0 }
-    const since = Math.min(place.since, ...Object.values(place.missing ?? {}).map((s) => s - 1))
+    // The log starts empty at each start, so all that's kept is asked for: the
+    // chat takes only what it hasn't had.
+    const missing = Object.values(place.missing ?? {}).map((s) => s - 1)
+    const since = Math.min(place.since, fleet.log.last, ...missing)
     fleet.asked = true
     fleet.follow({ type: 'follow', epoch: place.epoch, since })
   }
@@ -579,18 +623,43 @@ export default class Fleets extends EventEmitter {
       const at = this.places[fleet.key]
       if (at?.epoch === m.epoch && m.last >= at.since) return
       this.places[fleet.key] = { epoch: m.epoch, since: 0 }
+      fleet.log.clear()
       this.emit('place')
       return
     }
     const place = this.places[fleet.key]
     if (m.type !== 'happened' || place === undefined) return
     if (!Number.isInteger(m.seq) || typeof m.key !== 'string' || !KEY.test(m.key)) return
+    this._note(fleet, m)
     this._take(fleet, place, m)
     // All of it came: nothing is waiting of what brought nothing.
     if (m.seq < fleet.last) return
     for (const key of Object.keys(place.missing ?? {})) {
       if (!fleet.held.some((one) => one.key === key)) delete place.missing![key]
     }
+  }
+
+  _note(fleet: Fleet, m: Record<string, any>): void {
+    if (m.seq <= fleet.log.last) return
+    fleet.log.last = m.seq
+    if (m.name === null || (m.kind !== 'event' && m.kind !== 'run')) return
+    const during = m.during?.name === m.name ? m.during.by : null
+    fleet.log.add(m.key, {
+      kind: m.kind,
+      name: m.name,
+      detail: m.detail,
+      who: this._who(m.kind === 'run' ? m.by : during),
+      ok: m.payload.ok,
+      at: this._when(m)
+    })
+    this.emit('change', fleet.key)
+  }
+
+  // One nobody answered, such as one cut off by a restart there, is told
+  // after it: it began before.
+  _when(m: Record<string, any>): number {
+    const when = m.kind === 'run' && m.payload.ok === null ? (m.began ?? m.ts) : m.ts
+    return Number.isInteger(when) ? Math.min(when * 1000, this._now()) : this._now()
   }
 
   _take(fleet: Fleet, place: Place, m: Record<string, any>): void {
@@ -645,10 +714,7 @@ export default class Fleets extends EventEmitter {
       if (m.seq > fleet.last || fleet.missed++ >= MOST_MISSED) this._say(fleet, thing, what)
       else this.emit('happened', fleet.key, what)
     }
-    // One nobody answered, such as one cut off by a restart there, is told
-    // after it: it began before.
-    const when = m.payload.ok === null ? (m.began ?? m.ts) : m.ts
-    const at = Number.isInteger(when) ? Math.min(when * 1000, this._now()) : this._now()
+    const at = this._when(m)
     if (m.kind === 'event') {
       const event = thing.about.events.get(m.name)
       if (event === undefined) return
@@ -666,8 +732,7 @@ export default class Fleets extends EventEmitter {
     const who = this._who(m.by)
     const command = thing.about.commands.find((one) => one.name === m.name)
     if (command === undefined) return
-    const state = ok === true ? 'done' : ok === false ? 'failed' : 'unknown'
-    say({ text: ran(who ?? 'someone', command.label, state), change: false, at })
+    say({ text: ran(who ?? 'someone', command.label, stateOfRun(ok)), change: false, at })
   }
 
   // Someone in a room as its Master Control names them: us, by what we're
@@ -696,6 +761,12 @@ export default class Fleets extends EventEmitter {
   // By key: it may have been described again since it was asked.
   _ended(fleet: Fleet, { thing, name, label, told }: Asked, run: Run): void {
     thing.runs.set(name, run)
+    // One that keeps a record says it itself.
+    if (label !== null) {
+      const ok = run.state === 'unknown' ? null : run.state === 'done'
+      const at = this._now()
+      fleet.log.add(thing.key, { kind: 'run', name, detail: '', who: 'you', ok, at })
+    }
     this.emit('change', fleet.key)
     // An event of that name was said to be yours already.
     if (label !== null && !(told && run.state === 'done')) {
@@ -735,8 +806,8 @@ export default class Fleets extends EventEmitter {
   }
 }
 
-// One message of a record, only what's read of it: not what an event carries,
-// but how a run ended.
+// One message of a record, only what's read of it: what an event carries in
+// short, and how a run ended.
 function lineOf(json: string): Record<string, any> {
   const m = parse(json, LONGEST_CARRIED)
   const { type, epoch, last, seq, key, kind, name, ts, began, payload, by, during } = m
@@ -750,6 +821,7 @@ function lineOf(json: string): Record<string, any> {
     name: short(name),
     ts: Number.isInteger(ts) ? ts : null,
     began: Number.isInteger(began) ? began : null,
+    detail: kind === 'event' ? inShort(payload) : '',
     payload: { ok: typeof payload?.ok === 'boolean' ? payload.ok : null },
     by: whoOf(by),
     during: during?.by === undefined ? null : { name: short(during.name), by: whoOf(during.by) }
@@ -762,6 +834,19 @@ function whoOf(by: any): object | null {
 
 function short(value: unknown): string | null {
   return typeof value === 'string' && value.length <= LONGEST_NAME ? value : null
+}
+
+function stateOfRun(ok: boolean | null): Run['state'] {
+  return ok === true ? 'done' : ok === false ? 'failed' : 'unknown'
+}
+
+function anyOf(json: string): unknown {
+  if (json.length > LONGEST_CARRIED) return null
+  try {
+    return JSON.parse(json)
+  } catch {
+    return null
+  }
 }
 
 // Someone ran something, and how it went.

@@ -47,8 +47,11 @@ add_dex(
   SOURCES
     android/FilesBridge.java
     android/OpenActivity.java
+    android/Plain.java
     android/ShareActivity.java
     android/Shared.java
+    android/TakeActivity.java
+    android/Taken.java
   INCLUDE_JARS
     ${android_jar}
 )

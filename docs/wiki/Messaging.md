@@ -59,7 +59,7 @@ The message box runs along the bottom. Under what you type, **private** or **not
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The three dots at its left have the rest: **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The three dots at its left have the rest: **take a photo** and **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 

@@ -323,6 +323,7 @@ export default class AlwaysOn extends EventEmitter {
       nick: setup.nick,
       password: setup.password || null,
       channels: setup.channels,
+      realname: setup.realname,
       // The nick held is most likely the phone's: never take it over.
       reclaim: () => false
     })

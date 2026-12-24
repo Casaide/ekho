@@ -60,6 +60,8 @@ Then open the room and tap **controls**. Each machine shows what you can do, the
 
 The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 
+For everything a machine reported, tap **log ›** under its controls: each thing it said, with the start of what it sent along, and each command, newest first. The log isn't saved on your phone. Restart ekho and it's there again only if your Master Control keeps a record.
+
 ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. The details are also where you give the room a picture, which only you see. A linked Mac shows the chat, not the controls, and no longer has the room once unlinked.
 
 <br clear="right">

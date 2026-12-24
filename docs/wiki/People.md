@@ -10,7 +10,18 @@ Talking to someone doesn't make them a contact. Open them (tap their name, or th
 
 In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
 
-Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
+Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it unless you make it public: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
+
+### Show it to everyone
+
+Turn on **show my profile to everyone** on the same screen, and people who use ekho see your picture, name and line without either of you adding the other. It's off until you turn it on.
+
+- **Who sees it:** people in the same IRC channels as you, and anyone who has your Nostr key, in other Nostr apps too. People who know you only by radio or from a Bitchat place don't.
+- **What it gives away:** it's kept on your Nostr relays, where anyone can read it, and it shows that your IRC nick and your Nostr key are both you.
+- **Turning it off** takes it down, but copies people made can stay. Do it while Nostr is on, and before you uninstall ekho: neither turning Nostr off nor uninstalling takes it down.
+- On some IRC servers, turning it on or off reconnects you for a moment.
+
+You see theirs the same way: their picture in chats, and their name and line on their info, marked **from their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.
 
 Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 

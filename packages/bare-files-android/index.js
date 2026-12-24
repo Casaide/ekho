@@ -12,6 +12,18 @@ const waiting = new Map()
 // open for reading, or null if they cancelled; rejects if it couldn't be
 // opened.
 exports.pick = function pick() {
+  return ask(binding.pick)
+}
+
+// Have the user take a photo in the phone's camera app. Resolves as `pick`
+// does; rejects with NO_CAMERA when no app here takes one, or NO_PHOTO if
+// what it took couldn't be read. If the system ended this app meanwhile, the
+// photo is in `shared` at its next start.
+exports.take = function take() {
+  return ask(binding.take)
+}
+
+function ask(open) {
   if (!ready) {
     ready = true
     binding.init((id, fd, name, size) => {
@@ -22,6 +34,8 @@ exports.pick = function pick() {
       }
       waiting.delete(id)
       if (fd === -1) pending.resolve(null)
+      else if (fd === -3) pending.reject(new Error('NO_CAMERA'))
+      else if (fd === -4) pending.reject(new Error('NO_PHOTO'))
       else if (fd < 0) pending.reject(new Error("Couldn't open the file"))
       else pending.resolve({ fd, name, size: size < 0 ? null : size })
     })
@@ -30,7 +44,7 @@ exports.pick = function pick() {
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
     try {
-      binding.pick(id)
+      open(id)
     } catch (err) {
       waiting.delete(id)
       reject(err)
