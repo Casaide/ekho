@@ -2267,7 +2267,6 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._contact.left()
-    if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()
@@ -2290,6 +2289,7 @@ export default class Ui extends EventEmitter {
     if (this.selected === null && ABOUT.includes(this.page)) {
       this.page = this.tab
     }
+    if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 

@@ -250,6 +250,21 @@ test('no more sites are asked than the chat asks, and nothing is kept once left'
   t.equal(ui._gallery._list.content.children.length, 0)
 })
 
+test('left with a finger on it, what it shows stays until that lifts', async (t) => {
+  const { ui, hear, lena } = chat(t)
+  hear(HUT)
+  ui.showInfo(lena)
+  await press(ui, 'photos, files and links')
+  const { content } = ui._gallery._list
+  const held = (content.children[0] as any).children[0]
+  held.emit('pointerdown', { x: 2, y: 2 })
+  ui.goBack()
+  t.notOk(held.destroyed)
+  held.emit('pointercancel')
+  await wait(50)
+  t.equal(content.children.length, 0)
+})
+
 test('many links come a page at a time, and one new preview redraws only its own row', async (t) => {
   const { ui, hear, lena, known } = chat(t)
   for (let i = 0; i < 40; i++) hear('https://example.test/' + i)
