@@ -1470,17 +1470,21 @@ export default class Thread {
 
   // To where the reader was in the details, once there's that much to scroll:
   // it's laid out at the end of this turn, and Android's can take longer. Until
-  // then another redraw keeps the place it was going to.
-  _down(sheet: Sheet, long: any, tries = 100): void {
+  // then another redraw keeps the place it was going to. What's shorter now ends
+  // above that place; `got` is as far as it went, and above that the reader has
+  // scrolled since.
+  _down(sheet: Sheet, long: any, tries = 100, got = 0): void {
     if (sheet.down === 0) {
       sheet.box = long
       return
     }
     setTimeout(() => {
       if (long.destroyed) return
-      long.contentOffset = { y: sheet.down }
-      if (tries > 0 && Math.abs(long.contentOffset.y - sheet.down) > 1) {
-        return this._down(sheet, long, tries - 1)
+      const moved = long.contentOffset.y < got
+      if (!moved) long.contentOffset = { y: sheet.down }
+      const { y } = long.contentOffset
+      if (!moved && tries > 0 && Math.abs(y - sheet.down) > 1) {
+        return this._down(sheet, long, tries - 1, y)
       }
       sheet.box = long
     }, 16)
