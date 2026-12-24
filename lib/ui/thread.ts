@@ -147,6 +147,17 @@ const { Clipboard, TextFragment, WebView } = native
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
 // How many of them show at once.
 const FIRST = 6
+// As tall as its details get before they scroll.
+const FACTS = 240
+
+// What shows of a tapped message, by its id: every reaction, and its details.
+interface Sheet {
+  id: number | null
+  emoji: boolean
+  facts: boolean
+}
+
+const closed = (): Sheet => ({ id: null, emoji: false, facts: false })
 
 // What a state means, for the details of a message.
 export function meaning(msg: Message): string {
@@ -254,7 +265,7 @@ export default class Thread {
   _detail: any
   _open: Message | null
   // Of the open message: whether every reaction shows, and its details.
-  _sheet: { id: number | null; emoji: boolean; facts: boolean }
+  _sheet: Sheet
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
@@ -392,7 +403,7 @@ export default class Thread {
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
-    this._sheet = { id: null, emoji: false, facts: false }
+    this._sheet = closed()
     this._replyTo = null
     this._replying = view({ display: 'none' })
     this._adding = []
@@ -1332,12 +1343,19 @@ export default class Thread {
     ])
   }
 
-  // Tap a message for its details; tap it again, or close, to hide them.
+  // Tap a message for what to do with it; tap it again, or close, to hide that.
   _toggle(msg: Message): void {
     this._open = this._open !== null && this._open.id === msg.id ? null : msg
     this._emoji.value = ''
     // Drawn again whole: the message it's for is marked.
     this.render()
+  }
+
+  // Back puts away what a tapped message opened; false if nothing is.
+  dismiss(): boolean {
+    if (this._open === null) return false
+    this._toggle(this._open)
+    return true
   }
 
   // What to do with a message: react and reply first, then the rest. What it is,
@@ -1350,11 +1368,11 @@ export default class Thread {
     // Gone from this thread (another conversation, or joined away).
     if (msg === null || !this.ui.messenger.thread(contact).some((m) => m.id === msg.id)) {
       this._open = null
-      this._sheet = { id: null, emoji: false, facts: false }
+      this._sheet = closed()
       this._detail.style = { display: 'none' }
       return
     }
-    if (this._sheet.id !== msg.id) this._sheet = { id: msg.id, emoji: false, facts: false }
+    if (this._sheet.id !== msg.id) this._sheet = { ...closed(), id: msg.id }
     const sheet = this._sheet
 
     this._detail.style = {
@@ -1374,10 +1392,6 @@ export default class Thread {
     }
     buttons(this._again(contact, msg))
     buttons(this._actions(msg))
-    if (sheet.facts) {
-      this._detail.appendChild(view({ gap: 8, paddingTop: 4 }, this._facts(contact, msg)))
-      buttons(this._judging(contact, msg))
-    }
     const tall = { paddingVertical: 10 }
     this._detail.appendChild(
       view({ flexDirection: 'row', justifyContent: 'space-between' }, [
@@ -1401,6 +1415,21 @@ export default class Thread {
         )
       ])
     )
+    if (!sheet.facts) return
+    const facts = view({ gap: 8 }, this._facts(contact, msg))
+    const box = view({}, [facts])
+    this._detail.appendChild(box)
+    // With a long message among them they'd push the message box off the screen:
+    // they scroll then. What scrolls has no height of its own, so it's known only
+    // once they're laid out, at the end of this turn.
+    queueMicrotask(() => {
+      if (box.destroyed || !(facts.measure().height > FACTS)) return
+      detach(facts)
+      const long = scroll({}, { height: FACTS })
+      long.content.appendChild(facts)
+      box.appendChild(long)
+    })
+    buttons(this._judging(contact, msg))
   }
 
   // What matters before anything is done with it: that it failed and why, that
@@ -1411,16 +1440,22 @@ export default class Thread {
       text(style.say(words, names), { color, fontSize: 13, lineHeight: 18 })
     const wrongs = []
     if (msg.state === 'failed') wrongs.push(says(meaning(msg), colors.failed))
-    if (this._reactions(msg).some((r) => r.address === null && r.state === 'failed')) {
-      wrongs.push(says('your reaction failed: try again', colors.failed))
+    // Not once another of ours went.
+    const ours = this._reactions(msg).filter((r) => r.address === null)
+    const last = ours.at(-1)
+    if (last?.state === 'failed') {
+      wrongs.push(says('your ' + last.emoji + ' failed: try again', colors.failed))
     }
     const sender = msg.state === 'received' ? messenger.sender(msg) : null
-    if (sender !== null && doubted(sender, msg)) {
-      const trust = messenger.trust(msg)
+    const trust = sender === null ? null : messenger.trust(msg)
+    if (sender !== null && trust === 'suspect') {
       const name = displayName(sender)
-      if (trust !== null) wrongs.push(says(explain(trust, name, msg, sender), colors.irc, [name]))
+      const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
+      wrongs.push(says(explain(trust, name, msg, sender), colors.irc, names))
     }
-    if (lineLock(messenger, contact, msg, this._via(contact)) === false) {
+    // Said by the message box already where the chat is open too.
+    const chat = privacy(messenger, contact, this._via(contact)).word
+    if (wentPrivate(messenger, contact, msg) === false && chat !== 'not private') {
       wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
     }
     return wrongs
@@ -1871,8 +1906,8 @@ export default class Thread {
     const look = style.message
     const bar = look.bar(mine, failed)
     // Theirs in Bulgarian shows in English once translated; the original is
-    // in its details, on hold.
-    // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
+    // in its details.
+    // Ours sent translated shows what we typed, and says so; what went out is in its details, like
     // the original of theirs.
     const english = mine
       ? (msg.wrote ?? null)

@@ -56,11 +56,12 @@ tap() {
   sleep 4
 }
 
+# at <words> [<x>]: where it is on the screen, for `press` and `swipe`.
 # press <words> [<x>]: what says exactly that, or starts with it; or `x`
 # pixels to the left of it, for what says nothing itself.
-press() {
+at() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-  at=$(adb shell cat /sdcard/ui.xml | python3 -c '
+  adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
     if text.startswith(sys.argv[1]):
@@ -68,12 +69,30 @@ for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.st
         left = sys.argv[2:]
         print(a - int(left[0]) if left else (a + c) // 2, (b + d) // 2)
         break
-' "$@")
+' "$@"
+}
+
+press() {
+  at=$(at "$@")
   if [ -z "$at" ]; then
     echo "nothing says $1" && return
   fi
   adb shell input tap $at
   sleep 4
+}
+
+# swipe <words> <shot>: what says that, to the left, slowly enough for a
+# picture half way.
+swipe() {
+  at=$(at "$1")
+  if [ -z "$at" ]; then
+    echo "nothing says $1" && return
+  fi
+  adb shell input swipe $at $((${at% *} - 300)) "${at#* }" 6000 &
+  sleep 3
+  shot "$2"
+  wait $!
+  sleep 3
 }
 
 shot() {
@@ -111,6 +130,25 @@ for look in calm signal; do
   shot "long-link-$look"
   start --long --look=$look "$aiko"
   shot "long-words-$look"
+done
+
+# A message tapped, its details, every reaction, and one swiped to reply.
+for look in calm signal; do
+  start --look=$look '!a7c3e91f'
+  press 'on the train now'
+  shot "message-$look"
+  press +
+  shot "message-reactions-$look"
+  adb shell input keyevent 4
+  sleep 2
+  press 'back in range'
+  press 'details'
+  press 'Details'
+  shot "message-details-$look"
+  adb shell input keyevent 4
+  sleep 2
+  swipe 'back in range' "message-swiping-$look"
+  shot "message-swiped-$look"
 done
 
 start --no-places

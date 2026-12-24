@@ -125,7 +125,7 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **reply**, **copy** and, for a translated message, **show original**. Everything known about the message is behind **details**: when it came and which way, who can read it, and who reacted.
 
-To reply without opening anything, swipe the message left.
+To reply without opening anything, swipe the words of a message left.
 
 A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. Holding a message, its preview or its picture opens it too.
 

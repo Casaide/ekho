@@ -982,6 +982,7 @@ export default class Ui extends EventEmitter {
       this._thread.offers.dismiss()
       return true
     }
+    if (this.page === 'thread' && this._thread.dismiss()) return true
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true

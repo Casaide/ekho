@@ -93,7 +93,7 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
-4. From then on, the same message from them over both paths within two minutes shows once. Tap it to see that it came both ways.
+4. From then on, the same message from them over both paths within two minutes shows once. Tap it, then **details**, to see that it came both ways.
 
 It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 

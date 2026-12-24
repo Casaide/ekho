@@ -3677,7 +3677,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   t.ok(texts(ui.root).includes('unmute'))
   messenger.unmute(messenger.muted()[0].key)
   ui.render()
-  t.ok(texts(ui.root).includes('nobody. hold a line in a chat to mute who wrote it.'))
+  t.ok(texts(ui.root).includes('nobody. tap a line in a chat, then details, to mute who wrote it.'))
 })
 
 const ANA = {
@@ -4250,10 +4250,26 @@ test('a tapped message is there to react and reply to; its details are a tap fur
     t.notOk(sheet().includes(what), 'no ' + what + ' at once')
   }
 
+  for (let i = 0; i < 100 && !(ui._thread._detail.measure().height > 0); i++) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
   await tap('details ›')
   for (const what of ['when', 'path', 'state', 'mute ivo', 'reply']) t.ok(sheet().includes(what))
+  const height = () => ui._thread._detail.measure().height
+  const short = height()
   await tap('hide details')
   t.notOk(sheet().includes('state'))
+
+  // A long one's scroll, so the message box stays on the screen.
+  msg.text = 'https://example.test/' + 'far/'.repeat(300)
+  await tap('details ›')
+  await new Promise((r) => setTimeout(r, 50))
+  const long = height()
+  t.ok(short > 200, 'as tall as they are: ' + short)
+  t.ok(long > short && long < short + 200, 'little taller for a long one: ' + long)
+  t.ok(sheet().includes('state'))
+  await tap('hide details')
+  msg.text = 'anyone up the hill?'
 
   await tap('+')
   t.ok(sheet().includes('📡'), 'every reaction')
@@ -4295,6 +4311,37 @@ test('what is wrong with a message shows without its details', (t) => {
   t.ok(sheet().some((s) => s.startsWith('Sent logged in to the server as zed')))
 })
 
+test('an open message in a private chat, and a reaction of ours that failed, are said at once', (t) => {
+  const { messenger, ui, thread, lena, tomas } = twoWays(t)
+  const sheet = () => texts(thread._detail).join('\n')
+  const theirs = (contact: any, via: string) => {
+    messenger.send(contact, 'hi')
+    const msg = messenger.thread(contact).at(-1)!
+    return Object.assign(msg, { via, state: 'received', from: 'lena', address: 'lena' })
+  }
+  const line = theirs(lena, 'irc')
+  thread._toggle(line)
+  t.ok(sheet().includes('not private: the irc server can read it'), sheet())
+  t.notOk(sheet().includes('failed'))
+  t.ok(ui.goBack())
+  t.equal(thread._open, null, 'back puts it away')
+  t.equal(ui.page, 'thread', 'and stays in the chat')
+
+  const ours = (emoji: string, state: string) => ({ emoji, from: 'you', address: null, state })
+  let reactions = [ours('👍', 'failed')]
+  thread._reactions = () => reactions
+  thread._toggle(line)
+  t.ok(sheet().includes('your 👍 failed: try again'))
+  reactions = [...reactions, ours('❤️', 'sent')]
+  ui.render()
+  t.notOk(sheet().includes('try again'), 'another went')
+  thread._act(() => {})
+
+  ui.select(tomas)
+  thread._toggle(theirs(tomas, 'irc'))
+  t.notOk(sheet().includes('not private'), 'the message box says it of an open chat')
+})
+
 test('swiping a message to the left answers it, and it slides back', async (t) => {
   const { messenger, ui, hills, stream } = hillside(t)
   stream.serve(':ivo!u@h PRIVMSG #hills :anyone up the hill?\r\n')
@@ -4305,6 +4352,8 @@ test('swiping a message to the left answers it, and it slides back', async (t) =
     bubble.emit('pointerdown', { x: 200, y: 10 })
     bubble.emit('pointermove', { x: 200 + to / 2, y: 10 + drift })
     bubble.emit('pointermove', { x: 200 + to, y: 10 + drift })
+    const moved = bubble.style.transform?.[0].translateX ?? 0
+    t.equal(moved, drift === 0 ? to : 0, 'where the finger is')
     bubble.emit('pointerup', { x: 200 + to, y: 10 + drift })
     // Slid back, however slow the machine.
     // Drawn anew meanwhile, it's in its place too.

@@ -17,13 +17,13 @@ Some people answer with canned replies: the same question again and again, or tw
 
 ## Signal reports
 
-When someone asks "do you hear me?", radio apps and test bots answer with a line of numbers. ekho shows it as one short grey line: **heard Ana · 10 hops · -113 dBm**. That's who was heard, how many radios passed the message on, and how strong the last one was (closer to zero is stronger). Tap it to see the line as it was sent, with every radio on the way.
+When someone asks "do you hear me?", radio apps and test bots answer with a line of numbers. ekho shows it as one short grey line: **heard Ana · 10 hops · -113 dBm**. That's who was heard, how many radios passed the message on, and how strong the last one was (closer to zero is stronger). Tap it, then **details**, to see the line as it was sent, with every radio on the way.
 
 ## Mute
 
 Tap a message, then **details**, then **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
 
-In a place, everyone gets a new key, so even a friend looks like a stranger. Hold their message and tap **always show**, and they're never hidden there.
+In a place, everyone gets a new key, so even a friend looks like a stranger. Tap their message, then **details**, then **always show**, and they're never hidden there.
 
 Muting works on the phone, where messages arrive; a linked Mac shows what the phone shows. Unmuting brings their hidden messages back. The gateway's radio, which repeats IRC lines on the mesh, is never limited or muted: it speaks for everyone on IRC.
 

@@ -46,7 +46,7 @@ export default class MutedScreen {
     content.appendChild(label('muted'))
     const muted = messenger.muted()
     if (muted.length === 0) {
-      content.appendChild(note('nobody. hold a line in a chat to mute who wrote it.'))
+      content.appendChild(note('nobody. tap a line in a chat, then details, to mute who wrote it.'))
     }
     for (const sender of muted) {
       content.appendChild(row(sender, 'unmute', () => messenger.unmute(sender.key)))
