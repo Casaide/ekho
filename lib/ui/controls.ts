@@ -65,9 +65,9 @@ export default class ControlsScreen {
   _asked: Asked | null
   // The one part of a thing whose every detail is shown.
   _open: string | null
-  // The thing whose log is shown, and how many lines of it.
+  // The thing whose log is shown, and from which of its lines.
   _log: string | null
-  _lines: number
+  _from: number
   _drawn: string
 
   constructor(ui: Ui) {
@@ -81,7 +81,7 @@ export default class ControlsScreen {
     this._asked = null
     this._open = null
     this._log = null
-    this._lines = LINES
+    this._from = 0
     this._drawn = ''
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
@@ -128,7 +128,7 @@ export default class ControlsScreen {
       fleets.error,
       fleets.identity,
       this._open,
-      this._lines,
+      this._from,
       this._log === null ? null : [this._log, fleets.log(contact.fleet, this._log)],
       // Some of it is said as how long ago.
       Math.floor(this.ui.messenger.now() / 60_000),
@@ -262,7 +262,7 @@ export default class ControlsScreen {
     const box = view({ gap: 8 }, [
       press(name, () => {
         this._log = open ? null : thing.key
-        this._lines = LINES
+        this._from = 0
         this.render()
       })
     ])
@@ -270,19 +270,26 @@ export default class ControlsScreen {
     const lines = this.ui.fleets!.log(contact.fleet!, thing.key)
     if (lines.length === 0) box.appendChild(says('nothing yet.'))
     let day = dayLabel(now, now)
-    for (const one of lines.slice(0, this._lines)) {
+    for (const one of lines.slice(this._from, this._from + LINES)) {
       const its = dayLabel(one.at, now)
       if (its !== day) box.appendChild(text(its, { color: colors.muted, fontSize: 11 }))
       day = its
       box.appendChild(logged(one))
     }
-    if (lines.length > this._lines) {
-      const more = () => {
-        this._lines += LINES
-        this.render()
-      }
-      box.appendChild(button('older', more, { ...chip(colors.muted), fontSize: 13 }))
-    }
+    // A page at a time: each new line draws the screen again.
+    const turn = (words: string, by: number) =>
+      button(
+        words,
+        () => {
+          this._from += by
+          this.render()
+        },
+        { ...chip(colors.muted), fontSize: 13 }
+      )
+    const pages = view({ flexDirection: 'row', gap: 8 })
+    if (this._from > 0) pages.appendChild(turn('newer', -LINES))
+    if (lines.length > this._from + LINES) pages.appendChild(turn('older', LINES))
+    box.appendChild(pages)
     return box
   }
 

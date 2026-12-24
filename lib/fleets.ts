@@ -291,10 +291,10 @@ export default class Fleets extends EventEmitter {
       .of(thing)
       .map(({ kind, name, detail, who, ok, at }) => {
         if (kind === 'event') {
-          const label = about.events.get(name)?.label ?? name
+          const label = about.events.get(name)?.label ?? inShort(name)
           return { text: label + (who === null ? '' : ' · ' + who), detail, failed: false, at }
         }
-        const label = about.commands.find((one) => one.name === name)?.label ?? name
+        const label = about.commands.find((one) => one.name === name)?.label ?? inShort(name)
         const text = ran(who ?? 'someone', label, stateOfRun(ok))
         return { text, detail, failed: ok === false, at }
       })
@@ -577,10 +577,12 @@ export default class Fleets extends EventEmitter {
       (one) => one.label !== null && one.name === m.name && one.thing.key === thing.key
     )
     const who = mine === undefined ? null : 'you'
-    const detail = inShort(anyOf(m.payload))
-    const at = this._now()
-    fleet.log.add(thing.key, { kind: 'event', name: m.name, detail, who, ok: null, at })
-    this.emit('change', fleet.key)
+    const name = short(m.name)
+    if (name !== null) {
+      const detail = inShort(anyOf(m.payload))
+      fleet.log.add(thing.key, { kind: 'event', name, detail, who, ok: null, at: this._now() })
+      this.emit('change', fleet.key)
+    }
     const event = thing.about.events.get(m.name)
     if (event === undefined) return
     const text = event.label + (who === null ? '' : ' · ' + who)

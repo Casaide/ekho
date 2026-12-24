@@ -8,6 +8,7 @@ import createTestnet from 'hyperdht/testnet'
 import IdentityKey from 'keet-identity-key'
 import Fleets from '../lib/fleets.ts'
 import type { Happened } from '../lib/fleets.ts'
+import FleetLog, { inShort } from '../lib/fleet-log.ts'
 import { PROTOCOL, RECORD, messages } from '../lib/fleet-codec.ts'
 import {
   describes,
@@ -854,7 +855,9 @@ test('a log has all a thing reported, asked for again after a restart', async (t
 
   for (let seq = 5; seq <= 300; seq++) tell(add(seq, 'event', 'moved', { seq }))
   await until(() => fleets.toJSON()!.places[key].since === 300)
-  t.equal(fleets.log(key, thing).length, 200)
+  const kept = fleets.log(key, thing)
+  t.equal(kept.length, 201, 'the latest events')
+  t.equal(kept.at(-1)!.text, "Ana: sign in · didn't run", 'which push out no command')
 
   // Another record: this one's lines are not its.
   record.splice(0)
@@ -899,8 +902,46 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   t.notOk(shown().includes('n 1'))
   await press(ui, 'older')
   t.ok(shown().includes('n 1'))
+  t.notOk(shown().includes('n 40'), 'a page at a time')
+  await press(ui, 'newer')
+  t.ok(shown().includes('n 40'))
   await press(ui, 'hide log')
   t.notOk(shown().includes('n 40'))
+})
+
+test('nothing an event carries costs it its line, or fills the memory', async (t) => {
+  const { fleets, key, thing, say, puzzle, conns } = await room(t)
+  const happened: string[] = []
+  fleets.on('happened', ((_k: string, { text }: Happened) => happened.push(text)) as never)
+  fleets.use([key])
+  await until(() => fleets.role(key) === 'user' && fleets.things(key).length === 1)
+  const deep = '{"a":{"b":' + '['.repeat(20_000) + ']'.repeat(20_000) + '}}'
+  say('event', { key: puzzle, name: 'x'.repeat(100_000), payload: '1', ts: 0 })
+  say('event', { key: puzzle, name: 'two\nlines', payload: '"a\\nb"', ts: 0 })
+  say('event', { key: puzzle, name: 'reset', payload: deep, ts: 0 })
+  await until(() => happened.length === 1)
+  const [reset, two, ...rest] = fleets.log(key, thing)
+  t.equal(reset.text, 'reset for the next team')
+  t.ok(reset.detail.length <= 160)
+  t.deepStrictEqual([two.text, two.detail], ['two lines', 'a b'])
+  t.equal(rest.length, 0, 'a name without end is none')
+  t.equal(conns.length, 1, 'and it stays connected')
+
+  // How deep is too deep differs by engine.
+  const round: Record<string, unknown> = {}
+  round.round = round
+  t.equal(inShort(round), '')
+})
+
+test('a log makes room for whoever spoke last', (t) => {
+  const log = new FleetLog()
+  const entry = { kind: 'event', name: 'moved', detail: '', who: null, ok: null, at: 0 } as const
+  for (let i = 0; i < 100; i++) log.add('t' + i, entry)
+  log.add('t0', entry)
+  log.add('new', entry)
+  t.equal(log.of('t0').length, 2)
+  t.equal(log.of('t1').length, 0)
+  t.equal(log.of('new').length, 1)
 })
 
 test('many buttons for one part all fit on a phone', async (t) => {
