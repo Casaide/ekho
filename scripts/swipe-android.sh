@@ -125,8 +125,10 @@ wait $!
 sleep 3
 shot swipe-right-after
 
-finger $(row 'Lena') -300 150
-finger 1000 "$(row 'Lena' | cut -d' ' -f2)" 0 0 50
+# Open, its name is off the screen: where the row is, from before.
+at=$(row 'Lena')
+finger $at -300 150
+finger 1000 "${at#* }" 0 0 50
 check 'a tap on remove takes it off the list' there 'Undo'
 shot swipe-removed
 
@@ -143,8 +145,8 @@ check 'a long swipe takes it off by itself' there 'undo'
 # A message, slanted, to reply.
 start --look=calm '!a7c3e91f'
 set -- $(where 'back in range')
-finger 500 $(($2 + 20)) -300 220
-check 'a slanted swipe on a message replies to it' there '↩'
+finger $(($1 + 200)) $(($2 + 20)) -270 200
+check 'a slanted swipe on a message replies to it' there 'Cancel'
 shot swipe-reply
 
 exit $failed
