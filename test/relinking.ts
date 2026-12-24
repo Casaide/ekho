@@ -288,7 +288,10 @@ test(
     again.streams[0].serve(':irc.example.net 001 kai :Welcome\r\n')
     again.streams[0].serve(':ana!u@h PRIVMSG kai :two\r\n')
     t.ok(await until(() => phone.messenger.contacts.byNick('ana') !== null))
-    t.equal(phone.messenger.thread(bo).length, 21, 'each line once')
+    // Said all at once, so shown as pasted (lib/pasted.ts).
+    const lines = phone.messenger.thread(bo).flatMap((m) => m.text.split('\n'))
+    t.equal(lines.length, 21, 'each line once')
+    t.equal(new Set(lines).size, 21)
     t.equal(phone.linker.error, null)
     t.deepStrictEqual(phone.linker.devices.saved.devices[0].past, [])
     t.ok(await until(() => phone.messenger.ircUp()), 'and the phone is on IRC through it')

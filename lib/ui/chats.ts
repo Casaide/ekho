@@ -329,7 +329,9 @@ export default class Chats {
       Object.values(this.ui.called(contact)).join(),
       msg?.from && contact.channel ? Object.values(this.ui.calledIn(contact, msg)).join() : '',
       this.ui.picture(contact),
-      msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
+      msg
+        ? msg.id + msg.state + msg.via + msg.text.length + ',' + when(msg.time, messenger.now())
+        : '',
       messenger.unread(contact),
       this.ui.selected?.id === contact.id,
       messenger.radioChannel(contact),

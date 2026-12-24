@@ -5,7 +5,7 @@ import type { Duplex } from 'bare-stream'
 
 // IRC lines are capped at 512 bytes including the command and target, so
 // text is split well under that.
-const MAX_TEXT = 400
+export const MAX_TEXT = 400
 
 interface Parsed {
   // IRCv3 message tags, unescaped. A key starting with + is a client's.

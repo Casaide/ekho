@@ -8,7 +8,7 @@ import Mirror from '../lib/mirror.ts'
 import Notifier from '../lib/notifier.ts'
 import Irc from '../lib/irc.ts'
 import type { Message } from '../lib/types.ts'
-import { FakeLog, FakeNostr, FakeRadio, FakeStream, clock, settle } from './helpers.ts'
+import { FakeLog, FakeNostr, FakeRadio, FakeStream, clock, settle, typing } from './helpers.ts'
 
 const { test } = tap
 
@@ -372,7 +372,7 @@ test('in a channel, an emoji shows on the one line it can mean, else as a line',
 })
 
 test("a radio's reaction that a bridge writes on irc shows on its message", (t) => {
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
@@ -555,6 +555,25 @@ test('a line the bridge said on the mesh is only ever kept with the one it is', 
   say('maria', 'see you there')
   hear('see you there', { ...irc, id: 63 })
   t.equal(find(63).length, 0, "one hidden may be the one, so it isn't maria's")
+})
+
+test('a paste the bridge repeats a line at a time takes an answer to any of them', (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  // Past what queued while the radio connected, which is never joined.
+  quiet()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const lines = ['bring these:', 'rope', 'two lamps', 'water', 'gloves', 'a map']
+  for (const line of lines) say('petar', line)
+  lines.forEach((line, i) => hear('petar: ' + line, { ...irc, id: 71 + i }))
+  const paste = messenger.thread(room).at(-1)!
+  t.equal(paste.text, lines.join('\n'))
+
+  hear('👍', { from: '!0000d00d', name: 'Ivo', id: 90, reply: 71, emoji: true })
+  hear('🎒', { from: '!0000d00d', name: 'Ivo', id: 91, reply: 76, emoji: true })
+  t.deepStrictEqual(
+    paste.reactions?.map((r) => r.emoji),
+    ['👍', '🎒']
+  )
 })
 
 test('an answer by radio to a message not here is taken beside one also sent in a log', (t) => {
