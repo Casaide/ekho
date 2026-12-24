@@ -303,6 +303,10 @@ export default class Thread {
   // What lights up in a message's view when a reply leads to it, and what's
   // lit now, with the colour it goes back to.
   _bubbles: WeakMap<any, any>
+  // What's said over each message, and whose name each stranger's is like,
+  // for one redraw: either can change with the next.
+  _saying: Map<Message, string>
+  _alikes: Map<string, Contact | null>
   // Emoji sent as lines of their own, by the message they're on, and those
   // lines, which aren't shown.
   _reacted: { on: Map<Message, Reaction[]>; lines: Map<Message, Message> }
@@ -410,6 +414,8 @@ export default class Thread {
     this._put = 0
     this._scrolled = 0
     this._bubbles = new WeakMap()
+    this._saying = new Map()
+    this._alikes = new Map()
     this._reacted = { on: new Map(), lines: new Map() }
     this._lit = null
     this._placing = false
@@ -787,6 +793,8 @@ export default class Thread {
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
+    this._saying.clear()
+    this._alikes.clear()
 
     this._takeDraft(contact)
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
@@ -1559,13 +1567,20 @@ export default class Thread {
     )
   }
 
-  // All that's said over a message in a channel but its time.
+  // All that's said over a message in a channel but its time, worked out once
+  // a redraw. Its network shows from its path and the name it came under.
   _says(contact: Contact, msg: Message): string {
+    let says = this._saying.get(msg)
+    if (says === undefined) this._saying.set(msg, (says = this._saysNow(contact, msg)))
+    return says
+  }
+
+  _saysNow(contact: Contact, msg: Message): string {
     const { messenger } = this.ui
-    const { name, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
     return [
-      name,
-      network,
+      this._named(contact, msg),
+      msg.from,
+      msg.via,
       // Two who go by one name are two.
       messenger.sender(msg)?.id ?? senderKey(msg),
       msg.source,
@@ -1578,7 +1593,13 @@ export default class Thread {
   // Whether something about who sent it has to be said beside their name.
   _doubts(contact: Contact, msg: Message): string {
     const { messenger } = this.ui
-    const looks = messenger.lookalike(contact, msg)
+    // Every contact is gone through for a stranger's name: once a redraw.
+    const stranger = messenger.standing(contact, msg) === 'stranger' && msg.from !== null
+    let looks = stranger ? this._alikes.get(msg.from!) : null
+    if (looks === undefined) {
+      looks = messenger.lookalike(contact, msg)
+      this._alikes.set(msg.from!, looks)
+    }
     return [
       looks === null ? '' : displayName(looks),
       changed(messenger.trust(msg), msg) ?? '',
