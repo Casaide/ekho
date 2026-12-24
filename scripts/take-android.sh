@@ -89,11 +89,10 @@ tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar
 mkdir "$work/classes"
 javac --release 17 -cp "$platform" -d "$work/classes" test/take-app/TakeCheck.java packages/bare-files-android/android/*.java
-"$tools/d8" --release --lib "$platform" --output "$work" "$work/classes/bare/files/android/TakeCheck.class" 2> /dev/null
+"$tools/d8" --release --lib "$platform" --output "$work" $(find "$work/classes" -name '*.class')
 adb push "$work/classes.dex" /data/local/tmp/take.dex > /dev/null
-adb push "$apk" /data/local/tmp/ekho.apk > /dev/null
 adb push "$work/placed.jpg" /data/local/tmp/placed.jpg > /dev/null
-adb shell "cd /data/local/tmp && CLASSPATH=ekho.apk:take.dex app_process / bare.files.android.TakeCheck /data/local/tmp/placed.jpg /data/local/tmp/plain.jpg" || true
+adb shell CLASSPATH=/data/local/tmp/take.dex app_process / bare.files.android.TakeCheck /data/local/tmp/placed.jpg /data/local/tmp/plain.jpg || true
 adb pull /data/local/tmp/plain.jpg "$work/plain.jpg" > /dev/null || true
 check 'plain: the picture, the right way up, and no more' "$(python3 - "$work/placed.jpg" "$work/plain.jpg" << 'PY'
 import sys
@@ -137,12 +136,12 @@ records() {
   adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*.jpg"' | sort -u | wc -l
 }
 
-# The three dots have no words: at the left of the message box, beside SEND.
+# The three dots have no words: they're left of the message box's own.
 menu() {
   for _ in $(seq 5); do
     [ -n "$(middle text '^take a photo')" ] && return 0
-    at=$(middle text '^SEND$')
-    adb shell input tap 60 "${at#* }"
+    at=$(middle text '^message$')
+    [ -n "$at" ] && adb shell input tap 76 "${at#* }"
     sleep 2
   done
 }
