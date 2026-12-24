@@ -12,6 +12,7 @@ import { clean } from '../lib/saved.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
 import { looks, themes } from '../lib/theme.ts'
+import { wear } from '../lib/ui/style.ts'
 import { clock, press } from './helpers.ts'
 
 const { test } = tap
@@ -244,11 +245,16 @@ test('the line over chats offers it, opens what is new, and goes when put away',
       ui.render()
     }
   }
-  t.teardown(() => {
-    ui.setTheme(themes[0].name)
-    ui.setLook(looks[0].name)
-  })
+  t.teardown(() => wear(null))
+  ekho.take(told('0.83.0'))
+  ui.render()
+  t.ok(shows(ui, 'from GitHub'))
+  ui.setLook('calm')
+  t.ok(shows(ui, 'From GitHub'), 'a line on screen changes with the look')
   ui.setLook('signal')
+  ekho.event = null
+  ;(ekho as any)._out = null
+  ui.render()
 
   // Play can say so before a relay says what's new in it.
   ekho.source = 'play'
