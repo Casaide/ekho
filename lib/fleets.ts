@@ -31,8 +31,8 @@ export interface Thing {
   about: Description
   state: Record<string, any>
   // What of it was said before the connection was last lost, and not since:
-  // all of it, or its state alone.
-  old: 'all' | 'state' | null
+  // all of it, or its state alone; or that it's too long ago to go by.
+  old: 'all' | 'state' | 'forgotten' | null
   // The last run of each command.
   runs: Map<string, Run>
 }
@@ -71,6 +71,8 @@ interface Asked {
 interface Fleet {
   key: string
   role: Role | null
+  // The one it had when last connected, until that's too long ago.
+  had: Role | null
   things: Map<string, Thing>
   conn: any
   dialing: boolean
@@ -208,6 +210,7 @@ export default class Fleets extends EventEmitter {
       this._fleets.set(key, {
         key,
         role: null,
+        had: null,
         things: new Map(),
         conn: null,
         dialing: false,
@@ -247,6 +250,12 @@ export default class Fleets extends EventEmitter {
 
   role(key: string): Role | null {
     return this._fleets.get(key)?.role ?? null
+  }
+
+  // As last known, while it's connected to again: only to be shown.
+  shown(key: string): Role | null {
+    const fleet = this._fleets.get(key)
+    return fleet?.role ?? fleet?.had ?? null
   }
 
   // Whether it's still being connected to, or will be once on screen: what it
@@ -432,7 +441,9 @@ export default class Fleets extends EventEmitter {
     // its place, isn't tried at once each time.
     if (fleet.since > 0 && this._now() - fleet.since >= LASTING) fleet.tries = 0
     fleet.since = 0
-    for (const thing of fleet.things.values()) thing.old = 'all'
+    for (const thing of fleet.things.values()) {
+      if (thing.old !== 'forgotten') thing.old = 'all'
+    }
     if (was !== null && fleet.holding === null) this._holdOn(fleet)
     const cut = [...fleet.pending.values()]
     fleet.pending.clear()
@@ -458,20 +469,26 @@ export default class Fleets extends EventEmitter {
     fleet.holding = null
     for (const thing of fleet.things.values()) {
       if (thing.old === null) continue
-      if (thing.old === 'all') thing.online = false
+      if (thing.old !== 'state') thing.online = false
       thing.state = {}
       // Only connected does one not told of count as off.
-      if (fleet.role !== null) thing.old = null
+      thing.old = fleet.role === null ? 'forgotten' : null
     }
+    fleet.had = fleet.role
     this.emit('change', fleet.key)
+  }
+
+  // Once everything is told again there's nothing left to forget.
+  _told(fleet: Fleet): void {
+    if (![...fleet.things.values()].some((thing) => thing.old !== null)) this._letGo(fleet)
   }
 
   _onhello(fleet: Fleet, { role }: Fields): void {
     fleet.role = role === 'admin' || role === 'user' ? role : 'pending'
     fleet.since ||= this._now()
-    const old = [...fleet.things.values()].some((thing) => thing.old !== null)
-    if (old) this._holdOn(fleet, this._settle)
-    else this._letGo(fleet)
+    fleet.had = fleet.role
+    this._holdOn(fleet, this._settle)
+    this._told(fleet)
     if (fleet.role === 'pending') {
       // One that keeps a record says nothing to those it hasn't let in.
       if (fleet.follow !== null) fleet.things.clear()
@@ -488,7 +505,7 @@ export default class Fleets extends EventEmitter {
     }
     const known = fleet.things.get(key)
     if (known === undefined && fleet.things.size >= MOST_THINGS) {
-      const off = [...fleet.things.values()].find((one) => !one.online)
+      const off = [...fleet.things.values()].find((one) => !one.online || one.old === 'all')
       if (off === undefined) return
       fleet.things.delete(off.key)
     }
@@ -504,6 +521,7 @@ export default class Fleets extends EventEmitter {
         known !== undefined && known.old !== null && Object.keys(state).length > 0 ? 'state' : null,
       runs: known?.runs ?? new Map()
     })
+    this._told(fleet)
     this._unhold(fleet, key)
     this.emit('change', fleet.key)
   }
@@ -514,6 +532,7 @@ export default class Fleets extends EventEmitter {
     if (thing === undefined || !thing.online) return
     thing.state = stateOf(m.state)
     thing.old = null
+    this._told(fleet)
     this.emit('change', fleet.key)
   }
 

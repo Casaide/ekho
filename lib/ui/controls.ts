@@ -101,12 +101,13 @@ export default class ControlsScreen {
     const { fleets } = this.ui
     if (contact === null || contact.fleet === null || fleets === null) return
     if (this._asked !== null && this._asked.contact !== contact.id) this.cancel()
-    const role = fleets.role(contact.fleet)
+    const role = fleets.shown(contact.fleet)
     const things = fleets.things(contact.fleet)
     this._title.text = displayName(contact)
     this._sub.text = standing(this.ui, contact)
     const connecting = fleets.connecting(contact.fleet)
-    const color = role === null && !connecting ? colors.failed : colors.muted
+    const off = fleets.error !== null || (role === null && !connecting)
+    const color = off ? colors.failed : colors.muted
     this._sub.style = { ...this._sub.style, color }
 
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.
@@ -115,6 +116,7 @@ export default class ControlsScreen {
       displayName(contact),
       this.ui.picture(contact),
       role,
+      fleets.role(contact.fleet),
       connecting,
       fleets.error,
       fleets.identity,
@@ -140,7 +142,7 @@ export default class ControlsScreen {
     }
     things.forEach((thing, i) => {
       if (i > 0) content.appendChild(rule())
-      content.appendChild(this._thing(contact, thing, role))
+      content.appendChild(this._thing(contact, thing, fleets.role(contact.fleet!)))
     })
   }
 
@@ -174,7 +176,7 @@ export default class ControlsScreen {
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
-    if (!online) top.appendChild(says(thing.old === null ? 'off' : 'not known'))
+    if (!online) top.appendChild(says(thing.old === 'forgotten' ? 'not known' : 'off'))
     if (wrong.length > 0) {
       top.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -306,7 +308,11 @@ export default class ControlsScreen {
     const ask = asks(command, thing.state)
     const label = labelOf(command, thing.state)
     const fill = command.toggle === null ? command.args : []
-    if (ask === null && fill.length === 0) return this._run(contact, key, command, args)
+    if (ask === null && fill.length === 0) {
+      // Not asked, its button is dim already.
+      this._run(contact, key, command, args)
+      return this.ui.render()
+    }
     this._asked = {
       contact: contact.id,
       thing: key,
@@ -360,13 +366,17 @@ export default class ControlsScreen {
       }
       args[name] = value
     }
+    if (contact !== null && !this._run(contact, asked.thing, asked.command, args)) {
+      asked.wrong = "not sent: it can't be reached just now."
+      for (const field of asked.fields) detach(field.input)
+      return this._renderSheet()
+    }
     this.cancel()
-    if (contact !== null) this._run(contact, asked.thing, asked.command, args)
   }
 
-  // Gone meanwhile, it isn't run later, and the screen says it's off.
-  _run(contact: Contact, key: string, command: Command, args: Record<string, unknown>): void {
-    if (!this.ui.fleets!.run(contact.fleet!, key, command.name, args)) this.ui.render()
+  // Whether it was asked: gone meanwhile, it isn't run later.
+  _run(contact: Contact, key: string, command: Command, args: Record<string, unknown>): boolean {
+    return this.ui.fleets!.run(contact.fleet!, key, command.name, args)
   }
 }
 
@@ -375,12 +385,9 @@ export function standing(ui: Ui, contact: Contact): string {
   if (ui.linking.role === 'linked') return 'controlled from your phone'
   const { fleets } = ui
   if (fleets === null || fleets.error !== null) return "can't be controlled here"
-  const role = fleets.role(contact.fleet!)
-  // What it was last known as, while ekho connects again.
-  if (role === null && fleets.connecting(contact.fleet!)) {
-    return fleets.things(contact.fleet!).some((t) => t.online) ? 'connected' : 'connecting'
-  }
-  if (role === null) return 'not connected'
+  // As last known, while ekho connects again.
+  const role = fleets.shown(contact.fleet!)
+  if (role === null) return fleets.connecting(contact.fleet!) ? 'connecting' : 'not connected'
   return role === 'pending' ? 'waiting to be let in' : 'connected'
 }
 
@@ -392,7 +399,7 @@ export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: bool
   const now = ui.messenger.now()
   const wrong = ui
     .fleets!.things(contact.fleet!)
-    .filter((t) => t.online || t.old === null)
+    .filter((t) => t.old !== 'forgotten')
     .flatMap((t) => (t.online ? faults(stands(t.about, t.state), now) : [t.about.name + ' is off']))
   if (wrong.length === 0) return { words, wrong: false }
   // It has little room there.

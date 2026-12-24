@@ -96,6 +96,8 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
     role: 'user',
     answers: true,
     lets: true,
+    adopted: true,
+    online: true,
     caps: JSON.stringify(PUZZLE),
     state: {} as object | null
   }
@@ -141,8 +143,8 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
   })
   const describe = (own = {}) => ({
     key: puzzle,
-    adopted: true,
-    online: true,
+    adopted: at.adopted,
+    online: at.online,
     appId: 'tile-puzzle',
     appVersion: '1',
     caps: at.caps,
@@ -656,10 +658,36 @@ test('what was last known stays as it is while it connects again', async (t) => 
   look()
   t.deepStrictEqual([...seen], ['true,stopped,photos: stopped,true'])
 
-  // Off meanwhile, it says so once told.
-  say('subsystem', describe({ online: false }))
+  // Nor with it off, with nothing there, or waiting to be let in.
+  const same = async (told: () => boolean) => {
+    const before = [ui.reachLine(contact), ui.isOnline(contact)].join()
+    const lines = new Set<string>()
+    const glance = () => lines.add([ui.reachLine(contact), ui.isOnline(contact)].join())
+    fleets.removeListener('change', look)
+    fleets.on('change', glance)
+    fleets.onScreen(false)
+    glance()
+    fleets.onScreen(true)
+    glance()
+    await until(() => fleets.role(key) !== null && told())
+    glance()
+    fleets.removeListener('change', glance)
+    t.deepStrictEqual([...lines], [before])
+  }
+  at.online = false
+  say('subsystem', describe())
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')
+  await same(() => fleets.things(key)[0].old === null)
+  at.adopted = false
+  say('subsystem', describe())
+  await until(() => fleets.things(key).length === 0)
+  t.equal(ui.reachLine(contact), 'connected')
+  await same(() => true)
+  at.role = 'pending'
+  say('hello', { role: 'pending' })
+  await until(() => fleets.role(key) === 'pending')
+  await same(() => true)
 })
 
 test('what nobody says again is not known any more', async (t) => {
@@ -742,6 +770,13 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   await until(() => shown().includes('photos: stopped'))
   await press(ui, 'restart')
   t.ok(shown().includes('attic computer: restart photos?'), 'asked in full')
+  fleets.onScreen(false)
+  await press(ui, 'restart photos')
+  t.ok(shown().includes("not sent: it can't be reached just now."))
+  at.state = state
+  at.caps = JSON.stringify(ATTIC)
+  fleets.onScreen(true)
+  await until(() => fleets.role(key) === 'user' && fleets.things(key)[0].old === null)
   await press(ui, 'restart photos')
   await until(() => asked.length === 1)
   t.equal(asked[0][0], 'restart-photos')
