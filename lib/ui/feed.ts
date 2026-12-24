@@ -190,7 +190,7 @@ export default class Feed {
     recent.forEach((msg, i) => {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
-        const said = '── ' + dayLabel(msg.time, now) + ' ──'
+        const said = style.say('── ' + dayLabel(msg.time, now) + ' ──')
         wanted.push(
           reuse('day\u0000' + day + said, () =>
             text(said, { color: colors.muted, fontSize: 11, textAlign: 'center' })
