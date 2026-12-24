@@ -34,15 +34,15 @@ The live design doc and the mockups are artifacts only the owner can open: [desi
 ## How it fits together
 
 ```
- Phone or desktop: ekho                           Outside world
- ┌──────────────────────────────────────┐
- │ ui.ts ── Messenger ──┬── radio.ts ───┼─ BLE/USB ─ T1000-E ─ LoRa ─ mesh
- │          (route,     │  (bare-       │
- │           threads,   │   meshtastic) │
- │           states)    └── irc.ts ─────┼─ TLS ─ your IRC server ─ bridge ─ mesh
- │                                      │
- │          direct.ts, files.ts ────────┼─ HyperDHT ─ a contact's ekho
- └──────────────────────────────────────┘
+Phone or desktop: ekho Outside world
+┌──────────────────────────────────────┐
+│ ui.ts ── Messenger ──┬── radio.ts ───┼─ BLE/USB ─ T1000-E ─ LoRa ─ mesh
+│ (route, │ (bare- │
+│ threads, │ meshtastic) │
+│ states) └── irc.ts ─────┼─ TLS ─ your IRC server ─ bridge ─ mesh
+│ │
+│ direct.ts, files.ts ────────┼─ HyperDHT ─ a contact's ekho
+└──────────────────────────────────────┘
 ```
 
 `Messenger` is the only piece that knows about both paths. It decides the route, keeps one thread per contact, and tracks each message's state. The radio and IRC sides are thin adapters it's handed once they connect.
@@ -109,7 +109,7 @@ Don't relitigate these without the user.
 | `keeper.ts`, `lib/always-on.ts`, `lib/keep.ts`, `lib/keeping.ts`                     | An always-on device (a Pi), headless (`keeper.ts` is the command, `lib/always-on.ts` what it runs, `lib/keep.ts` the core of its own the phone tells it things in, `lib/keeping.ts` reading that: it never gets the feed or any conversation): it runs IRC while the phone's isn't live and records it in its own history core, which the phone replicates, so nothing is missed. See docs/design.md (History in each device's core).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `lib/links.ts`, `lib/previews.ts`                                                    | Links in messages, and their previews from each page's Open Graph tags, fetched once per session. They open through `packages/bare-open-url-*`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `lib/translator.ts`, `lib/bergamot.ts`                                               | Bulgarian messages in English: Mozilla's model fetched once, run by `@qvac/translation-nmtcpp`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `lib/languages.ts`, `lib/ui/options.ts`                                              | The languages what you write can go out in, one model loaded at a time, and the options in the message box, where one is picked for a chat.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `lib/languages.ts`, `lib/ui/options.ts`                                              | The languages what you write can go out in, one model loaded at a time, and the options in the message box, where one is picked for a chat. `lib/ui/unsendable.ts` says there why a photo or a file can't go to someone, and what helps.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `lib/presence.ts`                                                                    | Who's around: radio nodes heard and IRC nicks in our channels, one entry per person (bridged `name\|mt` nicks matched to radio nodes).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `lib/networks.ts`                                                                    | The network someone is on, by the ending a bridge gives their nick or the path a line came over, and their name without it: the icon after a name, `networkMark` in `lib/ui/icons.ts`. Never proof, never what's written to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `lib/towns.ts`, `lib/towns.txt`                                                      | Places named for their towns, offline: GeoNames' towns of 1000 people or more (CC BY 4.0, credited on the places screen), sorted by geohash and searched in place. Rebuild with `scripts/towns.cjs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -171,10 +171,10 @@ Don't relitigate these without the user.
 
 ```
 npm install
-npm test             # bare-native-test test.ts, everything (CI runs test:core and the screens in two halves, side by side)
-npm run lint         # prettier --check . && lunte
-npm run typecheck    # tsc --noEmit
-npm start            # bare-build with the bare-native runtime; add --host <platform>-<arch>
+npm test # bare-native-test test.ts, everything (CI runs test:core and the screens in two halves, side by side)
+npm run lint # prettier --check . && lunte
+npm run typecheck # tsc --noEmit
+npm start # bare-build with the bare-native runtime; add --host <platform>-<arch>
 ```
 
 The pure logic (irc, heard, contacts, messenger) also runs under Node 22.18+ with its built-in type stripping, given stand-ins for `bare-events`, `b4a` and `bare-tap`. That's how the first attempt was checked, since the session that wrote it had no npm registry access.
@@ -194,14 +194,16 @@ Roughly in order:
 3. **Over-the-air updates with Pear** (experiment, see `docs/plan.md`).
 4. **Navigation and Bluetooth:** settings with paths, one search on chats (no tab bar), adding in person and chatting over Bluetooth by replicated logs are done; next trying them on two phones, logs for your other devices, rooms of many, and a typed code (`docs/plan.md`). Light mode after.
 5. **bare-meshtastic gaps** (better fixed upstream, in holepunchto/bare-meshtastic):
-   - reactions and replies: `Data` needs the reply-to ID and emoji flag fields (done here meanwhile in `lib/answers.ts`);
-   - an event for every packet received, on any port, so `Heard` sees all traffic and ekho can receive private-port packets (dropped today);
-   - `from` on `ack`, to tell "relayed" from "delivered";
-   - an event when a packet has gone out over the air, for a "sent" state;
-   - whether a received packet was encrypted per contact and by whose key, and asking for it when sending (done here meanwhile, `lib/radio-lock.ts`);
-   - the channel a packet arrived on (MeshPacket field 3), read from the raw packet here meanwhile;
-   - each node's public key, role and whether it takes messages, read from the raw list here meanwhile (`lib/radio-link.ts`), and `add_contact`;
-   - `last_heard` and `device_metrics` in the node list (NodeInfo fields 5 and 6): battery, channel use, and who was heard before ekho connected.
+
+- reactions and replies: `Data` needs the reply-to ID and emoji flag fields (done here meanwhile in `lib/answers.ts`);
+- an event for every packet received, on any port, so `Heard` sees all traffic and ekho can receive private-port packets (dropped today);
+- `from` on `ack`, to tell "relayed" from "delivered";
+- an event when a packet has gone out over the air, for a "sent" state;
+- whether a received packet was encrypted per contact and by whose key, and asking for it when sending (done here meanwhile, `lib/radio-lock.ts`);
+- the channel a packet arrived on (MeshPacket field 3), read from the raw packet here meanwhile;
+- each node's public key, role and whether it takes messages, read from the raw list here meanwhile (`lib/radio-link.ts`), and `add_contact`;
+- `last_heard` and `device_metrics` in the node list (NodeInfo fields 5 and 6): battery, channel use, and who was heard before ekho connected.
+
 6. **Running in the background:** done, not yet tried on a phone. `packages/bare-foreground-service-android` keeps the process alive (Bare keeps running while suspended as long as sockets are open), holds a wake lock while IRC is wanted, asks for unrestricted battery, keeps back from closing ekho, and says when it stopped; `packages/bare-notifications-android` shows messages; see `docs/connections.md`. Swiping from recents still ends it (bare-ndk exits when its activity is destroyed). Move both to their own repos once they work.
 7. **Reactions and replies:** done over LoRa, not yet tried against a stock Meshtastic app.
 

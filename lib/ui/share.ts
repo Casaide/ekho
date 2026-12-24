@@ -5,6 +5,7 @@ import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
+import style from './style.ts'
 import {
   colors,
   view,
@@ -96,7 +97,7 @@ export default class ShareScreen {
   // Why it can't go to them, or null. Words can go to anyone.
   _why(contact: Contact): string | null {
     if (this.ui.incoming!.files.length === 0) return null
-    return this.ui.whyNoFile(contact)
+    return this.ui.whyNoFile(contact)?.short ?? null
   }
 
   _row(contact: Contact, why: string | null): any {
