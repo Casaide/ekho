@@ -1,6 +1,7 @@
 import native from 'bare-native'
 import type Ui from './index.ts'
 import { displayName } from '../contacts.ts'
+import { icon } from './icons.ts'
 import { colors, view, text, clear, back, button, chip, topBar, titled, fitOnApple } from './kit.ts'
 
 const { Image } = native
@@ -13,8 +14,8 @@ export default class PhotoScreen {
 
   _bar: any
   _stage: any
-  // The file shown, so a redraw doesn't make it blink.
-  _shown: string | null
+  // What's shown, so a redraw doesn't make it blink.
+  _shown: Ui['looking']
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -26,9 +27,9 @@ export default class PhotoScreen {
 
   render(): void {
     const { looking, selected, attachments } = this.ui
-    if (looking === null || looking.photo.large === this._shown) return
-    const { msg, photo } = looking
-    this._shown = photo.large
+    if (looking === null || looking === this._shown) return
+    const { msg, photo, away } = looking
+    this._shown = looking
     const record = attachments?.of(msg) ?? null
     const from = msg.state !== 'received' ? 'you' : selected === null ? '' : displayName(selected)
     clear(this._bar)
@@ -39,6 +40,7 @@ export default class PhotoScreen {
           text(from, { color: colors.text, fontSize: 18, fontWeight: 'bold' }, 1),
           text(msg.file!.name, { color: colors.muted, fontSize: 12 }, 1)
         ),
+        ...(away ? [icon('message', () => this.ui.showMessage(msg))] : []),
         ...(record !== null && record.way === 'in' && record.saved !== null
           ? [button('open', () => this.ui.openFile(record), chip(colors.accent))]
           : [])

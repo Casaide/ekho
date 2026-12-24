@@ -20,6 +20,7 @@ import { NETWORKS } from '../networks.ts'
 import { networkMark, glyph, pushpin } from './icons.ts'
 import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
+import { sharedWith } from './gallery.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
 import { standing } from '../agreements.ts'
@@ -49,6 +50,7 @@ import {
   press,
   lock,
   group,
+  pathRow,
   avatar,
   topBar,
   titled,
@@ -761,6 +763,7 @@ export default class ContactScreen {
     )
 
     this._first(contact, name)
+    this._shared(contact)
 
     if (this._editing) {
       if (givenKey(contact) !== null) this._givePicture(contact)
@@ -1098,6 +1101,22 @@ export default class ContactScreen {
     if (rows.length > 0) content.appendChild(group(rows))
     if (does.length > 0) content.appendChild(view({ flexDirection: 'row', gap: 10 }, does))
     if (connects) this._connecting(contact, name)
+  }
+
+  // The photos, files and links in the chat with someone, a tap away.
+  _shared(contact: Contact): void {
+    if (contact.channel) return
+    const { photos, files, links } = sharedWith(this.ui, contact)
+    const counts = [counted(photos, 'photo'), counted(files, 'file'), counted(links, 'link')]
+    const has = counts.filter((words) => words !== '')
+    if (has.length === 0) return
+    this._body.content.appendChild(
+      group([
+        pathRow('photos, files and links', has.join(' · '), '›', colors.text, () =>
+          this.ui.showGallery()
+        )
+      ])
+    )
   }
 
   // Who's in a channel now, as IRC says.
@@ -1497,6 +1516,11 @@ function act(words: string, onpress: () => void, color: string, names: string[] 
     ]),
     onpress
   )
+}
+
+// `3 photos`, or nothing for none.
+function counted({ length }: unknown[], one: string): string {
+  return length === 0 ? '' : length + ' ' + one + (length === 1 ? '' : 's')
 }
 
 // A switch in a group, which has the box around it.

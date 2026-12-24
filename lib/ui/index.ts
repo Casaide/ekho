@@ -96,6 +96,7 @@ import type Direct from '../direct.ts'
 import type Attachments from '../attachments.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
+import GalleryScreen from './gallery.ts'
 import type Backups from '../backups.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -241,6 +242,7 @@ const PAGES = [
   'node',
   'channel',
   'photo',
+  'gallery',
   'places',
   'map',
   'bluetooth',
@@ -261,6 +263,9 @@ const TABS: Page[] = ['chats', 'settings']
 
 // What someone, or a room of machines, opens on.
 const CHAT: Page[] = ['thread', 'controls']
+
+// Every screen about whoever is selected.
+const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
 
 // Where being moved to the new look is said (`_placeMoved`).
 const MOVED_ON: Page[] = [...TABS, ...CHAT]
@@ -373,8 +378,9 @@ export default class Ui extends EventEmitter {
   // Direct connections over the internet, on a device with paths of its own.
   direct: Direct | null
   attachments: Attachments | null
-  // The photo looked at, and its message.
-  looking: { msg: Message; photo: Photo } | null
+  // The photo looked at, its message, and whether it was opened away from its
+  // chat.
+  looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
   radioInfo: RadioInfo
@@ -505,6 +511,7 @@ export default class Ui extends EventEmitter {
   _controls!: ControlsScreen
   _node!: NodeScreen
   _photo!: PhotoScreen
+  _gallery!: GalleryScreen
   _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
@@ -774,6 +781,7 @@ export default class Ui extends EventEmitter {
     this._controls = new ControlsScreen(this)
     this._node = new NodeScreen(this)
     this._photo = new PhotoScreen(this)
+    this._gallery = new GalleryScreen(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
@@ -1066,8 +1074,7 @@ export default class Ui extends EventEmitter {
 
   // This screen, to come back to.
   _here(): Below {
-    const about = CHAT.includes(this.page) || this.page === 'contact'
-    const contact = about ? (this.selected?.id ?? null) : null
+    const contact = ABOUT.includes(this.page) ? (this.selected?.id ?? null) : null
     return {
       page: this.page,
       contact,
@@ -1088,7 +1095,7 @@ export default class Ui extends EventEmitter {
 
   // From a list beside what's open: nothing it was over is below it.
   pick(contact: Contact): void {
-    if (!this.compact && (this.page === 'contact' || CHAT.includes(this.page))) {
+    if (!this.compact && ABOUT.includes(this.page)) {
       this._history = []
       this.page = this.tab
     }
@@ -1098,6 +1105,8 @@ export default class Ui extends EventEmitter {
   select(contact: Contact | null): void {
     // Nothing to write to them alone: who they are, and where they're met.
     if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
+    // Over whoever's info or chat what was shared was opened from.
+    while (this.page === 'gallery') this._down()
     this.selected = contact
     this.reading = contact?.id ?? null
     this.emit('select', contact)
@@ -1250,15 +1259,34 @@ export default class Ui extends EventEmitter {
       this.attachments!.open(record)
     } catch {
       // Said in the chat, under the photo.
-      if (this.page === 'photo') this.back()
+      this._toChat()
       this.say("no app here opens that, or it's gone. look for it in your downloads")
     }
   }
 
   // A photo in a chat, large.
   showPhoto(msg: Message, photo: Photo): void {
-    this.looking = { msg, photo }
+    this.looking = { msg, photo, away: this.page === 'gallery' }
     this.open('photo')
+  }
+
+  // The photos, files and links in a chat with someone.
+  showGallery(): void {
+    this._gallery.opened()
+    this.open('gallery')
+  }
+
+  // From one of those to the message it came in.
+  showMessage(msg: Message): void {
+    this._toChat()
+    this._thread.goTo(msg)
+  }
+
+  // Out of a photo, or what was shared, to the chat it's from.
+  _toChat(): void {
+    while (this.page === 'photo' || this.page === 'gallery') this._down()
+    if (this.page === 'thread') this.render()
+    else this.select(this.selected)
   }
 
   // One can be shown now, by its file's id.
@@ -2251,11 +2279,11 @@ export default class Ui extends EventEmitter {
     // One deleted no longer exists.
     if (this.selected !== null) {
       this.selected = this.messenger.contacts.get(this.selected.id)
-      if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
+      if (this.selected === null && ABOUT.includes(this.page)) {
         this._down()
       }
     }
-    if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
+    if (this.selected === null && ABOUT.includes(this.page)) {
       this.page = this.tab
     }
     // Linked to a phone since, or found to be only now: that's who controls it.
@@ -2348,6 +2376,7 @@ export default class Ui extends EventEmitter {
       this._controls,
       this._node,
       this._photo,
+      this._gallery,
       this._channel,
       this._places,
       this._map,
@@ -2380,6 +2409,7 @@ export default class Ui extends EventEmitter {
       controls: this._controls,
       node: this._node,
       photo: this._photo,
+      gallery: this._gallery,
       channel: this._channel,
       places: this._places,
       map: this._map,

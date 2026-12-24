@@ -1277,6 +1277,10 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   ui._thread.dismiss()
   ui.showInfo(lena)
   small('a contact')
+  stream.serve(':Mira!u@h PRIVMSG dom :https://example.test/hut\r\n')
+  ui.showInfo(messenger.contacts.byNick('Mira')!)
+  ui.showGallery()
+  small('what was shared')
   ui.showInfo(messenger.contacts.get('#hills')!)
   small('a channel')
   for (const page of [
