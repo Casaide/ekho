@@ -6,20 +6,20 @@ Everything ekho has of yours in one locked file, to bring back on another phone 
 
 ## Back up
 
-1. Open settings, **backup**.
+1. Open settings, **Backup**.
 2. ekho suggests a passphrase of eight words. **Write them down**, or put in your own (12 characters or more). Without them nobody can open the backup, and nobody can reset them.
-3. Tap **back up**. The file is saved in your downloads, named `ekho-backup-` and the date and time, and the screen says which words open it.
+3. Tap **Back up**. The file is saved in your downloads, named `ekho-backup-` and the date and time, and the screen says which words open it.
 4. Move it somewhere other than this phone: your computer, a drive, a USB stick.
 
 It's as it was when you made it, so make a new one now and then.
 
 ## Restore
 
-On a new install, tap **restore it** on the first page. With ekho already set up, it's in settings, **backup**; what ekho has now is then replaced.
+On a new install, tap **Restore it** on the first page. With ekho already set up, it's in settings, **Backup**; what ekho has now is then replaced.
 
-1. Tap **choose the file** and pick the backup.
+1. Tap **Choose the file** and pick the backup.
 2. Type its passphrase. Capitals and extra spaces don't matter.
-3. Tap **close ekho**, then open it again.
+3. Tap **Close ekho**, then open it again.
 
 A wrong passphrase, or a file that's damaged, says so and changes nothing. Going back before you close ekho calls it off.
 

@@ -6,52 +6,117 @@
 # servers (docs/screenshots/world.py). Needs Linux with libwebkitgtk-6.0-4,
 # xvfb, xdotool, imagemagick and a C compiler, after npm install, as root (for
 # the radio's /dev/ttyACM0). Node 22.18 or later draws the link's card, and with
-# playwright and the JetBrains Mono font it frames the listing's own pictures.
-# About eight minutes.
+# playwright it frames the listing's own pictures.
+# In calm, the look ekho starts in, but for the pictures that show signal; in
+# Roboto, as a phone draws it (Ubuntu's fonts-roboto-unhinted).
+#
+#   sudo sh scripts/screens-linux.sh                  every one, about four minutes
+#   sudo sh scripts/screens-linux.sh phone-map 3-set  those with these in their names
+#
+# With MASTER_CONTROL=<its folder, installed> and Bare (npm i -g bare) a room's
+# controls too, from a made-up one (scripts/room-trial): without, as it was.
+#
+# Taps are by position, so a new row on a screen can send a later picture to
+# the wrong one with no error: look at each after a run.
 set -e
 
-npx bare-build app.ts \
-  --host linux-x64 \
-  --runtime bare-native/runtime \
-  --defer bare-navigation-android \
-  --defer bare-notifications-android \
-  --defer bare-foreground-service-android \
-  --defer bare-open-url-android \
-  --defer bare-notifications-darwin \
-  --defer bare-open-url-darwin \
-  --defer bare-pick-image-android \
-  --defer bare-files-android \
-  --defer bare-unifiedpush-android \
-  --defer bare-pick-image-darwin \
-  --defer bare-pick-file-darwin \
-  --name ekho \
-  --identifier casa.cassidy.ekho \
-  --out build/linux
+if [ -z "$WORKER" ]; then
+  npx bare-build app.ts \
+    --host linux-x64 \
+    --runtime bare-native/runtime \
+    --defer bare-navigation-android \
+    --defer bare-notifications-android \
+    --defer bare-foreground-service-android \
+    --defer bare-open-url-android \
+    --defer bare-notifications-darwin \
+    --defer bare-open-url-darwin \
+    --defer bare-pick-image-android \
+    --defer bare-files-android \
+    --defer bare-unifiedpush-android \
+    --defer bare-pick-image-darwin \
+    --defer bare-pick-file-darwin \
+    --name ekho \
+    --identifier casa.cassidy.ekho \
+    --out build/linux
+
+  # Four at a time, each with a network and a /dev of its own, for a world of
+  # its own; what more than one makes a part of is put together here after.
+  WORKERS=4 PARTS=$(mktemp -d)
+  export WORKERS PARTS
+  trap 'rm -rf --one-file-system "$PARTS"' EXIT
+  trap 'kill $workers 2> /dev/null; exit 1' INT TERM HUP
+  workers=
+  for WORKER in $(seq $WORKERS); do
+    WORKER=$WORKER unshare --mount --net sh "$0" "$@" &
+    workers="$workers $!"
+  done
+  for worker in $workers; do wait "$worker" || failed=1; done
+  [ -z "$failed" ] || exit 1
+
+  # Each step of the first run, side by side.
+  if [ "$(ls "$PARTS" | grep -c png)" = 6 ]; then
+    montage "$PARTS"/*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
+  fi
+  # The listing's own, each in a frame under a few words, where there's a browser.
+  if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then
+    node docs/screenshots/listing.cjs
+  else
+    echo 'no playwright: store/play/listing/ is as it was'
+  fi
+  exit
+fi
 
 app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
-world= pid= xvfb=
-trap 'kill $world $pid $xvfb 2> /dev/null || true; rm -rf "$home"' EXIT
+world= pid= xvfb= room=
+trap 'kill $world $pid $xvfb $room 2> /dev/null || true; rm -rf "$home"' EXIT
 trap 'exit 1' INT TERM HUP
+# Apart from what's cleaned up here, as the system's own is bound in it.
+dev=$PARTS/dev$WORKER
+mkdir "$dev"
+mount -t tmpfs tmpfs "$dev"
+cp -a /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty /dev/fd /dev/ptmx "$dev"
+mkdir "$dev/pts" "$dev/shm"
+mount --bind /dev/pts "$dev/pts"
+mount --rbind "$dev" /dev
+ip link set lo up
 cc -shared -fPIC -o "$home/world.so" docs/screenshots/world.c -ldl
 python3 docs/screenshots/world.py &
 world=$!
 sleep 1
 # Gone already, it said why: no pictures of ekho offline instead.
 kill -0 $world
-mkdir -p "$home/.config/gtk-4.0" store/play
+mkdir -p "$home/.config/gtk-4.0" "$home/.config/fontconfig" store/play
+echo '<fontconfig><match><test name="family"><string>sans-serif</string></test><edit name="family" mode="prepend" binding="strong"><string>Roboto</string></edit></match></fontconfig>' \
+  > "$home/.config/fontconfig/fonts.conf"
 # GTK rings a focused field in its own blue, which no phone draws: off, so
 # the shots look like the app. Its box of several lines is white too.
 echo 'textview, textview text { background: none; } entry:focus-within, entry:focus, text:focus, textview:focus { outline: none; box-shadow: none; }' \
   > "$home/.config/gtk-4.0/gtk.css"
 scale=2
+display=:$((98 + WORKER))
+shots=0
+only="$*"
+
+# wanted <file>: all are, unless some were named.
+wanted() {
+  [ -n "$only" ] || return 0
+  for name in $only; do
+    case $1 in *"$name"*) return 0 ;; esac
+  done
+  return 1
+}
 
 # shot <file> <width>x<height> <taps> <demo-state args> [app args]: taps
 # are "x,y ..." in the app's own points, made in order once it's up;
-# type:some_words types them.
+# type:some_words types them, scroll goes down to the end.
 shot() {
   file=$1 size=$2 taps=$3 state=$4
   shift 4
+  # Each worker makes its share of them.
+  wanted "$file" || return 0
+  shots=$((shots + 1))
+  [ $((shots % WORKERS)) = $((WORKER - 1)) ] || return 0
   # Online, but for what's to show how it is with no radio.
   case $state in
     *--first-run* | *--no-places*) ;;
@@ -83,22 +148,24 @@ shot() {
       ;;
   esac
   case $state in *--link* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
-  Xvfb :99 -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
+  Xvfb $display -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
-  LD_PRELOAD=$home/world.so DISPLAY=:99 GDK_SCALE=$scale HOME=$home "$app" -- --size=$size "$@" > /dev/null 2>&1 &
+  LD_PRELOAD=$home/world.so DISPLAY=$display GDK_SCALE=$scale HOME=$home DBUS_SESSION_BUS_ADDRESS=disabled: "$app" -- --size=$size "$@" > /dev/null 2>&1 &
   pid=$!
   sleep 10
   for c in $taps; do
     case $c in
-      type:*) DISPLAY=:99 xdotool type --delay 40 "$(echo "${c#type:}" | tr _ ' ')" ;;
-      *) DISPLAY=:99 xdotool mousemove $((${c%,*} * scale)) $((${c#*,} * scale)) click 1 ;;
+      type:*) DISPLAY=$display xdotool type --delay 40 "$(echo "${c#type:}" | tr _ ' ')" ;;
+      scroll) DISPLAY=$display xdotool mousemove $((w * scale / 2)) $((h * scale / 2)) click --repeat 30 --delay 20 5 ;;
+      let-in) curl -s -X POST http://127.0.0.1:9081/approve > /dev/null ;;
+      *) DISPLAY=$display xdotool mousemove $((${c%,*} * scale)) $((${c#*,} * scale)) click 1 ;;
     esac
     sleep 2
   done
-  DISPLAY=:99 xdotool mousemove $((w * scale + 150)) $((h * scale + 150))
+  DISPLAY=$display xdotool mousemove $((w * scale + 150)) $((h * scale + 150))
   sleep 1
-  DISPLAY=:99 import -window root -crop $((w * scale))x$((h * scale))+0+0 +repage "$file"
+  DISPLAY=$display import -window root -crop $((w * scale))x$((h * scale))+0+0 +repage "$file"
   kill $pid $xvfb
   wait $pid $xvfb 2> /dev/null || true
   pid= xvfb=
@@ -107,6 +174,7 @@ shot() {
 
 translations=--translations=$PWD/scripts/demo-translations.json
 
+# Every picture is in calm's blue but where it says otherwise.
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
@@ -140,7 +208,7 @@ shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,330 100,670 150,
 shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
-shot docs/screenshots/phone-position-map.png 390x844 '100,372' "--position --map $aiko"
+shot docs/screenshots/phone-position-map.png 390x844 '100,329' "--position --map $aiko"
 shot docs/screenshots/phone-position-send.png 390x844 '26,764 100,699' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
@@ -155,7 +223,7 @@ shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
-shot docs/screenshots/phone-message.png 390x844 '110,305' '#hiking' "$translations"
+shot docs/screenshots/phone-message.png 390x844 '110,340' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
@@ -164,9 +232,24 @@ shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translation
 shot docs/screenshots/phone-language.png 390x844 '26,764 100,699' '#hiking' "$translations"
 shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,699 100,515 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
-# The same conversation in another colour, and in the other look, for the wiki.
-shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'
-shot docs/screenshots/phone-calm.png 390x844 '' '!a7c3e91f --theme=lumen --look=calm'
+# A channel with people from every network in it.
+shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'
+# A room's controls, once its admin let ekho in.
+if [ -n "$MASTER_CONTROL" ] && wanted docs/screenshots/phone-controls.png; then
+  bare scripts/room-trial/room.cjs "$MASTER_CONTROL" "$home/room" > "$home/room.log" 2>&1 &
+  room=$!
+  for _ in $(seq 30); do
+    grep -q '^ready' "$home/room.log" && break
+    sleep 1
+  done
+  key=$(sed -n 's/^key //p' "$home/room.log")
+  shot docs/screenshots/phone-controls.png 390x844 'let-in' "fleet:$key --room=$key" --dht=$(sed -n 's/^dht //p' "$home/room.log")
+fi
+# The other look, for whoever would rather have it: chats and a conversation,
+# and where it's picked.
+shot docs/screenshots/phone-signal-chats.png 390x844 '' '--look=signal --theme=phosphor'
+shot docs/screenshots/phone-signal.png 390x844 '' '!a7c3e91f --look=signal --theme=phosphor'
+shot docs/screenshots/phone-look.png 390x844 '332,32 scroll 100,765' ''
 
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.
@@ -176,21 +259,13 @@ shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
 n=0
 for step in 'welcome:' 'look:77,415' 'ways:77,415 53,478' 'radio:77,415 53,478 329,335' \
   'irc:77,415 53,478 329,414' 'you:77,415 53,478 53,501'; do
-  shot "$home/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
+  shot "$PARTS/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
   n=$((n + 1))
 done
-montage "$home"/[0-9]-*.png -tile 3x2 -geometry +0+0 -resize 50% -depth 8 docs/screenshots/onboarding.png
 
 shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' "$anna"
 shot store/play/3-settings.png 405x810 347,32 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
-shot store/play/5-position.png 405x810 '100,372' "--position --map $aiko"
+shot store/play/5-position.png 405x810 '100,322' "--position --map $aiko"
 shot store/play/6-channel.png 405x810 '347,32 100,330 100,655 150,140 type:rangers 45,237' ''
-
-# The listing's own, each in a frame under a few words, where there's a browser.
-if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then
-  node docs/screenshots/listing.cjs
-else
-  echo 'no playwright: store/play/listing/ is as it was'
-fi
