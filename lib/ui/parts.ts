@@ -66,7 +66,6 @@ export class DeviceCard {
       [
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           this._dot,
-          text(style.say('lora'), { color: colors.lora, fontSize: 14, fontWeight: 'bold' }),
           this._title,
           this._role
         ]),

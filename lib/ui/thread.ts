@@ -1545,7 +1545,7 @@ export default class Thread {
     if (msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
+          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry by radio',
           () => this._act(() => this.ui.messenger.retry(msg)),
           { ...chip(colors.text), ...tall }
         )
@@ -3186,7 +3186,10 @@ export default class Thread {
     this._askedAt = messenger.now()
     const { word } = style.composer.send(true, colors.accent)
     this.say(
-      'not private any more: ' + word + ' again to send it over ' + pathName(this._via(contact))
+      'not private any more: ' +
+        word +
+        ' again to send it over ' +
+        (this._via(contact) === 'lora' ? 'the radio' : pathName(this._via(contact)))
     )
     this.render()
     return true
@@ -3856,6 +3859,7 @@ function pathName(via: Via, link?: LinkKind): string {
 
 // How a message came or went, after 'over'.
 function over(msg: Message, via: Via = msg.via): string {
+  if (via === 'lora') return 'the radio'
   if (via !== 'log' || msg.link === 'bluetooth') return pathName(via, msg.link)
   return msg.link === 'direct' ? 'a direct connection' : 'a link between your phones'
 }

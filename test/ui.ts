@@ -1232,6 +1232,10 @@ test('a contact with one way to reach them has no order to it; with two, it says
   t.ok(texts(ui.root).includes('// how ekho reaches lena'))
   t.notOk(texts(ui.root).includes('1'))
   t.ok(texts(ui.root).includes('// add another way to reach lena'), 'what the field is for')
+  const shown = texts(ui.root)
+  for (const first of ['message', 'pin', 'save to contacts']) {
+    t.ok(shown.indexOf(first) < shown.indexOf('// how ekho reaches lena'), first + ' comes first')
+  }
 
   lena.nicks.push('lena')
   ui.render()
@@ -1469,12 +1473,12 @@ test('a chat pinned from its info stays at the top of chats, swiped or not', asy
   ui.select(varna)
   ui.open('contact')
   ui.render()
-  const pin = pressable(ui.root, 'pin to the top of chats')!
+  const pin = pressable(ui.root, 'pin')!
   pin.emit('pointerdown', { x: 5, y: 5 })
   pin.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
   t.deepStrictEqual(saved, [['#varna']], 'saved')
-  t.ok(texts(ui.root).includes('unpin from the top of chats'), 'the button turns round')
+  t.ok(texts(ui.root).includes('unpin'), 'the button turns round')
   t.equal(order(), 'varna first', 'pinned goes to the top')
 
   ui.clear(varna)
@@ -1841,7 +1845,7 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
   const said = () => [ana, ivo, bo].map((c) => ui.reachLine(c))
 
   t.deepStrictEqual(said(), ['online', 'online', 'offline'])
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.pathsUp(), 2)
   steady.begin()
 
@@ -1851,7 +1855,7 @@ test('opening ekho shows who was around and the way it sent, until it is sure', 
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   ways.irc = 'up'
   steady.check()
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.deepStrictEqual(said(), ['online', 'online', 'offline'])
   t.equal(ui.role('lora'), 'loading')
   // Which way a message really goes is never the old one.
@@ -1897,7 +1901,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   })
   ui.setLinking({ ...ui.linking, ...linking })
   steady.begin()
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, 'finding your phone')
   t.equal(ui.reachLine(ana), 'online')
   t.deepStrictEqual(ui.phoneNow(), { status, near: [ana.id] }, 'kept for the next start')
@@ -1906,7 +1910,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   ui.setLinking({ ...ui.linking, online: true })
   time.tick(120_000)
   t.equal(ui.reachLine(ana), 'online')
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, undefined, 'the phone is there')
 
   // Its radio drops and is coming back: the line stays, and what a message
@@ -1915,7 +1919,7 @@ test('a linked mac keeps showing what the phone last said, until it says otherwi
   messenger.setRemote({ ...status })
   steady.check()
   messenger.setRemote({ ...without, coming: ['lora'] })
-  t.equal(ui.overview().head, 'lora')
+  t.equal(ui.overview().head, 'radio')
   t.equal(ui.overview().loading, 'radio loading', 'and never said to be sending over it')
   t.equal(messenger.route(), 'irc')
   time.tick(60_000)
@@ -3208,7 +3212,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   )
 })
 
-test('radio channels say lora and irc, lora only, or waiting for the radio', (t) => {
+test('radio channels say radio and irc, radio only, or waiting for the radio', (t) => {
   const paired = new Messenger({ mesh: true, ircChannel: '#sofia' })
   const alone = new Messenger({ mesh: true })
   const ui = new Ui(alone, actions(), { compact: true, setup: fresh() })
@@ -3222,18 +3226,18 @@ test('radio channels say lora and irc, lora only, or waiting for the radio', (t)
   const channels = [{ index: 0, name: '', role: 1, private: false }]
   alone.setRadioChannels(channels)
   paired.setRadioChannels(channels)
-  t.equal(roomOf(alone, mesh).reach, 'lora only')
+  t.equal(roomOf(alone, mesh).reach, 'radio only')
   t.deepStrictEqual(
     roomOf(alone, mesh).paths.map((p) => p.network),
     ['lora']
   )
-  t.equal(roomOf(paired, sofia).reach, 'lora and irc')
+  t.equal(roomOf(paired, sofia).reach, 'radio and irc')
   t.deepStrictEqual(
     roomOf(paired, sofia).paths.map((p) => p.network),
     ['lora', 'irc']
   )
   t.equal(roomOf(paired, sofia).tag, null, 'the radio reaches it: no mark')
-  t.equal(ui.reachLine(mesh), 'lora only', 'the same under its name')
+  t.equal(ui.reachLine(mesh), 'radio only', 'the same under its name')
 })
 
 test('each path says whether it is private: a lock, one word, and who can read it on tap', async (t) => {
@@ -4431,7 +4435,7 @@ test('what is wrong with a message shows without its details', (t) => {
   msg.state = 'failed'
   ui._thread._toggle(msg)
   t.ok(sheet().includes(meaning(msg)), 'that it failed, and why')
-  t.ok(sheet().includes('retry on lora'))
+  t.ok(sheet().includes('retry by radio'))
 
   // Someone else's login, under the nick of a contact you met.
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })

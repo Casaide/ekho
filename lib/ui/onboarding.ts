@@ -348,7 +348,7 @@ export default class Onboarding {
     const radio = this.ui.radioInfo.longName
     content.appendChild(
       setUp(
-        'lora radio',
+        'radio',
         setup.lora
           ? this.ui.radio.state === 'on' && radio
             ? radio
@@ -380,7 +380,7 @@ export default class Onboarding {
 
   _radio(content: any): void {
     const on = this.ui.radio.state === 'on'
-    content.appendChild(title('lora radio'))
+    content.appendChild(title('radio'))
     content.appendChild(
       note('Disconnect it from the Meshtastic app first: it pairs with one phone at a time.')
     )

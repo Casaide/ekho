@@ -728,6 +728,8 @@ export default class ContactScreen {
       ])
     )
 
+    this._first(contact)
+
     if (givenKey(contact) !== null) this._givePicture(contact)
     else if (contact.channel) this._picture(contact, name)
     if (contact.channel) {
@@ -826,7 +828,8 @@ export default class ContactScreen {
 
     if (contact.channel) {
       for (const path of roomOf(messenger, contact).paths) {
-        content.appendChild(row(path.network, path.address, '', path.color))
+        const network = path.network === 'lora' ? 'radio' : path.network
+        content.appendChild(row(network, path.address, '', path.color))
       }
 
       // Places a bridge copies into this channel, each one tap from its own
@@ -994,29 +997,6 @@ export default class ContactScreen {
       }
     }
 
-    if (placed) {
-      const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
-      for (const chat of chats) {
-        if (chat === null) continue
-        content.appendChild(
-          button('open ' + displayName(chat), () => this.ui.select(chat), {
-            ...primary(),
-            names: [displayName(chat)]
-          })
-        )
-      }
-    } else {
-      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
-      content.appendChild(button(open, () => this.ui.select(contact), primary()))
-      const pinned = this.ui.isPinned(contact)
-      content.appendChild(
-        button(
-          pinned ? 'unpin from the top of chats' : 'pin to the top of chats',
-          () => this.ui.pin(contact, !pinned),
-          chip(pinned ? colors.muted : colors.accent)
-        )
-      )
-    }
     if (isTopic(contact)) {
       const unfollow = () => this.ui.actions.unfollowTopic(contact.id)
       content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
@@ -1030,11 +1010,11 @@ export default class ContactScreen {
         )
       }
     } else if (!contact.channel) {
-      content.appendChild(
-        contact.saved
-          ? button('remove from contacts', () => this._save(false), chip(colors.muted))
-          : button('save to contacts', () => this._save(true), chip(colors.accent))
-      )
+      if (contact.saved) {
+        content.appendChild(
+          button('remove from contacts', () => this._save(false), chip(colors.muted))
+        )
+      }
       if (contact.room !== null && !contact.saved) {
         content.appendChild(
           button('mute and delete this chat', () => this._mute(contact), chip(colors.failed))
@@ -1047,6 +1027,37 @@ export default class ContactScreen {
         )
       }
     }
+  }
+
+  // What this page is opened for most, under the name. What takes something
+  // away stays at the end.
+  _first(contact: Contact): void {
+    const { messenger } = this.ui
+    const does: any[] = []
+    // Known from Bitchat places alone, there's no writing to them but there.
+    if (onlyInPlaces(contact)) {
+      const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
+      for (const chat of chats) {
+        if (chat === null) continue
+        does.push(
+          button('open ' + displayName(chat), () => this.ui.select(chat), {
+            ...primary(),
+            names: [displayName(chat)]
+          })
+        )
+      }
+    } else {
+      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
+      const pinned = this.ui.isPinned(contact)
+      does.push(
+        button(open, () => this.ui.select(contact), primary()),
+        button(pinned ? 'unpin' : 'pin', () => this.ui.pin(contact, !pinned), chip(colors.text))
+      )
+    }
+    if (!contact.saved && !contact.channel && contact.fleet === null) {
+      does.push(button('save to contacts', () => this._save(true), chip(colors.accent)))
+    }
+    this._body.content.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, does))
   }
 
   // Who's in a channel now, as IRC says.

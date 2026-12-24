@@ -4,10 +4,10 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: how messages go out on top, a mark on channels that are only on IRC, unread counts">
 
-The line at the top of **chats** says how messages go out right now, such as `lora · 4 radios heard`. Tap it for why, and what to do about it. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
+The line at the top of **chats** says how messages go out right now, such as `radio · 4 radios heard`. Tap it for why, and what to do about it. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
 
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
-2. **LoRa**, while your radio has heard any other in the last 15 minutes and knows theirs.
+2. **Radio** (LoRa), while your radio has heard any other in the last 15 minutes and knows theirs.
 3. **Nostr**, if you have their key and one of your relays is connected. Only they can read it. If you two keep to one relay, it waits for that one.
 4. **IRC**, if they have a nick. A server with a gateway carries it into the mesh.
 
@@ -105,7 +105,7 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
 | `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
 | `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
-| `failed · tap to retry or use irc`      | Tap it to retry on LoRa or send via IRC. You choose; ekho never switches by itself.                                                                                        |
+| `failed · tap to retry or use irc`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself.                                                                                       |
 | `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
@@ -184,4 +184,4 @@ A lit dot on the corner of a picture in chats means that person is online now (t
 
 Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.
 
-To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **pin to the top of chats**. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.
+To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **pin**, under the name. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.
