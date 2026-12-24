@@ -596,6 +596,17 @@ test('joining two people as one, or adding a nick, on a linked device does it on
   t.equal(mac.contacts.byNick('georgi')!.id, ivan.id, 'and stays so on the Mac')
 })
 
+test('a nick taken off someone on the phone is off on the linked device too', async (t) => {
+  const { messenger, mac, mirror } = await linked()
+  const ana = messenger.addContact({ nicks: ['ana', 'ana_web'], saved: true })
+  messenger.takeOff(ana, { nick: 'ana_web' })
+  const other = messenger.addContact({ nicks: ['ana_web'] })
+  await settle()
+  await mirror.update()
+  t.deepStrictEqual(mac.contacts.get(ana.id)!.nicks, ['ana'])
+  t.equal(mac.contacts.byNick('ana_web')!.id, other.id)
+})
+
 test('a radio offered on a linked device is never taken from someone the phone knows', async (t) => {
   const { messenger, mac, mirror } = await linked()
   const boris = messenger.addContact({ name: 'Boris', nodes: ['!0badcafe'] })

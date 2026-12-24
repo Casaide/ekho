@@ -4,6 +4,7 @@ import { radioLock, type Unlocked } from './radio-lock.ts'
 import type Towns from './towns.ts'
 import Contacts, {
   displayName,
+  hasPrivateWay,
   knownFrom,
   migrate,
   inboxOf,
@@ -14,7 +15,8 @@ import Contacts, {
   onlyInPlaces,
   isPassing,
   type Address,
-  type ContactEntry
+  type ContactEntry,
+  type Named
 } from './contacts.ts'
 import Heard from './heard.ts'
 import AnyPath from 'anypath'
@@ -26,7 +28,7 @@ import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
-import { bridgedAs, unmarked } from './nicks.ts'
+import { bare, bridgedAs, unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -735,6 +737,24 @@ export default class Messenger extends EventEmitter {
     this.contacts.forgetPlace(contact, key)
     // Not called what the one taken off is.
     if (contact.name === gone.name && contact.geo.length > 0) contact.name = contact.geo[0].name
+    this.emit('contacts')
+  }
+
+  // A radio or an IRC nick isn't theirs after all: whoever writes from it
+  // next is someone new. What was said so far stays in this chat, as nothing
+  // says which of your lines were meant for whom.
+  takeOff(contact: Contact, address: Named): void {
+    const gone = 'nick' in address ? address.nick : this.who(address.node).name
+    this.contacts.forgetAddress(contact, address)
+    // Not called what the one taken off is, unless something else of theirs
+    // goes by it. Someone with a private way may have said that name there.
+    const { nicks, nodes } = contact
+    const names = [...nicks.map(bare), ...nodes.map((node) => this.who(node).name ?? node)]
+    const called = gone !== null && [gone, bare(gone)].includes(contact.name)
+    const still = names.includes(contact.name) || nicks.includes(contact.name)
+    if (called && !still && !hasPrivateWay(contact)) {
+      contact.name = names[0]
+    }
     this.emit('contacts')
   }
 
