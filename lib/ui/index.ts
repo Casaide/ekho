@@ -60,6 +60,9 @@ import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
+import MessageSettings from './message-settings.ts'
+import LookSettings from './look-settings.ts'
+import About from './about.ts'
 import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
@@ -222,6 +225,9 @@ const PAGES = [
   'radio',
   'devices',
   'backup',
+  'messages',
+  'look',
+  'about',
   'nostr',
   'ntfy',
   'machines',
@@ -470,6 +476,9 @@ export default class Ui extends EventEmitter {
   _contact!: ContactScreen
   _side!: ContactScreen
   _settings!: Settings
+  _messages!: MessageSettings
+  _look!: LookSettings
+  _about!: About
   _radio!: RadioScreen
   _devices!: Devices
   _backup!: BackupScreen
@@ -730,6 +739,9 @@ export default class Ui extends EventEmitter {
     this._contact = new ContactScreen(this)
     this._side = new ContactScreen(this, { side: true })
     this._settings = new Settings(this)
+    this._messages = new MessageSettings(this)
+    this._look = new LookSettings(this)
+    this._about = new About(this)
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._backup = new BackupScreen(this)
@@ -2237,6 +2249,9 @@ export default class Ui extends EventEmitter {
       this._contact,
       this._side,
       this._settings,
+      this._messages,
+      this._look,
+      this._about,
       this._radio,
       this._devices,
       this._backup,
@@ -2265,6 +2280,9 @@ export default class Ui extends EventEmitter {
       onboarding: this._onboarding,
       chats: this._chats,
       settings: this._settings,
+      messages: this._messages,
+      look: this._look,
+      about: this._about,
       radio: this._radio,
       devices: this._devices,
       backup: this._backup,

@@ -357,7 +357,7 @@ test('bluetooth in settings: off until turned on, with its own screen', (t) => {
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const at = shown.indexOf('bluetooth')
+  const at = shown.indexOf('bluetooth and direct')
   t.ok(at >= 0 && at < shown.indexOf('radio'), 'tried first, before the radio')
   t.ok(shown.includes('phones close by, no radio or internet'))
 

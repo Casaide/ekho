@@ -58,6 +58,21 @@ export default class BluetoothScreen {
       content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
     }
 
+    // The other way to a contact's phone, turned on for each of them.
+    content.appendChild(label('connected directly'))
+    const { contacts, across } = this.ui.messenger
+    const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
+    if (direct.length === 0) {
+      content.appendChild(
+        note(
+          'nobody now. over the internet, straight to their phone: ask a contact for it in their info.'
+        )
+      )
+    }
+    for (const contact of direct) {
+      content.appendChild(text(displayName(contact), { color: colors.ble, fontSize: 13 }))
+    }
+
     content.appendChild(label('add someone in person'))
     content.appendChild(
       note('both of you open this, and check that your phones show the same three words.')

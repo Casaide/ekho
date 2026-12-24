@@ -11,7 +11,7 @@ import { roomOf } from '../lib/ui/room.ts'
 import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
 import { meaning, wrapped } from '../lib/ui/thread.ts'
-import { PRIVACY } from '../lib/ui/settings.ts'
+import { PRIVACY } from '../lib/ui/about.ts'
 import Marks from '../lib/ui/marks.ts'
 import appMenu from '#app-menu'
 import command from '#app-menu-command'
@@ -259,6 +259,7 @@ test('settings open the privacy policy', async (t) => {
   t.teardown(() => window.hide())
 
   ui.open('settings')
+  ui.open('about')
   const row = pressable(ui.root, 'what ekho sends, and who sees it')
   row.emit('pointerdown', { x: 5, y: 5 })
   row.emit('pointerup', { x: 5, y: 5 })
@@ -276,6 +277,7 @@ test('the log is for developers: seven taps on the name show it, seven more hide
   t.teardown(() => window.hide())
 
   ui.open('settings')
+  ui.open('about')
   t.notOk(texts(ui.root).includes('connection log'))
   ui.open('setup')
   t.notOk(texts(ui.root).includes('// log'), 'no IRC log either')
@@ -307,6 +309,7 @@ test('developer options come back as saved', (t) => {
   window.show()
   t.teardown(() => window.hide())
   ui.open('settings')
+  ui.open('about')
   t.ok(texts(ui.root).includes('connection log'))
 })
 
@@ -917,8 +920,9 @@ test('settings switches the theme: every screen is built again in it, where you 
 
   t.equal(ui.theme, 'phosphor', 'the first look unless chosen')
   ui.open('settings')
+  ui.open('look')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// look'), 'a section for it')
+  t.ok(shown.includes('look'), 'a screen for it')
   t.ok(shown.includes('like a terminal'), 'each look says what it is like')
 
   const row = pressable(ui.root, 'blue')!
@@ -928,10 +932,13 @@ test('settings switches the theme: every screen is built again in it, where you 
 
   t.equal(ui.theme, 'lumen')
   t.deepStrictEqual(saved, ['lumen'], 'told, to be saved')
-  t.equal(ui.page, 'settings', 'still in settings')
+  t.equal(ui.page, 'look', 'still there')
   t.equal(ui.root.style.backgroundColor, find('lumen').looks.signal.ground, 'in its colours')
   t.ok(row.destroyed, 'the old screen is gone')
 
+  ui.goBack()
+  t.equal(ui.page, 'settings')
+  t.ok(texts(ui.root).includes('signal, blue'), 'said on settings')
   ui.goBack()
   t.equal(ui.page, 'chats', 'back still works')
 })
@@ -1086,14 +1093,16 @@ test('the calm look: bubbles, sentences and letters, with what people wrote as i
   messenger.send(georgi, 'got it')
 
   ui.open('settings')
+  ui.open('look')
   const card = pressable(ui.root, 'calm')!
   card.emit('pointerdown', { x: 10, y: 10 })
   card.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
   t.equal(ui.look, 'calm')
-  t.equal(ui.page, 'settings', 'where it was')
+  t.equal(ui.page, 'look', 'where it was')
   t.deepStrictEqual(saved, ['calm'], 'told, to be saved')
   t.equal(ui.root.style.backgroundColor, find('phosphor').looks.calm.ground, 'in the same colour')
+  ui.goBack()
   let shown = texts(ui.root)
   t.ok(shown.includes('Settings'))
   t.ok(shown.includes('IRC'))
@@ -2266,7 +2275,7 @@ test('a screen that scrolls keeps its padding below the last row', async (t) => 
   t.equal(body.contentOffset.y, content - viewport, 'scrolls to the very end, padding included')
 })
 
-test('settings lists every path in the order tried, then devices, messages and help', (t) => {
+test('settings lists every path in the order tried, then a row for each other screen', async (t) => {
   const messenger = new Messenger({ logs: logs(t) as never })
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -2285,11 +2294,24 @@ test('settings lists every path in the order tried, then devices, messages and h
   t.ok(shown.indexOf('radio') < shown.indexOf('irc'), 'radio, then irc, in the order tried')
   t.notOk(shown.includes('coming'), 'nothing shown as coming')
   t.notOk(shown.includes('bluetooth'), 'no bluetooth row on a device without Bluetooth')
-  for (const section of ['your devices', 'messages']) {
+  for (const section of ['ways to send', 'more']) {
     t.ok(shown.includes('// ' + section), section)
   }
   t.notOk(shown.includes('connection log'), 'the log is hidden')
-  t.ok(shown.includes('radio channel messages'))
+  t.notOk(shown.includes('radio channel messages'), 'nor what is on a screen of its own')
+
+  // Each row opens its own.
+  for (const [page, has] of [
+    ['messages', 'radio channel messages'],
+    ['look', 'like a terminal'],
+    ['about', 'what ekho sends, and who sees it']
+  ]) {
+    await tapped(pressable(ui.root, page))
+    t.equal(ui.page, page)
+    t.ok(texts(ui.root).includes(has), has)
+    t.ok(ui.goBack())
+    t.equal(ui.page, 'settings', page + ' goes back to settings')
+  }
 
   // Each path's own screen, back to settings.
   for (const page of ['radio', 'setup', 'devices'] as const) {
@@ -2300,6 +2322,46 @@ test('settings lists every path in the order tried, then devices, messages and h
   }
   t.ok(ui.goBack())
   t.equal(ui.page, 'chats')
+})
+
+test('a contact connected directly shows with bluetooth, as both are one way', (t) => {
+  const messenger = new Messenger({ logs: logs(t) as never })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const lena = messenger.addContact({ name: 'Lena', ble: ['a1'.repeat(32)], saved: true })
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('bluetooth and direct'), 'no bluetooth here, and nobody direct')
+
+  messenger.across = new Set([lena.id])
+  ui.render()
+  const shown = texts(ui.root)
+  const at = shown.indexOf('bluetooth and direct')
+  t.ok(at !== -1 && at < shown.indexOf('radio'), 'tried first')
+  t.equal(shown[at + 1], 'Lena connected directly')
+  t.equal(shown[at + 2], 'in use')
+  ui.open('bluetooth')
+  t.ok(texts(ui.root).includes('Lena'))
+})
+
+test('the nostr screen says relays have no order, once there are two', (t) => {
+  const nostr = new FakeNostr() as FakeNostr & { publicKey: string }
+  nostr.publicKey = 'b'.repeat(64)
+  const messenger = new Messenger({ nostr: nostr as never })
+  const setup = { ...fresh(), relays: ['wss://one.example'] }
+  const ui = new Ui(messenger, actions(), { compact: true, setup })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const says = 'each message goes to all of these at once. none comes first.'
+  ui.open('nostr')
+  t.notOk(texts(ui.root).includes(says))
+  ui.setup.relays = ['wss://one.example', 'wss://two.example']
+  ui.render()
+  t.ok(texts(ui.root).includes(says))
 })
 
 test('an always-on device is linked with a code of its own, and says what it can read', async (t) => {
@@ -2528,7 +2590,7 @@ test('nostr is a path in settings, tried before irc, with its own screen for the
 
   ui.open('settings')
   const shown = texts(ui.root)
-  const order = ['bluetooth', 'radio', 'nostr', 'irc'].map((name) => shown.indexOf(name))
+  const order = ['bluetooth and direct', 'radio', 'nostr', 'irc'].map((name) => shown.indexOf(name))
   t.ok(
     order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])),
     'bluetooth, radio, nostr, then irc'
@@ -3669,6 +3731,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   t.ok(texts(ui.root).includes('17 hidden'))
 
   ui.open('settings')
+  ui.open('messages')
   ui.render()
   t.ok(texts(ui.root).includes("people you don't hear from"))
   ui.open('muted')
@@ -3902,6 +3965,7 @@ test('both languages show together when asked: the Bulgarian, and the English un
   ui.open('settings')
   let saved = 0
   ui.on('originals', () => saved++)
+  ui.open('messages')
   const row = pressable(ui.root, 'show it above the English')!
   row.emit('pointerdown', { x: 2, y: 2 })
   row.emit('pointerup', { x: 2, y: 2 })
@@ -3960,6 +4024,7 @@ test('with loading links off, even your own contacts wait for a tap', async (t) 
   ui.on('loadLinks', () => saved++)
   ui.back()
   ui.open('settings')
+  ui.open('messages')
   const row = pressable(ui.root, 'each waits for your tap')!
   row.emit('pointerdown', { x: 2, y: 2 })
   row.emit('pointerup', { x: 2, y: 2 })
@@ -4750,6 +4815,8 @@ test('settings says which version this is, and seven taps on it still open devel
   window.show()
   t.teardown(() => window.hide())
   ui.open('settings')
+  t.ok(texts(ui.root).includes('ekho 0.62.0 · privacy'), 'seen without opening it')
+  ui.open('about')
   t.ok(texts(ui.root).includes('ekho 0.62.0'))
   for (let i = 0; i < 7; i++) {
     const node = pressable(ui.root, 'ekho 0.62.0')
@@ -4761,7 +4828,7 @@ test('settings says which version this is, and seven taps on it still open devel
   t.ok(texts(ui.root).includes('ekho 0.62.0 · developer options on'))
 
   const test = new Ui(new Messenger(), actions(), { compact: true, version: '0.1.0' })
-  test.open('settings')
+  test.open('about')
   t.ok(texts(test.root).includes('ekho test build'), 'not a release')
 })
 
@@ -7935,6 +8002,7 @@ test('turned off in settings, names show as they come, with no icon', async (t) 
   ui.on('networkIcons', () => saved++)
   ui.back()
   ui.open('settings')
+  ui.open('look')
   await tapped(pressable(ui.root, 'the network someone is on, by their name'))
   t.equal(saved, 1, 'kept')
   t.equal(ui.networkIcons, false)

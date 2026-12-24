@@ -62,6 +62,16 @@ export default {
     }
   },
 
+  section(words: string) {
+    const look = signal.section(words)
+    return { ...look, words: sentence(words), title: { ...look.title, fontSize: 18 } }
+  },
+
+  group: {
+    box: () => ({ paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.panel }),
+    divider: () => ({ height: 1, backgroundColor: colors.line })
+  },
+
   message: {
     under: true,
     size: 16,

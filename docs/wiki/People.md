@@ -61,7 +61,7 @@ Nobody is added until they say yes, and an ekho contact someone already has is n
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
 
-Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › muted**.
+Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › messages › muted**.
 
 ## Tap a name
 
@@ -84,7 +84,7 @@ Some IRC servers have a gateway that brings in people from other networks, and e
 
 Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **on MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
 
-Rather see names as they come? Turn **icons** off in [[Settings]].
+Rather see names as they come? Turn **icons** off in **settings › look**.
 
 ## One person, two paths
 
