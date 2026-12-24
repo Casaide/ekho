@@ -65,6 +65,7 @@ import { signalFile } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
+import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
@@ -1652,6 +1653,7 @@ const ui = new Ui(
 const sized = Bare.argv.map((a) => /^--size=(\d+)x(\d+)$/.exec(a)).find((m) => m !== null)
 const window = sized ? new Window(Number(sized[1]), Number(sized[2])) : new Window(1100, 720)
 
+starts.run('keyboard shortcuts', () => appMenu('ekho'), undefined)
 window.content(ui.root)
 window.show()
 shownUi = ui
