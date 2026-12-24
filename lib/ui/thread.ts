@@ -836,7 +836,7 @@ export default class Thread {
     this._private.style = {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }
-    // Their picture or initials beside their name, redrawn only when it changes.
+    // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey

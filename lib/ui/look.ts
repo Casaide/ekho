@@ -119,6 +119,8 @@ function bubbles(c: Colors, { font }: Look): any[] {
           width: 22,
           height: 22,
           borderRadius: 11,
+          borderWidth: 1,
+          borderColor: c.well,
           backgroundColor: c.well
         },
         softSignal('name:mia', 22, c.accent)
