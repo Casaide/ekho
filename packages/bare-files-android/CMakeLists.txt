@@ -49,6 +49,8 @@ add_dex(
     android/OpenActivity.java
     android/ShareActivity.java
     android/Shared.java
+    android/TakeActivity.java
+    android/Taken.java
   INCLUDE_JARS
     ${android_jar}
 )

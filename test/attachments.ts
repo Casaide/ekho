@@ -52,6 +52,13 @@ function person(t: any, key: string, other: string, name: string) {
     say: (id, body) => known?.say(id, body) === true
   })
   const picks: (Uint8Array | null)[] = []
+  const taken: (Uint8Array | null | Error)[] = []
+  const take = async () => {
+    const bytes = taken.shift()!
+    if (bytes instanceof Error) throw bytes
+    if (bytes !== null) picks.push(bytes)
+    return bytes === null ? null : { ...(await pick())!, name: 'photo-20260101-120000.jpg' }
+  }
   const pick = async () => {
     const bytes = picks.shift()!
     if (bytes === null) return null
@@ -62,7 +69,7 @@ function person(t: any, key: string, other: string, name: string) {
   }
   const opened: string[] = []
   const photos = new Photos(path.join(root, 'photos'), shrink)
-  known = new Attachments(messenger, files, { pick, open: (ref) => opened.push(ref), photos })
+  known = new Attachments(messenger, files, { pick, take, open: (ref) => opened.push(ref), photos })
   const ui = new Ui(messenger, {} as never, { compact: true })
   known.on('photo', (id: any) => ui.pictured(id))
   ui.attachments = known
@@ -81,6 +88,7 @@ function person(t: any, key: string, other: string, name: string) {
     attachments: known,
     photos,
     picks,
+    taken,
     opened,
     ui,
     agreements
@@ -144,6 +152,61 @@ test('a file is sent from the message box, and one yes is enough for both', asyn
   talk(ana, bo)
   t.ok(shows(ana).includes('stopped'), 'they had said yes')
   t.ok(shows(bo).includes('stopped'))
+})
+
+test('a photo is taken and sent in one go', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.taken.push(plainJpeg(1000, 500))
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'take a photo')
+  t.ok(
+    shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")),
+    'said before the camera opens'
+  )
+  t.equal(ana.taken.length, 1, 'and not opened yet')
+  await press(ana.ui, 'open the camera')
+  await until(() => ana.files.records[0]?.state === 'offered')
+  t.equal(ana.ui._thread.menu.open, false)
+  const { id } = ana.files.records[0]
+  await until(() => ana.photos.get('out', id) !== null)
+  t.ok(showing(ana, ana.photos.get('out', id)!.file), 'it shows in the chat')
+  talk(ana, bo)
+  t.ok(shows(bo).includes('photo-20260101-120000.jpg'))
+
+  // Once connected there's nothing left to say first.
+  await press(bo.ui, 'download')
+  talk(ana, bo)
+  ana.messenger.setDirect(ana.contact, true)
+  ana.taken.push(plainJpeg(500, 1000))
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'take a photo')
+  await until(() => ana.files.records.length === 2)
+})
+
+test('a photo not taken after all sends nothing, and one that fails says so', async (t: any) => {
+  const { ana } = couple(t)
+  ana.messenger.setDirect(ana.contact, true)
+  const go = async (result: null | Error) => {
+    ana.taken.push(result)
+    ana.ui._thread._toggleMenu()
+    await press(ana.ui, 'take a photo')
+    await settle()
+  }
+  await go(null)
+  t.equal(ana.files.records.length, 0)
+  await go(new Error('NO_CAMERA'))
+  t.ok(shows(ana).includes('no camera app here takes a photo for ekho'))
+  await go(new Error('NO_PHOTO'))
+  t.ok(shows(ana).includes("that photo didn't come through. try taking it again"))
+  t.equal(ana.files.records.length, 0)
+})
+
+test('without a camera app to ask, only files are offered', (t: any) => {
+  const { ana } = couple(t)
+  ana.ui.attachments = new Attachments(ana.messenger, ana.files, { pick: async () => null })
+  ana.ui._thread._toggleMenu()
+  t.notOk(shows(ana).includes('take a photo'))
+  t.ok(shows(ana).includes('send a file'))
 })
 
 // The node showing the picture in `file`.

@@ -18,6 +18,8 @@ declare namespace files {
 
 declare const files: {
   pick(): Promise<files.Picked | null>
+  // A photo taken now in the phone's camera app.
+  take(): Promise<files.Picked | null>
   // What was shared since last asked, once.
   shared(): files.Shared | null
   // Called when something is shared while the app runs.

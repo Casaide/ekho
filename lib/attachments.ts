@@ -11,6 +11,9 @@ export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
   // device sends none.
   pick?: (() => Promise<Picked | null>) | null
+  // Have them take a photo now, the same way. Without it, there's no camera
+  // to ask here.
+  take?: (() => Promise<Picked | null>) | null
   // Open one that was saved.
   open?: (ref: string) => void
   // Whether a contact's phone is close by, over Bluetooth.
@@ -35,6 +38,7 @@ export default class Attachments extends EventEmitter {
 
   _messenger: Messenger
   _pick: (() => Promise<Picked | null>) | null
+  _take: (() => Promise<Picked | null>) | null
   _open: (ref: string) => void
   _near: (contact: Contact) => boolean
   _photos: Photos | null
@@ -52,6 +56,7 @@ export default class Attachments extends EventEmitter {
 
     this._messenger = messenger
     this._pick = opts.pick ?? null
+    this._take = opts.take ?? null
     this._open = opts.open ?? noop
     this._near = opts.near ?? (() => false)
     this._photos = opts.photos ?? null
@@ -108,6 +113,11 @@ export default class Attachments extends EventEmitter {
     this._known()
   }
 
+  // Whether a photo can be taken here.
+  get takes(): boolean {
+    return this._take !== null
+  }
+
   // Why no file can go to a contact, in words for the user, or null when
   // one can.
   why(contact: Contact): string | null {
@@ -135,8 +145,18 @@ export default class Attachments extends EventEmitter {
 
   // Have the user pick a file, and offer it. False if they didn't. Rejects
   // with EMPTY or NO_SPACE, or as the picker does.
-  async send(contact: Contact): Promise<boolean> {
-    const picked = await this._pick!()
+  send(contact: Contact): Promise<boolean> {
+    return this._ask(contact, this._pick!)
+  }
+
+  // The same with a photo they take now. Rejects with NO_CAMERA or NO_PHOTO
+  // too.
+  take(contact: Contact): Promise<boolean> {
+    return this._ask(contact, this._take!)
+  }
+
+  async _ask(contact: Contact, ask: () => Promise<Picked | null>): Promise<boolean> {
+    const picked = await ask()
     if (picked === null) return false
     await this.offer(contact, picked)
     return true

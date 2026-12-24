@@ -38,6 +38,14 @@ class Shared {
     return shared;
   }
 
+  // One file ekho has open already, null when it couldn't be opened.
+  static Shared of(FilesBridge.Opened file) {
+    Shared shared = new Shared();
+    if (file == null) shared.left++;
+    else shared.files.add(file);
+    return shared;
+  }
+
   @SuppressWarnings("deprecation")
   private static List<?> filesOf(Intent intent) {
     if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {

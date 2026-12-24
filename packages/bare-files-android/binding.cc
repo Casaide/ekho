@@ -238,9 +238,10 @@ bare_files_android_init(js_env_t *env, js_callback_info_t *info) {
   return undefined(env);
 }
 
-// pick(id)
+// Call one of the bridge's methods that asks the user for something, by the
+// number its answer comes back with.
 static js_value_t *
-bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
+with_id(js_env_t *env, js_callback_info_t *info, const char *method) {
   int err;
 
   size_t argc = 1;
@@ -254,11 +255,23 @@ bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
 
   WITH_JNI
 
-  jmethodID pick = jni->GetStaticMethodID(bridge_class_ref, "pick", "(I)V");
-  jni->CallStaticVoidMethod(bridge_class_ref, pick, (jint) id);
+  jmethodID ask = jni->GetStaticMethodID(bridge_class_ref, method, "(I)V");
+  jni->CallStaticVoidMethod(bridge_class_ref, ask, (jint) id);
   rethrow(env, jni);
 
   return undefined(env);
+}
+
+// pick(id)
+static js_value_t *
+bare_files_android_pick(js_env_t *env, js_callback_info_t *info) {
+  return with_id(env, info, "pick");
+}
+
+// take(id)
+static js_value_t *
+bare_files_android_take(js_env_t *env, js_callback_info_t *info) {
+  return with_id(env, info, "take");
 }
 
 // create(name): its address.
@@ -443,6 +456,7 @@ bare_files_android_exports(js_env_t *env, js_value_t *exports) {
 
   V("init", bare_files_android_init)
   V("pick", bare_files_android_pick)
+  V("take", bare_files_android_take)
   V("shared", bare_files_android_shared)
   V("onshared", bare_files_android_onshared)
   V("create", bare_files_android_create)

@@ -5,10 +5,10 @@ import { languageName } from '../languages.ts'
 import { view, text, press, scroll, clear } from './kit.ts'
 import style from './style.ts'
 
-type Page = 'options' | 'languages' | 'file'
+type Page = 'options' | 'languages' | 'file' | 'photo'
 
 // What can be sent and chosen for the messages you write in a chat, over the
-// conversation just above the message box: a file, a position, and the language they go
+// conversation just above the message box: a photo, a file, a position, and the language they go
 // out in. One line each, saying what it is now, and a tap opens its choices;
 // another is another line in `_options`. A tap anywhere else puts it away.
 export default class MessageOptions {
@@ -69,7 +69,15 @@ export default class MessageOptions {
 
   _rows(contact: Contact): Row[] {
     if (this._page === 'languages') return this._languages(contact)
-    return this._page === 'file' ? this._file(contact) : this._options(contact)
+    if (this._page === 'photo') {
+      return this._direct(contact, 'take a photo', 'open the camera', () =>
+        this.ui.sendPhoto(contact)
+      )
+    }
+    if (this._page === 'file') {
+      return this._direct(contact, 'send a file', 'choose a file', () => this.ui.sendFile(contact))
+    }
+    return this._options(contact)
   }
 
   _options(contact: Contact): Row[] {
@@ -78,9 +86,12 @@ export default class MessageOptions {
     // In a chat with everyone there's nobody to send it to.
     if (attachments !== null && !contact.channel) {
       const why = attachments.why(contact)
-      const pick = () =>
-        attachments.connects(contact) ? this._turn('file') : this.ui.sendFile(contact)
-      rows.push(row('send a file', '›', false, why === null ? pick : () => this.ui.say(why)))
+      const sends = (label: string, page: Page, send: () => void) => {
+        const go = () => (attachments.connects(contact) ? this._turn(page) : send())
+        rows.push(row(label, '›', false, why === null ? go : () => this.ui.say(why)))
+      }
+      if (attachments.takes) sends('take a photo', 'photo', () => this.ui.sendPhoto(contact))
+      sends('send a file', 'file', () => this.ui.sendFile(contact))
     }
     rows.push(row('send a position', '›', false, () => this.ui.choosePosition(contact)))
     if (this.ui.languages === null) return rows
@@ -93,21 +104,21 @@ export default class MessageOptions {
     ]
   }
 
-  // What sending one shows them, before it's picked.
-  _file(contact: Contact): Row[] {
+  // What sending one shows them, before it's picked or taken.
+  _direct(contact: Contact, label: string, go: string, send: () => void): Row[] {
     const name = displayName(contact)
     const words =
       'it goes straight from your phone to ' +
       name +
       "'s, once they say yes. you'll each see the other's internet address."
     return [
-      row('‹ send a file', '', false, () => this._turn('options')),
+      row('‹ ' + label, '', false, () => this._turn('options')),
       {
         key: words,
         tall: 2.2,
         node: () => view(style.menu.note(), [text(words, style.menu.words())])
       },
-      row('choose a file', '›', true, () => this.ui.sendFile(contact))
+      row(go, '›', true, send)
     ]
   }
 

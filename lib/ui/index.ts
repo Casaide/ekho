@@ -966,6 +966,12 @@ export default class Ui extends EventEmitter {
     this.attachments!.send(contact).catch((err) => this._unsent(err as Error))
   }
 
+  // Have them take a photo, and send it: the camera asks whether it's good.
+  sendPhoto(contact: Contact): void {
+    this.say(null)
+    this.attachments!.take(contact).catch((err) => this._unsent(err as Error))
+  }
+
   // Files the user chose in another app, one after another: each is copied
   // first, and needs the room.
   async sendFiles(contact: Contact, files: Picked[]): Promise<void> {
@@ -995,6 +1001,8 @@ export default class Ui extends EventEmitter {
   _unsent({ message }: Error): void {
     if (message === 'EMPTY') this.say("that file is empty, so there's nothing to send")
     else if (message === 'NO_SPACE') this.say('not enough space here to send that')
+    else if (message === 'NO_CAMERA') this.say('no camera app here takes a photo for ekho')
+    else if (message === 'NO_PHOTO') this.say("that photo didn't come through. try taking it again")
     else this.say("couldn't open that file")
     this.schedule()
   }

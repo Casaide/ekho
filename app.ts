@@ -1728,17 +1728,19 @@ function saveProfiles() {
 interface Saved {
   place: Place
   pick: (() => Promise<Picked | null>) | null
+  // A photo taken now: only a phone has a camera app to ask.
+  take: (() => Promise<Picked | null>) | null
   open: (ref: string) => void
 }
 async function saving(): Promise<Saved> {
   if (Bare.platform === 'android') {
     const android = (await import('bare-files-android')).default
+    const opened = (picked: { fd: number; name: string; size: number | null } | null) =>
+      picked === null ? null : pickedFrom(picked.fd, picked.name, picked.size)
     return {
       place: new Downloads(android),
-      pick: async () => {
-        const picked = await android.pick()
-        return picked === null ? null : pickedFrom(picked.fd, picked.name, picked.size)
-      },
+      pick: async () => opened(await android.pick()),
+      take: async () => opened(await android.take()),
       open: android.open
     }
   }
@@ -1749,7 +1751,7 @@ async function saving(): Promise<Saved> {
   if (Bare.platform !== 'darwin') {
     // `--pick=<file>`: that file wherever one is picked, to try it on Linux.
     const file = Bare.argv.map((a) => /^--pick=(.+)$/.exec(a)).find((m) => m !== null)
-    return { place, pick: file ? async () => pickedAt(file[1]) : null, open }
+    return { place, pick: file ? async () => pickedAt(file[1]) : null, take: null, open }
   }
   const pick = (await import('bare-pick-file-darwin')).default
   return {
@@ -1758,6 +1760,7 @@ async function saving(): Promise<Saved> {
       const file = await pick()
       return file === null ? null : pickedAt(file)
     },
+    take: null,
     open
   }
 }
@@ -1951,7 +1954,7 @@ wireDirect()
 // it's here (lib/files.ts).
 const downloads = await starts.wait('files', saving)
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
-function wireFiles({ place, pick, open }: Saved) {
+function wireFiles({ place, pick, take, open }: Saved) {
   const folder = path.join(DATA, 'files')
   fs.mkdirSync(folder, { recursive: true })
   const list = new Store(path.join(folder, 'files.json'), { sync: true })
@@ -1970,7 +1973,7 @@ function wireFiles({ place, pick, open }: Saved) {
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
   const photos = starts.run('photos', makePhotos, null)
-  known = new Attachments(messenger, files, { pick, open, near, photos })
+  known = new Attachments(messenger, files, { pick, take, open, near, photos })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
   const link = (conn: unknown, by: unknown, kind: LinkKind) =>
