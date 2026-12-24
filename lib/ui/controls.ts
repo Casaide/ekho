@@ -70,8 +70,9 @@ export default class ControlsScreen {
   _log: string | null
   _from: number
   _drawn: string
-  // The room drawn, and its pieces, by what each shows, to be used again while that's the
-  // same: a tap, or one value changing, draws only its own piece anew.
+  // The room drawn, and its pieces, by what each shows, to be used again while
+  // that's the same: a tap, or one value changing, draws only its own piece
+  // anew.
   _room: string | null
   _pieces: Map<string, any>
   _next: Map<string, any>
@@ -465,7 +466,7 @@ export default class ControlsScreen {
     if (ask === null && fill.length === 0) {
       // Not asked, its button is dim already.
       this._run(contact, key, command, args)
-      return this.ui.render()
+      return this.render()
     }
     this._asked = {
       contact: contact.id,
@@ -526,7 +527,7 @@ export default class ControlsScreen {
       return this._renderSheet()
     }
     this.cancel()
-    this.ui.render()
+    this.render()
   }
 
   // Whether it was asked: gone meanwhile, it isn't run later.

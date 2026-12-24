@@ -2245,12 +2245,13 @@ export default class Ui extends EventEmitter {
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
-    this.device.render()
-    this.form.render()
+    // Each only on the screens it's on: every tap anywhere comes by here.
+    const first = this.page === 'onboarding'
+    if (first || this.page === 'radio') this.device.render()
+    if (first || this.page === 'setup') this.form.render()
     if (this.compact && this.page !== 'chats') this._recheck()
 
-    const full = this.page === 'onboarding'
-    const split = !this.compact && !full
+    const split = !this.compact && !first
     this._placeMoved()
 
     this._stage.style = { flex: 1, display: split ? 'none' : 'flex' }
