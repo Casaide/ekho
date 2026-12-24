@@ -305,6 +305,8 @@ const RETURNING = 1000
 // coming, both in ms.
 const SOON = 100
 const SLOWEST = 1000
+// How long between two drawings of a room, in ms.
+const ROOM = 100
 
 // Below this width, one screen at a time; above, panes side by side.
 const COMPACT = 700
@@ -470,6 +472,9 @@ export default class Ui extends EventEmitter {
   _gap: number
   _drawn: number
   _redraw: () => void
+  // The next drawing of the room looked at, and when the last was.
+  _room: ReturnType<typeof setTimeout> | null
+  _roomDrawn: number
   // Somebody's public profile came.
   _found: () => void
 
@@ -619,6 +624,8 @@ export default class Ui extends EventEmitter {
     this._gap = 0
     this._drawn = 0
     this._redraw = () => this.render()
+    this._room = null
+    this._roomDrawn = 0
     this._found = () => this.schedule()
     setSwipeBack(() => this.swipeBack())
     wear(opts.theme, opts.look)
@@ -1987,12 +1994,26 @@ export default class Ui extends EventEmitter {
 
   setFleets(fleets: Fleets): void {
     this.fleets = fleets
-    fleets.on('change', () => this.schedule())
+    fleets.on('change', () => this._changed())
     // One opened as ekho started, before there was anything to control it by.
     if (this.page === 'thread' && this.selected !== null && this.controlled(this.selected)) {
       this.select(this.selected)
     }
     this.schedule()
+  }
+
+  // In the room looked at, at once: it draws only what changed, and a button's
+  // answer is waited for. Many changes in a row are drawn together.
+  _changed(): void {
+    if (this.page !== 'controls' || !this.compact) this.schedule()
+    if (this.page !== 'controls' || this._room !== null) return
+    const wait = Math.max(0, this._roomDrawn + ROOM - Date.now())
+    this._room = setTimeout(() => {
+      this._room = null
+      this._roomDrawn = Date.now()
+      if (this.page !== 'controls' || whenUntouched(this._redraw)) return
+      this._controls.render()
+    }, wait)
   }
 
   setMachines(machines: Machines): void {
