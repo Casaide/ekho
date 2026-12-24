@@ -5,11 +5,13 @@ import Ui from '../lib/ui/index.ts'
 import { invite, invited, newCode } from '../lib/connect.ts'
 import Agreements, { TYPE, say, standing } from '../lib/agreements.ts'
 import { brief } from '../lib/brief.ts'
-import { EACH, directly, whatConnects } from '../lib/ui/contact.ts'
+import { EACH, directly, whatConnects, whyConnect } from '../lib/ui/contact.ts'
 import { npub } from '../lib/npub.ts'
 import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
 
 const { test } = tap
+
+const WAITING = 'once they say yes, your chat becomes private. on irc, others can read it.'
 
 const ANA = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 const EVE = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'
@@ -307,8 +309,8 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   ana.messenger.connect(toBo)
   ui.render()
   const list = (of: Ui) => texts(of._thread._list)
-  t.ok(list(ui).includes('you asked bo to chat privately'))
-  t.ok(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.ok(list(ui).includes('you asked bo to connect on ekho'))
+  t.ok(list(ui).includes(WAITING))
   t.notOk(
     list(ui).some((s) => s.includes('npub')),
     'not the line that went'
@@ -322,7 +324,7 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   const theirs = new Ui(bo.messenger, {} as never, { compact: true })
   theirs.select(toAna)
   theirs.render()
-  t.ok(list(theirs).includes('ana asked to chat privately'))
+  t.ok(list(theirs).includes('ana asked to connect on ekho'))
   t.ok(list(theirs).includes(whatConnects(bo.messenger, bo.messenger.asking(toAna)!)))
   t.notOk(list(ui).includes('connect'), 'nothing for the one who asked to tap')
 
@@ -331,10 +333,19 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   relay(bo, ana)
   ui.render()
   theirs.render()
-  t.ok(list(ui).includes('connected. you can chat privately now'))
-  t.ok(list(theirs).includes('connected. you can chat privately now'))
-  t.notOk(list(ui).includes('waiting for bo to say yes in ekho'))
+  t.ok(list(ui).includes('connected. you can chat privately over the internet now'))
+  t.ok(list(theirs).includes('connected. you can chat privately over the internet now'))
+  t.notOk(list(ui).includes(WAITING))
   t.notOk(list(theirs).includes('connect'), 'answered')
+})
+
+test('asked by someone with a radio, which may be private already, it says what more there is', (t) => {
+  const { messenger } = person('ana', ANA)
+  const byRadio = messenger.contacts.add({ name: 'bo', node: '!a7c3e91f' })
+  const why = whyConnect(byRadio)
+  t.ok(why.includes('over the internet, when the radio is out of reach'))
+  t.notOk(why.includes('irc'))
+  t.ok(messenger.canConnect(byRadio))
 })
 
 test('two quick taps on connect say yes once, and keep the chat', (t) => {
@@ -382,13 +393,13 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   ana.messenger.link(toBo, { node: '!b0b0b0b0' })
   ana.messenger.heard.mark('!b0b0b0b0')
   ui.render()
-  t.ok(texts(ui._thread._list).includes('waiting for bo to say yes in ekho'))
+  t.ok(texts(ui._thread._list).includes(WAITING))
   t.equal(ana.messenger.routeFor(toBo), 'lora')
   yes(bo)
   relay(bo, ana)
   t.equal(ana.messenger.routeFor(toBo), 'lora')
   ui.render()
-  t.ok(texts(ui._thread._list).includes('connected. you can chat privately now'))
+  t.ok(texts(ui._thread._list).includes('connected. you can chat privately over the internet now'))
 })
 
 test('how an ask stands is never more than is known', (t) => {
@@ -448,7 +459,7 @@ test('asked to connect directly: said what it shows, and taken with a tap', asyn
 })
 
 test('in a list or a notification an ask is said in words, without its code', (t) => {
-  t.equal(brief(invite({ key: BO, code: newCode() })), 'an ask to chat privately')
+  t.equal(brief(invite({ key: BO, code: newCode() })), 'an ask to connect on ekho')
   t.equal(brief('I use ekho to chat privately'), 'I use ekho to chat privately')
 })
 

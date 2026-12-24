@@ -4,6 +4,7 @@ import Hub from '../lib/hub.ts'
 import Mirror from '../lib/mirror.ts'
 import Notifier from '../lib/notifier.ts'
 import Irc from '../lib/irc.ts'
+import type { Message } from '../lib/types.ts'
 import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
 
 const { test } = tap
@@ -365,6 +366,42 @@ test('in a channel, an emoji shows on the one line it can mean, else as a line',
   say('ivo', 'snow on the road too')
   const either = say('mila', '↩️ "ivo: snow on…": 🔥')
   t.notOk(messenger.reactions(hills).lines.has(either))
+})
+
+test("a radio's reaction that a bridge writes on irc shows on its message", (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  const say = (nick: string, text: string) => {
+    stream.serve(':' + nick + '!u@h PRIVMSG #hills :' + text + '\r\n')
+    return messenger.thread(hills).at(-1)!
+  }
+  const on = (msg: Message) => (messenger.reactions(hills).on.get(msg) ?? []).map((r) => r.emoji)
+
+  const snow = say('Hill_top|mt', 'Snow on the ridge')
+  say('box|mt', '↩️ "Hill_top|mt: Snow on...": 👍')
+  t.deepStrictEqual(on(snow), ['👍'], 'cut with three dots')
+  t.equal(messenger.original(say('box|mt', '↩️ "Hill_top|mt: Snow on...": nice')), snow)
+
+  const short = say('Hill_top|mt', 'Good morning')
+  say('box|mt', '↩️ "Hill_top|mt: Good morning...": 👍')
+  t.deepStrictEqual(on(short), ['👍'], 'dots after all of it')
+
+  const trails = say('ivo', 'wait...')
+  say('mila', '↩️ "ivo: wait...": 👀')
+  t.deepStrictEqual(on(trails), ['👀'], 'dots of its own')
+
+  // Heard by our radio, under the name it has there.
+  const radio = say('ivo', 'any sign of them?')
+  Object.assign(radio, { via: 'lora', from: 'Hill@top' })
+  say('box|mt', '↩️ "Hill_top|mt: any sign...": 👎')
+  t.deepStrictEqual(on(radio), ['👎'], 'signs a nick has no room for')
+  const other = say('ivo', 'back by nine then')
+  Object.assign(other, { via: 'lora', from: 'Hall@top' })
+  say('box|mt', '↩️ "Hill_top|mt: back by...": 👎')
+  t.deepStrictEqual(on(other), [], "nobody else's")
 })
 
 test('from a linked device, what a reply over nostr answers goes with it', async (t) => {

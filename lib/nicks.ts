@@ -14,6 +14,14 @@ export function unmarked(name: string): string {
     .toLowerCase()
 }
 
+// Whether a radio's name is written so by a bridge (`Hill@top` as
+// `Hill_top|mt`), with `_` for what a nick can't have.
+export function bridgedAs(name: string, nick: string): boolean {
+  if (!/.\|(mt|mc)$/i.test(nick)) return false
+  const written = name.replace(/[ -~]/g, (c) => (/[\w\-[\]{}\\|^`]/.test(c) ? c : '_'))
+  return written.toLowerCase() === bare(nick).toLowerCase()
+}
+
 // Text for a line in a list, its mentions as names.
 export function withNames(text: string, nodeName: (node: string) => string | null): string {
   return read(text)

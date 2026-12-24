@@ -26,7 +26,7 @@ import { read as readMentions, write as writeMention } from 'anypath/mentions'
 import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
-import { unmarked } from './nicks.ts'
+import { bridgedAs, unmarked } from './nicks.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
 import type { Alert, Carrier, Incoming, Outgoing, Peer, Sent } from 'anypath'
@@ -1520,8 +1520,9 @@ export default class Messenger extends EventEmitter {
     }
     if (quoted === null) return null
     const before = thread.slice(0, thread.indexOf(msg))
-    const said = before.filter((m) => this._quotable(m) === quoted.words)
-    const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
+    const meant = this._meantBy(contact, msg, quoted, REPLY_BACK, (words) =>
+      before.filter((m) => this._quotable(m) === words)
+    )
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
   }
 
@@ -1560,6 +1561,23 @@ export default class Messenger extends EventEmitter {
     if (asked?.choices === undefined) return undefined
     const waits = this.choices(asked)?.some((choice) => sameWords(choice, text)) ?? false
     return waits ? nameOf(asked) : undefined
+  }
+
+  // The ones a reply may mean, of those `said` finds that begin as it quotes.
+  // A bridge that writes a radio's reactions this way cuts with three dots
+  // where we write `…`, and may do so with nothing left out.
+  _meantBy(
+    contact: Contact,
+    msg: Message,
+    quoted: Quoted,
+    back: number,
+    said: (words: string) => Message[]
+  ): Message[] {
+    const words = evened(quoted.words)
+    const meant = this._meant(contact, msg, { ...quoted, words }, said(words), back)
+    if (meant.length > 0 || words === quoted.words) return meant
+    const whole = words.slice(0, -1)
+    return this._meant(contact, msg, { ...quoted, words: whole }, said(whole), back)
   }
 
   // Of those that begin as a reply quotes, the ones it may mean, no further
@@ -1608,8 +1626,13 @@ export default class Messenger extends EventEmitter {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
         if (to === undefined) {
-          const before = said.get(quoted.words) ?? []
-          const meant = this._meant(contact, msg, quoted, before, REACTION_BACK)
+          const meant = this._meantBy(
+            contact,
+            msg,
+            quoted,
+            REACTION_BACK,
+            (words) => said.get(words) ?? []
+          )
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
@@ -1651,7 +1674,7 @@ export default class Messenger extends EventEmitter {
   _quotable(msg: Message): string {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
-    const quoted = words(unlinked(said(msg.text)))
+    const quoted = evened(words(unlinked(said(msg.text))))
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
   }
@@ -1668,7 +1691,7 @@ export default class Messenger extends EventEmitter {
       : msg.from === null
         ? [...contact.nicks, contact.name]
         : [msg.from]
-    return names.some((n) => n && unmarked(n) === unmarked(name))
+    return names.some((n) => n && (unmarked(n) === unmarked(name) || bridgedAs(n, name)))
   }
 
   _of(msg: Message): Contact {
@@ -4044,6 +4067,11 @@ function answering(quoted: Quote): string {
 // itself, or every reply to the same person would read alike.
 function said(text: string): string {
   return (readReply(text)?.answer ?? text).slice(0, QUOTED)
+}
+
+// Cut with one sign, however it was written.
+function evened(words: string): string {
+  return words.replace(/\.\.\.$/, '…')
 }
 
 // The name both ends know a message by, where they share one: its id on
