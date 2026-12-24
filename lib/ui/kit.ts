@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import b4a from 'b4a'
-import theme from '../theme.ts'
+import theme, { mix } from '../theme.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
 import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
@@ -1047,15 +1047,16 @@ export function fitOnApple(image: any): void {
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
 // accent for people and a path's colour for a channel. As soft bars in a look
-// that has them.
+// that has them. `tinted`: on a ground of its own colour.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string } = {}
+  opts: { picture?: string | null; color?: string; tinted?: boolean } = {}
 ): any {
   const look = style.avatar(size)
-  const { box } = look
   const color = opts.color ?? colors.accent
+  const ground = mix(color, colors.ground, 0.24)
+  const box = opts.tinted ? { ...look.box, borderColor: ground, backgroundColor: ground } : look.box
   const face = look.bars ? softSignal(seed, size, color) : signal(seed, size, color)
   if (!opts.picture) return view(box, face)
 

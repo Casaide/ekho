@@ -19,6 +19,7 @@ import { press, view, scroll, drag, input, colors, when, dayLabel } from '../lib
 import { toEarth, toScreen } from '../lib/map.ts'
 import { center, neighbours } from 'anypath/geohash'
 import { find, themes } from '../lib/theme.ts'
+import style from '../lib/ui/style.ts'
 import showCrash from '../lib/crash.ts'
 import { fresh } from '../lib/setup.ts'
 import type { Server } from '../lib/setup.ts'
@@ -1002,6 +1003,44 @@ test('a busy channel in calm: one name over what someone says in one go', (t) =>
     texts(ui._thread.root).some((s: string) => s.startsWith('Not your')),
     'a warning is never lost to the name over it'
   )
+})
+
+test('a busy channel in calm: a picture beside what each says, a ring round a contact’s', (t) => {
+  let now = Date.UTC(2026, 0, 5, 12, 0)
+  const messenger = new Messenger({ ircChannels: ['#sofia'], now: () => now })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm', theme: 'lumen' })
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  messenger.addContact({ name: 'mira', nicks: ['mira'], saved: true })
+  for (const line of ['mira hi', 'mira all', 'ivo hello', 'mira you there?', 'petra yes']) {
+    now += 60_000
+    const [nick, ...words] = line.split(' ')
+    stream.serve(':' + nick + '!u@host PRIVMSG #sofia :' + words.join(' ') + '\r\n')
+  }
+  const sofia = messenger.contacts.get('#sofia')!
+  ui.select(sofia)
+  const every = (node: any): any[] => [node, ...(node.children ?? []).flatMap(every)]
+  const faces = () => every(ui._thread._list).filter((n) => n.style?.width === 34)
+  const ringed = () => faces().filter((n) => n.style.borderWidth === 2)
+  const called = (name: string) => every(ui._thread._list).find((n) => n.text === name)
+  const { accent } = find('lumen').looks.calm
+  t.equal(faces().length, 4, 'one for each time someone starts')
+  t.equal(ringed().length, 2)
+  t.ok(ringed().every((n) => n.style.borderColor === accent))
+  t.equal(called('mira').style.color, accent)
+  t.ok(style.message.tones().includes(called('ivo').style.color), 'a soft colour of their own')
+
+  // Something says it isn't them.
+  messenger.thread(sofia)[0].rekeyed = true
+  ui.render()
+  t.equal(ringed().length, 2, 'the ones that follow are still theirs')
+  t.equal(faces().length, 5, 'and that one is not one with them')
+  t.notEqual(called('mira').style.color, accent)
+
+  ui.setLook('signal')
+  t.equal(faces().length, 0, 'none in the other look')
 })
 
 test('two with one name in a channel are never shown as one', (t) => {

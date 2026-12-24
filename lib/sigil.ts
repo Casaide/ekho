@@ -52,6 +52,12 @@ export function bars(seed: string): ({ top: number; length: number } | null)[] {
 export const BAR_LIGHT = 0.65
 export const TRACK_LIGHT = 0.1
 
+// Which of `count` colours someone's is, the same on every phone: from a part
+// of the hash the columns leave alone.
+export function toneOf(seed: string, count: number): number {
+  return sha256(b4a.from(seed))[31] % count
+}
+
 // What a person's picture is drawn from: the first phone of theirs met in
 // person, whose key never changes, else their Nostr key, else their nick (as
 // a bridge names their radio, `ana|mt` is `ana`), else their node. Anyone can

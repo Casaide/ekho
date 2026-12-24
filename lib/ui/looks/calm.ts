@@ -44,6 +44,24 @@ export function sentence(words: string, exact: string[] = []): string {
   return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
 }
 
+// Colours for people in a channel you haven't saved, so they're told apart at
+// a glance: paler than any that means something. Contacts have the accent, so
+// a colour near it gives way to another.
+const SAGE = '#A3CBAA'
+const TEAL = '#93C9C5'
+const MAUVE = '#CDB0D3'
+const CLAY = '#DDB3A8'
+const SAND = '#D2C6A2'
+const OLIVE = '#B9C48F'
+const SKY = '#A9C4D6'
+const HEATHER = '#B4BADC'
+const SOFT = [SAGE, TEAL, MAUVE, CLAY, SAND, OLIVE]
+const TONES: Record<string, string[]> = {
+  phosphor: [HEATHER, SKY, MAUVE, CLAY, SAND, OLIVE],
+  purple: [SAGE, TEAL, SKY, CLAY, SAND, OLIVE],
+  pink: [SAGE, TEAL, HEATHER, SKY, SAND, OLIVE]
+}
+
 // Calm: for people used to other messengers. The system's font, words written
 // as sentences, messages in bubbles with the time under them, faces in circles,
 // signals as soft bars, and nothing glowing. What it doesn't say is as in Signal.
@@ -73,6 +91,7 @@ export default {
   },
 
   message: {
+    tones: () => TONES[theme.current.theme.name] ?? SOFT,
     under: true,
     size: 16,
     line: 22,

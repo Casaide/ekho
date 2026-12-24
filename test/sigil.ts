@@ -7,6 +7,7 @@ import sigil, {
   bars,
   seedOf,
   nameSeed,
+  toneOf,
   roomSeed,
   keysSeed
 } from '../lib/sigil.ts'
@@ -175,4 +176,14 @@ test('a soft signal as an image file, for a notification in the calm look', (t) 
   const file = signalFile(dir, 'name:ana', '#ffffff', '#000000', { soft: true })!
   t.ok(b4a.equals(fs.readFileSync(file) as Uint8Array, image))
   t.notEqual(signalFile(dir, 'name:ana', '#ffffff', '#000000'), file, 'one per look')
+})
+
+test('someone’s colour is the same on every phone, and all of them are used', (t) => {
+  t.deepStrictEqual(
+    ['name:ana', 'name:boris', 'key:7f3ac21e9b'].map((seed) => toneOf(seed, 6)),
+    [1, 5, 5]
+  )
+  const used = new Set<number>()
+  for (let i = 0; i < 200; i++) used.add(toneOf('name:' + i, 6))
+  t.equal(used.size, 6)
 })

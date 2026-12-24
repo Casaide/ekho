@@ -50,7 +50,7 @@ import {
 import type { Marked } from '../networks.ts'
 import { bare, unmarked } from '../nicks.ts'
 import type { Somebody } from '../mentions.ts'
-import { nameSeed } from '../sigil.ts'
+import { nameSeed, seedOf, toneOf } from '../sigil.ts'
 import { command, goesOut, literal, completions, COMMANDS, USAGE } from '../commands.ts'
 import type { Command } from '../commands.ts'
 import { whoisText } from './whois.ts'
@@ -157,6 +157,15 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 const FIRST = 6
 // As tall as its details get before they scroll.
 const FACTS = 240
+
+// Someone's picture beside what they say in a channel.
+interface Face {
+  seed: string
+  // Someone you saved, and nothing says it isn't them.
+  saved: boolean
+  color: string
+  picture: string | null
+}
 
 // What shows of a tapped message, by its id: every reaction, and its details.
 interface Sheet {
@@ -1844,6 +1853,7 @@ export default class Thread {
           gap: 5,
           paddingHorizontal: 6,
           paddingVertical: 3,
+          marginLeft: FACE_ROOM,
           marginTop: goesOn ? CLOSER : 0,
           alignSelf: 'flex-start',
           maxWidth: '85%',
@@ -1864,6 +1874,57 @@ export default class Thread {
     )
   }
 
+  // How someone shows beside what they say in a channel, in a look where they
+  // do: a contact by their picture, in the accent, anyone else in a soft
+  // colour of their own. Someone who may not be the contact they're named as
+  // is anyone else, with no picture.
+  _faceOf(contact: Contact, msg: Message): Face | null {
+    if (!style.message.quiet || !contact.channel || msg.state !== 'received') return null
+    const { messenger } = this.ui
+    const sender = messenger.trust(msg) === 'suspect' ? null : messenger.sender(msg)
+    // As they'd be once a contact, so a tap on them doesn't change it.
+    const known = msg.via === 'lora' ? msg.address! : this._named(contact, msg)
+    const seed = sender === null ? nameSeed(known) : seedOf(sender)
+    const saved = sender?.saved === true && messenger.lookalike(contact, msg) === null
+    const tones = style.message.tones()
+    return {
+      seed,
+      saved,
+      color: saved ? colors.accent : tones[toneOf(seed, tones.length)],
+      picture: sender === null ? this._published(msg) : this.ui.picture(sender)
+    }
+  }
+
+  // The picture in the public profile of someone on IRC who's no contact.
+  _published(msg: Message): string | null {
+    const { messenger, publics } = this.ui
+    if (msg.via !== 'irc' || messenger.trust(msg) === 'suspect') return null
+    return this.ui.shownBy(publics?.ofNick(msg.from!) ?? null)
+  }
+
+  // Drawn at the start of what they say; a contact's has a ring round it.
+  _drawFace(msg: Message, { seed, saved, color, picture }: Face): any {
+    const face = avatar(seed, saved ? 28 : 32, { picture, color, tinted: !saved })
+    const box = view(
+      {
+        position: 'absolute',
+        left: 0,
+        top: 2,
+        width: FACE,
+        height: FACE,
+        borderRadius: FACE / 2,
+        borderWidth: saved ? 2 : 0,
+        borderColor: saved ? colors.accent : colors.ground,
+        alignItems: 'center',
+        justifyContent: 'center'
+      },
+      [face]
+    )
+    if (!this.ui.messenger.canOpen(msg)) return box
+    box.style = { ...box.style, cursor: 'pointer' }
+    return press(box, () => this._sender(msg))
+  }
+
   // A line's own lock, where it isn't the chat's: filled by `_lockLines`.
   _lockOf(msg: Message): any {
     const lock = view({ display: 'none' })
@@ -1877,7 +1938,8 @@ export default class Thread {
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
     // Theirs in a channel begin with who, where that's what is read first.
-    const nameFirst = style.message.quiet && contact.channel && !mine
+    const who = this._faceOf(contact, msg)
+    const nameFirst = who !== null
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, and in a channel theirs carry a name.
@@ -1899,12 +1961,12 @@ export default class Thread {
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
         const name = text(from, {
-          color: known ? colors.accent : nameFirst ? colors.soft : colors.text,
+          color: who?.color ?? (known ? colors.accent : colors.text),
           fontSize: nameFirst ? 12 : 11,
           fontWeight: 'bold'
         })
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
-        const who =
+        const label =
           network === null
             ? [name]
             : [
@@ -1914,8 +1976,8 @@ export default class Thread {
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
-            ? press(view({ ...row, cursor: 'pointer' }, who), () => this._sender(msg))
-            : view(row, who)
+            ? press(view({ ...row, cursor: 'pointer' }, label), () => this._sender(msg))
+            : view(row, label)
         )
       }
       // One machine sends for several things: which this is.
@@ -2217,9 +2279,11 @@ export default class Thread {
     const whole = {
       gap: 6,
       alignSelf: mine ? 'flex-end' : 'flex-start',
-      width: '85%',
+      width: who === null ? '85%' : '94%',
+      paddingLeft: who === null ? 0 : FACE_ROOM,
       marginTop: goesOn ? CLOSER : 0
     }
+    if (who !== null && !goesOn) above.unshift(this._drawFace(msg, who))
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
     const choices = this.ui.messenger.choices(msg)
@@ -2431,7 +2495,9 @@ export default class Thread {
   // the list's width: the most a message takes (85%), less its padding, bar
   // and gap, with one to spare.
   _linkWidth(): number {
-    const width = (this._width - 32) * 0.85 - 24
+    const room = this._width - 32
+    const beside = style.message.quiet && this.ui.selected?.channel === true
+    const width = (beside ? room * 0.94 - FACE_ROOM : room * 0.85) - 24
     return Math.max(12, Math.floor(width / style.message.letter) - 1)
   }
 
@@ -2917,6 +2983,7 @@ export default class Thread {
         : []),
       // And what's said beside their name, which saving someone can change.
       contact.channel && msg.state === 'received' ? this._says(contact, msg) : '',
+      this._faceOf(contact, msg)?.picture,
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
@@ -3759,6 +3826,9 @@ const QUICK = 600
 // is drawn: the list leaves 14 between messages.
 const TOGETHER = 5 * 60_000
 const CLOSER = -10
+// Someone's picture beside what they say, and the room it takes.
+const FACE = 34
+const FACE_ROOM = 42
 
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.

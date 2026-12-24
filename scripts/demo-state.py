@@ -201,6 +201,8 @@ if '--busy' in sys.argv:
         said_in('map of the detour: https://trails.example.org/detour/north', 9, 'Petar|mt'),
         said_in('see you all at nine, by the big car park under the lift', 5, 'nikola'),
         said_in('I have two spare seats from the station', 4, 'nikola'),
+        msg(hike['id'], 'one for me please!', 'irc', 'sent', 3),
+        said_in('I can bring the big stove', 2, 'Lena_Novak|mt'),
     ]
 
 # A contact sends a link, its preview kept by docs/screenshots/previews.ts.

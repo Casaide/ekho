@@ -57,6 +57,8 @@ export default {
 
   // A message in a conversation.
   message: {
+    // The colours people you haven't saved go by in a channel: none.
+    tones: (): string[] => [],
     // Its time and how it went over it, where a name isn't there already.
     under: false,
     size: 14,

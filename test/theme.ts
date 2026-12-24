@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import theme, { themes, looks, find, findLook, starting } from '../lib/theme.ts'
+import theme, { themes, looks, find, findLook, mix, starting } from '../lib/theme.ts'
 import style, { wear } from '../lib/ui/style.ts'
 import { sentence } from '../lib/ui/looks/calm.ts'
 import { thumb, offsetAt } from '../lib/ui/kit.ts'
@@ -110,4 +110,25 @@ test('dragging the bar to a place scrolls to what it stands for', (t) => {
   t.equal(Math.round(offsetAt(400, 1600, at.top, at.length)), 600, 'the inverse of placing it')
   t.equal(offsetAt(400, 1600, -100, at.length), 0, 'dragged above the top: the top')
   t.equal(offsetAt(400, 1600, 1000, at.length), 1200, 'dragged below the end: the end')
+})
+
+test('in calm, people have soft colours, none of them one that means something', (t) => {
+  t.teardown(() => wear(null))
+  for (const { name, looks } of themes) {
+    wear(name, 'calm')
+    const tones = style.message.tones()
+    t.equal(new Set(tones).size, 6)
+    const { accent, failed, irc, lora, nostr, ntfy, geo, ble } = looks.calm
+    for (const taken of [accent, failed, irc, lora, nostr, ntfy, geo, ble]) {
+      t.notOk(tones.includes(taken))
+    }
+  }
+  wear('lumen')
+  t.deepStrictEqual(style.message.tones(), [], 'none in signal')
+})
+
+test('one colour laid on another', (t) => {
+  t.equal(mix('#ffffff', '#000000', 0.5), '#808080')
+  t.equal(mix('#102030', '#000000', 1), '#102030')
+  t.equal(mix('#102030', '#0a0b0c', 0), '#0a0b0c')
 })
