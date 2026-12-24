@@ -180,7 +180,7 @@ sleep 3
 take
 sleep 25
 check 'ended: ekho is another run' "$([ "$(adb shell pidof $app | tr -d '\r')" != "$pid" ] && echo 1 || echo 0)"
-check 'ended: asks who the photo is for' "$(shows '^photo-[0-9]+-[0-9]+.jpg')"
+check 'ended: asks who the photo is for' "$(shows '^photo-[0-9]+-[0-9]+.jpg · ')"
 shot take-ended
 check 'ended: nothing sent by itself' "$([ "$(records)" = "$before" ] && echo 1 || echo 0)"
 check 'ended: nothing in its folder' "$([ -z "$(adb shell ls $taken | tr -d '\r')" ] && echo 1 || echo 0)"
