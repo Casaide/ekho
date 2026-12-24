@@ -1365,6 +1365,65 @@ test('a contact with one way to reach them has no order to it; with two, it says
   t.ok(texts(ui.root).includes('1') && texts(ui.root).includes('2'))
 })
 
+test('someone added in person is reached over bluetooth first, and their info says how it stands', (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), bluetooth: true }
+  const phone = 'c'.repeat(64)
+  let linked: string[] = []
+  const nearby = { radio: 'on', bt: {}, linked: () => linked, glance() {}, look() {}, stop() {} }
+  const ui = new Ui(messenger, actions(), { compact: true, setup, nearby: nearby as never })
+  const log = { key: 'd'.repeat(64), encryptionKey: 'e'.repeat(64) }
+  const lena = messenger.addContact({
+    name: 'lena',
+    nostr: 'a'.repeat(64),
+    ble: [phone],
+    conversations: [{ id: 'one', logs: [log] }] as never,
+    saved: true
+  })
+  ui.showInfo(lena)
+  const shown = () => texts(ui.root)
+  t.ok(shown().includes('// how ekho reaches lena · first that works'))
+  t.ok(
+    shown().indexOf('bluetooth') !== -1 && shown().indexOf('bluetooth') < shown().indexOf('nostr')
+  )
+  t.ok(shown().includes("when you're close by"))
+
+  linked = [phone]
+  ui.render()
+  t.ok(shown().includes('close by now'))
+
+  linked = []
+  nearby.radio = 'waiting'
+  ui.render()
+  t.ok(shown().includes("your phone's bluetooth is off"))
+
+  setup.bluetooth = false
+  ui.render()
+  t.ok(shown().includes('off in settings'))
+
+  ui.setLinking({ ...ui.linking, role: 'linked', online: true, error: null })
+  ui.nearby = null
+  messenger.near = new Set([lena.id])
+  ui.render()
+  t.ok(shown().includes('close to your phone now'), 'a linked device says how its phone stands')
+})
+
+test('bluetooth is not listed for someone it never reaches, nor where there is none', (t) => {
+  const messenger = new Messenger()
+  const setup = { ...fresh(), bluetooth: true }
+  const nearby = { radio: 'on', bt: {}, linked: () => [], glance() {}, look() {}, stop() {} }
+  const ui = new Ui(messenger, actions(), { compact: true, setup, nearby: nearby as never })
+  const kuku = messenger.addContact({ name: 'kuku', nostr: 'a'.repeat(64), saved: true })
+  ui.showInfo(kuku)
+  t.notOk(texts(ui.root).includes('bluetooth'), 'not met in person')
+
+  const log = { key: 'd'.repeat(64), encryptionKey: 'e'.repeat(64) }
+  kuku.conversations = [{ id: 'one', logs: [log] }] as never
+  ui.nearby = null
+  ui.render()
+  t.notOk(texts(ui.root).includes('bluetooth'), 'a device without bluetooth')
+})
+
 test('days in lists and chats are words, never numbers to guess at', (t) => {
   const at = (...when: [number, number, number, number, number]) => new Date(...when).getTime()
   const now = at(2026, 11, 24, 12, 0)
