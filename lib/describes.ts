@@ -82,8 +82,6 @@ export interface Standing {
 const MOST = 40
 const MOST_FIELDS = 2 * MOST
 const WORDS = 80
-// What isn't well, named one by one up to this many.
-const MOST_NAMED = 3
 const MOST_READINGS = 8
 const UNIT = 12
 const SENTENCES = 240
@@ -220,33 +218,19 @@ function counted(n: number, what: string): string {
   return n + ' ' + what + (n === 1 ? '' : 's') + ' ago'
 }
 
-export interface Verdict {
-  words: string
-  is: 'ok' | 'busy' | 'wrong'
-  // How many parts aren't well.
-  not: number
+// What it says itself isn't as it should be, by name. ekho adds no word of its
+// own where there's nothing: not everything is there to be watched.
+export function faults({ rows, stats }: Standing, now: number): string[] {
+  return [
+    ...rows.filter((r) => r.is === 'wrong').map((r) => r.label + ': ' + r.value),
+    ...stats.filter(isHigh).map((r) => r.label + ': ' + reads(r, now))
+  ]
 }
 
-// Whether all is well, or what isn't, by name, the worst first: null for
-// something that never says what's well for it.
-export function verdict({ rows, stats }: Standing, now: number): Verdict | null {
-  const wrong = [
-    ...rows.filter((r) => r.is === 'wrong'),
-    ...stats.filter(isHigh).map((r) => ({ label: r.label, value: reads(r, now) }))
-  ]
-  const not = [...wrong, ...rows.filter((r) => r.is === 'busy' || r.is === 'unknown')]
-  if (not.length === 0 && rows.every((r) => r.is === 'plain')) return null
-  if (not.length === 0) return { words: 'all well', is: 'ok', not: 0 }
-  if (rows.every((r) => r.is === 'plain' || r.is === 'unknown') && wrong.length === 0) {
-    return { words: 'not known yet', is: 'busy', not: not.length }
-  }
-  const named = not.slice(0, MOST_NAMED).map((r) => r.label + ': ' + r.value)
-  const more = not.length - named.length
-  return {
-    words: named.join(' · ') + (more > 0 ? ' · and ' + more + ' more' : ''),
-    is: wrong.length > 0 ? 'wrong' : 'busy',
-    not: not.length
-  }
+// The first of them, and how many more there are.
+export function firstOf(all: string[], most: number): string {
+  const more = all.length - most
+  return all.slice(0, most).join(' · ') + (more > 0 ? ' · and ' + more + ' more' : '')
 }
 
 // A command's label where its part of the state is named beside it, without

@@ -48,7 +48,7 @@ Tap the machine's name in its conversation, then **add picture**. Pick one, drag
 
 ## Control a room
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-controls.png" width="230" align="right" alt="A room's controls: a puzzle being played, with buttons to show hints, solve or reset it, and a computer where all is well, with its temperature, memory and disk, and a restart beside what can be restarted">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-controls.png" width="230" align="right" alt="A room's controls: a puzzle being played, with buttons to show hints, solve or reset it, and a computer with a restart beside what can be restarted, its temperature, memory and disk">
 
 Machines that work together, such as the puzzles in an escape room, can be controlled from ekho when they run as [subsystems](https://github.com/subsystemio/runtime) under a [Master Control](https://github.com/subsystemio/master-control). The room is one contact. ekho draws its buttons from what each machine says it can do.
 
@@ -56,7 +56,7 @@ Machines that work together, such as the puzzles in an escape room, can be contr
 2. **On the phone**, paste it in **settings** › **machines**, check it's the same key, and give the room a name.
 3. **On Master Control's console**, approve your phone. ekho shows the code it goes by there.
 
-Then open the room and tap **controls**. Each machine shows how it is now and what you can do. One that watches several things, such as a computer and what runs on it, says **all well**, or names what isn't. The line under the room's name in its chat says so too, or how many aren't. It can show its temperature, memory and disk too, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
+Then open the room and tap **controls**. Each machine shows what you can do, then how it is now. If one says something in it is wrong, that's named in red, and under the room's name in its chat too. A computer can show its temperature, memory and disk, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
 
 The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 

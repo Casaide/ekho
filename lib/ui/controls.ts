@@ -2,7 +2,17 @@ import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import type { Thing } from '../fleets.ts'
 import type { Command, Reading, Row, Standing } from '../describes.ts'
-import { argsOf, asks, beside, isHigh, labelOf, reads, stands, verdict } from '../describes.ts'
+import {
+  argsOf,
+  asks,
+  beside,
+  faults,
+  firstOf,
+  isHigh,
+  labelOf,
+  reads,
+  stands
+} from '../describes.ts'
 import { displayName } from '../contacts.ts'
 import {
   colors,
@@ -150,36 +160,33 @@ export default class ControlsScreen {
     )
   }
 
-  // Its name and whether it's well, then what it says of itself, each part of
-  // it that can be run where it stands, and what else it can do.
+  // Its name and what it's doing, then what it can do, then how the rest of it
+  // stands. ekho says nothing of its own but what it reports as wrong.
   _thing(contact: Contact, thing: Thing, role: string | null): any {
     const { about, state, online } = thing
     const now = this.ui.messenger.now()
     const all = online ? stands(about, state) : NOTHING
     const { words, bars, rows, stats, details } = all
-    const well = verdict(all, now)
+    const wrong = faults(all, now)
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
     if (!online) top.appendChild(says(role === null ? 'not known' : 'off'))
-    if (well !== null) {
+    if (wrong.length > 0) {
       top.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-          light(well.is),
-          text(well.words, { color: COLORS[well.is](), fontSize: 13, lineHeight: 19, flex: 1 })
+          light('wrong'),
+          text(firstOf(wrong, MOST_NAMED), {
+            color: colors.failed,
+            fontSize: 13,
+            lineHeight: 19,
+            flex: 1
+          })
         ])
       )
     }
     if (words.length > 0) top.appendChild(says(words.join(' · '), colors.soft))
     const box = view({ gap: 16, paddingTop: 14, paddingBottom: 18 }, [top])
-    if (stats.length > 0) {
-      box.appendChild(
-        columns(
-          stats.map((r) => stat(r, now)),
-          16
-        )
-      )
-    }
     for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
 
     const can = online && (role === 'admin' || role === 'user')
@@ -188,36 +195,45 @@ export default class ControlsScreen {
     const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
     const known = (row: Row, most: number) => this._details(thing, row, details, most, now)
 
-    const lines = rows.filter((r) => r.is === 'plain' || at(r).length > 0)
-    if (lines.length > 0) {
-      const drawn = lines.map((r) => {
-        const named = (c: Command) => beside(labelOf(c, state), r) + further(c)
-        const buttons = at(r)
-        const short = buttons.length === 1 && named(buttons[0]).length <= BESIDE
-        return line(r, known(r, 2), {
-          beside: short ? run(buttons[0], named(buttons[0])) : null,
-          below: [
-            ...(buttons.length > 0 && !short ? [paired(buttons, named, run)] : []),
-            ...buttons.flatMap((c) => ended(thing, c))
-          ]
-        })
-      })
-      box.appendChild(
-        view(
-          {},
-          drawn.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
-        )
-      )
-    }
-    const quiet = rows.filter((r) => !lines.includes(r))
-    if (quiet.length > 0) box.appendChild(grid(quiet.map((r) => ({ row: r, more: known(r, 1) }))))
-
-    const rest = about.commands.filter((c) => !lines.some((r) => c.on === r.name))
+    const rest = about.commands.filter((c) => !rows.some((r) => c.on === r.name))
     if (online && rest.length > 0) {
       box.appendChild(paired(rest, (c) => labelled(c, state), run))
     }
     const ends = rest.flatMap((c) => ended(thing, c))
     if (ends.length > 0) box.appendChild(view({ gap: 6 }, ends))
+
+    const runs = rows.filter((r) => at(r).length > 0)
+    if (runs.length > 0) {
+      const drawn = runs.map((r) => {
+        const said = (c: Command) => beside(labelOf(c, state), r) + further(c)
+        const buttons = at(r)
+        const short = buttons.length === 1 && said(buttons[0]).length <= BESIDE
+        return line(r, known(r, 2), {
+          beside: short ? run(buttons[0], said(buttons[0])) : null,
+          below: [
+            ...(short ? [] : [paired(buttons, said, run)]),
+            ...buttons.flatMap((c) => ended(thing, c))
+          ]
+        })
+      })
+      box.appendChild(ruled(drawn))
+    }
+
+    if (stats.length > 0) {
+      box.appendChild(
+        columns(
+          stats.map((r) => stat(r, now)),
+          16
+        )
+      )
+    }
+    const others = rows.filter((r) => !runs.includes(r))
+    const plain = others.filter((r) => r.is === 'plain')
+    if (plain.length > 0) {
+      box.appendChild(ruled(plain.map((r) => line(r, known(r, 2), { beside: null, below: [] }))))
+    }
+    const lit = others.filter((r) => r.is !== 'plain')
+    if (lit.length > 0) box.appendChild(grid(lit.map((r) => ({ row: r, more: known(r, 1) }))))
     return box
   }
 
@@ -360,26 +376,23 @@ export function standing(ui: Ui, contact: Contact): string {
   return role === 'pending' ? 'waiting to be let in' : 'connected'
 }
 
-// What it's worth knowing about a room under its name: what isn't well in it,
-// or that all is, where anything there says so.
-export function wellbeing(ui: Ui, contact: Contact): { words: string; wrong: boolean } {
+// What's worth knowing about a room under its name: how it stands with it, or
+// what's off in it or reported as wrong.
+export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: boolean } {
   const words = standing(ui, contact)
   if (words !== 'connected') return { words, wrong: false }
-  const things = ui.fleets!.things(contact.fleet!)
   const now = ui.messenger.now()
-  const off = things.filter((t) => !t.online).map((t) => t.about.name + ' is off')
-  const wells = things
-    .filter((t) => t.online)
-    .map((t) => verdict(stands(t.about, t.state), now))
-    .filter((well) => well !== null)
-  const not = wells.filter((well) => well.is !== 'ok')
-  const count = off.length + not.reduce((sum, well) => sum + well.not, 0)
-  if (count === 0) return { words: wells.length > 0 ? 'all well' : words, wrong: false }
-  const wrong = off.length > 0 || not.some((well) => well.is === 'wrong')
-  if (count === 1) return { words: off[0] ?? not[0].words, wrong }
-  // Several not known yet, or starting, are no fault.
-  return { words: wrong ? count + ' not well' : words, wrong }
+  const wrong = ui
+    .fleets!.things(contact.fleet!)
+    .flatMap((t) => (t.online ? faults(stands(t.about, t.state), now) : [t.about.name + ' is off']))
+  if (wrong.length === 0) return { words, wrong: false }
+  // It has little room there.
+  const more = wrong.length > 1 ? ' +' + (wrong.length - 1) : ''
+  return { words: wrong[0] + more, wrong: true }
 }
+
+// What's wrong with a thing, named one by one up to this many.
+const MOST_NAMED = 3
 
 const NOTHING: Standing = { words: [], bars: [], rows: [], stats: [], details: new Map() }
 
@@ -466,6 +479,14 @@ function grid(cells: { row: Row; more: More }[]): any {
       columns(two.map(cell)),
       ...two.flatMap(({ more }) => more.all)
     ])
+  )
+}
+
+// Lines under each other, a faint rule between.
+function ruled(lines: any[]): any {
+  return view(
+    {},
+    lines.flatMap((l, i) => (i === 0 ? [l] : [rule(colors.faint), l]))
   )
 }
 

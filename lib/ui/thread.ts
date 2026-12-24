@@ -4,7 +4,7 @@ import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
 import { EACH, RELAY_SEES, hostOf, whatConnects } from './contact.ts'
 import { standing } from '../agreements.ts'
-import { wellbeing } from './controls.ts'
+import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
@@ -804,7 +804,7 @@ export default class Thread {
     this._sub.style = {
       ...this._sub.style,
       color:
-        room && wellbeing(this.ui, contact).wrong
+        room && roomLine(this.ui, contact).wrong
           ? colors.failed
           : !contact.channel && this.ui.isOnline(contact)
             ? colors.accent

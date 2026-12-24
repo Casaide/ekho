@@ -16,7 +16,8 @@ import {
   labelOf,
   stands,
   stateOf,
-  verdict,
+  faults,
+  firstOf,
   beside,
   reads
 } from '../lib/describes.ts'
@@ -213,8 +214,7 @@ test('what a subsystem says of itself, read into what is drawn', (t) => {
   )
 })
 
-test('what is not well is said first, by name, and a command stands with what it is for', (t) => {
-  const up = { ok: 'up', busy: ['starting', 'restarting'] }
+test('what it says is wrong is said first, by name, and a command stands with what it is for', (t) => {
   const about = describes(JSON.stringify(ATTIC), 'attic')
   t.deepStrictEqual(
     about.commands.map((c) => c.on),
@@ -222,7 +222,7 @@ test('what is not well is said first, by name, and a command stands with what it
   )
   const all = (state: object) => stands(about, state as Record<string, unknown>)
   const now = (state: object) => all(state).rows
-  const said = (state: object) => verdict(all(state), 0)
+  const wrong = (state: object) => faults(all(state), 0)
   const well = { photos: 'up', wifi: 'up', door: false, floor: '2nd' }
   t.deepStrictEqual(
     now(well).map((r) => [r.label, r.value, r.is]),
@@ -233,33 +233,17 @@ test('what is not well is said first, by name, and a command stands with what it
       ['floor', '2nd', 'plain']
     ]
   )
-  t.deepStrictEqual(said(well), { words: 'all well', is: 'ok', not: 0 })
-  t.deepStrictEqual(said({ ...well, photos: 'restarting', wifi: 'failed' }), {
-    words: 'wifi: failed · photos: restarting',
-    is: 'wrong',
-    not: 2
-  })
-  t.equal(said({ ...well, photos: 'starting' })!.is, 'busy')
-  t.equal(said({ photos: 'up', door: true })!.words, 'door open: yes · wifi: not known')
-  t.equal(said({})!.words, 'not known yet', 'which is not all well')
+  t.deepStrictEqual(wrong(well), [], 'and nothing of its own where there is nothing')
+  t.deepStrictEqual(wrong({ ...well, photos: 'restarting', wifi: 'failed' }), ['wifi: failed'])
+  t.deepStrictEqual(wrong({ photos: 'up', door: true }), ['door open: yes'])
+  t.deepStrictEqual(wrong({}), [], 'not known is no fault')
   const never = describes(
     JSON.stringify({ state: [{ name: 'floor' }, { name: 'b', ok: [] }] }),
     'x'
   )
-  t.equal(verdict(stands(never, { floor: '2nd', b: 'x' }), 0), null)
-  const song = {
-    commands: [{ name: 'skip', on: 'song' }],
-    state: [{ name: 'song' }, { name: 'on', ok: true }]
-  }
-  const player = describes(JSON.stringify(song), 'player')
-  t.equal(verdict(stands(player, { on: true }), 0)!.is, 'ok', 'no song on is nothing wrong')
-  const many = Array.from({ length: 6 }, (_, i) => ({ name: 's' + i, ...up }))
-  const down = Object.fromEntries(many.map((f) => [f.name, 'stopped']))
-  t.ok(
-    verdict(stands(describes(JSON.stringify({ state: many }), 'x'), down), 0)!.words.endsWith(
-      's2: stopped · and 3 more'
-    )
-  )
+  t.deepStrictEqual(faults(stands(never, { floor: '2nd', b: 'x' }), 0), [])
+  t.equal(firstOf(['a', 'b', 'c'], 3), 'a · b · c')
+  t.equal(firstOf(['a', 'b', 'c'], 1), 'a · and 2 more')
 
   const [photos] = now(well)
   t.equal(beside('restart photos', photos), 'restart')
@@ -302,9 +286,9 @@ test('what it measures reads in plain words, and says when it is worth looking a
   t.deepStrictEqual([...all.details.keys()], ['photos'])
   t.equal(reads(all.details.get('photos')![0], now), '1 hour ago')
   t.equal(all.rows.length, 1, 'neither is a line of its own')
-  t.equal(verdict(all, now)!.words, 'all well')
+  t.deepStrictEqual(faults(all, now), [])
   const hot = read([{ label: 'temperature', value: 75, unit: '°C', high: 75 }])
-  t.deepStrictEqual(verdict(hot, now), { words: 'temperature: 75 °C', is: 'wrong', not: 1 })
+  t.deepStrictEqual(faults(hot, now), ['temperature: 75 °C'])
   t.deepStrictEqual(read({ odd: true }).stats, [])
   const odd = [
     { label: 'a', value: 48.312000000000005, unit: '°C' },
@@ -663,7 +647,7 @@ test('its words are kept, so it is known as the same after a restart', async (t)
   t.equal(said[0], said[1])
 })
 
-test('a room says what is not well in it, and restarts it where it stands', async (t) => {
+test('a room says what is wrong in it, and restarts it where it stands', async (t) => {
   const { fleets, key, asked, say, puzzle, describe, at } = await room(t)
   at.state = { photos: 'up', wifi: 'up', door: false }
   const messenger = new Messenger()
@@ -679,11 +663,11 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
   say('subsystem', describe({ caps: JSON.stringify(ATTIC) }))
   await until(() => fleets.things(key)[0]?.about.name === 'attic computer')
   ui.select(contact)
-  t.equal(ui.reachLine(contact), 'all well')
+  t.equal(ui.reachLine(contact), 'connected')
   const shown = () => texts(ui._screenFor(ui.page).root)
   await press(ui, 'controls')
-  t.ok(shown().includes('all well'))
-  t.ok(shown().includes('wifi'), 'well: its name and its light')
+  const order = ['lights', 'photos', 'wifi'].map((s) => shown().findIndex((l) => l.startsWith(s)))
+  t.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], 'what it can do comes first')
   t.notOk(
     shown().some((s) => s.startsWith('restart photos')),
     'its row says which'
@@ -717,7 +701,7 @@ test('a room says what is not well in it, and restarts it where it stands', asyn
 
   say('state', { key: puzzle, state: JSON.stringify({ ...state, wifi: 'failed' }), ts: 0 })
   await until(() => fleets.things(key)[0].state.wifi === 'failed')
-  t.equal(ui.reachLine(contact), '2 not well')
+  t.equal(ui.reachLine(contact), 'photos: stopped +1')
   // Several on their way are no fault.
   const busy = { photos: 'starting', wifi: 'up' }
   say('state', { key: puzzle, state: JSON.stringify(busy), ts: 0 })
