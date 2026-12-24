@@ -33,6 +33,7 @@ import Swipe from './swipe.ts'
 import type { Swipes, Others } from './swipe.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
+import { newsLine } from './whats-new.ts'
 
 // How long a chat swiped off can be put back, in ms.
 const UNDO = 8000
@@ -51,6 +52,9 @@ export default class Chats {
   _line: any
   _why: boolean
   _search: any
+  // A newer ekho, or what's new in this one; and what it shows.
+  _news: any
+  _newsKey: string
   // The field on its line, shown while searching.
   _searching: any
   // Until search is tapped, a button that looks like the field: a real
@@ -88,6 +92,8 @@ export default class Chats {
     this._mark = new Echo(30)
     this._line = text('', { fontSize: 11 }, 1)
     this._why = false
+    this._news = view({ display: 'none' })
+    this._newsKey = ''
     // The logo, lit by what can send, beside the title; under it the path
     // in use. A tap says why, and what to do.
     this._status = press(
@@ -178,6 +184,7 @@ export default class Chats {
       ]),
       view({ paddingHorizontal: 18, gap: 14 }, [
         this._radio,
+        this._news,
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
           view({ flex: 1 }, [this._tap, this._searching]),
           this._cancel
@@ -191,6 +198,7 @@ export default class Chats {
 
   render(): void {
     this._renderRadio()
+    this._renderNews()
     this._cancel.style = { ...this._cancel.style, display: this.searching ? 'flex' : 'none' }
     this._searching.style = { ...this._searching.style, display: this.searching ? 'flex' : 'none' }
     this._tap.style = { ...this._tap.style, display: this.searching ? 'none' : 'flex' }
@@ -258,6 +266,17 @@ export default class Chats {
     this._radio.appendChild(
       view({ ...style.panel(), flexDirection: 'row', alignItems: 'center', gap: 16 }, children)
     )
+  }
+
+  // Only rebuilt when it says something else, as everything here.
+  _renderNews(): void {
+    const notice = this.searching ? null : (this.ui.updates?.notice ?? null)
+    const key = notice === null ? '' : Object.values(notice).join()
+    if (key === this._newsKey) return
+    this._newsKey = key
+    clear(this._news)
+    this._news.style = notice === null ? { display: 'none' } : { paddingTop: 12 }
+    if (notice !== null) this._news.appendChild(newsLine(this.ui, notice))
   }
 
   _renderList(): void {

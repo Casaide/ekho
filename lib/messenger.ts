@@ -60,6 +60,7 @@ import { doubted, vouched, proves, trust, type Trust } from './trust.ts'
 import Shield, { foldable, skeleton, type Hidden, type Standing } from './spam.ts'
 import Tells from './automated.ts'
 import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
 import { parts } from './links.ts'
 import { read } from './older.ts'
 import { add, follows, full, start, type Block } from './pasted.ts'
@@ -4274,8 +4275,12 @@ function quotedAs(words: string): string[] {
 }
 
 // The name both ends know a message by, where they share one: its id on
-// Nostr, or its place in a log.
+// Nostr, or its place in a log. A file's comes from the id it was offered under,
+// whichever way that went, as long as a Nostr id so that it's carried like one.
 function nameOf(msg: Message): string | undefined {
+  if (msg.file !== undefined) {
+    return b4a.toString(crypto.hash(b4a.from('ekho/file/' + msg.file.id)), 'hex')
+  }
   return msg.rumor ?? msg.origin
 }
 

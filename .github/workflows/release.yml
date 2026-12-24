@@ -36,6 +36,10 @@ jobs:
       pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # In base64: GitHub drops an output holding anything it masks, and a
+      # secret of several lines makes it mask even a brace.
+      release: ${{ steps.told.outputs.release }}
+      published: ${{ steps.published.outputs.published }}
     env:
       KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -120,6 +124,15 @@ jobs:
       # handing the app out widely.
       - name: Stable debug key
         run: mkdir -p ~/.android && cp android/debug.keystore ~/.android/debug.keystore
+      # What's new in this one, and whose word the app takes for the next: the
+      # public half of the key the last job signs with.
+      - name: What the app says of itself
+        id: told
+        env:
+          RELEASE_NOTICE_KEY: ${{ secrets.RELEASE_NOTICE_KEY }}
+        run: |
+          node scripts/release-notice.ts build "$VERSION" "$RUNNER_TEMP/notes.md"
+          echo "release=$(base64 -w0 lib/release.json)" >> "$GITHUB_OUTPUT"
       # bare-build reads the app version from package.json.
       - run: npm pkg set version="$VERSION"
       - name: Signing key
@@ -180,12 +193,14 @@ jobs:
       # each saved state before it merged. The emulator boot (APK workflow,
       # run by hand) is for a release going to the store, not each tester build.
       - name: Publish release
+        id: published
         # Creating the release creates the tag on the merged commit.
         run: |
           mv build/ekho.apk "build/ekho-v$VERSION.apk"
           aab=$(ls bundle/*.aab 2>/dev/null || true)
           gh release create "v$VERSION" "build/ekho-v$VERSION.apk" $aab \
             --target "$GITHUB_SHA" --title "ekho v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE
+          echo "published=true" >> "$GITHUB_OUTPUT"
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         if: env.TO_PLAY == 'true'
         with:
@@ -220,6 +235,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.release.outputs.version }}
+      RELEASE: ${{ needs.release.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,8 +248,70 @@ jobs:
         run: sh scripts/build-addons.sh darwin
       - run: npm install
       - run: npm pkg set version="$VERSION"
+      # Checked, as an ekho built with a broken one couldn't start.
+      - name: What the app says of itself
+        run: |
+          printf '%s' "$RELEASE" | base64 --decode > lib/release.json
+          node scripts/release-notice.ts check "$VERSION"
       - run: scripts/build-macos.sh
       - name: Upload
         run: |
           mv build/ekho-macos.zip "build/ekho-v$VERSION-macos.zip"
           gh release upload "v$VERSION" "build/ekho-v$VERSION-macos.zip" --repo "$GITHUB_REPOSITORY"
+  notice:
+    # Those running an older ekho are told, once there's something to get: on
+    # the relays ekho uses, signed (lib/updates.ts). Copies from Play go by
+    # Play's own word, as Google reviews each release first. The Mac's build can
+    # wait hours for a runner, so it's told of after.
+    needs: release
+    if: ${{ !cancelled() && needs.release.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    name: Tell older versions
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      # Nothing here needs a package's own scripts, and none runs near the key.
+      - run: npm install --ignore-scripts
+      - name: Tell them
+        env:
+          RELEASE: ${{ needs.release.outputs.release }}
+          VERSION: ${{ needs.release.outputs.version }}
+          RELEASE_NOTICE_KEY: ${{ secrets.RELEASE_NOTICE_KEY }}
+        run: |
+          printf '%s' "$RELEASE" | base64 -d > lib/release.json
+          node scripts/release-notice.ts check "$VERSION"
+          node scripts/release-notice.ts publish "$(git log -1 --format=%ct)" android
+  notice-macos:
+    # The same again, in place of the first, once there's a Mac app too.
+    needs: [release, notice, macos]
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    name: Tell older versions on a Mac
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: 22
+      # Nothing here needs a package's own scripts, and none runs near the key.
+      - run: npm install --ignore-scripts
+      - name: Tell them
+        env:
+          RELEASE: ${{ needs.release.outputs.release }}
+          VERSION: ${{ needs.release.outputs.version }}
+          RELEASE_NOTICE_KEY: ${{ secrets.RELEASE_NOTICE_KEY }}
+        run: |
+          printf '%s' "$RELEASE" | base64 -d > lib/release.json
+          node scripts/release-notice.ts check "$VERSION"
+          node scripts/release-notice.ts publish "$(git log -1 --format=%ct)" android darwin

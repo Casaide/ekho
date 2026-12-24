@@ -1,5 +1,6 @@
 import tap from 'bare-tap'
-import { fresh, load, canConnect, server, relay, SUGGESTED_RELAYS } from '../lib/setup.ts'
+import { fresh, load, canConnect, server, relay } from '../lib/setup.ts'
+import { SUGGESTED_RELAYS } from '../lib/relays.ts'
 
 const { test } = tap
 
