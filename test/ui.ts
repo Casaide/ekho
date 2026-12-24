@@ -4153,6 +4153,37 @@ test('same person as: a search, not a list of everyone', async (t) => {
   t.ok(texts(ui.root).includes('nobody by that name'))
 })
 
+test('someone joined by mistake is taken apart with "not them"', async (t) => {
+  const messenger = new Messenger({})
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(320, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const ana = messenger.addContact({ nicks: ['ana', 'ana_web'], saved: true })
+  ui.select(ana)
+  ui.open('contact')
+  ui.render()
+  t.equal(texts(ui.root).filter((v) => v === 'not them').length, 2, 'beside each nick')
+
+  const off = pressable(ui.root, 'not them')!
+  off.emit('pointerdown', { x: 5, y: 5 })
+  off.emit('pointerup', { x: 5, y: 5 })
+  await until(() => ana.nicks.length === 1)
+  t.deepStrictEqual(ana.nicks, ['ana_web'], 'the first one')
+  t.equal(ui.selected, ana, 'still on their info')
+  t.notOk(texts(ui.root).includes('not them'), 'nothing left to take apart')
+
+  messenger.link(ana, { nick: 'ana' })
+  messenger.relay = () => {}
+  ui.render()
+  t.notOk(texts(ui.root).includes('not them'))
+  t.ok(
+    texts(ui.root).some((v) => v.includes('use your phone')),
+    'a linked device says where'
+  )
+})
+
 test("the radio's battery shows on its card, and is said on chats once low", async (t) => {
   let up = () => {}
   const radio = new Link(

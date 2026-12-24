@@ -123,6 +123,19 @@ export default class Contacts {
     if (this._byNostr.get(nostr) === contact) this._byNostr.delete(nostr)
   }
 
+  // Take a radio or an IRC nick off a contact: it's nobody's again.
+  forgetAddress(contact: Contact, address: Named): void {
+    if ('node' in address) {
+      const { node } = address
+      contact.nodes = contact.nodes.filter((n) => n !== node)
+      if (this._byNode.get(node) === contact) this._byNode.delete(node)
+      return
+    }
+    const { nick } = address
+    contact.nicks = contact.nicks.filter((n) => !same(n, nick))
+    if (this._byNick.get(nick.toLowerCase()) === contact) this._byNick.delete(nick.toLowerCase())
+  }
+
   // Take someone's key in a place off a contact: it's nobody's again.
   forgetPlace(contact: Contact, key: string): void {
     contact.geo = contact.geo.filter((g) => g.key !== key)
@@ -228,6 +241,9 @@ export default class Contacts {
   }
 }
 
+// A radio or an IRC nick: what others can see of someone.
+export type Named = { node: string } | { nick: string }
+
 export interface Address {
   node?: string | null
   nick?: string | null
@@ -310,6 +326,13 @@ export function knownFrom(contact: Contact): string | null {
 // while ours hears others.
 export function hasPrivateWay(contact: Contact): boolean {
   return contact.nostr.length > 0 || contact.conversations.length > 0
+}
+
+// Whether a radio or a nick can be taken off someone: only while there's
+// another way to write to them, as their chat stays theirs.
+export function canTakeOff(contact: Contact): boolean {
+  if (contact.channel || contact.machine !== null || contact.fleet !== null) return false
+  return contact.nodes.length + contact.nicks.length > 1 || hasPrivateWay(contact)
 }
 
 // A contact's id from a nick or, for someone known only on Nostr or by

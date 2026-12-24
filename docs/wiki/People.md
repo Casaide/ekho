@@ -82,6 +82,12 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 
 It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 
+### Take someone apart again
+
+If you joined two people by mistake, open them, tap their name for their info, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
+
+It shows once they have more than one way to be reached. With a linked Mac, do it on the phone.
+
 You can type anyone ekho has seen, even if you never opened them: on IRC, on your radio, or writing in a place.
 
 Joining is only your word for it, so it isn't a check of who they are.
