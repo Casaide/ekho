@@ -34,6 +34,8 @@ export interface Setup {
   // Private messages over the internet: on unless the user turns it off.
   // Off keeps the relays chosen, to come back to.
   nostr: boolean
+  // Whether anyone may see your profile: off until the user turns it on.
+  publicProfile: boolean
   // Nostr relays, as wss:// URLs: well-known public ones to begin with.
   // Nostr is off while there are none.
   relays: string[]
@@ -62,6 +64,7 @@ export function fresh(): Setup {
     hiddenRooms: [],
     meshChannel: null,
     nostr: true,
+    publicProfile: false,
     relays: [...SUGGESTED_RELAYS],
     ntfy: [],
     places: [],

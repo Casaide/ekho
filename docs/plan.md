@@ -67,7 +67,8 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] Connect with someone known only from IRC or the radio: Nostr keys swapped over the way you talk, once both say yes (`lib/connect.ts`); untested on a phone
 - [ ] Rooms next: a radio on someone's card, checked by a code sent to it over LoRa
 - [ ] Rooms after that: finding members directly over the internet, off until switched on; files once both agree
-- [ ] Profiles next: a chat line when a picture changes, a public Nostr profile
+- [x] A profile anyone may see, off by default: shown to ekho users who haven't added you, found by your Nostr key or your nick on IRC (`lib/public-profiles.ts`)
+- [ ] Profiles next: a chat line when a picture changes, public profiles on a linked Mac and for people known only by their radio
 - [x] Direct connections to contacts over the internet, once both say yes, with no topics (`lib/direct.ts`, `lib/agreements.ts`); untested on a phone, battery not measured
 - [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)

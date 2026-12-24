@@ -74,6 +74,8 @@ import ProfileScreen from './profile.ts'
 import type { WakingStatus } from '../waking.ts'
 import type Sharing from '../rooms.ts'
 import type Profiling from '../profiling.ts'
+import type PublicProfiles from '../public-profiles.ts'
+import type { Shown } from '../public-profiles.ts'
 import type Nearby from '../nearby.ts'
 import RadioChoice from '../radio-choice.ts'
 import type { Found } from '../radio-choice.ts'
@@ -139,6 +141,7 @@ export interface UiActions {
   followPlace(cell: string, name?: string): void
   // Whether the map counts who's in the places on it.
   setMapPeople(on: boolean): void
+  setPublicProfile(on: boolean): void
   unfollowPlace(cell: string): void
   // One conversation for a place and the channel a bridge copies it onto,
   // or apart again.
@@ -270,6 +273,8 @@ const UNRELEASED = '0.1.0'
 
 // How long a nick's radio is waited for before IRC is asked again.
 const ASK_AGAIN = 60_000
+// And until it's asked again who somebody on IRC is.
+const REAL_AGAIN = 60 * 60_000
 
 // How long after coming back on screen the keyboard opening is Android
 // putting it back.
@@ -370,6 +375,9 @@ export default class Ui extends EventEmitter {
   profiling: Profiling | null
   // What's shared with everyone in a private channel, once it's loaded.
   sharing: Sharing | null
+  // Profiles anyone may see, on a device with relays of its own; null on a
+  // linked one.
+  publics: PublicProfiles | null
   // The theme on, by name (lib/theme.ts).
   theme: string
   // Developer options (the log) shown: hidden from everyone else, turned on
@@ -414,6 +422,8 @@ export default class Ui extends EventEmitter {
   // asked about.
   _radios: Map<string, { id: string; takes: boolean } | null>
   _asked: Map<string, number>
+  // When each nick's real name was asked for.
+  _reals: Map<string, number>
   // Taps on the app's name in settings, towards developer options.
   _taps: number
   _banner: any
@@ -428,6 +438,8 @@ export default class Ui extends EventEmitter {
   _gap: number
   _drawn: number
   _redraw: () => void
+  // Somebody's public profile came.
+  _found: () => void
 
   // Built by _build too.
   _chats!: Chats
@@ -535,6 +547,7 @@ export default class Ui extends EventEmitter {
     this.selected = null
     this.meeting = null
     this.profiling = null
+    this.publics = null
     this.sharing = null
     this.machines = null
     this.adding = null
@@ -544,6 +557,7 @@ export default class Ui extends EventEmitter {
     this.channel = null
     this._radios = new Map()
     this._asked = new Map()
+    this._reals = new Map()
     this.incoming = null
 
     this.linking = {
@@ -564,6 +578,7 @@ export default class Ui extends EventEmitter {
     this._gap = 0
     this._drawn = 0
     this._redraw = () => this.render()
+    this._found = () => this.schedule()
     setSwipeBack(() => this.swipeBack())
     this.theme = apply(opts.theme).name
     this.developer = opts.developer ?? false
@@ -1534,6 +1549,8 @@ export default class Ui extends EventEmitter {
   // to ask; `then` gets the answer, null when there was none.
   whois(nick: string, then: (info: Whois | null) => void): boolean {
     const done = (info: Whois | null) => {
+      // Only of someone around: who has the nick later isn't known.
+      if (info !== null && this.online(nick)) this.publics?.seen(nick, info.realname)
       if (info !== null) this._radios.set(nick.toLowerCase(), whoisRadio(info))
       then(info)
     }
@@ -1800,12 +1817,58 @@ export default class Ui extends EventEmitter {
     if (this.profiling === null) return null
     if (contact.channel && !isTopic(contact)) return this.profiling.room(contact)
     const theirs = this.profiling.picture(contact)
-    if (theirs !== null || this.sharing === null) return theirs
+    if (theirs !== null) return theirs
     for (const key of contact.nostr) {
-      const found = this.sharing.member(key)
+      const found = this.sharing?.member(key) ?? null
       if (found !== null) return this.profiling.member(found.member)
     }
+    return this.shownBy(this.publicOf(contact))
+  }
+
+  setPublics(publics: PublicProfiles): void {
+    this.publics = publics
+    publics.off('update', this._found)
+    publics.on('update', this._found)
+    this.schedule()
+  }
+
+  // The public profile of someone who hasn't sent you one: by their Nostr key,
+  // else by the nick they have on IRC. Never by a nick for someone whose key
+  // is known, as anyone can take a nick. The relays aren't asked for a contact's
+  // unless `ask`, as when their info is open, so that opening ekho doesn't tell
+  // them who your contacts are; and never for one kept to a single relay.
+  publicOf(contact: Contact, { ask = !contact.saved }: { ask?: boolean } = {}): Shown | null {
+    if (this.publics === null || contact.channel || contact.onlyRelay) return null
+    if (contact.machine !== null || contact.fleet !== null) return null
+    // What they sent you, a picture or none, is what they want you to see.
+    if (this.profiling?.from(contact)) return null
+    for (const key of contact.nostr) {
+      const found = this.publics.of(key, { ask })
+      if (found !== null) return found
+    }
+    if (contact.nostr.length > 0) return null
+    for (const nick of contact.nicks) {
+      const found = this.publics.ofNick(nick, { ask })
+      if (found !== null) return found
+    }
     return null
+  }
+
+  // Ask IRC for the real names of someone's nicks, where the key to their
+  // public profile is: not known when another device of ours holds IRC.
+  askReal(contact: Contact): void {
+    if (this.publics === null || !this.setup.nostr || contact.nostr.length > 0) return
+    const now = this.messenger.now()
+    for (const nick of contact.nicks) {
+      const key = nick.toLowerCase()
+      if (!this.online(nick) || now - (this._reals.get(key) ?? -Infinity) < REAL_AGAIN) continue
+      if (this.whois(nick, () => this.schedule())) this._reals.set(key, now)
+    }
+  }
+
+  // The file of the picture in a public profile, or null for none.
+  shownBy(found: Shown | null): string | null {
+    return found === null ? null : (this.profiling?.shown(found) ?? null)
   }
 
   // Someone's square: their picture, else their signal, drawn from their key

@@ -24,6 +24,8 @@ interface Parsed {
 // login (account), reclaim (account), nick (nick), error, close.
 // Who's where: names (channel, nicks), join, part ({ nick, channel }),
 // quit ({ nick }), rename ({ from, to }) for nicks other than ours.
+// realname ({ nick, realname }), whenever the server says someone's: in a whois,
+// in the answer to `who`, and, where it can, as they join or change it.
 // whois (nick, Whois | null), the answer to `whois`, null for no such nick.
 // An action (`/me`) arrives as a message whose text is `* nick does`.
 //
@@ -61,12 +63,16 @@ export default class Irc extends EventEmitter {
   // Whether the server labels messages with the sender's account: a
   // message without one then says they're not logged in.
   accounts: boolean
+  // Whether we can change our real name without connecting again.
+  setname: boolean
   // CAP REQs not yet answered.
   _asked: number
   _watchdog: ReturnType<typeof setTimeout> | null
   _listing: { name: string; users: number; topic: string }[]
   _names: Map<string, string[]>
   _whois: Map<string, Whois | null>
+  // Channels to ask WHO about: the first is being answered.
+  _whos: string[]
   _reclaimTimer: ReturnType<typeof setTimeout> | null
 
   constructor(
@@ -106,10 +112,12 @@ export default class Irc extends EventEmitter {
     this._caps = []
     this._asked = 0
     this.accounts = false
+    this.setname = false
     this._watchdog = null
     this._listing = []
     this._names = new Map()
     this._whois = new Map()
+    this._whos = []
 
     stream.on('data', (data: Uint8Array) => this._ondata(data))
     // Once closed, what the socket says as it goes is old news.
@@ -201,6 +209,24 @@ export default class Irc extends EventEmitter {
     this._send('PRIVMSG ' + target + ' :\x01ACTION ' + pieces(text, MAX_TEXT)[0] + '\x01')
   }
 
+  // Everyone in a channel by their real name, each a `realname` event.
+  // One channel is asked about at a time, so a server doesn't take joining
+  // many as a flood. Nothing for one we aren't in.
+  who(channel: string): void {
+    if (!this._ours(channel)) return
+    this._whos.push(channel)
+    if (this._whos.length === 1) this._send('WHO ' + channel)
+  }
+
+  // Our real name from now on. False when this server takes one only as we
+  // connect.
+  goBy(realname: string): boolean {
+    this.realname = realname
+    if (!this.setname) return false
+    this._send('SETNAME :' + realname)
+    return true
+  }
+
   // Who a nick is, answered as a `whois` event.
   whois(nick: string): void {
     this._whois.set(nick.toLowerCase(), {
@@ -235,7 +261,9 @@ export default class Irc extends EventEmitter {
       if (msg.params[2] === '*') return
       const offered = (cap: string) => this._caps.some((c) => c === cap || c.startsWith(cap + '='))
       const want: string[] = []
-      if (offered('account-tag')) want.push('account-tag')
+      for (const cap of ['account-tag', 'extended-join', 'setname']) {
+        if (offered(cap)) want.push(cap)
+      }
       if (this.password && offered('sasl')) want.push('sasl')
       this._asked = want.length
       for (const cap of want) {
@@ -250,6 +278,7 @@ export default class Irc extends EventEmitter {
     if (sub === 'ACK') {
       this._asked--
       if (caps.includes('account-tag')) this.accounts = true
+      if (caps.includes('setname')) this.setname = true
       if (caps.includes('sasl')) return this._send('AUTHENTICATE PLAIN')
       return this._endCaps()
     }
@@ -452,6 +481,27 @@ export default class Irc extends EventEmitter {
           return
         }
         this.emit('join', { nick: msg.nick, channel: msg.params[0] })
+        // With `extended-join`: the channel, their account, their real name.
+        if (msg.params.length > 2) this._real(msg.nick, msg.params[2])
+        return
+
+      case 'SETNAME':
+        return this._real(msg.nick, msg.params[0])
+
+      // WHO: a line each, the real name after how many servers away they are.
+      case '352':
+        return this._real(msg.params[5], (msg.params[7] ?? '').replace(/^\d+ ?/, ''))
+
+      case '315':
+      case '403':
+      case '442':
+        if (msg.params[1]?.toLowerCase() === this._whos[0]?.toLowerCase()) this._nextWho()
+        return
+
+      // Not now, or not at all, in place of an answer.
+      case '263':
+      case '421':
+        if (msg.params[1]?.toUpperCase() === 'WHO') this._nextWho()
         return
 
       case 'PART':
@@ -497,6 +547,15 @@ export default class Irc extends EventEmitter {
     }
   }
 
+  _nextWho(): void {
+    this._whos.shift()
+    if (this._whos.length > 0) this._send('WHO ' + this._whos[0])
+  }
+
+  _real(nick: string | null, realname: string | undefined): void {
+    if (nick) this.emit('realname', { nick, realname: realname ?? '' })
+  }
+
   _onwhois(msg: Parsed): void {
     const key = (msg.params[1] ?? '').toLowerCase()
     const info = this._whois.get(key)
@@ -511,6 +570,7 @@ export default class Irc extends EventEmitter {
       info.user = p[2]
       info.host = p[3]
       info.realname = p[5] ?? null
+      this._real(p[1], p[5])
     } else if (msg.command === '312') info.server = p[2]
     else if (msg.command === '317') info.idle = Number(p[2])
     else if (msg.command === '319') info.channels = (p[2] ?? '').split(' ').filter(Boolean)

@@ -499,3 +499,49 @@ test('a long line is split by bytes, never through a letter', (t) => {
   t.equal(sent.join('').trim(), 'ж'.repeat(450))
   irc.quit()
 })
+
+test('says the real names a server gives, a channel at a time', (t) => {
+  const { stream, irc } = client({ channels: ['#one', '#two', '#three'] })
+  const reals: unknown[] = []
+  irc.on('realname', (r) => reals.push(r))
+
+  irc.who('#one')
+  irc.who('#two')
+  t.deepStrictEqual(stream.lines, ['WHO #one'], 'the next waits its turn')
+  stream.serve(':s 352 dom #one ~ana host s ana H :0 ekho:abc\r\n')
+  stream.serve(':s 352 dom #one ~bo host s bo H@ :3 Bo Li\r\n:s 315 dom #one :End\r\n')
+  t.deepStrictEqual(stream.lines, ['WHO #one', 'WHO #two'])
+  stream.serve(':s 315 dom #two :End\r\n')
+  t.equal(stream.lines.length, 2)
+  irc.who('#left')
+  t.equal(stream.lines.length, 2, "not for one we aren't in")
+  irc.who('#one')
+  irc.who('#two')
+  stream.serve(':s 263 dom WHO :Try again later\r\n')
+  t.equal(stream.lines.at(-1), 'WHO #two', 'one put off holds up no other')
+  irc.who('#three')
+  stream.serve(':s 403 dom #two :No such channel\r\n')
+  t.equal(stream.lines.at(-1), 'WHO #three')
+  stream.serve(':cy!u@h JOIN #one cy :Cy\r\n:di!u@h JOIN #one\r\n:cy!u@h SETNAME :Cyrus\r\n')
+
+  t.deepStrictEqual(reals, [
+    { nick: 'ana', realname: 'ekho:abc' },
+    { nick: 'bo', realname: 'Bo Li' },
+    { nick: 'cy', realname: 'Cy' },
+    { nick: 'cy', realname: 'Cyrus' }
+  ])
+})
+
+test('changes its real name at once only where the server can', (t) => {
+  const { stream, irc } = client({ realname: 'Dom' })
+  irc.connect()
+  t.equal(stream.lines.at(-1), 'USER dom 0 * :Dom')
+  t.equal(irc.goBy('x'), false)
+  stream.serve(':s CAP * LS :setname extended-join\r\n')
+  t.deepStrictEqual(stream.lines.slice(-2), ['CAP REQ :extended-join', 'CAP REQ :setname'])
+  stream.serve(':s CAP dom ACK :extended-join\r\n:s CAP dom ACK :setname\r\n')
+  t.equal(stream.lines.at(-1), 'CAP END')
+  t.equal(irc.goBy('y'), true)
+  t.equal(stream.lines.at(-1), 'SETNAME :y')
+  irc.quit()
+})

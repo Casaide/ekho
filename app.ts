@@ -30,6 +30,8 @@ import { shared } from './lib/shared.ts'
 import { Downloads, Folder, free, pickedAt, pickedFrom } from './lib/downloads.ts'
 import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
+import PublicProfiles from './lib/public-profiles.ts'
+import { ircAddress, realname } from './lib/public-profile.ts'
 import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
@@ -41,7 +43,7 @@ import { georelays } from 'anypath/geohash'
 import type { Georelay } from 'anypath/geohash'
 import ws from 'bare-ws'
 import crypto from 'hypercore-crypto'
-import Irc from './lib/irc.ts'
+import Irc, { ircLower } from './lib/irc.ts'
 import Store from './lib/store.ts'
 import Starts from './lib/starts.ts'
 import { clean } from './lib/saved.ts'
@@ -303,6 +305,22 @@ const makeNostr = () =>
     null
   )
 let nostr = linkedAtStart ? null : makeNostr()
+// Profiles for anyone to see: yours once you turn it on, and those of people
+// you haven't connected with.
+const makePublics = () =>
+  starts.run(
+    'public profiles',
+    () => {
+      const server = () => setup.server.host
+      // Nothing about someone kept to one relay goes to the others.
+      const never = (key: string) => Boolean(messenger.contacts.byNostr(key)?.onlyRelay)
+      const made = new PublicProfiles(nostrSecret, { saved: saved?.public ?? null, server, never })
+      made.on('change', save)
+      return made
+    },
+    null
+  )
+let publics = linkedAtStart ? null : makePublics()
 // The WebSockets open now (Nostr relays, ntfy servers), checked when the
 // phone wakes from sleep: one may have dropped with no word meanwhile, and
 // would wait forever for messages that never come (lib/probe.ts).
@@ -894,6 +912,7 @@ function state() {
     nostr: b4a.toString(nostrSecret, 'hex'),
     // What relays already gave us, so a restart doesn't take it twice.
     nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
+    public: publics ?? saved?.public ?? null,
     // How far each ntfy server was read. Linked, the phone reads them.
     ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
     geo: b4a.toString(geoSeed, 'hex'),
@@ -957,8 +976,40 @@ function keepSetup(): KeepSetup {
     server: setup.server,
     nick: setup.nick,
     password: setup.password,
-    channels: setup.channels
+    channels: setup.channels,
+    ...(ircRealname() === undefined ? {} : { realname: ircRealname() })
   }
+}
+
+// The real name to go by on IRC while your profile is public: the key to it.
+function ircRealname(): string | undefined {
+  return publics !== null && setup.publicProfile && setup.nostr
+    ? realname(publics.publicKey)
+    : undefined
+}
+
+// Your profile for everyone, as it is now, or taken down. What isn't known,
+// as with profiles off this run, is left as it was.
+function tellPublic(): void {
+  if (publics === null || linker.linked) return
+  if (!setup.publicProfile) return publics.publish(null)
+  const mine = profiling?.profiles.mine ?? null
+  if (mine === null) return
+  const { name, about, picture } = mine
+  const irc =
+    wanted.irc && canConnect(setup) ? [ircAddress(ircLower(setup.nick), setup.server.host)] : []
+  publics.publish({ name, about, picture, irc })
+}
+
+// Your real name on IRC, changed at once: by connecting again where the
+// server takes it no other way. One still connecting is told once it's on.
+function tellRealname(): void {
+  const real = ircRealname() ?? setup.nick
+  if (irc !== null && irc.realname !== real && !irc.goBy(real)) {
+    ircLink.stop()
+    ircTurn.now()
+  }
+  linker.keep(keepSetup())
 }
 
 // What the app does with an IRC client's events.
@@ -982,7 +1033,21 @@ function wireIrc(current: Irc): void {
   current.on('join', (e: { nick: string; channel: string }) => presence.joined(e.channel, e.nick))
   current.on('part', (e: { nick: string; channel: string }) => presence.parted(e.channel, e.nick))
   current.on('quit', (e: { nick: string }) => presence.quit(e.nick))
-  current.on('rename', (e: { from: string; to: string }) => presence.renamed(e.from, e.to))
+  current.on('rename', (e: { from: string; to: string }) => {
+    // First, while the old nick is still known.
+    if (e.from && e.to) publics?.renamed(e.from, e.to)
+    presence.renamed(e.from, e.to)
+  })
+  // Whose public profile is whose. Channels with more people than this aren't
+  // asked for them all.
+  const several = 200
+  current.on('names', (channel: string, nicks: string[]) => {
+    if (publics !== null && setup.nostr && nicks.length <= several) current.who(channel)
+  })
+  current.on('realname', (e: { nick: string; realname: string }) => {
+    publics?.seen(e.nick, e.realname)
+  })
+  current.on('close', () => publics?.forgetNicks())
   // Most often back in a moment (whoIsOnIrc).
   current.on('close', () => presence.dropIrc())
   current.on('channels', (list: { name: string; users: number; topic: string }[]) => {
@@ -1006,6 +1071,7 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
     nick: setup.nick,
     password: setup.password || null,
     channels: setup.channels,
+    realname: ircRealname(),
     // A linked device holding the nick holds it for us all: never kick it.
     reclaim: () => !linker.runsIrc()
   })
@@ -1023,7 +1089,10 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 
   // Every line the server sends, so the log reads like a terminal. Lines we
   // send aren't logged, as they carry the password.
-  current.on('line', (line: string) => log.info('irc <', line))
+  // Nor who's in a channel by real name, a line each.
+  current.on('line', (line: string) => {
+    if (!/^:\S+ 352 /.test(line)) log.info('irc <', line)
+  })
   current.on('reclaim', (account: string) => {
     log.warn('irc: ' + account + ' is held by an old connection; reclaiming it')
     detail(account + ' is held by an old connection, reclaiming it')
@@ -1055,6 +1124,8 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
     current.once('ready', () => {
       irc = current
       messenger.setIrc(current)
+      // Changed while it was connecting.
+      if (current.realname !== (ircRealname() ?? setup.nick)) setTimeout(tellRealname, 0)
       if (register) current.register()
       current.list()
       resolve(current)
@@ -1463,6 +1534,7 @@ const ui = new Ui(
       setup.password = password
       registering = register
       want('irc', true)
+      tellPublic()
       // New details: close what's open and start over with them, here or on
       // the linked device that holds the nick.
       ircLink.stop()
@@ -1529,6 +1601,7 @@ const ui = new Ui(
     addRelay: useRelay,
 
     removeRelay(url: string) {
+      guard('public profile', () => publics?.leave(url))
       setup.relays = setup.relays.filter((r) => r !== url)
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
@@ -1546,6 +1619,7 @@ const ui = new Ui(
       ircTurn.want(false)
       // A keeper logs out too.
       linker.keep(keepSetup())
+      tellPublic()
     },
 
     setPaths(paths) {
@@ -1560,12 +1634,22 @@ const ui = new Ui(
         ircTurn.want(false)
         linker.keep(keepSetup())
       }
+      tellPublic()
       save()
     },
 
     setNostr(on) {
       setup.nostr = on
       syncRelays()
+      if (setup.publicProfile) tellRealname()
+      save()
+      ui.render()
+    },
+
+    setPublicProfile(on) {
+      setup.publicProfile = on
+      tellPublic()
+      tellRealname()
       save()
       ui.render()
     },
@@ -1720,6 +1804,10 @@ try {
     } catch {}
   }
 }
+if (publics !== null) ui.setPublics(publics)
+profiling?.profiles.on('mine', () => guard('public profile', tellPublic))
+guard('public profile', tellPublic)
+setInterval(() => guard('public profiles', () => publics?.check()), 60_000)
 let profilesTimer: ReturnType<typeof setTimeout> | null = null
 function saveProfiles() {
   if (profilesTimer !== null) return
@@ -2064,10 +2152,14 @@ function openRelay(url: string): Promise<Connection> {
   relaySockets.set(url, socket)
   nostr!.attach(url, socket)
   // One used for a contact alone has nothing of your rooms.
-  if (setup.relays.includes(url)) guard('rooms', () => sharing?.relays.attach(url, socket))
+  if (setup.relays.includes(url)) {
+    guard('rooms', () => sharing?.relays.attach(url, socket))
+    guard('public profiles', () => publics?.attach(url, socket))
+  }
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
+      publics?.detach(url)
       nostr!.detach(url)
     },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
@@ -2249,6 +2341,7 @@ function tellLinked() {
   })
 }
 presence.on('change', tellLinked)
+presence.on('change', () => publics?.around(() => presence.nicks()))
 messenger.on('contacts', tellLinked)
 // Who the radio can lock messages to changed. The feed keeps all it's told, so
 // not for anything else a status says.
@@ -2346,6 +2439,10 @@ linker.on('role', (role: string) => {
     choice.keep()
     radioLink.stop()
     ircTurn.want(false)
+    // Your profile is the phone's now, public or not.
+    if (setup.publicProfile) guard('public profile', () => publics?.publish(null))
+    setup.publicProfile = false
+    ui.publics = null
     stopRelays()
     for (const url of setup.ntfy) ntfy?.unfollow(url)
     for (const cell of setup.places) geo?.unfollow(cell)
@@ -2378,6 +2475,8 @@ function unlinked() {
     ntfy?.on('update', save)
   }
   geo ??= makeGeo()
+  publics ??= makePublics()
+  if (publics !== null) ui.setPublics(publics)
   messenger.addPaths({ nostr, ntfy, geo })
   if (geo !== null) geo.nick = setup.nick || null
   if (logs === null) {
