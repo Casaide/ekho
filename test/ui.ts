@@ -1397,6 +1397,10 @@ test('someone added in person is reached over bluetooth first, and their info sa
   ui.render()
   t.ok(shown().includes("your phone's bluetooth is off"))
 
+  nearby.radio = 'unsupported'
+  ui.render()
+  t.ok(shown().includes("this device can't"))
+
   setup.bluetooth = false
   ui.render()
   t.ok(shown().includes('off in settings'))
@@ -1406,6 +1410,13 @@ test('someone added in person is reached over bluetooth first, and their info sa
   messenger.near = new Set([lena.id])
   ui.render()
   t.ok(shown().includes('close to your phone now'), 'a linked device says how its phone stands')
+  ui.setLinking({ ...ui.linking, online: false })
+  ui.render()
+  t.ok(shown().includes("when they're close to your phone"), 'the phone is away: not known now')
+  ui.setLinking({ ...ui.linking, online: true })
+  messenger.near = new Set()
+  ui.render()
+  t.ok(shown().includes("when they're close to your phone"))
 })
 
 test('bluetooth is not listed for someone it never reaches, nor where there is none', (t) => {

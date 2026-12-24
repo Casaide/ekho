@@ -1260,10 +1260,13 @@ export default class ContactScreen {
     const { nearby, setup, linking } = this.ui
     const now = this.ui.closeBy().includes(contact)
     if (linking.role === 'linked') {
-      return now ? 'close to your phone now' : 'not close to your phone now'
+      // Last said by the phone: true now only while it's there to say.
+      const known = now && linking.online
+      return known ? 'close to your phone now' : "when they're close to your phone"
     }
     if (nearby === null) return null
     if (!setup.bluetooth) return 'off in settings'
+    if (nearby.radio === 'unsupported') return "this device can't"
     return now ? 'close by now' : (this.ui.bluetoothProblem() ?? "when you're close by")
   }
 
