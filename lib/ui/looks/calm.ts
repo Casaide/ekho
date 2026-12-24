@@ -66,7 +66,7 @@ export default {
     under: true,
     size: 16,
     line: 22,
-    letter: 9,
+    letter: 10,
     align: () => 'left',
     fits: true,
     inset: 0,
