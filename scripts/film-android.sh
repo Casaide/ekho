@@ -6,7 +6,7 @@
 # (scripts/fake-relay.cjs, reached as 10.0.2.2). The film is printed to the
 # log as base64 between markers, so it can be read back without artifacts.
 #
-#   sh scripts/film-android.sh build/ekho.apk
+#   sh scripts/film-android.sh build/android/ekho.apk
 # Needs adb, node, and an emulator image that allows `adb root`. Run it from
 # Actions > APK > Run workflow, with film ticked.
 set -e

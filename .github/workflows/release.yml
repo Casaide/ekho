@@ -126,7 +126,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 -d > release.keystore
-            echo "SIGN=--sign --keystore release.keystore --keystore-key $KEY_ALIAS --keystore-password pass:$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGN=--android-sign --android-keystore release.keystore --android-keystore-key $KEY_ALIAS --android-keystore-password pass:$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           else
             echo "No ANDROID_KEYSTORE secret: building with the debug key, as a pre-release."
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
@@ -139,8 +139,8 @@ jobs:
           --name ekho
           --identifier casa.cassidy.ekho
           --android-manifest android/AndroidManifest.xml
-          --resources android/res
-          --minimum-version 33
+          --android-resources android/res
+          --android-minimum-version 33
           --defer bare-notifications-darwin
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
@@ -151,14 +151,14 @@ jobs:
         if: env.HAS_UPLOAD_KEY == 'true'
         run: >
           npx bare-build app.ts
-          --package
+          --format package
           --host android-arm64
           --runtime bare-native/runtime
           --name ekho
           --identifier casa.cassidy.ekho
           --android-manifest android/AndroidManifest.xml
-          --resources android/res
-          --minimum-version 33
+          --android-resources android/res
+          --android-minimum-version 33
           --defer bare-notifications-darwin
           --defer bare-open-url-darwin
           --defer bare-pick-image-darwin
@@ -174,15 +174,15 @@ jobs:
         run: |
           echo "$UPLOAD_KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
           jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$UPLOAD_PASSWORD" \
-            -sigalg SHA256withRSA -digestalg SHA-256 bundle/ekho.aab upload
-          mv bundle/ekho.aab "bundle/ekho-v$VERSION.aab"
+            -sigalg SHA256withRSA -digestalg SHA-256 bundle/android/ekho.aab upload
+          mv bundle/android/ekho.aab "bundle/ekho-v$VERSION.aab"
       # ekho must never die on start: every PR booted the Linux build with
       # each saved state before it merged. The emulator boot (APK workflow,
       # run by hand) is for a release going to the store, not each tester build.
       - name: Publish release
         # Creating the release creates the tag on the merged commit.
         run: |
-          mv build/ekho.apk "build/ekho-v$VERSION.apk"
+          mv build/android/ekho.apk "build/ekho-v$VERSION.apk"
           aab=$(ls bundle/*.aab 2>/dev/null || true)
           gh release create "v$VERSION" "build/ekho-v$VERSION.apk" $aab \
             --target "$GITHUB_SHA" --title "ekho v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE

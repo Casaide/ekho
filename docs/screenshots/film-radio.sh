@@ -5,7 +5,7 @@
 # screen. On a running emulator, with demo data and a made-up radio
 # (radio-ble.py). The film is printed to the log as base64 between markers.
 #
-#   sh docs/screenshots/film-radio.sh build/ekho.apk
+#   sh docs/screenshots/film-radio.sh build/android/ekho.apk
 # Needs adb, python3 with bumble, and an emulator that allows `adb root`.
 set -e
 

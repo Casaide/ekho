@@ -9,8 +9,8 @@ export default function spans(text: string, spots: Spot[], color: string): any {
   const argb = 0xff000000 | parseInt(color.slice(1), 16)
   const builder = new SpannableStringBuilder().append(text)
   for (const { start, end } of spots) {
-    const span = new ForegroundColorSpan({ color: argb } as never)
-    builder.setSpan(span, start, end, Spanned.SPAN.EXCLUSIVE_EXCLUSIVE)
+    const span = new ForegroundColorSpan(argb)
+    builder.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
   }
   return builder
 }

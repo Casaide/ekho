@@ -1,4 +1,5 @@
 import { test } from './part.ts'
+import command from '#app-menu'
 import native from 'bare-native'
 import Messenger from '../lib/messenger.ts'
 import Irc from '../lib/irc.ts'
@@ -55,7 +56,7 @@ import { contactLink } from '../lib/radio-link.ts'
 import { channelLink, invite as inviteTo } from '../lib/channel-link.ts'
 import { radioChannel } from '../lib/psk.ts'
 
-const { Window } = native
+const { Window, Clipboard } = native
 
 // Conversations as logs, as every device that isn't linked has them.
 function logs(t: any): LogCarrier {
@@ -4824,15 +4825,45 @@ test('an empty field reads dimmer than anything typed, in every theme', (t) => {
     t.ok(contrast(colors.hint, colors.panel) < contrast(colors.muted, colors.panel) * 0.8)
     t.ok(contrast(colors.hint, colors.panel) > 3.5, 'and can still be read')
   }
-  if (Bare.platform !== 'darwin') return
   const field: any = input('message')
-  field.style = { ...field.style, fontSize: 15 }
-  field.placeholder = 'message, in German'
-  const shown = field._text.placeholderAttributedString
-  t.equal(shown.string, 'message, in German')
-  t.ok(shown.attributesAt(0).foregroundColor)
+  t.equal(field.placeholderTextColor, colors.hint)
   field.destroy()
 })
+
+test('a Mac copies, cuts, pastes and selects all with the keyboard', async (t) => {
+  if (command === null) return
+  const had = (await Clipboard.hasString()) ? await Clipboard.getString() : null
+  const window = new Window(380, 200)
+  // The one line kind and the message box's.
+  for (const multiline of [false, true]) {
+    const field: any = input('message', { multiline })
+    window.content(view({ flex: 1 }, [field]))
+    window.show()
+    field.focus()
+    await settled()
+    field.value = 'see you at the hut'
+    Clipboard.setString('before')
+
+    command('a')
+    t.deepStrictEqual(field.selection, { start: 0, end: 18 }, 'all of it selected')
+    command('c')
+    t.equal(await Clipboard.getString(), 'see you at the hut')
+    t.equal(field.value, 'see you at the hut', 'and still there')
+    command('x')
+    t.equal(field.value, '')
+    command('v')
+    command('v')
+    t.equal(field.value, 'see you at the hutsee you at the hut')
+  }
+  window.hide()
+  // Tests run on people's own Macs too.
+  if (had !== null) Clipboard.setString(had)
+})
+
+// The window in front, which macOS does in its own time.
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 500))
+}
 
 function contrast(a: string, b: string): number {
   const light = (color: string) =>
@@ -5269,7 +5300,7 @@ test('a field with colours of its own is written to only when the names change',
   const kept: (object | null)[] = []
   class Field extends EventEmitter {
     _native = {
-      set text(value: string) {
+      setText(value: string) {
         written.push(value)
       }
     }

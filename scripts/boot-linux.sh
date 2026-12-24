@@ -26,8 +26,8 @@ if [ -z "$app" ]; then
     --defer bare-pick-file-darwin \
     --name ekho \
     --identifier casa.cassidy.ekho \
-    --out build/linux
-  app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
+    --out build
+  app=$PWD/build/linux-x64/ekho.AppDir/usr/bin/ekho
 fi
 
 states=$(mktemp -d)

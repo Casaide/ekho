@@ -88,7 +88,7 @@ export default class Marks {
     // Fenced off, as bare-native does for `value`, or it reads as typed.
     input._writing = true
     try {
-      input._native.text = coloured
+      input._native.setText(coloured)
     } finally {
       input._writing = false
     }

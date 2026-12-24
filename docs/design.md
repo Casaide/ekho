@@ -531,7 +531,7 @@ One Bare codebase covers phone and desktop.
 
 | Layer          | Module                                                                                                                                                               | Status                            |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| UI             | [bare-native](https://github.com/holepunchto/bare-native): native views, text, inputs, scroll views on iOS, Android, macOS, Linux, Windows; packaged with bare-build | 0.3.x                             |
+| UI             | [bare-native](https://github.com/holepunchto/bare-native): native views, text, inputs, scroll views on iOS, Android, macOS, Linux, Windows; packaged with bare-build | 0.4.x                             |
 | Radio protocol | [bare-meshtastic](https://github.com/holepunchto/bare-meshtastic): codec and client, config sync, node database, text, acks, position, telemetry                     | 0.0.1, experimental               |
 | Phone link     | bare-bluetooth with bare-meshtastic's `Mailbox`                                                                                                                      | Used in bare-meshtastic's example |
 | Desktop link   | bare-meshtastic's `Framed` over a serial stream                                                                                                                      | Serial module to pick             |

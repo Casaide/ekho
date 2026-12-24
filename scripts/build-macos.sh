@@ -30,7 +30,7 @@ npx bare-build app.ts \
   --name ekho \
   --identifier casa.cassidy.ekho \
   --icon "$out/ekho.icns" \
-  --info-plist macos/Info.plist \
+  --darwin-info-plist macos/Info.plist \
   --out "$out"
 
 app=$(find "$out" -maxdepth 2 -name '*.app' | head -1)

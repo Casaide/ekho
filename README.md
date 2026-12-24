@@ -222,7 +222,7 @@ Keep the keystore safe: Android only installs updates signed with the same key, 
 
 ### Releasing to testers (Google Play)
 
-Each release can also go to Google Play's closed test: testers you name by email, after Google's review of each one. The release workflow builds an app bundle (`bare-build --package`), signs it with the upload key, and sends it with fastlane (`fastlane/Fastfile`). The version code comes from the release's version (`major * 1000000 + minor * 1000 + patch`), so each release is higher than the last.
+Each release can also go to Google Play's closed test: testers you name by email, after Google's review of each one. The release workflow builds an app bundle (`bare-build --format package`), signs it with the upload key, and sends it with fastlane (`fastlane/Fastfile`). The version code comes from the release's version (`major * 1000000 + minor * 1000 + patch`), so each release is higher than the last.
 
 Once:
 

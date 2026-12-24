@@ -1,3 +1,5 @@
+// Before bare-native, which would put a theme of its own in place of ekho's.
+import '#own-theme'
 import native from 'bare-native'
 import tls from 'bare-tls'
 import tcp from 'bare-tcp'

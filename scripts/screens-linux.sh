@@ -26,9 +26,9 @@ npx bare-build app.ts \
   --defer bare-pick-file-darwin \
   --name ekho \
   --identifier casa.cassidy.ekho \
-  --out build/linux
+  --out build
 
-app=$PWD/build/linux/ekho.AppDir/usr/bin/ekho
+app=$PWD/build/linux-x64/ekho.AppDir/usr/bin/ekho
 home=$(mktemp -d)
 world= pid= xvfb=
 trap 'kill $world $pid $xvfb 2> /dev/null || true; rm -rf "$home"' EXIT

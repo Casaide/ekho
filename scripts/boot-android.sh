@@ -5,7 +5,7 @@
 # threw it (errors.log, the app's own). A feature that can't start is
 # allowed: it's said in a banner and the rest runs.
 #
-#   sh scripts/boot-android.sh build/ekho.apk
+#   sh scripts/boot-android.sh build/android/ekho.apk
 # Needs adb and an emulator image that allows `adb root` (google_apis).
 set -e
 

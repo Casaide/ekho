@@ -12,7 +12,7 @@
 #   huge, odd   far too many words, and extras nothing can read: cut or left
 #               out, and ekho starts
 #
-#   sh scripts/share-android.sh build/ekho.apk
+#   sh scripts/share-android.sh build/android/ekho.apk
 # Needs adb, an emulator image that allows `adb root`, and the Android SDK's
 # build tools (ANDROID_HOME) to build the other app.
 set -e

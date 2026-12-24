@@ -14,7 +14,7 @@
 #   link        an anypath:// link opens the screen that asks to add one,
 #               ekho open and closed, and adds nothing by itself
 #
-#   sh scripts/machine-android.sh build/ekho.apk
+#   sh scripts/machine-android.sh build/android/ekho.apk
 # Needs adb, node, an emulator image that allows `adb root`, and the Android
 # SDK's build tools (ANDROID_HOME) to build the push app.
 set -e

@@ -7,7 +7,6 @@ import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
 import LetGo from './let-go.ts'
-import dimmed from '#dimmed'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
 export const { colors, font } = theme
@@ -66,8 +65,9 @@ export function input(
   opts: { secureTextEntry?: boolean; multiline?: boolean } = {}
 ): any {
   const i = new TextInput(opts)
-  dimPlaceholder(i)
   i.placeholder = placeholder
+  // Dimmer than anything typed.
+  i.placeholderTextColor = colors.hint
   i.autoCapitalize = 'none'
   i.autoCorrect = false
   i.style = field()
@@ -77,24 +77,6 @@ export function input(
   i.on('focus', () => (i.style = { ...i.style, borderColor: colors.accent }))
   i.on('blur', () => (i.style = { ...i.style, borderColor: colors.edge }))
   return i
-}
-
-// What an empty field says, dimmer than anything typed. bare-native has no
-// colour for it: on Android it's the app's own style (`Ekho.EditText` in
-// android/res/values/themes.xml), and on macOS it's drawn here, again each
-// time the words or the font change.
-function dimPlaceholder(i: any): void {
-  if (Bare.platform !== 'darwin' || i.multiline) return
-  const placed = i._placed
-  const paint = i._paint
-  i._placed = function (value: string) {
-    placed.call(this, value)
-    this._text.placeholderAttributedString = dimmed(value, this._text.font, colors.hint)
-  }
-  i._paint = function (properties: object) {
-    paint.call(this, properties)
-    if (this.placeholder !== '') this._placed(this.placeholder)
-  }
 }
 
 // A text field of `lines` lines: a multiline input has no height of its own.
@@ -121,7 +103,7 @@ export function box(): object {
 
 // A scrolling box. Its padding goes on a view inside it, `content`: Android
 // and Linux size what scrolls from its children's frames alone (bare-native
-// 0.3.8, scroll-view/android.js and linux.js), so padding set on the scroll
+// 0.4.0, scroll-view/android.js and linux.js), so padding set on the scroll
 // view's own content is lost at the bottom, and the last row stops flush
 // against the edge, or under the navigation bar.
 class Scroll extends ScrollView {
@@ -139,6 +121,13 @@ class Scroll extends ScrollView {
 
   get content(): any {
     return this._inner
+  }
+
+  // bare-native would keep what's shown in place as the content changes, by
+  // scrolling. The chats do that themselves (`_stay` in thread.ts, feed.ts),
+  // and take a scroll they didn't make for the reader's.
+  _kept(): null {
+    return null
   }
 }
 
@@ -950,7 +939,7 @@ export function label(value: string): any {
   return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
 }
 
-// bare-native 0.3.8's image view on macOS and iOS doesn't record its own
+// bare-native 0.4.0's image view on macOS and iOS doesn't record its own
 // size, so a picture filling it is drawn at no size, leaving a blank box.
 // Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
 export function fitOnApple(image: any): void {

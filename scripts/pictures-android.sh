@@ -4,7 +4,7 @@
 # brightness map. Each is picked in the system's picker as a machine's
 # picture, cut and used, and ekho has to still be there after.
 #
-#   sh scripts/pictures-android.sh build/ekho.apk
+#   sh scripts/pictures-android.sh build/android/ekho.apk
 # Needs adb, an emulator image that allows `adb root`, the Android SDK's build
 # tools (ANDROID_HOME), and what test-pictures.py needs.
 set -e

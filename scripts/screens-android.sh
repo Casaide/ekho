@@ -4,7 +4,7 @@
 # Android does (it once left the map blank). Each is printed to the log as
 # base64 between markers, so it can be read back without artifact storage.
 #
-#   sh scripts/screens-android.sh build/ekho.apk
+#   sh scripts/screens-android.sh build/android/ekho.apk
 # Needs adb and an emulator image that allows `adb root` (google_apis). Run
 # it from Actions > APK > Run workflow, with screens ticked.
 set -e

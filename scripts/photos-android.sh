@@ -5,7 +5,7 @@
 # Downloads, as a real one is; one that says it's far too large, and one that
 # isn't a photo, stay files.
 #
-#   sh scripts/photos-android.sh build/ekho.apk
+#   sh scripts/photos-android.sh build/android/ekho.apk
 # Needs adb, an emulator image that allows `adb root`, and what
 # test-pictures.py needs.
 set -e

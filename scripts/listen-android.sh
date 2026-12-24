@@ -25,7 +25,7 @@
 #   force-stop  stopped from settings: Android starts nothing of it again,
 #               so nothing is told (expected, said, not a failure)
 #
-#   sh scripts/listen-android.sh build/ekho.apk
+#   sh scripts/listen-android.sh build/android/ekho.apk
 # Needs adb, node, and an emulator image that allows `adb root`.
 set -e
 

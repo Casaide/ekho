@@ -8,14 +8,9 @@
     <item name="android:navigationBarColor">@color/ground</item>
     <item name="android:windowSplashScreenBackground">@color/ground</item>
     <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-    <item name="android:editTextStyle">@style/Ekho.EditText</item>
     <!-- ekho draws its own scrollbar, in the theme's colours (lib/ui/kit.ts). -->
     <item name="android:scrollViewStyle">@style/Ekho.Scroll</item>
     <item name="android:horizontalScrollViewStyle">@style/Ekho.HorizontalScroll</item>
-  </style>
-
-  <style name="Ekho.EditText" parent="android:Widget.Material.EditText">
-    <item name="android:textColorHint">@color/hint</item>
   </style>
 
   <style name="Ekho.Scroll" parent="android:Widget.Material.ScrollView">

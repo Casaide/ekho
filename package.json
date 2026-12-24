@@ -9,9 +9,13 @@
     ".": "./index.ts"
   },
   "imports": {
-    "#dimmed": {
-      "darwin": "./lib/dimmed/darwin.ts",
-      "default": "./lib/dimmed/none.ts"
+    "#app-menu": {
+      "darwin": "./test/app-menu/darwin.ts",
+      "default": "./test/app-menu/none.ts"
+    },
+    "#own-theme": {
+      "android": "./lib/own-theme/android.ts",
+      "default": "./lib/own-theme/none.ts"
     },
     "#spans": {
       "android": "./lib/spans/android.ts",
@@ -53,7 +57,6 @@
     "@qvac/translation-nmtcpp": "^0.28.0",
     "anypath": "https://codeload.github.com/Drache93/anypath/tar.gz/67734b94b77d222b9e1e3109e7cf105222a5ca3e",
     "b4a": "^1.9.0",
-    "bare-app-kit": "^0.3.8",
     "bare-bluetooth": "^0.6.8",
     "bare-events": "^2.9.2",
     "bare-fetch": "^3.5.0",
@@ -63,9 +66,9 @@
     "bare-jpeg": "^1.2.2",
     "bare-logger": "^2.0.6",
     "bare-meshtastic": "^0.0.1",
-    "bare-native": "0.3.8",
+    "bare-native": "0.4.0",
     "bare-navigation-android": "^0.1.1",
-    "bare-ndk": "^0.3.8",
+    "bare-ndk": "^0.4.5",
     "bare-notifications-android": "file:packages/bare-notifications-android",
     "bare-notifications-darwin": "file:packages/bare-notifications-darwin",
     "bare-open-url-android": "file:packages/bare-open-url-android",
@@ -97,8 +100,8 @@
   },
   "devDependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",
-    "bare-build": "^1.7.0",
-    "bare-native-test": "^0.1.8",
+    "bare-build": "^2.2.0",
+    "bare-native-test": "^0.3.1",
     "bare-tap": "^1.1.0",
     "hyperdht": "^6.37.0",
     "lunte": "^1.8.6",
