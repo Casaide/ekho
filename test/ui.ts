@@ -7681,7 +7681,7 @@ test('a network icon follows who someone turns out to be, and quotes keep the wh
   stream.serve(':rowan|mt!u@h PRIVMSG #hills :the hut is open today\r\n')
   stream.serve(':rowan|mc!u@h PRIVMSG #hills :that path is shut today\r\n')
   stream.serve(':ana!u@h PRIVMSG #hills :↩️ "rowan|mt: the hut...": good\r\n')
-  stream.serve(':ana!u@h PRIVMSG #hills :↩️ "rowan|mc: that path...": oh no\r\n')
+  stream.serve(':kit!u@h PRIVMSG #hills :↩️ "rowan|mc: that path...": oh no\r\n')
   ui.select(messenger.contacts.get('#hills')!)
   const said = texts(ui._thread._list.content)
   t.ok(said.includes('↩️ rowan|mt: the hut is open today'), 'no icon there, so whole')
