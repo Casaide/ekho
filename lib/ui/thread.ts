@@ -1007,7 +1007,7 @@ export default class Thread {
       side = mine
       const goesOn =
         last !== null && wanted.at(-1) === last.node && this._goesOn(contact, last.msg, msg)
-      const node = reuse(this._key(contact, msg) + goesOn, () =>
+      const node = reuse(this._key(contact, msg) + (goesOn ? '\u0000on' : ''), () =>
         this._message(contact, msg, goesOn)
       )
       last = { node, msg }
