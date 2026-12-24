@@ -1454,7 +1454,7 @@ export default class Thread {
   // To where the reader was in the details, once there's that much to scroll:
   // it's laid out at the end of this turn, and Android's can take longer. Until
   // then another redraw keeps the place it was going to.
-  _down(sheet: Sheet, long: any, tries = 10): void {
+  _down(sheet: Sheet, long: any, tries = 100): void {
     if (sheet.down === 0) {
       sheet.box = long
       return
