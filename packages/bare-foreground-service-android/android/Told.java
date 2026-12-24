@@ -58,6 +58,7 @@ final class Told {
       Map<String, Integer> ids,
       Set<String> files,
       Set<String> had,
+      Map<String, Set<String>> called,
       Set<String> muted,
       long now) {
     // Chat (kind 14), or a file offered: ekho shows nothing else that's sealed
@@ -73,7 +74,11 @@ final class Told {
       strangers++;
       return STRANGER;
     }
-    String text = offer ? offering(message, had) : withoutQuote(message.content.trim());
+    String text =
+        offer
+            ? offering(message, had)
+            : withoutQuote(
+                message.content.trim(), called.getOrDefault(message.from, Set.of()));
     if (text.isEmpty()) return NOTHING;
     if (text.startsWith("/me ")) text = "* " + text.substring(4).trim();
     // Without an id, ekho wrote the list before it gave them: by the key.
@@ -178,7 +183,9 @@ final class Told {
     return withoutPositions(withoutKeys(text));
   }
 
-  private static String withoutQuote(String text) {
+  // Empty for a reaction to something its sender said, by one of the names they
+  // go by: nothing said to us, and ekho doesn't notify of it either.
+  private static String withoutQuote(String text, Set<String> called) {
     String open = text.startsWith("↩️ \"") ? "↩️ \"" : "↩ \"";
     if (!text.startsWith(open)) return tidy(text);
     // Looked for only as far as a quote can go.
@@ -191,10 +198,12 @@ final class Told {
         answer.codePointCount(0, answer.length()) <= 10
             && !WORDS.matcher(answer).find()
             && EMOJI.matcher(answer).find();
+    String who = head.substring(open.length(), at);
     if (!emoji) {
-      String name = MARK.matcher(head.substring(open.length(), at)).replaceAll("$1");
+      String name = MARK.matcher(who).replaceAll("$1");
       return "↩️ " + tidy(name) + ": " + tidy(answer);
     }
+    if (called.contains(who)) return "";
     String words = head.substring(at + 2, end).replaceAll("\\.\\.\\.$", "…");
     return "reacted " + answer + " to “" + tidy(words) + "”";
   }

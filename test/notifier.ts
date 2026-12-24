@@ -62,6 +62,21 @@ test('off screen, a message to you shows one notification per conversation', (t)
   t.equal(notifier.contact(shown[0].id), messenger.contacts.byNick('georgi'))
 })
 
+test('a reaction notifies on what you said, not on what they said', (t) => {
+  const { stream, messenger, notifier, shown } = setup()
+  const georgi = messenger.contacts.byNick('georgi')!
+  stream.serve(':georgi!u@h PRIVMSG dom :waiting for you at the hut\r\n')
+  messenger.send(georgi, 'coming at seven tonight')
+  notifier.foreground = false
+
+  stream.serve(':georgi!u@h PRIVMSG dom :↩️ "georgi: waiting for…": ✅\r\n')
+  t.equal(shown.length, 0)
+
+  stream.serve(':georgi!u@h PRIVMSG dom :↩️ "dom: coming at…": 👍\r\n')
+  stream.serve(':georgi!u@h PRIVMSG dom :↩️ "georgi: waiting for…": no hurry\r\n')
+  t.equal(shown.length, 2, 'a reply to it is said')
+})
+
 test('channel lines notify only when they name you', (t) => {
   const { stream, notifier, shown } = setup()
   notifier.foreground = false

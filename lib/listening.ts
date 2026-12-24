@@ -38,6 +38,10 @@ export interface Chat {
   id: number
   person: string | null
   picture: string | null
+  // What a machine goes by, here and to itself: a reaction to one of these is
+  // to something it said, and isn't told (lib/notifier.ts). None for a person,
+  // who may have the same name as you.
+  called: string[]
   // Whether ekho takes a file they offer with this key (lib/attachments.ts).
   files: boolean
 }
@@ -83,6 +87,8 @@ export function listenFor(opts: {
         ),
         person: met ? contact.id : null,
         picture: met ? (opts.picture?.(contact) ?? null) : null,
+        called:
+          contact.machine?.key === key ? [...new Set([contact.name, displayName(contact)])] : [],
         files: met || contact.verified === null
       }
     }
