@@ -1,4 +1,8 @@
+import b4a from 'b4a'
 import { read } from 'anypath/mentions'
+
+// The longest nick many servers take, in bytes.
+const NICK = 30
 
 // A name without what a bridge adds to it (`lena|mt`).
 export function bare(name: string): string {
@@ -15,11 +19,14 @@ export function unmarked(name: string): string {
 }
 
 // Whether a radio's name is written so by a bridge (`Hill@top` as
-// `Hill_top|mt`), with `_` for what a nick can't have.
+// `Hill_top|mt`): `_` for what a nick can't have, cut to fit in one.
 export function bridgedAs(name: string, nick: string): boolean {
   if (!/.\|(mt|mc)$/i.test(nick)) return false
-  const written = name.replace(/[ -~]/g, (c) => (/[\w\-[\]{}\\|^`]/.test(c) ? c : '_'))
-  return written.toLowerCase() === bare(nick).toLowerCase()
+  const signs = name.replace(/[ -~]/g, (c) => (/[\w\-[\]{}\\|^`]/.test(c) ? c : '_'))
+  const [written, theirs] = [signs.toLowerCase(), bare(nick).toLowerCase()]
+  // A letter of up to 4 bytes may not have fitted.
+  const full = b4a.byteLength(nick) > NICK - 4
+  return full ? written.startsWith(theirs) : written === theirs
 }
 
 // Text for a line in a list, its mentions as names.

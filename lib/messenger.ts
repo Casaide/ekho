@@ -1641,7 +1641,10 @@ export default class Messenger extends EventEmitter {
     const address = mine ? null : (msg.from ?? contact.id)
     const known = on.get(to) ?? []
     const all = [...(to.reactions ?? []), ...known]
-    const theirs = all.filter((r) => r.address === address)
+    // The radio's own, and the bridge's copy of it on IRC, are one.
+    const theirs = all.filter(
+      (r) => r.address === address || (from !== null && r.from !== null && bridgedAs(r.from, from))
+    )
     if (theirs.some((r) => r.emoji === emoji)) return true
     if (theirs.length >= EACH || all.length >= REACTIONS) return false
     on.set(to, [...known, { emoji, from, address, ...(mine ? { state: msg.state } : {}) }])
@@ -3052,9 +3055,11 @@ export default class Messenger extends EventEmitter {
   // was heard yet: that line is it, now as our radio has it. Else it would show
   // twice, and be answered in words though a radio could be told which it is.
   _heardToo(contact: Contact, m: RadioMessage): boolean {
-    if (m.direct || !m.id || m.reply || contact.nicks.length === 0) return false
+    if (m.direct || !m.id || m.emoji || contact.nicks.length === 0) return false
     if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
     const words = same(m.text)
+    // On IRC a reply quotes what it answers.
+    const said = (text: string) => (m.reply ? (readReply(text)?.answer ?? text) : text)
     const copy = recent(
       this.thread(contact),
       this.now(),
@@ -3062,14 +3067,21 @@ export default class Messenger extends EventEmitter {
         line.state === 'received' &&
         line.via === 'irc' &&
         /\|mt$/i.test(line.from!) &&
-        same(line.text) === words &&
-        (unmarked(line.from!) === unmarked(m.name) || bridgedAs(m.name, line.from!))
+        bridgedAs(m.name, line.from!) &&
+        same(said(line.text)) === words
     )
     if (copy === undefined) return false
-    Object.assign(copy, { via: 'lora', from: m.name, address: m.from, packet: m.id, hops: m.hops })
+    const { text, name: from, from: address, id: packet, hops } = m
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    // What it answers isn't here by its packet: its words still say it.
+    const reply = answered === null ? {} : { text, reply: this._quote(answered, m.reply!) }
+    Object.assign(copy, { via: 'lora', from, address, packet, hops, ...reply })
     // What IRC said of who sent it was of the bridge.
     delete copy.proof
     delete copy.unnamed
+    this._noteKey(contact, copy)
+    const sender = this._senderOf(contact, copy)
+    if (sender !== null && sender.nodes.length > 0 && sender.nicks.length > 0) copy.also = 'irc'
     this.emit('update', copy)
     return true
   }
@@ -3869,6 +3881,7 @@ export default class Messenger extends EventEmitter {
       )
       if (twin !== undefined) {
         twin.also = msg.via
+        if (msg.packet !== undefined) twin.packet = msg.packet
         linked(twin, msg)
         // The same words, proven over the other path: proven.
         if (proves(sender, msg) && !proves(sender, twin)) twin.proof = msg.proof
@@ -4003,8 +4016,9 @@ function listen(emitter: EventEmitter, handlers: Record<string, (...args: any[])
 
 // The packet others name a message by: only one that went over LoRa has one.
 function packetOf(msg: Message): number | null {
-  if (msg.via !== 'lora') return null
-  return (msg.state === 'received' ? msg.packet : msg.id) || null
+  // One heard on IRC first came over the radio too (`also`).
+  if (msg.state === 'received') return msg.packet || null
+  return msg.via === 'lora' ? msg.id || null : null
 }
 
 // As another device now has it: what it no longer has is gone here too.
@@ -4013,6 +4027,8 @@ function take(ours: Message, msg: Message): void {
   if (msg.reactions === undefined) delete ours.reactions
   if (msg.link === undefined) delete ours.link
   if (msg.key === undefined) delete ours.key
+  if (msg.proof === undefined) delete ours.proof
+  if (msg.unnamed === undefined) delete ours.unnamed
   // Sent again another way, it goes by another name.
   if (msg.rumor === undefined) delete ours.rumor
   if (msg.origin === undefined) delete ours.origin
