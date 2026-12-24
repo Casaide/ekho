@@ -40,7 +40,13 @@ export interface Listen {
   names: Record<string, string>
   chats: Record<
     string,
-    { id: number; person: string | null; picture: string | null; files: boolean }
+    {
+      id: number
+      person: string | null
+      picture: string | null
+      called: string[]
+      files: boolean
+    }
   >
   muted: string[]
   offered: string[]

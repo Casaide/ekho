@@ -368,6 +368,9 @@ export interface Message {
   // Late, and put above where the chat was last read: still unread until
   // the chat is read again.
   unseen?: boolean
+  // Marked unread by hand on this device, to come back to: until the chat is
+  // read again.
+  later?: boolean
   // In a log (`log`): the link that brought it, or that it went over, as
   // anypath says. Left out while it waits, or when that isn't known.
   link?: LinkKind

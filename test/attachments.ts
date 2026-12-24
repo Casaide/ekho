@@ -423,7 +423,7 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   t.equal(shows(ana).filter((s: string) => s === 'connect first').length, 2)
   await press(ui, 'send a file')
   t.ok(says('to send joe photos and files, connect on ekho first'))
-  await press(ui, 'ask to connect')
+  await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'ask to connect')
   t.deepStrictEqual(asks, [joe.id])
   t.notOk(ui._thread.menu.open, 'the rest is up to them')
 

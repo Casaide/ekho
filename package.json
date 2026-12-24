@@ -68,6 +68,7 @@
     "bare-files-android": "file:packages/bare-files-android",
     "bare-foreground-service-android": "file:packages/bare-foreground-service-android",
     "bare-fs": "^4.8.7",
+    "bare-hold-touch-android": "file:packages/bare-hold-touch-android",
     "bare-jpeg": "^1.2.2",
     "bare-logger": "^2.0.6",
     "bare-meshtastic": "^0.0.1",

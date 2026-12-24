@@ -266,6 +266,9 @@ export default class Feed {
     const y = this._stick
       ? reach
       : Math.max(0, Math.min(reach, card.measure().y - this._anchor!.from))
+    // Not laid out yet, so not a number, which a Mac's list can't be put at: it
+    // comes here again once it is.
+    if (Number.isNaN(y)) return
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
     if (!there()) {
       this._quiet = Date.now() + 300

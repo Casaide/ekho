@@ -27,6 +27,7 @@ if [ -z "$WORKER" ]; then
     --defer bare-navigation-android \
     --defer bare-notifications-android \
     --defer bare-foreground-service-android \
+    --defer bare-hold-touch-android \
     --defer bare-open-url-android \
     --defer bare-notifications-darwin \
     --defer bare-open-url-darwin \

@@ -3,14 +3,14 @@ import style from './style.ts'
 import type { Marked } from '../networks.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
-// phone: `settings` three sliders, `options` three small dots (a message's,
-// never the app's), `info` an i in a ring, `attach` a plus, `clear` a cross,
-// `map` a place's marker, `centre` a sight, `people` someone's head and
-// shoulders, `camera`, `file` a page, `language` a globe. Each sits in the same
-// square target, so a bar keeps its shape from screen to screen.
+// phone: `settings` three sliders, `info` an i in a ring, `attach` a plus (what
+// else can go with a message), `clear` a cross, `map` a place's marker, `centre`
+// a sight, `people` someone's head and shoulders, `camera`, `file` a page,
+// `language` a globe, `react` a smiling face, `reply` an arrow back,
+// `message` a bubble, `read` a tick, `unread` a dot. In a bar each sits in the
+// same square target, so it keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
-  | 'options'
   | 'info'
   | 'attach'
   | 'clear'
@@ -21,6 +21,11 @@ export type Kind =
   | 'camera'
   | 'file'
   | 'language'
+  | 'message'
+  | 'read'
+  | 'unread'
+  | 'react'
+  | 'reply'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -116,6 +121,49 @@ export function chevron(color: string, back = false): any {
   return node
 }
 
+// A pushpin, leaning, `size` across: solid where something is pinned, an
+// outline where it can be.
+export function pushpin(color: string, size: number, pinned: boolean): any {
+  const u = size / 20
+  const line = Math.max(1.25, 1.75 * u)
+  const at = (style: object) => view({ position: 'absolute', ...style })
+  return view({ width: size, height: size, transform: [{ rotate: '35deg' }] }, [
+    at({
+      left: 4 * u,
+      top: 0,
+      width: 12 * u,
+      height: 2.5 * u,
+      borderRadius: 1.25 * u,
+      backgroundColor: color
+    }),
+    at({
+      left: 6 * u,
+      top: 1 * u,
+      width: 8 * u,
+      height: 10 * u,
+      borderWidth: line,
+      borderColor: color,
+      ...(pinned ? { backgroundColor: color } : {})
+    }),
+    at({
+      left: 2.5 * u,
+      top: 10 * u,
+      width: 15 * u,
+      height: 2.5 * u,
+      borderRadius: 1.25 * u,
+      backgroundColor: color
+    }),
+    at({
+      left: 10 * u - line / 2,
+      top: 12 * u,
+      width: line,
+      height: 8 * u,
+      borderRadius: line / 2,
+      backgroundColor: color
+    })
+  ])
+}
+
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
     return view(
@@ -130,10 +178,6 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       },
       [text('i', { color, fontSize: 12, fontWeight: 'bold' })]
     )
-  }
-  if (kind === 'options') {
-    const dot = () => view({ width: 3.5, height: 3.5, borderRadius: 1.75, backgroundColor: color })
-    return view({ flexDirection: 'row', gap: 3 }, [dot(), dot(), dot()])
   }
   if (kind === 'settings') {
     const slider = (at: number) =>
@@ -151,11 +195,42 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       ])
     return view({ gap: 3 }, [slider(3), slider(11), slider(6)])
   }
-  // A pushpin, leaning: a round head on a short point.
-  if (kind === 'pin') {
-    return view({ width: 12, height: 12, alignItems: 'center', transform: [{ rotate: '35deg' }] }, [
-      view({ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }),
-      view({ width: 1.5, height: 5, backgroundColor: color })
+  if (kind === 'pin') return pushpin(color, 13, true)
+  if (kind === 'unread') {
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view({ width: 11, height: 11, borderRadius: 5.5, backgroundColor: color })
+    ])
+  }
+  if (kind === 'read') {
+    const stroke = (left: number, top: number, width: number, turn: number) =>
+      view({
+        position: 'absolute',
+        left,
+        top,
+        width,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: color,
+        transform: [{ rotate: turn + 'deg' }]
+      })
+    return view({ width: 20, height: 20 }, [stroke(1.6, 11.6, 7.5, 45), stroke(5.2, 9.2, 14, -50)])
+  }
+  // A speech bubble, its tail at the bottom left.
+  if (kind === 'message') {
+    return view({ width: 20, height: 20 }, [
+      view({
+        position: 'absolute',
+        left: 1.5,
+        top: 3,
+        width: 17,
+        height: 13.5,
+        borderWidth: 1.75,
+        borderColor: color,
+        borderTopLeftRadius: 6.5,
+        borderTopRightRadius: 6.5,
+        borderBottomRightRadius: 6.5,
+        borderBottomLeftRadius: 1
+      })
     ])
   }
   // A marker: a ring with a corner left sharp, turned to point down.
@@ -236,6 +311,43 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       at({ left: 2, top: 9.25, width: 16, height: 1.5, backgroundColor: color })
     ])
   }
+  // A ring with two eyes, and the lower half of a smaller one for its smile.
+  if (kind === 'react') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const ring = { borderWidth: 1.5, borderColor: color }
+    const eye = { top: 6, width: 2, height: 2, borderRadius: 1, backgroundColor: color }
+    return view({ width: 18, height: 18 }, [
+      at({ left: 0.5, top: 0.5, width: 17, height: 17, borderRadius: 8.5, ...ring }),
+      at({ left: 5.5, ...eye }),
+      at({ left: 10.5, ...eye }),
+      view(
+        { position: 'absolute', left: 4.5, top: 9.5, width: 9, height: 4.5, overflow: 'hidden' },
+        [at({ left: 0, top: -4.5, width: 9, height: 9, borderRadius: 4.5, ...ring })]
+      )
+    ])
+  }
+  // An arrow to the left, its tail bent down: the corner of a box, the rest cut off.
+  if (kind === 'reply') {
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const head = (top: number, deg: number) =>
+      at({
+        left: 0.5,
+        top,
+        width: 7,
+        height: 1.5,
+        borderRadius: 0.75,
+        backgroundColor: color,
+        transform: [{ rotate: deg + 'deg' }]
+      })
+    const corner = { borderWidth: 1.5, borderColor: color, borderRadius: 5 }
+    return view({ width: 18, height: 18 }, [
+      head(4.5, -45),
+      head(9, 45),
+      view({ position: 'absolute', left: 2, top: 6.75, width: 14, height: 8, overflow: 'hidden' }, [
+        at({ left: -8, top: 0, width: 22, height: 20, ...corner })
+      ])
+    ])
+  }
   if (kind === 'centre') {
     const tick = (style: object) => view({ position: 'absolute', backgroundColor: color, ...style })
     return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
@@ -263,13 +375,19 @@ export function glyph(kind: Kind, color = style.icon().color): any {
 }
 
 // The pressable carries its `icon` kind, so it can be found without words.
-export function icon(kind: Kind, onpress: () => void, color?: string): any {
-  const { target } = style.icon()
+// `height` is less than its width where it's in a line of text.
+export function icon(
+  kind: Kind,
+  onpress: () => void,
+  color?: string,
+  target = style.icon().target,
+  height = target
+): any {
   const node = press(
     view(
       {
         width: target,
-        height: target,
+        height,
         alignItems: 'center',
         justifyContent: 'center',
         cursor: 'pointer'

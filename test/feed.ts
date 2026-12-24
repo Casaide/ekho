@@ -358,6 +358,25 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   t.ok(atEnd(), 'opened anew, at the newest again')
 })
 
+// Before it's laid out nothing has a size, and a Mac closes the app when a list
+// is put at a place that isn't a number.
+test('a feed is only ever put at a real place in its list', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  const list = (ui as any)._feed._list._view
+  const places: number[] = []
+  const scroll = list._scroll
+  list._scroll = function (x: number, y: number) {
+    places.push(y)
+    scroll.call(this, x, y)
+  }
+  for (let i = 0; i < 30; i++) ntfy.hear(ALERTS, 'alert ' + i)
+
+  ui.select(alerts)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+
+  t.ok(places.length > 0 && places.every((y) => y >= 0), 'put at ' + places.join(', '))
+})
+
 test('a whole page of earlier alerts leaves the reader where they were', async (t: any) => {
   const { ntfy, ui, alerts } = setup(t)
   for (let i = 0; i < 100; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)

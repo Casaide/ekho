@@ -538,6 +538,44 @@ test('counts unread messages until a conversation is read, across restarts', (t)
   t.equal(restored.unread(restored.contacts.byNode('!a1b2c3d4')!), 1)
 })
 
+test('marked unread to come back to, a chat is until it is read', (t) => {
+  const radio = new FakeRadio()
+  const m = new Messenger()
+  m.setRadio(radio as never)
+  radio.emit('message', { from: '!a1b2c3d4', name: 'ivan', text: 'one', direct: true })
+  const ivan = m.contacts.byNode('!a1b2c3d4')!
+  m.markRead(ivan)
+  // What you said last is no line to read.
+  m.send(ivan, 'and you?')
+  t.ok(m.canUnread(ivan))
+  let said = 0
+  m.on('read', () => said++)
+  m.markUnread(ivan)
+  t.equal(m.unread(ivan), 1)
+  t.equal(said, 1, 'told, so it is saved and shown')
+
+  const restored = new Messenger({ state: JSON.parse(JSON.stringify(m)) })
+  t.equal(restored.unread(restored.contacts.byNode('!a1b2c3d4')!), 1, 'across restarts')
+
+  // Each device's own: the phone's whole state neither brings one nor takes it.
+  const mac = new Messenger({ state: JSON.parse(JSON.stringify(m)) })
+  const there = () => mac.contacts.byNode('!a1b2c3d4')!
+  mac.markRead(there())
+  mac.adopt(JSON.parse(JSON.stringify(m)))
+  t.equal(mac.unread(there()), 0, "not the phone's")
+  mac.markUnread(there())
+  m.markRead(ivan)
+  mac.adopt(JSON.parse(JSON.stringify(m)))
+  t.equal(mac.unread(there()), 1, 'its own kept')
+
+  m.markRead(ivan)
+  t.equal(m.unread(ivan), 0)
+
+  const lena = m.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  m.send(lena, 'hi')
+  t.notOk(m.canUnread(lena), 'nothing of theirs')
+})
+
 test('a channel the radio also has goes over LoRa on that channel; others over IRC', (t) => {
   const radio = new FakeRadio()
   const stream = new FakeStream()

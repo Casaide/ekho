@@ -1,0 +1,36 @@
+{
+  "name": "bare-hold-touch-android",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Keep a touch on a view from the list it's in, on Android, for the Bare runtime",
+  "exports": {
+    "./package": "./package.json",
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "binding.cc",
+    "binding.js",
+    "CMakeLists.txt",
+    "prebuilds",
+    "index.d.ts"
+  ],
+  "addon": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Casaide/ekho.git",
+    "directory": "packages/bare-hold-touch-android"
+  },
+  "author": "Dominic Cassidy",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "bare-jni-registry": "^0.1.0"
+  },
+  "devDependencies": {
+    "cmake-bare": "^1.19.1",
+    "cmake-fetch": "^1.6.0"
+  }
+}

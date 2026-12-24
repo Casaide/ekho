@@ -1376,6 +1376,14 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
+  // Back in the list, as it was before `clear`.
+  putBack(contact: Contact, was: number | undefined): void {
+    if (was === undefined) delete this.cleared[contact.id]
+    else this.cleared[contact.id] = was
+    this.emit('clear', contact)
+    this.render()
+  }
+
   // Pinned to the top of chats, or not. Saved (`pin`).
   pin(contact: Contact, on: boolean): void {
     this.pinned = this.pinned.filter((id) => id !== contact.id)
@@ -2187,6 +2195,7 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
+    if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()
@@ -2259,6 +2268,7 @@ export default class Ui extends EventEmitter {
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
+    else this._side.left()
   }
 
   // Put each container's children in place, touching only those that differ.

@@ -108,7 +108,7 @@ records() {
   adb shell cat "$files/files/files.json" 2> /dev/null | grep -o '"name":"photo-[0-9]*-[0-9]*.jpg"' | sort -u | wc -l
 }
 
-# The three dots have no words: they're left of the message box's own.
+# The plus has no words: it's left of the message box's own.
 menu() {
   for _ in $(seq 5); do
     [ -n "$(middle text '^take a photo')" ] && return 0

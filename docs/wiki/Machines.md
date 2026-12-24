@@ -38,11 +38,11 @@ Its messages notify you even when ekho is closed (on Android). A relay that make
 
 ## Rename it
 
-A machine starts with the name in its link. To change it, tap its name in its conversation, then **Rename**, type the new one and press **Done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
+A machine starts with the name in its link. To change it, tap its name in its conversation, then **Edit**, type the new one and press **Done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
 
 ## Give it a picture
 
-Tap the machine's name in its conversation, then **Add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
+Tap the machine's name in its conversation, then **Edit** and **Add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
 
 **Change picture** and **Remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
 

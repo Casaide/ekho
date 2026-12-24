@@ -48,13 +48,13 @@ Your radio shares your position by itself, if you set it to. Change that in the 
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position-send.png" width="260" alt="Sending a position to a channel: your radio's place on the map, exact or rough, and who can read it">
 
-In a chat, tap the three dots by the message box, then **Send a position**. The map opens on where your radio is, and says who can read what you send. Nothing goes until you tap **Send**.
+In a chat, tap the plus by the message box, then **Send a position**. The map opens on where your radio is, and says who can read what you send. Nothing goes until you tap **Send**.
 
 - **Exact or a rough area.** In a private chat it starts on **Exact**. Where others can read it, it starts on **Rough area**, which is about 1 km across.
 - **Somewhere else.** Move the map to put the ring there. It's always a rough area, as the map has no streets.
 - ekho doesn't use your phone's location. If your radio doesn't know where it is, zoom in and pick an area.
 
-It goes as a link to OpenStreetMap, so anyone can open it, with ekho or without. A message can't be taken back, so think twice about an exact one in a public chat.
+It goes as a link to OpenStreetMap, so anyone can open it, with ekho or without. A message can't be taken back; in a public chat, a rough area is often enough.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-position.png" width="260" alt="A position in a chat: the town it's near and how far away it is">
 

@@ -25,7 +25,7 @@ If you use [ntfy](https://ntfy.sh) for notifications from your own services, fol
 - **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
 - **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **Nothing** in the topic's info.
 - **Posting.** Tap the topic's name and write under **Post to this topic**. **Unfollow** is there too.
-- **A picture of its own.** Tap the topic's name, then **Add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
+- **A picture of its own.** Tap the topic's name, then **Edit** and **Add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
 - **What you missed.** Alerts sent while ekho was closed come in when you next open it, as long as your server still keeps them (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it.
 
 ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
@@ -59,7 +59,7 @@ The message box runs along the bottom. Under what you type, **Private** or **Not
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The three dots at its left have the rest: **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 
@@ -73,10 +73,10 @@ A message goes by whichever way is up. When that stops being private, because No
 
 <br clear="right">
 
-| Lock        | Path                                                                                              | Who can read it                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                   |
-| not private | IRC, a public radio channel, places, ntfy                                                         | The server, the gateway, or anyone listening: write as if it's public. |
+| Lock        | Path                                                                                              | Who can read it                                               |
+| ----------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                          |
+| not private | IRC, a public radio channel, places, ntfy                                                         | The server, a gateway, and others in range or in the channel. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 
@@ -127,7 +127,7 @@ Tap a message to react or reply. The reactions used most are in one row; **+** h
 
 To reply without opening anything, swipe the words of a message left.
 
-A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. Holding a message, its preview or its picture opens it too.
+A message with a link opens the link on a tap, so it has two buttons beside its time: a face to react and an arrow to reply. Holding a message, its preview or its picture opens the same as a tap does on others.
 
 By radio they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
@@ -138,6 +138,8 @@ Between people using ekho they show the same way over Nostr, Bluetooth and direc
 ```
 
 IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
+
+Someone's reaction to what you said notifies you. A machine's to its own message doesn't, such as a ✅ on something that's done.
 
 Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
@@ -162,7 +164,7 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-link.png" width="230" align="right" alt="A link from a contact, shown as a preview with its title and picture">
 
 - Links are tappable, and tapping a message with a link opens it.
-- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, behind the **•••**, with **Copy link**.
+- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **Copy link**: hold the message, or tap the line under a player, to get to them.
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
@@ -182,6 +184,12 @@ A conversation opens on its latest 40 messages, so a busy channel opens quickly.
 
 A lit dot on the corner of a picture in chats means that person is online now (their radio heard lately, their nick on IRC, or their phone close by), or that room is live (a path that carries it is up). No dot: offline, and messages wait or go the slower way.
 
-Swipe a conversation left in the chats list to take it off the list. It comes back when someone writes in it.
+Swipe a chat in the list:
 
-To keep a conversation at the top of chats, open its info (ⓘ at the top right) and tap **Pin**, under the name. Pinned chats show a pin beside the time and stay put when swiped; unpin from the same place.
+- **Right** marks it read. If it's read already, it marks it unread, so you remember to come back to it (on that device only).
+- **Left** opens two buttons. **Pin** keeps it at the top of chats. **Remove** takes it off the list.
+- **All the way left** removes it at once.
+
+Removing deletes nothing: tap **Undo** just after, find it in search, or it comes back when someone writes in it. A pinned chat can't be removed until you unpin it.
+
+You can pin from a chat's info too (tap the name at the top): the pin is at the top right.
