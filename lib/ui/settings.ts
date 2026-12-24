@@ -23,6 +23,7 @@ import {
 } from './kit.ts'
 import { Echo } from './echo.ts'
 import style from './style.ts'
+import { says } from './whats-new.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
@@ -165,6 +166,7 @@ export default class Settings {
       pathRow(page, detail, '›', colors.text, () => this.ui.open(page), null, names)
     const { linking } = this.ui
     const theme = find(this.ui.theme)
+    const out = this.ui.updates?.out ?? null
     return [
       ...(this.ui.proxied() !== null || this.ui.takesMachines()
         ? [to('machines', this._machines())]
@@ -181,7 +183,10 @@ export default class Settings {
           : "translation, links, and people you've muted"
       ),
       to('look', this.ui.look + ', ' + theme.label),
-      to('about', 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy')
+      to(
+        'about',
+        out === null ? 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy' : says(out)
+      )
     ]
   }
 
