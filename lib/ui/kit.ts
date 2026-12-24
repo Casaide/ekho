@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import theme from '../theme.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
-import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
+import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
 import LetGo from './let-go.ts'
@@ -1076,20 +1076,17 @@ export function fitOnApple(image: any): void {
 
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
-// accent for people and a path's colour for a channel. In a look with letters,
-// the first of `name` instead.
+// accent for people and a path's colour for a channel. As soft bars in a look
+// that has them.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string; name?: string } = {}
+  opts: { picture?: string | null; color?: string } = {}
 ): any {
-  const { box, letter } = style.avatar(size)
+  const look = style.avatar(size)
+  const { box } = look
   const color = opts.color ?? colors.accent
-  const first = letter ? initial(opts.name ?? '') : ''
-  const face =
-    first === ''
-      ? signal(seed, size, color)
-      : [text(first, { color, fontSize: Math.round(size * 0.42), fontWeight: 'bold' })]
+  const face = look.bars ? softSignal(seed, size, color) : signal(seed, size, color)
   if (!opts.picture) return view(box, face)
 
   // bare-native doesn't clip children, so the picture is sized to the box
@@ -1104,12 +1101,6 @@ export function avatar(
     for (const cell of face) node.appendChild(cell)
   })
   return node
-}
-
-// The first letter or digit of a name, or its first sign where it has none.
-export function initial(name: string): string {
-  const letter = /[\p{L}\p{N}]/u.exec(name)?.[0] ?? [...name.trim()][0] ?? ''
-  return letter.toUpperCase()
 }
 
 // The signal's cells, placed in a box `size` across: a faint grid, the lit
@@ -1143,6 +1134,33 @@ export function signal(seed: string, size: number, color: string): any[] {
         : {})
     })
   })
+}
+
+// The signal as five round-ended bars, each on a faint track, placed in the
+// middle of a circle `size` across. In whole points, so the bars are evenly
+// apart at any size.
+export function softSignal(seed: string, size: number, color: string): any[] {
+  const inner = size - 2
+  const step = Math.round((inner * 0.64) / COLUMNS)
+  const width = Math.round(step * 0.7)
+  const height = step * COLUMNS - (step - width)
+  const start = Math.round((inner - height) / 2)
+  const bar = (column: number, top: number, bottom: number, opacity: number) =>
+    view({
+      position: 'absolute',
+      left: start + column * step,
+      top: start + top,
+      width,
+      height: bottom - top,
+      borderRadius: width / 2,
+      backgroundColor: color,
+      opacity
+    })
+  const at = (row: number) => Math.round((row * height) / ROWS)
+  return bars(seed).flatMap((lit, i) => [
+    bar(i, 0, height, TRACK_LIGHT),
+    ...(lit === null ? [] : [bar(i, at(lit.top), at(lit.top + lit.length), BAR_LIGHT)])
+  ])
 }
 
 // A dot that glows in the accent when on.

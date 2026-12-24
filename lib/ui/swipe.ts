@@ -10,16 +10,19 @@ export interface Act {
 }
 
 // `right`: done by letting go. `left`: buttons it opens. `away`: the last of
-// those, and what a long swipe does by itself.
+// those, and what a long swipe does by itself. `back`: swiped right with
+// nothing there.
 export interface Swipes {
   right: Act | null
   left: Act[]
   away: Act | null
+  back: (() => void) | null
 }
 
 // How wide each button is, and how far a swipe goes for the one on the right.
 const BUTTON = 80
 const RIGHT = 92
+const BACK = 70
 // Let go past this, it counts; short of it, it slides back.
 const COUNTS = 48
 // How much of the row's width a swipe crosses to take it away by itself: far
@@ -114,9 +117,11 @@ export default class Swipe {
   }
 
   _let(x: number, taken: boolean): void {
-    // The list scrolled under a finger on a row in its place.
-    if (this.at === 0) return
-    const { right, away } = this._acts
+    const { right, away, back } = this._acts
+    if (this.at === 0) {
+      if (x > BACK && !taken) back?.()
+      return
+    }
     if (x > COUNTS && this._from === 0 && right !== null) {
       return this._glide(0, () => right.run())
     }

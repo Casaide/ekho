@@ -1090,7 +1090,7 @@ test('moved to the new look: said until answered, and undo puts the old one back
   t.notOk(shows(new Ui(new Messenger(), actions(), { compact: true })), 'not to anyone else')
 })
 
-test('the calm look: bubbles, sentences and letters, with what people wrote as it was', async (t) => {
+test('the calm look: bubbles and sentences, with what people wrote as it was', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -1130,7 +1130,7 @@ test('the calm look: bubbles, sentences and letters, with what people wrote as i
   shown = texts(ui.root)
   t.notOk(shown.some((s) => s.startsWith('~/')))
   t.ok(shown.includes('Chats'))
-  t.ok(shown.includes('G'), 'a letter for a face')
+  t.notOk(shown.includes('G'), 'a signal for a face, not a letter')
   t.ok(shown.includes('georgi'), 'a name as it is')
 
   ui.select(georgi)
@@ -1176,7 +1176,7 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   ui.radioInfo = { ...ui.radioInfo, longName: 'Ridge' }
 
   // What isn't the app's to write: names, addresses and what was typed. Then the `i` in its
-  // circle, a word as it stands on the channels it's about, and the chat the looks are shown on.
+  // circle, a word as it stands on the channels it's about, and what's said in the look's pictures.
   const theirs = /^(i$|mia$|on my way$|see you!$|"radio"|ekho|ntfy|dom|irc\.|[\w-]+\.[\w.]+)/
   const small = (page: string) => {
     ui.render()
@@ -1203,19 +1203,19 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   ui.showInfo(messenger.contacts.get('#hills')!)
   small('a channel')
   for (const page of [
-    'settings',
-    'messages',
-    'look',
-    'about',
     'radio',
     'setup',
-    'nostr',
-    'bluetooth',
     'devices',
     'places',
     'muted',
     'machines',
-    'map'
+    'map',
+    'settings',
+    'messages',
+    'look',
+    'about',
+    'nostr',
+    'bluetooth'
   ]) {
     ui.open(page as never)
     small(page)
@@ -1673,6 +1673,55 @@ test('a long swipe left removes a chat, though not one the list took', async (t)
   t.equal(at(), 0, 'a tap shuts it')
   await touch(far)
   t.deepStrictEqual(cleared, ['#sofia'])
+})
+
+test('a chat swiped off the list can be put back', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  t.teardown(() => clearTimeout(ui._chats._forget!))
+  let saved = 0
+  ui.on('clear', () => saved++)
+  ui.render()
+  const sofia = messenger.contacts.get('#sofia')!
+  const listed = () => texts(ui._chats._list).includes('#sofia')
+  ui._chats._remove(sofia)
+  t.notOk(listed())
+  t.ok(texts(ui._chats._removed).includes('removed #sofia. nothing in it is deleted.'))
+  await tapped(pressable(ui._chats._removed, 'undo'))
+  t.ok(listed())
+  t.equal(saved, 2, 'and saved both times')
+  t.equal(ui._chats._removed.style.display, 'none')
+})
+
+test('a message request swiped right goes back to chats', async (t) => {
+  const { messenger, ui, touch, button } = swiping(t)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  stream.serve(':mira!u@h PRIVMSG ana :hello\r\n')
+  let back = 0
+  ui.swipeBack = () => back++
+  ui.showRequests(true)
+  ui.render()
+  await touch(
+    [
+      [220, 101],
+      [290, 104]
+    ],
+    'pointerup',
+    'mira'
+  )
+  t.equal(back, 1)
+  await touch(
+    [
+      [180, 101],
+      [120, 104]
+    ],
+    'pointerup',
+    'mira'
+  )
+  t.ok(button('remove'))
+  t.notOk(button('pin'), 'one thing to do with it')
 })
 
 test('a pinned chat swiped left is only unpinned, however far it goes', async (t) => {
@@ -4129,12 +4178,13 @@ test('a swipe still takes a chat off when its row is rebuilt as it slides', asyn
   window.show()
   t.teardown(() => window.hide())
   ui.render()
+  await until(() => ui._chats.root.width !== 0)
+  await settled()
   const row = pressable(ui.root, '#sofia')!
   row.emit('pointerdown', { x: 200, y: 100 })
   row.emit('pointermove', { x: 150, y: 101 })
   row.emit('pointermove', { x: -40, y: 102 })
-  row.emit('pointermove', { x: 150, y: 102 })
-  row.emit('pointerup', { x: 150, y: 102 })
+  row.emit('pointerup', { x: -40, y: 102 })
   // A redraw that waited for the touch rebuilds the row mid-slide.
   row.destroy()
   for (let i = 0; i < 50 && cleared.length === 0; i++) {

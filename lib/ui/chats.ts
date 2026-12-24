@@ -15,6 +15,7 @@ import {
   input,
   scroll,
   button,
+  link,
   chip,
   press,
   clear,
@@ -32,6 +33,9 @@ import Swipe from './swipe.ts'
 import type { Swipes } from './swipe.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
+
+// How long a chat swiped off can be put back, in ms.
+const UNDO = 8000
 
 // `~/chats`, the home screen: how messages go out, one search over every
 // path, and every conversation, the most recent first, each with who, when
@@ -63,6 +67,9 @@ export default class Chats {
   // The row swiped open, if one is: another touched, or the list scrolled,
   // shuts it.
   swiped: { open: Swipe | null }
+  // What was just swiped off, to put it back; said for a while.
+  _removed: any
+  _forget: ReturnType<typeof setTimeout> | null
   _empty: any
   _start: any
   // Showing message requests instead of chats.
@@ -127,6 +134,8 @@ export default class Chats {
     )
     this._rows = new Map()
     this.swiped = { open: null }
+    this._removed = view({ display: 'none' })
+    this._forget = null
     this.requests = false
     this._requestsRow = view({})
     this._requestsKey = ''
@@ -165,6 +174,7 @@ export default class Chats {
         ])
       ]),
       this._list,
+      this._removed,
       this._find.root
     ])
   }
@@ -336,6 +346,7 @@ export default class Chats {
     const msg = messenger.thread(contact).at(-1)
     return [
       contact.id,
+      this.requests,
       Object.values(this.ui.called(contact)).join(),
       msg?.from && contact.channel ? Object.values(this.ui.calledIn(contact, msg)).join() : '',
       this.ui.picture(contact),
@@ -452,7 +463,7 @@ export default class Chats {
       icon: 'pin' as const,
       run: () => this.ui.pin(contact, !pinned)
     }
-    const remove = { name: 'remove', icon: 'clear' as const, run: () => this.ui.clear(contact) }
+    const remove = { name: 'remove', icon: 'clear' as const, run: () => this._remove(contact) }
     const read =
       unread > 0
         ? { name: 'read', icon: 'read' as const, run: () => messenger.markRead(contact) }
@@ -460,7 +471,40 @@ export default class Chats {
     return {
       right: this.requests || (unread === 0 && !messenger.canUnread(contact)) ? null : read,
       left: this.requests ? [] : [pin],
-      away: pinned ? null : remove
+      away: pinned ? null : remove,
+      back: this.requests ? () => this.ui.swipeBack() : null
     }
+  }
+
+  // Off the list, and back at a tap: a swipe goes further than meant.
+  _remove(contact: Contact): void {
+    const { name } = this.ui.called(contact)
+    const was = this.ui.cleared[contact.id]
+    this.ui.clear(contact)
+    clear(this._removed)
+    this._removed.style = {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 18,
+      paddingVertical: 8,
+      backgroundColor: colors.panel
+    }
+    const said = 'removed ' + name + '. nothing in it is deleted.'
+    const words = text(style.say(said, [name]), { color: colors.soft, fontSize: 13, flex: 1 }, 2)
+    const undo = link(
+      'undo',
+      () => {
+        this._removed.style = { display: 'none' }
+        this.ui.putBack(contact, was)
+      },
+      { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
+    )
+    for (const node of [words, undo]) this._removed.appendChild(node)
+    if (this._forget !== null) clearTimeout(this._forget)
+    this._forget = setTimeout(() => {
+      this._forget = null
+      if (!this._removed.destroyed) this._removed.style = { display: 'none' }
+    }, UNDO)
   }
 }

@@ -763,7 +763,7 @@ test('a room says what is wrong in it, and restarts it where it stands', async (
   ui.select(contact)
   t.equal(ui.reachLine(contact), 'connected')
   const shown = () => texts(ui._screenFor(ui.page).root)
-  await press(ui, 'controls')
+  await settle()
   const order = ['lights', 'photos', 'wifi'].map((s) => shown().findIndex((l) => l.startsWith(s)))
   t.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], 'what it can do comes first')
   t.notOk(
@@ -892,8 +892,7 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   await until(() => fleets.role(key) === 'user' && fleets.things(key).length === 1)
   ui.select(contact)
   const shown = () => texts(ui._screenFor(ui.page).root)
-  await press(ui, 'controls')
-  await press(ui, 'log ›')
+  await press(ui, 'everything it reported ›')
   t.ok(shown().includes('nothing yet.'))
   const event = (n: number) =>
     say('event', { key: puzzle, name: 'moved', payload: JSON.stringify({ n }), ts: 0 })
@@ -917,8 +916,81 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   event(41)
   await until(() => shown().includes('n 41'))
   t.notOk(shown().includes('newer'), 'begun anew, it shows from its start')
-  await press(ui, 'hide log')
+  await press(ui, 'hide reports')
   t.notOk(shown().includes('n 41'))
+})
+
+test('back from a room goes where it was opened from, whatever was over it', async (t) => {
+  const { fleets, key } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  const lab = messenger.addFleet(key, 'the lab')
+  const lena = messenger.addContact({ name: 'Lena', node: '!a7c3e91f', saved: true })
+  ui.select(lab)
+  t.equal(ui.page, 'thread', 'nothing to control it by yet')
+  ui.setFleets(fleets)
+  t.equal(ui.page, 'controls', 'opened as ekho started')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+
+  ui.select(lab)
+  ui.openLog()
+  ui.toggleInfo()
+  t.equal(ui.page, 'contact')
+  await press(ui, 'open')
+  t.equal(ui.page, 'controls')
+  ui.goBack()
+  t.equal(ui.page, 'chats', 'no room under itself')
+
+  // As from a notification: one in place of the other.
+  ui.select(lab)
+  ui.openLog()
+  ui.select(lena)
+  t.equal(ui.page, 'thread')
+  ui.select(lab)
+  t.equal(ui.page, 'controls')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+
+  ui.select(lena)
+  ui.showInfo(lab)
+  await press(ui, 'open')
+  t.equal(ui.page, 'controls')
+  ui.goBack()
+  t.ok(ui.page === 'thread' && ui.selected!.id === lena.id, 'back to who it was opened over')
+
+  ui.select(lab)
+  ui.showInfo(lena)
+  ui.select(lena)
+  ui.goBack()
+  t.ok(ui.page === 'controls' && ui.reading === lab.id, 'and it is what is open')
+
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.render()
+  t.equal(ui.page, 'thread', 'a linked device has only its log')
+  ui.goBack()
+  ui.select(lab)
+  t.equal(ui.page, 'thread')
+})
+
+test('beside the chats on a desktop, a room and its log swap places', async (t) => {
+  const { fleets, key } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: false })
+  ui.setFleets(fleets)
+  const lab = messenger.addFleet(key, 'the lab')
+  const window = new Window(1200, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.pick(lab)
+  await press(ui, 'log')
+  t.equal(ui.page, 'thread')
+  await press(ui, 'controls')
+  t.equal(ui.page, 'controls')
+  ui.info = true
+  ui.render()
+  t.ok(texts(ui._side.root).includes('remove this room'), 'its details beside it')
 })
 
 test('nothing an event carries costs it its line, or fills the memory', async (t) => {
@@ -974,7 +1046,7 @@ test('many buttons for one part all fit on a phone', async (t) => {
   say('subsystem', describe({ caps }))
   await until(() => fleets.things(key)[0].about.commands.length === 5)
   ui.select(contact)
-  await press(ui, 'controls')
+  await settle()
   await until(() => names.every((name) => texts(ui._screenFor(ui.page).root).includes(name)))
   // None beside its name, and never more than two in a row.
   const rows: string[][] = []
@@ -1012,11 +1084,13 @@ test('a room added by its key: its controls, what asks first, and the line on re
   t.ok(shown().includes('// control this room?'))
   ui._machines._name.value = 'the lab'
   await press(ui, 'add')
-  t.equal(ui.page, 'thread')
+  t.equal(ui.page, 'controls', 'a room opens on what it can do')
   const contact = messenger.contacts.get('fleet:' + key)!
   fleets.on('happened', ((_k: string, { text, change }: Happened) =>
     messenger.happened(contact, text, { change })) as never)
   await until(() => fleets.things(key).length === 1)
+  await press(ui, 'log')
+  t.equal(ui.page, 'thread')
   t.equal(ui._thread._composer.root.style.display, 'none', 'nobody there to write to')
 
   await press(ui, 'controls')
@@ -1046,9 +1120,10 @@ test('a room added by its key: its controls, what asks first, and the line on re
     messenger.thread(contact).map((m) => m.text),
     ['you: show hints', 'you: play video', 'reset for the next team']
   )
-  ui.goBack()
-  await settle()
+  await press(ui, 'log')
   t.ok(shown().some((s) => s.startsWith('reset for the next team · ')))
+  ui.goBack()
+  t.equal(ui.page, 'controls', 'its log is over them')
   const kept = new Messenger({ state: JSON.parse(JSON.stringify(messenger)) } as never)
   t.equal(kept.contacts.get(contact.id)!.fleet, key)
   t.equal(messenger.unread(contact), 0)

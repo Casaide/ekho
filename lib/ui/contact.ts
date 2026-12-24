@@ -305,7 +305,7 @@ export default class ContactScreen {
       const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
       const face = saved
         ? this.ui.face(saved)
-        : avatar('key:' + member.key, 38, { picture: profiling.member(member), name: called })
+        : avatar('key:' + member.key, 38, { picture: profiling.member(member) })
       content.appendChild(
         press(
           view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [

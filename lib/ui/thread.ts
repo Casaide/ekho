@@ -583,7 +583,7 @@ export default class Thread {
     this._grow()
 
     this._about = icon('info', () => this.ui.toggleInfo())
-    this._controls = button('controls', () => this.ui.open('controls'), chip(colors.accent))
+    this._controls = button('controls', () => this.ui.select(this.ui.selected), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -856,7 +856,7 @@ export default class Thread {
     this._private.style = {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }
-    // Their picture or initials beside their name, redrawn only when it changes.
+    // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
@@ -871,7 +871,7 @@ export default class Thread {
     const room = contact.fleet !== null
     this._controls.style = {
       ...this._controls.style,
-      display: room && this.ui.linking.role !== 'linked' ? 'flex' : 'none'
+      display: this.ui.controlled(contact) ? 'flex' : 'none'
     }
     // Its info is a tap on its name, as everyone's is.
     this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }
@@ -3541,9 +3541,7 @@ export default class Thread {
     return {
       key: [contact.id, node, nick, one.label].join(' '),
       face: () =>
-        saved === null
-          ? avatar(nameSeed(nick ?? node ?? one.label), 32, { name: one.label })
-          : this.ui.face(saved, 32),
+        saved === null ? avatar(nameSeed(nick ?? node ?? one.label), 32) : this.ui.face(saved, 32),
       label: one.label,
       about: one.known ?? '',
       lit,
@@ -3628,6 +3626,7 @@ export default class Thread {
     }
 
     const asking = this.ui.whois(asked.nick, (info) => {
+      // What someone says of themselves, word for word.
       const said = whoisText(asked.nick, info)
       this.say(said, [said])
     })
