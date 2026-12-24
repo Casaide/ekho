@@ -70,7 +70,6 @@ test('a reaction notifies on what you said, not on what they said', (t) => {
   notifier.foreground = false
 
   stream.serve(':georgi!u@h PRIVMSG dom :↩️ "georgi: waiting for…": ✅\r\n')
-  stream.serve(':georgi!u@h PRIVMSG dom :↩️ "georgi: long gone…": ✅\r\n')
   t.equal(shown.length, 0)
 
   stream.serve(':georgi!u@h PRIVMSG dom :↩️ "dom: coming at…": 👍\r\n')

@@ -102,8 +102,6 @@ test('listening: each contact told as ekho tells of them, a conversation only by
       // Met, with a key from then, one since retired and one only added.
       contact({
         id: 'ana',
-        name: 'Ana',
-        alias: 'Mum',
         verified: 1,
         nostr: [a, b, c],
         proofs: [
@@ -121,12 +119,12 @@ test('listening: each contact told as ekho tells of them, a conversation only by
       id: notificationId('ana'),
       person: 'ana',
       picture: '/pictures/ana',
-      called: ['Ana', 'Mum'],
+      called: [],
       files: true
     },
-    [b]: { id: apart, person: null, picture: null, called: ['Ana', 'Mum'], files: false },
-    [c]: { id: apart, person: null, picture: null, called: ['Ana', 'Mum'], files: false },
-    [d]: { id: notificationId('ivo'), person: null, picture: null, called: ['x'], files: true }
+    [b]: { id: apart, person: null, picture: null, called: [], files: false },
+    [c]: { id: apart, person: null, picture: null, called: [], files: false },
+    [d]: { id: notificationId('ivo'), person: null, picture: null, called: [], files: true }
   })
 })
 

@@ -263,6 +263,8 @@ export default class Notifier {
     if (contact.channel || !isReaction(msg.text)) return false
     const original = this.messenger.original(msg)
     if (original !== null) return original.state === 'received'
+    // A person may have the same name as you.
+    if (contact.machine === null) return false
     return [contact.name, displayName(contact)].includes(read(msg.text)!.name)
   }
 
