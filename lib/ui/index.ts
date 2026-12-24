@@ -1278,8 +1278,11 @@ export default class Ui extends EventEmitter {
 
   // From one of those to the message it came in.
   showMessage(msg: Message): void {
+    // Held, the finger is still down, and nothing is drawn until it lifts.
+    if (whenUntouched(() => this.showMessage(msg))) return
     this._toChat()
-    this._thread.goTo(msg)
+    // Unless who it's from is gone since.
+    if (this.page === 'thread') this._thread.goTo(msg)
   }
 
   // Out of a photo, or what was shared, to the chat it's from.
@@ -2264,6 +2267,7 @@ export default class Ui extends EventEmitter {
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
     if (this.page !== 'contact') this._contact.left()
+    if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()

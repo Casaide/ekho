@@ -23,6 +23,8 @@ export function gallery(thread: Message[]): Gallery {
   const files: Message[] = []
   const found = new Map<string, SharedLink>()
   for (const msg of [...thread].reverse()) {
+    // Something that happened: nobody shared it.
+    if (msg.notice === true) continue
     if (msg.file !== undefined) {
       files.push(msg)
       continue

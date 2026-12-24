@@ -6,7 +6,7 @@ import type { SharedLink } from '../gallery.ts'
 import { gallery } from '../gallery.ts'
 import { displayName } from '../contacts.ts'
 import { holdsKey } from '../channel-link.ts'
-import { fileName, media, site } from '../links.ts'
+import { fileName, links, media, site } from '../links.ts'
 import { size } from '../sizes.ts'
 import { glyph, icon } from './icons.ts'
 import { image } from './image.ts'
@@ -115,6 +115,13 @@ export default class GalleryScreen {
     this._list.contentOffset = { y: 0 }
   }
 
+  // Not looked at now: its pictures take memory.
+  left(): void {
+    if (this._rows.size === 0) return
+    this._rows = new Map()
+    this._fill([])
+  }
+
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -188,14 +195,21 @@ export default class GalleryScreen {
   _photos(photos: Shown['photos'], row: Row): void {
     const across = Math.max(3, Math.floor(this._width / TILE))
     const side = Math.floor((this._width - PADDING * 2 - GAP * (across - 1)) / across)
+    let left = BUDGET
     for (let i = 0; i < photos.length; i += across) {
       const some = photos.slice(i, i + across)
-      row(['photos', side, ...some.map(({ photo }) => photo.file)].join('\u0000'), () =>
+      for (const { photo } of some) left -= photo.width * photo.height * 4
+      const drawn = left > 0
+      row(['photos', side, drawn, ...some.map(({ photo }) => photo.file)].join('\u0000'), () =>
         view(
           { flexDirection: 'row', gap: GAP },
           some.map(({ msg, photo }) =>
             press(
-              view({ cursor: 'pointer' }, [image(photo.file, 0, side, side, 'cover')]),
+              view({ cursor: 'pointer' }, [
+                drawn
+                  ? image(photo.file, 0, side, side, 'cover')
+                  : lead(glyph('camera', colors.soft), side)
+              ]),
               () => this.ui.showPhoto(msg, photo),
               () => this.ui.showMessage(msg)
             )
@@ -234,8 +248,13 @@ export default class GalleryScreen {
   // What a link's page says of itself, where its preview would show in the
   // chat too: asking for it tells the site where we are.
   _preview(contact: Contact, { url, msg }: SharedLink): Preview | null {
-    if (!this._opens(contact, msg) || media(url) !== null) return null
-    return this.ui.previews?.get(url) ?? null
+    return this._asks(contact, { url, msg }) ? (this.ui.previews?.get(url) ?? null) : null
+  }
+
+  // As in the chat, where a message has cards for its first two links.
+  _asks(contact: Contact, { url, msg }: SharedLink): boolean {
+    const carded = links(msg.text).slice(0, 2).includes(url)
+    return carded && media(url) === null && this._opens(contact, msg)
   }
 
   _opens(contact: Contact, msg: Message): boolean {
@@ -251,12 +270,11 @@ export default class GalleryScreen {
     row: Row
   ): void {
     const opens = this._opens(contact, msg)
-    const kind = media(url)
     const { previews } = this.ui
-    const coming = opens && kind === null && previews !== null && !previews.tried(url)
+    const coming = this._asks(contact, { url, msg }) && previews !== null && !previews.tried(url)
     // A channel's holds its key.
     const path = holdsKey(url) ? '' : url.replace(/^https?:\/\/[^/\\?#]*/i, '').replace(/^\/$/, '')
-    const named = kind === null ? site(url) + path : fileName(url)
+    const named = media(url) === null ? site(url) + path : fileName(url)
     const title = preview?.title ?? named
     const about = [site(url), when(msg.time, this.ui.messenger.now())].join(' · ')
     const picture = pictured ? (preview?.image ?? null) : null
@@ -309,8 +327,8 @@ type Row = (key: string, make: () => any) => void
 // The square a row begins with.
 const LEAD = { width: 44, height: 44, borderRadius: 4 }
 
-function lead(inside: any): any {
-  const box = { ...LEAD, alignItems: 'center', justifyContent: 'center' }
+function lead(inside: any, side = LEAD.width): any {
+  const box = { ...LEAD, width: side, height: side, alignItems: 'center', justifyContent: 'center' }
   return view({ ...box, backgroundColor: colors.panel }, [inside])
 }
 
@@ -323,5 +341,6 @@ const GAP = 4
 // About how wide a photo is, and how many of anything show at a time.
 const TILE = 130
 const PAGE = 30
-// The most memory the pictures of links may take at once, in bytes.
-const BUDGET = 100_000_000
+// The most memory the pictures drawn at once may take, in bytes: past it, a
+// photo is a square to tap.
+const BUDGET = 200_000_000

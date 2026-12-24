@@ -1111,7 +1111,7 @@ export default class ContactScreen {
 
   // The photos, files and links in the chat with someone, a tap away.
   _shared(contact: Contact): void {
-    if (contact.channel) return
+    if (contact.channel || contact.fleet !== null) return
     const { photos, files, links } = sharedWith(this.ui, contact)
     const counts = [counted(photos, 'photo'), counted(files, 'file'), counted(links, 'link')]
     const has = counts.filter((words) => words !== '')

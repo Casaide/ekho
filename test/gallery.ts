@@ -42,6 +42,7 @@ test('a link a reply only quotes was not shared by it, nor is a position a page'
   const { links } = gallery([
     said(1, '↩️ "lena: ' + HUT + '": nice'),
     said(2, '↩️ "lena: which map": ' + MAP),
+    said(4, 'left ' + HUT, { notice: true }),
     said(
       3,
       '📍 https://www.openstreetmap.org/?mlat=41.83480&mlon=23.48850#map=15/41.83480/23.48850'
@@ -155,6 +156,98 @@ test('a link that waits for a yes in the chat asks nothing of its site here', as
   t.deepStrictEqual(opened, [])
   t.equal(ui.page, 'thread', 'its chat, where it can be opened up')
   t.equal(ui.selected, messenger.contacts.get(someone.id))
+})
+
+test('holding a link leads to its message once the finger lifts, in a chat open before', async (t) => {
+  const { messenger, ui, hear, lena, known } = chat(t)
+  for (let i = 0; i < 60; i++) hear('before ' + i)
+  hear(HUT)
+  for (let i = 0; i < 60; i++) hear('after ' + i)
+  known.set(HUT, { title: 'Ridge hut', image: null })
+  ui.select(lena)
+  await wait(700)
+  ui.toggleInfo()
+  await press(ui, 'photos, files and links')
+  const held = (ui._gallery._list.content.children[0] as any).children[0]
+  held.emit('pointerdown', { x: 2, y: 2 })
+  await wait(550)
+  held.emit('pointerup', { x: 2, y: 2 })
+  const thread = ui._thread as any
+  const { id } = messenger.thread(lena).find((m) => m.text === HUT)!
+  const there = () => thread._views.has(id) && thread._inView(thread._views.get(id))
+  for (let i = 0; i < 100 && !(ui.page === 'thread' && there()); i++) await wait(50)
+  await wait(300)
+  t.equal(ui.page, 'thread')
+  t.ok(there())
+})
+
+test('a linked device given every message anew still leads to the right one', async (t) => {
+  const { messenger, ui, hear, lena, known } = chat(t)
+  hear(HUT)
+  for (let i = 0; i < 60; i++) hear('after ' + i)
+  known.set(HUT, null)
+  ui.showInfo(lena)
+  await press(ui, 'photos, files and links')
+  const shown = bubbles(ui._gallery._list)[0]
+  messenger.adopt(JSON.parse(JSON.stringify(messenger.toJSON())))
+  await tap1(ui, shown)
+  const { id } = messenger.thread(lena).find((m) => m.text === HUT)!
+  const thread = ui._thread as any
+  const there = () => thread._views.has(id) && thread._inView(thread._views.get(id))
+  for (let i = 0; i < 100 && !there(); i++) await wait(50)
+  await wait(300)
+  t.ok(there())
+})
+
+test('a message gone to before anything is laid out scrolls nowhere until it is', async (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  const heard = { from: '!a1b2c3d4', name: 'lena', text: HUT, snr: 1, rssi: -90, hops: 0 }
+  radio.emit('message', { ...heard, direct: true, id: 1000 })
+  const lena = messenger.contacts.byNode('!a1b2c3d4')!
+  const put: number[] = []
+  const thread = ui._thread as any
+  const scroll = thread._scroll
+  thread._scroll = (y: number) => {
+    put.push(y)
+    scroll.call(thread, y)
+  }
+  ui.select(lena)
+  ui.showGallery()
+  ui.showMessage(messenger.thread(lena)[0])
+  await wait(200)
+  t.equal(ui.page, 'thread')
+  t.notOk(put.some((y) => Number.isNaN(y)))
+  thread.close()
+})
+
+test('a way to a message whose chat is gone leads to chats', (t) => {
+  const { messenger, ui, hear, lena } = chat(t)
+  hear(HUT)
+  ui.select(lena)
+  const msg = messenger.thread(lena).at(-1)!
+  ui.showPhoto({ ...msg, file: { id: 'a', name: 'a.jpg', size: 1 } } as Message, {
+    file: 'none',
+    large: 'none',
+    width: 1,
+    height: 1
+  })
+  messenger.forget(lena)
+  ui.showMessage(msg)
+  t.equal(ui.page, 'chats')
+})
+
+test('no more sites are asked than the chat asks, and nothing is kept once left', async (t) => {
+  const { ui, hear, lena, asked } = chat(t)
+  hear([1, 2, 3, 4].map((n) => 'https://example.test/' + n).join(' '))
+  ui.showInfo(lena)
+  await press(ui, 'photos, files and links')
+  t.equal(ui._gallery._list.content.children.length, 4)
+  t.deepStrictEqual([...asked].sort(), ['https://example.test/1', 'https://example.test/2'])
+  ui.goBack()
+  t.equal(ui._gallery._list.content.children.length, 0)
 })
 
 test('many links come a page at a time, and one new preview redraws only its own row', async (t) => {

@@ -1181,7 +1181,8 @@ export default class Thread {
     }
     const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
-    if (!there()) this._scroll(y)
+    // Nowhere yet, before it's first laid out: a Mac ends the app if sent there.
+    if (!there() && !Number.isNaN(y)) this._scroll(y)
     if (there() || this._tries-- === 0) {
       this._anchor = null
       return
@@ -1284,10 +1285,11 @@ export default class Thread {
     this._light(this._views.get(line.id))
   }
 
-  // The line a message is, or for an emoji shown on another, that one.
-  _lineOf(msg: Message): Message | null {
-    const line = this._reacted.lines.get(msg) ?? msg
-    return this._lines(this.ui.selected!).includes(line) ? line : null
+  // The line a message is, or for an emoji shown on another, that one. By id:
+  // a linked device gets every message anew from the phone.
+  _lineOf({ id }: Message): Message | null {
+    const msg = this.ui.messenger.thread(this.ui.selected!).find((m) => m.id === id)
+    return msg === undefined ? null : (this._reacted.lines.get(msg) ?? msg)
   }
 
   _inView(node: any): boolean {
