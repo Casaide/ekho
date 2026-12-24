@@ -50,6 +50,7 @@ import { clean } from './lib/saved.ts'
 import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
+import { startingLook } from './lib/theme.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -518,10 +519,10 @@ const where = part(
   () => new Where()
 )
 // How ekho looks on this device, by its colour's and its look's name
-// (lib/theme.ts): a device's
-// own choice, never sent to linked devices.
+// (lib/theme.ts): a device's own choice, never
+// sent to linked devices.
 let theme: string | null = saved?.theme ?? null
-let look: string | null = saved?.look ?? null
+let look: string = startingLook(saved)
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false
@@ -1720,7 +1721,7 @@ const ui = new Ui(
     code: (value: string) => qrFile(path.join(DATA, 'pictures'), value),
     nearby: nearby ?? undefined,
     theme: theme ?? undefined,
-    look: look ?? undefined,
+    look,
     developer,
     version: pkg.version,
     previews: new Previews(fetch, {

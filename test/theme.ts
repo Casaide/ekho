@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import theme, { themes, looks, find, findLook } from '../lib/theme.ts'
+import theme, { themes, looks, find, findLook, startingLook } from '../lib/theme.ts'
 import style, { wear } from '../lib/ui/style.ts'
 import { sentence } from '../lib/ui/looks/calm.ts'
 import { thumb, offsetAt, initial } from '../lib/ui/kit.ts'
@@ -19,6 +19,14 @@ test('every colour has the same names in every look, and the first is the defaul
   t.equal(find('lumen').name, 'lumen')
   t.equal(findLook(null).name, 'signal')
   t.equal(findLook('from a later version').name, 'signal')
+})
+
+test('a new ekho starts in calm, and one already in use stays as it was', (t) => {
+  t.equal(startingLook(null), 'calm')
+  t.equal(startingLook({ onboarded: false }), 'calm', 'the first run not finished')
+  t.equal(startingLook({ onboarded: true }), 'signal', 'from before there was a choice')
+  t.equal(startingLook({ onboarded: true, look: 'calm' }), 'calm')
+  t.equal(startingLook({ onboarded: false, look: 'signal' }), 'signal')
 })
 
 test('a colour and a look change the one set every screen reads', (t) => {

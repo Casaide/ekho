@@ -172,8 +172,8 @@ shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
 # Each step and the taps that reach it: get started, the radio's and IRC's
 # set up from the ways page, next on it, and linking from the welcome.
 n=0
-for step in 'welcome:' 'look:77,436' 'ways:77,436 53,474' 'radio:77,436 53,474 329,323' \
-  'irc:77,436 53,474 329,400' 'you:77,436 53,474 53,486'; do
+for step in 'welcome:' 'look:77,415' 'ways:77,415 53,478' 'radio:77,415 53,478 329,335' \
+  'irc:77,415 53,478 329,414' 'you:77,415 53,478 53,501'; do
   shot "$home/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
   n=$((n + 1))
 done

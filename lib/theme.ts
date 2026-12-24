@@ -73,16 +73,19 @@ const MONOSPACE: Record<string, string> = {
   win32: 'Consolas'
 }
 
-// In the order they're offered; the first is the default.
+// The one ekho began with.
+const signal: Look = {
+  name: 'signal',
+  about: 'like a terminal',
+  glow: true,
+  font: MONOSPACE[Bare.platform] ?? 'monospace'
+}
+
+// In the order they're offered: the first is what a new ekho starts in
+// (`startingLook`). Calm is in the system's own font.
 export const looks: Look[] = [
-  {
-    name: 'signal',
-    about: 'like a terminal',
-    glow: true,
-    font: MONOSPACE[Bare.platform] ?? 'monospace'
-  },
-  // The system's own font.
-  { name: 'calm', about: 'soft and simple', glow: false, font: undefined }
+  { name: 'calm', about: 'soft and simple', glow: false, font: undefined },
+  signal
 ]
 
 // Signal in green, the first look, from the mockups: a dark terminal, phosphor
@@ -276,7 +279,7 @@ export const themes: Theme[] = [
 
 const colors: Colors = { ...green }
 // What's on now.
-const current = { look: looks[0], theme: themes[0] }
+const current = { look: signal, theme: themes[0] }
 
 // By name; the default for a name there isn't (one saved by a later version,
 // say).
@@ -285,7 +288,14 @@ export function find(name: string | null | undefined): Theme {
 }
 
 export function findLook(name: string | null | undefined): Look {
-  return looks.find((look) => look.name === name) ?? looks[0]
+  return looks.find((look) => look.name === name) ?? signal
+}
+
+// The look an ekho opens in, from what it saved: the one chosen, signal for
+// one in use since before there was a choice, and calm for a new one.
+export function startingLook(saved: { look?: string; onboarded?: boolean } | null): string {
+  if (saved?.look !== undefined) return saved.look
+  return saved?.onboarded === true ? signal.name : looks[0].name
 }
 
 // The whole app in a colour and a look.
