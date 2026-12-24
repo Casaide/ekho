@@ -24,9 +24,10 @@ export function bridgedAs(name: string, nick: string): boolean {
   if (!/.\|(mt|mc)$/i.test(nick)) return false
   const signs = name.replace(/[ -~]/g, (c) => (/[\w\-[\]{}\\|^`]/.test(c) ? c : '_'))
   const [written, theirs] = [signs.toLowerCase(), bare(nick).toLowerCase()]
-  // A letter of up to 4 bytes may not have fitted.
-  const full = b4a.byteLength(nick) > NICK - 4
-  return full ? written.startsWith(theirs) : written === theirs
+  if (!written.startsWith(theirs)) return false
+  // Cut only where the next letter wouldn't have fitted.
+  const [next = ''] = written.slice(theirs.length)
+  return next === '' || b4a.byteLength(nick + next) > NICK
 }
 
 // Text for a line in a list, its mentions as names.

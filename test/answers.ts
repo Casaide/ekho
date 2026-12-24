@@ -494,6 +494,20 @@ test("a reply and a reaction seen on irc first become the radio's too", (t) => {
   t.equal(snow.reactions!.length + (on.get(snow) ?? []).length, 1, 'and one 👍')
 })
 
+test('the same answer to two messages, seen on irc first, stays with each', (t) => {
+  const { messenger, room, say, hear } = bridged()
+  say('Lena_hill|mt', 'coming on friday then?')
+  say('Lena_hill|mt', 'bring the ropes too?')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: coming on...": yes')
+  say('Ivo|mt', '↩️ "Lena_hill|mt: bring the...": yes')
+  hear('coming on friday then?', { id: 41 })
+  hear('bring the ropes too?', { id: 42 })
+  hear('yes', { from: '!0b1a6000', name: 'Ivo', id: 43, reply: 41 })
+  const [, , friday, ropes] = messenger.thread(room)
+  t.deepStrictEqual([friday.packet, friday.reply!.packet], [43, 41])
+  t.equal(ropes.via, 'irc')
+})
+
 test("a name cut to fit a nick is still that radio's", (t) => {
   const { messenger, room, say, hear, quiet } = bridged()
   say('The_old_hut_above_the_villa|mt', 'come on over')
@@ -504,6 +518,11 @@ test("a name cut to fit a nick is still that radio's", (t) => {
   say('The_old|mt', 'fire is lit')
   hear('fire is lit', { id: 42, name: 'The old hut' })
   t.equal(messenger.thread(room).length, 3, "one with room left wasn't cut")
+
+  quiet()
+  say('Old_mill_by_the_river_W|mt', 'test')
+  hear('test', { id: 43, name: 'Old mill by the river W 2' })
+  t.equal(messenger.thread(room).length, 5, 'nor one a letter short of full')
 })
 
 test('from someone joined across both paths, irc first, too', (t) => {

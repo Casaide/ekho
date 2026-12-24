@@ -3058,8 +3058,15 @@ export default class Messenger extends EventEmitter {
     if (m.direct || !m.id || m.emoji || contact.nicks.length === 0) return false
     if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
     const words = same(m.text)
-    // On IRC a reply quotes what it answers.
-    const said = (text: string) => (m.reply ? (readReply(text)?.answer ?? text) : text)
+    const answered = m.reply ? this._byPacket(contact, m.reply) : null
+    // On IRC a reply quotes what it answers: the same answer to something else
+    // is another line.
+    const said = (text: string) => {
+      const quoted = m.reply ? readReply(text) : null
+      if (quoted === null) return text
+      const fits = answered === null || quotedAs(quoted.words).includes(this._quotable(answered))
+      return fits ? quoted.answer : text
+    }
     const copy = recent(
       this.thread(contact),
       this.now(),
@@ -3072,7 +3079,6 @@ export default class Messenger extends EventEmitter {
     )
     if (copy === undefined) return false
     const { text, name: from, from: address, id: packet, hops } = m
-    const answered = m.reply ? this._byPacket(contact, m.reply) : null
     // What it answers isn't here by its packet: its words still say it.
     const reply = answered === null ? {} : { text, reply: this._quote(answered, m.reply!) }
     Object.assign(copy, { via: 'lora', from, address, packet, hops, ...reply })
