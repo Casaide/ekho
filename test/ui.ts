@@ -951,14 +951,15 @@ test('moved to the new look: said until answered, and undo puts the old one back
     ui.on('look', (name: string) => said.push(name))
     return said
   }
-  const shows = (ui: any) => texts(ui.root).includes('ekho has a new look')
+  const shows = (ui: any) =>
+    texts(ui.root).includes('ekho has a new look') && ui._moved.style.display !== 'none'
   t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
 
   const kept = new Ui(new Messenger(), actions(), opts)
   let said = told(kept)
   t.ok(shows(kept))
   kept.open('settings')
-  t.ok(shows(kept), 'on every screen')
+  t.ok(shows(kept), 'there until answered')
   await press(kept, 'Keep it')
   t.notOk(shows(kept))
   t.equal(kept.look, 'calm')
@@ -966,18 +967,27 @@ test('moved to the new look: said until answered, and undo puts the old one back
 
   const undone = new Ui(new Messenger(), actions(), opts)
   said = told(undone)
+  undone.showError('devices were disconnected')
+  undone.open('profile')
+  t.notOk(shows(undone), 'not over a form undo would empty')
+  undone.goBack()
+  undone._keyboard(300)
+  t.notOk(shows(undone), 'nor over the keys')
+  undone._keyboard(0)
   await press(undone, 'Undo')
   t.notOk(shows(undone))
   t.equal(undone.look, 'signal')
   t.equal(undone.theme, 'pink')
-  t.deepStrictEqual(said, ['told', 'pink', 'signal'])
+  t.ok(texts(undone.root).includes('devices were disconnected'), 'an error stays unread')
+  undone.undoLook()
+  t.deepStrictEqual(said, ['pink', 'signal', 'told'])
 
   const chose = new Ui(new Messenger(), actions(), opts)
   said = told(chose)
   chose.setTheme('purple')
   t.notOk(shows(chose), 'choosing another answers it')
   t.equal(chose.look, 'calm')
-  t.deepStrictEqual(said, ['told', 'purple'])
+  t.deepStrictEqual(said, ['purple', 'told'])
 
   t.notOk(shows(new Ui(new Messenger(), actions(), { compact: true })), 'not to anyone else')
 })

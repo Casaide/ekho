@@ -43,6 +43,7 @@ test('one in use before there were looks is moved once, and keeps what it had un
 
   const pink = starting({ onboarded: true, theme: 'pink' })
   t.deepStrictEqual(pink.before, { look: 'signal', theme: 'pink' }, 'with the colour they chose')
+  t.deepStrictEqual(starting({ ...pink, onboarded: true, look: null }), pink, 'a damaged look')
   t.deepStrictEqual(starting({ onboarded: true, ...before }), { ...before, before: null }, 'undone')
 })
 

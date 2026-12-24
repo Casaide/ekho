@@ -320,7 +320,8 @@ export function starting(
   return {
     look: 'calm',
     theme: 'lumen',
-    before: used ? { look: signal.name, theme: saved?.theme ?? themes[0].name } : null
+    before:
+      saved?.before ?? (used ? { look: signal.name, theme: saved?.theme ?? themes[0].name } : null)
   }
 }
 

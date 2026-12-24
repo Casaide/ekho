@@ -244,6 +244,9 @@ export type Page = (typeof PAGES)[number]
 // The two screens at the bottom of the stack: chats, the home, and settings.
 const TABS: Page[] = ['chats', 'settings']
 
+// Where being moved to the new look is said (`_placeMoved`).
+const MOVED_ON: Page[] = [...TABS, 'thread']
+
 // Being woken while ekho is closed, as the devices screen shows it: where
 // it stands, the push app in use, and those installed.
 export interface Waking {
@@ -438,6 +441,8 @@ export default class Ui extends EventEmitter {
   _taps: number
   _banner: any
   _moved: any
+  _typing: boolean
+  _error: { message: string; action?: { label: string; fn: () => void } } | null
   _stage: any
   _left: any
   _center: any
@@ -599,6 +604,8 @@ export default class Ui extends EventEmitter {
     this.theme = theme.current.theme.name
     this.look = theme.current.look.name
     this.before = opts.before ?? null
+    this._typing = false
+    this._error = null
     this.developer = opts.developer ?? false
     this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
@@ -692,6 +699,8 @@ export default class Ui extends EventEmitter {
   }
 
   _keyboard(height: number): void {
+    this._typing = height > 0
+    this._placeMoved()
     this.root.style = {
       ...this.root.style,
       paddingBottom: height > 0 ? height : 'env(safe-area-inset-bottom)'
@@ -781,22 +790,37 @@ export default class Ui extends EventEmitter {
     ])
   }
 
-  // Told of the new look, and it stays. `told` tells whoever saves it.
+  // On the main screens only, as undo builds every screen again and others
+  // have fields it would empty; and never between a message and the keys.
+  _placeMoved(): void {
+    if (this._moved === null) return
+    const shown = MOVED_ON.includes(this.page) && !this._typing
+    this._moved.style = { ...this._moved.style, display: shown ? 'flex' : 'none' }
+  }
+
+  // Told of the new look, and it stays.
   keepLook(): void {
-    if (this.before === null) return
-    this.before = null
-    this._moved.destroy()
-    this._moved = null
-    this.emit('told')
+    if (this._answered()) this.emit('told')
   }
 
   // The look and colour they had, both back at once.
   undoLook(): void {
-    const { look, theme: colour } = this.before!
-    this.keepLook()
-    this._wear(colour, look)
+    const { before } = this
+    if (!this._answered()) return
+    this._wear(before!.theme, before!.look)
     this.emit('theme', this.theme)
     this.emit('look', this.look)
+    this.emit('told')
+  }
+
+  // The card, if it's up, goes. `told` tells whoever saves it, last: ending
+  // before then, what they had is still kept.
+  _answered(): boolean {
+    if (this.before === null) return false
+    this.before = null
+    this._moved.destroy()
+    this._moved = null
+    return true
   }
 
   // A tap on the app's name in settings: the seventh turns developer
@@ -816,16 +840,18 @@ export default class Ui extends EventEmitter {
 
   // Another colour, by name. `theme` tells whoever saves it.
   setTheme(name: string): void {
-    this.keepLook()
+    const told = this._answered()
     this._wear(name, this.look)
     this.emit('theme', this.theme)
+    if (told) this.emit('told')
   }
 
   // Another look, by name. `look` tells whoever saves it.
   setLook(name: string): void {
-    this.keepLook()
+    const told = this._answered()
     this._wear(this.theme, name)
     this.emit('look', this.look)
+    if (told) this.emit('told')
   }
 
   // Put them on, and build every screen again in them: each reads the colours
@@ -855,6 +881,7 @@ export default class Ui extends EventEmitter {
     this._chats.requests = requests
     this._onboarding.restore(first)
     this.form.restore(login)
+    if (this._error !== null) this.showError(this._error.message, this._error.action)
     this.render()
     this._settings.at = settings
   }
@@ -1686,6 +1713,7 @@ export default class Ui extends EventEmitter {
   // A short plain line over the working app, never a stack: what went
   // wrong in a few words, dismissed with a tap. The details are in the log.
   showError(message: string, action?: { label: string; fn: () => void }): void {
+    this._error = { message, action }
     clear(this._banner)
     this._banner.style = {
       flexDirection: 'row',
@@ -1714,6 +1742,7 @@ export default class Ui extends EventEmitter {
   }
 
   hideError(): void {
+    this._error = null
     clear(this._banner)
     this._banner.style = { display: 'none' }
   }
@@ -2109,6 +2138,7 @@ export default class Ui extends EventEmitter {
 
     const full = this.page === 'onboarding'
     const split = !this.compact && !full
+    this._placeMoved()
 
     this._stage.style = { flex: 1, display: split ? 'none' : 'flex' }
     this._panes.style = { flex: 1, flexDirection: 'row', display: split ? 'flex' : 'none' }
