@@ -4679,13 +4679,17 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   await until(() => sheet().box !== null && sheet().box !== box)
   t.equal(sheet().box.contentOffset.y, 60, 'however busy')
   // Shorter now, so it ends above that place: the reader isn't held at its end.
+  // (Lists of screens tested before this one may still scroll.)
   let shorter: any = null
+  const down = ui._thread._down
+  ui._thread._down = (sheet, long, ...rest) => {
+    shorter = long
+    down.call(ui._thread, sheet, long, ...rest)
+  }
   Object.defineProperty(scroller, 'contentOffset', {
     ...real,
     set(value) {
-      if (this === ui._thread._list) return real.set!.call(this, value)
-      shorter = this
-      real.set!.call(this, { y: Math.min(value.y, 30) })
+      real.set!.call(this, this === shorter ? { y: Math.min(value.y, 30) } : value)
     }
   })
   stream.serve(':pat!u@h PRIVMSG #hills :four\r\n')
