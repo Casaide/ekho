@@ -269,6 +269,8 @@ export default class ControlsScreen {
     if (!open) return box
     const lines = this.ui.fleets!.log(contact.fleet!, thing.key)
     if (lines.length === 0) box.appendChild(says('nothing yet.'))
+    // Another record began meanwhile, shorter than the page shown.
+    if (this._from >= lines.length) this._from = 0
     let day = dayLabel(now, now)
     for (const one of lines.slice(this._from, this._from + LINES)) {
       const its = dayLabel(one.at, now)

@@ -905,8 +905,13 @@ test('the log of a thing opens at a tap, also where no record is kept', async (t
   t.notOk(shown().includes('n 40'), 'a page at a time')
   await press(ui, 'newer')
   t.ok(shown().includes('n 40'))
+  await press(ui, 'older')
+  fleets._fleets.get(key)!.log.clear()
+  event(41)
+  await until(() => shown().includes('n 41'))
+  t.notOk(shown().includes('newer'), 'begun anew, it shows from its start')
   await press(ui, 'hide log')
-  t.notOk(shown().includes('n 40'))
+  t.notOk(shown().includes('n 41'))
 })
 
 test('nothing an event carries costs it its line, or fills the memory', async (t) => {
