@@ -51,6 +51,26 @@ export function text(value: string, style: object, lines = 0): any {
     // its own box when it's measured again without being placed. The line
     // height alone leaves the room it needs.
     if (Bare.platform === 'android') t._pad = () => {}
+  } else if (Bare.platform === 'android') {
+    roomy(t)
+  }
+  return t
+}
+
+// A text whose box holds all its lines. bare-native gives it its line height
+// for each, but Android can draw them taller: it spaces them by what the line
+// height adds to letters of its own size, so bigger ones take more, and so do
+// emoji and other scripts. A long message then lost its last lines.
+// `_leading` is what the line height leaves over all the lines, in pixels, and
+// less than nothing by what's missing; `_lineHeight` is the same line height
+// in pixels.
+export function roomy(t: any): any {
+  const measure = t._layout.measure
+  t._layout.measure = (...args: number[]) => {
+    const { width, height } = measure(...args)
+    if (t._leading >= 0) return { width, height }
+    const pixel = t.style.lineHeight / t._lineHeight
+    return { width, height: height + Math.ceil(-t._leading * pixel) }
   }
   return t
 }
