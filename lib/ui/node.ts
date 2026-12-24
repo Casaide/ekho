@@ -253,7 +253,7 @@ export function joinElsewhere(holder: Contact): string {
   return (
     "if they're the same person, open " +
     displayName(holder) +
-    ' and join them under "same person as".'
+    ', tap edit and join them under "same person as".'
   )
 }
 

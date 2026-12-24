@@ -28,6 +28,8 @@ import {
 } from './kit.ts'
 import { Echo } from './echo.ts'
 import { icon, glyph, networkMark } from './icons.ts'
+import Swipe from './swipe.ts'
+import type { Swipes } from './swipe.ts'
 import style from './style.ts'
 import { statusEcho, paintStatus, toneColor } from './status.ts'
 
@@ -58,6 +60,9 @@ export default class Chats {
   searching: boolean
   // Each row by what it shows, to reuse; and what shows when there are none.
   _rows: Map<string, any>
+  // The row swiped open, if one is: another touched, or the list scrolled,
+  // shuts it.
+  swiped: { open: Swipe | null }
   _empty: any
   _start: any
   // Showing message requests instead of chats.
@@ -121,6 +126,7 @@ export default class Chats {
       () => this.search(true)
     )
     this._rows = new Map()
+    this.swiped = { open: null }
     this.requests = false
     this._requestsRow = view({})
     this._requestsKey = ''
@@ -143,6 +149,7 @@ export default class Chats {
       )
     ])
     this._list = scroll({ paddingTop: 6 })
+    this._list.on('scroll', () => this.swiped.open?.shut())
 
     this.root = view({ flex: 1 }, [
       topBar([
@@ -379,8 +386,9 @@ export default class Chats {
       ])
     }
 
-    return press(
-      view({ backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' }, [
+    const row = view(
+      { backgroundColor: selected ? colors.panel : colors.ground, cursor: 'pointer' },
+      [
         view(look.bar),
         view({ ...look.box, paddingVertical: 12 }, [
           // Online, or a live room: a lit dot on the corner of its face.
@@ -428,10 +436,31 @@ export default class Chats {
           ])
         ]),
         view(look.divider)
-      ]),
-      () => this.ui.pick(contact),
-      undefined,
-      () => this.ui.clear(contact)
+      ]
     )
+    return new Swipe(row, () => this.ui.pick(contact), this._swipes(contact, unread), this.swiped)
+      .root
+  }
+  // What swiping a chat does: right, read or unread; left, a pin and taking
+  // it off the list, which a long swipe does too. Not for a pinned one, which
+  // stays until it's unpinned. Among requests, right goes back to chats.
+  _swipes(contact: Contact, unread: number): Swipes {
+    const { messenger } = this.ui
+    const pinned = this.ui.isPinned(contact)
+    const pin = {
+      name: pinned ? 'unpin' : 'pin',
+      icon: 'pin' as const,
+      run: () => this.ui.pin(contact, !pinned)
+    }
+    const remove = { name: 'remove', icon: 'clear' as const, run: () => this.ui.clear(contact) }
+    const read =
+      unread > 0
+        ? { name: 'read', icon: 'read' as const, run: () => messenger.markRead(contact) }
+        : { name: 'unread', icon: 'unread' as const, run: () => messenger.markUnread(contact) }
+    return {
+      right: this.requests || (unread === 0 && !messenger.canUnread(contact)) ? null : read,
+      left: this.requests ? [] : [pin],
+      away: pinned ? null : remove
+    }
   }
 }

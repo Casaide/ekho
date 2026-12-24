@@ -496,9 +496,12 @@ export default {
     // Who can read what's sent, once asked for: marked in its lock's colour.
     told(locked: boolean) {
       return {
-        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
-        bar: { width: 2, backgroundColor: locked ? colors.accent : colors.irc },
-        words: { color: colors.soft, fontSize: 12, lineHeight: 18, flex: 1 }
+        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 6 },
+        bar: { width: 3, borderRadius: 1.5, backgroundColor: locked ? colors.accent : colors.irc },
+        // The one thing to know, and the rest under it.
+        who: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: 'bold' },
+        words: { color: colors.soft, fontSize: 13, lineHeight: 19 },
+        path: { color: colors.muted, fontSize: 12 }
       }
     },
     // Something to know about what was just asked for.
@@ -507,7 +510,7 @@ export default {
       return {
         box: { ...box, cursor: 'pointer' },
         bar: { ...bar, backgroundColor: colors.edge },
-        words: { ...words, color: colors.text },
+        words: { ...words, color: colors.text, flex: 1 },
         close: {
           width: 18,
           height: 18,

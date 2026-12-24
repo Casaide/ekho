@@ -1047,7 +1047,7 @@ export default class Messenger extends EventEmitter {
       displayName(holder) +
       ', ' +
       knownFrom(holder) +
-      '. if they are one person, join them with "same person as" in their info'
+      '. if they are one person, join them with "same person as", under edit in their info'
     if (this.thread(contact).some((m) => m.notice === true && m.text === text)) return
     this._push(contact, {
       id: randomId(),
@@ -2190,6 +2190,26 @@ export default class Messenger extends EventEmitter {
     // last it numbered.
     const known = lastKnown(thread)
     if (known !== null) this._ask({ type: 'read', contact: contact.id, id: known })
+  }
+
+  // Marked by hand to come back to: its last line received counts as unread,
+  // on this device, until the chat is next read.
+  markUnread(contact: Contact): void {
+    this._lastGot(contact)!.unseen = true
+    this.emit('read', contact)
+  }
+
+  // Whether there's a line in it to be unread.
+  canUnread(contact: Contact): boolean {
+    return this._lastGot(contact) !== null
+  }
+
+  _lastGot(contact: Contact): Message | null {
+    const thread = this.thread(contact)
+    const got = (m: Message) => m.state === 'received' && m.notice !== true
+    // An emoji shown on a message is no line to read.
+    const last = thread.findLast((m) => got(m) && !isReaction(m.text))
+    return last ?? null
   }
 
   // Read up to a message, by its id, as another linked device said: never

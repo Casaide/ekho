@@ -22,7 +22,6 @@ import {
   heading
 } from './kit.ts'
 import { allPrivate } from './privacy.ts'
-import style from './style.ts'
 
 // `~/send to`: something shared from another app, and the chats it can go
 // to, the most recent first. Picking one puts it in that chat's message box,

@@ -23,6 +23,7 @@ import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
+import type { Privacy } from './privacy.ts'
 import { parts, links, site, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
@@ -260,8 +261,9 @@ export default class Thread {
   _lock: any
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
-  _privacy: any
   _told: any
+  // What it says as drawn, so it's drawn again only when that changes.
+  _toldAs: string
   _explained: string | null
   _drafts: Drafts
   _writing: string | null
@@ -409,8 +411,8 @@ export default class Thread {
     })
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
-    this._privacy = text('', style.composer.told(true).words)
-    this._told = view({ display: 'none' }, [view({}), this._privacy])
+    this._told = view({ display: 'none' })
+    this._toldAs = ''
     this._explained = null
     this._drafts = new Map()
     this._writing = null
@@ -2168,8 +2170,7 @@ export default class Thread {
       },
       () => this._hold(msg),
       // Swiped left, it's answered, and slides back.
-      () => this._reply(msg),
-      true
+      () => this._reply(msg)
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
@@ -3062,6 +3063,7 @@ export default class Thread {
     const via = this._next(contact)
     const { messenger } = this.ui
     let why = ''
+    let way: Way | null = null
     if (via !== this._via(contact)) why = '/msg always goes over irc.'
     // A channel's reason is its own; the rest are about a person's radio.
     else if (contact.channel) {
@@ -3076,8 +3078,8 @@ export default class Thread {
       if (sealed && via === 'lora') why = 'their radio was heard, so it goes by radio.'
       else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
       else if (via !== 'lora' || messenger.radioLock(contact) !== 'locked') {
-        if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
-        why += 'add ' + this.ui.called(contact).name + ' in person to talk privately.'
+        if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard."
+        way = this._toPrivate(contact)
       }
     }
     const across = via === 'log' && messenger.across.has(contact.id)
@@ -3087,13 +3089,79 @@ export default class Thread {
     this._lock.appendChild(padlock(lock.locked, 11))
     this._route.text = style.say(lock.word)
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
-    this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
-      .filter((line) => line !== '')
-      .map((line) => style.say(line, [this.ui.called(contact).name]))
-      .join('\n')
+    this._tell(contact, lock, [lock.more, why], way, across ? DIRECTLY : goes(via))
+    this._told.style = {
+      ...style.composer.told(lock.locked).box,
+      display: this._explained === contact.id ? 'flex' : 'none'
+    }
+  }
+
+  // Who can read it, said first and loudest; why, and how to talk privately,
+  // a tap away where it can be; and how it goes, last.
+  _tell(contact: Contact, lock: Privacy, why: string[], way: Way | null, path: string): void {
+    const lines = why.filter((line) => line !== '')
+    const as = [contact.id, lock.locked, lock.who, ...lines, way?.words, way?.label, path].join(
+      '\n'
+    )
+    if (as === this._toldAs) return
+    this._toldAs = as
+    clear(this._told)
     const look = style.composer.told(lock.locked)
-    this._told.children[0].style = look.bar
-    this._told.style = { ...look.box, display: this._explained === contact.id ? 'flex' : 'none' }
+    const names = [this.ui.called(contact).name, displayName(contact)]
+    const about = view({ flex: 1, gap: 6 }, [
+      text(style.say(lock.who, names), look.who),
+      ...lines.map((line) => text(style.say(line, names), look.words))
+    ])
+    if (way !== null) {
+      about.appendChild(text(style.say(way.words, names), look.words))
+      if (way.label !== null) {
+        const box = { ...primary(), marginTop: 4, marginBottom: 2, fontSize: 13 }
+        about.appendChild(button(way.label, way.go, box))
+      }
+    }
+    about.appendChild(text(style.say(path), look.path))
+    const close = press(view(style.composer.note().close, [glyph('clear', colors.muted)]), () =>
+      this._explainRoute()
+    )
+    for (const node of [view(look.bar), about, close]) this._told.appendChild(node)
+  }
+
+  // How to talk privately with someone nothing private reaches yet.
+  _toPrivate(contact: Contact): Way | null {
+    const { messenger, setup, nearby } = this.ui
+    const { name } = this.ui.called(contact)
+    if (messenger.isBridge(contact)) return null
+    if (!setup.nostr || !messenger.canConnect(contact)) {
+      return {
+        words: 'add ' + name + ' in person to talk privately.',
+        label: nearby === null ? null : 'add in person',
+        go: () => this.ui.lookNearby()
+      }
+    }
+    if (messenger.asking(contact) !== null) {
+      return {
+        words: name + ' wants to connect on ekho, to talk privately.',
+        label: 'see more',
+        go: () => this.ui.showInfo(contact)
+      }
+    }
+    if (messenger.asked(contact)) {
+      return {
+        words:
+          'you asked ' + name + ' to connect on ekho. you can talk privately once they say yes.',
+        label: null,
+        go: () => {}
+      }
+    }
+    return {
+      words:
+        'to talk privately, ask ' + name + ' to connect on ekho. it sends them a short message.',
+      label: 'ask to connect',
+      go: () => {
+        messenger.connect(contact)
+        this.ui.render()
+      }
+    }
   }
 
   // What's typed is its conversation's: another one has its own, so nothing
@@ -3647,6 +3715,13 @@ function afresh(msg: Message): any {
     text(msg.text + ' · ' + clock(msg.time), look.words),
     view(look.line)
   ])
+}
+
+// How to talk privately with someone: in words, and with a tap where it can be.
+interface Way {
+  words: string
+  label: string | null
+  go: () => void
 }
 
 // Where who can read it changes, with the lock: a bar across the chat once
