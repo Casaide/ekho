@@ -69,6 +69,7 @@ export default {
     letter: 10,
     align: () => 'left',
     fits: true,
+    quiet: true,
     inset: 0,
     box(mine: boolean, selected: boolean, failed: boolean): object {
       const ground = mine ? colors.mine : colors.theirs

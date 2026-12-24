@@ -51,6 +51,9 @@ export default {
     align: (mine: boolean) => (mine ? 'right' : 'left'),
     // As wide as its words, or as a message gets.
     fits: false,
+    // Only what's needed to read a channel: a name once over what someone says
+    // in one go, and the rest in the details.
+    quiet: false,
     // What it answers and its reactions, in from its sides.
     inset: 12,
     box(_mine: boolean, selected: boolean, _failed: boolean): object {

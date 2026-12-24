@@ -955,6 +955,8 @@ export default class Thread {
     let day = -1
     let side: boolean | null = null
     let sealed: boolean | null = null
+    // The message just over this one, with nothing between them.
+    let last: { node: any; msg: Message } | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
@@ -992,7 +994,12 @@ export default class Thread {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
       }
       side = mine
-      const node = reuse(this._key(contact, msg), () => this._message(contact, msg))
+      const goesOn =
+        last !== null && wanted.at(-1) === last.node && this._goesOn(contact, last.msg, msg)
+      const node = reuse(this._key(contact, msg) + goesOn, () =>
+        this._message(contact, msg, goesOn)
+      )
+      last = { node, msg }
       views.set(msg.id, node)
       wanted.push(node)
       hiddenRow(String(msg.id))
@@ -1534,13 +1541,100 @@ export default class Thread {
     this.render()
   }
 
-  _message(contact: Contact, msg: Message): any {
+  // Whether a message in a channel goes on from the one over it: the same
+  // person soon after, with nothing new to say of either. One name does.
+  _goesOn(contact: Contact, before: Message, msg: Message): boolean {
+    if (!style.message.quiet || !contact.channel || msg.state !== 'received') return false
+    if (msg.time - before.time > TOGETHER || before.state !== 'received') return false
+    if (this._reactedAlone(contact, msg)) return this._reactedAlone(contact, before)
+    return (
+      !this._reactedAlone(contact, before) &&
+      this._says(contact, msg) === this._says(contact, before)
+    )
+  }
+
+  // All that's said over a message in a channel but its time.
+  _says(contact: Contact, msg: Message): string {
+    const { messenger } = this.ui
+    const { name, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
+    return [
+      name,
+      network,
+      messenger.sender(msg)?.id,
+      msg.source,
+      this._doubts(contact, msg),
+      contact.places.length > 0 ? this._path(msg) : '',
+      wentPrivate(messenger, contact, msg)
+    ].join('\u0000')
+  }
+
+  // Whether something about who sent it has to be said beside their name.
+  _doubts(contact: Contact, msg: Message): string {
+    const { messenger } = this.ui
+    const looks = messenger.lookalike(contact, msg)
+    return [
+      looks === null ? '' : displayName(looks),
+      changed(messenger.trust(msg), msg) ?? '',
+      msg.automated === undefined ? '' : 'automated'
+    ].join('')
+  }
+
+  // A reaction to a message that isn't here, in a look where one is a line
+  // of its own rather than a message.
+  _reactedAlone(contact: Contact, msg: Message): boolean {
+    return (
+      style.message.quiet &&
+      contact.channel &&
+      msg.state === 'received' &&
+      msg.repeats === undefined &&
+      msg.source === undefined &&
+      loneReaction(msg.text) !== null &&
+      this._doubts(contact, msg) === ''
+    )
+  }
+
+  // That line: who, and the emoji. The rest is a tap away.
+  _aloneLine(contact: Contact, msg: Message, goesOn: boolean): any {
+    const selected = this._open !== null && this._open.id === msg.id
+    const small = { color: colors.muted, fontSize: 12, lineHeight: 18 }
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          gap: 5,
+          paddingHorizontal: 6,
+          paddingVertical: 3,
+          marginTop: goesOn ? CLOSER : 0,
+          alignSelf: 'flex-start',
+          maxWidth: '85%',
+          borderRadius: 8,
+          backgroundColor: selected ? colors.panel : colors.ground,
+          cursor: 'pointer'
+        },
+        [
+          view({ flexShrink: 1 }, [
+            text(this.ui.calledIn(contact, msg, this._named(contact, msg)).name, small, 1)
+          ]),
+          text('reacted ' + loneReaction(msg.text), small)
+        ]
+      ),
+      () => this._toggle(msg),
+      () => this._hold(msg)
+    )
+  }
+
+  // `goesOn`: from the message over it (`_goesOn`), so under the same name.
+  _message(contact: Contact, msg: Message, goesOn = false): any {
+    if (this._reactedAlone(contact, msg)) return this._aloneLine(contact, msg, goesOn)
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
+    // Theirs in a channel begin with who, where that's what is read first.
+    const named = style.message.quiet && contact.channel && !mine
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, and in a channel theirs carry a name.
-    const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
+    const head = named ? [] : [time]
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     // Filled by `_lockLines`.
@@ -1560,15 +1654,18 @@ export default class Thread {
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
         const name = text(from, {
-          color: known ? colors.accent : colors.text,
-          fontSize: 11,
+          color: known ? colors.accent : named ? colors.soft : colors.text,
+          fontSize: named ? 12 : 11,
           fontWeight: 'bold'
         })
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
         const who =
           network === null
             ? [name]
-            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.muted)]
+            : [
+                view({ flexShrink: 1 }, [name]),
+                view({ opacity: named ? 0.6 : 1 }, [networkMark(network, colors.muted)])
+              ]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
@@ -1658,10 +1755,12 @@ export default class Thread {
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
-    if (translated || coming) {
+    // In a quiet look its details say so, with the original.
+    if ((translated || coming) && !style.message.quiet) {
       const word = coming ? 'translating' : 'translated'
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
+    if (named) head.push(time)
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
     if (urls.length > 0 && !plain && !failed) {
@@ -1760,7 +1859,7 @@ export default class Thread {
           ]
     // Over the message; or under it, where no name is there to say whose it is.
     const under = look.under && !contact.channel
-    const above = under ? [] : [top]
+    const above = under || goesOn ? [] : [top]
     const answers = (name: string, said: string, paddingHorizontal: number) =>
       text(
         '↩️ ' + name + ': ' + said,
@@ -1836,7 +1935,9 @@ export default class Thread {
               this._unlocked.add(msg.id)
               this.render()
             },
-            { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
+            look.quiet
+              ? { color: colors.accent, fontSize: 12, paddingHorizontal: 14, paddingVertical: 4 }
+              : { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
       : [...new Set(urls.slice(0, 2))].flatMap((url) => {
@@ -1857,7 +1958,12 @@ export default class Thread {
           return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
     if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
-    const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
+    const whole = {
+      gap: 6,
+      alignSelf: mine ? 'flex-end' : 'flex-start',
+      width: '85%',
+      marginTop: goesOn ? CLOSER : 0
+    }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
     const choices = this.ui.messenger.choices(msg)
@@ -3361,6 +3467,11 @@ const EARLY = 20
 const PADDING = 16
 // How soon after SEND asks another tap is taken for the same one.
 const QUICK = 600
+// How soon after another a message still goes on from it, and how much nearer it
+// is drawn: the list leaves 14 between messages.
+const TOGETHER = 5 * 60_000
+const CLOSER = -10
+
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40

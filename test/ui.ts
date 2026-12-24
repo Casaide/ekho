@@ -936,6 +936,40 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.page, 'chats', 'back still works')
 })
 
+test('a busy channel in calm: one name over what someone says in one go', (t) => {
+  let now = Date.UTC(2026, 0, 5, 12, 0)
+  const messenger = new Messenger({ ircChannels: ['#sofia'], now: () => now })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm' })
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  const say = (nick: string, words: string, later = 0) => {
+    now += later
+    stream.serve(':' + nick + '!u@host PRIVMSG #sofia :' + words + '\r\n')
+  }
+  const names = (name: string) => {
+    ui.select(messenger.contacts.get('#sofia')!)
+    ui.render()
+    return texts(ui._thread.root).filter((s: string) => s === name).length
+  }
+  say('mira', 'the path is open')
+  say('mira', 'bring poles', 60_000)
+  t.equal(names('mira'), 1, 'soon after, under the same name')
+  say('ivo', 'see you there', 60_000)
+  say('mira', 'at nine', 60_000)
+  t.equal(names('mira'), 2, 'named again once someone else spoke')
+  say('mira', 'or ten', 6 * 60_000)
+  t.equal(names('mira'), 3, 'and after a while')
+
+  say('ivo', '↩️ 👍', 1000)
+  say('ivo', 'good', 1000)
+  const shown = texts(ui._thread.root)
+  t.ok(names('ivo') === 3, 'a reaction to something not here never names what comes next')
+  t.ok(texts(ui._thread.root).includes('reacted 👍'), 'and is a line of its own')
+  t.ok(shown.includes('bring poles'))
+})
+
 test('moved to the new look: said until answered, and undo puts the old one back', async (t) => {
   const before = { look: 'signal', theme: 'pink' }
   const opts = { compact: true, theme: 'lumen', look: 'calm', before }
