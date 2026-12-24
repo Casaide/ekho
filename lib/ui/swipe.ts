@@ -19,8 +19,16 @@ export interface Swipes {
   back: (() => void) | null
 }
 
+// What the rows of a list share: the one open, if any, and being told whether
+// one is aside.
+export interface Others {
+  open: Swipe | null
+  moved: (aside: boolean) => void
+}
+
 // How wide each button is, and how far a swipe goes for the one on the right.
 const BUTTON = 80
+const MAC = Bare.platform === 'darwin'
 const RIGHT = 92
 const BACK = 70
 // Let go past this, it counts; short of it, it slides back.
@@ -40,7 +48,7 @@ export default class Swipe {
   at: number
 
   _acts: Swipes
-  _others: { open: Swipe | null }
+  _others: Others
   _behind: any
   // Which side is drawn behind it, so it's drawn once a swipe.
   _drawn: 'right' | 'left' | 'far' | null
@@ -50,13 +58,7 @@ export default class Swipe {
   // The slide running, if any: a new one or a finger ends it.
   _slide: number
 
-  constructor(
-    id: string,
-    row: any,
-    ontap: () => void,
-    acts: Swipes,
-    others: { open: Swipe | null }
-  ) {
+  constructor(id: string, row: any, ontap: () => void, acts: Swipes, others: Others) {
     this.id = id
     this.row = row
     this.at = 0
@@ -86,8 +88,10 @@ export default class Swipe {
         this._dim(0.5)
       },
       cancel: () => this._dim(1),
-      tap: () => {
+      tap: (x) => {
         this._dim(1)
+        const act = MAC ? under(x, this._width, this._from, this._buttons) : null
+        if (act !== null) return this._run(act)
         if (this._from !== 0) return this.shut()
         // A tap that slipped a little still is one.
         if (this.at !== 0) this._glide(0)
@@ -127,12 +131,15 @@ export default class Swipe {
     this.at = Math.max(least, Math.min(most, x))
     this._draw(this.at === 0 ? null : this.at > 0 ? 'right' : this._isFar(this.at) ? 'far' : 'left')
     this.row.style = { ...this.row.style, transform: [{ translateX: this.at }] }
+    this._others.moved(this.at !== 0)
     return this.at - this._from
   }
 
   _let(x: number, taken: boolean): void {
     const { right, away, back } = this._acts
     if (this.at === 0) {
+      // Dragged shut, with nothing on its other side to see.
+      if (this._others.open === this) this._others.open = null
       if (x > BACK && !taken) back?.()
       return
     }
@@ -173,6 +180,12 @@ export default class Swipe {
     step()
   }
 
+  // One of its buttons: back in place, or off the list.
+  _run(act: Act): void {
+    this._others.open = null
+    this._glide(act === this._acts.away ? -this._width : 0, act.run)
+  }
+
   _draw(side: 'right' | 'left' | 'far' | null): void {
     if (side === this._drawn) return
     this._drawn = side
@@ -196,14 +209,16 @@ export default class Swipe {
       const last = act === away
       const node = face(act, last ? colors.ground : colors.text, BUTTON)
       node.style = { ...node.style, backgroundColor: last ? colors.failed : colors.line }
-      this._behind.appendChild(
-        press(node, () => {
-          this._others.open = null
-          this._glide(last ? -this._width : 0, act.run)
-        })
-      )
+      this._behind.appendChild(press(node, () => this._run(act)))
     }
   }
+}
+
+// The button at `x` on a row moved by `at`. A Mac draws a row where it's moved
+// to but still sends it the clicks where it was, buttons beside it and all.
+export function under(x: number, width: number, at: number, acts: Act[]): Act | null {
+  const from = x - (width - BUTTON * acts.length)
+  return at < 0 && x > width + at ? (acts[Math.floor(from / BUTTON)] ?? null) : null
 }
 
 // What one does: its icon over its name.

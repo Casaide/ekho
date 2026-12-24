@@ -39,7 +39,7 @@
     "lint": "prettier --check . && lunte",
     "typecheck": "tsc --noEmit",
     "test": "bare-native-test test.ts --out test/native --timeout 900000",
-    "test:core": "bare-native-test test/core.ts --out test/native",
+    "test:core": "bare-native-test test/core.ts --out test/native --timeout 900000",
     "test:screens": "bare-native-test test/ui.ts --out test/native --timeout 900000",
     "test:screens-1": "bare-native-test test/screens-1.ts --out test/native --timeout 900000",
     "test:screens-2": "bare-native-test test/screens-2.ts --out test/native --timeout 900000"

@@ -75,6 +75,13 @@ test('in the calm look, a signal is soft bars inside a circle, at every size', (
   }
 })
 
+test('a picture that won’t decode gives way to the signal', (t) => {
+  const square = avatar('name:ana', 38, { picture: './docs/screenshots/demo-hut.jpg' })
+  t.equal(square.children.length, 1, 'only the picture')
+  square.children[0].emit('error', new Error('not a picture'))
+  t.equal(square.children.length, sigil('name:ana').length)
+})
+
 test('your own signal is drawn from your phone’s key once it has one', (t) => {
   const messenger = new Messenger({})
   const ui = new Ui(messenger, actions)

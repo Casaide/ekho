@@ -671,6 +671,8 @@ export default class Ui extends EventEmitter {
     // Two people joined into one: what was being written to one is the other's.
     messenger.on('merged', (from: string, to: string) => {
       this._thread.joined(from, to)
+      this._contact.joined(from, to)
+      this._side.joined(from, to)
       if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
       if (this.reading === from) this.reading = to
     })

@@ -53,7 +53,7 @@ This holds whether ekho is open or closed. Nobody else, no channel, and no messa
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-connect.png" width="230" alt="Someone from IRC asking to connect">
 
-You know someone from IRC or their radio, and you both use ekho? Open their info and tap **ask to connect on ekho**. They get a short message with your ekho contact, the way you already talk. In ekho it shows as a card: if they tap **connect** on it, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message. The card in your chat says whether they've said yes yet.
+You know someone from IRC or their radio, and you both use ekho? Open their info, tap **connect**, then **ask to connect**. They get a short message with your ekho contact, the way you already talk. In ekho it shows as a card: if they tap **connect** on it, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message. The card in your chat says whether they've said yes yet.
 
 Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Anyone can use a nick or a radio name, so be sure it's them. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
 
@@ -95,7 +95,7 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
 4. From then on, the same message from them over both paths within two minutes shows once. Tap it, then **details**, to see that it came both ways.
 
-It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **edit**, then **not them** beside the place in their info, takes it off again (on the phone).
+It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 
 ### Take someone apart again
 

@@ -1,6 +1,6 @@
 import native from 'bare-native'
 import b4a from 'b4a'
-import theme from '../theme.ts'
+import theme, { mix } from '../theme.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
 import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
@@ -339,6 +339,13 @@ class Scroller extends View {
     return false
   }
 
+  // Out of the way of a row slid aside, whose buttons are under it.
+  hush(on: boolean): void {
+    const display = on ? 'none' : 'flex'
+    if (this._rail.style.display === display) return
+    this._rail.style = { ...this._rail.style, display }
+  }
+
   // Its length and place, when the list or the viewport changed size.
   _size(): void {
     this._at = thumb(this._height, this._content, this._offset)
@@ -665,7 +672,7 @@ export function gesture(
   on: {
     down?: () => void
     cancel?: () => void
-    tap?: () => void
+    tap?: (x: number) => void
     hold?: () => void
     left?: () => void
     // Swiping left: the finger's distance as it goes, giving back how far that
@@ -807,7 +814,7 @@ export function gesture(
       }
       if (dragged !== 0) on.back?.()
       dragged = 0
-      if (!moved) on.tap?.()
+      if (!moved) on.tap?.(e.x)
     })
   )
 }
@@ -1086,20 +1093,22 @@ export function fitOnApple(image: any): void {
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
 // accent for people and a path's colour for a channel. As soft bars in a look
-// that has them.
+// that has them. `tinted`: on a ground of its own colour.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string } = {}
+  opts: { picture?: string | null; color?: string; tinted?: boolean } = {}
 ): any {
   const look = style.avatar(size)
-  const { box } = look
   const color = opts.color ?? colors.accent
-  const face = look.bars ? softSignal(seed, size, color) : signal(seed, size, color)
-  if (!opts.picture) return view(box, face)
+  const ground = mix(color, colors.ground, 0.24)
+  const box = opts.tinted ? { ...look.box, borderColor: ground, backgroundColor: ground } : look.box
+  const face = () => (look.bars ? softSignal(seed, size, color) : signal(seed, size, color))
+  if (!opts.picture) return view(box, face())
 
   // bare-native doesn't clip children, so the picture is sized to the box
-  // inside its border. One that won't decode leaves the signal.
+  // inside its border. One that won't decode gives way to the
+  // signal, drawn only then: views never placed are never freed.
   const image = new Image()
   image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
   image.source = opts.picture
@@ -1107,7 +1116,7 @@ export function avatar(
   const node = view(box, [image])
   image.on('error', () => {
     clear(node)
-    for (const cell of face) node.appendChild(cell)
+    for (const cell of face()) node.appendChild(cell)
   })
   return node
 }
