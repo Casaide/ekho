@@ -13,6 +13,7 @@ import {
   label,
   box
 } from './kit.ts'
+import style from './style.ts'
 
 // Where linking stands, as the app tells the UI.
 export interface LinkState {
@@ -145,5 +146,5 @@ export class LinkCard {
 }
 
 function note(value: string): any {
-  return text(value, { color: colors.soft, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value), { color: colors.soft, fontSize: 12, lineHeight: 18 })
 }

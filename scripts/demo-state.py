@@ -274,10 +274,17 @@ state = {
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
 }
-# `--theme=<name>`: the app in that theme (lib/theme.ts).
+# `--theme=<name>`: the app in that colour (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:
     state['theme'] = theme
+# `--look=<name>`: and in that look, signal unless said. `--moved`: from before
+# there were looks, so ekho moves it to the new one and says so.
+look = next((a[len('--look='):] for a in sys.argv if a.startswith('--look=')), None)
+if look:
+    state['look'] = look
+elif '--first-run' not in sys.argv and '--moved' not in sys.argv:
+    state['look'] = 'signal'
 # `--originals`: translated messages show the original too.
 if '--originals' in sys.argv:
     state['originals'] = True

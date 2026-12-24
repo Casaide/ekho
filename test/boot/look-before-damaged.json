@@ -1,0 +1,9 @@
+{
+  "onboarded": true,
+  "theme": "pink",
+  "look": "calm",
+  "before": {
+    "look": ["signal"],
+    "theme": null
+  }
+}

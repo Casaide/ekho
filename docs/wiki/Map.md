@@ -8,7 +8,7 @@ With no radio and no place joined it opens on the whole world. Pinch or tap wher
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-map-world.png" width="260" alt="The map with no radio: the whole world, to zoom in from">
 
-- **Filled squares are radios**, where each last said it was. Your saved contacts are in the main colour (green, or blue in the lumen theme), anyone else light grey. Outlines are ones not heard lately. Tap one for who it is, how far away, and a button to message them.
+- **Filled squares are radios**, where each last said it was. Your saved contacts are in the main colour (green, unless you picked another), anyone else light grey. Outlines are ones not heard lately. Tap one for who it is, how far away, and a button to message them.
 - **A square with a number** is that many radios close together. Tap it to zoom in until they come apart. If they're all in one spot, they're listed instead.
 - **A circle around one** means its owner shares a rough position. They're somewhere within it.
 - **Boxes in the main colour are public chats you're in**, by the name of their town. Tap one to open it. For the rest, see below.

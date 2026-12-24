@@ -36,16 +36,18 @@ Link a laptop to this phone, or an always-on device that keeps IRC while the pho
 
 The panel at the top says how messages go out now, led by the ekho logo: its dot lights while something can send, and one more arc lights for each other way that's up. When there's something to do (connect the radio, set up IRC), tap it. Under it, each way to send has the logo too: all three arcs lit when it's in use, two when it's ready, none when it's off.
 
-## Colour
+## Look
 
-ekho's colour on this device. Each name is shown in its own colour; tap one to switch, and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
+How ekho looks on this device, first asked in the first run. Tap a look or a colour and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
 
-- **phosphor**: green on black, the first look and the default.
-- **lumen**: electric blue on black.
+- **calm**: like other messengers, with bubbles, round pictures and your phone's own font. Someone without a picture has the first letter of their name. ekho starts in it, in blue.
+- **signal**: like a terminal, the look ekho began with. If you had ekho before there was a choice, it moved to calm in blue and says so: **undo** puts back the look and colour you had.
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="A conversation in the lumen theme: electric blue on black">
+Either comes in green, blue, purple or pink.
 
-Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-calm.png" width="260" alt="A conversation in the calm look, in blue: messages in rounded bubbles"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="The same conversation in the signal look, in blue">
+
+Long lists have ekho's own scrollbar, a thin bar in your colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
 
 ## Messages
 

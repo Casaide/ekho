@@ -1,7 +1,8 @@
+import { answer } from 'anypath/replies'
 import type { Alert } from 'anypath'
 import { heading, level, saying } from './alerts.ts'
 import b4a from 'b4a'
-import { brief } from './brief.ts'
+import { brief, briefQuoted } from './brief.ts'
 import { withoutReport } from './signal-report.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
@@ -9,7 +10,7 @@ import { isPhoto } from './photos.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
 import { ircLower } from './irc.ts'
-import { names } from './wake.ts'
+import { TEXT, names } from './wake.ts'
 import type { Wake } from './wake.ts'
 
 // The one notification all message requests share.
@@ -330,9 +331,13 @@ function urgency(msg: Message): number {
 // bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
 function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
   // As a wake-up has it now, and as one from an always-on device not updated.
-  const tells = (text: string) =>
-    text === wake.text || (wake.text.endsWith('…') && text.startsWith(wake.text.slice(0, -1)))
-  if (![brief(msg.text), withoutKeys(msg.text), msg.text].some(tells)) return false
+  const long = wake.text.length > TEXT
+  const is = (told: string, text: string) =>
+    text === told || (long && told.endsWith('…') && text.startsWith(told.slice(0, -1)))
+  const forms = [brief(msg.text), briefQuoted(msg.text), withoutKeys(msg.text), msg.text]
+  // The radio has a reply's words alone; the bridge's copy says who they're to.
+  const bare = msg.reply === undefined ? null : answer(wake.text)
+  if (!forms.some((text) => is(wake.text, text) || (bare !== null && is(bare, text)))) return false
   if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
   const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
   return (

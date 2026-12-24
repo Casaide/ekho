@@ -103,8 +103,8 @@ export default class Marks {
       const { row, before, name } = style.marks.over()
       this.root.appendChild(
         view(row, [
-          text(solid(value.slice(0, start)), { ...before, fontFamily: font }, 1),
-          text(solid(value.slice(start, end)), { ...name, fontFamily: font }, 1)
+          text(solid(value.slice(0, start)), { ...before, fontFamily: font() }, 1),
+          text(solid(value.slice(start, end)), { ...name, fontFamily: font() }, 1)
         ])
       )
     }

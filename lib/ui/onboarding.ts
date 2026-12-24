@@ -21,12 +21,22 @@ import { ProfileForm } from './profile.ts'
 import { RestoreForm } from './backup.ts'
 import { parse } from '../code.ts'
 import { mark } from './echo.ts'
+import { lookPicker } from './look.ts'
+import style from './style.ts'
 
 export type Step =
-  'welcome' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
+  'welcome' | 'look' | 'link' | 'restore' | 'you' | 'ways' | 'radio' | 'irc' | 'channels' | 'nearby'
 
-// The first run, kept short: what ekho is, the ways to reach people on one
-// page, you, then adding a friend close by. You come after the ways, as the
+interface Kept {
+  step: Step
+  profile: ReturnType<ProfileForm['kept']>
+  code: string
+  // A backup's passphrase.
+  words: string
+}
+
+// The first run, kept short: what ekho is, how it looks, the ways to reach
+// people on one page, you, then adding a friend close by. You come after the ways, as the
 // radio or IRC may already have a name for you. Nostr and Bluetooth are on, as
 // they need nothing set up; the radio and IRC are off, each set up from the
 // ways page on a step of its own that comes back to it. No server is
@@ -83,6 +93,7 @@ export default class Onboarding {
     const profiles = this.ui.profiling !== null && !this.ui.profiling.linked
     return [
       'welcome',
+      'look',
       'ways',
       // After the radio and IRC, which may already have a name for you.
       ...(profiles ? (['you'] as Step[]) : []),
@@ -125,6 +136,23 @@ export default class Onboarding {
     if (at <= 0) return false
     this.goTo(steps[at - 1])
     return true
+  }
+
+  // Where it is and what's been put in, to build it again in another look.
+  kept(): Kept {
+    return {
+      step: this.step,
+      profile: this._profile.kept(),
+      code: this._code.value,
+      words: this._restore.kept()
+    }
+  }
+
+  restore({ step, profile, code, words }: Kept): void {
+    this.step = step
+    this._profile.restore(profile)
+    this._code.value = code
+    this._restore.fill(words)
   }
 
   goTo(step: Step): void {
@@ -183,6 +211,7 @@ export default class Onboarding {
     }
 
     if (this.step === 'welcome') this._welcome(content)
+    else if (this.step === 'look') this._look(content)
     else if (this.step === 'link') this._link(content)
     else if (this.step === 'restore') this._bringBack(content)
     else if (this.step === 'you') this._you(content)
@@ -217,6 +246,15 @@ export default class Onboarding {
         link('restore it ›', () => this.goTo('restore'))
       ])
     )
+  }
+
+  // The look and the colour, each put on as it's tapped.
+  _look(content: any): void {
+    content.appendChild(title('how should ekho look?'))
+    content.appendChild(lookPicker(this.ui))
+    content.appendChild(note('You can change this later in settings.'))
+    content.appendChild(view({ height: 10 }))
+    content.appendChild(wide(button('next', () => this.next(), primary())))
   }
 
   // Everything as it was on another phone, or before ekho was removed: none
@@ -318,7 +356,8 @@ export default class Onboarding {
           : 'a Meshtastic radio · off',
         colors.lora,
         setup.lora,
-        () => this.setUp('lora')
+        () => this.setUp('lora'),
+        [radio ?? '']
       )
     )
     content.appendChild(
@@ -331,7 +370,8 @@ export default class Onboarding {
           : 'a server you choose · off',
         colors.irc,
         setup.irc,
-        () => this.setUp('irc')
+        () => this.setUp('irc'),
+        [setup.nick, setup.server.host]
       )
     )
     content.appendChild(view({ height: 10 }))
@@ -411,7 +451,12 @@ export function meshRow(ui: Ui): any {
 }
 
 function title(value: string, align = 'left'): any {
-  return text(value, { color: colors.text, fontSize: 24, fontWeight: 'bold', textAlign: align })
+  return text(style.say(value), {
+    color: colors.text,
+    fontSize: 24,
+    fontWeight: 'bold',
+    textAlign: align
+  })
 }
 
 function big(value: string, align = 'left'): any {
@@ -430,30 +475,46 @@ function wide(child: any): any {
 // and on or off.
 function toggle(name: string, what: string, color: string, on: boolean, flip: () => void): any {
   return press(
-    row(name, what, color, text(on ? 'on' : 'off', { color: on ? colors.accent : colors.muted })),
+    row(
+      name,
+      what,
+      color,
+      text(style.say(on ? 'on' : 'off'), { color: on ? colors.accent : colors.muted })
+    ),
     flip
   )
 }
 
 // A way that needs setting up: off, "set up ›"; on, how it's doing.
-function setUp(name: string, what: string, color: string, on: boolean, open: () => void): any {
+function setUp(
+  name: string,
+  what: string,
+  color: string,
+  on: boolean,
+  open: () => void,
+  names: string[]
+): any {
   return press(
     row(
       name,
       what,
       color,
-      text(on ? 'on ›' : 'set up ›', { color: on ? colors.accent : colors.text, fontSize: 14 })
+      text(style.say(on ? 'on ›' : 'set up ›'), {
+        color: on ? colors.accent : colors.text,
+        fontSize: 14
+      }),
+      names
     ),
     open
   )
 }
 
-function row(name: string, what: string, color: string, end: any): any {
+function row(name: string, what: string, color: string, end: any, names: string[] = []): any {
   return view({ cursor: 'pointer' }, [
     view({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 }, [
       view({ flex: 1, gap: 2 }, [
-        text(name, { color, fontSize: 15, fontWeight: 'bold' }),
-        text(what, { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
+        text(style.say(what, names), { color: colors.muted, fontSize: 12 }, 1)
       ]),
       end
     ]),

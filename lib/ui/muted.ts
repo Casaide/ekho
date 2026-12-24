@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Sender } from '../messenger.ts'
 import { colors, view, text, scroll, button, chip, clear, label, back } from './kit.ts'
+import style from './style.ts'
 
 // `~/muted`: people hidden in public chats, or from a private channel whose
 // private messages are dropped, each with unmute, and people in
@@ -25,7 +26,12 @@ export default class MutedScreen {
         },
         [
           back(() => this.ui.back()),
-          text('~/muted', { color: colors.text, fontSize: 15, fontWeight: 'bold', flex: 1 })
+          text(style.path('~/') + style.say('muted'), {
+            color: colors.text,
+            fontSize: 15,
+            fontWeight: 'bold',
+            flex: 1
+          })
         ]
       ),
       this._list
@@ -63,7 +69,7 @@ function row(sender: Sender, action: string, onpress: () => void): any {
 }
 
 function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 12 })
+  return text(style.say(value), { color: colors.muted, fontSize: 12 })
 }
 
 // Where they were muted: the path, in words.

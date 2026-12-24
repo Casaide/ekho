@@ -917,10 +917,10 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'phosphor', 'the first look unless chosen')
   ui.open('settings')
   const shown = texts(ui.root)
-  t.ok(shown.includes('// colour'), 'a section for it')
-  t.ok(shown.includes('electric blue on black'), 'each theme says what it looks like')
+  t.ok(shown.includes('// look'), 'a section for it')
+  t.ok(shown.includes('like a terminal'), 'each look says what it is like')
 
-  const row = pressable(ui.root, 'lumen')!
+  const row = pressable(ui.root, 'blue')!
   row.emit('pointerdown', { x: 10, y: 10 })
   row.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
@@ -928,20 +928,206 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.theme, 'lumen')
   t.deepStrictEqual(saved, ['lumen'], 'told, to be saved')
   t.equal(ui.page, 'settings', 'still in settings')
-  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground, 'in its colours')
+  t.equal(ui.root.style.backgroundColor, find('lumen').looks.signal.ground, 'in its colours')
   t.ok(row.destroyed, 'the old screen is gone')
-  const rows = texts(ui.root)
-  t.equal(rows[rows.indexOf('lumen') + 2], 'on', 'and it says which is on')
 
   ui.goBack()
   t.equal(ui.page, 'chats', 'back still works')
+})
+
+test('moved to the new look: said until answered, and undo puts the old one back', async (t) => {
+  const before = { look: 'signal', theme: 'pink' }
+  const opts = { compact: true, theme: 'lumen', look: 'calm', before }
+  const press = async (ui: any, label: string) => {
+    const it = pressable(ui.root, label)!
+    it.emit('pointerdown', { x: 10, y: 10 })
+    it.emit('pointerup', { x: 10, y: 10 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const told = (ui: any) => {
+    const said: string[] = []
+    ui.on('told', () => said.push('told'))
+    ui.on('theme', (name: string) => said.push(name))
+    ui.on('look', (name: string) => said.push(name))
+    return said
+  }
+  const shows = (ui: any) =>
+    texts(ui.root).includes('ekho has a new look') && ui._moved.style.display !== 'none'
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+
+  const kept = new Ui(new Messenger(), actions(), opts)
+  let said = told(kept)
+  t.ok(shows(kept))
+  kept.open('settings')
+  t.ok(shows(kept), 'there until answered')
+  await press(kept, 'Keep it')
+  t.notOk(shows(kept))
+  t.equal(kept.look, 'calm')
+  t.deepStrictEqual(said, ['told'])
+
+  const undone = new Ui(new Messenger(), actions(), opts)
+  said = told(undone)
+  undone.showError('devices were disconnected')
+  undone.open('profile')
+  t.notOk(shows(undone), 'not over a form undo would empty')
+  undone.goBack()
+  undone._keyboard(300)
+  t.notOk(shows(undone), 'nor over the keys')
+  undone._keyboard(0)
+  await press(undone, 'Undo')
+  t.notOk(shows(undone))
+  t.equal(undone.look, 'signal')
+  t.equal(undone.theme, 'pink')
+  t.ok(texts(undone.root).includes('devices were disconnected'), 'an error stays unread')
+  undone.undoLook()
+  t.deepStrictEqual(said, ['pink', 'signal', 'told'])
+
+  const chose = new Ui(new Messenger(), actions(), opts)
+  said = told(chose)
+  chose.setTheme('purple')
+  t.notOk(shows(chose), 'choosing another answers it')
+  t.equal(chose.look, 'calm')
+  t.deepStrictEqual(said, ['purple', 'told'])
+
+  t.notOk(shows(new Ui(new Messenger(), actions(), { compact: true })), 'not to anyone else')
+})
+
+test('the calm look: bubbles, sentences and letters, with what people wrote as it was', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    window.hide()
+    ui.setLook('signal')
+  })
+  const saved: string[] = []
+  ui.on('look', (name: string) => saved.push(name))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':georgi!u@host PRIVMSG dom :over irc. see https://example.com/a\r\n')
+  stream.serve(':mira!u@host PRIVMSG #sofia :hello all\r\n')
+  const georgi = messenger.contacts.byNick('georgi')!
+  messenger.send(georgi, 'got it')
+
+  ui.open('settings')
+  const card = pressable(ui.root, 'calm')!
+  card.emit('pointerdown', { x: 10, y: 10 })
+  card.emit('pointerup', { x: 10, y: 10 })
+  await new Promise((r) => setTimeout(r, 50))
+  t.equal(ui.look, 'calm')
+  t.equal(ui.page, 'settings', 'where it was')
+  t.deepStrictEqual(saved, ['calm'], 'told, to be saved')
+  t.equal(ui.root.style.backgroundColor, find('phosphor').looks.calm.ground, 'in the same colour')
+  let shown = texts(ui.root)
+  t.ok(shown.includes('Settings'))
+  t.ok(shown.includes('IRC'))
+  t.notOk(shown.some((s) => s.startsWith('//')))
+
+  ui.goBack()
+  shown = texts(ui.root)
+  t.notOk(shown.some((s) => s.startsWith('~/')))
+  t.ok(shown.includes('Chats'))
+  t.ok(shown.includes('G'), 'a letter for a face')
+  t.ok(shown.includes('georgi'), 'a name as it is')
+
+  ui.select(georgi)
+  shown = texts(ui.root)
+  t.ok(
+    shown.some((s) => s.startsWith('over irc. see')),
+    'words as they came'
+  )
+  t.ok(shown.includes('got it'))
+  t.ok(shown.includes('Send'))
+  const said = shown.indexOf('got it')
+  t.ok(shown.indexOf('Sent') > said, 'how it went is under it')
+
+  ui.select(messenger.contacts.get('#sofia')!)
+  shown = texts(ui.root)
+  t.ok(shown.indexOf('mira') < shown.indexOf('hello all'), 'who said it is over it')
+  for (const page of ['contact', 'radio', 'nostr', 'setup', 'devices', 'places', 'ntfy', 'map']) {
+    ui.open(page as never)
+    t.equal(ui.page, page)
+  }
+})
+
+test('the look and colour picked in the first run show at once, and nothing put in is lost', (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true, onboarded: false, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    window.hide()
+    ui.setLook('signal')
+    ui.setTheme('phosphor')
+  })
+  ui.onboarding._profile._name.value = 'mira'
+  ui.onboarding.next()
+  t.ok(texts(ui.root).includes('how should ekho look?'))
+  ui.setLook('calm')
+  ui.setTheme('pink')
+  t.equal(ui.onboarding.step, 'look', 'still on that step')
+  t.ok(texts(ui.root).includes('How should ekho look?'))
+  t.equal(ui.root.style.backgroundColor, find('pink').looks.calm.ground)
+  t.equal(ui.onboarding._profile._name.value, 'mira')
+  ui.onboarding.next()
+  t.equal(ui.onboarding.step, 'ways')
+
+  // A login typed, then back to try another look.
+  ui.form.host.value = 'irc.example.net'
+  ui.form.nick.value = 'mira'
+  ui.form.password.value = 'secret'
+  ui.setLook('signal')
+  t.equal(ui.form.host.value, 'irc.example.net')
+  t.equal(ui.form.nick.value, 'mira')
+  t.equal(ui.form.password.value, 'secret')
+})
+
+test('settings stays where it was when the look changes', async (t) => {
+  const ui = new Ui(new Messenger(), actions(), { compact: true })
+  const window = new Window(380, 500)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => {
+    window.hide()
+    ui.setTheme('phosphor')
+  })
+  ui.open('settings')
+  await until(() => {
+    ui._settings.at = 200
+    return ui._settings.at === 200
+  })
+  ui.setTheme('pink')
+  await until(() => ui._settings.at === 200)
+  t.equal(ui._settings.at, 200)
+})
+
+test('a name in the first run and in settings is as it is in the calm look', (t) => {
+  const messenger = new Messenger({ ircChannels: [] })
+  const ui = new Ui(messenger, actions(), { compact: true, onboarded: false, setup: fresh() })
+  t.teardown(() => ui.setLook('signal'))
+  ui.setLook('calm')
+  ui.setup = {
+    ...ui.setup,
+    irc: true,
+    nick: 'mira',
+    server: { ...ui.setup.server, host: 'irc.example.net' }
+  }
+  ui.irc.state = 'on'
+  ui.onboarding.goTo('ways')
+  t.ok(texts(ui.root).includes('mira on irc.example.net'))
+  ui.finishOnboarding()
+  ui.open('settings')
+  t.ok(texts(ui.root).includes('irc.example.net · as mira'))
 })
 
 test('a theme chosen before shows from the start', (t) => {
   const ui = new Ui(new Messenger(), actions(), { compact: true, theme: 'lumen' })
   t.teardown(() => ui.setTheme('phosphor'))
   t.equal(ui.theme, 'lumen')
-  t.equal(ui.root.style.backgroundColor, find('lumen').colors.ground)
+  t.equal(ui.root.style.backgroundColor, find('lumen').looks.signal.ground)
 })
 
 // Until `done`, or two seconds: a window is laid out when its platform gets
@@ -1382,6 +1568,37 @@ test('a message in rebuilds its own row on chats, not the others', (t) => {
   t.equal(before.filter((row) => row.destroyed).length, 1, 'his rebuilt')
 })
 
+test('a reaction reads as one on chats, with who from in a channel', (t) => {
+  const messenger = new Messenger({ mesh: true })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  radio.emit('message', {
+    from: '!a1b2c3d4',
+    name: 'ivan',
+    text: '↩️ "maria|mt: anyone around...": 👍',
+    snr: 1,
+    rssi: -90,
+    hops: 0,
+    direct: false,
+    channel: 0
+  })
+  ui.render()
+  const lines = () => texts(ui._chats._list.content)
+  t.ok(lines().includes('ivan reacted 👍 to “anyone around…”'))
+  const heard = { snr: 1, rssi: -90, hops: 0, direct: false, channel: 0 }
+  const more = { from: '!a1b2c3d4', name: 'ivan', text: '😅', id: 9, reply: 8, emoji: true }
+  radio.emit('message', { ...heard, ...more })
+  ui.render()
+  t.ok(lines().includes('ivan reacted 😅'), 'on a message not here')
+  messenger.send(messenger.channel!, '↩️ "ivan: see you": ✅')
+  ui.render()
+  t.ok(lines().includes('you reacted ✅ to “see you”'))
+  ui.select(messenger.channel!)
+  t.ok(texts(ui.root).includes('reacted 😅'), 'and in the chat')
+})
+
 test('opening ekho shows who was around and the way it sent, until it is sure', async (t) => {
   const ways: Record<string, WayState> = { lora: 'coming', irc: 'coming' }
   const time = clock()
@@ -1586,8 +1803,10 @@ test('onboarding: radio and IRC start off, each set up from the ways page, nothi
   t.equal(setup.lora, false, 'the radio is off')
   t.equal(setup.irc, false, 'IRC is off')
   onboarding.next()
+  t.equal(onboarding.step, 'look')
+  onboarding.next()
   t.equal(onboarding.step, 'ways')
-  t.deepStrictEqual(onboarding.steps(), ['welcome', 'ways'])
+  t.deepStrictEqual(onboarding.steps(), ['welcome', 'look', 'ways'])
   let shown = texts(ui.root)
   t.ok(shown.includes('a Meshtastic radio · off'))
   t.ok(shown.includes('a server you choose · off'))
@@ -1761,7 +1980,7 @@ test('bluetooth off on the phone, or not allowed, is said where bluetooth is', (
   window.show()
   t.teardown(() => window.hide())
 
-  ui.onboarding.next()
+  ui.onboarding.goTo('ways')
   t.ok(texts(ui.root).some((s) => s.startsWith("your phone's bluetooth is off")))
   nearby.radio = 'unauthorized'
   ui.render()
@@ -1812,7 +2031,7 @@ test('onboarding: nostr and bluetooth are on from the start, and turning nostr o
 
   const onboarding = ui.onboarding
   t.equal(setup.bluetooth, true, 'bluetooth is on')
-  onboarding.next()
+  onboarding.goTo('ways')
   t.equal(onboarding.step, 'ways')
   let shown = texts(ui.root)
   t.ok(shown.includes('internet'))
@@ -2801,6 +3020,23 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
   t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
+  const says = (nick: string) =>
+    privacy(messenger, messenger.addContact({ name: nick, nicks: [nick] }), 'irc').says
+  t.equal(says('petar'), 'the irc server can read it.', 'no gateway where there is none')
+  t.ok(says('hill|mt').endsWith('and so can the gateway between irc and their radio.'))
+  t.ok(says('blank|bc').endsWith('and so can the gateway between irc and bitchat.'))
+  // With both, by the nick a message was with.
+  for (const nicks of [
+    ['lena', 'Lena|mt'],
+    ['Lena|mt', 'lena']
+  ]) {
+    const both = { ...messenger.addContact({ name: 'lena' }), nicks }
+    const by = (address: string) => privacyOf(messenger, both, { via: 'irc', address }).says
+    t.notOk(by('lena').includes('gateway'))
+    t.ok(by('Lena|mt').includes('gateway'))
+    const also = privacyOf(messenger, both, { via: 'nostr', also: 'irc', address: 'ab' })
+    t.ok(also.says.includes('gateway'), 'and where that was not kept, never less than it may be')
+  }
   t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
   t.equal(privacy(messenger, sofia, 'geo').locked, false)
 
@@ -3007,7 +3243,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const offer = texts(ui.root)
   t.ok(
     offer.includes(
-      'this place and the irc channel #town are joined by a bridge, a bot on the irc server: everything said in one shows in the other.'
+      'this place and the irc channel #town are joined by a gateway, a bot on the irc server: everything said in one shows in the other.'
     ),
     'what bridged means, where it is offered'
   )
@@ -3031,8 +3267,8 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
     'yours go over irc'
   )
   t.ok(
-    room.some((v) => v.includes('the bridge passes it on to bitchat #sx2ty')),
-    'and the bridge passes them on, said on tapping the line'
+    room.some((v) => v.includes('the gateway passes it on to bitchat #sx2ty')),
+    'and the gateway passes them on, said on tapping the line'
   )
   t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
 
@@ -4854,9 +5090,15 @@ test("back from someone's info is the chat it was opened from", async (t) => {
 })
 
 test('an empty field reads dimmer than anything typed, in every theme', (t) => {
-  for (const { colors } of themes) {
+  for (const colors of themes.flatMap((theme) => Object.values(theme.looks))) {
     t.ok(contrast(colors.hint, colors.panel) < contrast(colors.muted, colors.panel) * 0.8)
     t.ok(contrast(colors.hint, colors.panel) > 3.5, 'and can still be read')
+    // Words, and the quieter ones, wherever they are.
+    for (const ground of [colors.ground, colors.panel, colors.mine, colors.theirs]) {
+      t.ok(contrast(colors.text, ground) > 7)
+      t.ok(contrast(colors.accent, ground) > 4.5, 'a link in ' + colors.accent)
+    }
+    t.ok(contrast(colors.muted, colors.ground) > 4.5)
   }
   if (Bare.platform !== 'darwin') return
   const field: any = input('message')
@@ -6658,7 +6900,7 @@ test("a link a bridge's radio repeats is never added to the bridge", (t) => {
   // Nor is the bridge added to whoever sends its link.
   const mallory = messenger.addContact({ nicks: ['mallory'] })
   ui.openLink(contactLink({ ...POCKET, id: '!00000def' }), mallory)
-  t.ok(has('the radio of a bridge'))
+  t.ok(has('the radio of a gateway'))
   t.notOk(has('add to'))
   t.equal(messenger.addRadio(mallory, '!00000def'), false)
 })

@@ -13,7 +13,7 @@ A radio that has heard many others sends them one by one, and ekho shows the cou
 Android reports the loss some seconds later, up to about 20. Then the radio shows as gone, and messages go over IRC.
 
 **I see each IRC line twice.**
-The bridge's own radio (named `irc`) repeats IRC lines onto the mesh. While you're on IRC, ekho skips those copies. If you still see doubles from one person, join their node and nick into one person: see [[People]].
+The gateway's own radio (named `irc`) repeats IRC lines onto the mesh. While you're on IRC, ekho skips those copies. If you still see doubles from one person, join their node and nick into one person: see [[People]].
 
 **My direct message failed straight away.**
 Their node isn't known to your radio, and they have no IRC nick to fall back on. Add their nick to their contact, or wait until your radio hears them.

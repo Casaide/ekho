@@ -2,6 +2,7 @@ import type Ui from './index.ts'
 import { topic } from '../setup.ts'
 import { colors, view, text, scroll, input, clear, detach, label, back, link } from './kit.ts'
 import { titleBar } from './radio.ts'
+import style from './style.ts'
 
 // `~/settings/ntfy`: the ntfy topics you follow, each a feed of alerts. None is
 // followed for you.
@@ -33,7 +34,9 @@ export default class NtfyScreen {
 
     content.appendChild(
       text(
-        'topics on your own ntfy server or ntfy.sh, each a feed of alerts, notified off screen too. not private: the server reads them.',
+        style.say(
+          'topics on your own ntfy server or ntfy.sh, each a feed of alerts, notified off screen too. not private: the server reads them.'
+        ),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
@@ -42,7 +45,11 @@ export default class NtfyScreen {
     content.appendChild(label('topics'))
     if (topics.length === 0) {
       content.appendChild(
-        text('follow a topic to get it here', { color: colors.muted, fontSize: 12, lineHeight: 18 })
+        text(style.say('follow a topic to get it here'), {
+          color: colors.muted,
+          fontSize: 12,
+          lineHeight: 18
+        })
       )
     }
     for (const url of topics) {

@@ -41,7 +41,8 @@ export default class Composer {
     this._used = view({ flex: 0 })
     this._rest = view({ flex: 1 })
     this._clear = press(view(look.clear(false), [glyph('clear', colors.muted)]), onclear)
-    this._label = text('SEND', look.send(false, colors.accent).label)
+    const send = look.send(false, colors.accent)
+    this._label = text(send.word, send.label)
     this._send = press(view({}, [this._label]), onsend)
     this._options = press(view({ display: 'none' }), onoptions)
     this._options.icon = 'options'
