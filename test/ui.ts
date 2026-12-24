@@ -4272,7 +4272,7 @@ test('options by the text pick the language a chat goes out in, shown before it 
     await new Promise((r) => setTimeout(r, 50))
   }
   const options = async (page?: string) => {
-    const node = thread._composer._options
+    const node = withIcon(ui.root, 'attach')
     node.emit('pointerdown', { x: 5, y: 5 })
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
