@@ -27,6 +27,7 @@ import {
   bytes
 } from './kit.ts'
 import { picture } from './radio.ts'
+import style from './style.ts'
 
 const { Clipboard } = native
 
@@ -217,12 +218,13 @@ export default class ChannelScreen {
     if (sender !== null) {
       content.appendChild(
         proven
-          ? says('from ' + displayName(sender))
+          ? says('from ' + displayName(sender), undefined, [displayName(sender)])
           : says(
               'sent under the name of ' +
                 displayName(sender) +
                 ', which anyone can use: ask them first.',
-              colors.irc
+              colors.irc,
+              [displayName(sender)]
             )
       )
     }
@@ -254,7 +256,11 @@ export default class ChannelScreen {
         if (before !== null) {
           const chat = displayName(before)
           content.appendChild(
-            says('your earlier chat ' + chat + ' goes on in this channel, with whoever is in it.')
+            says(
+              'your earlier chat ' + chat + ' goes on in this channel, with whoever is in it.',
+              undefined,
+              [chat]
+            )
           )
         }
         if (isPrivate(channel.psk)) {
@@ -289,8 +295,12 @@ export default class ChannelScreen {
   _progress(): void {
     const { content } = this._body
     if (this._busy !== null) {
-      content.appendChild(says('putting ' + this._busy + ' on your radio…', colors.accent))
-    } else if (this._error !== null) content.appendChild(says(this._error, colors.failed))
+      content.appendChild(
+        says('putting ' + this._busy + ' on your radio…', colors.accent, [this._busy])
+      )
+    } else if (this._error !== null) {
+      content.appendChild(says(this._error, colors.failed, [this._name.value.trim()]))
+    }
   }
 
   // Whether the radio can be asked, said when it can't.
@@ -342,6 +352,6 @@ function alike(slot: { name: string | null; index: number }, name: string): bool
   return (slot.name || String(slot.index)).toLowerCase() === name.toLowerCase()
 }
 
-function says(words: string, color: string = colors.muted): any {
-  return text(words, { color, fontSize: 12, lineHeight: 18 })
+function says(words: string, color: string = colors.muted, names: string[] = []): any {
+  return text(style.say(words, names), { color, fontSize: 12, lineHeight: 18 })
 }

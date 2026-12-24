@@ -19,6 +19,9 @@ export interface Rules {
   muted?: string[]
 }
 
+// The most a wake-up carries of a message; a longer one is cut there, with '…'.
+export const TEXT = 1000
+
 // Those rules, as things are now.
 export function rulesFor(messenger: Messenger, names: string[]): Rules {
   const contacts = messenger.contacts.all()

@@ -19,6 +19,7 @@ import {
   pathRow
 } from './kit.ts'
 import { titleBar } from './radio.ts'
+import style from './style.ts'
 
 const { Clipboard } = native
 
@@ -52,7 +53,9 @@ export default class NostrScreen {
 
     content.appendChild(
       text(
-        "private messages over the internet, for people you save. relays pass them on: they see your internet address, but can't read them.",
+        style.say(
+          "private messages over the internet, for people you save. relays pass them on: they see your internet address, but can't read them."
+        ),
         { color: colors.soft, fontSize: 12, lineHeight: 18 }
       )
     )
@@ -73,7 +76,9 @@ export default class NostrScreen {
     if (!on) {
       content.appendChild(
         text(
-          "while it's off, messages sent to you over nostr wait until you turn it back on, and your picture reaches people you save only close by, with bluetooth on.",
+          style.say(
+            "while it's off, messages sent to you over nostr wait until you turn it back on, and your picture reaches people you save only close by, with bluetooth on."
+          ),
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )
@@ -93,7 +98,9 @@ export default class NostrScreen {
     if (relays.length === 0) {
       content.appendChild(
         text(
-          'add a relay to send and receive; your contacts need one of yours or theirs in common',
+          style.say(
+            'add a relay to send and receive; your contacts need one of yours or theirs in common'
+          ),
           { color: colors.muted, fontSize: 12, lineHeight: 18 }
         )
       )
@@ -115,10 +122,16 @@ export default class NostrScreen {
         view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
           view({ flex: 1 }, [
             text(url, { color: colors.text, fontSize: 12 }, 1),
-            text('only for messages with ' + people.map(displayName).join(', '), {
-              color: colors.muted,
-              fontSize: 11
-            })
+            text(
+              style.say(
+                'only for messages with ' + people.map(displayName).join(', '),
+                people.map(displayName)
+              ),
+              {
+                color: colors.muted,
+                fontSize: 11
+              }
+            )
           ]),
           ...(people.some((c) => machineRelays(c).includes(url))
             ? []

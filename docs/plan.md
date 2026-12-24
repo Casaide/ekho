@@ -70,7 +70,7 @@ The app replaces the Meshtastic app on the phone, and adds IRC when no nodes are
 - [x] A profile anyone may see, off by default: shown to ekho users who haven't added you, found by your Nostr key or your nick on IRC (`lib/public-profiles.ts`)
 - [ ] Profiles next: a chat line when a picture changes, public profiles on a linked Mac and for people known only by their radio
 - [x] Direct connections to contacts over the internet, once both say yes, with no topics (`lib/direct.ts`, `lib/agreements.ts`); untested on a phone, battery not measured
-- [x] Themes: phosphor and lumen, chosen in settings, with ekho's own scrollbar
+- [x] Two looks, signal and calm, each in four colours, chosen in the first run and in settings, with ekho's own scrollbar; calm untested on a phone
 - [ ] Mockup fidelity: light mode (a light theme in `lib/theme.ts`, following the system)
 - [x] Keep running in the background (foreground service) and notify of messages to you: `packages/`, untested on a phone
 - [x] What notifies you, chosen per channel: all messages, only your name, or nothing, on the phone, a linked Mac and the always-on device; untested on a phone

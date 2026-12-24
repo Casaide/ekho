@@ -19,6 +19,8 @@
   "logs": [1, 2, 3],
   "waking": "on",
   "theme": 7,
+  "look": ["calm"],
+  "before": "signal",
   "developer": "yes",
   "cleared": "never",
   "translate": "maybe"

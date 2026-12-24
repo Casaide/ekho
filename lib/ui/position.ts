@@ -11,6 +11,7 @@ import { displayName } from '../contacts.ts'
 import { privacy, type Privacy } from './privacy.ts'
 import { colors, view, text, button, chip, lock, primary, ago } from './kit.ts'
 import { buttons, panel } from './map-panel.ts'
+import style from './style.ts'
 
 const { Clipboard } = native
 
@@ -40,7 +41,7 @@ export function sentPosition(ui: Ui, position: Position, by: string | null): any
     text(said.filter((s) => s !== '').join(' · '), { color: colors.text, fontSize: 13 }),
     ...(position.about > 0
       ? [
-          text('somewhere within ' + far(position.about) + ' of the middle', {
+          text(style.say('somewhere within ' + far(position.about) + ' of the middle'), {
             color: colors.soft,
             fontSize: 12
           })

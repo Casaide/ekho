@@ -97,8 +97,9 @@ export default class Find {
       if (this.ui.nearby !== null) {
         const look = style.action()
         content.appendChild(
-          press(view(look.box, [mark(28), text('+ add someone in person', look.label)]), () =>
-            this.ui.lookNearby()
+          press(
+            view(look.box, [mark(28), text(style.say('+ add someone in person'), look.label)]),
+            () => this.ui.lookNearby()
           )
         )
       }
@@ -141,11 +142,10 @@ export default class Find {
       content.appendChild(label('a radio channel'))
       content.appendChild(
         view({ flexDirection: 'row' }, [
-          button(
-            channels.map((c) => c.name).join(', ') + ' ›',
-            () => this.ui.openLink(query),
-            chip(colors.lora)
-          )
+          button(channels.map((c) => c.name).join(', ') + ' ›', () => this.ui.openLink(query), {
+            ...chip(colors.lora),
+            exact: true
+          })
         ])
       )
       return
@@ -157,7 +157,10 @@ export default class Find {
       content.appendChild(label('a radio'))
       content.appendChild(
         view({ flexDirection: 'row' }, [
-          button(named(radio) + ' ›', () => this.ui.openLink(query), chip(colors.lora))
+          button(named(radio) + ' ›', () => this.ui.openLink(query), {
+            ...chip(colors.lora),
+            exact: true
+          })
         ])
       )
       return
@@ -222,12 +225,12 @@ export default class Find {
           cursor: 'pointer'
         },
         [
-          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38, { color }),
+          joined !== null ? this.ui.face(joined) : avatar(roomSeed(room.name), 38, { color, name }),
           view({ flex: 1, gap: 3 }, [
             text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
             text(where, { color, fontSize: 11 }, 1)
           ]),
-          text(room.joined ? '' : 'join', { color: colors.irc, fontSize: 12 })
+          text(room.joined ? '' : style.say('join'), { color: colors.irc, fontSize: 12 })
         ]
       ),
       () => this.ui.openChannel(room.name)
@@ -236,5 +239,5 @@ export default class Find {
 }
 
 function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value), { color: colors.muted, fontSize: 12, lineHeight: 18 })
 }

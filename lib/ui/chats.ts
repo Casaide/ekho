@@ -1,6 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
+import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
@@ -117,7 +118,10 @@ export default class Chats {
     ])
     this._tap = press(
       view({ cursor: 'pointer' }, [
-        view(look.box, [text('/', look.slash), text('search people and rooms', look.hint)]),
+        view(look.box, [
+          text('/', look.slash),
+          text(style.say('search people and rooms'), look.hint)
+        ]),
         view(look.line)
       ]),
       () => this.search(true)
@@ -131,7 +135,7 @@ export default class Chats {
     // thing anyone does.
     this._start = view({ alignItems: 'center', gap: 18, paddingTop: 48, paddingHorizontal: 18 }, [
       phones(),
-      text('no chats yet', { color: colors.text, fontSize: 18, fontWeight: 'bold' }),
+      text(style.say('no chats yet'), { color: colors.text, fontSize: 18, fontWeight: 'bold' }),
       button('add someone in person', () => this.ui.lookNearby(), {
         ...primary(),
         alignSelf: 'center',
@@ -139,8 +143,9 @@ export default class Chats {
         paddingVertical: 14,
         paddingHorizontal: 24
       }),
-      press(text('or search for someone', { color: colors.muted, fontSize: 13, padding: 6 }), () =>
-        this.search(true)
+      press(
+        text(style.say('or search for someone'), { color: colors.muted, fontSize: 13, padding: 6 }),
+        () => this.search(true)
       )
     ])
     this._list = scroll({ paddingTop: 6 })
@@ -204,7 +209,7 @@ export default class Chats {
     paintStatus(this._mark, line, up)
     // A low battery is said instead of why, which a tap still shows.
     const more = line.warning ?? (line.tone === 'lora' ? line.why : null)
-    this._line.text = line.head + (more === null ? '' : ' · ' + more)
+    this._line.text = style.say(line.head) + (more === null ? '' : ' · ' + more)
     this._line.style = { ...this._line.style, color }
     clear(this._radio)
     if (!this._why) {
@@ -215,8 +220,8 @@ export default class Chats {
     const children = [
       statusEcho(line, up, 44),
       view({ flex: 1, gap: 4 }, [
-        text(line.head, { color, fontSize: 16, fontWeight: 'bold' }),
-        text(line.loading ?? line.why, { color: colors.soft, fontSize: 12 }, 3),
+        text(style.say(line.head), { color, fontSize: 16, fontWeight: 'bold' }),
+        text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 3),
         ...(line.warning === undefined
           ? []
           : [text(line.warning, { color: colors.failed, fontSize: 12 })])
@@ -316,11 +321,15 @@ export default class Chats {
           },
           this.requests
             ? [
-                text('‹ chats', { color: colors.text, fontSize: 13 }),
+                text(style.say('‹ chats'), { color: colors.text, fontSize: 13 }),
                 text('· message requests · ' + count, { color: colors.muted, fontSize: 13 })
               ]
             : [
-                text('message requests · ' + count, { color: colors.text, fontSize: 13, flex: 1 }),
+                text(style.say('message requests · ') + count, {
+                  color: colors.text,
+                  fontSize: 13,
+                  flex: 1
+                }),
                 text('›', { color: colors.muted, fontSize: 13 })
               ]
         ),
@@ -357,10 +366,13 @@ export default class Chats {
 
     // A report first: its name is only known in the brackets it came in.
     const said = msg?.state === 'received' ? withoutReport(msg.text) : (msg?.text ?? '')
+    // `Ana reacted 👍 to “see you…”`, and in a chat of two, only yours says who.
+    const reacted = isReaction(said) || loneReaction(said) !== null
+    const theirs = msg?.from && contact.channel ? msg.from + (reacted ? ' ' : ': ') : ''
     const preview =
       msg === null
         ? ''
-        : (msg.from && contact.channel ? msg.from + ': ' : '') +
+        : (reacted && msg.state !== 'received' ? 'you ' : theirs) +
           brief(said, (node) => this.ui.presence.nodeName(node))
     // Only what differs from the status line is marked: a channel the radio
     // can't reach, and a last message that didn't go.
@@ -370,6 +382,7 @@ export default class Chats {
 
     const look = style.row(unread > 0)
     const count = () => {
+      if (look.badge !== null) return view(look.badge, [text(String(unread), look.count)])
       const echo = new Echo(16)
       echo.paint(colors.accent, Math.min(3, unread), { glow: true })
       return view({ flexDirection: 'row', alignItems: 'center', gap: 2 }, [
@@ -413,7 +426,7 @@ export default class Chats {
                   view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                     view({ flex: 1, flexDirection: 'row' }, [
                       failed
-                        ? text('failed · ', { ...look.preview, color: colors.failed })
+                        ? text(style.say('failed · '), { ...look.preview, color: colors.failed })
                         : view({}),
                       text(preview, { ...look.preview, flex: 1 }, 1)
                     ]),

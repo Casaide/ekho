@@ -52,6 +52,7 @@ import {
   ago
 } from './kit.ts'
 import { glyph, icon, person } from './icons.ts'
+import style from './style.ts'
 
 const { Image } = native
 
@@ -1272,7 +1273,7 @@ export default class MapScreen {
   // where you look.
   _askPeople(): any {
     return panel([
-      text("see who's here", { color: colors.text, fontSize: 16, fontWeight: 'bold' }),
+      text(style.say("see who's here"), { color: colors.text, fontSize: 16, fontWeight: 'bold' }),
       text('How many people are in each public chat, and when someone last wrote.', {
         color: colors.text,
         fontSize: 13

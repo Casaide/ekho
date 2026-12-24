@@ -5,6 +5,7 @@ import type Filtering from '../filtering.ts'
 import { jpegSize } from '../jpeg.ts'
 import { colors, view, text, clear, link, button, primary, press, drag, fitOnApple } from './kit.ts'
 import native from 'bare-native'
+import style from './style.ts'
 
 const { Image } = native
 
@@ -276,7 +277,7 @@ export default class PicturePick {
 
     const shown = this.root
     shown.appendChild(
-      text('drag to choose what shows', {
+      text(style.say('drag to choose what shows'), {
         color: colors.text,
         fontSize: 12,
         alignSelf: 'flex-start'

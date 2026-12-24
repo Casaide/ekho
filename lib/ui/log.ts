@@ -3,6 +3,7 @@ import type Ui from './index.ts'
 import { line } from '../log.ts'
 import type { Entry } from '../log.ts'
 import { colors, view, text, scroll, clear, rule, back, topBar, titled, barButton } from './kit.ts'
+import style from './style.ts'
 
 const { Clipboard } = native
 
@@ -23,10 +24,16 @@ export default class LogScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.back()),
-        titled(text('~/log', { color: colors.text, fontSize: 18, fontWeight: 'bold' })),
+        titled(
+          text(style.path('~/') + style.say('log'), {
+            color: colors.text,
+            fontSize: 18,
+            fontWeight: 'bold'
+          })
+        ),
         barButton('copy', () => this.copy())
       ]),
-      text('// info, warnings and errors · copy to share', {
+      text(style.label('info, warnings and errors · copy to share').words, {
         color: colors.muted,
         fontSize: 11,
         paddingHorizontal: 14,

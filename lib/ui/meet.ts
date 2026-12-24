@@ -14,8 +14,10 @@ import {
   avatar,
   box,
   topBar,
-  titled
+  titled,
+  crumbs
 } from './kit.ts'
+import style from './style.ts'
 
 // `‹ ~/add in person`: someone next to you, the three words both phones
 // show, and the two buttons. Nothing is saved until both people confirm.
@@ -29,15 +31,7 @@ export default class MeetScreen {
     this.ui = ui
     this._body = scroll({ padding: 18, gap: 14 })
     this.root = view({ flex: 1 }, [
-      topBar([
-        back(() => this.ui.goBack()),
-        titled(
-          view({ flexDirection: 'row' }, [
-            text('~/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-            text('add in person', { color: colors.text, fontSize: 18, fontWeight: 'bold' })
-          ])
-        )
-      ]),
+      topBar([back(() => this.ui.goBack()), titled(crumbs('~/', 'add in person'))]),
       this._body
     ])
   }
@@ -65,10 +59,10 @@ export default class MeetScreen {
     const name = meeting.card?.name ?? null
     content.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 12 }, [
-        avatar(keysSeed(meeting.card ?? {})),
+        avatar(keysSeed(meeting.card ?? {}), 38, { name: name ?? '' }),
         view({ flex: 1, gap: 3 }, [
           text(name ?? 'connecting…', { color: colors.text, fontSize: 15, fontWeight: 'bold' }),
-          text('next to you', { color: colors.muted, fontSize: 11 })
+          text(style.say('next to you'), { color: colors.muted, fontSize: 11 })
         ])
       ])
     )

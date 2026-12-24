@@ -5,6 +5,7 @@ import type { Person } from '../presence.ts'
 import { displayName, isPassing, onlyInPlaces } from '../contacts.ts'
 import { nameSeed } from '../sigil.ts'
 import { colors, view, text, press, avatar, dot, ago } from './kit.ts'
+import style from './style.ts'
 
 // Someone seen, `online` or `offline`: tapping opens their conversation,
 // starting one if there wasn't one. How they're around, and their nodes and
@@ -29,7 +30,8 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
         contact !== null
           ? ui.face(contact)
           : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name), 38, {
-              picture: publicPicture(ui, person)
+              picture: publicPicture(ui, person),
+              name
             }),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -59,10 +61,14 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   const contact = messenger.sender(msg)
   const name = contact !== null && !isPassing(contact) ? displayName(contact) : who.name
   const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
-    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name)),
+    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38, { name }),
     view({ flex: 1, gap: 3 }, [
       text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-      text('wrote ' + ago(messenger.now() - msg.time), { color: colors.muted, fontSize: 11 }, 1)
+      text(
+        style.say('wrote ' + ago(messenger.now() - msg.time)),
+        { color: colors.muted, fontSize: 11 },
+        1
+      )
     ])
   ])
   if (!messenger.canOpen(msg)) return row

@@ -52,6 +52,7 @@ import { clean } from './lib/saved.ts'
 import Refusals from './lib/refusals.ts'
 import { load as loadSetup, canConnect, machineLink } from './lib/setup.ts'
 import Ui from './lib/ui/index.ts'
+import { starting } from './lib/theme.ts'
 import connectRadio from './lib/radio.ts'
 import connectSerial, { radioPorts } from './lib/serial.ts'
 import type { RadioConnection } from './lib/radio.ts'
@@ -531,9 +532,10 @@ const where = part(
   () => new Where(saved?.where ?? {}),
   () => new Where()
 )
-// How ekho looks on this device, by theme name (lib/theme.ts): a device's
-// own choice, never sent to linked devices.
-let theme: string | null = saved?.theme ?? null
+// How ekho looks on this device, by its colour's and its look's name
+// (lib/theme.ts): a device's own choice, never
+// sent to linked devices.
+let { theme, look, before } = starting(saved)
 // Developer options (the log): hidden until the app's name in settings is
 // tapped seven times, and kept per device.
 let developer: boolean = saved?.developer ?? false
@@ -913,6 +915,8 @@ function state() {
     askedUnrestricted,
     translate,
     theme,
+    look,
+    before,
     developer,
     cleared: ui.cleared,
     pinned: ui.pinned,
@@ -1742,7 +1746,9 @@ const ui = new Ui(
     ground,
     code: (value: string) => qrFile(path.join(DATA, 'pictures'), value),
     nearby: nearby ?? undefined,
-    theme: theme ?? undefined,
+    theme,
+    look,
+    before,
     developer,
     version: pkg.version,
     previews: new Previews(fetch, {
@@ -1788,6 +1794,14 @@ ui.on('originals', save)
 ui.on('loadLinks', save)
 ui.on('theme', (name) => {
   theme = name as string
+  saveNow()
+})
+ui.on('look', (name) => {
+  look = name as string
+  saveNow()
+})
+ui.on('told', () => {
+  before = null
   saveNow()
 })
 ui.on('developer', (on) => {
