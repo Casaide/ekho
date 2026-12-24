@@ -1057,6 +1057,7 @@ export default class ContactScreen {
     if (!contact.saved && !contact.channel && contact.fleet === null) {
       does.push(button('save to contacts', () => this._save(true), chip(colors.accent)))
     }
+    if (does.length === 0) return
     this._body.content.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, does))
   }
 

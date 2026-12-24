@@ -11,7 +11,7 @@ export type Tone = 'lora' | 'irc' | 'other' | 'busy' | 'off'
 
 export interface Overview {
   tone: Tone
-  // The path, or the state when there's none: `lora`, `irc`, `offline`.
+  // The path, or the state when there's none: `radio`, `irc`, `offline`.
   head: string
   // Why, after the head: `5 radios heard`, `radio off`.
   why: string
