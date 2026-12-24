@@ -4,25 +4,31 @@ import { roomy } from '../lib/ui/kit.ts'
 const { test } = tap
 
 // A text as bare-native measures it on Android: each line gets the line
-// height, whatever Android draws it as. At 3 pixels a point.
-function measured(lines: number, drawn: number) {
+// height in whole pixels, whatever Android draws it as.
+function measured(lines: number, drawn: number, density = 3) {
   const lineHeight = 22
-  const height = lineHeight * lines
+  const pixels = Math.round(lineHeight * density)
   return {
     style: { lineHeight },
-    _lineHeight: lineHeight * 3,
-    _leading: height * 3 - drawn,
-    _layout: { measure: (..._: number[]) => ({ width: 200, height }) }
+    _lineHeight: pixels,
+    _leading: lines * pixels - drawn,
+    _layout: {
+      measure: (..._: number[]) => ({ width: 200, height: (lines * pixels) / density })
+    }
   }
 }
 
 test("a long message's box holds every line Android draws", (t) => {
-  // 13 lines, each drawn at 74 pixels where 66 were counted.
-  const long = roomy(measured(13, 13 * 74))
-  const { width, height } = long._layout.measure(300, 0, 0, 0)
-  t.equal(width, 200)
-  t.ok(height * 3 >= 13 * 74, 'all of the last line')
-  t.ok(height * 3 < 14 * 74, 'and no line more')
+  for (const [lines, line, density] of [
+    [13, 74, 3],
+    [300, 68, 2.75]
+  ]) {
+    const text = roomy(measured(lines, lines * line, density))
+    const { width, height } = text._layout.measure(300, 0, 0, 0)
+    t.equal(width, 200)
+    t.ok(height * density >= lines * line, 'all of the last line')
+    t.ok(height * density < lines * line + density, 'and no more')
+  }
 
   const short = roomy(measured(2, 2 * 60))
   t.equal(short._layout.measure(300, 0, 0, 0).height, 44, 'as it was where they fit')
