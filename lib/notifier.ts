@@ -1,4 +1,4 @@
-import { answer } from 'anypath/replies'
+import { answer, read } from 'anypath/replies'
 import type { Alert } from 'anypath'
 import { heading, level, saying } from './alerts.ts'
 import b4a from 'b4a'
@@ -6,6 +6,7 @@ import { brief, briefQuoted } from './brief.ts'
 import { withoutReport } from './signal-report.ts'
 import { withoutKeys } from './channel-link.ts'
 import type Messenger from './messenger.ts'
+import { isReaction } from './reactions.ts'
 import { isPhoto } from './photos.ts'
 import type { Contact, Message, Reaction } from './types.ts'
 import { displayName } from './contacts.ts'
@@ -212,6 +213,7 @@ export default class Notifier {
     const woken = this._wasWoken(contact, msg)
     if (woken) this._told.add(whole)
     if (this.foreground || woken || this._told.has(whole)) return
+    if (this._onTheirs(contact, msg)) return
     const all = contact.channel && this.messenger.notifies(contact) === 'all'
     if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
@@ -253,6 +255,17 @@ export default class Notifier {
     if (i === -1) return false
     const [{ at }] = this._woken.splice(i, 1)
     return Date.now() - at < 10 * 60_000
+  }
+
+  // Someone's emoji on what they said themselves, such as a machine ticking off
+  // what's done: nothing said to you.
+  _onTheirs(contact: Contact, msg: Message): boolean {
+    if (contact.channel || !isReaction(msg.text)) return false
+    const original = this.messenger.original(msg)
+    if (original !== null) return original.state === 'received'
+    // A person may have the same name as you.
+    if (contact.machine === null) return false
+    return [contact.name, displayName(contact)].includes(read(msg.text)!.name)
   }
 
   // An emoji on something you said to a contact is often their whole answer.

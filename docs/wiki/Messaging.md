@@ -59,7 +59,7 @@ The message box runs along the bottom. Under what you type, **private** or **not
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The three dots at its left have the rest: **take a photo** and **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **take a photo** and **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 
@@ -127,7 +127,7 @@ Tap a message to react or reply. The reactions used most are in one row; **+** h
 
 To reply without opening anything, swipe the words of a message left.
 
-A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. Holding a message, its preview or its picture opens it too.
+A message with a link opens the link on a tap, so it has two buttons beside its time: a face to react and an arrow to reply. Holding a message, its preview or its picture opens the same as a tap does on others.
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
@@ -138,6 +138,8 @@ Between people using ekho they show the same way over Nostr, Bluetooth and direc
 ```
 
 IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
+
+Someone's reaction to what you said notifies you. A machine's to its own message doesn't, such as a ✅ on something that's done.
 
 Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
@@ -162,7 +164,7 @@ A channel line mentioning you notifies you, unless you set that channel to **not
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-link.png" width="230" align="right" alt="A link from a contact, shown as a preview with its title and picture">
 
 - Links are tappable, and tapping a message with a link opens it.
-- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, behind the **•••**, with **copy link**.
+- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **copy link**: hold the message, or tap the line under a player, to get to them.
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].

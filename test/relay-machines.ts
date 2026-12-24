@@ -465,6 +465,7 @@ test('told of while ekho is closed, by name', (t) => {
   t.deepStrictEqual(listen!.relays, [RELAY])
   t.deepStrictEqual(listen!.names, { [s.nas.key]: 'nas' })
   t.equal(listen!.chats[s.nas.key].person, contact.id, 'as its conversation')
+  t.deepStrictEqual(listen!.chats[s.nas.key].called, ['nas'])
   s.machines.close()
 })
 

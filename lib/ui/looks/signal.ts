@@ -233,16 +233,22 @@ export default {
   // conversation, `above` clear of what's under it.
   menu: {
     over(above: number) {
-      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
+      return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: above,
+        padding: 8,
+        justifyContent: 'flex-end',
+        alignItems: 'flex-start'
+      }
     },
     panel() {
       return {
-        position: 'absolute',
-        left: 8,
-        bottom: 8,
         width: 290,
-        // Whatever room is left, as with the keyboard up: a list gives way.
-        maxHeight: '96%',
+        // Into whatever room is left, as in a short window: a list gives way.
+        flexShrink: 1,
         paddingVertical: 6,
         backgroundColor: colors.well,
         borderWidth: 1,
