@@ -66,6 +66,8 @@ export default class Notifier {
   _woken: { contact: string; from: string; text: string; at: number }[]
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
+  // The last message told of.
+  _told: Message | null
   // Old lines waiting to be one notification, by conversation: the last.
   _gathered: Map<string, { msg: Message; timer: ReturnType<typeof setTimeout> }>
 
@@ -96,8 +98,12 @@ export default class Notifier {
     this._woken = []
     this._named = new Map()
     this._gathered = new Map()
+    this._told = null
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
+    messenger.on('more', (line: Message, msg: Message, contact: Contact) =>
+      this._onmessage(line, contact, msg)
+    )
     messenger.on('reaction', (reaction: Reaction, msg: Message, contact: Contact) =>
       this._onreaction(reaction, msg, contact)
     )
@@ -196,12 +202,15 @@ export default class Notifier {
     })
   }
 
-  _onmessage(msg: Message, contact: Contact): void {
+  // `whole`: the message this is a line of, when it's more of a paste. One
+  // paste notifies once.
+  _onmessage(msg: Message, contact: Contact, whole = msg): void {
     if (msg.state !== 'received' || msg.notice === true) return
     if (this.elsewhere(msg)) return
     // Even on screen: its wake-up stands for it and nothing said later.
     const woken = this._wasWoken(contact, msg)
-    if (this.foreground || woken) return
+    if (woken) this._told = whole
+    if (this.foreground || woken || this._told === whole) return
     const all = contact.channel && this.messenger.notifies(contact) === 'all'
     if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
@@ -211,6 +220,7 @@ export default class Notifier {
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
     }
+    this._told = whole
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
     if (all && this.messenger.now() - msg.time > OLD) return this._gather(contact, msg)
     // Through Do Not Disturb only when it's proven to be from someone you
@@ -330,9 +340,11 @@ function urgency(msg: Message): number {
 // bridge writes them on IRC (`name|mt`, spaces as `_`, cut to a nick's length).
 function sameLine(wake: { from: string; text: string }, msg: Message): boolean {
   // As a wake-up has it now, and as one from an always-on device not updated.
+  // A line of a paste has a wake-up of its own.
+  const lines = msg.via === 'irc' ? msg.text.split('\n') : []
   const tells = (text: string) =>
     text === wake.text || (wake.text.endsWith('…') && text.startsWith(wake.text.slice(0, -1)))
-  if (![brief(msg.text), withoutKeys(msg.text), msg.text].some(tells)) return false
+  if (![brief(msg.text), withoutKeys(msg.text), msg.text, ...lines].some(tells)) return false
   if (msg.from === null || ircLower(msg.from) === ircLower(wake.from)) return true
   const plain = (name: string) => name.replace(/_/g, ' ').toLowerCase()
   return (

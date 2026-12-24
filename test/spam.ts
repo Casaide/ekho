@@ -169,23 +169,29 @@ test("spam: what a place replays from before we followed isn't a flood", (t) => 
 })
 
 test('spam: a saved contact proven by the server is never hidden', (t) => {
-  const { stream, messenger, hills } = setup()
+  const { c, stream, messenger, hills } = setup()
   const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
   messenger.met(maya, { irc: { server: 'irc.example.net', account: 'maya' } })
 
   for (let i = 0; i < 70; i++) irc(stream, 'bot' + i, 'buy now ' + i)
-  for (let i = 0; i < 18; i++) irc(stream, 'maya', 'still here ' + i, 'maya')
+  for (let i = 0; i < 18; i++) {
+    c.tick(600)
+    irc(stream, 'maya', 'still here ' + i, 'maya')
+  }
 
   const shown = messenger.thread(hills).filter((m) => m.from === 'maya')
   t.equal(shown.length, 18, 'every line, in a flood, however fast')
 })
 
 test("spam: a stranger using a saved contact's nick skips the flood rule but not the limit", (t) => {
-  const { stream, messenger, hills } = setup()
+  const { c, stream, messenger, hills } = setup()
   messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
 
   for (let i = 0; i < 70; i++) irc(stream, 'bot' + i, 'buy now ' + i)
-  for (let i = 0; i < 18; i++) irc(stream, 'maya', 'line ' + i)
+  for (let i = 0; i < 18; i++) {
+    c.tick(600)
+    irc(stream, 'maya', 'line ' + i)
+  }
 
   t.equal(messenger.thread(hills).filter((m) => m.from === 'maya').length, 15)
   t.equal(messenger.hidden(hills).filter((m) => m.from === 'maya').length, 3)

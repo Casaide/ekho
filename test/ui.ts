@@ -36,7 +36,8 @@ import {
   clock,
   noisePair,
   press as pressOn,
-  settle
+  settle,
+  typing
 } from './helpers.ts'
 import Meeting from '../lib/meet.ts'
 import Watching from '../lib/watching.ts'
@@ -1261,6 +1262,30 @@ test('a sound link with a stray % opens its conversation', (t) => {
   const ivan = messenger.contacts.byNode('!a1b2c3d4')!
   ui.select(ivan)
   t.equal(ui.page, 'thread')
+})
+
+test('a paste over irc shows as one message, growing as its lines come', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const georgi = messenger.addContact({ nicks: ['georgi'], saved: true })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  ui.select(georgi)
+
+  const say = (line: string) => stream.serve(':georgi!u@h PRIVMSG ana :' + line + '\r\n')
+  say('Packing list:')
+  ui.render()
+  t.ok(texts(ui.root).includes('Packing list:'))
+  say('    rope, 30 m')
+  say('    two lamps')
+  ui.render()
+  t.ok(texts(ui.root).includes('Packing list:\n    rope, 30 m\n    two lamps'))
+  t.notOk(texts(ui.root).includes('Packing list:'), 'not beside its first line alone')
 })
 
 test('a long conversation opens on its latest, and shows earlier ones on asking', (t) => {
@@ -3191,7 +3216,7 @@ test('a radio chat says private when both radios have keys, and only a new key i
 
 test('a canned-looking line: "looks automated", still shown, and why on a tap', (t) => {
   const stream = new FakeStream()
-  const messenger = new Messenger()
+  const messenger = new Messenger({ now: typing() })
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.example.net 001 dom :Welcome\r\n')
   for (const line of [
@@ -3999,7 +4024,7 @@ test('a card stands in for its link, once there is something to show', async (t)
 })
 
 test("a contact's videos show without a tap, a stranger's or an open one's do not", (t) => {
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const previews = { get: () => null, tried: () => true, on() {} }
   const ui = new Ui(messenger, actions(), { compact: true, previews: previews as never })
   const window = new Window(380, 800)
@@ -4739,7 +4764,7 @@ test('a drag follows the first finger alone', (t) => {
 })
 
 test("back from someone's info is the chat it was opened from", async (t) => {
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
@@ -4914,7 +4939,7 @@ function contrast(a: string, b: string): number {
 }
 
 test('translations coming in leave what is being read where it is', async (t) => {
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')

@@ -61,6 +61,7 @@ import Tells from './automated.ts'
 import b4a from 'b4a'
 import { parts } from './links.ts'
 import { read } from './older.ts'
+import { add, follows, full, start, type Block } from './pasted.ts'
 import { MESH, isRadioRoom, roomId, roomName } from './radio-rooms.ts'
 import { CONNECT, answer, answered, invite, invited, newCode, type Invitation } from './connect.ts'
 import { TYPE as KEYS, announce, read as readKeys, type Own } from './keys.ts'
@@ -321,8 +322,11 @@ export default class Messenger extends EventEmitter {
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
-  // Each message's words as a reply quotes them, while its text stays.
-  _quotables: WeakMap<Message, { text: string; words: string }>
+  // Each message's words as a reply quotes them, while its text stays: of
+  // each line, over IRC, where each was a message to whoever answers.
+  _quotables: WeakMap<Message, { text: string; words: string[] }>
+  // The last IRC message of each chat, which its next line may go on from.
+  _blocks: Map<string, Block>
   // Your last yes to each key that asked to connect: when to try it again,
   // how long the wait is after, and what it's sent as once it's on its way.
   _answers: Map<
@@ -406,6 +410,7 @@ export default class Messenger extends EventEmitter {
     this.names = () => []
     this.who = (node) => ({ node })
     this._quotables = new WeakMap()
+    this._blocks = new Map()
     this.coming = () => []
     this.near = new Set()
     this.locks = {}
@@ -1543,7 +1548,7 @@ export default class Messenger extends EventEmitter {
     if (quoted === null) return null
     const before = thread.slice(0, thread.indexOf(msg))
     const forms = quotedAs(quoted.words)
-    const said = before.filter((m) => forms.includes(this._quotable(m)))
+    const said = before.filter((m) => this._quotable(m).some((words) => forms.includes(words)))
     const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
   }
@@ -1604,7 +1609,7 @@ export default class Messenger extends EventEmitter {
     }
     const forms = quotedAs(quoted.words)
     const hidden = this.hidden(contact).filter(
-      (m) => m.time <= msg.time && forms.includes(this._quotable(m))
+      (m) => m.time <= msg.time && this._quotable(m).some((words) => forms.includes(words))
     )
     return fits(hidden).length > 0 ? [] : fits(said)
   }
@@ -1632,8 +1637,8 @@ export default class Messenger extends EventEmitter {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
         if (to === undefined) {
-          const before = quotedAs(quoted.words).flatMap((words) => said.get(words) ?? [])
-          const meant = this._meant(contact, msg, quoted, before, REACTION_BACK)
+          const before = new Set(quotedAs(quoted.words).flatMap((words) => said.get(words) ?? []))
+          const meant = this._meant(contact, msg, quoted, [...before], REACTION_BACK)
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
@@ -1641,10 +1646,11 @@ export default class Messenger extends EventEmitter {
           lines.set(msg, to)
         }
       }
-      const words = this._quotable(msg)
-      const all = said.get(words)
-      if (all === undefined) said.set(words, [msg])
-      else all.push(msg)
+      for (const words of this._quotable(msg)) {
+        const all = said.get(words)
+        if (all === undefined) said.set(words, [msg])
+        else all.push(msg)
+      }
     }
     return { on, lines }
   }
@@ -1672,10 +1678,12 @@ export default class Messenger extends EventEmitter {
 
   // A message's words as a reply quotes them, kept while its text stays: they
   // are asked for over a whole conversation, each time it's drawn.
-  _quotable(msg: Message): string {
+  _quotable(msg: Message): string[] {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
-    const quoted = words(unlinked(said(msg.text)))
+    const [first, ...rest] = msg.via === 'irc' ? msg.text.split('\n') : [msg.text]
+    const lines = [said(first), ...rest.map((line) => line.slice(0, QUOTED))]
+    const quoted = [...new Set(lines.map((line) => words(unlinked(line))))]
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
   }
@@ -2703,8 +2711,14 @@ export default class Messenger extends EventEmitter {
     for (const thread of this._threads.values()) {
       const found = thread.find((m) => m.ref === msg.ref)
       if (found === undefined) continue
+      const before = found.text
       take(found, msg)
       this.emit('update', found)
+      // The rest of a paste.
+      if (found.state === 'received' && msg.via === 'irc' && msg.text.startsWith(before + '\n')) {
+        const line = { ...found, text: msg.text.slice(before.length + 1) }
+        this.emit('more', line, found, this._of(found))
+      }
       return
     }
   }
@@ -3707,12 +3721,18 @@ export default class Messenger extends EventEmitter {
   _public(contact: Contact, msg: Message, old = false): void {
     this._tell(contact, msg, old)
     const standing = this.standing(contact, msg)
-    if (standing === 'trusted') return this._push(contact, msg)
+    // Lines that waited while we were away come at once however they were
+    // written, so then how fast they come says nothing.
+    const paced = old || !this.shield.catching
+    if (standing === 'trusted') return this._push(contact, msg, paced)
     const why = this.shield.judge(contact.id, senderKey(msg), standing, { text: msg.text, old })
     if (why !== null) return this._hide(contact, msg, why)
 
     // An emoji on a message is one from each person, however alike they read.
-    if (foldable(msg.text) && !isReaction(msg)) {
+    // Nor a rule drawn between the lines of a paste.
+    const block = paced && this._continues(contact, msg)
+    const drawn = block && !/[\p{L}\p{N}]/u.test(msg.text)
+    if (foldable(msg.text) && !isReaction(msg) && !drawn) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3722,7 +3742,7 @@ export default class Messenger extends EventEmitter {
         msg.time - REPEAT_WINDOW,
         (m) =>
           m.state === 'received' &&
-          same(m.text).toLowerCase() === words &&
+          m.text.split('\n').some((line) => same(line).toLowerCase() === words) &&
           this.standing(contact, m) !== 'trusted' &&
           (sender === null || m.via === msg.via || this._senderOf(contact, m) !== sender)
       )
@@ -3734,7 +3754,32 @@ export default class Messenger extends EventEmitter {
         return this._hide(contact, msg, 'repeat')
       }
     }
-    this._push(contact, msg)
+    this._push(contact, msg, paced)
+  }
+
+  // Whether a line goes on from the chat's last message, both of one paste
+  // over IRC (lib/pasted.ts).
+  _continues(contact: Contact, msg: Message): boolean {
+    const block = this._blocks.get(contact.id)
+    // A bridged place's copies are matched line by line (`_copied`).
+    if (block === undefined || contact.places.length > 0) return false
+    return this.thread(contact).at(-1) === block.msg && follows(block, msg)
+  }
+
+  // Put it at the end of that message, unless that's as long as one gets.
+  _paste(contact: Contact, line: Message): boolean {
+    const more = this._continues(contact, line)
+    const block = this._blocks.get(contact.id)
+    if (!more || full(block!, line)) {
+      this._blocks.set(contact.id, start(line, more))
+      return false
+    }
+    const { msg } = block!
+    add(block!, line)
+    if (line.automated !== undefined) msg.automated ??= line.automated
+    this.emit('update', msg)
+    this.emit('more', line, msg, contact)
+    return true
   }
 
   // Whether a line looks automated, marked on it (lib/automated.ts): from
@@ -3817,7 +3862,8 @@ export default class Messenger extends EventEmitter {
     })
   }
 
-  _push(contact: Contact, msg: Message): void {
+  // `paced`: received over IRC, and when says how fast it was written.
+  _push(contact: Contact, msg: Message, paced = false): void {
     // On a linked device, the phone has said.
     if (msg.state === 'received' && this.relay === null) {
       this._noteKey(contact, msg)
@@ -3871,6 +3917,8 @@ export default class Messenger extends EventEmitter {
         return
       }
     }
+
+    if (paced && msg.via === 'irc' && this._paste(contact, msg)) return
 
     // In the order they arrive, even a line from a linked device's history
     // that's older than the last: unread counts from the end, so a missed

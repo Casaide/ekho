@@ -5,7 +5,7 @@ import Mirror from '../lib/mirror.ts'
 import Notifier from '../lib/notifier.ts'
 import Irc from '../lib/irc.ts'
 import type { Message } from '../lib/types.ts'
-import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle } from './helpers.ts'
+import { FakeLog, FakeNostr, FakeRadio, FakeStream, settle, typing } from './helpers.ts'
 
 const { test } = tap
 
@@ -369,7 +369,7 @@ test('in a channel, an emoji shows on the one line it can mean, else as a line',
 })
 
 test("a radio's reaction that a bridge writes on irc shows on its message", (t) => {
-  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
   const stream = new FakeStream()
   messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')

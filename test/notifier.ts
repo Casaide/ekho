@@ -3,13 +3,13 @@ import { invite, newChannel, withoutKeys } from '../lib/channel-link.ts'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notifier, { notificationId } from '../lib/notifier.ts'
-import { FakeStream } from './helpers.ts'
+import { FakeStream, typing } from './helpers.ts'
 
 const { test } = tap
 
 function setup() {
   const stream = new FakeStream()
-  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria' })
+  const messenger = new Messenger({ mesh: true, ircChannel: '#bulgaria', now: typing() })
   messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
   stream.serve(':irc.motaba.net 001 dom :Welcome\r\n')
 
@@ -349,11 +349,9 @@ test('lines from a while ago, catching up, make one notification on a channel se
   notifier.gather = 10
   const mesh = messenger.channel!
   messenger.setNotify(mesh, 'all')
+  let at = Date.now() - 60 * 60_000
   const old = (text: string) =>
-    messenger._onirc(
-      { from: 'maria', to: '#bulgaria', text, direct: false },
-      Date.now() - 60 * 60_000
-    )
+    messenger._onirc({ from: 'maria', to: '#bulgaria', text, direct: false }, (at += 10_000))
   old('soup is on')
   old('bread too')
   old('all gone')

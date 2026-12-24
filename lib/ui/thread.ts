@@ -260,6 +260,8 @@ export default class Thread {
   // The conversation and its length when last scrolled to the end, and until
   // when a scroll to the end is still settling.
   _end: string
+  // The same, and how long the last one was, when translations were last asked for.
+  _wanted: string
   _settling: number
   // Kept at the end while the reader is there: through late layout, an
   // app opening on the conversation, previews and translations coming in.
@@ -382,6 +384,7 @@ export default class Thread {
     this._shown = ''
     this._files = new Map()
     this._end = ''
+    this._wanted = ''
     this._settling = 0
     this._stick = true
     this._kept = false
@@ -842,7 +845,15 @@ export default class Thread {
       // place is kept as they change, and every message's view is reused.
       this._via(contact),
       ...thread.map(
-        (m) => m.id + m.state + (m.reason ?? '') + (m.repeats ?? '') + reacted(this._reactions(m))
+        (m) =>
+          m.id +
+          m.state +
+          (m.reason ?? '') +
+          (m.repeats ?? '') +
+          reacted(this._reactions(m)) +
+          // More of a paste.
+          ',' +
+          m.text.length
       ),
       // How each went, which can be known only later.
       ...thread.map((m) => (m.link ?? '') + ',' + (m.also ?? '')),
@@ -879,7 +890,9 @@ export default class Thread {
     // translated, apart from drawing; what comes back redraws once a batch.
     // Asked first, so each is drawn with room for it.
     const at = contact.id + ':' + thread.length
-    if (at !== this._end) {
+    const upTo = at + ':' + (thread.at(-1)?.text.length ?? 0)
+    if (upTo !== this._wanted) {
+      this._wanted = upTo
       this.ui.translator?.want(
         recent
           .slice(-30)
@@ -2464,6 +2477,7 @@ export default class Thread {
     return [
       contact.id,
       msg.id,
+      msg.text.length,
       msg.state,
       msg.reason,
       msg.file === undefined ? '' : this._fileKey(contact, msg),
