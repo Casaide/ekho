@@ -15,7 +15,8 @@ import { size } from '../lib/sizes.ts'
 import { shared } from '../lib/shared.ts'
 import type { Contact } from '../lib/types.ts'
 import Photos from '../lib/photos.ts'
-import { FakeNostr, plainJpeg, press, shrink, texts } from './helpers.ts'
+import Irc from '../lib/irc.ts'
+import { FakeNostr, FakeStream, plainJpeg, press, shrink, texts } from './helpers.ts'
 
 const { test } = tap
 
@@ -324,6 +325,27 @@ test('a photo or a file can be reacted and replied to, on both phones', async (t
   // From an ekho that names none, by its words: not a guess of which.
   ana.nostr.hear(BO, '↩️ "ana: 📎 trip.jpg…": 😮')
   t.equal(ana.messenger.reactions(ana.contact).lines.size, 2)
+})
+
+test('what a file is called stays out of an answer others can read', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(crypto.randomBytes(2000))
+  await ana.attachments.send(ana.contact)
+  talk(ana, bo)
+  const [msg] = bo.messenger.thread(bo.contact)
+  t.ok(bo.messenger.replyTo(msg).includes('trip.jpg'), 'said while the answer is private')
+  // Their Nostr is off, and there's only IRC to answer by.
+  bo.nostr.relay(false)
+  bo.messenger.contacts.link(bo.contact, { nick: 'ana' })
+  bo.contact.nostr = []
+  const stream = new FakeStream()
+  bo.messenger.setIrc(new Irc(stream as never, { nick: 'bo' }))
+  stream.serve(':x 001 bo :Welcome\r\n')
+  bo.messenger.react(msg, '👍')
+  const line = bo.messenger.thread(bo.contact).at(-1)!
+  t.equal(line.via, 'irc')
+  t.ok(line.text.endsWith('👍'))
+  t.notOk(line.text.includes('trip'))
 })
 
 test('a button on a file is not a tap on its message, and holding one is', async (t: any) => {
