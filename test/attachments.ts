@@ -263,6 +263,103 @@ const showing = (p: Person, file: string) => {
   return find(p.ui.root)
 }
 
+// What a finger on it presses.
+const touchable = (node: any): any =>
+  node.listenerCount?.('pointerdown') > 0 ? node : touchable(node.parent)
+
+// What was written over Nostr since, heard by the other.
+function words(from: Person, to: Person) {
+  const said = from.nostr.sends.splice(0).map(({ out }: any) => out)
+  for (const { text, answering } of said) {
+    if (text !== '') to.nostr.emit('message', { via: 'nostr', from: from.key, text, answering })
+  }
+}
+
+// Every icon of a kind on the screen.
+function icons(node: any, kind: string): any[] {
+  const within = (node.children ?? []).flatMap((child: any) => icons(child, kind))
+  return node.icon === kind ? [node, ...within] : within
+}
+
+test('a photo or a file can be reacted and replied to, on both phones', async (t: any) => {
+  const { ana, bo } = couple(t)
+  // Two of one name, as two photos can begin alike.
+  for (let i = 0; i < 2; i++) {
+    ana.picks.push(crypto.randomBytes(2000))
+    await ana.attachments.send(ana.contact)
+  }
+  talk(ana, bo)
+  const [first, second] = bo.messenger.thread(bo.contact)
+  const [sent, later] = ana.messenger.thread(ana.contact)
+
+  shows(bo)
+  await press(bo.ui, 'trip.jpg')
+  t.equal(bo.ui._thread._open, first, 'a tap on its name has what to do with it')
+  const sheet = texts(bo.ui._thread._detail)
+  t.ok(sheet.includes('👍') && sheet.includes('reply'))
+  t.notOk(sheet.includes('copy'), 'no words to copy')
+  await press(bo.ui, '👍')
+  bo.messenger.react(second, '🔥')
+  words(bo, ana)
+  for (const [p, one, other] of [
+    [bo, first, second],
+    [ana, sent, later]
+  ] as const) {
+    const { on, lines } = p.messenger.reactions(p.contact)
+    t.equal(on.get(one)?.[0].emoji, '👍', 'on the one it was for')
+    t.equal(on.get(other)?.[0].emoji, '🔥')
+    t.equal(lines.size, 2, 'and no line of its own')
+    t.ok(shows(p).includes('🔥'))
+  }
+
+  bo.messenger.reply(first, 'where is this?')
+  words(bo, ana)
+  const reply = ana.messenger.thread(ana.contact).at(-1)!
+  t.equal(ana.messenger.original(reply), sent)
+  t.ok(
+    shows(ana).some((s: string) => s.endsWith(': 📎 photo')),
+    'said over the reply'
+  )
+
+  // From an ekho that names none, by its words: not a guess of which.
+  ana.nostr.hear(BO, '↩️ "ana: 📎 trip.jpg…": 😮')
+  t.equal(ana.messenger.reactions(ana.contact).lines.size, 2)
+})
+
+test('a button on a file is not a tap on its message, and holding one is', async (t: any) => {
+  const { ana, bo } = couple(t)
+  ana.picks.push(crypto.randomBytes(2000))
+  await ana.attachments.send(ana.contact)
+  talk(ana, bo)
+  const [msg] = bo.messenger.thread(bo.contact)
+  shows(bo)
+  await press(bo.ui, 'no thanks')
+  t.equal(bo.ui._thread._open, null)
+  t.ok(shows(bo).includes('you said no thanks'))
+
+  const card = bo.ui._thread._files.get(msg)!
+  const name = card.children[0]
+  name.emit('pointerdown', { x: 5, y: 5 })
+  await new Promise((resolve) => setTimeout(resolve, 700))
+  name.emit('pointerup', { x: 5, y: 5 })
+  await settle()
+  t.equal(bo.ui._thread._open, msg)
+  bo.ui._thread._sheet.facts = true
+  bo.ui._thread._renderDetail(bo.contact)
+  const facts = texts(bo.ui._thread._detail)
+  t.ok(facts.includes('trip.jpg · 2 KB'), 'what it is')
+  t.ok(facts.includes('you said no thanks'), 'and how it stands')
+  t.notOk(facts.includes('path'), 'not how it was said there is one')
+  bo.ui._thread._toggle(msg)
+
+  const swiped = bo.ui._thread._files.get(msg)!.children[0]
+  swiped.emit('pointerdown', { x: 200, y: 5 })
+  for (const x of [180, 140, 90, 60]) swiped.emit('pointermove', { x, y: 5 })
+  swiped.emit('pointerup', { x: 60, y: 5 })
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.equal(bo.ui._thread._replyTo, msg, 'swiped left, it is answered')
+})
+
 test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
   const { ana, bo } = couple(t)
   ana.picks.push(plainJpeg(1000, 500))
@@ -284,8 +381,8 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
   t.ok(shows(bo).includes(size(ana.files.records[0].size)), 'with its size')
   t.ok(shows(bo).includes('download'))
 
-  node.parent.parent.emit('pointerdown', { x: 2, y: 2 })
-  node.parent.parent.emit('pointerup', { x: 2, y: 2 })
+  touchable(node).emit('pointerdown', { x: 2, y: 2 })
+  touchable(node).emit('pointerup', { x: 2, y: 2 })
   await settle()
   t.equal(ana.ui.page, 'photo')
   t.ok(showing(ana, large), 'the large one')
@@ -294,6 +391,8 @@ test('a photo sent shows in the chat, and large with a tap', async (t: any) => {
   t.notOk(shows(ana).includes('open'), 'ours is not kept')
   ana.ui.goBack()
   t.equal(ana.ui.page, 'thread')
+  shows(ana)
+  t.equal(icons(ana.ui._thread._list, 'reply').length, 1, 'with a way to answer it')
   t.equal(
     fs.readdirSync(ana.photos.dir).filter((name: any) => name.endsWith('.copy')).length,
     0,

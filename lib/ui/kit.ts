@@ -537,12 +537,13 @@ export function setHoldTouch(fn: (node: any, on: boolean) => void): void {
 //
 // `onhold`, if given, runs when a finger rests on it, instead of the tap;
 // `onswipe`, when it's swiped to the left: it follows the finger, then slides
-// back.
+// back. `moves` is what follows it, for a node that's part of something larger.
 export function press(
   node: any,
   onpress: () => void,
   onhold?: () => void,
-  onswipe?: () => void
+  onswipe?: () => void,
+  moves = node
 ): any {
   const dim = (opacity: number) => (node.style = { ...node.style, opacity })
   // Where a swiped row is, sideways.
@@ -560,9 +561,9 @@ export function press(
         dim(1)
         setTimeout(onhold, 0)
       }),
-    drag: onswipe && ((dx) => shift(node, at, dx)),
-    left: onswipe && (() => slide(node, at, onswipe!)),
-    back: onswipe && (() => slide(node, at))
+    drag: onswipe && ((dx) => shift(moves, at, dx)),
+    left: onswipe && (() => slide(moves, at, onswipe!)),
+    back: onswipe && (() => slide(moves, at))
   })
   return node
 }
