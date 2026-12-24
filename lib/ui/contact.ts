@@ -1020,10 +1020,15 @@ export default class ContactScreen {
           button('mute and delete this chat', () => this._mute(contact), chip(colors.failed))
         )
         content.appendChild(
-          text(style.say('nothing more from them reaches you. unmute them in settings › muted.'), {
-            color: colors.muted,
-            fontSize: 11
-          })
+          text(
+            style.say(
+              'nothing more from them reaches you. unmute them in settings › messages › muted.'
+            ),
+            {
+              color: colors.muted,
+              fontSize: 11
+            }
+          )
         )
       }
     }

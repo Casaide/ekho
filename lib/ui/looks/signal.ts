@@ -39,6 +39,22 @@ export default {
     }
   },
 
+  // A heading on a screen of groups, louder than anything in them, and what's
+  // said under it.
+  section(words: string) {
+    return {
+      words: '// ' + words,
+      title: { color: colors.text, fontSize: 15, fontWeight: 'bold' },
+      hint: { color: colors.muted, fontSize: 12 }
+    }
+  },
+
+  // What holds a group of rows, and the line between two of them.
+  group: {
+    box: () => ({}) as object,
+    divider: () => ({ height: 1, backgroundColor: colors.faint })
+  },
+
   // A message in a conversation.
   message: {
     // Its time and how it went over it, where a name isn't there already.

@@ -21,7 +21,7 @@ When someone asks "do you hear me?", radio apps and test bots answer with a line
 
 ## Mute
 
-Tap a message, then **details**, then **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
+Tap a message, then **details**, then **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **messages** › **muted** lists who you muted, with **unmute**.
 
 In a place, everyone gets a new key, so even a friend looks like a stranger. Tap their message, then **details**, then **always show**, and they're never hidden there.
 

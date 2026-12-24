@@ -2,29 +2,28 @@ import { displayName } from '../contacts.ts'
 import { LOADING, NOBODY } from './role.ts'
 import type { Role } from './role.ts'
 import { said } from '../battery.ts'
+import { find } from '../theme.ts'
 import type Ui from './index.ts'
+import type { Page } from './index.ts'
 import {
   colors,
   view,
   scroll,
   pathRow,
+  avatar,
+  section,
+  group,
   clear,
   heading,
-  label,
   back,
   topBar,
   titled,
   text,
   press
 } from './kit.ts'
-import { lookPicker } from './look.ts'
 import { Echo } from './echo.ts'
 import style from './style.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
-
-// What ekho sends and who sees it. Google Play wants it reachable from the
-// app as well as from its listing.
-export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
 // ready, one while loading, none and faded when off. `names`: those in its
@@ -54,15 +53,18 @@ function way(
 }
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
-// own screen; then your devices, what to do with messages, and help.
+// own screen; then the rest, each a screen too.
 export default class Settings {
   ui: Ui
   root: any
 
   _body: any
+  // Where it's to be put back to, until it is.
+  _to: number | null
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._to = null
     this._body = scroll({ padding: 18, gap: 10 })
     // Back to chats, the home screen.
     this.root = view({ flex: 1 }, [
@@ -71,21 +73,23 @@ export default class Settings {
     ])
   }
 
-  // How far down it is, to be put back there when it's built again: tried until
-  // it moves, as the system has nowhere to scroll to for a moment after. A
-  // page that's shorter now stops at its end.
+  // How far down it is, to be put back there once it's built again and shown.
   get at(): number {
-    return this._body.contentOffset.y
+    return this._to ?? this._body.contentOffset.y
   }
 
   set at(y: number) {
-    let tries = 20
-    const move = () => {
-      if (y === 0 || this._body.destroyed) return
-      this._body.contentOffset = { y }
-      if (this.at === 0 && tries-- > 0) setTimeout(move, 25)
-    }
-    move()
+    this._to = y === 0 ? null : y
+  }
+
+  // Tried until it moves, as the system has nowhere to scroll to for a moment
+  // after it's shown. A page that's shorter now stops at its end.
+  _move(tries = 20): void {
+    if (this._to === null || this._body.destroyed) return
+    this._body.contentOffset = { y: this._to }
+    if (this._body.contentOffset.y === 0 && tries > 0) {
+      setTimeout(() => this._move(tries - 1), 25)
+    } else this._to = null
   }
 
   render(): void {
@@ -121,142 +125,65 @@ export default class Settings {
     )
 
     // What your contacts see of you.
-    const mine = this.ui.profiling?.profiles.mine ?? null
-    content.appendChild(label('you'))
+    const profiling = this.ui.profiling
+    const mine = profiling?.profiles.mine ?? null
     content.appendChild(
-      pathRow(
-        'profile',
-        mine === null ? 'add a picture and name' : mine.name || 'your picture',
-        '›',
-        colors.text,
-        () => this.ui.open('profile'),
-        null,
-        [mine?.name ?? '']
-      )
+      group([
+        pathRow(
+          'profile',
+          mine === null ? 'add a picture and name' : mine.name || 'your picture',
+          '›',
+          colors.text,
+          () => this.ui.open('profile'),
+          avatar(this.ui.ownSeed(), 38, {
+            picture: profiling?.mine() ?? null,
+            name: mine?.name ?? ''
+          }),
+          [mine?.name ?? '']
+        )
+      ])
     )
 
     // Top to bottom is the order messages try them; the first that's up
     // takes it.
-    content.appendChild(label('ways to send · tried top to bottom'))
-    for (const row of this._paths()) content.appendChild(row)
-
-    content.appendChild(label('your devices'))
+    const proxied = this.ui.proxied() !== null
     content.appendChild(
-      pathRow(
-        'devices',
-        this._devices(),
-        '›',
-        colors.text,
-        () => this.ui.open('devices'),
-        null,
-        this.ui.linking.devices
+      section(
+        'ways to send',
+        proxied ? null : 'tried in this order. the first that reaches someone is used'
       )
     )
-    // A linked device shows its phone's: that's the one to back up.
-    if (this.ui.backups !== null && this.ui.linking.role !== 'linked') {
-      content.appendChild(
-        pathRow('backup', 'keep a copy, or bring one back', '›', colors.text, () =>
-          this.ui.open('backup')
-        )
-      )
-    }
+    content.appendChild(group(this._paths()))
 
-    content.appendChild(label('messages'))
-    const translate = this._translate()
-    if (translate !== null) {
-      content.appendChild(translate)
-      const both = this.ui.originals
-      content.appendChild(
-        pathRow(
-          'original',
-          'show it above the English',
-          both ? 'shown' : 'hidden',
-          both ? colors.accent : colors.muted,
-          () => this.ui.showOriginals(!both)
-        )
-      )
-    }
-    const loads = this.ui.loadLinks
-    content.appendChild(
-      pathRow(
-        'load links',
-        loads
-          ? 'previews show by themselves. sites see your internet address'
-          : 'each waits for your tap',
-        loads ? 'on' : 'off',
-        loads ? colors.accent : colors.muted,
-        () => this.ui.setLoadLinks(!loads)
-      )
-    )
-    content.appendChild(
-      pathRow(
-        'mesh',
-        'radio channel messages',
-        this.ui.setup.mesh ? 'shown' : 'hidden',
-        colors.lora,
-        () => this.ui.open('radio')
-      )
-    )
+    content.appendChild(section('more'))
+    content.appendChild(group(this._more()))
+    this._move()
+  }
 
-    const muted = this.ui.messenger.muted().length
-    content.appendChild(
-      pathRow(
-        'muted',
-        "people you don't hear from",
-        muted === 0 ? 'nobody' : String(muted),
-        colors.muted,
-        () => this.ui.open('muted')
-      )
-    )
-
-    content.appendChild(label('look'))
-    content.appendChild(lookPicker(this.ui))
-    const icons = this.ui.networkIcons
-    content.appendChild(
-      pathRow(
-        'icons',
-        icons
-          ? 'the network someone is on, by their name'
-          : 'names show as they come, such as lena|mt',
-        icons ? 'on' : 'off',
-        icons ? colors.accent : colors.muted,
-        () => this.ui.setNetworkIcons(!icons),
-        null,
-        ['lena|mt']
-      )
-    )
-
-    if (this.ui.developer) {
-      content.appendChild(label('developer'))
-      content.appendChild(
-        pathRow('log', 'connection log', '›', colors.muted, () => this.ui.open('log'))
-      )
-    }
-
-    content.appendChild(label('about'))
-    content.appendChild(
-      pathRow('privacy', 'what ekho sends, and who sees it', '›', colors.muted, () =>
-        this.ui.actions.openUrl(PRIVACY)
-      )
-    )
-
-    // Tapped seven times, it shows or hides developer options.
-    content.appendChild(
-      press(
-        view({ alignItems: 'center', paddingVertical: 16 }, [
-          text(
-            'ekho ' +
-              (this.ui.version ?? 'test build') +
-              (this.ui.developer ? ' · developer options on' : ''),
-            {
-              color: colors.muted,
-              fontSize: 11
-            }
-          )
-        ]),
-        () => this.ui.tapName()
-      )
-    )
+  // Everything else, each on a screen of its own.
+  _more(): any[] {
+    const to = (page: Page, detail: string, names: string[] = []) =>
+      pathRow(page, detail, '›', colors.text, () => this.ui.open(page), null, names)
+    const { linking } = this.ui
+    const theme = find(this.ui.theme)
+    return [
+      ...(this.ui.proxied() !== null || this.ui.takesMachines()
+        ? [to('machines', this._machines())]
+        : []),
+      to('devices', this._devices(), linking.devices),
+      // A linked device shows its phone's: that's the one to back up.
+      ...(this.ui.backups !== null && linking.role !== 'linked'
+        ? [to('backup', 'keep a copy, or bring one back')]
+        : []),
+      to(
+        'messages',
+        this.ui.translator === null
+          ? "links, and people you've muted"
+          : "translation, links, and people you've muted"
+      ),
+      to('look', this.ui.look + ', ' + theme.label),
+      to('about', 'ekho ' + (this.ui.version ?? 'test build') + ' · privacy')
+    ]
   }
 
   // Linked to a phone, one path: the phone, which holds the rest.
@@ -290,8 +217,7 @@ export default class Settings {
           '›',
           colors.ntfy,
           () => this.ui.open('ntfy')
-        ),
-        this._machines()
+        )
       ]
     }
 
@@ -303,23 +229,21 @@ export default class Settings {
       (c) => (c as { network?: string }).network === 'irc'
     )
     // Bluetooth needs this device to have it (Android, macOS): elsewhere
-    // its logs still replicate, but there's nothing to turn on.
+    // there's nothing to turn on, only contacts connected to directly.
     const bluetooth = this.ui.nearby !== null
     for (const carrier of messenger.paths.list()) {
       if (remote.some((c) => c.name === carrier.name)) continue
-      if (carrier.name === 'log' && !bluetooth) continue
+      if (carrier.name === 'log' && !bluetooth && messenger.across.size === 0) continue
       if (carrier.name === 'ntfy-private') continue
       rows.push(this._path(carrier.name, carrier.state, linking.keeper))
     }
-    if (this.ui.takesMachines()) rows.push(this._machines())
     return rows
   }
 
-  _machines(): any {
+  _machines(): string {
     const n = this.ui.machineContacts().length
-    const detail =
-      n === 0 ? 'a server or a script can message you' : n + (n === 1 ? ' machine' : ' machines')
-    return pathRow('machines', detail, '›', colors.ntfy, () => this.ui.open('machines'))
+    if (n === 0) return 'a server or a script can message you'
+    return n + (n === 1 ? ' machine' : ' machines')
   }
 
   _path(name: string, state: string, keeper: string | null): any {
@@ -346,9 +270,21 @@ export default class Settings {
       )
     }
     if (name === 'log') {
-      const names = this.ui.closeBy().map(displayName)
+      // Both carry the conversations kept with a contact, so they're one way.
+      const { contacts, across } = this.ui.messenger
+      const direct = [...across].map((id) => contacts.get(id)).filter((c) => c !== null)
+      const names = [...this.ui.closeBy(), ...direct].map(displayName)
+      const near = this.ui.closeBy().length > 0
+      const reach =
+        direct.length === 0
+          ? this._bluetooth()
+          : (near || this.ui.bluetoothProblem() !== null ? this._bluetooth() + ' · ' : '') +
+            (direct.length === 1 ? displayName(direct[0]) : direct.length + ' contacts') +
+            ' connected directly'
       const open = () => this.ui.open('bluetooth')
-      return way('bluetooth', this._bluetooth(), role, colors.ble, open, names)
+      const state = direct.length === 0 ? role : 'in use'
+      const called = this.ui.nearby === null ? 'direct' : 'bluetooth and direct'
+      return way(called, reach, state, colors.ble, open, names)
     }
     if (name === 'ntfy') {
       const topics = this.ui.setup.ntfy.length
@@ -429,30 +365,5 @@ export default class Settings {
     return linking.devices
       .map((name) => (name === linking.keeper ? 'always-on ' + name : name))
       .join(' · ')
-  }
-
-  // Translating messages, on this device: tap to turn on, which fetches the
-  // model once, or off.
-  _translate(): any {
-    const translator = this.ui.translator
-    if (translator === null) return null
-    const states: Record<string, string> = {
-      off: 'off',
-      downloading: Math.round(translator.progress * 100) + '%',
-      loading: 'loading',
-      on: 'on',
-      failed: 'failed'
-    }
-    const detail =
-      translator.state === 'failed'
-        ? 'failed: ' + translator.error + ' · tap to retry'
-        : translator.state === 'off'
-          ? 'translate messages · downloads ~30 MB once'
-          : translator.state === 'downloading'
-            ? 'translate messages · downloading the model'
-            : 'translate messages · on this device'
-    return pathRow('translate', detail, states[translator.state], colors.accent, () =>
-      this.ui.actions.toggleTranslate()
-    )
   }
 }

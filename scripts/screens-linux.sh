@@ -121,8 +121,8 @@ shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a
 # Who can read a message by radio, on tapping the lock.
 shot docs/screenshots/phone-radio-private.png 390x844 '60,812' '!a7c3e91f'
 # The radio, and its code for others to scan.
-shot docs/screenshots/phone-radio.png 390x844 '332,32 100,306' ''
-shot docs/screenshots/phone-radio-share.png 390x844 '332,32 100,306 45,293' ''
+shot docs/screenshots/phone-radio.png 390x844 '332,32 100,330' ''
+shot docs/screenshots/phone-radio-share.png 390x844 '332,32 100,330 45,293' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -135,7 +135,7 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,408' '--radio-link irc:j
 # A private radio channel sent in a chat, and one just made, to hand on.
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
-shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,306 100,670 150,140 type:rangers 45,237' ''
+shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,330 100,670 150,140 type:rangers 45,237' ''
 # A link a contact sent, as its preview.
 shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
@@ -152,7 +152,7 @@ shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
 shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '332,32 200,745' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
 shot docs/screenshots/phone-message.png 390x844 '110,305' '#hiking' "$translations"
@@ -186,7 +186,7 @@ shot store/play/2-thread.png 405x810 '' "$anna"
 shot store/play/3-settings.png 405x810 347,32 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
 shot store/play/5-position.png 405x810 '100,372' "--position --map $aiko"
-shot store/play/6-channel.png 405x810 '347,32 100,306 100,655 150,140 type:rangers 45,237' ''
+shot store/play/6-channel.png 405x810 '347,32 100,330 100,655 150,140 type:rangers 45,237' ''
 
 # The listing's own, each in a frame under a few words, where there's a browser.
 if [ -n "$(command -v node)" ] && node -e "require('playwright')" 2> /dev/null; then

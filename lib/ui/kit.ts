@@ -875,8 +875,9 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
-// One path or setting as a row: its name, what it is, and its state on the
-// right, green when on or in use. Tapping it does `onpress`, if given.
+// One path or setting as a row: its name with what it is under it, and its
+// state on the right, green when on or in use. Tapping it does `onpress`, if
+// given.
 export function pathRow(
   name: string,
   detail: string,
@@ -892,15 +893,20 @@ export function pathRow(
     {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      paddingVertical: 12,
+      gap: 14,
+      paddingVertical: 11,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
       ...(lead === null ? [] : [lead]),
-      text(style.say(name), { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
-      text(style.say(detail, names), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
-      text(style.say(state), { color: on ? colors.accent : colors.muted, fontSize: 12 })
+      view({ flex: 1, gap: 3 }, [
+        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
+        text(style.say(detail, names), { color: colors.soft, fontSize: 12 }, 2)
+      ]),
+      text(style.say(state), {
+        color: on ? colors.accent : colors.muted,
+        fontSize: state === '›' ? 18 : 12
+      })
     ]
   )
   return onpress ? press(row, onpress) : row
@@ -1006,6 +1012,23 @@ export function lock(locked: boolean, size = 12): any {
 export function label(value: string, exact: boolean | string[] = false): any {
   const look = style.label(value, exact)
   return text(look.words, look.style)
+}
+
+// A heading over a group of rows, and a few words about it under that.
+export function section(title: string, hint: string | null = null): any {
+  const look = style.section(title)
+  return view({ gap: 3, marginTop: 18 }, [
+    text(look.words, look.title),
+    ...(hint === null ? [] : [text(style.say(hint), look.hint)])
+  ])
+}
+
+// Rows that belong together, with a line between each two.
+export function group(rows: any[]): any {
+  return view(
+    style.group.box(),
+    rows.flatMap((row, i) => (i === 0 ? [row] : [view(style.group.divider()), row]))
+  )
 }
 
 // bare-native 0.3.8's image view on macOS and iOS doesn't record its own
