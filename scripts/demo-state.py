@@ -313,17 +313,17 @@ state = {
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
 }
-# `--look=<name>`, `--theme=<name>`: the app in that look and colour
-# (lib/theme.ts), calm in blue unless said. `--moved`: from before there were
-# looks, so ekho moves it to the new one and says so.
-def given(name, usual):
-    return next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--' + name + '=')), usual)
-if '--first-run' not in sys.argv:
-    if '--moved' not in sys.argv:
-        state['look'] = given('look', 'calm')
-        state['theme'] = given('theme', 'lumen')
-    elif given('theme', None):
-        state['theme'] = given('theme', None)
+# `--theme=<name>`: the app in that colour (lib/theme.ts).
+theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
+if theme:
+    state['theme'] = theme
+# `--look=<name>`: and in that look, signal unless said. `--moved`: from before
+# there were looks, so ekho moves it to the new one and says so.
+look = next((a[len('--look='):] for a in sys.argv if a.startswith('--look=')), None)
+if look:
+    state['look'] = look
+elif '--first-run' not in sys.argv and '--moved' not in sys.argv:
+    state['look'] = 'signal'
 # `--originals`: translated messages show the original too.
 if '--originals' in sys.argv:
     state['originals'] = True

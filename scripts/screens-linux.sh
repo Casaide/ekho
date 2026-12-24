@@ -13,8 +13,8 @@
 #   sudo sh scripts/screens-linux.sh                  every one, about four minutes
 #   sudo sh scripts/screens-linux.sh phone-map 3-set  those with these in their names
 #
-# With MASTER_CONTROL=<its folder, installed> and Bare (npm i -g bare) a room's
-# controls too, from a made-up one (scripts/room-trial): without, as it was.
+# With MASTER_CONTROL=<its folder, installed>, curl and Bare (npm i -g bare) a
+# room's controls too, from a made-up one (scripts/room-trial): without, as it was.
 #
 # Taps are by position, so a new row on a screen can send a later picture to
 # the wrong one with no error: look at each after a run.
@@ -115,13 +115,21 @@ shot() {
   file=$1 size=$2 taps=$3 state=$4
   shift 4
   # Each worker makes its share of them.
-  wanted "$file" || return 0
+  case $file in
+    "$PARTS"/*) wanted docs/screenshots/onboarding.png || return 0 ;;
+    *) wanted "$file" || return 0 ;;
+  esac
   shots=$((shots + 1))
   [ $((shots % WORKERS)) = $((WORKER - 1)) ] || return 0
   # Online, but for what's to show how it is with no radio.
   case $state in
     *--first-run* | *--no-places*) ;;
     *) state="$state --online" ;;
+  esac
+  # As ekho starts, unless the shot says.
+  case $state in
+    *--look=* | *--first-run*) ;;
+    *) state="$state --look=calm --theme=lumen" ;;
   esac
   w=${size%x*} h=${size#*x}
   # Nothing from the shot before. What's shared in the private channel, its
@@ -244,6 +252,7 @@ if [ -n "$MASTER_CONTROL" ] && wanted docs/screenshots/phone-controls.png; then
     sleep 1
   done
   key=$(sed -n 's/^key //p' "$home/room.log")
+  [ -n "$key" ] || { cat "$home/room.log" >&2; exit 1; }
   shot docs/screenshots/phone-controls.png 390x844 'let-in' "fleet:$key --room=$key" --dht=$(sed -n 's/^dht //p' "$home/room.log")
 fi
 # The other look, for whoever would rather have it: chats and a conversation,

@@ -74,10 +74,10 @@ Open the machine's conversation and tap its name. Its details say how it stands:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | **can message you**            | Nothing. If messages still don't come, check the machine reaches its relay or ntfy server.                                     |
 | **was told how to reach you**  | On the machine, say yes when it asks about your phone's key. If it stays like this, run `anypath link` on it and add it again. |
-| **telling … how to reach you** | Wait until the phone is online and the relay or ntfy server answers.                                                           |
+| **Telling … how to reach you** | Wait until the phone is online and the relay or ntfy server answers.                                                           |
 | **Its relay isn't connected**  | Check the phone reaches it: one at home may need your VPN on. What you write waits, and goes by itself.                        |
 | **Nostr is off**               | Turn it on with the button there.                                                                                              |
-| **Install a push app**         | Install one and open it once.                                                                                                  |
+| **install a push app**         | Install one and open it once.                                                                                                  |
 | which push app to use          | Pick one; you have several.                                                                                                    |
 | your push app refused          | Open the push app and check it's connected, then try again.                                                                    |
 

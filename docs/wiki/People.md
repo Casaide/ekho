@@ -23,7 +23,7 @@ Turn on **Show my profile to everyone** on the same screen, and people who use e
 
 You see theirs the same way: their picture in chats, and their name and line on their info, marked **From their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**From their phone** or **From them over Nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **Signal**: a small pattern of falling light drawn from who they are, the same on every phone (soft bars in the calm look). Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over Nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone (soft bars in the calm look). Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
 ## When something about a message changed
 
@@ -82,7 +82,7 @@ Some IRC servers have a gateway that brings in people from other networks, and e
 - a speech bubble: **Bitchat**
 - an N: **Nostr**
 
-Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **On MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
+Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **on MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
 
 Rather see names as they come? Turn **Icons** off in **Settings › Look**.
 
@@ -122,7 +122,7 @@ Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`.
 - **Add to …** adds the radio to whoever sent you the link. **Add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, messages go by radio instead whenever yours hears others nearby, unless your phones are connected directly.
 - If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know, tap **Edit** and join them under **Same person as…**.
 - **Give my radio its key** hands the radio's key to yours. Your radio can then encrypt what you send to that radio alone, without having heard it first. It's sent over Bluetooth or USB, so do it on the device your radio is connected to.
-- If your radio already has **A different key** for that radio, ekho says so in red. They may have reset it. Check with them before you replace it. Your radio can still refuse a new key.
+- If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it. Check with them before you replace it. Your radio can still refuse a new key.
 - A relay or a gateway that **doesn't take messages** can't be added, as nobody would read what you send it.
 
 Anyone can make a link with any name on it, so add one only if you know whose it is.
