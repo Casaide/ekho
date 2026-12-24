@@ -1181,6 +1181,49 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   }
 })
 
+test('in the calm look what people call themselves, and what they wrote, stays as it was', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm', setup: fresh() })
+  t.teardown(() => ui.setLook('signal'))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':kuku!u@h PRIVMSG dom :hello. see you\r\n')
+  const kuku = messenger.contacts.byNick('kuku')!
+  const got = messenger.thread(kuku).at(-1)!
+  const shows = (line: string) => {
+    ui.render()
+    t.ok(seen(ui.root).includes(line), line)
+  }
+
+  ui.select(kuku)
+  shows('kuku')
+  shows('hello. see you')
+  ui._thread._toggle(got)
+  ui._thread._sheet.facts = true
+  ui._thread._renderDetail(kuku)
+  shows('kuku')
+  ui._thread.dismiss()
+
+  let answer: (info: null) => void
+  ui.whois = (_nick: string, then: (info: null) => void) => {
+    answer = then
+    return true
+  }
+  ui._thread._input.value = '/whois kuku'
+  ui._thread._send()
+  answer!(null)
+  shows('kuku: no such nick, or no IRC to ask\ntap to close')
+
+  ui.showInfo(kuku)
+  shows('How ekho reaches kuku')
+  shows('Add another way to reach kuku')
+  stream.serve(':kuku!u@h PRIVMSG #hills :hello all\r\n')
+  messenger.mute(messenger.thread(messenger.contacts.get('#hills')!).at(-1)!)
+  ui.open('muted')
+  shows('kuku  on IRC')
+})
+
 test('a contact with one way to reach them has no order to it; with two, it says so', (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
@@ -2590,6 +2633,12 @@ test('the radio screen: private channels stay on the radio, public ones name the
   )
   t.ok(shown.includes('only on the radio'))
   t.notOk(shown.includes('irc setup ›'), 'IRC has its own screen')
+  t.notOk(shown.includes('EU_868'))
+
+  ui.radio.state = 'on'
+  ui.render()
+  const says = texts(ui.root).filter((value) => value.includes('EU_868'))
+  t.deepStrictEqual(says, ['EU_868 · LONG_FAST'], 'its settings once it is connected, said once')
 })
 
 test('nostr is a path in settings, tried before irc, with its own screen for the key and relays', (t) => {

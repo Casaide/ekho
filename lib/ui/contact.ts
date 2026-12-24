@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { standing as roomStanding } from './controls.ts'
+import { standing as roomStanding, roomLine } from './controls.ts'
 import {
   canTakeOff,
   displayName,
@@ -713,7 +713,14 @@ export default class ContactScreen {
                     known(contact),
                     ...added(contact, messenger.now())
                   ].join(' · '),
-              [contact.id, contact.room ?? '']
+              // What's wrong in a room begins with the name a thing gave itself.
+              [
+                contact.id,
+                contact.room ?? '',
+                contact.fleet !== null && roomLine(this.ui, contact).wrong
+                  ? this.ui.reachLine(contact)
+                  : ''
+              ]
             ),
             { color: colors.muted, fontSize: 11 }
           )

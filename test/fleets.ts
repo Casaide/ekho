@@ -679,6 +679,13 @@ test('what was last known stays as it is while it connects again', async (t) => 
   say('subsystem', describe())
   await until(() => !fleets.things(key)[0].online)
   t.equal(ui.reachLine(contact), 'attic computer is off')
+  ui.setLook('calm')
+  ui.showInfo(contact)
+  t.ok(
+    texts(ui.root).some((line) => line.startsWith('attic computer is off · in your contacts')),
+    'the name it gave itself, as it is'
+  )
+  ui.setLook('signal')
   await same(() => fleets.things(key)[0].old === null)
   at.adopted = false
   say('subsystem', describe())

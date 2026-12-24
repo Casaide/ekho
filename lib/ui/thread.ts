@@ -2,7 +2,14 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
-import { EACH, RELAY_SEES, hostOf, whatConnects, whyConnect } from './contact.ts'
+import {
+  EACH,
+  RELAY_SEES,
+  hostOf,
+  namesIn as askNames,
+  whatConnects,
+  whyConnect
+} from './contact.ts'
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
@@ -699,7 +706,7 @@ export default class Thread {
             color: colors.text,
             fontSize: 12
           }),
-          text(style.say(whatConnects(messenger, ask)), {
+          text(style.say(whatConnects(messenger, ask), askNames(messenger, ask)), {
             color: colors.muted,
             fontSize: 11,
             lineHeight: 16
@@ -1695,7 +1702,13 @@ export default class Thread {
       )
     }
     const lock = privacyOf(this.ui.messenger, contact, msg)
-    rows.push(row(lock.locked ? 'private' : 'open', style.say(lock.says), lockColor(lock.locked)))
+    rows.push(
+      row(
+        lock.locked ? 'private' : 'open',
+        style.say(lock.says, [displayName(contact)]),
+        lockColor(lock.locked)
+      )
+    )
     rows.push(
       row(
         'state',
@@ -2617,7 +2630,7 @@ export default class Thread {
       ...(how === null
         ? []
         : [
-            text(style.say(how, [name]), {
+            text(style.say(how, [name, ...askNames(messenger, msg)]), {
               color: ask === 'yes' ? colors.accent : colors.muted,
               fontSize: 11,
               lineHeight: 16
@@ -3536,9 +3549,11 @@ export default class Thread {
       return done()
     }
 
-    const asking = this.ui.whois(asked.nick, (info) =>
-      this.say(whoisText(asked.nick, info) + '\ntap to close')
-    )
+    const asking = this.ui.whois(asked.nick, (info) => {
+      // What someone says of themselves, word for word.
+      const said = whoisText(asked.nick, info)
+      this.say(said + '\ntap to close', [said])
+    })
     if (!asking) return this.say("whois needs IRC, which isn't connected")
     this.say('whois ' + asked.nick + '…')
     done()
