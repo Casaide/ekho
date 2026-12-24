@@ -14,7 +14,7 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 
 On Android, tap the three dots, then **take a photo**. Your phone's camera opens; once you say the photo is good, it's offered to them like any file. Going back from the camera sends nothing.
 
-The photo isn't kept in your gallery, only a smaller copy in the chat. If your camera writes down where photos are taken, ekho takes that out before sending. A photo or file you choose yourself goes as it is.
+The photo isn't kept in your gallery, only a smaller copy in the chat. ekho sends the picture alone, without where or when it was taken, which many cameras write into a photo. A photo or file you choose yourself goes as it is.
 
 ## From another app
 

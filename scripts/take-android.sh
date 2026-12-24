@@ -1,7 +1,7 @@
 #!/bin/sh
 # Taking a photo from a chat, on a running emulator with its own camera app:
 #
-#   place   where a photo was taken is taken out of it, and nothing else is
+#   plain   only the picture and which way up it goes are left of a photo
 #   sent    taken from the chat's options, it's offered and shows in the chat
 #   left    nothing of it stays where the camera put it, nor in the gallery
 #   back    gone back from, nothing is sent
@@ -75,15 +75,14 @@ shows() {
   echo 0
 }
 
-# Where it was taken, and the rest of what a camera writes.
+# Its other cases are in packages/bare-files-android/test, with no phone.
 python3 - "$work/placed.jpg" << 'PY'
 import sys
 from PIL import Image
 exif = Image.Exif()
 exif[0x0112] = 6
 exif[0x010F] = 'a camera'
-exif.get_ifd(0x8825).update({0: b'\2\3\0\0', 1: 'N', 2: (10.0, 20.0, 30.0), 3: 'E', 4: (40.0, 50.0, 6.0), 5: 0, 6: 900.0,
-                             7: (1.0, 2.0, 3.0), 29: '2026:01:01'})
+exif.get_ifd(0x8825).update({1: 'N', 2: (10.0, 20.0, 30.0), 3: 'E', 4: (40.0, 50.0, 6.0)})
 Image.linear_gradient('L').convert('RGB').resize((800, 600)).save(sys.argv[1], exif=exif)
 PY
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -94,16 +93,14 @@ javac --release 17 -cp "$platform" -d "$work/classes" test/take-app/TakeCheck.ja
 adb push "$work/classes.dex" /data/local/tmp/take.dex > /dev/null
 adb push "$apk" /data/local/tmp/ekho.apk > /dev/null
 adb push "$work/placed.jpg" /data/local/tmp/placed.jpg > /dev/null
-adb shell "cd /data/local/tmp && CLASSPATH=ekho.apk:take.dex app_process -Djava.io.tmpdir=/data/local/tmp / bare.files.android.TakeCheck /data/local/tmp/placed.jpg" || true
-adb pull /data/local/tmp/placed.jpg "$work/unplaced.jpg" > /dev/null
-check 'place: gone, and the rest is there' "$(python3 - "$work/placed.jpg" "$work/unplaced.jpg" << 'PY'
+adb shell "cd /data/local/tmp && CLASSPATH=ekho.apk:take.dex app_process / bare.files.android.TakeCheck /data/local/tmp/placed.jpg /data/local/tmp/plain.jpg" || true
+adb pull /data/local/tmp/plain.jpg "$work/plain.jpg" > /dev/null || true
+check 'plain: the picture, the right way up, and no more' "$(python3 - "$work/placed.jpg" "$work/plain.jpg" << 'PY'
 import sys
 from PIL import Image
 before, after = (Image.open(f) for f in sys.argv[1:])
-exif = after.getexif()
-print(dict(before.getexif().get_ifd(0x8825)), dict(exif.get_ifd(0x8825)), dict(exif), file=sys.stderr)
-print(int(len(before.getexif().get_ifd(0x8825)) > 5 and not exif.get_ifd(0x8825) and exif.get(0x0112) == 6
-          and exif.get(0x010F) == 'a camera' and before.tobytes() == after.tobytes()))
+print(int(len(before.getexif().get_ifd(0x8825)) == 4 and dict(after.getexif()) == {0x0112: 6}
+          and before.tobytes() == after.tobytes()))
 PY
 )"
 
@@ -167,6 +164,10 @@ camera() {
   return 0
 }
 
+opened() {
+  if [ -n "$(middle resource-id 'shutter_button$')" ]; then echo 1; else echo 0; fi
+}
+
 take() {
   press resource-id 'shutter_button$' || true
   press resource-id 'done_button$' || true
@@ -179,7 +180,7 @@ sleep 1
 shot take-ask
 camera
 shot take-camera
-check 'the camera opens' "$([ -n "$(middle resource-id 'shutter_button$')" ] && echo 1 || echo 0)"
+check 'the camera opens' "$(opened)"
 take
 sleep 15
 check 'sent: offered' "$(records)"
@@ -191,6 +192,7 @@ check 'left: nothing in the gallery' "$(adb shell content query --uri content://
 
 before=$(records)
 camera
+check 'back: the camera opened' "$(opened)"
 for _ in 1 2 3; do
   [ -n "$(middle text '^SEND$')" ] && break
   adb shell input keyevent KEYCODE_BACK
@@ -201,6 +203,7 @@ check 'back: nothing sent' "$([ "$(records)" = "$before" ] && echo 1 || echo 0)"
 check 'back: in the chat' "$(shows '^SEND$')"
 
 camera
+check 'ended: the camera opened' "$(opened)"
 pid=$(adb shell pidof $app | tr -d '\r')
 adb shell kill -9 "$pid"
 sleep 3

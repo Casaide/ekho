@@ -248,9 +248,14 @@ export default class Files extends EventEmitter {
     }
   }
 
+  // Rejects with NO_SPACE when one that big can't be sent from here.
+  async room(bytes: number): Promise<void> {
+    if (bytes + SPARE > (await this._free())) throw new Error('NO_SPACE')
+  }
+
   async _offer(contact: string, picked: Picked): Promise<FileRecord> {
     if (picked.size === 0) throw new Error('EMPTY')
-    if ((picked.size ?? 0) + SPARE > (await this._free())) throw new Error('NO_SPACE')
+    await this.room(picked.size ?? 0)
     await this._swept
     const now = this._now()
     const encryption = crypto.randomBytes(32)

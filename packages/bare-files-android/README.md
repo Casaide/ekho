@@ -21,7 +21,7 @@ To be in the share menu of other apps, it declares this too. It opens what was s
 </activity>
 ```
 
-To take a photo, it declares the activity that opens the camera app, and where that puts the photo: a folder of the app's own, lent to it for that one photo and emptied once the photo is handed over, without where it was taken. The app must not declare `android.permission.CAMERA`, or it would need the user's yes to it too.
+To take a photo, it declares the activity that opens the camera app, and where that puts the photo: a folder of the app's own, lent to it for that one photo and emptied once the photo is handed over. Only the picture is: not where or when it was taken, nor anything else the camera added. The app must not declare `android.permission.CAMERA`, or it would need the user's yes to it too.
 
 ```xml
 <activity android:name="bare.files.android.TakeActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="..." />

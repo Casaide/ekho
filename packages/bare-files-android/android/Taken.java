@@ -11,8 +11,12 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.regex.Pattern;
 
 // Where the camera app puts a photo it takes for ekho: a file of ekho's own,
@@ -21,39 +25,9 @@ import java.util.regex.Pattern;
 public class Taken extends ContentProvider {
   private static final Pattern NAME = Pattern.compile("photo-[0-9]{8}-[0-9]{6}\\.jpg");
 
-  private static final String[] PLACE = {
-    ExifInterface.TAG_GPS_ALTITUDE,
-    ExifInterface.TAG_GPS_ALTITUDE_REF,
-    ExifInterface.TAG_GPS_AREA_INFORMATION,
-    ExifInterface.TAG_GPS_DATESTAMP,
-    ExifInterface.TAG_GPS_DEST_BEARING,
-    ExifInterface.TAG_GPS_DEST_BEARING_REF,
-    ExifInterface.TAG_GPS_DEST_DISTANCE,
-    ExifInterface.TAG_GPS_DEST_DISTANCE_REF,
-    ExifInterface.TAG_GPS_DEST_LATITUDE,
-    ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
-    ExifInterface.TAG_GPS_DEST_LONGITUDE,
-    ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
-    ExifInterface.TAG_GPS_DIFFERENTIAL,
-    ExifInterface.TAG_GPS_DOP,
-    ExifInterface.TAG_GPS_IMG_DIRECTION,
-    ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
-    ExifInterface.TAG_GPS_LATITUDE,
-    ExifInterface.TAG_GPS_LATITUDE_REF,
-    ExifInterface.TAG_GPS_LONGITUDE,
-    ExifInterface.TAG_GPS_LONGITUDE_REF,
-    ExifInterface.TAG_GPS_MAP_DATUM,
-    ExifInterface.TAG_GPS_MEASURE_MODE,
-    ExifInterface.TAG_GPS_PROCESSING_METHOD,
-    ExifInterface.TAG_GPS_SATELLITES,
-    ExifInterface.TAG_GPS_SPEED,
-    ExifInterface.TAG_GPS_SPEED_REF,
-    ExifInterface.TAG_GPS_STATUS,
-    ExifInterface.TAG_GPS_TIMESTAMP,
-    ExifInterface.TAG_GPS_TRACK,
-    ExifInterface.TAG_GPS_TRACK_REF,
-    ExifInterface.TAG_GPS_VERSION_ID
-  };
+  // Long enough for the last one to be handed over, and no camera is waited
+  // for any more.
+  private static final long LEFT = 60_000;
 
   private static File dir(Context context) {
     return new File(context.getCacheDir(), "taken");
@@ -64,43 +38,43 @@ public class Taken extends ContentProvider {
   static Uri start(Context context, String name) throws IOException {
     File dir = dir(context);
     File[] left = dir.listFiles();
-    if (left != null) for (File file : left) file.delete();
+    long now = System.currentTimeMillis();
+    if (left != null) {
+      for (File file : left) if (now - file.lastModified() > LEFT) file.delete();
+    }
     dir.mkdirs();
     if (!new File(dir, name).createNewFile()) throw new IOException("Couldn't make a file");
     return Uri.parse("content://" + context.getPackageName() + ".taken/" + name);
   }
 
-  // The photo open for reading, and nothing left in the folder; null when
-  // there's none, or it couldn't be read.
+  // The photo open for reading, with nothing in it but the picture, and
+  // nothing left in the folder; null when there's none, or it isn't whole.
   static FilesBridge.Opened finish(Context context, String name, boolean took) {
     File file = new File(dir(context), name);
+    File plain = new File(dir(context), name + ".plain");
     try {
       if (!took || file.length() == 0) return null;
-      unplace(file);
+      plain(file, plain);
       ParcelFileDescriptor open =
-          ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-      return new FilesBridge.Opened(open.detachFd(), name, file.length());
+          ParcelFileDescriptor.open(plain, ParcelFileDescriptor.MODE_READ_ONLY);
+      return new FilesBridge.Opened(open.detachFd(), name, plain.length());
     } catch (IOException | RuntimeException e) {
       Log.w("ekho", "photo taken", e);
       return null;
     } finally {
       file.delete();
+      plain.delete();
     }
   }
 
-  // Where it was taken, which many cameras write into a photo, taken out.
-  // Throws rather than let one through that still says it.
-  static void unplace(File file) throws IOException {
-    ExifInterface exif = new ExifInterface(file.getPath());
-    if (!placed(exif)) return;
-    for (String tag : PLACE) exif.setAttribute(tag, null);
-    exif.saveAttributes();
-    if (placed(new ExifInterface(file.getPath()))) throw new IOException("Still says where");
-  }
-
-  private static boolean placed(ExifInterface exif) {
-    for (String tag : PLACE) if (exif.getAttribute(tag) != null) return true;
-    return false;
+  // Cameras write where a photo was taken, and more, in it.
+  static void plain(File from, File to) throws IOException {
+    int upright =
+        new ExifInterface(from.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+    try (InputStream in = new FileInputStream(from);
+        OutputStream out = new FileOutputStream(to)) {
+      Plain.copy(in, out, upright);
+    }
   }
 
   private File at(Uri uri) throws FileNotFoundException {

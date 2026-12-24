@@ -201,6 +201,46 @@ test('a photo not taken after all sends nothing, and one that fails says so', as
   t.equal(ana.files.records.length, 0)
 })
 
+test('a photo goes to whoever they were joined with meanwhile, or nowhere once gone', async (t: any) => {
+  const { ana } = couple(t)
+  const { messenger, files } = ana
+  let closed = 0
+  let during = () => {}
+  const take = async () => {
+    during()
+    const chunks = (async function* () {
+      yield plainJpeg(100, 100)
+    })()
+    return { name: 'photo.jpg', size: null, chunks, close: () => void closed++ }
+  }
+  const attachments = new Attachments(messenger, files, { pick: take, take })
+  const eve = messenger.contacts.add({ nostr: EVE, name: 'eve' })
+  messenger.save(eve, true)
+  during = () => messenger.emit('merged', ana.contact.id, eve.id)
+  t.equal(await attachments.take(ana.contact), true)
+  t.equal(files.records[0].contact, eve.id)
+  t.equal(closed, 1)
+
+  during = () => messenger.forget(eve)
+  await attachments.take(eve).then(
+    () => t.fail('sent'),
+    (err: Error) => t.equal(err.message, 'NOBODY')
+  )
+  t.equal(closed, 2, 'let go of')
+})
+
+test('with no room for a photo, that is said before the camera opens', async (t: any) => {
+  const { ana } = couple(t)
+  ana.messenger.setDirect(ana.contact, true)
+  ana.files._free = async () => 100 * 1024 * 1024
+  ana.taken.push(plainJpeg(100, 100))
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'take a photo')
+  await settle()
+  t.equal(ana.taken.length, 1)
+  t.ok(shows(ana).includes('not enough space here to send that'))
+})
+
 test('without a camera app to ask, only files are offered', (t: any) => {
   const { ana } = couple(t)
   ana.ui.attachments = new Attachments(ana.messenger, ana.files, { pick: async () => null })

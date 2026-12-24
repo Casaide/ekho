@@ -2598,8 +2598,11 @@ if (Bare.platform === 'android') {
         if (given === null) return
         ui.receive(shared(given, (file) => pickedFrom(file.fd, file.name, file.size)))
       })
-    linked.then(look, look)
-    const listen = () => guard('sharing from other apps', () => android.onshared(look))
+    // Listening first, so one that comes in between isn't missed.
+    const listen = () => {
+      guard('sharing from other apps', () => android.onshared(look))
+      look()
+    }
     linked.then(listen, listen)
     Bare.on('resume', look)
   }

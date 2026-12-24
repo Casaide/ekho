@@ -22,6 +22,9 @@ export interface AttachmentsOptions {
   photos?: Photos | null
 }
 
+// More than a photo takes.
+const PHOTO = 50 * 1024 * 1024
+
 interface Link {
   conn: any
   by: string
@@ -144,21 +147,40 @@ export default class Attachments extends EventEmitter {
   }
 
   // Have the user pick a file, and offer it. False if they didn't. Rejects
-  // with EMPTY or NO_SPACE, or as the picker does.
+  // with EMPTY or NO_SPACE, NOBODY if it can't go to them any more, or as the
+  // picker does.
   send(contact: Contact): Promise<boolean> {
     return this._ask(contact, this._pick!)
   }
 
   // The same with a photo they take now. Rejects with NO_CAMERA or NO_PHOTO
   // too.
-  take(contact: Contact): Promise<boolean> {
+  async take(contact: Contact): Promise<boolean> {
+    // Before, as the photo is nowhere else.
+    await this.files.room(PHOTO)
     return this._ask(contact, this._take!)
   }
 
   async _ask(contact: Contact, ask: () => Promise<Picked | null>): Promise<boolean> {
-    const picked = await ask()
+    let { id } = contact
+    // Joined with someone while they choose: it's theirs.
+    const merged = (from: any, to: any) => {
+      if (from === id) id = to
+    }
+    this._messenger.on('merged', merged)
+    let picked: Picked | null
+    try {
+      picked = await ask()
+    } finally {
+      this._messenger.off('merged', merged)
+    }
     if (picked === null) return false
-    await this.offer(contact, picked)
+    const now = this._messenger.contacts.get(id)
+    if (now === null || this.why(now) !== null) {
+      picked.close()
+      throw new Error('NOBODY')
+    }
+    await this.offer(now, picked)
     return true
   }
 
