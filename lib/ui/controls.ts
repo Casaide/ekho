@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
-import type { Thing } from '../fleets.ts'
+import type { Line, Thing } from '../fleets.ts'
 import type { Command, Reading, Row, Standing } from '../describes.ts'
 import {
   argsOf,
@@ -30,7 +30,9 @@ import {
   chip,
   primary,
   topBar,
-  titled
+  titled,
+  clock,
+  dayLabel
 } from './kit.ts'
 
 // What a tap is about to do, asked first or filled in.
@@ -63,6 +65,9 @@ export default class ControlsScreen {
   _asked: Asked | null
   // The one part of a thing whose every detail is shown.
   _open: string | null
+  // The thing whose log is shown, and from which of its lines.
+  _log: string | null
+  _from: number
   _drawn: string
 
   constructor(ui: Ui) {
@@ -75,6 +80,8 @@ export default class ControlsScreen {
     this._sheet = view({ display: 'none' })
     this._asked = null
     this._open = null
+    this._log = null
+    this._from = 0
     this._drawn = ''
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
@@ -121,6 +128,8 @@ export default class ControlsScreen {
       fleets.error,
       fleets.identity,
       this._open,
+      this._from,
+      this._log === null ? null : [this._log, fleets.log(contact.fleet, this._log)],
       // Some of it is said as how long ago.
       Math.floor(this.ui.messenger.now() / 60_000),
       things.map((t) => [t, [...t.runs], [...t.about.events]])
@@ -239,6 +248,50 @@ export default class ControlsScreen {
     }
     const lit = others.filter((r) => r.is !== 'plain')
     if (lit.length > 0) box.appendChild(grid(lit.map((r) => ({ row: r, more: known(r, 1) }))))
+    box.appendChild(this._logOf(contact, thing, now))
+    return box
+  }
+
+  // Everything it reported lately, at a tap, newest first. Behind it as most
+  // of that is of use only when something isn't as it should be.
+  _logOf(contact: Contact, thing: Thing, now: number): any {
+    const open = this._log === thing.key
+    const name = view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
+      text(open ? 'hide log' : 'log ›', { color: colors.muted, fontSize: 13, lineHeight: 19 })
+    ])
+    const box = view({ gap: 8 }, [
+      press(name, () => {
+        this._log = open ? null : thing.key
+        this._from = 0
+        this.render()
+      })
+    ])
+    if (!open) return box
+    const lines = this.ui.fleets!.log(contact.fleet!, thing.key)
+    if (lines.length === 0) box.appendChild(says('nothing yet.'))
+    // Another record began meanwhile, shorter than the page shown.
+    if (this._from >= lines.length) this._from = 0
+    let day = dayLabel(now, now)
+    for (const one of lines.slice(this._from, this._from + LINES)) {
+      const its = dayLabel(one.at, now)
+      if (its !== day) box.appendChild(text(its, { color: colors.muted, fontSize: 11 }))
+      day = its
+      box.appendChild(logged(one))
+    }
+    // A page at a time: each new line draws the screen again.
+    const turn = (words: string, by: number) =>
+      button(
+        words,
+        () => {
+          this._from += by
+          this.render()
+        },
+        { ...chip(colors.muted), fontSize: 13 }
+      )
+    const pages = view({ flexDirection: 'row', gap: 8 })
+    if (this._from > 0) pages.appendChild(turn('newer', -LINES))
+    if (lines.length > this._from + LINES) pages.appendChild(turn('older', LINES))
+    box.appendChild(pages)
     return box
   }
 
@@ -407,6 +460,9 @@ export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: bool
   return { words: wrong[0] + more, wrong: true }
 }
 
+// Lines of a log shown at once.
+const LINES = 30
+
 // What's wrong with a thing, named one by one up to this many.
 const MOST_NAMED = 3
 
@@ -538,6 +594,20 @@ function fact(reading: Reading, now: number): any {
   return view({ flexDirection: 'row', gap: 12, paddingLeft: 17 }, [
     text(reading.label, { color: colors.muted, fontSize: 12, lineHeight: 17, flex: 1 }),
     text(reads(reading, now), { color, fontSize: 12, lineHeight: 17, flex: 1, textAlign: 'right' })
+  ])
+}
+
+// One line of a log: when, what, and what came with it.
+function logged({ at, text: words, detail, failed }: Line): any {
+  const said = view({ flex: 1, gap: 1 }, [
+    text(words, { color: failed ? colors.failed : colors.soft, fontSize: 12, lineHeight: 17 })
+  ])
+  if (detail !== '') {
+    said.appendChild(text(detail, { color: colors.muted, fontSize: 12, lineHeight: 17 }))
+  }
+  return view({ flexDirection: 'row', gap: 12 }, [
+    text(clock(at), { color: colors.muted, fontSize: 12, lineHeight: 17 }),
+    said
   ])
 }
 
