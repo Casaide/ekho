@@ -1416,11 +1416,11 @@ test('someone added in person is reached over bluetooth first, and their info sa
   t.ok(shown().includes('close to your phone now'), 'a linked device says how its phone stands')
   ui.setLinking({ ...ui.linking, online: false })
   ui.render()
-  t.ok(shown().includes("when they're close to your phone"), 'the phone is away: not known now')
+  t.ok(shown().includes('through your phone'), 'the phone is away: not known now')
   ui.setLinking({ ...ui.linking, online: true })
   messenger.near = new Set()
   ui.render()
-  t.ok(shown().includes("when they're close to your phone"))
+  t.ok(shown().includes('through your phone'))
 })
 
 test('bluetooth is not listed for someone it never reaches, nor where there is none', (t) => {

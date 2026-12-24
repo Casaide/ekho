@@ -1049,6 +1049,15 @@ export default class Ui extends EventEmitter {
 
   // To what's below, past anyone gone meanwhile.
   _down(): void {
+    const below = this._step()
+    if (below !== undefined && below.contact !== null) {
+      this._return(this.messenger.contacts.get(below.contact)!)
+    }
+  }
+
+  // The page below in place of this one, its chat not opened: nobody reads it
+  // on the way past.
+  _step(): Below | undefined {
     const { contacts } = this.messenger
     let below = this._history.pop()
     while (below !== undefined && below.contact !== null && contacts.get(below.contact) === null) {
@@ -1057,7 +1066,7 @@ export default class Ui extends EventEmitter {
     this.page = below?.page ?? this.tab
     if (below?.link !== undefined) this.link = below.link
     if (below?.channel !== undefined) this.channel = below.channel
-    if (below !== undefined && below.contact !== null) this._return(contacts.get(below.contact)!)
+    return below
   }
 
   _return(contact: Contact): void {
@@ -1106,7 +1115,7 @@ export default class Ui extends EventEmitter {
     // Nothing to write to them alone: who they are, and where they're met.
     if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     // Over whoever's info or chat what was shared was opened from.
-    while (this.page === 'gallery') this._down()
+    while (this.page === 'gallery') this._step()
     this.selected = contact
     this.reading = contact?.id ?? null
     this.emit('select', contact)

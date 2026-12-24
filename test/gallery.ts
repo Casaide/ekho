@@ -297,6 +297,23 @@ test('another chat opened over what was shared does not leave it behind as their
   t.equal(ui.page, 'chats')
 })
 
+test('another chat opened from what was shared leaves a new message there unread', async (t) => {
+  const { messenger, ui, hear, lena } = chat(t, { compact: false })
+  hear(HUT)
+  hear('hi', '!99999999', 'mira')
+  const mira = messenger.contacts.byNode('!99999999')!
+  ui.select(lena)
+  await press(ui, 'photos, files and links')
+  hear('are you there?')
+  t.equal(messenger.unread(lena), 1)
+  ui.select(mira)
+  t.equal(ui.page, 'thread')
+  t.equal(ui.selected!.id, mira.id)
+  t.equal(messenger.unread(lena), 1, 'not seen yet')
+  ui.select(lena)
+  t.equal(messenger.unread(lena), 0)
+})
+
 test('deleting the chat leaves what was shared in it', (t) => {
   const { messenger, ui, hear, lena } = chat(t)
   hear(HUT)

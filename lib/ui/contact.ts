@@ -1281,7 +1281,7 @@ export default class ContactScreen {
     if (linking.role === 'linked') {
       // Last said by the phone: true now only while it's there to say.
       const known = now && linking.online
-      return known ? 'close to your phone now' : "when they're close to your phone"
+      return known ? 'close to your phone now' : 'through your phone'
     }
     if (nearby === null) return null
     if (!setup.bluetooth) return 'off in settings'
