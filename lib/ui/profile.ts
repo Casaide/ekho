@@ -319,7 +319,7 @@ export default class ProfileScreen {
           (setup.nick === ''
             ? '. '
             : ', and shows that your irc nick and nostr key are both you. ') +
-          'turning this off takes it down, but copies people made can stay.',
+          'turning this off while nostr is on takes it down, but copies people made can stay.',
         { color: colors.muted, fontSize: 11, lineHeight: 16 }
       )
     )

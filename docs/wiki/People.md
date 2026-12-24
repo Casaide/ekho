@@ -18,7 +18,7 @@ Turn on **show my profile to everyone** on the same screen, and people who use e
 
 - **Who sees it:** people in the same IRC channels as you, and anyone who has your Nostr key, in other Nostr apps too. People who know you only by radio or from a Bitchat place don't.
 - **What it gives away:** it's kept on your Nostr relays, where anyone can read it, and it shows that your IRC nick and your Nostr key are both you.
-- **Turning it off** takes it down, but copies people made can stay.
+- **Turning it off** takes it down, but copies people made can stay. Do it while Nostr is on, and before you uninstall ekho: neither turning Nostr off nor uninstalling takes it down.
 - On some IRC servers, turning it on or off reconnects you for a moment.
 
 You see theirs the same way: their picture in chats, and their name and line on their info, marked **from their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.

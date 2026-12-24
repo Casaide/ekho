@@ -1848,7 +1848,7 @@ export default class Ui extends EventEmitter {
   // Ask IRC for the real names of someone's nicks, where the key to their
   // public profile is: not known when another device of ours holds IRC.
   askReal(contact: Contact): void {
-    if (this.publics === null || contact.nostr.length > 0) return
+    if (this.publics === null || !this.setup.nostr || contact.nostr.length > 0) return
     const now = this.messenger.now()
     for (const nick of contact.nicks) {
       const key = nick.toLowerCase()
