@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: how messages go out on top, a mark on channels that are only on IRC, unread counts">
 
-The line at the top of **chats** says how messages go out right now, such as `radio · 4 radios heard`. Tap it for why, and what to do about it. **settings** lists every path in the order ekho tries them and marks the one **in use**; tap one for its own screen.
+The line at the top of **Chats** says how messages go out right now, such as `Radio · 4 radios heard`. Tap it for why, and what to do about it. **Settings** lists every path in the order ekho tries them and marks the one **In use**; tap one for its own screen.
 
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
 2. **Radio** (LoRa), while your radio has heard any other in the last 15 minutes and knows theirs.
@@ -19,13 +19,13 @@ A message never goes two ways at once: a gateway copies one path onto the other,
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-feed.png" width="230" align="right" alt="A weather topic as a feed: an urgent storm warning outlined in red, a picture from a webcam and a dimmed minor alert">
 
-If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). ekho follows none for you.
+If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **Settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). ekho follows none for you.
 
 - **A feed.** Each topic is a feed of its alerts in your chats, the newest at the bottom, with their titles, emoji and pictures. Urgent ones are outlined in red, and minor ones are dimmed and notify without a sound. Tap an alert for its tags, its links in full and to copy it.
 - **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
-- **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **nothing** in the topic's info.
-- **Posting.** Tap the topic's name and write under **post to this topic**. **unfollow** is there too.
-- **A picture of its own.** Tap the topic's name, then **edit** and **add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
+- **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **Nothing** in the topic's info.
+- **Posting.** Tap the topic's name and write under **Post to this topic**. **Unfollow** is there too.
+- **A picture of its own.** Tap the topic's name, then **Edit** and **Add picture** (on your phone), in a colour if you like. It shows in your chats and on a linked Mac, and only you see it. If the Mac doesn't show it, update ekho there and pick it again.
 - **What you missed.** Alerts sent while ekho was closed come in when you next open it, as long as your server still keeps them (12 hours, unless its `cache-duration` says otherwise). Following a topic brings nothing from before ekho first reached it.
 
 ntfy topics aren't private: the server reads every message. A machine that should write to you privately, and that you can answer, is a contact instead: see [[Machines]].
@@ -34,13 +34,13 @@ ntfy topics aren't private: the server reads every message. A machine that shoul
 
 ### Places (Bitchat location channels)
 
-A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **settings**, open **places** and type a town: ekho lists the towns with that name, with their region and country, and **follow** joins the town's place, about 5 km across. Bulgarian towns work in Cyrillic too (`Русе`). Or type the place's code, the way Bitchat names it (`gcx4z`, also called a [geohash](https://geohash.org)): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km. Share the code so others can join. Add a name after it to call the place that (`gcx4z york`), or rename it later from its details. Each place becomes a chat named for its town (**York**), or **near** one when no town is inside it (**near York**), or the biggest town's **area** for a bigger place (**York area**); your own name wins. A place doesn't follow town limits: people just across its edge are in the next one. Its details show its region and country, its size and its code. A place far from any town is called by its code (`#gcx4z`). Town names come from a list built into ekho (adapted from [GeoNames](https://www.geonames.org), CC BY 4.0), so they work offline. Places are marked `bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. Tap a name to see who it is, or to join them with someone you know (see [[People]]). You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
+A place is the public chat of everyone in an area, the same one [Bitchat](https://bitchat.free) users see as a location channel, so you can talk with them from ekho. In **Settings**, open **Places** and type a town: ekho lists the towns with that name, with their region and country, and **Follow** joins the town's place, about 5 km across. Bulgarian towns work in Cyrillic too (`Русе`). Or type the place's code, the way Bitchat names it (`gcx4z`, also called a [geohash](https://geohash.org)): 4 letters covers about 40 km, 5 about 5 km, 6 about 1 km. Share the code so others can join. Add a name after it to call the place that (`gcx4z york`), or rename it later from its details. Each place becomes a chat named for its town (**York**), or **near** one when no town is inside it (**near York**), or the biggest town's **area** for a bigger place (**York area**); your own name wins. A place doesn't follow town limits: people just across its edge are in the next one. Its details show its region and country, its size and its code. A place far from any town is called by its code (`#gcx4z`). Town names come from a list built into ekho (adapted from [GeoNames](https://www.geonames.org), CC BY 4.0), so they work offline. Places are marked `Bitchat` in chats. People show as their nickname and the last four characters of their key (`ivan#beef`), since anyone can pick any name. Tap a name to see who it is, or to join them with someone you know (see [[People]]). You show as your IRC nick, with a key of its own for each place, so places can't be tied to each other or to your Nostr key. ekho follows no place for you, and places are public: anyone there can read them. Messages aren't kept by the relays, so there's no history from before you joined.
 
 #### Places a gateway copies onto a channel
 
-Some IRC servers run a gateway, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the gateway's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **show as one chat** and **keep apart**. ekho never joins them by itself.
+Some IRC servers run a gateway, a bot on the server that copies a place into one of its channels and back: everything said in the place shows in the channel, and the other way round. ekho doesn't run one; it only notices it. Bitchat users then show in the channel with `|ns` after their name, the gateway's mark for someone on Bitchat. When ekho sees this happen (the same words from the same person on both sides, or your own message coming back), the place's chat says so, with **Show as one chat** and **Keep apart**. ekho never joins them by itself.
 
-As one chat, the place moves into the channel, and every message is marked with where it came from (`[lora]`, `[irc]`, `[bitchat]`). A message that arrived both ways shows once, marked with both (`[irc + bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the gateway passes it on to the place: the line above the message box says so. Your own messages that the gateway copies back fold into the one you sent. **split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
+As one chat, the place moves into the channel, and every message is marked with where it came from (`[LoRa]`, `[IRC]`, `[Bitchat]`). A message that arrived both ways shows once, marked with both (`[IRC + Bitchat]`), and a Bitchat user goes by one name. What you write goes once, through the channel, and the gateway passes it on to the place: the line above the message box says so. Your own messages that the gateway copies back fold into the one you sent. **Split off**, in the channel's details beside the place, gives the place its own chat again; what was said so far stays in the channel. Leaving the channel splits its places off too.
 
 If you haven't joined them, your message in the place still shows in the channel as yours, marked **copied from** the place, and the same the other way round.
 
@@ -48,35 +48,35 @@ If you haven't joined them, your message in the place still shows in the channel
 
 Nostr carries private messages over the internet, encrypted so only the person you write to can read them, and readable in any Nostr app that supports NIP-17. Relays hold them while someone is offline.
 
-- In **settings** › **nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **add**.
+- In **Settings** › **Nostr** you'll find your key (npub1…) to copy and share, and your relays. It starts with four well-known public relays (the ones Bitchat uses), which pass messages on but can't read them. Type another (`wss://…`) to add it, **Remove** any, or turn Nostr off at the top; any of the four you removed are offered again to **Add**.
 - To write to someone over Nostr, open their contact and paste their npub in the link field.
 - With a relay of your own, you and a contact can keep your messages to it: see [[People]].
 - A Nostr message from someone you haven't saved waits with the other requests. Strangers can send only a few messages a minute.
 
 ## The message box
 
-The message box runs along the bottom. Under what you type, **private** or **not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **SEND** at the bottom right lights once there's something to send: green when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
+The message box runs along the bottom. Under what you type, **Private** or **Not private** says whether others can read the next message (see below). How much of the limit you've used is in the box's corner, and fills along its bottom edge, red once it's too long. The small **✕** in the box's corner clears what you typed, and **Send** at the bottom right lights once there's something to send: in your colour when it goes privately, orange when it doesn't. What you type stays in its own conversation: open another and it's waiting when you come back.
 
 Radio and IRC messages have to be short. In a private chat over the internet or Bluetooth, one can be about 2,000 letters (1,000 in Cyrillic). One to a machine on ntfy, or from a linked Mac, has to be short too.
 
-The plus at its left has the rest: **take a photo** and **send a file** (see [[Files]]), **send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
+The plus at its left has the rest: **Take a photo** and **Send a file** (see [[Files]]), **Send a position** (see [[Map]]), and the language to send in (see [[Translation]]).
 
 ## Private or not
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-private.png" width="230" align="right" alt="A conversation that stopped being private for one message, and is private again">
 
-ekho's own lock shows whether only the people in the conversation can read a message. In **chats**, a green lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
+ekho's own lock shows whether only the people in the conversation can read a message. In **Chats**, a closed lock beside a name means every way that chat has is private, a radio channel with its own key for example. The same lock is beside the name once you open the chat. ekho shows it only when it knows, so a channel on Meshtastic's published key has none.
 
-Inside a conversation it's about the next message. It sits at the left of the row under the message box: a solid green lock and **private**, or an open orange lock and **not private**. Tap it, or its ⓘ, for who can read it and which way it goes.
+Inside a conversation it's about the next message. It sits at the left of the row under the message box: a closed lock in your colour and **Private**, or an open orange lock and **Not private**. Tap it, or its ⓘ, for who can read it and which way it goes.
 
-A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**now over irc · not private**), **not private** by the message box, and an orange **SEND**. If you had already started typing while it was private, the first tap on **SEND** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
+A message goes by whichever way is up. When that stops being private, because Nostr is down and it goes over IRC for example, you see it in three places: an orange bar across the conversation (**Now over IRC · not private**), **Not private** by the message box, and an orange **Send**. If you had already started typing while it was private, the first tap on **Send** only tells you; tap again to send it. A message already on its way privately is never moved to a way others can read, and a reply that goes where others can read it doesn't quote what was said privately.
 
 <br clear="right">
 
-| Lock        | Path                                                                                              | Who can read it                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                   |
-| not private | IRC, a public radio channel, places, ntfy                                                         | The server, the gateway, or anyone listening: write as if it's public. |
+| Lock        | Path                                                                                              | Who can read it                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| private     | Nostr, Bluetooth, a direct connection, a radio direct message, a private radio channel, a machine | Only the people in the conversation.                                                         |
+| not private | IRC, a public radio channel, places, ntfy                                                         | The server, a gateway, and others in range, in the channel, or following the place or topic. |
 
 A single message carries its own lock only when it differs from the conversation, for example a Nostr message in a conversation that now goes over IRC. A place or channel that's public throughout shows no lock on its lines.
 
@@ -84,9 +84,9 @@ A public radio channel is encrypted on the air, but its key is public, so anyone
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-radio-private.png" width="230" align="right" alt="Tapping private: only the two of you can read it, as it's locked with the key of their radio">
 
-A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **not private**, and a tap says why, for example that their radio runs an old version of Meshtastic. Before your radio is connected, it may say **can't tell yet**. Messages from before ekho kept this say nothing either way.
+A radio direct message is private when it's locked to their radio, so only that radio can read it. ekho checks for each person, and when the chat says **Private** it has your radio send it that way or not at all. It takes Meshtastic 2.5 or later on both radios, and yours having heard the key of theirs, which it does by itself in time. Where it can't be done the chat says **Not private**, and a tap says why, for example that their radio runs an old version of Meshtastic. Before your radio is connected, it may say **Can't tell yet**. Messages from before ekho kept this say nothing either way.
 
-A message that came both ways (`lora + irc`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
+A message that came both ways (`LoRa + IRC`) is not private, since one copy crossed IRC. A radio channel is private only when ekho knows it has its own key.
 
 <br clear="right">
 
@@ -94,20 +94,20 @@ A message that came both ways (`lora + irc`) is not private, since one copy cros
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation, and a message that failed">
 
-ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message, then **details**, for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
+ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message, then **Details**, for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
 
 | Label                                   | Meaning                                                                                                                                                                    |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `now over irc · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
-| `now over nostr · private`              | From here on, only the two of you can.                                                                                                                                     |
-| `delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
-| `relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
-| `sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
-| `waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
-| `waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
-| `failed · tap to retry or use irc`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself.                                                                                       |
-| `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
-| `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
+| `Now over IRC · not private`, in orange | From here on, others can read the messages.                                                                                                                                |
+| `Now over Nostr · private`              | From here on, only the two of you can.                                                                                                                                     |
+| `Delivered`                             | Their radio, or one of their devices, has it.                                                                                                                              |
+| `Relayed`                               | Another radio repeated your channel message. It says nothing about who read it. Over Bluetooth or a direct connection, another device in the chat has it and passes it on. |
+| `Sent`                                  | IRC took it, or a Nostr relay did. Neither has receipts.                                                                                                                   |
+| `Waiting for your relay`                | You keep to one relay with them and it can't be reached. It goes by itself later.                                                                                          |
+| `Waiting for a relay`                   | The only relay connected is one you keep to with someone else, and they may not read it. It goes by itself once another is.                                                |
+| `Failed · tap to retry or use IRC`      | Tap it to retry by radio or send via IRC. You choose; ekho never switches by itself.                                                                                       |
+| `IRC` beside a channel in **Chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
+| `Failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
 Tap one that failed to see why, and to send it again.
 
@@ -123,7 +123,7 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-message.png" width="230" align="right" alt="A message tapped: reactions in a row, and reply under them">
 
-Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **reply**, **copy** and, for a translated message, **show original**. Everything known about the message is behind **details**: when it came and which way, who can read it, and who reacted.
+Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **Reply**, **Copy** and, for a translated message, **Show original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
 
 To reply without opening anything, swipe the words of a message left.
 
@@ -131,7 +131,7 @@ Photos and files take reactions and replies the same way. A tap on a photo opens
 
 A message with a link opens the link on a tap, so it has two buttons beside its time: a face to react and an arrow to reply. Holding a message, its preview or its picture opens the same as a tap does on others.
 
-Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
+By radio they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 
 Between people using ekho they show the same way over Nostr, Bluetooth and direct connections. The text says what's answered too, so other apps and older versions of ekho still make sense of it:
 
@@ -147,7 +147,7 @@ Tap the line above a reply to go to the message it answers, which lights up for 
 
 ## Mentions
 
-Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. The name turns green in the box, so you know it's a mention (not on a Mac yet). A tap anywhere else puts the list away.
+Type `@` in a channel or a place to mention someone: a list opens above the message box with who's there, whoever wrote last first, and narrows as you type. Tap a name, or press Return for the first one, then write the rest and send. The name takes your colour in the box, so you know it's a mention (not on a Mac yet). A tap anywhere else puts the list away.
 
 They get it the way their own app knows it, so it works for people without ekho too:
 
@@ -159,20 +159,20 @@ They get it the way their own app knows it, so it works for people without ekho 
 
 In ekho they all show as a bold **@name**, amber when it's you. Any app, bot or script that writes `@[name]` or `@!node` shows the same way.
 
-A channel line mentioning you notifies you, unless you set that channel to **nothing**; you can also have every message notify you: see [[Channels]].
+A channel line mentioning you notifies you, unless you set that channel to **Nothing**; you can also have every message notify you: see [[Channels]].
 
 ## Links, pictures, sound and video
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-link.png" width="230" align="right" alt="A link from a contact, shown as a preview with its title and picture">
 
 - Links are tappable, and tapping a message with a link opens it.
-- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **copy link**: hold the message, or tap the line under a player, to get to them.
+- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **Copy link**: hold the message, or tap the line under a player, to get to them.
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
 - Previews are kept for a week, so they don't load again.
-- Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **show link**. The same goes for a message under a contact's name when something about it changed, such as another IRC login than their usual one, or their radio's key. Someone you chose to **always show** in a place counts as a contact here. To have every link wait for your tap, turn off **load links** in settings.
-- The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **play video**.
+- Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **Show link**. The same goes for a message under a contact's name when something about it changed, such as another IRC login than their usual one, or their radio's key. Someone you chose to **Always show** in a place counts as a contact here. To have every link wait for your tap, turn off **Load links** in **Settings** › **Messages**.
+- The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **Play video**.
 - Only secure (`https`) links have previews.
 - A link to a point on a map shows as a position and opens on ekho's map: see [[Map]].
 
@@ -189,9 +189,9 @@ A lit dot on the corner of a picture in chats means that person is online now (t
 Swipe a chat in the list:
 
 - **Right** marks it read. If it's read already, it marks it unread, so you remember to come back to it (on that device only).
-- **Left** opens two buttons. **pin** keeps it at the top of chats. **remove** takes it off the list.
+- **Left** opens two buttons. **Pin** keeps it at the top of chats. **Remove** takes it off the list.
 - **All the way left** removes it at once.
 
-Removing deletes nothing: tap **undo** just after, find it in search, or it comes back when someone writes in it. A pinned chat can't be removed until you unpin it.
+Removing deletes nothing: tap **Undo** just after, find it in search, or it comes back when someone writes in it. A pinned chat can't be removed until you unpin it.
 
 You can pin from a chat's info too (tap the name at the top): the pin is at the top right.

@@ -2,20 +2,20 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-settings.png" width="260" align="right" alt="Settings: each way to send, in the order tried, the radio in use">
 
-**settings**, from the button at the top of chats, is where every choice from the first run lives, and where you see how ekho reaches people. Your profile and the ways to send are on it; everything else is a row under **more** that opens a page of its own.
+**Settings**, from the button at the top of chats, is where every choice from the first run lives, and where you see how ekho reaches people. Your profile and the ways to send are on it; everything else is a row under **More** that opens a page of its own.
 
 ## Ways to send
 
-Every way ekho can send a message, in the order it tries them: the first that reaches someone is used. The one sending now says **in use**; the others say **ready** or **off**. A connected radio with nobody in range says **no radios nearby**. Tap one for its own screen.
+Every way ekho can send a message, in the order it tries them: the first that reaches someone is used. The one sending now says **In use**; the others say **Ready** or **Off**. A connected radio with nobody in range says **No radios nearby**. Tap one for its own screen.
 
-- **bluetooth and direct**: your contacts' phones close by, or connected to yours directly over the internet if you both said yes (see [[People]]), tried first while there is one. Bluetooth is on from the start; turn it off from its screen. A computer without Bluetooth shows the row only while someone is connected directly. See [[Bluetooth]].
-- **radio**: your Meshtastic radio. Connect or disconnect it, change to another, share it as a code (see [[People]]), make a private channel (see [[Channels]]), choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`one chat with irc #name`), or `only on the radio`. A private channel, one with its own key, says `private · only on the radio`: it never goes over IRC or any public path.
-- **nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. Each message goes to all of them at once, so they have no order. With one of your own there, you and a contact can keep to it, and then your messages go to that one alone: see [[People]].
-- **irc**: the server and your login, its log, and the channels to join or leave.
+- **Bluetooth and direct**: your contacts' phones close by, or connected to yours directly over the internet if you both said yes (see [[People]]), tried first while there is one. Bluetooth is on from the start; turn it off from its screen. A computer without Bluetooth shows the row only while someone is connected directly. See [[Bluetooth]].
+- **Radio**: your Meshtastic radio. Connect or disconnect it, change to another, share it as a code (see [[People]]), make a private channel (see [[Channels]]), choose which of its channels show, and see its battery. When the battery is low, chats says so at the top too. A public channel says which IRC channel it shares (`One chat with IRC #name`), or `Only on the radio`. A private channel, one with its own key, says `Private · only on the radio`: it never goes over IRC or any public path.
+- **Nostr**: on or off, your key to share with contacts, and your relays: four well-known public ones to begin with. Each message goes to all of them at once, so they have no order. With one of your own there, you and a contact can keep to it, and then your messages go to that one alone: see [[People]].
+- **IRC**: the server and your login, its log, and the channels to join or leave.
 - **ntfy**: the ntfy topics you follow, each a feed of alerts. See [[Messaging]].
-- **places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
+- **Places**: the Bitchat location channels you follow, by geohash. See [[Messaging]].
 
-If an always-on device keeps IRC for you, the IRC row says **via** it (for example `via pi`). It isn't a path of its own: your messages still go over IRC.
+If an always-on device keeps IRC for you, the IRC row says **via** it (for example `Via pi`). It isn't a path of its own: your messages still go over IRC.
 
 ## Show radio channel messages
 
@@ -31,9 +31,9 @@ On Android: servers, scripts and home devices that message you, and that you can
 
 ## Devices and backup
 
-**devices**: link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
+**Devices**: link a laptop to this phone, or an always-on device that keeps IRC while the phone sleeps. See [[Linking a Mac]] and [[Always-on device]].
 
-**backup** keeps everything in one locked file, and brings one back. See [[Backup]].
+**Backup** keeps everything in one locked file, and brings one back. See [[Backup]].
 
 ## How messages go out
 
@@ -41,37 +41,39 @@ The panel at the top says how messages go out now, led by the ekho logo: its dot
 
 ## Look
 
-How ekho looks on this device, first asked in the first run. Tap a look or a colour and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
+How ekho looks on this device, first asked in the first run. Open **Settings** › **Look** and tap a look or a colour: every screen changes at once, leaving you where you were. Linked devices keep their own choice.
 
-- **calm**: like other messengers, with bubbles, round pictures and your phone's own font. Someone without a picture has their signal, drawn as soft bars. In a channel, a name shows once over the messages someone sends close together, with their picture beside it. Your contacts are in your colour, with a ring round their picture; everyone else has a soft colour of their own. ekho starts in it, in blue.
-- **signal**: like a terminal, the look ekho began with. If you had ekho before there was a choice, it moved to calm in blue and says so: **undo** puts back the look and colour you had.
+- **Calm**: like other messengers, with bubbles, round pictures and your phone's own font. Someone without a picture has their signal, drawn as soft bars. In a channel, a name shows once over the messages someone sends close together, with their picture beside it. Your contacts are in your colour, with a ring round their picture; everyone else has a soft colour of their own. ekho starts in it, in blue.
+- **Signal**: like a terminal, the look ekho began with. Signal in green is how it was before there was a choice. If you had ekho then, it moved to calm in blue and says so: **Undo** puts back the look and colour you had. Later, pick them here.
 
 Either comes in green, blue, purple or pink.
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-calm.png" width="260" alt="A conversation in the calm look, in blue: messages in rounded bubbles"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="The same conversation in the signal look, in blue">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-look.png" width="230" alt="Settings, look: calm and signal side by side, and the four colours under them"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-thread.png" width="230" alt="A conversation in calm: messages in rounded bubbles"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-signal.png" width="230" alt="The same conversation in signal, in green, like a terminal">
 
-**icons** puts a small mark of the network someone is on after their name, instead of the ending a gateway gives them on IRC (see [[People]]). Turned off, names show whole, such as `lena|mt`. Each device has its own switch.
+This guide's pictures are in calm, in blue. In signal the same words are in small letters.
+
+**Icons** puts a small mark of the network someone is on after their name, instead of the ending a gateway gives them on IRC (see [[People]]). Turned off, names show whole, such as `lena|mt`. Each device has its own switch.
 
 Long lists have ekho's own scrollbar, a thin bar in your colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
 
 ## Messages
 
-- **translate**: messages translated on this device. See [[Translation]].
-- **mesh**: whether what's said on your radio's channels shows. A tap opens the radio's page, where you change it.
-- **muted**: who you've muted, with **unmute**.
-- **load links**: whether links show their previews by themselves. Loading one tells its site your internet address; turned off, every link, your contacts' included, waits for you to tap **show link**. Each device has its own switch.
+- **Translate**: messages translated on this device. See [[Translation]].
+- **Mesh**: whether what's said on your radio's channels shows. A tap opens the radio's page, where you change it.
+- **Muted**: who you've muted, with **Unmute**.
+- **Load links**: whether links show their previews by themselves. Loading one tells its site your internet address; turned off, every link, your contacts' included, waits for you to tap **Show link**. Each device has its own switch.
 
 ## About
 
-- **what's new**: what changed in this version, and in a newer one if it's out.
-- **privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
-- **version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **about** too, unless a newer one is out. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to that page.
+- **What's new**: what changed in this version, and in a newer one if it's out.
+- **Privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
+- **Version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **About** too, unless a newer one is out. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to that page.
 
 ## Updates
 
-When a newer ekho is out, one line at the top of your chats says so, and where it comes from: the store you got ekho from, or GitHub. Tap **what's new** to read what changed, **update** to get it, or the cross to put it away: it won't come back for that version. After an update, the same place tells you once what's new.
+When a newer ekho is out, one line at the top of your chats says so, and where it comes from: the store you got ekho from, or GitHub. Tap **What's new** to read what changed, **Update** to get it, or the cross to put it away: it won't come back for that version. After an update, the same place tells you once what's new.
 
-- **From Google Play:** Google asks you first, then it downloads while you keep using ekho, then **restart** finishes it.
+- **From Google Play:** Google asks you first, then it downloads while you keep using ekho, then **Restart** finishes it.
 - **From another store:** ekho opens the store. The line comes a day after the release, as stores take a while.
 - **From GitHub, and on a Mac:** the new version downloads in your browser; open it to install.
 

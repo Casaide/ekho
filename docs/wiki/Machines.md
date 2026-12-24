@@ -12,14 +12,14 @@ Whichever it is passes messages on and sees that something was sent, not what. e
 ## Add one
 
 1. **On the machine**, install the `anypath` command ([how](https://github.com/Drache93/anypath/tree/main/cli)) and run `anypath link`. It asks for a relay (`wss://…`, up to five) or an ntfy server, and shows a link and its code.
-2. **On the phone**, scan the code with your camera, tap the link, or paste it in **settings** › **machines**. ekho shows the machine's name, what it goes through and its key. Check the key is the one on the machine's screen, then **add**.
+2. **On the phone**, scan the code with your camera, tap the link, or paste it in **Settings** › **Machines**. ekho shows the machine's name, what it goes through and its key. Check the key is the one on the machine's screen, then **Add**.
 3. **On the machine**, it now shows your phone's key and asks if it's yours. Compare it with the one ekho shows, and say yes.
 
 Nothing is added by opening a link: ekho always asks first.
 
 For one on ntfy, the phone needs a push app too ([ntfy](https://ntfy.sh) works, set to your server; so does any [UnifiedPush app](https://unifiedpush.org/users/distributors/)). ekho says so when there's none.
 
-A machine's relays are used for that machine alone, unless you also have them in **settings** › **nostr**. Your messages to people never go there, nor its messages anywhere else.
+A machine's relays are used for that machine alone, unless you also have them in **Settings** › **Nostr**. Your messages to people never go there, nor its messages anywhere else.
 
 ## What it can do
 
@@ -38,13 +38,13 @@ Its messages notify you even when ekho is closed (on Android). A relay that make
 
 ## Rename it
 
-A machine starts with the name in its link. To change it, tap its name in its conversation, then **edit**, type the new one and press **done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
+A machine starts with the name in its link. To change it, tap its name in its conversation, then **Edit**, type the new one and press **Done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
 
 ## Give it a picture
 
-Tap the machine's name in its conversation, then **edit** and **add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
+Tap the machine's name in its conversation, then **Edit** and **Add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
 
-**Change picture** and **remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
+**Change picture** and **Remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
 
 ## Control a room
 
@@ -53,14 +53,14 @@ Tap the machine's name in its conversation, then **edit** and **add picture**. P
 Machines that work together, such as the puzzles in an escape room, can be controlled from ekho when they run as [subsystems](https://github.com/subsystemio/runtime) under a [Master Control](https://github.com/subsystemio/master-control). The room is one contact. ekho draws its buttons from what each machine says it can do.
 
 1. **On the computer running Master Control**, run `mcp device`. It prints a key.
-2. **On the phone**, paste it in **settings** › **machines**, check it's the same key, and give the room a name.
+2. **On the phone**, paste it in **Settings** › **Machines**, check it's the same key, and give the room a name.
 3. **On Master Control's console**, approve your phone. ekho shows the code it goes by there.
 
 The room opens on its controls. Each machine shows what you can do, then how it is now. If one says something in it is wrong, that's named in red, and under the room's name in your chats too. A computer can show its temperature, memory and disk, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
 
-Tap **log** for what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
+Tap **Log** for what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 
-For everything a machine reported, tap **everything it reported ›** under its controls: each thing it said, with the start of what it sent along, and each command, newest first. That isn't saved on your phone. Restart ekho and it's there again only if your Master Control keeps a record.
+For everything a machine reported, tap **Everything it reported ›** under its controls: each thing it said, with the start of what it sent along, and each command, newest first. That isn't saved on your phone. Restart ekho and it's there again only if your Master Control keeps a record.
 
 ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. The details are also where you give the room a picture, which only you see. A linked Mac shows the log, not the controls, and no longer has the room once unlinked.
 
@@ -74,9 +74,9 @@ Open the machine's conversation and tap its name. Its details say how it stands:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | **can message you**            | Nothing. If messages still don't come, check the machine reaches its relay or ntfy server.                                     |
 | **was told how to reach you**  | On the machine, say yes when it asks about your phone's key. If it stays like this, run `anypath link` on it and add it again. |
-| **telling … how to reach you** | Wait until the phone is online and the relay or ntfy server answers.                                                           |
-| **its relay isn't connected**  | Check the phone reaches it: one at home may need your VPN on. What you write waits, and goes by itself.                        |
-| **nostr is off**               | Turn it on with the button there.                                                                                              |
+| **Telling … how to reach you** | Wait until the phone is online and the relay or ntfy server answers.                                                           |
+| **Its relay isn't connected**  | Check the phone reaches it: one at home may need your VPN on. What you write waits, and goes by itself.                        |
+| **Nostr is off**               | Turn it on with the button there.                                                                                              |
 | **install a push app**         | Install one and open it once.                                                                                                  |
 | which push app to use          | Pick one; you have several.                                                                                                    |
 | your push app refused          | Open the push app and check it's connected, then try again.                                                                    |

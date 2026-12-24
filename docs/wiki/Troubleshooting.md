@@ -4,7 +4,7 @@
 Make sure the Meshtastic app isn't connected to it: the radio pairs with one phone at a time, and stops advertising while paired. Close the Meshtastic app, or turn Bluetooth off and on, and ekho tries again.
 
 **I have several radios. Which one does ekho use?**
-One at a time: the one named at the top of **settings** › **radio**. It never moves to another by itself, even when yours is off or far away. To change, tap **use another radio** there and pick from the list. The four letters and numbers at the end of each name are the last four of its node ID, as in the Meshtastic app. One missing from the list is off, or still connected to another app or phone.
+One at a time: the one named at the top of **Settings** › **Radio**. It never moves to another by itself, even when yours is off or far away. To change, tap **Use another radio** there and pick from the list. The four letters and numbers at the end of each name are the last four of its node ID, as in the Meshtastic app. One missing from the list is off, or still connected to another app or phone.
 
 **It's slow getting the radio's list of radios.**
 A radio that has heard many others sends them one by one, and ekho shows the count as they come. It can take a few minutes the first time; keep the radio close. If it stops, ekho asks again, then starts over by itself. Still stuck: turn the radio off and on.
@@ -19,10 +19,10 @@ The gateway's own radio (named `irc`) repeats IRC lines onto the mesh. While you
 Their node isn't known to your radio, and they have no IRC nick to fall back on. Add their nick to their contact, or wait until your radio hears them.
 
 **Translation says failed.**
-The model download needs the internet once. Tap **translate** in **settings** › **messages** again to retry; it shows the error.
+The model download needs the internet once. Tap **Translate** in **Settings** › **Messages** again to retry; it shows the error.
 
 **The devices screen says my always-on device's history broke.**
-It lost the end of what it saved (a power cut on a Pi's SD card, say) and wrote on, so the two copies differ. It normally mends this itself within a minute: it starts new history, tells your phone, and starts again, while your phone keeps IRC. If the message stays, forget it in **settings** › **devices**, tap **link an always-on device ›**, and run `bare keeper.ts <code>` on it again. What it heard after it lost its data stays on it.
+It lost the end of what it saved (a power cut on a Pi's SD card, say) and wrote on, so the two copies differ. It normally mends this itself within a minute: it starts new history, tells your phone, and starts again, while your phone keeps IRC. If the message stays, forget it in **Settings** › **Devices**, tap **Link an always-on device ›**, and run `bare keeper.ts <code>` on it again. What it heard after it lost its data stays on it.
 
 **Something else went wrong?**
-[Open an issue](https://github.com/Casaide/ekho/issues) saying what you did, what happened, and the version, in **settings** beside **about**. For a connection problem, the connection log helps: open **about**, tap the version seven times and it shows just above. Read it before you share it, as it can name your server and nick.
+[Open an issue](https://github.com/Casaide/ekho/issues) saying what you did, what happened, and the version, in **Settings** beside **About**. For a connection problem, the connection log helps: open **About**, tap the version seven times and it shows just above. Read it before you share it, as it can name your server and nick.

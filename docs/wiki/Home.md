@@ -2,8 +2,8 @@
 
 Message people over whatever works: a LoRa radio, the internet or Bluetooth. Each person or channel is one conversation, whichever way a message went.
 
-- **ekho finds the way.** Close by, it uses Bluetooth. With a Meshtastic radio in range, LoRa. Otherwise the internet. See [[Messaging]].
-- **You always know who can read it.** A green lock means only the people in the chat.
+- **ekho finds the way.** Close by, it uses Bluetooth. With a Meshtastic radio in range, that. Otherwise the internet. See [[Messaging]].
+- **You always know who can read it.** A closed lock means only the people in the chat.
 - **Nobody else needs it.** People keep their Meshtastic app, IRC client or Nostr app.
 - **Nothing public until you choose.** ekho joins no server or channel by itself.
 

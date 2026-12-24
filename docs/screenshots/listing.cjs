@@ -1,6 +1,6 @@
 // The Play listing's pictures (store/play/listing/): each shot from
 // store/play/ in a frame, under a few words. Needs playwright, and the
-// JetBrains Mono font. Run by scripts/screens-linux.sh.
+// Roboto font. Run by scripts/screens-linux.sh.
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require('playwright')
@@ -22,9 +22,9 @@ async function main() {
   for (const [name, lines] of Object.entries(words)) {
     const shot = fs.readFileSync(path.join(play, name + '.png'), 'base64')
     await page.setContent(`<style>
-      body { margin: 0; background: #0b0d0c; color: #dce6df; text-align: center }
-      h1 { margin: 0; padding-top: 63px; font: 600 47px/62px 'JetBrains Mono' }
-      img { display: block; margin: 63px auto 0; width: 804px; border: 3px solid #2b6049; border-radius: 40px }
+      body { margin: 0; background: #111214; color: #f1f3f5; text-align: center }
+      h1 { margin: 0; padding-top: 63px; font: 600 47px/62px Roboto }
+      img { display: block; margin: 63px auto 0; width: 804px; border: 3px solid #2a466b; border-radius: 40px }
     </style><h1>${lines.join('<br>')}</h1><img src="data:image/png;base64,${shot}">`)
     await page.screenshot({ path: path.join(play, 'listing', name + '.png') })
   }

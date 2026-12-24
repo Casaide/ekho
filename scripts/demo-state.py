@@ -205,6 +205,20 @@ if '--busy' in sys.argv:
         said_in('I can bring the big stove', 2, 'Lena_Novak|mt'),
     ]
 
+# One channel, with people of every network in it, two of them of the same name.
+if '--networks' in sys.argv:
+    threads[mesh['id']] = threads[mesh['id']][:1] + [
+        msg(mesh['id'], text, 'irc', 'received', ago, sender=sender, address='#mesh')
+        for text, ago, sender in [
+            ('anyone hearing the valley tonight?', 14, 'Rowan|mt'),
+            ('loud and clear on this side', 12, 'Rowan|mc'),
+            ('nothing here, but I am indoors', 11, 'ana'),
+            ('is the hut open on saturday?', 9, 'kit|bc'),
+            ('yes, from ten', 6, 'otis|ns'),
+            ('see you all there', 2, 'Fern|mc'),
+        ]
+    ]
+
 # A contact sends a link, its preview kept by docs/screenshots/previews.ts.
 if '--link' in sys.argv:
     threads[aiko['id']].append(msg(aiko['id'], 'this is where we sleep on saturday https://trails.example.org/ridge-hut', 'nostr', 'received', 3, address=AIKO, key=AIKO))
@@ -280,6 +294,12 @@ args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if args and args[0] == anna['id']:
     contacts.append(anna)
     threads[anna['id']] = said
+# `--room=<key>`: a room to control (scripts/room-trial), under that key.
+fleet = next((a[len('--room='):] for a in sys.argv if a.startswith('--room=')), None)
+if fleet:
+    workshop = {**person('fleet:' + fleet, 'the workshop'), 'fleet': fleet}
+    contacts.append(workshop)
+    threads[workshop['id']] = [msg(workshop['id'], 'puzzle reset', 'ntfy', 'received', 30)]
 # Tomas's, Noor's and the place's last messages are unread.
 unread = {tomas['id'], noor['id'], place['id']}
 state = {
