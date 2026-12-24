@@ -219,21 +219,20 @@ function same(text: string): string {
 }
 
 // Whether what a bridge's radio said is a line from IRC, with who said it
-// before it or not (`lena: hi`, `<lena> hi`), or a part of one too long for a
-// packet.
-function repeats(text: string, nick: string, line: string): boolean {
+// before it or not, or a part of one too long for a packet.
+function repeats(text: string, nick: string, line: string): 'whole' | 'part' | null {
   const [heard, whole] = [same(text), same(line)]
-  if (heard === whole) return true
-  const named = /^[<[(]?([^\s:>\])]+)[>\])]?:? (.*)$/s.exec(heard)
-  const theirs = named !== null && named[1].toLowerCase() === nick.toLowerCase()
-  const words = theirs ? named[2] : heard
-  return words === whole || (words.length >= PART && whole.includes(words))
+  const starts = [nick + ': ', '<' + nick + '> ', '[' + nick + '] ', '(' + nick + ') ']
+  const named = starts.find((start) => heard.toLowerCase().startsWith(start.toLowerCase()))
+  const words = named === undefined ? heard : heard.slice(named.length)
+  if (heard === whole || words === whole) return 'whole'
+  return words.length >= PART && whole.includes(words) ? 'part' : null
 }
 
 // How much of a line is surely a part of it, and the most packets one is kept
 // with.
 const PART = 20
-const COPIES = 4
+const REPEATS = 4
 
 // The long name of the motaba bridge's radio, which repeats IRC lines onto
 // the mesh.
@@ -3098,16 +3097,18 @@ export default class Messenger extends EventEmitter {
     const contact = this._roomFor(m.channel ?? 0)
     if (contact === null || !m.id) return
     const since = this.now() - TWIN_WINDOW
-    const lines = this.thread(contact).filter(
-      (line) =>
-        line.time >= since &&
-        line.via === 'irc' &&
-        line.state !== 'failed' &&
-        repeats(m.text, line.from ?? this.irc?.nick ?? '', line.text)
-    )
-    if (lines.length !== 1) return
-    const [line] = lines
-    line.copies = [...(line.copies ?? []), m.id].slice(-COPIES)
+    const lines: Message[] = []
+    const parts: Message[] = []
+    // One hidden here may be the one.
+    for (const line of [...this.thread(contact), ...this.hidden(contact)]) {
+      if (line.time < since || line.via !== 'irc' || line.state === 'failed') continue
+      const how = repeats(m.text, line.from ?? this.irc?.nick ?? '', line.text)
+      if (how === 'whole') lines.push(line)
+      if (how === 'part') parts.push(line)
+    }
+    const [line, other] = lines.length > 0 ? lines : parts
+    if (line === undefined || other !== undefined || !this.thread(contact).includes(line)) return
+    line.repeated = [...(line.repeated ?? []), m.id].slice(-REPEATS)
     this.emit('update', line)
   }
 
@@ -3178,7 +3179,7 @@ export default class Messenger extends EventEmitter {
     return latest(
       this.thread(contact),
       -Infinity,
-      (m) => packetOf(m) === packet || m.copies?.includes(packet) === true
+      (m) => packetOf(m) === packet || m.repeated?.includes(packet) === true
     )
   }
 

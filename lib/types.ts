@@ -327,7 +327,7 @@ export interface Message {
   packet?: number
   // Said on IRC, and repeated on the mesh by a bridge's radio: the packets it
   // went out as there, by which people on the radio answer it.
-  copies?: number[]
+  repeated?: number[]
   // On a radio channel, whether it had a key of its own when this was sent
   // or received: it can be changed later, and this stays as readable as it
   // was. By radio to one person, whether it went locked to their radio alone
