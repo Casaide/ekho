@@ -235,16 +235,22 @@ export default {
   // conversation, `above` clear of what's under it.
   menu: {
     over(above: number) {
-      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
+      return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: above,
+        padding: 8,
+        justifyContent: 'flex-end',
+        alignItems: 'flex-start'
+      }
     },
     panel() {
       return {
-        position: 'absolute',
-        left: 8,
-        bottom: 8,
         width: 290,
-        // Whatever room is left, as with the keyboard up: a list gives way.
-        maxHeight: '96%',
+        // Into whatever room is left, as in a short window: a list gives way.
+        flexShrink: 1,
         paddingVertical: 6,
         backgroundColor: colors.well,
         borderWidth: 1,
@@ -496,20 +502,20 @@ export default {
       }
     },
     // Who can read what's sent, once asked for: marked in its lock's colour.
-    told(locked: boolean) {
+    told() {
       return {
-        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
-        bar: { width: 2, backgroundColor: locked ? colors.accent : colors.irc },
-        words: { color: colors.soft, fontSize: 12, lineHeight: 18, flex: 1 }
+        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 6 },
+        path: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: 'bold' },
+        words: { color: colors.soft, fontSize: 13, lineHeight: 19 }
       }
     },
     // Something to know about what was just asked for.
     note() {
-      const { box, bar, words } = this.told(false)
+      const { box, words } = this.told()
       return {
         box: { ...box, cursor: 'pointer' },
-        bar: { ...bar, backgroundColor: colors.edge },
-        words: { ...words, color: colors.text },
+        bar: { width: 3, borderRadius: 1.5, backgroundColor: colors.edge },
+        words: { ...words, color: colors.text, flex: 1 },
         close: {
           width: 18,
           height: 18,

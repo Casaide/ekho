@@ -119,7 +119,7 @@ export default class MessageOptions {
   // What's over it all, the words or the list under that, and what's to tap below.
   _parts(contact: Contact): Parts {
     const page = this._page
-    if (page === 'options') return { top: this._options(contact), words: [], list: [], foot: [] }
+    if (page === 'options') return { top: [], words: [], list: this._options(contact), foot: [] }
     const head = heading(NAMES[page], () => this._turn('options'))
     if (page === 'languages') {
       return { top: [head], words: [], list: this._languages(contact), foot: [] }

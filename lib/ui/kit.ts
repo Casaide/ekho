@@ -184,6 +184,7 @@ class Scroll extends ScrollView {
 // On a phone it shows only while the list moves, as the platform's does; on
 // a desktop it stays, faint, and can be dragged, or clicked to jump.
 const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
+const LINUX = Bare.platform === 'linux'
 const BAR = 3
 // What holds the bar: room for its glow on a phone, where it takes no
 // touches; on a desktop, a narrow strip a mouse can grab, so rows and the
@@ -336,6 +337,13 @@ class Scroller extends View {
     if (Math.abs(y - Math.min(this._target, end)) < 1) return true
     this._target = null
     return false
+  }
+
+  // Out of the way of a row slid aside, whose buttons are under it.
+  hush(on: boolean): void {
+    const display = on ? 'none' : 'flex'
+    if (this._rail.style.display === display) return
+    this._rail.style = { ...this._rail.style, display }
   }
 
   // Its length and place, when the list or the viewport changed size.
@@ -499,6 +507,8 @@ const SLOP = 12
 // after which Android's scrolling list takes a touch that goes up or down.
 const AXIS = 6
 const SWIPE = 70
+// How much of the way up or down a swipe may go for each bit sideways.
+const LEAN = 0.7
 // How long a finger rests on something to hold it rather than tap it.
 const HOLD = 450
 
@@ -509,6 +519,15 @@ export function setSwipeBack(fn: () => void): void {
   swipeBack = fn
 }
 
+// Android's lists take a touch once it has gone a little up or down, so a swipe
+// on something in one was lost to scrolling. Held from the start, until it
+// turns out to go up or down. Set by the app, where there's something to ask.
+let holdTouch: (node: any, on: boolean) => void = () => {}
+
+export function setHoldTouch(fn: (node: any, on: boolean) => void): void {
+  holdTouch = fn
+}
+
 // Acts on a tap or click, and dims while pressed so the touch shows. A finger
 // that moves isn't a tap (it was scrolling), and a swipe right goes back.
 //
@@ -517,14 +536,13 @@ export function setSwipeBack(fn: () => void): void {
 // can crash the app.
 //
 // `onhold`, if given, runs when a finger rests on it, instead of the tap;
-// `onswipe`, when it's swiped to the left: it follows the finger, then
-// slides away, or back if let go short. With `stays` it slides back either way.
+// `onswipe`, when it's swiped to the left: it follows the finger, then slides
+// back.
 export function press(
   node: any,
   onpress: () => void,
   onhold?: () => void,
-  onswipe?: () => void,
-  stays = false
+  onswipe?: () => void
 ): any {
   const dim = (opacity: number) => (node.style = { ...node.style, opacity })
   // Where a swiped row is, sideways.
@@ -543,28 +561,30 @@ export function press(
         setTimeout(onhold, 0)
       }),
     drag: onswipe && ((dx) => shift(node, at, dx)),
-    left: onswipe && (() => slide(node, at, stays ? 0 : -SLIDE, () => onswipe!())),
-    back: onswipe && (() => slide(node, at, 0))
+    left: onswipe && (() => slide(node, at, onswipe!)),
+    back: onswipe && (() => slide(node, at))
   })
   return node
 }
 
-// How far a swiped row slides before it's gone, and how long it takes.
+// How far a swiped message would go before it's faded out, and how long it
+// takes to slide back.
 const SLIDE = 420
 const FRAMES = 10
 
 // Moved sideways by `dx`, fading as it goes.
-function shift(node: any, at: { x: number }, dx: number): void {
+function shift(node: any, at: { x: number }, dx: number): number {
   at.x = dx
   node.style = {
     ...node.style,
     transform: [{ translateX: dx }],
     opacity: Math.max(0.2, 1 + dx / SLIDE)
   }
+  return dx
 }
 
-// From where it is to `to`, easing out over a few frames, then `done`.
-function slide(node: any, at: { x: number }, to: number, done?: () => void): void {
+// Back to its place, easing out over a few frames, then `done`.
+function slide(node: any, at: { x: number }, done?: () => void): void {
   const from = at.x
   let frame = 0
   const step = () => {
@@ -576,7 +596,7 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
     }
     frame++
     const t = 1 - (1 - frame / FRAMES) ** 3
-    shift(node, at, from + (to - from) * t)
+    shift(node, at, from * (1 - t))
     if (frame < FRAMES) setTimeout(step, 16)
     else if (done) setTimeout(done, 0)
   }
@@ -647,30 +667,38 @@ export function whenUntouched(fn: () => void): boolean {
   return true
 }
 
-function gesture(
+export function gesture(
   node: any,
   on: {
     down?: () => void
     cancel?: () => void
-    tap?: () => void
+    tap?: (x: number) => void
     hold?: () => void
     left?: () => void
-    // Swiping left: the finger's distance as it goes, and a let-go short.
-    drag?: (dx: number) => void
+    // Swiping left: the finger's distance as it goes, giving back how far that
+    // moved it; and a let-go short.
+    drag?: (dx: number) => number
     back?: () => void
+    // Dragged either way and let go, in place of the swipes above and of
+    // going back: how far, and whether something else took the touch. Also
+    // when it went up or down.
+    slid?: (dx: number, taken: boolean) => void
   }
 ): void {
   let start: { x: number; y: number } | null = null
+  // The first finger's: another put down beside it changes nothing.
+  let finger: number | null = null
   let moved = false
   // Which way the touch is going, decided once it has moved past SLOP and
   // kept for the rest of it: sideways drags and swipes, up or down scrolls
   // and nothing else, so a row never slides while the list scrolls.
   let axis: 'x' | 'y' | null = null
-  // How far it's been dragged: a touch is reported where it is on the
-  // moved view, so this is added back to know where the finger is.
+  const sideways = on.drag !== undefined
+  // How far it's been dragged: a touch, and on Linux the mouse, is reported
+  // where it is on the moved view, so this is added back to know where it is.
   let dragged = 0
   const where = (e: { x: number; pointerType?: string }) =>
-    e.x + (e.pointerType === 'touch' ? dragged : 0)
+    e.x + (e.pointerType === 'touch' || (LINUX && e.pointerType === 'mouse') ? dragged : 0)
   let held: ReturnType<typeof setTimeout> | null = null
   const unhold = () => {
     if (held !== null) clearTimeout(held)
@@ -693,11 +721,15 @@ function gesture(
 
   node.on(
     'pointerdown',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      const id = e.pointerId ?? 0
+      if (finger !== null && finger !== id) return
+      finger = id
       start = { x: e.x, y: e.y }
       moved = false
       axis = null
       dragged = 0
+      if (sideways) holdTouch(node, true)
       touchStart()
       on.down?.()
       if (on.hold) {
@@ -714,21 +746,23 @@ function gesture(
   )
   node.on(
     'pointermove',
-    live((e: { x: number; y: number }) => {
-      if (start === null) return
+    live((e: Pointer) => {
+      if (start === null || (e.pointerId ?? 0) !== finger) return
       const dx = where(e) - start.x
       const dy = e.y - start.y
       if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
-        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        // A thumb's swipe is an arc, so what's swiped takes one that isn't
+        // quite level. Up or down is the list's again.
+        axis = Math.abs(dx) > Math.abs(dy) * (sideways ? LEAN : 1) ? 'x' : 'y'
+        if (sideways && axis === 'y') holdTouch(node, false)
       }
       if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
       }
-      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
-        dragged = Math.min(0, dx)
-        on.drag(dragged)
+      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0 || on.slid)) {
+        dragged = on.drag(on.slid ? dx : Math.min(0, dx))
       }
     })
   )
@@ -736,13 +770,18 @@ function gesture(
     'pointercancel',
     live(() => {
       start = null
+      finger = null
       touchEnd()
       unhold()
       on.cancel?.()
-      // Android's scrolling list takes the touch once the finger drifts up
-      // or down, even mid swipe, and nothing here can stop it (bare-ndk's
-      // ScrollGroup has no way to refuse): a sideways swipe half way there
-      // still counts, rather than snap back under the thumb.
+      if (on.slid) {
+        on.slid(dragged, true)
+        dragged = 0
+        return
+      }
+      // Taken all the same, as where the touch can't be held (`setHoldTouch`):
+      // a sideways swipe half way there still counts, rather than snap back
+      // under the thumb.
       if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
       else if (dragged !== 0) on.back?.()
       dragged = 0
@@ -750,12 +789,19 @@ function gesture(
   )
   node.on(
     'pointerup',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      if ((e.pointerId ?? 0) !== finger) return
+      finger = null
       unhold()
       touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
       start = null
+      if (on.slid && moved) {
+        dragged = 0
+        on.slid(axis === 'x' ? dx : 0, false)
+        return
+      }
       if (axis === 'x' && dx > SWIPE) {
         on.cancel?.()
         setTimeout(swipeBack, 0)
@@ -768,7 +814,7 @@ function gesture(
       }
       if (dragged !== 0) on.back?.()
       dragged = 0
-      if (!moved) on.tap?.()
+      if (!moved) on.tap?.(e.x)
     })
   )
 }

@@ -67,7 +67,7 @@ import { rulesFor } from './lib/wake.ts'
 import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
-import { colors } from './lib/ui/kit.ts'
+import { colors, setHoldTouch } from './lib/ui/kit.ts'
 import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
@@ -2596,6 +2596,26 @@ if (Bare.platform === 'android') {
       leave = () => back.close()
       back.on('back', () => {
         if (!ui.goBack()) leave()
+      })
+    },
+    undefined
+  )
+}
+
+// A chat or a message swiped sideways keeps the touch, which Android's lists
+// would take as it drifts up or down. Without it, or once it fails, they do.
+if (Bare.platform === 'android') {
+  await starts.wait(
+    'swiping',
+    async () => {
+      const { default: hold } = await import('bare-hold-touch-android')
+      setHoldTouch((node, on) => {
+        try {
+          hold(node._native, on)
+        } catch (err) {
+          log.warn('swiping: ' + (err instanceof Error ? err.message : String(err)))
+          setHoldTouch(() => {})
+        }
       })
     },
     undefined

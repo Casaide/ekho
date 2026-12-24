@@ -40,6 +40,10 @@ on:
         description: Check taking a photo from a chat with the emulator's camera, instead of booting
         type: boolean
         default: false
+      swipe:
+        description: Check swiping chats and messages by touch, slanted as a thumb does it, instead of booting
+        type: boolean
+        default: false
       film:
         description: Film messages arriving while ekho is closed, for Google Play, instead of booting
         type: boolean
@@ -159,4 +163,4 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated
-          script: sh scripts/${{ inputs.film && 'film' || inputs.take && 'take' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk
+          script: sh scripts/${{ inputs.film && 'film' || inputs.take && 'take' || inputs.swipe && 'swipe' || inputs.photos && 'photos' || inputs.pictures && 'pictures' || inputs.share && 'share' || inputs.machine && 'machine' || inputs.listen && 'listen' || inputs.screens && 'screens' || 'boot' }}-android.sh apk/*.apk

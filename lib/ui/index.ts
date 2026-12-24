@@ -662,6 +662,8 @@ export default class Ui extends EventEmitter {
     // Two people joined into one: what was being written to one is the other's.
     messenger.on('merged', (from: string, to: string) => {
       this._thread.joined(from, to)
+      this._contact.joined(from, to)
+      this._side.joined(from, to)
       if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
       if (this.reading === from) this.reading = to
     })
@@ -1372,6 +1374,14 @@ export default class Ui extends EventEmitter {
     if (this.isPinned(contact)) return
     this.cleared[contact.id] = this.messenger.thread(contact).at(-1)?.time ?? 0
     if (this.selected !== null && this.selected.id === contact.id) this.select(null)
+    this.emit('clear', contact)
+    this.render()
+  }
+
+  // Back in the list, as it was before `clear`.
+  putBack(contact: Contact, was: number | undefined): void {
+    if (was === undefined) delete this.cleared[contact.id]
+    else this.cleared[contact.id] = was
     this.emit('clear', contact)
     this.render()
   }
@@ -2187,6 +2197,7 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
+    if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()
@@ -2259,6 +2270,7 @@ export default class Ui extends EventEmitter {
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
+    else this._side.left()
   }
 
   // Put each container's children in place, touching only those that differ.

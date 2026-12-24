@@ -6,9 +6,9 @@ import type { Marked } from '../networks.ts'
 // phone: `settings` three sliders, `info` an i in a ring, `attach` a plus (what
 // else can go with a message), `clear` a cross, `map` a place's marker, `centre`
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
-// `language` a globe, `react` a smiling face, `reply` an arrow back. In a bar
-// each sits in the same square target, so it keeps its shape from screen to
-// screen.
+// `language` a globe, `react` a smiling face, `reply` an arrow back,
+// `message` a bubble, `read` a tick, `unread` a dot. In a bar each sits in the
+// same square target, so it keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
   | 'info'
@@ -21,6 +21,9 @@ export type Kind =
   | 'camera'
   | 'file'
   | 'language'
+  | 'message'
+  | 'read'
+  | 'unread'
   | 'react'
   | 'reply'
 
@@ -118,6 +121,49 @@ export function chevron(color: string, back = false): any {
   return node
 }
 
+// A pushpin, leaning, `size` across: solid where something is pinned, an
+// outline where it can be.
+export function pushpin(color: string, size: number, pinned: boolean): any {
+  const u = size / 20
+  const line = Math.max(1.25, 1.75 * u)
+  const at = (style: object) => view({ position: 'absolute', ...style })
+  return view({ width: size, height: size, transform: [{ rotate: '35deg' }] }, [
+    at({
+      left: 4 * u,
+      top: 0,
+      width: 12 * u,
+      height: 2.5 * u,
+      borderRadius: 1.25 * u,
+      backgroundColor: color
+    }),
+    at({
+      left: 6 * u,
+      top: 1 * u,
+      width: 8 * u,
+      height: 10 * u,
+      borderWidth: line,
+      borderColor: color,
+      ...(pinned ? { backgroundColor: color } : {})
+    }),
+    at({
+      left: 2.5 * u,
+      top: 10 * u,
+      width: 15 * u,
+      height: 2.5 * u,
+      borderRadius: 1.25 * u,
+      backgroundColor: color
+    }),
+    at({
+      left: 10 * u - line / 2,
+      top: 12 * u,
+      width: line,
+      height: 8 * u,
+      borderRadius: line / 2,
+      backgroundColor: color
+    })
+  ])
+}
+
 export function glyph(kind: Kind, color = style.icon().color): any {
   if (kind === 'info') {
     return view(
@@ -149,11 +195,42 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       ])
     return view({ gap: 3 }, [slider(3), slider(11), slider(6)])
   }
-  // A pushpin, leaning: a round head on a short point.
-  if (kind === 'pin') {
-    return view({ width: 12, height: 12, alignItems: 'center', transform: [{ rotate: '35deg' }] }, [
-      view({ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }),
-      view({ width: 1.5, height: 5, backgroundColor: color })
+  if (kind === 'pin') return pushpin(color, 13, true)
+  if (kind === 'unread') {
+    return view({ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }, [
+      view({ width: 11, height: 11, borderRadius: 5.5, backgroundColor: color })
+    ])
+  }
+  if (kind === 'read') {
+    const stroke = (left: number, top: number, width: number, turn: number) =>
+      view({
+        position: 'absolute',
+        left,
+        top,
+        width,
+        height: 2,
+        borderRadius: 1,
+        backgroundColor: color,
+        transform: [{ rotate: turn + 'deg' }]
+      })
+    return view({ width: 20, height: 20 }, [stroke(1.6, 11.6, 7.5, 45), stroke(5.2, 9.2, 14, -50)])
+  }
+  // A speech bubble, its tail at the bottom left.
+  if (kind === 'message') {
+    return view({ width: 20, height: 20 }, [
+      view({
+        position: 'absolute',
+        left: 1.5,
+        top: 3,
+        width: 17,
+        height: 13.5,
+        borderWidth: 1.75,
+        borderColor: color,
+        borderTopLeftRadius: 6.5,
+        borderTopRightRadius: 6.5,
+        borderBottomRightRadius: 6.5,
+        borderBottomLeftRadius: 1
+      })
     ])
   }
   // A marker: a ring with a corner left sharp, turned to point down.

@@ -278,6 +278,7 @@ async function press(ui: any, words: string): Promise<void> {
 
 // A picture picked, once it's there to cut.
 async function addPicture(ui: any): Promise<void> {
+  if (!ui._contact._editing) await press(ui, 'edit')
   await press(ui, 'add picture')
   await until(() => ui._contact.pick.cropping)
   ui.render()
@@ -328,6 +329,7 @@ test('a room’s picture is set in its details, shown there and in chats', async
   ui.select(home)
   ui.open('contact')
   ui.render()
+  await press(ui, 'edit')
   await press(ui, 'remove')
   t.equal(profiling.room(home), null)
   t.ok(texts(ui.root).includes('add picture'))
@@ -341,6 +343,8 @@ test('a room says who set its picture, by name only for someone you saved', (t) 
   ui.select(home)
   ui.open('contact')
   ui.render()
+  // Its picture is among what can be changed.
+  ;(ui as any)._contact._edit()
   const by = () => texts(ui.root).find((s) => s.startsWith('picture set by'))
   t.ok(by()!.includes('someone in this channel'))
   // Not by the name on their card, which could be a saved contact's.
@@ -377,7 +381,7 @@ test('a channel anyone can read has no picture to share', (t) => {
   ui.sharing.set([[messenger.roomId(1)!, HOME[1], HOME[2]]])
   ui.select(messenger.contacts.get(messenger.roomId(0)!)!)
   ui.open('contact')
-  ui.render()
+  ;(ui as any)._contact._edit()
   t.notOk(texts(ui.root).includes('add picture'))
 })
 
@@ -402,6 +406,7 @@ test('with paths off, it says who a picture still reaches', (t) => {
   ui.sharing.set([[messenger.roomId(1)!, HOME[1], HOME[2]]])
   ui.select(messenger.contacts.get(messenger.roomId(1)!)!)
   ui.open('contact')
+  ;(ui as any)._contact._edit()
   const says = (words: string) => {
     ui.render()
     return texts(ui.root).some((s) => s.includes(words))

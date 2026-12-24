@@ -23,6 +23,7 @@ import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
+import type { Privacy } from './privacy.ts'
 import { parts, links, site, media, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
@@ -271,8 +272,9 @@ export default class Thread {
   _lock: any
   _route: any
   // Who can read it and why it goes that way, shown on tapping the line.
-  _privacy: any
   _told: any
+  // What it says as drawn, so it's drawn again only when that changes.
+  _toldAs: string
   _explained: string | null
   _drafts: Drafts
   _writing: string | null
@@ -421,8 +423,8 @@ export default class Thread {
     })
     this._lock = view({})
     this._route = text('', { color: colors.muted, ...style.composer.route().word })
-    this._privacy = text('', style.composer.told(true).words)
-    this._told = view({ display: 'none' }, [view({}), this._privacy])
+    this._told = view({ display: 'none' })
+    this._toldAs = ''
     this._explained = null
     this._drafts = new Map()
     this._writing = null
@@ -2259,8 +2261,7 @@ export default class Thread {
       },
       () => this._hold(msg),
       // Swiped left, it's answered, and slides back.
-      () => this._reply(msg),
-      true
+      () => this._reply(msg)
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
@@ -3174,8 +3175,7 @@ export default class Thread {
       if (sealed && via === 'lora') why = 'their radio was heard, so it goes by radio.'
       else if (sealed) why = "nothing private reaches them now, so it doesn't wait."
       else if (via !== 'lora' || messenger.radioLock(contact) !== 'locked') {
-        if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard. "
-        why += 'add ' + this.ui.called(contact).name + ' in person to talk privately.'
+        if (via === 'irc' && contact.nodes.length > 0) why = "their radio hasn't been heard."
       }
     }
     const across = via === 'log' && messenger.across.has(contact.id)
@@ -3185,13 +3185,32 @@ export default class Thread {
     this._lock.appendChild(padlock(lock.locked, 11))
     this._route.text = style.say(lock.word)
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
-    this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
-      .filter((line) => line !== '')
-      .map((line) => style.say(line, [this.ui.called(contact).name]))
-      .join('\n')
-    const look = style.composer.told(lock.locked)
-    this._told.children[0].style = look.bar
-    this._told.style = { ...look.box, display: this._explained === contact.id ? 'flex' : 'none' }
+    this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
+    this._told.style = {
+      ...style.composer.told().box,
+      display: this._explained === contact.id ? 'flex' : 'none'
+    }
+  }
+
+  // How it goes, then who can read it and why. Plain facts, whatever the path:
+  // no warning, and nothing that asks for another.
+  _tell(contact: Contact, lock: Privacy, why: string[], path: string): void {
+    const lines = why.filter((line) => line !== '')
+    const as = [contact.id, lock.locked, lock.who, ...lines, path].join('\n')
+    if (as === this._toldAs) return
+    this._toldAs = as
+    clear(this._told)
+    const look = style.composer.told()
+    const names = [this.ui.called(contact).name, displayName(contact)]
+    const about = view({ flex: 1, gap: 4 }, [
+      text(style.say(path), look.path),
+      text(style.say(lock.who, names), look.words),
+      ...lines.map((line) => text(style.say(line, names), look.words))
+    ])
+    const close = press(view(style.composer.note().close, [glyph('clear', colors.muted)]), () =>
+      this._explainRoute()
+    )
+    for (const node of [about, close]) this._told.appendChild(node)
   }
 
   // What's typed is its conversation's: another one has its own, so nothing
