@@ -16,7 +16,7 @@ export interface Colors {
   // Row dividers, a shade fainter than section lines.
   faint: string
   edge: string
-  // Behind someone's initials.
+  // Behind someone's signal.
   well: string
   text: string
   soft: string
@@ -193,6 +193,17 @@ const pink: Colors = {
   coast: '#A3558F',
   mine: '#0A0709',
   theirs: '#0A0709'
+}
+
+// `over` laid on `under`, `much` of it from 0 to 1.
+export function mix(over: string, under: string, much: number): string {
+  const part = (at: number) => {
+    const [a, b] = [over, under].map((color) => parseInt(color.slice(at, at + 2), 16))
+    return Math.round(a * much + b * (1 - much))
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return '#' + [1, 3, 5].map(part).join('')
 }
 
 // Calm is on a soft grey rather than black, the same in every colour: only

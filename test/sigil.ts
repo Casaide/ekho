@@ -1,5 +1,16 @@
 import tap from 'bare-tap'
-import sigil, { COLUMNS, ROWS, seedOf, nameSeed, roomSeed, keysSeed } from '../lib/sigil.ts'
+import sigil, {
+  BAR_LIGHT,
+  COLUMNS,
+  ROWS,
+  TRACK_LIGHT,
+  bars,
+  seedOf,
+  nameSeed,
+  toneOf,
+  roomSeed,
+  keysSeed
+} from '../lib/sigil.ts'
 import { signalFile, signalImage } from '../lib/signal-image.ts'
 import os from 'bare-os'
 import fs from 'bare-fs'
@@ -126,4 +137,53 @@ test('a signal as an image file, for a notification: the same cells, inside a ci
   t.equal(signalFile(dir, seed, '#7dff9a', '#0b0f0c'), file, 'made once')
   t.notEqual(signalFile(dir, seed, '#00aaff', '#0b0f0c'), file, 'one per colour')
   t.equal(signalFile('/proc/nowhere', seed, '#7dff9a', '#0b0f0c'), null, 'none, never a crash')
+})
+
+test('a signal as bars: where each column is lit, the same on every phone', (t) => {
+  // By the pinned cells for the same seed, above.
+  t.deepStrictEqual(bars('name:ana'), [
+    { top: 0, length: 3 },
+    { top: 1, length: 4 },
+    { top: 0, length: 4 },
+    { top: 1, length: 4 },
+    { top: 2, length: 2 }
+  ])
+  for (let i = 0; i < 100; i++) {
+    const cells = sigil('name:' + i)
+    t.deepStrictEqual(
+      bars('name:' + i).map((bar) => bar?.length ?? 0),
+      Array.from(
+        { length: COLUMNS },
+        (_, column) => cells.filter((light, at) => light > 0 && at % COLUMNS === column).length
+      )
+    )
+  }
+})
+
+test('a soft signal as an image file, for a notification in the calm look', (t) => {
+  const image = signalImage('name:ana', '#ffffff', '#000000', { soft: true })
+  const at = (column: number, row: number) => {
+    const x = Math.floor(36 + (column + 0.5) * (88 / COLUMNS))
+    const y = Math.floor(36 + (row + 0.5) * (88 / ROWS))
+    return image[54 + (y * 160 + x) * 3] / 255
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01
+  t.ok(near(at(0, 1), TRACK_LIGHT + BAR_LIGHT * (1 - TRACK_LIGHT)), 'lit')
+  t.ok(near(at(0, 5), TRACK_LIGHT), 'the track under it')
+  t.equal(image[54], 0, 'nothing in the corner')
+
+  const dir = path.join(os.tmpdir(), 'ekho-signal-' + Math.random().toString(16).slice(2))
+  const file = signalFile(dir, 'name:ana', '#ffffff', '#000000', { soft: true })!
+  t.ok(b4a.equals(fs.readFileSync(file) as Uint8Array, image))
+  t.notEqual(signalFile(dir, 'name:ana', '#ffffff', '#000000'), file, 'one per look')
+})
+
+test('someone’s colour is the same on every phone, and all of them are used', (t) => {
+  t.deepStrictEqual(
+    ['name:ana', 'name:boris', 'key:7f3ac21e9b'].map((seed) => toneOf(seed, 6)),
+    [1, 5, 5]
+  )
+  const used = new Set<number>()
+  for (let i = 0; i < 200; i++) used.add(toneOf('name:' + i, 6))
+  t.equal(used.size, 6)
 })

@@ -39,8 +39,26 @@ export default {
     }
   },
 
+  // A heading on a screen of groups, louder than anything in them, and what's
+  // said under it.
+  section(words: string) {
+    return {
+      words: '// ' + words,
+      title: { color: colors.text, fontSize: 15, fontWeight: 'bold' },
+      hint: { color: colors.muted, fontSize: 12 }
+    }
+  },
+
+  // What holds a group of rows, and the line between two of them.
+  group: {
+    box: () => ({}) as object,
+    divider: () => ({ height: 1, backgroundColor: colors.faint })
+  },
+
   // A message in a conversation.
   message: {
+    // The colours people you haven't saved go by in a channel: none.
+    tones: (): string[] => [],
     // Its time and how it went over it, where a name isn't there already.
     under: false,
     size: 14,
@@ -51,6 +69,9 @@ export default {
     align: (mine: boolean) => (mine ? 'right' : 'left'),
     // As wide as its words, or as a message gets.
     fits: false,
+    // Only what's needed to read a channel: a name once over what someone says
+    // in one go, and the rest in the details.
+    quiet: false,
     // What it answers and its reactions, in from its sides.
     inset: 12,
     box(_mine: boolean, selected: boolean, _failed: boolean): object {
@@ -70,6 +91,22 @@ export default {
     }
   },
 
+  // One reaction to pick, in a row of them.
+  reaction() {
+    return {
+      color: colors.text,
+      fontSize: 20,
+      flex: 1,
+      height: 46,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.edge,
+      borderRadius: 6,
+      backgroundColor: colors.well
+    }
+  },
+
   // A screen's title, `~/chats`: the prompt in the accent.
   title(size = 22) {
     return {
@@ -83,7 +120,7 @@ export default {
     return { height: 1, backgroundColor: colors.accent, opacity: 0.4, ...glow(colors.accent, 8) }
   },
 
-  // Initials or a picture in a rounded square: a thin border, a tinted ground.
+  // A signal or a picture in a rounded square: a thin border, a tinted ground.
   avatar(size: number) {
     return {
       box: {
@@ -97,8 +134,8 @@ export default {
         justifyContent: 'center',
         overflow: 'hidden'
       },
-      // Someone without a picture: their signal, or the first letter of their name.
-      letter: false
+      // Someone without a picture: their signal in lit cells, or as soft bars.
+      bars: false
     }
   },
 
@@ -198,37 +235,75 @@ export default {
   // conversation, `above` clear of what's under it.
   menu: {
     over(above: number) {
-      return { position: 'absolute', left: 0, right: 0, top: 0, bottom: above }
-    },
-    panel(rows: number) {
       return {
         position: 'absolute',
-        left: 8,
-        bottom: 6,
-        width: 250,
-        height: Math.min(rows * 44, 330) + 2,
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: above,
+        padding: 8,
+        justifyContent: 'flex-end',
+        alignItems: 'flex-start'
+      }
+    },
+    panel() {
+      return {
+        width: 290,
+        // Into whatever room is left, as in a short window: a list gives way.
+        flexShrink: 1,
+        paddingVertical: 6,
         backgroundColor: colors.well,
         borderWidth: 1,
         borderColor: colors.edge
       }
     },
-    note() {
-      return { paddingHorizontal: 14, paddingVertical: 6 }
+    // A long list, as tall as so many of its rows, scrolling past a few.
+    list(rows: number) {
+      return { height: Math.min(rows * 46, 322), flexShrink: 1 }
     },
-    words() {
-      return { color: colors.soft, fontSize: 12, lineHeight: 18 }
-    },
-    row(chosen: boolean) {
+    // Over what a row opened: the way back, its name, and a line under them.
+    head() {
       return {
         box: {
-          height: 44,
-          paddingHorizontal: 14,
+          height: 42,
+          paddingHorizontal: 16,
           flexDirection: 'row',
           alignItems: 'center',
+          gap: 12,
           cursor: 'pointer'
         },
-        label: { color: chosen ? colors.accent : colors.text, fontSize: 14, flex: 1 },
-        now: { color: chosen ? colors.accent : colors.soft, fontSize: 14 }
+        line: { height: 1, marginBottom: 6, backgroundColor: colors.line },
+        label: { color: colors.soft, fontSize: 13, flex: 1 }
+      }
+    },
+    // What's said there, and what to do about it.
+    note() {
+      return { paddingHorizontal: 16, paddingVertical: 8, flexShrink: 0 }
+    },
+    action() {
+      return { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10 }
+    },
+    words() {
+      return { color: colors.soft, fontSize: 13, lineHeight: 19 }
+    },
+    // `shut`: it can't be done here, and a tap says why.
+    row(chosen: boolean, shut = false) {
+      return {
+        box: {
+          height: 46,
+          paddingHorizontal: 16,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          cursor: 'pointer'
+        },
+        icon: chosen ? colors.accent : shut ? colors.muted : colors.soft,
+        label: {
+          color: chosen ? colors.accent : shut ? colors.muted : colors.text,
+          fontSize: 14,
+          flex: 1
+        },
+        now: { color: chosen ? colors.accent : colors.muted, fontSize: shut ? 12 : 14 }
       }
     }
   },
@@ -427,11 +502,27 @@ export default {
       }
     },
     // Who can read what's sent, once asked for: marked in its lock's colour.
-    told(locked: boolean) {
+    told() {
       return {
-        box: { flexDirection: 'row', gap: 10, paddingTop: 8, paddingBottom: 4 },
-        bar: { width: 2, backgroundColor: locked ? colors.accent : colors.irc },
-        words: { color: colors.soft, fontSize: 12, lineHeight: 18, flex: 1 }
+        box: { flexDirection: 'row', gap: 12, paddingTop: 12, paddingBottom: 6 },
+        path: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: 'bold' },
+        words: { color: colors.soft, fontSize: 13, lineHeight: 19 }
+      }
+    },
+    // Something to know about what was just asked for.
+    note() {
+      const { box, words } = this.told()
+      return {
+        box: { ...box, cursor: 'pointer' },
+        bar: { width: 3, borderRadius: 1.5, backgroundColor: colors.edge },
+        words: { ...words, color: colors.text, flex: 1 },
+        close: {
+          width: 18,
+          height: 18,
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: [{ scale: 0.7 }]
+        }
       }
     },
     send(ready: boolean, color: string) {

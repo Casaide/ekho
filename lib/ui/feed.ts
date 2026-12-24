@@ -30,9 +30,9 @@ import style from './style.ts'
 
 const { Clipboard } = native
 
-// `~/alerts`: an ntfy topic, as a feed of its alerts, newest first. There's no
-// message box, as nobody's there to talk to: posting to the topic is in its
-// details (contact.ts).
+// `~/alerts`: an ntfy topic, as a feed of its alerts, the newest at the end, as
+// in every chat. There's no message box, as nobody's there to talk to: posting
+// to the topic is in its details (contact.ts).
 export default class Feed {
   ui: Ui
   root: any
@@ -44,6 +44,7 @@ export default class Feed {
   _faceKey: string
   _list: any
   _earlier: any
+  _pad: any
   // The topic last drawn, how many of its latest alerts are shown, and the one
   // opened with a tap.
   _topic: string | null
@@ -53,10 +54,19 @@ export default class Feed {
   _built: Map<string, any>
   _shown: string
   _width: number
-  // How many alerts there were, and the one at the top of what's being read,
-  // with how far below the top it starts: it stays there as others go in above.
+  // How many alerts there were, whether the end is what's being read, and if
+  // not, the one at the top, with how far below the top it starts: it stays
+  // there whatever goes in above it.
   _count: number
+  _stick: boolean
   _anchor: { id: number; from: number } | null
+  // Where the list was put last, until when that settles, and how often it's
+  // still tried.
+  _put: number
+  _placing: boolean
+  _quiet: number
+  _tries: number
+  _timer: ReturnType<typeof setTimeout> | null
   _cards: Map<number, any>
   // The pictures shown by themselves, by alert, the newest that fit (`BUDGET`).
   _shows: Map<number, Preview>
@@ -74,6 +84,7 @@ export default class Feed {
       fontSize: 12,
       textAlign: 'center'
     })
+    this._pad = view({ height: 6 })
     this._topic = null
     this._page = PAGE
     this._open = null
@@ -81,20 +92,24 @@ export default class Feed {
     this._shown = ''
     this._width = 390
     this._count = 0
+    this._stick = true
     this._anchor = null
+    this._put = 0
+    this._placing = false
+    this._quiet = 0
+    this._tries = 0
+    this._timer = null
     this._cards = new Map()
     this._shows = new Map()
 
     this._list.on('layout', (frame: { width: number }) => {
+      if (this._stick) this._settle()
       if (Math.abs(frame.width - this._width) < 1) return
       this._width = frame.width
       this.ui.schedule()
     })
-    this._list.content.on('layout', () => this._stay())
-    // The reader moved on before it was laid out: from there, then.
-    this._list.on('scroll', () => {
-      if (this._anchor !== null) this._anchor = this._reading(this._list.contentOffset.y)
-    })
+    this._list.content.on('layout', () => this._settle())
+    this._list.on('scroll', ({ y }: { y: number }) => this._scrolled(y))
 
     this.root = view({ flex: 1 }, [
       topBar([
@@ -112,9 +127,14 @@ export default class Feed {
     ])
   }
 
-  // Opened anew: from the newest.
+  // Opened anew: at the newest.
   opened(): void {
     this._topic = null
+  }
+
+  // No longer shown anywhere: nothing pending may touch its views.
+  close(): void {
+    this._drop()
   }
 
   render(): void {
@@ -137,25 +157,25 @@ export default class Feed {
       this._topic = contact.id
       this._page = PAGE
       this._open = null
+      this._stick = true
     }
 
     const all = messenger.thread(contact)
-    // Reading further down, the page grows with what comes, so nothing being
-    // read goes off its end, unless that's a great many: Android can hold only
-    // so many views.
-    const { y } = this._list.contentOffset
-    const reading = !fresh && y > 4
+    // Reading further up, the page grows with what comes, so nothing being
+    // read goes off its start, unless that's a great many: Android can hold
+    // only so many views.
+    const reading = !this._stick
     if (reading && this._page < GROWN) {
       this._page = Math.min(GROWN, this._page + Math.max(0, all.length - this._count))
     }
     this._count = all.length
     // By when they were sent: one missed while ekho was closed can come after
     // a newer one.
-    const recent = all.slice(-this._page).sort((a, b) => b.time - a.time)
+    const recent = all.slice(-this._page).sort((a, b) => a.time - b.time)
     const theirs = recent.filter((m) => m.state === 'received')
     translator?.want(theirs.map(spoken))
 
-    this._shows = this._pictures(contact, recent)
+    this._shows = this._pictures(contact, [...recent].reverse())
     const now = messenger.now()
     const keys = recent.map((msg) => this._key(contact, msg))
     const more = all.length > recent.length
@@ -169,12 +189,12 @@ export default class Feed {
       built.set(key, node)
       return node
     }
-    const wanted: any[] = []
+    const wanted: any[] = more ? [this._earlier] : []
     let day: number | null = null
     recent.forEach((msg, i) => {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
-        const said = '── ' + dayLabel(msg.time, now) + ' ──'
+        const said = style.say('── ' + dayLabel(msg.time, now) + ' ──')
         wanted.push(
           reuse('day\u0000' + day + said, () =>
             text(said, { color: colors.muted, fontSize: 11, textAlign: 'center' })
@@ -193,13 +213,18 @@ export default class Feed {
         )
       )
     }
-    if (more) wanted.push(this._earlier)
+    // Its list leaves out the space under the last one (`_reach`).
+    if (Bare.platform === 'android') wanted.push(this._pad)
 
-    this._anchor = reading ? this._reading(y) : null
+    if (!reading) this._anchor = null
+    else if (this._anchor === null || !recent.some((msg) => msg.id === this._anchor!.id)) {
+      this._anchor = this._reading(this._list.contentOffset.y)
+    }
     this._cards = new Map(recent.map((msg, i) => [msg.id, built.get(keys[i])]))
     this._built = built
     this._fill(wanted)
-    if (fresh) this._list.contentOffset = { y: 0 }
+    // The alert being read is put back once it's all laid out anew.
+    if (this._stick) this._settle()
   }
 
   _fill(wanted: any[]): void {
@@ -207,7 +232,7 @@ export default class Feed {
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._earlier) detach(child)
+      if (child === this._earlier || child === this._pad) detach(child)
       else child.destroy()
     }
     wanted.forEach((node, i) => {
@@ -224,17 +249,87 @@ export default class Feed {
     return null
   }
 
-  // Laid out again: that alert back where it was, whatever changed above it.
-  _stay(): void {
-    const card = this._anchor === null ? undefined : this._cards.get(this._anchor.id)
-    if (card !== undefined) {
-      this._list.contentOffset = { y: card.measure().y - this._anchor!.from }
-    }
-    this._anchor = null
+  // Laid out again: the end in view, or the alert being read back where it
+  // was. The platform's own list can take a moment longer to grow: again until
+  // it's there, unless the reader moves on.
+  _settle(): void {
+    this._drop()
+    this._tries = TRIES
+    this._place()
   }
 
+  _place(): void {
+    this._timer = null
+    const reach = Math.max(0, this._reach())
+    const card = this._anchor === null ? undefined : this._cards.get(this._anchor.id)
+    if (!this._stick && card === undefined) return
+    const y = this._stick
+      ? reach
+      : Math.max(0, Math.min(reach, card.measure().y - this._anchor!.from))
+    // Not laid out yet, so not a number, which a Mac's list can't be put at: it
+    // comes here again once it is.
+    if (Number.isNaN(y)) return
+    const there = () => Math.abs(y - this._list.contentOffset.y) < 1
+    if (!there()) {
+      this._quiet = Date.now() + 300
+      // It says so at once, from as far as it could go: not the reader's.
+      this._placing = true
+      this._list.contentOffset = { y }
+      this._placing = false
+      this._put = this._list.contentOffset.y
+    }
+    if (!there() && this._tries-- > 0) {
+      this._timer = setTimeout(() => this._place(), 50)
+      return
+    }
+    this._anchor = null
+    this._stick ||= this._atEnd(this._list.contentOffset.y)
+  }
+
+  // By the reader, unless it's where it was just put: from there, then.
+  _scrolled(y: number): void {
+    if (this._placing || Math.abs(y - this._put) < 1) return
+    this._anchor = null
+    // Going to the end only ever goes down, so up is the reader's finger.
+    if (Date.now() < this._quiet && y > this._put - 4) return
+    this._put = y
+    this._drop()
+    this._stick = this._atEnd(y)
+  }
+
+  _atEnd(y: number): boolean {
+    return y >= this._reach() - NEAR
+  }
+
+  // How far down the list can be scrolled. Android's leaves out the padding
+  // under the last thing in it.
+  _reach(): number {
+    const under = Bare.platform === 'android' ? PADDING : 0
+    return this._list.content.measure().height - under - this._list.measure().height
+  }
+
+  _drop(): void {
+    if (this._timer !== null) clearTimeout(this._timer)
+    this._timer = null
+  }
+
+  // Those before, above the ones shown, which stay where they are.
   _more(): void {
     this._page += PAGE
+    this._stick = false
+    this.render()
+  }
+
+  // One opened or put away stays under the finger, but for the last, which
+  // opens into view.
+  _toggle(id: number): void {
+    this._open = this._open === id ? null : id
+    const last = [...this._cards.keys()].at(-1) === id
+    if (!last || !this._stick) {
+      const { y } = this._list.contentOffset
+      this._anchor = { id, from: this._cards.get(id).measure().y - y }
+      this._stick = false
+    }
     this.render()
   }
 
@@ -291,11 +386,13 @@ export default class Feed {
     const first = title ?? said
     const open = this._open === msg.id
 
-    const when = [
-      ...(loud ? [how] : []),
-      ...(mine ? [msg.state === 'sending' ? 'posting…' : 'from you'] : []),
-      clock(msg.time)
-    ].join(' · ')
+    const when = style.say(
+      [
+        ...(loud ? [how] : []),
+        ...(mine ? [msg.state === 'sending' ? 'posting…' : 'from you'] : []),
+        clock(msg.time)
+      ].join(' · ')
+    )
     const card = view(
       {
         gap: 6,
@@ -357,10 +454,7 @@ export default class Feed {
       )
     }
     if (open) this._details(card, msg)
-    return press(card, () => {
-      this._open = open ? null : msg.id
-      this.render()
-    })
+    return press(card, () => this._toggle(msg.id))
   }
 
   // What can be opened from it, each with where it goes: its own link, its
@@ -425,5 +519,9 @@ const LINKS = 4
 const BUDGET = 200_000_000
 // Alerts shown at a time.
 const PAGE = 40
+// How near the end counts as there, and how often it's put in place while the
+// platform's list grows.
+const NEAR = 40
+const TRIES = 20
 // How many they grow to by themselves, as more come while reading.
 const GROWN = 200

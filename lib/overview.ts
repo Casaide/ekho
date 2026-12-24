@@ -11,7 +11,7 @@ export type Tone = 'lora' | 'irc' | 'other' | 'busy' | 'off'
 
 export interface Overview {
   tone: Tone
-  // The path, or the state when there's none: `lora`, `irc`, `offline`.
+  // The path, or the state when there's none: `radio`, `irc`, `offline`.
   head: string
   // Why, after the head: `5 radios heard`, `radio off`.
   why: string
@@ -92,7 +92,7 @@ function route(local: Local): Overview {
   if (local.lora) {
     // None yet: only while it's shown from before.
     const why = local.heard === 0 ? 'radio loading' : nodes(local.heard)
-    return { tone: 'lora', head: 'lora', why, action: null }
+    return { tone: 'lora', head: 'radio', why, action: null }
   }
 
   if (local.ircLive) {
@@ -142,7 +142,7 @@ function phoneRoute(linked: Linked): Overview {
   if (remote.route === 'lora' && remote.radio) {
     return {
       tone: 'lora',
-      head: 'lora',
+      head: 'radio',
       why: 'via your phone · ' + (remote.heard === 0 ? 'radio loading' : nodes(remote.heard)),
       action: null
     }

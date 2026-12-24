@@ -186,6 +186,25 @@ if '--long' in sys.argv:
     threads[box['id']].append(msg(box['id'], 'going by the gauges:\n' + '\n'.join(['- a line'] * 20) + '\n\nhttps://home.example.org/gauges/' + '01RainQ7mW' * 6 + '?last=line', 'ntfy-private', 'received', 2, key=BOX))
     threads[tomas['id']].append(msg(tomas['id'], 'typing quietly, the giant pylon hums\n\nso I moved it\n\nhappy again', 'lora', 'received', 1, hops=0))
 
+# A channel where many write at once, for how it reads.
+if '--busy' in sys.argv:
+    def said_in(text, ago, sender, via='irc'):
+        return msg(hike['id'], text, via, 'received', ago, sender=sender, address='#hiking')
+    threads[hike['id']] += [
+        said_in('↩️ 😅', 16, 'Petar|mt'),
+        said_in('↩️ 👍', 16, 'Ridge|mc'),
+        said_in('the north path is open again', 15, 'Lin|mt'),
+        said_in('snow is gone up to the hut', 15, 'Lin|mt'),
+        said_in('bring poles anyway', 14, 'Lin|mt'),
+        said_in('ping', 12, 'Ridge|mc'),
+        said_in('pong', 12, 'Petar|mt'),
+        said_in('map of the detour: https://trails.example.org/detour/north', 9, 'Petar|mt'),
+        said_in('see you all at nine, by the big car park under the lift', 5, 'nikola'),
+        said_in('I have two spare seats from the station', 4, 'nikola'),
+        msg(hike['id'], 'one for me please!', 'irc', 'sent', 3),
+        said_in('I can bring the big stove', 2, 'Lena_Novak|mt'),
+    ]
+
 # A contact sends a link, its preview kept by docs/screenshots/previews.ts.
 if '--link' in sys.argv:
     threads[aiko['id']].append(msg(aiko['id'], 'this is where we sleep on saturday https://trails.example.org/ridge-hut', 'nostr', 'received', 3, address=AIKO, key=AIKO))

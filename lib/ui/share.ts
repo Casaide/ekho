@@ -5,6 +5,7 @@ import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
+import style from './style.ts'
 import {
   colors,
   view,
@@ -88,14 +89,14 @@ export default class ShareScreen {
     for (const { contact, why } of shut) add(this._row(contact, why))
     if (rows.length === 0) {
       const words = typed === '' ? 'no chats yet' : 'nothing found'
-      add(text(words, { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
+      add(text(style.say(words), { color: colors.muted, fontSize: 12, paddingVertical: 8 }))
     }
   }
 
   // Why it can't go to them, or null. Words can go to anyone.
   _why(contact: Contact): string | null {
     if (this.ui.incoming!.files.length === 0) return null
-    return this.ui.whyNoFile(contact)
+    return this.ui.whyNoFile(contact)?.short ?? null
   }
 
   _row(contact: Contact, why: string | null): any {
@@ -110,7 +111,7 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(why ?? this.ui.reachLine(contact), { color: colors.muted, fontSize: 11 }, 1)
+        text(style.say(why ?? this.ui.reachLine(contact)), { color: colors.muted, fontSize: 11 }, 1)
       ])
     ])
     if (why !== null) {
@@ -130,9 +131,15 @@ function what({ text: words, cut, files, left }: Shared): any {
     ...(files.length === 0 ? [] : [line(filesLine(files), colors.text)]),
     ...(words === '' ? [] : [line(words, colors.soft, 3)]),
     ...(cut
-      ? [line('only the start of it: the rest is too long for a message', colors.muted, 2)]
+      ? [
+          line(
+            style.say('only the start of it: the rest is too long for a message'),
+            colors.muted,
+            2
+          )
+        ]
       : []),
-    ...(left === 0 ? [] : [line(missing(left), colors.muted, 2)])
+    ...(left === 0 ? [] : [line(style.say(missing(left)), colors.muted, 2)])
   ])
 }
 

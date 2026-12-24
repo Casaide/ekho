@@ -38,11 +38,11 @@ Its messages notify you even when ekho is closed (on Android). A relay that make
 
 ## Rename it
 
-A machine starts with the name in its link. To change it, tap its name in its conversation, then **rename**, type the new one and press **done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
+A machine starts with the name in its link. To change it, tap its name in its conversation, then **edit**, type the new one and press **done**. It goes by that name everywhere in ekho, and keeps it if you add the machine again. The machine isn't told.
 
 ## Give it a picture
 
-Tap the machine's name in its conversation, then **add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
+Tap the machine's name in its conversation, then **edit** and **add picture**. Pick one, drag the square over the part you want, and tap a colour for it if you like. It shows in your chats, in its notifications, and on a linked Mac. Only you see it: it isn't sent to the machine or anyone else.
 
 **Change picture** and **remove** are in the same place, on your phone. If a linked Mac doesn't show the picture, update ekho there and pick it again.
 
@@ -56,13 +56,13 @@ Machines that work together, such as the puzzles in an escape room, can be contr
 2. **On the phone**, paste it in **settings** › **machines**, check it's the same key, and give the room a name.
 3. **On Master Control's console**, approve your phone. ekho shows the code it goes by there.
 
-Then open the room and tap **controls**. Each machine shows what you can do, then how it is now. If one says something in it is wrong, that's named in red, and under the room's name in its chat too. A computer can show its temperature, memory and disk, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
+The room opens on its controls. Each machine shows what you can do, then how it is now. If one says something in it is wrong, that's named in red, and under the room's name in your chats too. A computer can show its temperature, memory and disk, and since when each thing runs: tap one with a **›** for more about it. Something that matters, such as resetting a puzzle while it's being played, asks first. If no answer comes, ekho says it may have run, and never tries again by itself.
 
-The room's chat shows what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
+Tap **log** for what happened and what you ran, with a line across it where things start afresh, such as after a reset. What happens while ekho is closed isn't there, unless your Master Control keeps a record of it.
 
-For everything a machine reported, tap **log ›** under its controls: each thing it said, with the start of what it sent along, and each command, newest first. The log isn't saved on your phone. Restart ekho and it's there again only if your Master Control keeps a record.
+For everything a machine reported, tap **everything it reported ›** under its controls: each thing it said, with the start of what it sent along, and each command, newest first. That isn't saved on your phone. Restart ekho and it's there again only if your Master Control keeps a record.
 
-ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. The details are also where you give the room a picture, which only you see. A linked Mac shows the chat, not the controls, and no longer has the room once unlinked.
+ekho connects to the room directly over the internet, while ekho is open, so Master Control sees your internet address. **Remove this room**, in its details, ends that. The details are also where you give the room a picture, which only you see. A linked Mac shows the log, not the controls, and no longer has the room once unlinked.
 
 <br clear="right">
 

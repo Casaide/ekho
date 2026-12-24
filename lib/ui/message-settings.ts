@@ -1,0 +1,98 @@
+import type Ui from './index.ts'
+import { colors, view, scroll, pathRow, group, clear, back } from './kit.ts'
+import { titleBar } from './radio.ts'
+
+// `~/settings/messages`: translating them, what loads by itself, which show,
+// and who's muted.
+export default class MessageSettings {
+  ui: Ui
+  root: any
+
+  _back: any
+  _body: any
+
+  constructor(ui: Ui) {
+    this.ui = ui
+    this._back = back(() => this.ui.back())
+    this._body = scroll({ padding: 18, gap: 10 })
+    this.root = view({ flex: 1 }, [titleBar(this._back, 'messages'), this._body])
+  }
+
+  render(): void {
+    const content = this._body.content
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
+    clear(content)
+
+    const translate = this._translate()
+    if (translate !== null) {
+      const both = this.ui.originals
+      content.appendChild(
+        group([
+          translate,
+          pathRow(
+            'original',
+            'show it above the English',
+            both ? 'shown' : 'hidden',
+            colors.text,
+            () => this.ui.showOriginals(!both)
+          )
+        ])
+      )
+    }
+
+    const loads = this.ui.loadLinks
+    const muted = this.ui.messenger.muted().length
+    content.appendChild(
+      group([
+        pathRow(
+          'load links',
+          loads
+            ? 'previews show by themselves. sites see your internet address'
+            : 'each waits for your tap',
+          loads ? 'on' : 'off',
+          colors.text,
+          () => this.ui.setLoadLinks(!loads)
+        ),
+        pathRow(
+          'mesh',
+          'radio channel messages',
+          this.ui.setup.mesh ? 'shown' : 'hidden',
+          colors.text,
+          () => this.ui.open('radio')
+        ),
+        pathRow(
+          'muted',
+          "people you don't hear from",
+          muted === 0 ? 'nobody' : String(muted),
+          colors.text,
+          () => this.ui.open('muted')
+        )
+      ])
+    )
+  }
+
+  // Translating messages, on this device: tap to turn on, which fetches the
+  // model once, or off.
+  _translate(): any {
+    const translator = this.ui.translator
+    if (translator === null) return null
+    const states: Record<string, string> = {
+      off: 'off',
+      downloading: Math.round(translator.progress * 100) + '%',
+      loading: 'loading',
+      on: 'on',
+      failed: 'failed'
+    }
+    const detail =
+      translator.state === 'failed'
+        ? 'failed: ' + translator.error + ' · tap to retry'
+        : translator.state === 'off'
+          ? 'translate messages · downloads ~30 MB once'
+          : translator.state === 'downloading'
+            ? 'translate messages · downloading the model'
+            : 'translate messages · on this device'
+    return pathRow('translate', detail, states[translator.state], colors.text, () =>
+      this.ui.actions.toggleTranslate()
+    )
+  }
+}

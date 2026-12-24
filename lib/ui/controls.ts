@@ -88,7 +88,17 @@ export default class ControlsScreen {
     this._list = view({ maxWidth: 560 })
     this._body.content.appendChild(this._list)
     this.root = view({ flex: 1 }, [
-      topBar([this._back, this._face, titled(this._title, this._sub)]),
+      topBar([
+        this._back,
+        press(
+          view({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, [
+            this._face,
+            titled(this._title, this._sub)
+          ]),
+          () => ui.toggleInfo()
+        ),
+        button('log', () => ui.openLog(), chip(colors.accent))
+      ]),
       this._body,
       this._sheet
     ])
@@ -111,6 +121,7 @@ export default class ControlsScreen {
     if (this._asked !== null && this._asked.contact !== contact.id) this.cancel()
     const role = fleets.shown(contact.fleet)
     const things = fleets.things(contact.fleet)
+    this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     this._title.text = displayName(contact)
     this._sub.text = standing(this.ui, contact)
     const connecting = fleets.connecting(contact.fleet)
@@ -263,7 +274,7 @@ export default class ControlsScreen {
   _logOf(contact: Contact, thing: Thing, now: number): any {
     const open = this._log === thing.key
     const name = view({ cursor: 'pointer', alignSelf: 'flex-start', paddingVertical: 4 }, [
-      text(style.say(open ? 'hide log' : 'log ›'), {
+      text(style.say(open ? 'hide reports' : 'everything it reported ›'), {
         color: colors.muted,
         fontSize: 13,
         lineHeight: 19

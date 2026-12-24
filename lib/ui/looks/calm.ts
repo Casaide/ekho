@@ -44,9 +44,27 @@ export function sentence(words: string, exact: string[] = []): string {
   return first.replace(/([.?] )(?!ekho\b|ntfy\b)(\p{Ll})/gu, capital)
 }
 
+// Colours for people in a channel you haven't saved, so they're told apart at
+// a glance: paler than any that means something. Contacts have the accent, so
+// a colour near it gives way to another.
+const SAGE = '#A3CBAA'
+const TEAL = '#93C9C5'
+const MAUVE = '#CDB0D3'
+const CLAY = '#DDB3A8'
+const SAND = '#D2C6A2'
+const OLIVE = '#B9C48F'
+const SKY = '#A9C4D6'
+const HEATHER = '#B4BADC'
+const SOFT = [SAGE, TEAL, MAUVE, CLAY, SAND, OLIVE]
+const TONES: Record<string, string[]> = {
+  phosphor: [HEATHER, SKY, MAUVE, CLAY, SAND, OLIVE],
+  purple: [SAGE, TEAL, SKY, CLAY, SAND, OLIVE],
+  pink: [SAGE, TEAL, HEATHER, SKY, SAND, OLIVE]
+}
+
 // Calm: for people used to other messengers. The system's font, words written
-// as sentences, messages in bubbles with the time under them, faces in circles
-// with a letter, and nothing glowing. What it doesn't say is as in Signal.
+// as sentences, messages in bubbles with the time under them, faces in circles,
+// signals as soft bars, and nothing glowing. What it doesn't say is as in Signal.
 export default {
   ...signal,
   name: 'calm',
@@ -62,13 +80,25 @@ export default {
     }
   },
 
+  section(words: string) {
+    const look = signal.section(words)
+    return { ...look, words: sentence(words), title: { ...look.title, fontSize: 18 } }
+  },
+
+  group: {
+    box: () => ({ paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.panel }),
+    divider: () => ({ height: 1, backgroundColor: colors.line })
+  },
+
   message: {
+    tones: () => TONES[theme.current.theme.name] ?? SOFT,
     under: true,
     size: 16,
     line: 22,
     letter: 10,
     align: () => 'left',
     fits: true,
+    quiet: true,
     inset: 0,
     box(mine: boolean, selected: boolean, failed: boolean): object {
       const ground = mine ? colors.mine : colors.theirs
@@ -87,6 +117,11 @@ export default {
     bar: () => null
   },
 
+  reaction() {
+    const look = signal.reaction()
+    return { ...look, borderRadius: 23, borderColor: colors.theirs, backgroundColor: colors.theirs }
+  },
+
   title(size = 24) {
     return {
       prompt: { color: colors.accent, fontSize: size, fontWeight: 'bold' },
@@ -102,7 +137,7 @@ export default {
   avatar(size: number) {
     const look = signal.avatar(size)
     const box = { ...look.box, borderRadius: size / 2, borderColor: colors.well }
-    return { box, letter: true }
+    return { box, bars: true }
   },
 
   row(unread: boolean) {
@@ -143,7 +178,9 @@ export default {
       line: { ...look.line, height: 6, backgroundColor: colors.ground },
       slash: { ...look.slash, display: 'none' },
       hint: { color: colors.hint, fontSize: 15 },
-      field: { ...look.field, fontSize: 15 }
+      field: { ...look.field, fontSize: 15 },
+      // Its middle level with the field's.
+      cancel: { ...look.cancel, fontSize: 15, paddingVertical: 12, marginTop: 12 }
     }
   },
 
@@ -158,8 +195,8 @@ export default {
 
   menu: {
     ...signal.menu,
-    panel(rows: number) {
-      return { ...signal.menu.panel(rows), backgroundColor: colors.panel, borderRadius: 14 }
+    panel() {
+      return { ...signal.menu.panel(), backgroundColor: colors.panel, borderRadius: 14 }
     }
   },
 

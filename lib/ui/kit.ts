@@ -1,9 +1,9 @@
 import native from 'bare-native'
 import b4a from 'b4a'
-import theme from '../theme.ts'
+import theme, { mix } from '../theme.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
-import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
+import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
 import LetGo from './let-go.ts'
@@ -184,6 +184,7 @@ class Scroll extends ScrollView {
 // On a phone it shows only while the list moves, as the platform's does; on
 // a desktop it stays, faint, and can be dragged, or clicked to jump.
 const DESKTOP = Bare.platform === 'darwin' || Bare.platform === 'linux' || Bare.platform === 'win32'
+const LINUX = Bare.platform === 'linux'
 const BAR = 3
 // What holds the bar: room for its glow on a phone, where it takes no
 // touches; on a desktop, a narrow strip a mouse can grab, so rows and the
@@ -336,6 +337,13 @@ class Scroller extends View {
     if (Math.abs(y - Math.min(this._target, end)) < 1) return true
     this._target = null
     return false
+  }
+
+  // Out of the way of a row slid aside, whose buttons are under it.
+  hush(on: boolean): void {
+    const display = on ? 'none' : 'flex'
+    if (this._rail.style.display === display) return
+    this._rail.style = { ...this._rail.style, display }
   }
 
   // Its length and place, when the list or the viewport changed size.
@@ -499,6 +507,8 @@ const SLOP = 12
 // after which Android's scrolling list takes a touch that goes up or down.
 const AXIS = 6
 const SWIPE = 70
+// How much of the way up or down a swipe may go for each bit sideways.
+const LEAN = 0.7
 // How long a finger rests on something to hold it rather than tap it.
 const HOLD = 450
 
@@ -509,6 +519,15 @@ export function setSwipeBack(fn: () => void): void {
   swipeBack = fn
 }
 
+// Android's lists take a touch once it has gone a little up or down, so a swipe
+// on something in one was lost to scrolling. Held from the start, until it
+// turns out to go up or down. Set by the app, where there's something to ask.
+let holdTouch: (node: any, on: boolean) => void = () => {}
+
+export function setHoldTouch(fn: (node: any, on: boolean) => void): void {
+  holdTouch = fn
+}
+
 // Acts on a tap or click, and dims while pressed so the touch shows. A finger
 // that moves isn't a tap (it was scrolling), and a swipe right goes back.
 //
@@ -517,8 +536,8 @@ export function setSwipeBack(fn: () => void): void {
 // can crash the app.
 //
 // `onhold`, if given, runs when a finger rests on it, instead of the tap;
-// `onswipe`, when it's swiped to the left: it follows the finger, then
-// slides away, or back if let go short.
+// `onswipe`, when it's swiped to the left: it follows the finger, then slides
+// back.
 export function press(
   node: any,
   onpress: () => void,
@@ -542,28 +561,30 @@ export function press(
         setTimeout(onhold, 0)
       }),
     drag: onswipe && ((dx) => shift(node, at, dx)),
-    left: onswipe && (() => slide(node, at, -SLIDE, () => onswipe!())),
-    back: onswipe && (() => slide(node, at, 0))
+    left: onswipe && (() => slide(node, at, onswipe!)),
+    back: onswipe && (() => slide(node, at))
   })
   return node
 }
 
-// How far a swiped row slides before it's gone, and how long it takes.
+// How far a swiped message would go before it's faded out, and how long it
+// takes to slide back.
 const SLIDE = 420
 const FRAMES = 10
 
 // Moved sideways by `dx`, fading as it goes.
-function shift(node: any, at: { x: number }, dx: number): void {
+function shift(node: any, at: { x: number }, dx: number): number {
   at.x = dx
   node.style = {
     ...node.style,
     transform: [{ translateX: dx }],
     opacity: Math.max(0.2, 1 + dx / SLIDE)
   }
+  return dx
 }
 
-// From where it is to `to`, easing out over a few frames, then `done`.
-function slide(node: any, at: { x: number }, to: number, done?: () => void): void {
+// Back to its place, easing out over a few frames, then `done`.
+function slide(node: any, at: { x: number }, done?: () => void): void {
   const from = at.x
   let frame = 0
   const step = () => {
@@ -575,7 +596,7 @@ function slide(node: any, at: { x: number }, to: number, done?: () => void): voi
     }
     frame++
     const t = 1 - (1 - frame / FRAMES) ** 3
-    shift(node, at, from + (to - from) * t)
+    shift(node, at, from * (1 - t))
     if (frame < FRAMES) setTimeout(step, 16)
     else if (done) setTimeout(done, 0)
   }
@@ -646,30 +667,38 @@ export function whenUntouched(fn: () => void): boolean {
   return true
 }
 
-function gesture(
+export function gesture(
   node: any,
   on: {
     down?: () => void
     cancel?: () => void
-    tap?: () => void
+    tap?: (x: number) => void
     hold?: () => void
     left?: () => void
-    // Swiping left: the finger's distance as it goes, and a let-go short.
-    drag?: (dx: number) => void
+    // Swiping left: the finger's distance as it goes, giving back how far that
+    // moved it; and a let-go short.
+    drag?: (dx: number) => number
     back?: () => void
+    // Dragged either way and let go, in place of the swipes above and of
+    // going back: how far, and whether something else took the touch. Also
+    // when it went up or down.
+    slid?: (dx: number, taken: boolean) => void
   }
 ): void {
   let start: { x: number; y: number } | null = null
+  // The first finger's: another put down beside it changes nothing.
+  let finger: number | null = null
   let moved = false
   // Which way the touch is going, decided once it has moved past SLOP and
   // kept for the rest of it: sideways drags and swipes, up or down scrolls
   // and nothing else, so a row never slides while the list scrolls.
   let axis: 'x' | 'y' | null = null
-  // How far it's been dragged: a touch is reported where it is on the
-  // moved view, so this is added back to know where the finger is.
+  const sideways = on.drag !== undefined
+  // How far it's been dragged: a touch, and on Linux the mouse, is reported
+  // where it is on the moved view, so this is added back to know where it is.
   let dragged = 0
   const where = (e: { x: number; pointerType?: string }) =>
-    e.x + (e.pointerType === 'touch' ? dragged : 0)
+    e.x + (e.pointerType === 'touch' || (LINUX && e.pointerType === 'mouse') ? dragged : 0)
   let held: ReturnType<typeof setTimeout> | null = null
   const unhold = () => {
     if (held !== null) clearTimeout(held)
@@ -692,11 +721,15 @@ function gesture(
 
   node.on(
     'pointerdown',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      const id = e.pointerId ?? 0
+      if (finger !== null && finger !== id) return
+      finger = id
       start = { x: e.x, y: e.y }
       moved = false
       axis = null
       dragged = 0
+      if (sideways) holdTouch(node, true)
       touchStart()
       on.down?.()
       if (on.hold) {
@@ -713,21 +746,23 @@ function gesture(
   )
   node.on(
     'pointermove',
-    live((e: { x: number; y: number }) => {
-      if (start === null) return
+    live((e: Pointer) => {
+      if (start === null || (e.pointerId ?? 0) !== finger) return
       const dx = where(e) - start.x
       const dy = e.y - start.y
       if (axis === null && (Math.abs(dx) > AXIS || Math.abs(dy) > AXIS)) {
-        axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        // A thumb's swipe is an arc, so what's swiped takes one that isn't
+        // quite level. Up or down is the list's again.
+        axis = Math.abs(dx) > Math.abs(dy) * (sideways ? LEAN : 1) ? 'x' : 'y'
+        if (sideways && axis === 'y') holdTouch(node, false)
       }
       if (Math.abs(dx) > SLOP || Math.abs(dy) > SLOP) {
         if (!moved) on.cancel?.()
         moved = true
         unhold()
       }
-      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0)) {
-        dragged = Math.min(0, dx)
-        on.drag(dragged)
+      if (on.drag && axis === 'x' && (dx < 0 || dragged !== 0 || on.slid)) {
+        dragged = on.drag(on.slid ? dx : Math.min(0, dx))
       }
     })
   )
@@ -735,13 +770,18 @@ function gesture(
     'pointercancel',
     live(() => {
       start = null
+      finger = null
       touchEnd()
       unhold()
       on.cancel?.()
-      // Android's scrolling list takes the touch once the finger drifts up
-      // or down, even mid swipe, and nothing here can stop it (bare-ndk's
-      // ScrollGroup has no way to refuse): a sideways swipe half way there
-      // still counts, rather than snap back under the thumb.
+      if (on.slid) {
+        on.slid(dragged, true)
+        dragged = 0
+        return
+      }
+      // Taken all the same, as where the touch can't be held (`setHoldTouch`):
+      // a sideways swipe half way there still counts, rather than snap back
+      // under the thumb.
       if (on.left && axis === 'x' && -dragged > SWIPE / 2) on.left()
       else if (dragged !== 0) on.back?.()
       dragged = 0
@@ -749,12 +789,19 @@ function gesture(
   )
   node.on(
     'pointerup',
-    live((e: { x: number; y: number }) => {
+    live((e: Pointer) => {
+      if ((e.pointerId ?? 0) !== finger) return
+      finger = null
       unhold()
       touchEnd()
       if (start === null) return
       const dx = where(e) - start.x
       start = null
+      if (on.slid && moved) {
+        dragged = 0
+        on.slid(axis === 'x' ? dx : 0, false)
+        return
+      }
       if (axis === 'x' && dx > SWIPE) {
         on.cancel?.()
         setTimeout(swipeBack, 0)
@@ -767,7 +814,7 @@ function gesture(
       }
       if (dragged !== 0) on.back?.()
       dragged = 0
-      if (!moved) on.tap?.()
+      if (!moved) on.tap?.(e.x)
     })
   )
 }
@@ -874,8 +921,9 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
-// One path or setting as a row: its name, what it is, and its state on the
-// right, green when on or in use. Tapping it does `onpress`, if given.
+// One path or setting as a row: its name with what it is under it, and its
+// state on the right, green when on or in use. Tapping it does `onpress`, if
+// given.
 export function pathRow(
   name: string,
   detail: string,
@@ -891,15 +939,20 @@ export function pathRow(
     {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      paddingVertical: 12,
+      gap: 14,
+      paddingVertical: 11,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
       ...(lead === null ? [] : [lead]),
-      text(style.say(name), { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
-      text(style.say(detail, names), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
-      text(style.say(state), { color: on ? colors.accent : colors.muted, fontSize: 12 })
+      view({ flex: 1, gap: 3 }, [
+        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
+        text(style.say(detail, names), { color: colors.soft, fontSize: 12 }, 2)
+      ]),
+      text(style.say(state), {
+        color: on ? colors.accent : colors.muted,
+        fontSize: state === '›' ? 18 : 12
+      })
     ]
   )
   return onpress ? press(row, onpress) : row
@@ -1007,6 +1060,23 @@ export function label(value: string, exact: boolean | string[] = false): any {
   return text(look.words, look.style)
 }
 
+// A heading over a group of rows, and a few words about it under that.
+export function section(title: string, hint: string | null = null): any {
+  const look = style.section(title)
+  return view({ gap: 3, marginTop: 18 }, [
+    text(look.words, look.title),
+    ...(hint === null ? [] : [text(style.say(hint), look.hint)])
+  ])
+}
+
+// Rows that belong together, with a line between each two.
+export function group(rows: any[]): any {
+  return view(
+    style.group.box(),
+    rows.flatMap((row, i) => (i === 0 ? [row] : [view(style.group.divider()), row]))
+  )
+}
+
 // bare-native 0.3.8's image view on macOS and iOS doesn't record its own
 // size, so a picture filling it is drawn at no size, leaving a blank box.
 // Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
@@ -1022,24 +1092,23 @@ export function fitOnApple(image: any): void {
 
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
-// accent for people and a path's colour for a channel. In a look with letters,
-// the first of `name` instead.
+// accent for people and a path's colour for a channel. As soft bars in a look
+// that has them. `tinted`: on a ground of its own colour.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string; name?: string } = {}
+  opts: { picture?: string | null; color?: string; tinted?: boolean } = {}
 ): any {
-  const { box, letter } = style.avatar(size)
+  const look = style.avatar(size)
   const color = opts.color ?? colors.accent
-  const first = letter ? initial(opts.name ?? '') : ''
-  const face =
-    first === ''
-      ? signal(seed, size, color)
-      : [text(first, { color, fontSize: Math.round(size * 0.42), fontWeight: 'bold' })]
-  if (!opts.picture) return view(box, face)
+  const ground = mix(color, colors.ground, 0.24)
+  const box = opts.tinted ? { ...look.box, borderColor: ground, backgroundColor: ground } : look.box
+  const face = () => (look.bars ? softSignal(seed, size, color) : signal(seed, size, color))
+  if (!opts.picture) return view(box, face())
 
   // bare-native doesn't clip children, so the picture is sized to the box
-  // inside its border. One that won't decode leaves the signal.
+  // inside its border. One that won't decode gives way to the
+  // signal, drawn only then: views never placed are never freed.
   const image = new Image()
   image.style = { width: size - 2, height: size - 2, resizeMode: 'cover' }
   image.source = opts.picture
@@ -1047,15 +1116,9 @@ export function avatar(
   const node = view(box, [image])
   image.on('error', () => {
     clear(node)
-    for (const cell of face) node.appendChild(cell)
+    for (const cell of face()) node.appendChild(cell)
   })
   return node
-}
-
-// The first letter or digit of a name, or its first sign where it has none.
-export function initial(name: string): string {
-  const letter = /[\p{L}\p{N}]/u.exec(name)?.[0] ?? [...name.trim()][0] ?? ''
-  return letter.toUpperCase()
 }
 
 // The signal's cells, placed in a box `size` across: a faint grid, the lit
@@ -1089,6 +1152,33 @@ export function signal(seed: string, size: number, color: string): any[] {
         : {})
     })
   })
+}
+
+// The signal as five round-ended bars, each on a faint track, placed in the
+// middle of a circle `size` across. In whole points, so the bars are evenly
+// apart at any size.
+export function softSignal(seed: string, size: number, color: string): any[] {
+  const inner = size - 2
+  const step = Math.round((inner * 0.64) / COLUMNS)
+  const width = Math.round(step * 0.7)
+  const height = step * COLUMNS - (step - width)
+  const start = Math.round((inner - height) / 2)
+  const bar = (column: number, top: number, bottom: number, opacity: number) =>
+    view({
+      position: 'absolute',
+      left: start + column * step,
+      top: start + top,
+      width,
+      height: bottom - top,
+      borderRadius: width / 2,
+      backgroundColor: color,
+      opacity
+    })
+  const at = (row: number) => Math.round((row * height) / ROWS)
+  return bars(seed).flatMap((lit, i) => [
+    bar(i, 0, height, TRACK_LIGHT),
+    ...(lit === null ? [] : [bar(i, at(lit.top), at(lit.top + lit.length), BAR_LIGHT)])
+  ])
 }
 
 // A dot that glows in the accent when on.
@@ -1146,6 +1236,42 @@ export function drop(node: any): void {
   step()
 }
 
+// Where something on its way will be: a plain shape that slowly dims and
+// lights, all of them together, as each change of style lays the window out
+// again. They rest after a while, as what never comes shouldn't keep a phone
+// drawing.
+const BREATH = 1400
+const BREATHS = 8
+const awaited = new Map<any, number>()
+let breathing = false
+
+export function placeholder(shape: object): any {
+  const node = view({ ...shape, backgroundColor: colors.line })
+  node.coming = true
+  awaited.set(node, Date.now() + BREATH * BREATHS)
+  if (!breathing) {
+    breathing = true
+    setTimeout(breathe, 80)
+  }
+  return node
+}
+
+function breathe(): void {
+  const now = Date.now()
+  const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
+  for (const [node, until] of awaited) {
+    if (node.destroyed) {
+      awaited.delete(node)
+      continue
+    }
+    const done = now >= until
+    if (done) awaited.delete(node)
+    node.style = { ...node.style, opacity: done ? 1 : opacity }
+  }
+  breathing = awaited.size > 0
+  if (breathing) setTimeout(breathe, 80)
+}
+
 export function ago(ms: number): string {
   if (ms === Infinity) return 'not heard'
   if (ms < 60_000) return 'just now'
@@ -1159,13 +1285,11 @@ export function clock(ms: number): string {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
 }
 
-// A message time in a list: the clock today, `yday`, or the date.
+// A message time in a list: the clock today, `yesterday`, or the date.
 export function when(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return clock(ms)
-  if (days === 1) return 'yday'
-  const d = new Date(ms)
-  return d.getDate() + '/' + (d.getMonth() + 1)
+  return days === 1 ? 'yesterday' : date(ms, now)
 }
 
 // `── today ──` and friends, between days in a thread.
@@ -1173,8 +1297,20 @@ export function dayLabel(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return 'today'
   if (days === 1) return 'yesterday'
-  return new Date(ms).toDateString().toLowerCase()
+  return WEEKDAYS[new Date(ms).getDay()] + ' ' + date(ms, now)
 }
+
+// `22 Dec`, and the year when it isn't this one. The month in letters: which
+// number is the day differs by country.
+export function date(ms: number, now: number): string {
+  const d = new Date(ms)
+  const year = d.getFullYear()
+  const day = d.getDate() + ' ' + MONTHS[d.getMonth()]
+  return year === new Date(now).getFullYear() ? day : day + ' ' + year
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function dayIndex(ms: number): number {
   const d = new Date(ms)

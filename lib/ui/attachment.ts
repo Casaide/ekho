@@ -76,6 +76,11 @@ export function standing(r: FileRecord, now: Now): string {
   }
 }
 
+// The same as this look writes it.
+function says(r: FileRecord, now: Now): string {
+  return style.say(standing(r, now), [now.name])
+}
+
 // Whether it needs drawing anew. How far it got is only written over
 // (`progress`), so a tap on its buttons while it moves isn't lost.
 export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | null): string {
@@ -87,7 +92,7 @@ export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | nul
 
 // How far it got, on one already drawn.
 export function progress(node: any, r: FileRecord, now: Now): void {
-  const words = standing(r, now)
+  const words = says(r, now)
   if (node.words.text !== words) node.words.text = words
   if (node.across === null || node.have === r.have) return
   node.have = r.have
@@ -116,7 +121,7 @@ export function attachment(
           ])
         ]
       : [picture(photo, doing.look)]
-  const words = r === null ? (linked ? 'the file is on your phone' : '') : standing(r, now)
+  const words = r === null ? (linked ? style.say('the file is on your phone') : '') : says(r, now)
   let across: any = null
   let left: any = null
   if (r !== null && r.state === 'wanted') {

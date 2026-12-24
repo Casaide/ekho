@@ -4,11 +4,11 @@ Find anyone from the search at the top of **chats**. Tap it before typing and it
 
 ## Save to contacts
 
-Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save to contacts**. They show under **saved contacts** in search, seen or not. **remove from contacts** takes them out again; your conversation stays either way.
+Talking to someone doesn't make them a contact. Open them (tap their name, or their info in your conversation) and tap **save**. They show under **saved contacts** in search, seen or not. To take them out again, tap **edit**, then **remove from contacts**; your conversation stays either way.
 
 ## Your profile and pictures
 
-In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
+In **settings › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it unless you make it public: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
@@ -23,11 +23,11 @@ Turn on **show my profile to everyone** on the same screen, and people who use e
 
 You see theirs the same way: their picture in chats, and their name and line on their info, marked **from their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone (soft bars in the calm look). Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
 ## When something about a message changed
 
-Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more:
+Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more; what's wrong shows first:
 
 - **their radio's key changed.** Normal after a radio is reset or replaced. It shows once, on the first message with the new key.
 - **not their usual login.** On IRC, it was sent from another account than the one they gave you when you added them in person, or without logging in. This shows in channels too, on servers that say who's logged in (most modern ones do).
@@ -38,7 +38,7 @@ Adding someone in person (see [[Bluetooth]]) swaps keys between your phones, so 
 
 If someone you met adds a key later (say they turn on Nostr, or set up an IRC login), their phone tells yours by itself, signed by the phone you met. A line in your conversation says what changed, like **🔑 a new Nostr key, signed by the phone you met**, and ekho knows their messages by it from then on. A new phone can't vouch for itself: meet again.
 
-If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them and use **same person as…** to join the two.
+If you'd already heard their radio or seen their nick before meeting, ekho doesn't assume it's them (anyone can put a name on their card): open them, tap **edit** and use **same person as…** to join the two.
 
 ## Let someone through Do Not Disturb (Android)
 
@@ -53,7 +53,7 @@ This holds whether ekho is open or closed. Nobody else, no channel, and no messa
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-connect.png" width="230" alt="Someone from IRC asking to connect">
 
-You know someone from IRC or their radio, and you both use ekho? Open their info and tap **ask to connect on ekho**. They get a short message with your ekho contact, the way you already talk. In ekho it shows as a card: if they tap **connect** on it, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message. The card in your chat says whether they've said yes yet.
+You know someone from IRC or their radio, and you both use ekho? Open their info, tap **connect**, then **ask to connect**. They get a short message with your ekho contact, the way you already talk. In ekho it shows as a card: if they tap **connect** on it, you're in each other's contacts: from then on you chat privately over Nostr whenever a radio isn't in reach, and see each other's name and picture. If they don't use ekho, they just see the message. The card in your chat says whether they've said yes yet.
 
 Nobody is added until they say yes, and an ekho contact someone already has is never replaced. Anyone can use a nick or a radio name, so be sure it's them. You need Nostr on (**settings › nostr**), and it's done on your phone, not on a linked Mac.
 
@@ -61,13 +61,13 @@ Nobody is added until they say yes, and an ekho contact someone already has is n
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
 
-Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › muted**.
+Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › messages › muted**.
 
 ## Tap a name
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.
 
-Hold a message in a channel for its details. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
+Tap a message in a channel, then **details**. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
@@ -84,22 +84,22 @@ Some IRC servers have a gateway that brings in people from other networks, and e
 
 Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **on MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
 
-Rather see names as they come? Turn **icons** off in [[Settings]].
+Rather see names as they come? Turn **icons** off in **settings › look**.
 
 ## One person, two paths
 
 The same person often shows up twice: as their radio node, and as their IRC nick (`Tomas` and `Tomas|mt` are the same person). ekho can't know that by itself, as anyone can type any nick. You can:
 
-1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
+1. Open one of them, tap **edit**, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
-4. From then on, the same message from them over both paths within two minutes shows once. Tap it to see that it came both ways.
+4. From then on, the same message from them over both paths within two minutes shows once. Tap it, then **details**, to see that it came both ways.
 
 It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 
 ### Take someone apart again
 
-If you joined two people by mistake, open them, tap their name for their info, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
+If you joined two people by mistake, open them, tap their name for their info, then **edit**, and tap **not them** beside the IRC nick or radio that isn't theirs. The next message from it starts a chat of its own, under **message requests** until you answer or save them. What was said so far stays where it is, and you can join them again at any time.
 
 It shows once they have more than one way to be reached. With a linked Mac, do it on the phone.
 
@@ -120,7 +120,7 @@ If the nick belongs to someone's radio, shown on IRC by a gateway, ekho asks by 
 Meshtastic's apps share a radio as a link starting `https://meshtastic.org/v/#`. In a chat, ekho shows whose radio it is under the message. Tap it to open it, or paste a link into the search on **chats** or into someone's info. Then:
 
 - **add to …** adds the radio to whoever sent you the link. **add as someone new** makes a new contact. ekho says so when it can't be sure who sent the link, as on IRC. If you write to them privately now, messages go by radio instead whenever yours hears others nearby, unless your phones are connected directly.
-- If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know and join them under **same person as…**.
+- If someone you know already has that radio, ekho says who, and never adds it to whoever sent the link. If they really are one person, open the one you know, tap **edit** and join them under **same person as…**.
 - **give my radio its key** hands the radio's key to yours. Your radio can then encrypt what you send to that radio alone, without having heard it first. It's sent over Bluetooth or USB, so do it on the device your radio is connected to.
 - If your radio already has **a different key** for that radio, ekho says so in red. They may have reset it, or someone may be posing as them: ask before you replace it. Your radio can still refuse a new key.
 - A relay or a gateway that **doesn't take messages** can't be added, as nobody would read what you send it.

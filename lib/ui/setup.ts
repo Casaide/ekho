@@ -60,9 +60,6 @@ export default class Setup {
     clear(content)
 
     content.appendChild(
-      text(style.say('irc'), { color: colors.text, fontSize: 16, fontWeight: 'bold' })
-    )
-    content.appendChild(
       text(
         "Any IRC server you choose. ekho uses it when your radio can't reach someone. If the server needs a registered nick, register once and ekho logs you in.",
         { color: colors.soft, fontSize: 13, lineHeight: 19 }
@@ -73,7 +70,12 @@ export default class Setup {
     if (keeper !== null) {
       content.appendChild(
         text(
-          'kept by ' + keeper + ': it stays on irc while this phone sleeps, so no line is missed.',
+          style.say(
+            'kept by ' +
+              keeper +
+              ': it stays on irc while this phone sleeps, so no line is missed.',
+            [keeper]
+          ),
           {
             color: colors.irc,
             fontSize: 12,
@@ -94,7 +96,10 @@ export default class Setup {
     content.appendChild(this.chips())
     content.appendChild(
       text(
-        '"radio" means your radio has it too: one conversation for both. private radio channels never show here.',
+        style.say(
+          '"radio" means your radio has it too: one conversation for both. private radio channels never show here.',
+          ['"radio"']
+        ),
         { color: colors.muted, fontSize: 11, lineHeight: 16 }
       )
     )
@@ -160,7 +165,7 @@ export default class Setup {
       wrap.appendChild(
         button(label, () => this.ui.actions.toggleChannel(channel.name), {
           ...chip(on ? colors.accent : colors.muted),
-          exact: true
+          names: [channel.name]
         })
       )
     }

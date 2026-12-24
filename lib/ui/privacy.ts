@@ -14,6 +14,9 @@ export interface Privacy {
   // radio has said.
   word: string
   says: string
+  // Its two parts: who can read it, and more about that, or nothing.
+  who: string
+  more: string
 }
 
 // The lock a line carries, or null: the lock by the message box says it
@@ -103,13 +106,12 @@ function path(contact: Contact, via: Via, key: Key, lock: Lock, nicks: string[])
   if (via === 'nostr' || via === 'log') {
     const says = 'only you and ' + displayName(contact) + ' can read it.'
     if (via === 'log') return locked(says)
-    return locked(says + " the relay passing it on sees who it's for, not what it says.")
+    return locked(says, "the relay passing it on sees who it's for, not what it says.")
   }
   if (via === 'ntfy-private') {
     return locked(
-      'only you and ' +
-        displayName(contact) +
-        ' can read it. the ntfy server passing it on sees that something was sent, not what.'
+      'only you and ' + displayName(contact) + ' can read it.',
+      'the ntfy server passing it on sees that something was sent, not what.'
     )
   }
   if (via === 'lora') {
@@ -146,19 +148,24 @@ function gateway(nicks: string[]): string {
 
 function byRadio(name: string, lock: Lock): Privacy {
   if (lock === 'locked') {
-    return locked('only you and ' + name + " can read it: it's locked with the key of their radio.")
+    return locked(
+      'only you and ' + name + ' can read it.',
+      "it's locked with the key of their radio."
+    )
   }
   if (lock === 'unknown') {
     return {
       locked: false,
       word: "can't tell yet",
-      says: 'ekho says who can read it once your radio is connected.'
+      says: 'ekho says who can read it once your radio is connected.',
+      who: 'ekho says who can read it once your radio is connected.',
+      more: ''
     }
   }
   if (lock === 'unsaid') {
     return open("ekho didn't note whether this one was locked to a radio.")
   }
-  return open(WHY[lock].replaceAll('NAME', name) + ' others on the same radio channel can read it.')
+  return open('others on the same radio channel can read it.', WHY[lock].replaceAll('NAME', name))
 }
 
 const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
@@ -171,10 +178,15 @@ const WHY: Record<Exclude<Lock, 'locked' | 'unknown' | 'unsaid'>, string> = {
   refused: "your radio couldn't use the key it has for NAME's radio."
 }
 
-function locked(says: string): Privacy {
-  return { locked: true, word: 'private', says }
+function locked(who: string, more = ''): Privacy {
+  return { locked: true, word: 'private', says: said(who, more), who, more }
 }
 
-function open(says: string): Privacy {
-  return { locked: false, word: 'not private', says }
+// Why comes first where it's all said at once.
+function open(who: string, more = ''): Privacy {
+  return { locked: false, word: 'not private', says: said(more, who), who, more }
+}
+
+function said(...parts: string[]): string {
+  return parts.filter((part) => part !== '').join(' ')
 }

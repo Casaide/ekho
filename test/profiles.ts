@@ -451,7 +451,7 @@ function screens(t: any, opts: { linked?: boolean; width?: number; height?: numb
   return { c, nostr, messenger, ui, profiling, picked, cropped, given, small }
 }
 
-test('a saved contact shows the picture and words they sent; a stranger shows letters', (t) => {
+test('a saved contact shows the picture and words they sent; a stranger shows their signal', (t) => {
   const { c, messenger, ui, profiling } = screens(t)
   const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
   const stranger = messenger.addContact({ name: 'Ivan', nostr: IVAN })
@@ -913,7 +913,7 @@ test('a machine is given a picture on its info, changed and removed', async (t) 
   const { messenger, ui, profiling, picked } = screens(t)
   const nas = messenger.addMachine({ key: NAS, inbox: 'https://ntfy.example/in', name: 'nas' })
   ui.showInfo(nas)
-  ui.render()
+  ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('add picture'))
   t.notOk(texts(ui.root).includes('remove'))
 
@@ -954,7 +954,7 @@ test('a room you control has a picture of its own, yours alone', (t) => {
   const { nostr, messenger, ui, profiling } = screens(t)
   const room = messenger.addFleet(NAS, 'the workshop')
   ui.showInfo(room)
-  ui.render()
+  ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('add picture'))
   profiling.profiles.give(fleetKey(NAS), picture())
   t.ok(fs.existsSync(ui.picture(room)!))
@@ -1013,7 +1013,7 @@ test('a topic is given a picture on its info, changed and removed', async (t) =>
   const { messenger, ui, profiling, picked } = screens(t)
   const alerts = messenger.followTopic(ALERTS)
   ui.showInfo(alerts)
-  ui.render()
+  ;(ui as any)._contact._edit()
   t.ok(texts(ui.root).includes('add picture'))
   t.notOk(texts(ui.root).includes('remove'))
 

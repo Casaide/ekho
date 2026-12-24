@@ -6,13 +6,13 @@ Messages in Bulgarian can show in English, and you can write in English and send
 
 ## Turn it on
 
-In **settings**, under **messages**, tap **translate**. Mozilla's Bulgarian→English model (from Firefox Translations, about 30 MB) downloads once.
+In **settings** › **messages**, tap **translate**. Mozilla's Bulgarian→English model (from Firefox Translations, about 30 MB) downloads once.
 
 ## Reading
 
-- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **translated**. English words in it, like "hop to gw", are left as they are.
-- **The original:** hold the message. Its details show the original, with **show original** or **show english** to switch.
-- **Both together:** in **settings**, under **translate**, turn on **original**. Each translated message then shows the Bulgarian with the English under it, and so do the ones you send translated. Handy if you're learning.
+- **Automatic:** a message with Bulgarian in it (a Cyrillic word or two) shows in English, labelled **translated** in the signal look; in calm, a message's details show the original. English words in it, like "hop to gw", are left as they are.
+- **The original:** tap the message, then **show original** or **show english** to switch. Its **details** have the original too.
+- **Both together:** in **settings** › **messages**, under **translate**, turn on **original**. Each translated message then shows the Bulgarian with the English under it, and so do the ones you send translated. Handy if you're learning.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-translate-both.png" width="260" alt="Each message in Bulgarian with the English under it">
 
@@ -22,17 +22,17 @@ The latest messages translate as you open a conversation, and older ones as you 
 
 ## Writing in another language
 
-The three dots at the start of the message box open the options for what you send. **translate to** is **off** to begin with, and each chat keeps its own.
+The plus at the start of the message box opens the options for what you send. **translate to** is off to begin with, and each chat keeps its own. Once it's on, its line is lit and says the language.
 
-<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-options.png" width="260" alt="The options open above the message box, with translate to off"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-language.png" width="260" alt="The menu of languages open above the message box"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-send-translated.png" width="260" alt="English in the message box, with the Bulgarian that will be sent above it">
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-options.png" width="260" alt="The options open above the message box, each with its icon"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-language.png" width="260" alt="The menu of languages open above the message box"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-send-translated.png" width="260" alt="English in the message box, with the Bulgarian that will be sent above it">
 
-1. Tap the dots, then **translate to**, and pick a language. The first time, its model downloads (about 30 MB), once.
-2. Type in English. The dots light up while it's on, and what will go out shows above the box, under **goes out in Bulgarian**.
+1. Tap the plus, then **translate to**, and pick a language. The first time, its model downloads (about 30 MB), once.
+2. Type in English. The plus lights up while it's on, and what will go out shows above the box, under **goes out in Bulgarian**.
 3. Tap **SEND** to send it. Nothing goes until you've seen it.
 
 To stop, pick **don't translate**. The menu lists every language Mozilla has a model for.
 
-In your conversation the message shows what you typed, marked **translated**, and its details show what was sent. Emoji, links and anything in Cyrillic go as they are.
+In your conversation the message shows what you typed, marked **translated** in the signal look, and its details show what was sent. Emoji, links and anything in Cyrillic go as they are.
 
 ## Where it works
 

@@ -733,7 +733,7 @@ export default class MapScreen {
     const { says, width } = rule(look)
     const side = { width: 1, height: 5, backgroundColor: colors.soft }
     clear(this._rule)
-    this._rule.appendChild(text(says, { color: colors.soft, fontSize: 10 }, 1))
+    this._rule.appendChild(text(style.say(says), { color: colors.soft, fontSize: 10 }, 1))
     this._rule.appendChild(
       view({ width, flexDirection: 'row', alignItems: 'flex-end' }, [
         view(side),
@@ -833,7 +833,7 @@ export default class MapScreen {
       else this._mark(crowd.of[0], look)
     }
     if (you !== null) {
-      name(you.x, you.y + 13, 'you', colors.text, true, true)
+      name(you.x, you.y + 13, style.say('you'), colors.text, true, true)
     }
     const alone = this._crowds.filter((crowd) => crowd.of.length === 1).map((crowd) => crowd.of[0])
     for (const mark of alone.sort((a, b) => rank(this, a) - rank(this, b))) {
@@ -1172,10 +1172,10 @@ export default class MapScreen {
 
     const lately = radios.filter(([id]) => this._lately(id)).length
     const earlier = radios.length - lately
-    const key = (style: object, words: string) =>
+    const key = (mark: object, words: string) =>
       view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-        view({ width: 10, height: 10, borderRadius: 3, ...style }),
-        text(words, { color: colors.soft, fontSize: 12, flex: 1 })
+        view({ width: 10, height: 10, borderRadius: 3, ...mark }),
+        text(style.say(words), { color: colors.soft, fontSize: 12, flex: 1 })
       ])
     const area = this._area(look)
     return panel([
@@ -1222,7 +1222,11 @@ export default class MapScreen {
       )
     }
     return panel([
-      text(count(ids.length) + ' here', { color: colors.text, fontSize: 14, fontWeight: 'bold' }),
+      text(style.say(count(ids.length) + ' here'), {
+        color: colors.text,
+        fontSize: 14,
+        fontWeight: 'bold'
+      }),
       list
     ])
   }
@@ -1252,7 +1256,7 @@ export default class MapScreen {
         { color: this._known(id) ? colors.accent : colors.text, fontSize: 16, fontWeight: 'bold' },
         1
       ),
-      text(said, { color: colors.text, fontSize: 13 }),
+      text(style.say(said), { color: colors.text, fontSize: 13 }),
       text(note, { color: colors.soft, fontSize: 12, lineHeight: 17 }),
       buttons([
         button('message', () => open('thread'), primary()),
@@ -1331,9 +1335,9 @@ export default class MapScreen {
             ]),
         text('#' + cell, { color: this._chatColor(cell), fontSize: 14 }, 1),
         view({ flex: 1 }),
-        text(level(cell) ?? '', { color: colors.muted, fontSize: 12 }, 1)
+        text(style.say(level(cell) ?? ''), { color: colors.muted, fontSize: 12 }, 1)
       ]),
-      text(said === '' ? 'A public chat for everyone in this square.' : said, {
+      text(said === '' ? 'A public chat for everyone in this square.' : style.say(said), {
         color: colors.text,
         fontSize: 13
       }),
@@ -1382,7 +1386,7 @@ export default class MapScreen {
     const connected = ui.messenger.radio !== null || ui.proxied()?.on === true
     return panel([
       text(
-        name ?? 'public chats by area',
+        name ?? style.say('public chats by area'),
         { color: colors.text, fontSize: 16, fontWeight: 'bold' },
         1
       ),

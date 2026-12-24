@@ -297,10 +297,10 @@ export default class PicturePick {
     }
     if (this._picked!.thumbs.length > 0) shown.appendChild(this._choices())
     if (this.note !== null) {
-      shown.appendChild(text(this.note, { color: colors.muted, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.note), { color: colors.muted, fontSize: 11 }))
     }
     if (this.error !== null) {
-      shown.appendChild(text(this.error, { color: colors.failed, fontSize: 11 }))
+      shown.appendChild(text(style.say(this.error), { color: colors.failed, fontSize: 11 }))
     }
     shown.appendChild(
       view({ flexDirection: 'row', alignItems: 'center', gap: 20 }, [

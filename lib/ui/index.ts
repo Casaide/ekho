@@ -58,8 +58,13 @@ import { seedOf, keysSeed } from '../sigil.ts'
 import Chats from './chats.ts'
 import Thread from './thread.ts'
 import ContactScreen from './contact.ts'
+import { unsendable } from './unsendable.ts'
+import type { Unsendable } from './unsendable.ts'
 import RadioScreen from './radio.ts'
 import Settings from './settings.ts'
+import MessageSettings from './message-settings.ts'
+import LookSettings from './look-settings.ts'
+import About from './about.ts'
 import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
 import NostrScreen from './nostr.ts'
@@ -222,6 +227,9 @@ const PAGES = [
   'radio',
   'devices',
   'backup',
+  'messages',
+  'look',
+  'about',
   'nostr',
   'ntfy',
   'machines',
@@ -246,8 +254,11 @@ export type Page = (typeof PAGES)[number]
 // The two screens at the bottom of the stack: chats, the home, and settings.
 const TABS: Page[] = ['chats', 'settings']
 
+// What someone, or a room of machines, opens on.
+const CHAT: Page[] = ['thread', 'controls']
+
 // Where being moved to the new look is said (`_placeMoved`).
-const MOVED_ON: Page[] = [...TABS, 'thread']
+const MOVED_ON: Page[] = [...TABS, ...CHAT]
 
 // Being woken while ekho is closed, as the devices screen shows it: where
 // it stands, the push app in use, and those installed.
@@ -470,6 +481,9 @@ export default class Ui extends EventEmitter {
   _contact!: ContactScreen
   _side!: ContactScreen
   _settings!: Settings
+  _messages!: MessageSettings
+  _look!: LookSettings
+  _about!: About
   _radio!: RadioScreen
   _devices!: Devices
   _backup!: BackupScreen
@@ -648,6 +662,8 @@ export default class Ui extends EventEmitter {
     // Two people joined into one: what was being written to one is the other's.
     messenger.on('merged', (from: string, to: string) => {
       this._thread.joined(from, to)
+      this._contact.joined(from, to)
+      this._side.joined(from, to)
       if (this.selected?.id === from) this.selected = messenger.contacts.get(to)
       if (this.reading === from) this.reading = to
     })
@@ -730,6 +746,9 @@ export default class Ui extends EventEmitter {
     this._contact = new ContactScreen(this)
     this._side = new ContactScreen(this, { side: true })
     this._settings = new Settings(this)
+    this._messages = new MessageSettings(this)
+    this._look = new LookSettings(this)
+    this._about = new About(this)
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._backup = new BackupScreen(this)
@@ -837,9 +856,12 @@ export default class Ui extends EventEmitter {
     if (this._taps < TAPS) return
     this._taps = 0
     this.developer = !this.developer
-    if (!this.developer && this.page === 'log') {
-      this.page = this.tab
-      this._history = []
+    if (!this.developer) {
+      this._history = this._history.filter(({ page }) => page !== 'log')
+      if (this.page === 'log') {
+        this.page = this.tab
+        this._history = []
+      }
     }
     this.emit('developer', this.developer)
     this.render()
@@ -878,6 +900,7 @@ export default class Ui extends EventEmitter {
     const login = this.form.kept()
     this._log.close()
     this._thread.close()
+    this._feed.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
@@ -889,8 +912,8 @@ export default class Ui extends EventEmitter {
     this._onboarding.restore(first)
     this.form.restore(login)
     if (this._error !== null) this.showError(this._error.message, this._error.action)
-    this.render()
     this._settings.at = settings
+    this.render()
   }
 
   // Navigation.
@@ -982,6 +1005,7 @@ export default class Ui extends EventEmitter {
       this._thread.offers.dismiss()
       return true
     }
+    if (this.page === 'thread' && this._thread.dismiss()) return true
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -1016,8 +1040,8 @@ export default class Ui extends EventEmitter {
       this.selected = contact
       this.emit('select', contact)
     }
+    if (CHAT.includes(this.page)) this.reading = contact.id
     if (this.page !== 'thread') return
-    this.reading = contact.id
     if (this._thread.shows(contact)) this._thread.keep()
     else this._thread.opened()
     this.messenger.markRead(contact)
@@ -1025,7 +1049,7 @@ export default class Ui extends EventEmitter {
 
   // This screen, to come back to.
   _here(): Below {
-    const about = ['thread', 'contact', 'controls'].includes(this.page)
+    const about = CHAT.includes(this.page) || this.page === 'contact'
     const contact = about ? (this.selected?.id ?? null) : null
     return {
       page: this.page,
@@ -1047,7 +1071,7 @@ export default class Ui extends EventEmitter {
 
   // From a list beside what's open: nothing it was over is below it.
   pick(contact: Contact): void {
-    if (!this.compact && (this.page === 'contact' || this.page === 'thread')) {
+    if (!this.compact && (this.page === 'contact' || CHAT.includes(this.page))) {
       this._history = []
       this.page = this.tab
     }
@@ -1073,7 +1097,16 @@ export default class Ui extends EventEmitter {
       this.page = below?.page ?? this.tab
       if (below?.link !== undefined) this.link = below.link
       if (below?.channel !== undefined) this.channel = below.channel
-      if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
+      if (below && CHAT.includes(below.page) && below.contact !== contact.id) {
+        this._history.push(below)
+      }
+    }
+    // One in place of the other, never over it: a room's log is over its
+    // controls, and both go by who's selected.
+    const first = this.controlled(contact) ? 'controls' : 'thread'
+    if (CHAT.includes(this.page)) {
+      this.page = first
+      while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
     this._thread.opened()
     this._feed.opened()
@@ -1082,13 +1115,25 @@ export default class Ui extends EventEmitter {
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
       this.nearby?.glance()
     }
+    this.open(first)
+  }
+
+  // Whether it's a room of machines controlled from here: that's what it opens
+  // on.
+  controlled(contact: Contact): boolean {
+    return contact.fleet !== null && this.fleets !== null && this.linking.role !== 'linked'
+  }
+
+  // What happened in a room, over its controls.
+  openLog(): void {
+    this._thread.opened()
     this.open('thread')
   }
 
   // A note above the message box, in place of the options it came from.
-  say(note: string | null): void {
+  say(note: string | null, names: string[] = []): void {
     this._thread.menu.show(false)
-    this._thread.say(note)
+    this._thread.say(note, names)
   }
 
   // Have the user pick a file for a contact.
@@ -1139,9 +1184,10 @@ export default class Ui extends EventEmitter {
     this.schedule()
   }
 
-  // Why no file can go to a contact, in words, or null when one can.
-  whyNoFile(contact: Contact): string | null {
-    return this.attachments === null ? "files didn't start" : this.attachments.why(contact)
+  // Why no file can go to a contact, or null when one can.
+  whyNoFile(contact: Contact): Unsendable | null {
+    const why = this.attachments === null ? 'off' : this.attachments.why(contact)
+    return why === null ? null : unsendable(this, contact, why)
   }
 
   // Shared from another app: who it's for is asked first. During the first
@@ -1328,6 +1374,14 @@ export default class Ui extends EventEmitter {
     if (this.isPinned(contact)) return
     this.cleared[contact.id] = this.messenger.thread(contact).at(-1)?.time ?? 0
     if (this.selected !== null && this.selected.id === contact.id) this.select(null)
+    this.emit('clear', contact)
+    this.render()
+  }
+
+  // Back in the list, as it was before `clear`.
+  putBack(contact: Contact, was: number | undefined): void {
+    if (was === undefined) delete this.cleared[contact.id]
+    else this.cleared[contact.id] = was
     this.emit('clear', contact)
     this.render()
   }
@@ -1755,7 +1809,7 @@ export default class Ui extends EventEmitter {
       backgroundColor: colors.panel
     }
     this._banner.appendChild(
-      text(message, { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
+      text(style.say(message), { color: colors.soft, fontSize: 12, lineHeight: 17, flex: 1 }, 4)
     )
     if (action !== undefined) {
       this._banner.appendChild(
@@ -1934,6 +1988,10 @@ export default class Ui extends EventEmitter {
   setFleets(fleets: Fleets): void {
     this.fleets = fleets
     fleets.on('change', () => this.schedule())
+    // One opened as ekho started, before there was anything to control it by.
+    if (this.page === 'thread' && this.selected !== null && this.controlled(this.selected)) {
+      this.select(this.selected)
+    }
     this.schedule()
   }
 
@@ -2021,10 +2079,9 @@ export default class Ui extends EventEmitter {
   // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
     const picture = this.picture(contact)
-    const { name } = this.called(contact)
-    if (!contact.channel) return avatar(seedOf(contact), size, { picture, name })
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
     const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-    return avatar(seedOf(contact), size, { color, picture, name })
+    return avatar(seedOf(contact), size, { color, picture })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's
@@ -2140,6 +2197,7 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
+    if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()
@@ -2155,13 +2213,15 @@ export default class Ui extends EventEmitter {
     // One deleted no longer exists.
     if (this.selected !== null) {
       this.selected = this.messenger.contacts.get(this.selected.id)
-      if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
+      if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
         this._down()
       }
     }
-    if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
+    if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
       this.page = this.tab
     }
+    // Linked to a phone since, or found to be only now: that's who controls it.
+    if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
     this.device.render()
     this.form.render()
@@ -2179,7 +2239,7 @@ export default class Ui extends EventEmitter {
     // What goes where. Views move only when this changes: moving a view
     // cancels a touch on it.
     const side =
-      split && (this.info ?? this.wide) && this.page === 'thread' && this.selected !== null
+      split && (this.info ?? this.wide) && CHAT.includes(this.page) && this.selected !== null
     const detail = TABS.includes(this.page) ? null : this._screenFor(this.page)
     const layout: [any, any[]][] = split
       ? [
@@ -2210,6 +2270,7 @@ export default class Ui extends EventEmitter {
     if (detail !== null) detail.render()
     else if (!split) this._screenFor(this.page).render()
     if (side) this._side.render()
+    else this._side.left()
   }
 
   // Put each container's children in place, touching only those that differ.
@@ -2236,6 +2297,9 @@ export default class Ui extends EventEmitter {
       this._contact,
       this._side,
       this._settings,
+      this._messages,
+      this._look,
+      this._about,
       this._radio,
       this._devices,
       this._backup,
@@ -2264,6 +2328,9 @@ export default class Ui extends EventEmitter {
       onboarding: this._onboarding,
       chats: this._chats,
       settings: this._settings,
+      messages: this._messages,
+      look: this._look,
+      about: this._about,
       radio: this._radio,
       devices: this._devices,
       backup: this._backup,
