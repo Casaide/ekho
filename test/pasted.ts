@@ -74,7 +74,7 @@ test('a paste ends where something else is said', (t) => {
   const { messenger, georgi, hills, say, texts } = setup()
   say('one')
   say('two')
-  messenger.send(georgi, 'wait', 'irc')
+  messenger.send(georgi, 'wait', { via: 'irc' })
   say('three')
   t.deepStrictEqual(texts(), ['one\ntwo', 'wait', 'three'])
 
@@ -168,7 +168,7 @@ test('what a bridge says for a radio stays as the radio sent it', (t) => {
 
 test('an action or an emoji on a message is no line of a paste', (t) => {
   const { messenger, georgi, say, texts } = setup()
-  messenger.send(georgi, 'rope is packed', 'irc')
+  messenger.send(georgi, 'rope is packed', { via: 'irc' })
   say('great')
   say('↩️ "ana: rope is…": 👍')
   say('\x01ACTION waves\x01')
@@ -179,7 +179,7 @@ test('an action or an emoji on a message is no line of a paste', (t) => {
 test('one long line irc had cut is whole again', (t) => {
   const { stream, messenger, georgi, say, texts } = setup()
   const long = 'лампа и въже '.repeat(60).trim()
-  messenger.send(georgi, long, 'irc')
+  messenger.send(georgi, long, { via: 'irc' })
   const cut = stream.lines
     .filter((l) => l.startsWith('PRIVMSG georgi'))
     .map((l) => l.slice('PRIVMSG georgi :'.length))
@@ -217,7 +217,28 @@ test('an answer to any line of a paste shows on it', (t) => {
 
   for (const line of LIST) say(line)
   messenger.reply(messenger.thread(georgi)[0], 'on it')
-  t.equal(messenger.thread(georgi)[1].text, '↩️ "georgi: Packing list:…": on it')
+  t.equal(messenger.thread(georgi)[1].text, '↩️ "georgi: Packing list:": on it')
+})
+
+test('an answer to a paste that starts with a word or two shows on it', (t) => {
+  const { c, messenger, georgi, hills, say } = setup()
+  for (const lines of [
+    ['rope', 'lamp', 'water'],
+    ['rope 30', 'lamp']
+  ]) {
+    c.tick(60_000)
+    for (const line of lines) say(line)
+    const paste = messenger.thread(georgi).at(-1)!
+    messenger.react(paste, '👍')
+    t.equal(messenger.thread(georgi).at(-1)!.text, `↩️ "georgi: ${lines[0]}": 👍`, 'its first line')
+    t.equal(messenger.reactions(georgi).on.get(paste)?.length, 1)
+    messenger.reply(paste, 'got it')
+    t.equal(messenger.original(messenger.thread(georgi).at(-1)!), paste)
+  }
+
+  const ours = messenger.send(hills, 'rope\nlamp\nwater', { via: 'irc' })
+  say('↩️ "ana: rope lamp…": 👍', { to: '#hills', nick: 'maria' })
+  t.equal(messenger.reactions(hills).on.get(ours)?.length, 1, 'as older versions quote it')
 })
 
 test('a paste notifies once, whoever else writes meanwhile', (t) => {

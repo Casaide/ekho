@@ -232,8 +232,8 @@ function repeats(text: string, nick: string, line: string): 'whole' | 'part' | n
   return words.length >= PART && whole.includes(words) ? 'part' : null
 }
 
-// How much of a line is surely a part of it, and the most packets one is kept
-// with.
+// How much of a line is surely a part of it, and the most packets each line is
+// kept with.
 const PART = 20
 const REPEATS = 4
 
@@ -1700,12 +1700,13 @@ export default class Messenger extends EventEmitter {
   }
 
   // A message's words as a reply quotes them, kept while its text stays: they
-  // are asked for over a whole conversation, each time it's drawn.
+  // are asked for over a whole conversation, each time it's drawn. Over IRC each
+  // line is one of its own to others.
   _quotable(msg: Message): string[] {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
     const [first, ...rest] = msg.via === 'irc' ? msg.text.split('\n') : [msg.text]
-    const lines = [said(first), ...rest.map((line) => line.slice(0, QUOTED))]
+    const lines = [said(msg.text), said(first), ...rest.map((line) => line.slice(0, QUOTED))]
     const quoted = [...new Set(lines.map((line) => words(unlinked(line))))]
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
@@ -1737,7 +1738,9 @@ export default class Messenger extends EventEmitter {
         ? (this.irc?.nick ?? 'me')
         : (msg.from ?? contact.nicks[0] ?? contact.name)
     const text = msg.source === undefined ? msg.text : withoutSource(msg.text, msg.source)
-    return { packet, name, text: said(text) }
+    // Over IRC others have a message per line: the first says it to them too.
+    const heard = msg.via === 'irc' ? text.split('\n')[0] : text
+    return { packet, name, text: said(heard) }
   }
 
   // An emoji on a message: on the message itself over LoRa, else as a
@@ -3127,7 +3130,7 @@ export default class Messenger extends EventEmitter {
     }
     const [line, other] = lines.length > 0 ? lines : parts
     if (line === undefined || other !== undefined || !this.thread(contact).includes(line)) return
-    const most = Math.max(REPEATS, line.text.split('\n').length)
+    const most = REPEATS * line.text.split('\n').length
     line.repeated = [...(line.repeated ?? []), m.id].slice(-most)
     this.emit('update', line)
   }
