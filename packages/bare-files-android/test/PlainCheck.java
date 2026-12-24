@@ -31,6 +31,7 @@ public class PlainCheck {
       same(kind + "as it is", photo, photo);
       same(kind + "exif", photo, with(photo, exif));
       same(kind + "exif after filling", photo, with(photo, filled));
+      same(kind + "exif after stray bytes", photo, with(photo, join(new byte[] {1, 2, 3}, exif)));
       same(kind + "xmp", photo, with(photo, xmp));
       same(kind + "a comment", photo, with(photo, part(0xfe, PLACE)));
       same(kind + "another maker's part", photo, with(photo, part(0xe5, PLACE)));

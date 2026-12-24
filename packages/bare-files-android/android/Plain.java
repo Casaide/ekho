@@ -83,12 +83,14 @@ class Plain {
     }
   }
 
-  // The next marker, past any filling before it.
+  // The next marker, past anything before it, as whatever draws one does.
   private static int marker(InputStream in) throws IOException {
-    if (next(in) != 0xff) throw new IOException("Not a JPEG");
     int b;
-    do b = next(in);
-    while (b == 0xff);
+    do {
+      while (next(in) != 0xff);
+      do b = next(in);
+      while (b == 0xff);
+    } while (b == 0);
     return b;
   }
 
