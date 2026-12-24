@@ -1684,7 +1684,7 @@ export default class Thread {
       const under = coming
         ? text(sent, { fontSize: 14, lineHeight: 20, opacity: 0 })
         : plain
-          ? text(english!, { color: colors.soft, fontSize: 14, lineHeight: 20 })
+          ? text(unlinked(english!), { color: colors.soft, fontSize: 14, lineHeight: 20 })
           : this._body(unlinked(english!), colors.soft)
       under.style = { ...under.style, flex: 1, textAlign: mine ? 'right' : 'left' }
       words = view({ flex: 1, gap: 4 }, [
@@ -1729,7 +1729,9 @@ export default class Thread {
     } else if (msg.reply !== undefined) {
       children.unshift(answers(msg.reply.name, msg.reply.text, 12))
     } else if (quoted !== null) {
-      children.unshift(answers(bare(quoted.name), quoted.words, 12))
+      children.unshift(
+        answers(!mine && quoted.name === 'me' ? 'them' : bare(quoted.name), quoted.words, 12)
+      )
     }
     const on = this._reactions(msg)
     if (on.length > 0) children.push(reactions(on, mine))

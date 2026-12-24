@@ -402,6 +402,26 @@ test("a radio's reaction that a bridge writes on irc shows on its message", (t) 
   Object.assign(other, { via: 'lora', from: 'Hall@top' })
   say('box|mt', '↩️ "Hill_top|mt: back by...": 👎')
   t.deepStrictEqual(on(other), [], "nobody else's")
+
+  const [cut, whole] = [say('ivo', 'see you at the hut'), say('ivo', 'see you')]
+  const either = say('mila', '↩️ "ivo: see you...": 👍')
+  t.deepStrictEqual([on(cut), on(whole)], [[], []], 'either of two: neither')
+  t.equal(messenger.original(either), null)
+
+  const there = say('ivo', 'going down now')
+  const morning = say('ivo', 'nice view')
+  messenger._hidden.set(hills.id, [{ ...there, id: 1, text: 'nice view from up here' }])
+  const reply = say('mila', '↩️ "ivo: nice view...": 👍')
+  t.deepStrictEqual(on(morning), [], 'a hidden line may be the one')
+  t.equal(messenger.original(reply), null)
+
+  // Ours says exactly whether it's cut.
+  const dots = say('ivo', 'ok so...')
+  say('mila', '↩️ "ivo: ok so…": 👍')
+  t.deepStrictEqual(on(dots), [])
+  const long = say('ivo', 'ok so lets go')
+  say('mila', '↩️ "ivo: ok so…": 🔥')
+  t.deepStrictEqual([on(dots), on(long)], [[], ['🔥']])
 })
 
 test('from a linked device, what a reply over nostr answers goes with it', async (t) => {

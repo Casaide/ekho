@@ -11,7 +11,7 @@ import { FakeNostr, FakeRadio, FakeStream, press, texts } from './helpers.ts'
 
 const { test } = tap
 
-const WAITING = 'once they say yes, your chat becomes private. on irc, others can read it.'
+const WAITING = 'once they say yes, new messages go privately. on irc, others can read them.'
 
 const ANA = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 const EVE = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9'
@@ -343,8 +343,7 @@ test('asked by someone with a radio, which may be private already, it says what 
   const { messenger } = person('ana', ANA)
   const byRadio = messenger.contacts.add({ name: 'bo', node: '!a7c3e91f' })
   const why = whyConnect(byRadio)
-  t.ok(why.includes('over the internet, when the radio is out of reach'))
-  t.notOk(why.includes('irc'))
+  t.equal(why, 'when the radio is out of reach, you chat privately over the internet.')
   t.ok(messenger.canConnect(byRadio))
 })
 
@@ -395,7 +394,7 @@ test('the card says they said yes with the radio still the way to them', (t) => 
   ui.render()
   t.ok(
     texts(ui._thread._list).includes(
-      'once they say yes, you can also chat privately over the internet, when the radio is out of reach.'
+      'once they say yes, when the radio is out of reach, you chat privately over the internet, not over irc.'
     )
   )
   t.equal(ana.messenger.routeFor(toBo), 'lora')

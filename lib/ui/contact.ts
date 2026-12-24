@@ -1012,7 +1012,9 @@ export default class ContactScreen {
       says(
         asked
           ? 'asked. waiting for ' + name + ' to say yes in ekho.'
-          : 'sends them a short message. if they use ekho and say yes, ' + whyConnect(contact)
+          : 'sends them a short message. if they use ekho and say yes, ' +
+              whyConnect(contact) +
+              PROFILES
       )
     )
   }
@@ -1153,12 +1155,15 @@ export default class ContactScreen {
   }
 }
 
-// Why two people would connect: what they gain over the way they talk now. A
-// chat by radio can be private already, so it doesn't promise that.
+// Connecting saves each in the other's contacts, who get each other's.
+const PROFILES = " you see each other's profile too."
+
+// What two people gain by connecting, over the way they talk now. A chat by
+// radio can be private already, so it isn't said to become so.
 export function whyConnect(contact: Contact): string {
-  return contact.nodes.length > 0
-    ? 'you can also chat privately over the internet, when the radio is out of reach.'
-    : 'your chat becomes private. on irc, others can read it.'
+  if (contact.nodes.length === 0) return 'new messages go privately. on irc, others can read them.'
+  const instead = contact.nicks.length > 0 ? ', not over irc' : ''
+  return 'when the radio is out of reach, you chat privately over the internet' + instead + '.'
 }
 
 // What saying yes to being asked does, and what to be sure of first.
@@ -1175,7 +1180,8 @@ export function whatConnects(messenger: Messenger, ask: Message): string {
   }
   return (
     whyConnect(messenger.contacts.get(ask.contact)!) +
-    " you'd see each other's profile too. anyone can use a nick or a radio name, so be sure it's them."
+    PROFILES +
+    " anyone can use a nick or a radio name, so be sure it's them."
   )
 }
 

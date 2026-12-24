@@ -1520,9 +1520,9 @@ export default class Messenger extends EventEmitter {
     }
     if (quoted === null) return null
     const before = thread.slice(0, thread.indexOf(msg))
-    const meant = this._meantBy(contact, msg, quoted, REPLY_BACK, (words) =>
-      before.filter((m) => this._quotable(m) === words)
-    )
+    const forms = quotedAs(quoted.words)
+    const said = before.filter((m) => forms.includes(this._quotable(m)))
+    const meant = this._meant(contact, msg, quoted, said, REPLY_BACK)
     return meant.every((m) => m.text === meant[0].text) ? (meant.at(-1) ?? null) : null
   }
 
@@ -1563,23 +1563,6 @@ export default class Messenger extends EventEmitter {
     return waits ? nameOf(asked) : undefined
   }
 
-  // The ones a reply may mean, of those `said` finds that begin as it quotes.
-  // A bridge that writes a radio's reactions this way cuts with three dots
-  // where we write `…`, and may do so with nothing left out.
-  _meantBy(
-    contact: Contact,
-    msg: Message,
-    quoted: Quoted,
-    back: number,
-    said: (words: string) => Message[]
-  ): Message[] {
-    const words = evened(quoted.words)
-    const meant = this._meant(contact, msg, { ...quoted, words }, said(words), back)
-    if (meant.length > 0 || words === quoted.words) return meant
-    const whole = words.slice(0, -1)
-    return this._meant(contact, msg, { ...quoted, words: whole }, said(whole), back)
-  }
-
   // Of those that begin as a reply quotes, the ones it may mean, no further
   // back than `back`. In a direct conversation the words are enough, as what
   // each calls the other can differ; in a channel the name has to be right
@@ -1597,8 +1580,9 @@ export default class Messenger extends EventEmitter {
       const sure = contact.channel || quoted.name === 'me' || named.length > 0
       return sure ? named : lately
     }
+    const forms = quotedAs(quoted.words)
     const hidden = this.hidden(contact).filter(
-      (m) => m.time <= msg.time && this._quotable(m) === quoted.words
+      (m) => m.time <= msg.time && forms.includes(this._quotable(m))
     )
     return fits(hidden).length > 0 ? [] : fits(said)
   }
@@ -1626,13 +1610,8 @@ export default class Messenger extends EventEmitter {
         const quoted = readReply(msg.text)!
         let to = msg.answers === undefined ? undefined : names.get(msg.answers)
         if (to === undefined) {
-          const meant = this._meantBy(
-            contact,
-            msg,
-            quoted,
-            REACTION_BACK,
-            (words) => said.get(words) ?? []
-          )
+          const before = quotedAs(quoted.words).flatMap((words) => said.get(words) ?? [])
+          const meant = this._meant(contact, msg, quoted, before, REACTION_BACK)
           if (meant.length === 1) to = meant[0]
         }
         // One on a line that isn't shown as one would be lost.
@@ -1674,7 +1653,7 @@ export default class Messenger extends EventEmitter {
   _quotable(msg: Message): string {
     const known = this._quotables.get(msg)
     if (known?.text === msg.text) return known.words
-    const quoted = evened(words(unlinked(said(msg.text))))
+    const quoted = words(unlinked(said(msg.text)))
     this._quotables.set(msg, { text: msg.text, words: quoted })
     return quoted
   }
@@ -4069,9 +4048,13 @@ function said(text: string): string {
   return (readReply(text)?.answer ?? text).slice(0, QUOTED)
 }
 
-// Cut with one sign, however it was written.
-function evened(words: string): string {
-  return words.replace(/\.\.\.$/, '…')
+// How the words a reply quotes may read as ekho quotes them. A bridge that
+// writes a radio's reactions this way cuts with three dots where we write `…`,
+// and may add them with nothing left out.
+function quotedAs(words: string): string[] {
+  if (!words.endsWith('...')) return [words]
+  const whole = words.slice(0, -3)
+  return whole === '' ? [words] : [words, whole + '…', whole]
 }
 
 // The name both ends know a message by, where they share one: its id on
