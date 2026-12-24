@@ -3,7 +3,8 @@ import type Ui from './index.ts'
 import { displayName, machineRelays } from '../contacts.ts'
 import { alone } from '../only-relay.ts'
 import { npub } from '../npub.ts'
-import { relay, SUGGESTED_RELAYS } from '../setup.ts'
+import { relay } from '../setup.ts'
+import { SUGGESTED_RELAYS } from '../relays.ts'
 import {
   colors,
   view,

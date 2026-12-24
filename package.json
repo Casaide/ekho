@@ -83,6 +83,7 @@
     "bare-pick-file-darwin": "file:packages/bare-pick-file-darwin",
     "bare-pick-image-android": "file:packages/bare-pick-image-android",
     "bare-pick-image-darwin": "file:packages/bare-pick-image-darwin",
+    "bare-play-update-android": "file:packages/bare-play-update-android",
     "bare-serialport": "^0.1.1",
     "bare-tcp": "^2.6.1",
     "bare-tls": "^4.2.0",

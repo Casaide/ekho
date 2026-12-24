@@ -150,6 +150,7 @@ export default class Mirror extends EventEmitter {
       messenger.locks = entry.around.locks ?? {}
       this.emit('around', entry.around)
       if (entry.around.where !== undefined) this.emit('where', entry.around.where)
+      if (entry.around.release !== undefined) this.emit('release', entry.around.release)
     } else if (entry.type === 'read' || entry.type === 'hidden') {
       const contact = messenger.contacts.get(entry.contact)
       if (contact === null) return

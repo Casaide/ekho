@@ -14,7 +14,7 @@ const BULLET = /^([-*+]|\d+\.)\s/
 const LEAD = /^([-*+]|\d+\.)\s+\*\*([^*]+)\*\*/
 const QUIET = /^nothing (you['’]ll|to) notice/i
 const PLACEHOLDER = '**A few words.**'
-const NONE = "Nothing you'll notice in this one: fixes behind the scenes."
+export const NONE = "Nothing you'll notice in this one: fixes behind the scenes."
 
 export function whatsNew(body: string | null): string {
   const text = (body || '').replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '')

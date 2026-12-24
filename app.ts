@@ -32,6 +32,8 @@ import Nearby, { identity, logSecret, sessionKeyPair } from './lib/nearby.ts'
 import Profiling from './lib/profiling.ts'
 import PublicProfiles from './lib/public-profiles.ts'
 import { ircAddress, realname } from './lib/public-profile.ts'
+import Updates, { sourceOf } from './lib/updates.ts'
+import release from './lib/release.json' with { type: 'json' }
 import type { Room } from './lib/rooms.ts'
 import { displayName } from './lib/contacts.ts'
 import Sharing, { roomGroup, roomSecret } from './lib/rooms.ts'
@@ -321,6 +323,18 @@ const makePublics = () =>
     null
   )
 let publics = linkedAtStart ? null : makePublics()
+// Whether there's a newer ekho, and what's new in this one. Where this copy
+// came from is asked of Android further down.
+const updates = starts.run(
+  'updates',
+  () =>
+    new Updates(release, {
+      saved: saved?.updates ?? null,
+      fresh: !onboarded,
+      source: Bare.platform === 'darwin' ? 'github' : null
+    }),
+  null
+)
 // The WebSockets open now (Nostr relays, ntfy servers), checked when the
 // phone wakes from sleep: one may have dropped with no word meanwhile, and
 // would wait forever for messages that never come (lib/probe.ts).
@@ -532,6 +546,8 @@ let setupChanged = () => {}
 let endService = () => {}
 // Open a link in the browser: set where an addon for it exists.
 let openUrl: ((url: string) => void) | null = null
+// Play's own update prompt: set on Android, for a copy Play installed.
+let playUpdate: { start(): void; finish(): void } | null = null
 
 // Other devices linked to this one, or the one this is linked to: then that
 // device holds the radio and IRC, and this one mirrors it (lib/linker.ts).
@@ -913,6 +929,7 @@ function state() {
     // What relays already gave us, so a restart doesn't take it twice.
     nostrSeen: nostr?.toJSON() ?? saved?.nostrSeen ?? null,
     public: publics ?? saved?.public ?? null,
+    updates: updates ?? saved?.updates ?? null,
     // How far each ntfy server was read. Linked, the phone reads them.
     ntfySeen: ntfy?.toJSON() ?? (linkedAtStart ? null : saved?.ntfySeen) ?? null,
     geo: b4a.toString(geoSeed, 'hex'),
@@ -1516,6 +1533,15 @@ const ui = new Ui(
       this.openUrl(positionLink(position))
     },
 
+    update() {
+      const url = updates?.url ?? null
+      if (url !== null) return this.openUrl(url)
+      const ready = updates?.out?.kind === 'ready'
+      // Play closes ekho for it.
+      if (ready) saveNow({ sync: true })
+      guard('updates', () => (ready ? playUpdate?.finish() : playUpdate?.start()))
+    },
+
     finishOnboarding() {
       onboarded = true
       saveNow()
@@ -1803,6 +1829,11 @@ try {
       fs.renameSync(profilesStore.file, profilesStore.file + '.broken-' + Date.now())
     } catch {}
   }
+}
+if (updates !== null) {
+  ui.setUpdates(updates)
+  updates.on('change', save)
+  updates.on('change', tellRelease)
 }
 if (publics !== null) ui.setPublics(publics)
 profiling?.profiles.on('mine', () => guard('public profile', tellPublic))
@@ -2155,11 +2186,13 @@ function openRelay(url: string): Promise<Connection> {
   if (setup.relays.includes(url)) {
     guard('rooms', () => sharing?.relays.attach(url, socket))
     guard('public profiles', () => publics?.attach(url, socket))
+    guard('updates', () => updates?.attach(url, socket))
   }
   return Promise.resolve({
     close: () => {
       sharing?.relays.detach(url)
       publics?.detach(url)
+      updates?.detach(url)
       nostr!.detach(url)
     },
     on: (event: 'close', fn: () => void) => socket.on(event, fn)
@@ -2318,6 +2351,7 @@ linker.on('change', () => {
 // every few seconds.
 function tellLinked() {
   if (linker.hub === null) return
+  tellRelease()
   const heard: Record<string, number> = {}
   for (const [node, at] of Object.entries(messenger.heard.toJSON())) {
     heard[node] = at - (at % 60_000)
@@ -2339,6 +2373,9 @@ function tellLinked() {
     battery:
       ui.battery === null ? null : { ...ui.battery, at: ui.battery.at - (ui.battery.at % 900_000) }
   })
+}
+function tellRelease() {
+  if (updates !== null && updates.event !== null) linker.hub?.release(updates.event)
 }
 presence.on('change', tellLinked)
 presence.on('change', () => publics?.around(() => presence.nicks()))
@@ -2372,6 +2409,7 @@ linker.on('around', (around: Around) => {
   ui.setChannels(serverChannels, joined)
 })
 linker.on('where', (spots: Record<string, Spot>) => where.load(spots))
+linker.on('release', (event: unknown) => guard('updates', () => updates?.take(event)))
 // As the phone: a device that runs IRC itself linked; it gets the login.
 linker.on('runner', () => linker.keep(keepSetup()))
 linker.on('unreadable', (name: string, err: Error) => {
@@ -2594,6 +2632,30 @@ openUrl = await starts.wait(
         : null,
   null
 )
+
+// Where this copy came from, so where its updates do. One from Play is told of
+// them by Play, and gets them through its prompt.
+if (Bare.platform === 'android' && updates !== null) {
+  const android = await starts.wait(
+    'updates from Google Play',
+    async () => (await import('bare-play-update-android')).default,
+    null
+  )
+  starts.run(
+    'updates from Google Play',
+    () => {
+      if (android === null) return
+      updates.source = sourceOf(android.installer())
+      log.info('app: installed from ' + updates.source)
+      ui.schedule()
+      if (updates.source !== 'play') return
+      playUpdate = android
+      android.watch((state) => guard('updates', () => updates.play(state)))
+      Bare.on('resume', () => guard('updates', () => android.check()))
+    },
+    undefined
+  )
+}
 
 // Machines that message you: their addresses asked for once linking says
 // whose they are, and what came while ekho was closed taken in.

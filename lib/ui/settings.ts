@@ -196,6 +196,19 @@ export default class Settings {
       )
     )
 
+    const out = this.ui.updates?.out ?? null
+    if (out !== null || this.ui.updates?.build.notes) {
+      content.appendChild(
+        pathRow(
+          "what's new",
+          out === null ? 'in this version' : 'ekho ' + out.version + ' is out',
+          out === null ? '›' : 'update ›',
+          out === null ? colors.muted : colors.accent,
+          () => this.ui.open('whats-new')
+        )
+      )
+    }
+
     // Tapped seven times, it shows or hides developer options.
     content.appendChild(
       press(
