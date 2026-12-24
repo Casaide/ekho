@@ -40,8 +40,8 @@ The panel at the top says how messages go out now, led by the ekho logo: its dot
 
 How ekho looks on this device, first asked in the first run. Tap a look or a colour and every screen changes at once, leaving you where you were. Linked devices keep their own choice.
 
-- **calm**: like other messengers, with bubbles, round pictures and your phone's own font. Someone without a picture has the first letter of their name. A new ekho starts in it.
-- **signal**: like a terminal, the look ekho began with. If you had ekho before there was a choice, it stays in this one until you change it.
+- **calm**: like other messengers, with bubbles, round pictures and your phone's own font. Someone without a picture has the first letter of their name. ekho starts in it, in blue.
+- **signal**: like a terminal, the look ekho began with. If you had ekho before there was a choice, it moved to calm in blue and says so: **undo** puts back the look and colour you had.
 
 Either comes in green, blue, purple or pink.
 

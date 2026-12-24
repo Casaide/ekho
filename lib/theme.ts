@@ -82,7 +82,7 @@ const signal: Look = {
 }
 
 // In the order they're offered: the first is what a new ekho starts in
-// (`startingLook`). Calm is in the system's own font.
+// (`starting`). Calm is in the system's own font.
 export const looks: Look[] = [
   { name: 'calm', about: 'soft and simple', glow: false, font: undefined },
   signal
@@ -291,11 +291,37 @@ export function findLook(name: string | null | undefined): Look {
   return looks.find((look) => look.name === name) ?? signal
 }
 
-// The look an ekho opens in, from what it saved: the one chosen, signal for
-// one in use since before there was a choice, and calm for a new one.
-export function startingLook(saved: { look?: string; onboarded?: boolean } | null): string {
-  if (saved?.look !== undefined) return saved.look
-  return saved?.onboarded === true ? signal.name : looks[0].name
+// A look and a colour, by their names.
+export interface Worn {
+  look: string
+  theme: string
+}
+
+// The look and colour an ekho opens in, from what it saved: those chosen, or
+// calm in blue. One in use since before there was a look to choose is moved to
+// it once, and `before` is what it had, until they've been told
+// (`Ui.keepLook`, `Ui.undoLook`).
+export function starting(
+  saved: {
+    look?: string | null
+    theme?: string | null
+    onboarded?: boolean
+    before?: Worn | null
+  } | null
+): Worn & { before: Worn | null } {
+  if (typeof saved?.look === 'string') {
+    return {
+      look: saved.look,
+      theme: saved.theme ?? themes[0].name,
+      before: saved.before ?? null
+    }
+  }
+  const used = saved?.onboarded === true
+  return {
+    look: 'calm',
+    theme: 'lumen',
+    before: used ? { look: signal.name, theme: saved?.theme ?? themes[0].name } : null
+  }
 }
 
 // The whole app in a colour and a look.

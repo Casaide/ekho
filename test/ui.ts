@@ -935,6 +935,53 @@ test('settings switches the theme: every screen is built again in it, where you 
   t.equal(ui.page, 'chats', 'back still works')
 })
 
+test('moved to the new look: said until answered, and undo puts the old one back', async (t) => {
+  const before = { look: 'signal', theme: 'pink' }
+  const opts = { compact: true, theme: 'lumen', look: 'calm', before }
+  const press = async (ui: any, label: string) => {
+    const it = pressable(ui.root, label)!
+    it.emit('pointerdown', { x: 10, y: 10 })
+    it.emit('pointerup', { x: 10, y: 10 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  const told = (ui: any) => {
+    const said: string[] = []
+    ui.on('told', () => said.push('told'))
+    ui.on('theme', (name: string) => said.push(name))
+    ui.on('look', (name: string) => said.push(name))
+    return said
+  }
+  const shows = (ui: any) => texts(ui.root).includes('ekho has a new look')
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+
+  const kept = new Ui(new Messenger(), actions(), opts)
+  let said = told(kept)
+  t.ok(shows(kept))
+  kept.open('settings')
+  t.ok(shows(kept), 'on every screen')
+  await press(kept, 'Keep it')
+  t.notOk(shows(kept))
+  t.equal(kept.look, 'calm')
+  t.deepStrictEqual(said, ['told'])
+
+  const undone = new Ui(new Messenger(), actions(), opts)
+  said = told(undone)
+  await press(undone, 'Undo')
+  t.notOk(shows(undone))
+  t.equal(undone.look, 'signal')
+  t.equal(undone.theme, 'pink')
+  t.deepStrictEqual(said, ['told', 'pink', 'signal'])
+
+  const chose = new Ui(new Messenger(), actions(), opts)
+  said = told(chose)
+  chose.setTheme('purple')
+  t.notOk(shows(chose), 'choosing another answers it')
+  t.equal(chose.look, 'calm')
+  t.deepStrictEqual(said, ['told', 'purple'])
+
+  t.notOk(shows(new Ui(new Messenger(), actions(), { compact: true })), 'not to anyone else')
+})
+
 test('the calm look: bubbles, sentences and letters, with what people wrote as it was', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#sofia'] })
   const ui = new Ui(messenger, actions(), { compact: true })

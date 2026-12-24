@@ -26,7 +26,7 @@ import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
 import theme from '../theme.ts'
-import type { LookName } from '../theme.ts'
+import type { LookName, Worn } from '../theme.ts'
 import style, { wear } from './style.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
@@ -35,6 +35,9 @@ import {
   view,
   text,
   link,
+  button,
+  chip,
+  primary,
   swipeable,
   setSwipeBack,
   clear,
@@ -384,6 +387,9 @@ export default class Ui extends EventEmitter {
   theme: string
   // The look on, by name.
   look: LookName
+  // The look and colour it had until ekho moved it to calm, until they've
+  // said keep it or undo.
+  before: Worn | null
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
@@ -431,6 +437,7 @@ export default class Ui extends EventEmitter {
   // Taps on the app's name in settings, towards developer options.
   _taps: number
   _banner: any
+  _moved: any
   _stage: any
   _left: any
   _center: any
@@ -505,6 +512,8 @@ export default class Ui extends EventEmitter {
       theme?: string
       // The look by name; the same.
       look?: string
+      // What it had before it was moved to that; none if it wasn't.
+      before?: Worn | null
       developer?: boolean
       version?: string
     } = {}
@@ -589,6 +598,7 @@ export default class Ui extends EventEmitter {
     wear(opts.theme, opts.look)
     this.theme = theme.current.theme.name
     this.look = theme.current.look.name
+    this.before = opts.before ?? null
     this.developer = opts.developer ?? false
     this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
@@ -744,6 +754,49 @@ export default class Ui extends EventEmitter {
     this.root.appendChild(this._banner)
     this.root.appendChild(this._stage)
     this.root.appendChild(this._panes)
+    // Below the rest, so it covers nothing, and there until it's answered.
+    this._moved = this.before === null ? null : this._newLook()
+    if (this._moved !== null) this.root.appendChild(this._moved)
+  }
+
+  // ekho was moved to a new look: said once, with the old one a tap away.
+  _newLook(): any {
+    return view({ paddingHorizontal: 12, paddingBottom: 12, paddingTop: 4, alignItems: 'center' }, [
+      view({ ...style.panel(), width: '100%', maxWidth: 480, gap: 6 }, [
+        text(style.say('ekho has a new look'), {
+          color: colors.text,
+          fontSize: 16,
+          fontWeight: 'bold'
+        }),
+        text(style.say('you can change it any time in settings.'), {
+          color: colors.soft,
+          fontSize: 13,
+          lineHeight: 18
+        }),
+        view({ flexDirection: 'row', gap: 10, marginTop: 6 }, [
+          button('keep it', () => this.keepLook(), primary()),
+          button('undo', () => this.undoLook(), chip(colors.soft))
+        ])
+      ])
+    ])
+  }
+
+  // Told of the new look, and it stays. `told` tells whoever saves it.
+  keepLook(): void {
+    if (this.before === null) return
+    this.before = null
+    this._moved.destroy()
+    this._moved = null
+    this.emit('told')
+  }
+
+  // The look and colour they had, both back at once.
+  undoLook(): void {
+    const { look, theme: colour } = this.before!
+    this.keepLook()
+    this._wear(colour, look)
+    this.emit('theme', this.theme)
+    this.emit('look', this.look)
   }
 
   // A tap on the app's name in settings: the seventh turns developer
@@ -763,12 +816,14 @@ export default class Ui extends EventEmitter {
 
   // Another colour, by name. `theme` tells whoever saves it.
   setTheme(name: string): void {
+    this.keepLook()
     this._wear(name, this.look)
     this.emit('theme', this.theme)
   }
 
   // Another look, by name. `look` tells whoever saves it.
   setLook(name: string): void {
+    this.keepLook()
     this._wear(this.theme, name)
     this.emit('look', this.look)
   }

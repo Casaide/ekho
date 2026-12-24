@@ -1,5 +1,5 @@
 import tap from 'bare-tap'
-import theme, { themes, looks, find, findLook, startingLook } from '../lib/theme.ts'
+import theme, { themes, looks, find, findLook, starting } from '../lib/theme.ts'
 import style, { wear } from '../lib/ui/style.ts'
 import { sentence } from '../lib/ui/looks/calm.ts'
 import { thumb, offsetAt, initial } from '../lib/ui/kit.ts'
@@ -21,12 +21,29 @@ test('every colour has the same names in every look, and the first is the defaul
   t.equal(findLook('from a later version').name, 'signal')
 })
 
-test('a new ekho starts in calm, and one already in use stays as it was', (t) => {
-  t.equal(startingLook(null), 'calm')
-  t.equal(startingLook({ onboarded: false }), 'calm', 'the first run not finished')
-  t.equal(startingLook({ onboarded: true }), 'signal', 'from before there was a choice')
-  t.equal(startingLook({ onboarded: true, look: 'calm' }), 'calm')
-  t.equal(startingLook({ onboarded: false, look: 'signal' }), 'signal')
+test('ekho opens in what was chosen, or else calm in blue', async (t) => {
+  const calm = { look: 'calm', theme: 'lumen', before: null }
+  t.deepStrictEqual(starting(null), calm)
+  t.deepStrictEqual(starting({ onboarded: false }), calm, 'the first run not finished')
+
+  const chosen = { look: 'signal', theme: 'pink' }
+  t.deepStrictEqual(starting({ onboarded: false, ...chosen }), { ...chosen, before: null })
+  t.deepStrictEqual(starting({ onboarded: true, ...chosen }), { ...chosen, before: null })
+})
+
+test('one in use before there were looks is moved once, and keeps what it had until told', async (t) => {
+  const before = { look: 'signal', theme: 'phosphor' }
+  const moved = { look: 'calm', theme: 'lumen', before }
+  t.deepStrictEqual(starting({ onboarded: true }), moved)
+  t.deepStrictEqual(starting({ onboarded: true, ...moved }), moved, 'closed before they answered')
+  t.deepStrictEqual(starting({ onboarded: true, ...moved, before: null }), {
+    ...moved,
+    before: null
+  })
+
+  const pink = starting({ onboarded: true, theme: 'pink' })
+  t.deepStrictEqual(pink.before, { look: 'signal', theme: 'pink' }, 'with the colour they chose')
+  t.deepStrictEqual(starting({ onboarded: true, ...before }), { ...before, before: null }, 'undone')
 })
 
 test('a colour and a look change the one set every screen reads', (t) => {
