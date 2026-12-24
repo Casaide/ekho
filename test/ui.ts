@@ -1585,8 +1585,15 @@ function swiping(t: any, opts: object = {}) {
   ui.render()
 
   const row = (name = '#sofia') => pressable(ui._chats.root, name)!
-  const at = (name?: string) => row(name).style.transform?.[0]?.translateX ?? 0
-  const settled = () => new Promise((r) => setTimeout(r, 600))
+  const at = (name?: string) => row(name)?.style.transform?.[0]?.translateX ?? 0
+  // Until nothing slides, however slow the machine.
+  const settled = async () => {
+    const places = () => [at(), at('#varna')].join()
+    for (let was = '', same = 0; same < 4; was = places()) {
+      await new Promise((r) => setTimeout(r, 100))
+      same = places() === was ? same + 1 : 0
+    }
+  }
   // From 200, 100 by each step in turn, then let go.
   const touch = async (
     moves: [number, number][],
@@ -7130,6 +7137,22 @@ async function tapped(node: any) {
   node.emit('pointerup', { x: 10, y: 10 })
   await new Promise((r) => setTimeout(r, 50))
 }
+
+test('a name typed is kept when you leave without done, and nothing is left open', (t) => {
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const lena = messenger.contacts.add({ node: '!a7c3e91f', name: 'Lena' })
+  ui.showInfo(lena)
+  ui._contact._edit()
+  ui._contact._alias.value = 'Boss'
+  ui.back()
+  ui.render()
+  t.equal(lena.alias, 'Boss')
+  ui.showInfo(lena)
+  ui.render()
+  t.ok(texts(ui._contact.root).includes('edit'))
+  t.notOk(texts(ui._contact.root).includes('done'))
+})
 
 test('a machine is renamed for good, with no alias beside another name', async (t) => {
   const { messenger, ui } = withMachines(t)

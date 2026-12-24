@@ -52,8 +52,12 @@ shot() {
 }
 
 # where <words>: the left and top of what starts with it, or nothing.
+# Asked again while something still moves, when there's nothing to read.
 where() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  adb shell rm -f /sdcard/ui.xml
+  for _ in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q 'dumped to' && break
+  done
   adb shell cat /sdcard/ui.xml | python3 -c '
 import re, sys
 for text, box in re.findall(r"text=\"([^\"]*)\"[^>]*bounds=\"([^\"]*)\"", sys.stdin.read()):
@@ -83,16 +87,16 @@ check() {
 
 # row <name>: the middle of a chat's row, by its name.
 row() {
-  set -- $(where "$1")
-  echo 700 $(($2 + 40))
+  set -- $(where "$1") 0 0
+  if [ "$2" = 0 ]; then echo 700 1200; else echo 700 $(($2 + 40)); fi
 }
 
 start --look=calm
 
 # Up the list, a little sideways: it scrolls, and no row opens.
-before=$(where 'Tomas' | cut -d' ' -f2)
+before=$(where 'home server' | cut -d' ' -f2)
 finger 600 1700 80 -400 400
-after=$(where 'Tomas' | cut -d' ' -f2)
+after=$(where 'home server' | cut -d' ' -f2)
 if [ -n "$before" ] && [ "$before" != "$after" ]; then echo 'ok: the list scrolls'; else
   echo "FAILED: the list scrolls ($before, $after)"
   failed=1
@@ -102,18 +106,18 @@ finger 600 900 -60 900 400
 
 # Left, drifting down and then up, quicker each time.
 for way in '-300 200 400' '-300 -240 250' '-260 260 150'; do
-  finger $(row 'Tomas') $way
+  finger $(row 'home server') $way
   check "left by $way opens it" there 'Remove'
   # A tap on it shuts it.
-  finger 250 "$(row 'Tomas' | cut -d' ' -f2)" 0 0 50
+  finger 250 "$(row 'home server' | cut -d' ' -f2)" 0 0 50
   check 'a tap shuts it' gone 'Remove'
 done
 
-finger $(row 'Tomas') -300 120
+finger $(row 'home server') -300 120
 shot swipe-left
 # Held half way, to see it: right, then far left.
 at=$(row 'Lena')
-finger 250 "$(row 'Tomas' | cut -d' ' -f2)" 0 0 50
+finger 250 "$(row 'home server' | cut -d' ' -f2)" 0 0 50
 adb shell input swipe 300 "${at#* }" 560 $((${at#* } + 60)) 6000 &
 sleep 5
 shot swipe-right-held

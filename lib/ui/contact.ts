@@ -1334,6 +1334,18 @@ export default class ContactScreen {
   }
 
   // Edit, or done: done saves the name as typed; a machine's emptied stays.
+  // Off this page with it open for changes: a name typed is kept, and it's
+  // closed next time.
+  left(): void {
+    if (!this._editing) return
+    this._editing = false
+    const { messenger } = this.ui
+    const alias = this._alias.value.trim()
+    // Gone, if removed or joined to someone else meanwhile.
+    const contact = messenger.contacts.get(this._for!.id)
+    if (contact !== null) messenger.rename(contact, alias === '' ? null : alias)
+  }
+
   _edit(): void {
     if (this._editing) {
       const alias = this._alias.value.trim()

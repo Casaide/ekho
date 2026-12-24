@@ -2195,6 +2195,7 @@ export default class Ui extends EventEmitter {
     if (this._pending !== null) clearTimeout(this._pending)
     this._pending = null
     if (this.page !== 'meet' && this.nearby?.looking) this._leaveMeet()
+    if (this.page !== 'contact') this._contact.left()
     if (this.page !== 'map') {
       this.watching?.stop()
       this._map.left()
