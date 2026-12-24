@@ -2,12 +2,14 @@ import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
 import { standing as roomStanding } from './controls.ts'
 import {
+  canTakeOff,
   displayName,
   hasPrivateWay,
   inboxOf,
   knownFrom,
   machineRelays,
-  onlyInPlaces
+  onlyInPlaces,
+  type Named
 } from '../contacts.ts'
 import { givenKey } from '../profiling.ts'
 import type { Contact, Message, Notify } from '../types.ts'
@@ -705,24 +707,34 @@ export default class ContactScreen {
     }
 
     let order = 1
-    const row = (network: string, address: string, seen: string, color: string) =>
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          padding: 12,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderRadius: 6
-        },
-        [
-          text(String(order++), { color: colors.muted, fontSize: 12 }),
-          text(network, { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
-          text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
-          text(seen, { color: colors.muted, fontSize: 11 })
-        ]
-      )
+    // With something to tap, that and how it stands go under the address,
+    // which a narrow phone would have no room for beside them.
+    const row = (
+      network: string,
+      address: string,
+      seen: string,
+      color: string,
+      end: any = null
+    ) => {
+      const stands = text(seen, { color: colors.muted, fontSize: 11, flex: end === null ? 0 : 1 })
+      const line = view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+        text(String(order++), { color: colors.muted, fontSize: 12 }),
+        text(network, { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
+        text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
+        ...(end === null ? [stands] : [])
+      ])
+      const under = { flexDirection: 'row', alignItems: 'center', gap: 10 }
+      return view({ padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 6 }, [
+        line,
+        ...(end === null ? [] : [view(under, [stands, end])])
+      ])
+    }
+    // Joined by mistake: taken off again, on the phone if that's linked.
+    const separable = canTakeOff(contact) && contact.nodes.length + contact.nicks.length > 0
+    const off = (address: Named) =>
+      separable && messenger.relay === null
+        ? link('not them', () => this._takeOff(contact, address))
+        : null
 
     if (contact.channel) {
       for (const path of roomOf(messenger, contact).paths) {
@@ -770,7 +782,13 @@ export default class ContactScreen {
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
         content.appendChild(
-          row('radio', node, since === Infinity ? 'not heard' : 'heard ' + ago(since), colors.lora)
+          row(
+            'radio',
+            node,
+            since === Infinity ? 'not heard' : 'heard ' + ago(since),
+            colors.lora,
+            off({ node })
+          )
         )
       }
       for (const key of contact.nostr) {
@@ -799,7 +817,16 @@ export default class ContactScreen {
       }
       for (const nick of contact.nicks) {
         content.appendChild(
-          row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc)
+          row('irc', nick, this.ui.online(nick) ? 'online' : 'offline', colors.irc, off({ nick }))
+        )
+      }
+      if (separable) {
+        content.appendChild(
+          says(
+            messenger.relay === null
+              ? '"not them" takes one off: when they write next, it comes as a message request. what was said so far stays here.'
+              : 'if one of these is someone else, use your phone to take it off.'
+          )
         )
       }
       this._places(contact, name, placed)
@@ -1000,6 +1027,11 @@ export default class ContactScreen {
           ' if you know them from somewhere else, join the two below.'
       )
     )
+  }
+
+  _takeOff(contact: Contact, address: Named): void {
+    this.ui.messenger.takeOff(contact, address)
+    this.render()
   }
 
   _notThem(contact: Contact, key: string): void {
