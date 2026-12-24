@@ -1822,6 +1822,9 @@ export default class Ui extends EventEmitter {
       const found = this.sharing?.member(key) ?? null
       if (found !== null) return this.profiling.member(found.member)
     }
+    // Not a contact's by a nick, which anyone can take: their picture is what
+    // chats and notifications show them by. Their info says whose words it has.
+    if (contact.saved && contact.nostr.length === 0) return null
     return this.shownBy(this.publicOf(contact))
   }
 

@@ -561,6 +561,20 @@ test('a nick says nothing of somebody whose key you know', async (t) => {
   t.equal(ui.picture(ana), null)
 })
 
+test("whoever takes a contact's nick isn't shown with their own picture as them", async (t) => {
+  const relay = new Relay([
+    signed(EVE, write(profile('Eve', { picture: picture(), irc: ['ana@' + HOST] })))
+  ])
+  const { messenger, ui, publics } = screens(t, relay)
+  const ana = messenger.addContact({ name: 'ana', nick: 'ana', saved: false })
+  publics.seen('ana', realname(keyOf(EVE)))
+  publics.ofNick('ana')
+  await asked()
+  t.ok(ui.picture(ana), 'a stranger is who their nick says')
+  messenger.save(ana, true)
+  t.equal(ui.picture(ana), null)
+})
+
 test('making your profile public is a switch, off, that says what it gives away', async (t) => {
   const made: boolean[] = []
   const { ui, setup, profiling } = screens(t, new Relay(), {
