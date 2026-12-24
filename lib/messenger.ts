@@ -1062,6 +1062,7 @@ export default class Messenger extends EventEmitter {
       .sort((a, b) => a.time - b.time)
     this._threads.set(contact.id, thread)
     this._threads.delete(other.id)
+    this._blocks.delete(other.id)
     this._read.delete(other.id)
 
     // Known only from a place, with a name only that place gave: the other's.
@@ -2069,6 +2070,7 @@ export default class Messenger extends EventEmitter {
     if (moved.length > 0) this._threads.set(to, all)
     if (read !== undefined) this._read.set(to, read.id)
     this._threads.delete(from)
+    this._blocks.delete(from)
     this._read.delete(from)
   }
 
@@ -2127,6 +2129,7 @@ export default class Messenger extends EventEmitter {
     this.contacts.remove(contact)
     this.emit('forgotten', contact.id)
     this._threads.delete(contact.id)
+    this._blocks.delete(contact.id)
     this._read.delete(contact.id)
     this.emit('contacts')
     this._ask({ type: 'forget', contact: contact.id, last: lastKnown(thread) })
@@ -3729,10 +3732,11 @@ export default class Messenger extends EventEmitter {
     if (why !== null) return this._hide(contact, msg, why)
 
     // An emoji on a message is one from each person, however alike they read.
-    // Nor a rule drawn between the lines of a paste.
-    const block = paced && this._continues(contact, msg)
-    const drawn = block && !/[\p{L}\p{N}]/u.test(msg.text)
-    if (foldable(msg.text) && !isReaction(msg) && !drawn) {
+    // Nor is a line of a paste a copy of one before it there, as in code: only
+    // the same one over and over is.
+    const block = paced && this._continues(contact, msg) ? this._blocks.get(contact.id)! : null
+    const again = block !== null && same(block.last) === same(msg.text)
+    if (foldable(msg.text) && !isReaction(msg)) {
       const words = same(msg.text).toLowerCase()
       // A contact joined across paths saying it over the other one is a
       // twin, folded as one message in _push, not a repeat.
@@ -3742,6 +3746,7 @@ export default class Messenger extends EventEmitter {
         msg.time - REPEAT_WINDOW,
         (m) =>
           m.state === 'received' &&
+          (m !== block?.msg || again) &&
           m.text.split('\n').some((line) => same(line).toLowerCase() === words) &&
           this.standing(contact, m) !== 'trusted' &&
           (sender === null || m.via === msg.via || this._senderOf(contact, m) !== sender)

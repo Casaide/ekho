@@ -117,7 +117,7 @@ Tap a message for the rest: the path it took, how many hops, and why it failed.
 
 IRC sends every line as a message of its own, so someone pasting a list or some code reaches you as many. ekho puts the lines back together: one message, with its line breaks and indents, one notification, and one to answer. A reply or a reaction to any of its lines shows on it.
 
-It goes by speed: lines from one person that come faster than anyone types. Short messages typed one after another stay apart. Lines that waited while your phone slept arrive together however they were written, so those stay apart too. What you paste goes out the same way: people using ekho see one message, and other IRC apps a line for each.
+It goes by speed: lines from one person that come faster than anyone types. Short messages typed one after another stay apart. Lines that waited while your phone slept stay apart too, as they arrive together however they were written. What you paste goes out the same way: people using ekho see one message, and other IRC apps a line for each.
 
 ## Replies and reactions
 

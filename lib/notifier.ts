@@ -66,8 +66,8 @@ export default class Notifier {
   _woken: { contact: string; from: string; text: string; at: number }[]
   // When someone not proven last named us in each channel and it was shown.
   _named: Map<string, number>
-  // The last message told of.
-  _told: Message | null
+  // Messages told of, so the rest of a paste isn't.
+  _told: WeakSet<Message>
   // Old lines waiting to be one notification, by conversation: the last.
   _gathered: Map<string, { msg: Message; timer: ReturnType<typeof setTimeout> }>
 
@@ -98,7 +98,7 @@ export default class Notifier {
     this._woken = []
     this._named = new Map()
     this._gathered = new Map()
-    this._told = null
+    this._told = new WeakSet()
 
     messenger.on('message', (msg: Message, contact: Contact) => this._onmessage(msg, contact))
     messenger.on('more', (line: Message, msg: Message, contact: Contact) =>
@@ -209,8 +209,8 @@ export default class Notifier {
     if (this.elsewhere(msg)) return
     // Even on screen: its wake-up stands for it and nothing said later.
     const woken = this._wasWoken(contact, msg)
-    if (woken) this._told = whole
-    if (this.foreground || woken || this._told === whole) return
+    if (woken) this._told.add(whole)
+    if (this.foreground || woken || this._told.has(whole)) return
     const all = contact.channel && this.messenger.notifies(contact) === 'all'
     if (contact.channel && !all && !this._naming(contact, msg.text)) return
     // Anyone not proven naming you, at most once a minute a channel: anyone
@@ -220,7 +220,7 @@ export default class Notifier {
       if (now - (this._named.get(contact.id) ?? -Infinity) < 60_000) return
       this._named.set(contact.id, now)
     }
-    this._told = whole
+    this._told.add(whole)
     if (this.messenger.isRequest(contact)) return this._request(msg, contact)
     if (all && this.messenger.now() - msg.time > OLD) return this._gather(contact, msg)
     // Through Do Not Disturb only when it's proven to be from someone you

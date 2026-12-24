@@ -121,10 +121,17 @@ test('lines the server says come from another login are never joined', (t) => {
 })
 
 test('a line that comes twice in a paste is there twice', (t) => {
-  const { say, texts } = setup()
+  const { hills, say, texts } = setup()
   const lines = ['if (cold) {', '  wait()', '}', 'if (dark) {', '  wait()', '}']
   for (const line of lines) say(line)
   t.deepStrictEqual(texts(), [lines.join('\n')])
+
+  const long = ['if (cold) {', '  log("same words here")', '}', '  log("same words here")', '}']
+  for (const line of long) say(line, { to: '#hills', nick: 'maria' })
+  t.deepStrictEqual(texts(hills), [long.join('\n')], 'from a stranger in a channel too')
+
+  for (let i = 0; i < 5; i++) say('cheap lamps at lamps today', { to: '#hills', nick: 'seller' })
+  t.equal(texts(hills)[1], 'cheap lamps at lamps today', 'one line over and over still folds')
 })
 
 test('a linked device shows the whole paste, and hears of a later line naming you', (t) => {
@@ -213,12 +220,16 @@ test('an answer to any line of a paste shows on it', (t) => {
   t.equal(messenger.thread(georgi)[1].text, '↩️ "georgi: Packing list:…": on it')
 })
 
-test('a paste notifies once', (t) => {
-  const { say, notifier, shown } = setup()
+test('a paste notifies once, whoever else writes meanwhile', (t) => {
+  const { c, messenger, say, notifier, shown } = setup()
+  messenger.addContact({ nicks: ['maria'], saved: true })
   notifier.foreground = false
-  for (const line of LIST) say(line)
-  say('see you there', { nick: 'maria', to: '#hills' })
-  t.deepStrictEqual(shown, ['georgi: Packing list:'])
+  for (const line of LIST) {
+    say(line)
+    say(line, { nick: 'maria' })
+    c.tick(2000)
+  }
+  t.deepStrictEqual(shown, ['georgi: Packing list:', 'maria: Packing list:'])
 })
 
 test('a channel paste naming you further down notifies, once', (t) => {
