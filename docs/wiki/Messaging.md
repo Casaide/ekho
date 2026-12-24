@@ -162,7 +162,7 @@ A channel line mentioning you notifies you, unless you set that channel to **not
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-link.png" width="230" align="right" alt="A link from a contact, shown as a preview with its title and picture">
 
 - Links are tappable, and tapping a message with a link opens it.
-- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **copy link**: hold the message to get to them.
+- Once a link has something to show, its preview, picture or player takes the link's place, with any words around it above. The full address is in the message's details, with **copy link**: hold the message, or tap the line under a player, to get to them.
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
