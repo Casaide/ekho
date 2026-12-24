@@ -11,6 +11,8 @@ The Mac then shows "via your phone" with what the phone can send on, and your co
 
 **Anything you do on the Mac happens on the phone too:** saving, renaming or deleting someone, muting someone in a public chat, following a place or ntfy topic, joining a channel. Reading a chat on one reads it on the other, so neither keeps notifying. Lines hidden as spam show as "N hidden" on both.
 
+**The usual shortcuts work** wherever you type: Cmd+C, Cmd+X and Cmd+V to copy, cut and paste, and Cmd+A to select all. Cmd+Q quits ekho.
+
 - **Unlink** on the Mac, or **forget** the Mac on the phone, to undo it. The Mac goes back to its own paths straight away, no restart needed. A device you forget gets nothing new, but keeps the messages it already has.
 - Update both together: a phone on a newer ekho asks the Mac to update.
 

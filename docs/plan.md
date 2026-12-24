@@ -95,6 +95,7 @@ First step, built (not yet tried on devices):
 - [x] Contacts, requests, mutes, reads, joins, places and topics from a linked device back to the phone; reads both ways; hidden lines, bridged places and phones close by mirrored
 - [x] Link a device from the first run, and link or unlink without a restart
 - [ ] A blind peer for the feed, so a linked device catches up while the phone is away
+- [x] Copy, cut, paste and select all with the keyboard on the Mac (`lib/app-menu/`)
 - [x] An always-on device (a Pi) keeps IRC and the phone replays what it saw (`keeper.ts`, `lib/keeping.ts`): replaced by per-device history cores below
 - [x] Each device records its own carriers into its own history core; linked devices replicate it and see each other's IRC as a path; whichever holds the nick records IRC and they never ghost each other (anypath `history`)
 - [x] Try the always-on device on a Raspberry Pi
