@@ -574,7 +574,7 @@ export default class Thread {
     this._grow()
 
     this._about = icon('info', () => this.ui.toggleInfo())
-    this._controls = button('controls', () => this.ui.open('controls'), chip(colors.accent))
+    this._controls = button('controls', () => this.ui.select(this.ui.selected), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -852,7 +852,7 @@ export default class Thread {
     const room = contact.fleet !== null
     this._controls.style = {
       ...this._controls.style,
-      display: room && this.ui.linking.role !== 'linked' ? 'flex' : 'none'
+      display: this.ui.controlled(contact) ? 'flex' : 'none'
     }
     // Its info is a tap on its name, as everyone's is.
     this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }

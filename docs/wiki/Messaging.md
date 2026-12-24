@@ -21,7 +21,7 @@ A message never goes two ways at once: a gateway copies one path onto the other,
 
 If you use [ntfy](https://ntfy.sh) for notifications from your own services, follow its topics in ekho instead of running the ntfy app. In **settings**, open **ntfy** and type a topic's URL (`https://your-server/topic`). ekho follows none for you.
 
-- **A feed.** Each topic is a feed of its alerts in your chats, newest first, with their titles, emoji and pictures. Urgent ones are outlined in red, and minor ones are dimmed and notify without a sound. Tap an alert for its tags, its links in full and to copy it.
+- **A feed.** Each topic is a feed of its alerts in your chats, the newest at the bottom, with their titles, emoji and pictures. Urgent ones are outlined in red, and minor ones are dimmed and notify without a sound. Tap an alert for its tags, its links in full and to copy it.
 - **Pictures and links.** A picture shows by itself only when it's kept on the topic's own server, and only the latest ones when there are many; anything else is a link that says where it goes. Buttons an alert carries aren't offered, as they could act on your home network.
 - **Notifications.** Every alert notifies you while ekho is in the background, or none if you choose **nothing** in the topic's info.
 - **Posting.** Tap the topic's name and write under **post to this topic**. **unfollow** is there too.
