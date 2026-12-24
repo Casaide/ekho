@@ -4674,7 +4674,13 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   })
   stream.serve(':pat!u@h PRIVMSG #hills :four\r\n')
   ui.render()
-  await until(() => shorter?.contentOffset.y === 30)
+  // Drawn for the line, and by the test: the last of those is the one to scroll.
+  let last: any = null
+  while (last !== shorter || last === null) {
+    last = shorter
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  await until(() => shorter.contentOffset.y === 30)
   shorter.contentOffset = { y: 5 }
   await until(() => sheet().box === shorter)
   t.equal(shorter.contentOffset.y, 5, 'where the reader went')
