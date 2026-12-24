@@ -33,8 +33,7 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
         contact !== null
           ? ui.face(contact)
           : avatar(nameSeed(person.nicks[0]?.nick ?? person.nodes[0]?.id ?? person.name), 38, {
-              picture: publicPicture(ui, person),
-              name
+              picture: publicPicture(ui, person)
             }),
         view({ flex: 1, gap: 3 }, [
           view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -45,11 +44,13 @@ export function personRow(ui: Ui, person: Person, contact: Contact | null): any 
             dot(online)
           ]),
           text(
-            online
-              ? 'online'
-              : contact !== null && onlyInPlaces(contact)
-                ? 'on bitchat'
-                : 'offline',
+            style.say(
+              online
+                ? 'online'
+                : contact !== null && onlyInPlaces(contact)
+                  ? 'on bitchat'
+                  : 'offline'
+            ),
             { color: online ? colors.accent : colors.muted, fontSize: 11 },
             1
           )
@@ -67,7 +68,7 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   const contact = messenger.sender(msg)
   const name = contact !== null && !isPassing(contact) ? displayName(contact) : who.name
   const row = view({ flexDirection: 'row', gap: 12, paddingVertical: 8 }, [
-    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38, { name }),
+    contact !== null ? ui.face(contact) : avatar(nameSeed(who.name), 38),
     view({ flex: 1, gap: 3 }, [
       text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
       text(

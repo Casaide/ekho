@@ -1,6 +1,19 @@
 import type Ui from './index.ts'
 import type { Sender } from '../messenger.ts'
-import { colors, view, text, scroll, button, chip, clear, label, back } from './kit.ts'
+import {
+  colors,
+  view,
+  text,
+  scroll,
+  button,
+  chip,
+  clear,
+  label,
+  back,
+  topBar,
+  titled,
+  crumbs
+} from './kit.ts'
 import style from './style.ts'
 
 // `~/muted`: people hidden in public chats, or from a private channel whose
@@ -16,24 +29,7 @@ export default class MutedScreen {
     this.ui = ui
     this._list = scroll({ padding: 18, gap: 10 })
     this.root = view({ flex: 1 }, [
-      view(
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 14,
-          paddingVertical: 10
-        },
-        [
-          back(() => this.ui.back()),
-          text(style.path('~/') + style.say('muted'), {
-            color: colors.text,
-            fontSize: 15,
-            fontWeight: 'bold',
-            flex: 1
-          })
-        ]
-      ),
+      topBar([back(() => this.ui.back()), titled(crumbs('~/', 'muted'))]),
       this._list
     ])
   }
@@ -43,10 +39,9 @@ export default class MutedScreen {
     const content = this._list.content
     clear(content)
 
-    content.appendChild(label('muted'))
     const muted = messenger.muted()
     if (muted.length === 0) {
-      content.appendChild(note('nobody. hold a line in a chat to mute who wrote it.'))
+      content.appendChild(note('nobody. tap a line in a chat, then details, to mute who wrote it.'))
     }
     for (const sender of muted) {
       content.appendChild(row(sender, 'unmute', () => messenger.unmute(sender.key)))
@@ -63,7 +58,11 @@ export default class MutedScreen {
 
 function row(sender: Sender, action: string, onpress: () => void): any {
   return view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-    text(sender.name + '  ' + path(sender.key), { color: colors.text, fontSize: 13, flex: 1 }, 1),
+    text(
+      style.say(sender.name + '  ' + path(sender.key), [sender.name]),
+      { color: colors.text, fontSize: 13, flex: 1 },
+      1
+    ),
     button(action, onpress, chip(colors.muted))
   ])
 }

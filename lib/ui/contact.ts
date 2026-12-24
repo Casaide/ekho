@@ -1,6 +1,6 @@
 import type Ui from './index.ts'
 import { standing as machineStanding } from './machines.ts'
-import { standing as roomStanding } from './controls.ts'
+import { standing as roomStanding, roomLine } from './controls.ts'
 import {
   canTakeOff,
   displayName,
@@ -51,7 +51,8 @@ import {
   topBar,
   titled,
   barButton,
-  dayLabel
+  dayLabel,
+  date
 } from './kit.ts'
 import style from './style.ts'
 
@@ -209,7 +210,7 @@ export default class ContactScreen {
       )
     }
     if (this.pick.error !== null) {
-      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
     }
     if (!sharing?.has(contact.id)) return
 
@@ -267,7 +268,7 @@ export default class ContactScreen {
     if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
     const content = this._body.content
     if (this.pick.error !== null) {
-      content.appendChild(text(this.pick.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
     }
     const set = (profiling.given(contact)?.picture ?? null) !== null
     content.appendChild(
@@ -295,7 +296,7 @@ export default class ContactScreen {
       const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
       const face = saved
         ? this.ui.face(saved)
-        : avatar('key:' + member.key, 38, { picture: profiling.member(member), name: called })
+        : avatar('key:' + member.key, 38, { picture: profiling.member(member) })
       content.appendChild(
         press(
           view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
@@ -404,7 +405,7 @@ export default class ContactScreen {
       )
     )
     if (leaving.error !== null) {
-      content.appendChild(text(leaving.error, { color: colors.failed, fontSize: 11 }))
+      content.appendChild(text(style.say(leaving.error), { color: colors.failed, fontSize: 11 }))
     }
     const drop = () => {
       // Its slot now: the radio can go, or change, before the tap.
@@ -606,11 +607,14 @@ export default class ContactScreen {
               }
             ),
             text(
-              proof.path === 'machine'
-                ? 'from adding it'
-                : proof.how === 'met'
-                  ? 'from meeting ' + name
-                  : 'sent later by ' + name,
+              style.say(
+                proof.path === 'machine'
+                  ? 'from adding it'
+                  : proof.how === 'met'
+                    ? 'from meeting ' + name
+                    : 'sent later by ' + name,
+                [name]
+              ),
               {
                 color: colors.muted,
                 fontSize: 11
@@ -622,7 +626,10 @@ export default class ContactScreen {
     }
     if (contact.machine !== null) return
     content.appendChild(
-      text('// ekho knows their messages by these.', { color: colors.muted, fontSize: 11 })
+      text(style.label('ekho knows their messages by these.').words, {
+        color: colors.muted,
+        fontSize: 11
+      })
     )
     // Their IRC login: no check, only a warning when it's someone else's.
     for (const login of contact.logins) {
@@ -694,20 +701,34 @@ export default class ContactScreen {
             ...(network === null ? [] : [networkMark(network)])
           ]),
           text(
-            contact.channel
-              ? roomOf(messenger, contact).info
-              : [
-                  this.ui.reachLine(contact),
-                  // What the icon means, in words.
-                  ...(network === null || onlyInPlaces(contact) ? [] : ['on ' + NETWORKS[network]]),
-                  known(contact),
-                  ...added(contact)
-                ].join(' · '),
+            style.say(
+              contact.channel
+                ? roomOf(messenger, contact).info
+                : [
+                    this.ui.reachLine(contact),
+                    // What the icon means, in words.
+                    ...(network === null || onlyInPlaces(contact)
+                      ? []
+                      : ['on ' + NETWORKS[network]]),
+                    known(contact),
+                    ...added(contact, messenger.now())
+                  ].join(' · '),
+              // What's wrong in a room begins with the name a thing gave itself.
+              [
+                contact.id,
+                contact.room ?? '',
+                contact.fleet !== null && roomLine(this.ui, contact).wrong
+                  ? this.ui.reachLine(contact)
+                  : ''
+              ]
+            ),
             { color: colors.muted, fontSize: 11 }
           )
         ])
       ])
     )
+
+    this._first(contact)
 
     if (givenKey(contact) !== null) this._givePicture(contact)
     else if (contact.channel) this._picture(contact, name)
@@ -736,10 +757,12 @@ export default class ContactScreen {
       }
       content.appendChild(
         text(
-          'profile ' +
-            (via === 'phone' ? 'from their phone' : 'from them over nostr') +
-            ' · ' +
-            dayLabel(profile.v, messenger.now()),
+          style.say(
+            'profile ' +
+              (via === 'phone' ? 'from their phone' : 'from them over nostr') +
+              ' · ' +
+              dayLabel(profile.v, messenger.now())
+          ),
           { color: colors.muted, fontSize: 11 }
         )
       )
@@ -756,8 +779,17 @@ export default class ContactScreen {
 
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
-    if (!placed) {
-      content.appendChild(label('how ekho reaches ' + name + ' · first that works', [name]))
+    // In order only where there's more than one.
+    const ways = contact.channel
+      ? roomOf(messenger, contact).paths.length
+      : contact.nodes.length +
+        contact.nostr.length +
+        contact.nicks.length +
+        (contact.fleet === null ? 0 : 1) +
+        (contact.machine === null ? 0 : 1)
+    if (!placed && ways > 0) {
+      const first = ways > 1 ? ' · first that works' : ''
+      content.appendChild(label('how ekho reaches ' + name + first, [name]))
     }
 
     let order = 1
@@ -776,7 +808,7 @@ export default class ContactScreen {
         flex: end === null ? 0 : 1
       })
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-        text(String(order++), { color: colors.muted, fontSize: 12 }),
+        ...(ways > 1 ? [text(String(order++), { color: colors.muted, fontSize: 12 })] : []),
         text(style.say(network), { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
         text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
         ...(end === null ? [stands] : [])
@@ -796,7 +828,8 @@ export default class ContactScreen {
 
     if (contact.channel) {
       for (const path of roomOf(messenger, contact).paths) {
-        content.appendChild(row(path.network, path.address, '', path.color))
+        const network = path.network === 'lora' ? 'radio' : path.network
+        content.appendChild(row(network, path.address, '', path.color))
       }
 
       // Places a bridge copies into this channel, each one tap from its own
@@ -934,6 +967,7 @@ export default class ContactScreen {
         this._proofs(contact, name)
       } else {
         if (!placed) {
+          content.appendChild(label('add another way to reach ' + name, [name]))
           content.appendChild(this._link)
           this._connecting(contact, name)
           this._direct(contact, name)
@@ -963,29 +997,6 @@ export default class ContactScreen {
       }
     }
 
-    if (placed) {
-      const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
-      for (const chat of chats) {
-        if (chat === null) continue
-        content.appendChild(
-          button('open ' + displayName(chat), () => this.ui.select(chat), {
-            ...primary(),
-            names: [displayName(chat)]
-          })
-        )
-      }
-    } else {
-      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
-      content.appendChild(button(open, () => this.ui.select(contact), primary()))
-      const pinned = this.ui.isPinned(contact)
-      content.appendChild(
-        button(
-          pinned ? 'unpin from the top of chats' : 'pin to the top of chats',
-          () => this.ui.pin(contact, !pinned),
-          chip(pinned ? colors.muted : colors.accent)
-        )
-      )
-    }
     if (isTopic(contact)) {
       const unfollow = () => this.ui.actions.unfollowTopic(contact.id)
       content.appendChild(button('unfollow', unfollow, chip(colors.failed)))
@@ -999,23 +1010,60 @@ export default class ContactScreen {
         )
       }
     } else if (!contact.channel) {
-      content.appendChild(
-        contact.saved
-          ? button('remove from contacts', () => this._save(false), chip(colors.muted))
-          : button('save to contacts', () => this._save(true), chip(colors.accent))
-      )
+      if (contact.saved) {
+        content.appendChild(
+          button('remove from contacts', () => this._save(false), chip(colors.muted))
+        )
+      }
       if (contact.room !== null && !contact.saved) {
         content.appendChild(
           button('mute and delete this chat', () => this._mute(contact), chip(colors.failed))
         )
         content.appendChild(
-          text(style.say('nothing more from them reaches you. unmute them in settings › muted.'), {
-            color: colors.muted,
-            fontSize: 11
-          })
+          text(
+            style.say(
+              'nothing more from them reaches you. unmute them in settings › messages › muted.'
+            ),
+            {
+              color: colors.muted,
+              fontSize: 11
+            }
+          )
         )
       }
     }
+  }
+
+  // What this page is opened for most, under the name. What takes something
+  // away stays at the end.
+  _first(contact: Contact): void {
+    const { messenger } = this.ui
+    const does: any[] = []
+    // Known from Bitchat places alone, there's no writing to them but there.
+    if (onlyInPlaces(contact)) {
+      const chats = new Set(contact.geo.map((g) => messenger.placeChat(g.cell)))
+      for (const chat of chats) {
+        if (chat === null) continue
+        does.push(
+          button('open ' + displayName(chat), () => this.ui.select(chat), {
+            ...primary(),
+            names: [displayName(chat)]
+          })
+        )
+      }
+    } else {
+      const open = isTopic(contact) ? 'see its alerts' : contact.fleet !== null ? 'open' : 'message'
+      const pinned = this.ui.isPinned(contact)
+      does.push(
+        button(open, () => this.ui.select(contact), primary()),
+        button(pinned ? 'unpin' : 'pin', () => this.ui.pin(contact, !pinned), chip(colors.text))
+      )
+    }
+    if (!contact.saved && !contact.channel && contact.fleet === null) {
+      does.push(button('save to contacts', () => this._save(true), chip(colors.accent)))
+    }
+    if (does.length === 0) return
+    this._body.content.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, does))
   }
 
   // Who's in a channel now, as IRC says.
@@ -1359,14 +1407,11 @@ function known(contact: Contact): string {
 
 // Added in person, and when: a fact like any other, no mark of trust. Saving
 // someone is that.
-function added(contact: Contact): string[] {
+function added(contact: Contact, now: number): string[] {
   if (contact.machine !== null || contact.verified === null) return []
   if (contact.verified === 0) return ['added in person']
-  const date = new Date(contact.verified)
-  return ['added in person ' + date.getDate() + ' ' + MONTHS[date.getMonth()]]
+  return ['added in person ' + date(contact.verified, now)]
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function shortKey(key: string): string {
   return key.slice(0, 4) + '…' + key.slice(-4)

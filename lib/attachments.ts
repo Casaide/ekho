@@ -7,6 +7,11 @@ import type Messenger from './messenger.ts'
 import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
 
+// Why no file can go to someone: this is a linked device or a computer that
+// can't, it's a chat with everyone or a machine, or they're not connected on
+// ekho, or not in your contacts.
+export type NoFile = 'linked' | 'computer' | 'channel' | 'machine' | 'unconnected' | 'unsaved'
+
 export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
   // device sends none.
@@ -121,17 +126,16 @@ export default class Attachments extends EventEmitter {
     return this._take !== null
   }
 
-  // Why no file can go to a contact, in words for the user, or null when
-  // one can.
-  why(contact: Contact): string | null {
-    if (this._messenger.mirrored) return 'send it from your phone'
-    if (this._pick === null) return "this computer can't yet"
-    if (contact.channel) return 'only in private chats for now'
-    if (!contact.saved) return 'only to people in your contacts'
-    if (contact.nostr.length === 0 && contact.ble.length === 0) {
-      return 'connect with them on ekho first'
-    }
-    return null
+  // Why no file can go to a contact, or null when one can: said by the screens
+  // (lib/ui/unsendable.ts).
+  why(contact: Contact): NoFile | null {
+    if (this._messenger.mirrored) return 'linked'
+    if (this._pick === null) return 'computer'
+    if (contact.channel) return 'channel'
+    if (contact.machine !== null) return 'machine'
+    // Before being saved, as connecting does that too.
+    if (contact.nostr.length === 0 && contact.ble.length === 0) return 'unconnected'
+    return contact.saved ? null : 'unsaved'
   }
 
   // Whether a file to or from them means saying yes to connecting directly,

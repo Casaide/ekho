@@ -36,6 +36,22 @@ export default function sigil(seed: string): number[] {
   return cells
 }
 
+// The same picture as five bars, for a calmer look: the lit stretch of each
+// column in cells from the top, null where it stays dark.
+export function bars(seed: string): ({ top: number; length: number } | null)[] {
+  const cells = sigil(seed)
+  return Array.from({ length: COLUMNS }, (_, column) => {
+    const lit = Array.from({ length: ROWS }, (_, row) => row).filter(
+      (row) => cells[row * COLUMNS + column] > 0
+    )
+    return lit.length === 0 ? null : { top: lit[0], length: lit.length }
+  })
+}
+
+// How the bars are lit, over tracks as long as they could be.
+export const BAR_LIGHT = 0.65
+export const TRACK_LIGHT = 0.1
+
 // What a person's picture is drawn from: the first phone of theirs met in
 // person, whose key never changes, else their Nostr key, else their nick (as
 // a bridge names their radio, `ana|mt` is `ana`), else their node. Anyone can

@@ -1,3 +1,4 @@
+import { invite } from '../lib/connect.ts'
 import tap from 'bare-tap'
 import fs from 'bare-fs'
 import os from 'bare-os'
@@ -389,9 +390,108 @@ test('nothing picked, an empty file and nobody to send to', async (t: any) => {
   const { attachments, messenger } = ana
   t.equal(attachments.why(ana.contact), null)
   const stranger = messenger.contacts.add({ nick: 'joe' })
-  t.equal(attachments.why(stranger), 'only to people in your contacts')
+  t.equal(attachments.why(stranger), 'unconnected')
   messenger.save(stranger, true)
-  t.equal(attachments.why(stranger), 'connect with them on ekho first')
+  t.equal(attachments.why(stranger), 'unconnected', 'saving them is not enough')
+  messenger.save(ana.contact, false)
+  t.equal(attachments.why(ana.contact), 'unsaved')
+})
+
+test('who a photo cannot go to is said on its line, and a tap says why and what helps', async (t: any) => {
+  const { ana } = couple(t)
+  const { messenger, ui, contact } = ana
+  const says = (words: string) => shows(ana).some((s: string) => s.includes(words))
+  messenger.save(contact, false)
+  ui._thread._toggleMenu()
+  t.equal(shows(ana).filter((s: string) => s === 'contacts only').length, 2, 'photos and files')
+  await press(ui, 'take a photo')
+  t.ok(says("bo isn't one yet"))
+  t.notOk(shows(ana).includes('open the camera'))
+  await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'save to contacts')
+  t.ok(contact.saved)
+  t.ok(shows(ana).includes('open the camera'), 'saved, it goes on from there')
+  t.equal(ana.files.records.length, 0, 'and opens nothing by itself')
+
+  const joe = messenger.contacts.add({ nick: 'joe' })
+  const asks: string[] = []
+  messenger.connect = (who: any) => {
+    asks.push(who.id)
+    return who
+  }
+  ui.select(joe)
+  ui._thread._toggleMenu()
+  t.equal(shows(ana).filter((s: string) => s === 'connect first').length, 2)
+  await press(ui, 'send a file')
+  t.ok(says('to send joe photos and files, connect on ekho first'))
+  await press(ui, 'ask to connect')
+  t.deepStrictEqual(asks, [joe.id])
+  t.notOk(ui._thread.menu.open, 'the rest is up to them')
+
+  messenger.asked = () => true
+  ui._thread._toggleMenu()
+  await press(ui, 'send a file')
+  t.ok(says("you've asked"))
+  t.notOk(shows(ana).includes('ask to connect'), 'once is enough')
+
+  ui.setup.nostr = false
+  ui.render()
+  t.ok(says('turn on nostr in settings'))
+})
+
+test('someone who walks out of reach with the menu open is not sent to unasked', async (t: any) => {
+  const { ana } = couple(t)
+  let near = true
+  ana.attachments._near = () => near
+  ana.picks.push(new Uint8Array(5000))
+  ana.ui._thread._toggleMenu()
+  near = false
+  ana.ui.render()
+  await press(ana.ui, 'send a file')
+  t.ok(shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")))
+  t.equal(ana.picks.length, 1, 'nothing picked yet')
+  t.equal(ana.contact.direct, null)
+})
+
+test('someone who walks out of reach on the last step is said to be, first', async (t: any) => {
+  const { ana } = couple(t)
+  let near = true
+  ana.attachments._near = () => near
+  ana.picks.push(new Uint8Array(5000))
+  ana.messenger.save(ana.contact, false)
+  ana.ui._thread._toggleMenu()
+  await press(ana.ui, 'send a file')
+  await press({ root: ana.ui._thread.menu.root, render: () => ana.ui.render() }, 'save to contacts')
+  const warned = () =>
+    shows(ana).some((s: string) => s.includes("you'll each see the other's internet address"))
+  t.notOk(warned(), 'close by, nothing to say')
+  near = false
+  await press(ana.ui, 'choose a file')
+  t.equal(ana.picks.length, 1, 'nothing picked yet')
+  t.ok(warned())
+})
+
+test('a yes from the menu answers the asking it shows', async (t: any) => {
+  const { ana } = couple(t)
+  const { messenger, ui } = ana
+  const joe = messenger.contacts.add({ nick: 'joe' })
+  let ask: any = {
+    id: 1,
+    contact: joe.id,
+    text: invite({ key: '11'.repeat(32), code: 'aaaaaaaaaa' })
+  }
+  const said: any[] = []
+  messenger.asking = () => ask
+  messenger.connect = (who: any, to: any) => {
+    said.push(to)
+    return who
+  }
+  ui.select(joe)
+  ui._thread._toggleMenu()
+  await press(ui, 'send a file')
+  ask = { ...ask, id: 2 }
+  ui.render()
+  await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'connect')
+  t.deepStrictEqual(said, [ask])
 })
 
 test('only a saved contact can offer one, and deleting them ends it', async (t: any) => {
@@ -536,7 +636,7 @@ test('files shared from another app go once SEND is pressed, to who can take the
   ana.ui.receive(given)
   t.ok(shows(ana).includes('2 files · 8 KB'))
   t.ok(shows(ana).includes("// can't take files"))
-  t.ok(shows(ana).includes('connect with them on ekho first'), 'joe says why')
+  t.ok(shows(ana).includes('connect first'), 'joe says why')
   await press(ana.ui, 'joe')
   t.equal(ana.ui.page, 'share', 'and he is no button')
   await press(ana.ui, 'bo')

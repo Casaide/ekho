@@ -2,13 +2,20 @@ import native from 'bare-native'
 import type Ui from './index.ts'
 import type { Contact, LinkKind, Message, Reaction, Via } from '../types.ts'
 import { displayName, isPassing, onlyRelay, otherNames } from '../contacts.ts'
-import { EACH, RELAY_SEES, hostOf, whatConnects, whyConnect } from './contact.ts'
+import {
+  EACH,
+  RELAY_SEES,
+  hostOf,
+  namesIn as askNames,
+  whatConnects,
+  whyConnect
+} from './contact.ts'
 import { standing } from '../agreements.ts'
 import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -77,6 +84,7 @@ import {
   font,
   fitted,
   clear,
+  placeholder,
   detach,
   label,
   clock,
@@ -145,6 +153,28 @@ const { Clipboard, TextFragment, WebView } = native
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
+// How many of them show at once.
+const FIRST = 6
+// As tall as its details get before they scroll.
+const FACTS = 240
+
+// What shows of a tapped message, by its id: every reaction, and its details.
+interface Sheet {
+  id: number | null
+  emoji: boolean
+  facts: boolean
+  // How far down its details are scrolled, and the box they scroll in.
+  down: number
+  box: any
+}
+
+const closed = (): Sheet => ({
+  id: null,
+  emoji: false,
+  facts: false,
+  down: 0,
+  box: null
+})
 
 // What a state means, for the details of a message.
 export function meaning(msg: Message): string {
@@ -251,6 +281,8 @@ export default class Thread {
   _width: number
   _detail: any
   _open: Message | null
+  // Of the open message: whether every reaction shows, and its details.
+  _sheet: Sheet
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
@@ -303,6 +335,10 @@ export default class Thread {
   // What lights up in a message's view when a reply leads to it, and what's
   // lit now, with the colour it goes back to.
   _bubbles: WeakMap<any, any>
+  // What's said over each message, and whose name each stranger's is like,
+  // for one redraw: either can change with the next.
+  _saying: Map<Message, string>
+  _alikes: Map<string, Contact | null>
   // Emoji sent as lines of their own, by the message they're on, and those
   // lines, which aren't shown.
   _reacted: { on: Map<Message, Reaction[]>; lines: Map<Message, Message> }
@@ -384,6 +420,7 @@ export default class Thread {
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
+    this._sheet = closed()
     this._replyTo = null
     this._replying = view({ display: 'none' })
     this._adding = []
@@ -410,6 +447,8 @@ export default class Thread {
     this._put = 0
     this._scrolled = 0
     this._bubbles = new WeakMap()
+    this._saying = new Map()
+    this._alikes = new Map()
     this._reacted = { on: new Map(), lines: new Map() }
     this._lit = null
     this._placing = false
@@ -456,19 +495,15 @@ export default class Thread {
     this._askedOf = null
     this._here = null
     this._picked = new Map()
-    this._noteText = text('', { color: colors.text, fontSize: 12 })
+    // As the lock's words are: marked at its side, with a cross to put it away.
+    const note = style.composer.note()
+    this._noteText = text('', note.words)
     this._note = press(
-      view(
-        {
-          display: 'none',
-          padding: 8,
-          borderWidth: 1,
-          borderColor: colors.line,
-          borderRadius: style.corner.panel,
-          backgroundColor: colors.panel
-        },
-        [this._noteText]
-      ),
+      view({ ...note.box, display: 'none' }, [
+        view(note.bar),
+        this._noteText,
+        view(note.close, [glyph('clear', colors.muted)])
+      ]),
       () => this.say(null)
     )
     this._typing = null
@@ -522,6 +557,10 @@ export default class Thread {
       this._mark(this._input.value)
     })
     this.menu = new MessageOptions(this.ui)
+    // Back to writing: the keyboard takes the room the options were in.
+    this._input.on('focus', () => {
+      if (this.menu.open) this.menu.show(false)
+    })
     this.offers = new Offers()
     this._composer = new Composer(
       this._input,
@@ -542,7 +581,7 @@ export default class Thread {
     this._grow()
 
     this._about = icon('info', () => this.ui.toggleInfo())
-    this._controls = button('controls', () => this.ui.open('controls'), chip(colors.accent))
+    this._controls = button('controls', () => this.ui.select(this.ui.selected), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -630,8 +669,10 @@ export default class Thread {
         [
           text(
             mate
-              ? 'in ' + contact.room + ' with you · not in your contacts'
-              : 'message request · not in your contacts · reply to accept',
+              ? style.say('in ' + contact.room + ' with you · not in your contacts', [
+                  contact.room!
+                ])
+              : style.say('message request · not in your contacts · reply to accept'),
             { color: colors.muted, fontSize: 11 }
           ),
           view({ flexDirection: 'row', gap: 8 }, [
@@ -652,6 +693,7 @@ export default class Thread {
   // Someone you know from IRC or the radio asks to connect on ekho.
   _renderAsking(contact: Contact, ask: Message): void {
     const { messenger } = this.ui
+    const who = this.ui.called(contact).name
     this._request.appendChild(
       view(
         {
@@ -661,11 +703,11 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(this.ui.called(contact).name + ' wants to connect on ekho', {
+          text(style.say(who + ' wants to connect on ekho', [who]), {
             color: colors.text,
             fontSize: 12
           }),
-          text(whatConnects(messenger, ask), {
+          text(style.say(whatConnects(messenger, ask), askNames(messenger, ask)), {
             color: colors.muted,
             fontSize: 11,
             lineHeight: 16
@@ -685,6 +727,7 @@ export default class Thread {
   // Someone in your contacts wants to connect directly over the internet.
   _renderDirect(contact: Contact): void {
     const { messenger } = this.ui
+    const who = this.ui.called(contact).name
     this._request.appendChild(
       view(
         {
@@ -694,11 +737,11 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(this.ui.called(contact).name + ' wants to connect directly', {
+          text(style.say(who + ' wants to connect directly', [who]), {
             color: colors.text,
             fontSize: 12
           }),
-          text(EACH, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          text(style.say(EACH), { color: colors.muted, fontSize: 11, lineHeight: 16 }),
           view({ flexDirection: 'row', gap: 8 }, [
             button('allow', () => messenger.setDirect(contact, true), chip(colors.accent)),
             button('not now', () => messenger.setDirect(contact, false), chip(colors.muted))
@@ -722,12 +765,12 @@ export default class Thread {
           backgroundColor: colors.panel
         },
         [
-          text(name + ' wants your messages to use only this relay', {
+          text(style.say(name + ' wants your messages to use only this relay', [name]), {
             color: colors.text,
             fontSize: 12
           }),
           text(hostOf(url), { color: colors.nostr, fontSize: 12 }),
-          text(RELAY_SEES, { color: colors.muted, fontSize: 11, lineHeight: 16 }),
+          text(style.say(RELAY_SEES), { color: colors.muted, fontSize: 11, lineHeight: 16 }),
           view({ flexDirection: 'row', gap: 8 }, [
             button('allow', () => messenger.setOnlyRelay(contact, url), chip(colors.accent)),
             button('not now', () => messenger.setOnlyRelay(contact, null), chip(colors.muted))
@@ -756,19 +799,25 @@ export default class Thread {
         },
         [
           text(
-            'this place and the irc channel ' +
-              channel +
-              ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
+            style.say(
+              'this place and the irc channel ' +
+                channel +
+                ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
+              [channel]
+            ),
             { color: colors.soft, fontSize: 12, lineHeight: 18 }
           ),
           text(
-            'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
-              name +
-              ' moves into ' +
-              channel +
-              '; you can split it off again from ' +
-              channel +
-              "'s details.",
+            style.say(
+              'as one chat, each message shows once, marked where it came from, and what you write reaches both. ' +
+                name +
+                ' moves into ' +
+                channel +
+                '; you can split it off again from ' +
+                channel +
+                "'s details.",
+              [name, channel]
+            ),
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           ),
           view({ flexDirection: 'row', gap: 8 }, [
@@ -787,6 +836,8 @@ export default class Thread {
   render(): void {
     const contact = this.ui.selected
     if (contact === null) return
+    this._saying.clear()
+    this._alikes.clear()
 
     this._takeDraft(contact)
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
@@ -803,7 +854,7 @@ export default class Thread {
     this._private.style = {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }
-    // Their picture or initials beside their name, redrawn only when it changes.
+    // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
@@ -818,7 +869,7 @@ export default class Thread {
     const room = contact.fleet !== null
     this._controls.style = {
       ...this._controls.style,
-      display: room && this.ui.linking.role !== 'linked' ? 'flex' : 'none'
+      display: this.ui.controlled(contact) ? 'flex' : 'none'
     }
     // Its info is a tap on its name, as everyone's is.
     this._about.style = { ...this._about.style, display: room ? 'none' : 'flex' }
@@ -880,6 +931,9 @@ export default class Thread {
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
       ...thread.slice(-this._page).map((m) => this._mentioned(m)),
+      ...thread
+        .slice(-this._page)
+        .map((m) => (contact.channel && m.state === 'received' ? this._says(contact, m) : '')),
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
@@ -955,6 +1009,8 @@ export default class Thread {
     let day = -1
     let side: boolean | null = null
     let sealed: boolean | null = null
+    // The message just over this one, with nothing between them.
+    let last: { node: any; msg: Message } | null = null
     for (const msg of recent) {
       if (dayIndex(msg.time) !== day) {
         day = dayIndex(msg.time)
@@ -992,7 +1048,12 @@ export default class Thread {
         wanted.push(reuse('gap\u0000' + msg.id, () => view({ height: 10 })))
       }
       side = mine
-      const node = reuse(this._key(contact, msg), () => this._message(contact, msg))
+      const goesOn =
+        last !== null && wanted.at(-1) === last.node && this._goesOn(contact, last.msg, msg)
+      const node = reuse(this._key(contact, msg) + (goesOn ? '\u0000on' : ''), () =>
+        this._message(contact, msg, goesOn)
+      )
+      last = { node, msg }
       views.set(msg.id, node)
       wanted.push(node)
       hiddenRow(String(msg.id))
@@ -1154,6 +1215,8 @@ export default class Thread {
   }
 
   opened(): void {
+    // Not still open under another chat, where back would seem to do nothing.
+    this._open = null
     this.menu.show(false)
     this.offers.reset()
     this._page = PAGE
@@ -1309,151 +1372,227 @@ export default class Thread {
     ])
   }
 
-  // Tap a message for its details; tap it again, or close, to hide them.
+  // Tap a message for what to do with it; tap it again, or close, to hide that.
   _toggle(msg: Message): void {
     this._open = this._open !== null && this._open.id === msg.id ? null : msg
     this._emoji.value = ''
-    this._renderDetail(this.ui.selected!)
+    // Drawn again whole: the message it's for is marked.
+    this.render()
   }
 
+  // Back puts away what a tapped message opened; false if nothing is.
+  dismiss(): boolean {
+    if (this._open === null) return false
+    this._toggle(this._open)
+    return true
+  }
+
+  // What to do with a message: react and reply first, then the rest. What it is,
+  // how it came and who can read it are a tap further, in its details; only
+  // what's wrong with it shows at once.
   _renderDetail(contact: Contact): void {
+    // Drawn anew under the reader, as a line comes in: where they were in it.
+    const { box: was } = this._sheet
+    if (was !== null && !was.destroyed) this._sheet.down = was.contentOffset.y
+    this._sheet.box = null
     detach(this._emoji)
     clear(this._detail)
     const msg = this._open
     // Gone from this thread (another conversation, or joined away).
     if (msg === null || !this.ui.messenger.thread(contact).some((m) => m.id === msg.id)) {
       this._open = null
+      this._sheet = closed()
       this._detail.style = { display: 'none' }
       return
     }
-
-    const mine = msg.state !== 'received'
-    const row = (name: string, value: string, color: string = colors.text) =>
-      view({ flexDirection: 'row', gap: 10 }, [
-        text(name, { color: colors.muted, fontSize: 12, width: 56 }),
-        text(value, { color, fontSize: 12, flex: 1 })
-      ])
+    if (this._sheet.id !== msg.id) this._sheet = { ...closed(), id: msg.id }
+    const sheet = this._sheet
 
     this._detail.style = {
       padding: 14,
-      gap: 8,
+      paddingBottom: 6,
+      gap: 10,
       backgroundColor: colors.panel,
       borderWidth: 1,
       borderColor: colors.line
     }
+    for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
+    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
+    if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
+    const buttons = (nodes: any[]) => {
+      if (nodes.length === 0) return
+      this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, nodes))
+    }
+    buttons(this._again(contact, msg))
+    buttons(this._actions(msg))
+    const tall = { paddingVertical: 10 }
     this._detail.appendChild(
-      view({ flexDirection: 'row', alignItems: 'center' }, [
-        view({ flex: 1 }, [label('message')]),
-        link('close', () => this._toggle(msg))
+      view({ flexDirection: 'row', justifyContent: 'space-between' }, [
+        press(
+          view({ cursor: 'pointer', ...tall }, [
+            text(style.say(sheet.facts ? 'hide details' : 'details ›'), {
+              color: colors.muted,
+              fontSize: 13
+            })
+          ]),
+          () => {
+            sheet.facts = !sheet.facts
+            sheet.box = null
+            sheet.down = 0
+            this._renderDetail(contact)
+          }
+        ),
+        press(
+          view({ cursor: 'pointer', ...tall }, [
+            text(style.say('close'), { color: colors.muted, fontSize: 13 })
+          ]),
+          () => this._toggle(msg)
+        )
       ])
     )
-    const now = this.ui.messenger.now()
-    // Held by a relay and come in long after: it's where it was written.
-    const late = msg.late === true ? ' · reached you later' : ''
-    this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
-    this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
-    if (msg.source !== undefined) this._detail.appendChild(row('sent by', msg.source))
-    const sender = mine ? null : this.ui.messenger.sender(msg)
-    // Under a nick or a radio's name in a channel: whose it is, if you saved
-    // them, a tap from their info.
-    if (contact.channel && sender?.saved) {
-      // Something says it isn't from them: only that the nick is theirs.
-      const doubt = doubted(sender, msg)
-      const name = displayName(sender)
-      const whose = doubt
-        ? row('nick of', name + ' ›')
-        : row('contact', name + ', in your contacts ›', colors.accent)
-      whose.style = { ...whose.style, cursor: 'pointer' }
-      this._detail.appendChild(press(whose, () => this.ui.showInfo(sender)))
-      const names = doubt ? [] : otherNames(sender, msg.from)
-      if (names.length > 0) this._detail.appendChild(row('also', names.join(' · ')))
-    }
-    if (sender !== null) {
-      // One you never met has no key to go by, but how it's known is as true.
-      const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
-      const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
-      if (proven !== null) {
-        this._detail.appendChild(row('who', explain(proven, displayName(sender), msg, sender)))
-      }
-    }
-    if (!mine && msg.automated !== undefined) {
-      this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
-    }
-    const english = mine
-      ? (msg.wrote ?? null)
-      : (this.ui.translator?.translation(this._question(msg)) ?? null)
-    const report = mine ? null : parseReport(msg.text)
-    if (report === null && english !== null && english !== this._question(msg)) {
-      this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
-    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
-      this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
-    }
-    if (report !== null) {
-      this._detail.appendChild(row('signal', reportSignal(report)))
-      // Every radio it came through too, as they sent it.
-      this._detail.appendChild(row('report', msg.text))
-    }
-    // In full, as its card doesn't say it. A radio's or channel's is only to
-    // copy: a channel's holds its key.
-    const urls = links(msg.text)
-    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
-      this._detail.appendChild(row('link', lines(url, this._linkWidth()).join('\n')))
-    }
-    this._detail.appendChild(
-      row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
-    )
-    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
-      const names = who.map((r) =>
-        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
-      )
-      this._detail.appendChild(row(emoji, names.join(', ')))
-    }
-    const lock = privacyOf(this.ui.messenger, contact, msg)
-    this._detail.appendChild(
-      row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
-    )
-    this._detail.appendChild(
-      row(
-        'state',
-        msg.state + ' · ' + meaning(msg),
-        msg.state === 'failed' ? colors.failed : colors.text
-      )
-    )
+    if (!sheet.facts) return
+    const facts = view({ gap: 8 }, this._facts(contact, msg))
+    const box = view({}, [facts])
+    this._detail.appendChild(box)
+    // With a long message among them they'd push the message box off the screen:
+    // they scroll then. What scrolls has no height of its own, so it's known only
+    // once they're laid out, at the end of this turn.
+    queueMicrotask(() => {
+      if (box.destroyed || !(facts.measure().height > FACTS)) return
+      detach(facts)
+      const long = scroll({}, { height: FACTS })
+      long.content.appendChild(facts)
+      box.appendChild(long)
+      this._down(sheet, long)
+    })
+    buttons(this._judging(contact, msg))
+  }
 
+  // To where the reader was in the details, once there's that much to scroll:
+  // it's laid out at the end of this turn, and Android's can take longer. Until
+  // then another redraw keeps the place it was going to. What's shorter now ends
+  // above that place; `got` is as far as it went, and above that the reader has
+  // scrolled since.
+  _down(sheet: Sheet, long: any, tries = 100, got = 0): void {
+    if (sheet.down === 0) {
+      sheet.box = long
+      return
+    }
+    setTimeout(() => {
+      if (long.destroyed) return
+      const moved = long.contentOffset.y < got
+      if (!moved) long.contentOffset = { y: sheet.down }
+      const { y } = long.contentOffset
+      if (!moved && tries > 0 && Math.abs(y - sheet.down) > 1) {
+        return this._down(sheet, long, tries - 1, y)
+      }
+      sheet.box = long
+    }, 16)
+  }
+
+  // What matters before anything is done with it: that it failed and why, that
+  // it may not be from who it says, and that it's open where the chat is private.
+  _wrongs(contact: Contact, msg: Message): any[] {
+    const { messenger } = this.ui
+    const says = (words: string, color: string, names: string[] = []) =>
+      text(style.say(words, names), { color, fontSize: 13, lineHeight: 18 })
+    const wrongs = []
+    if (msg.state === 'failed') wrongs.push(says(meaning(msg), colors.failed))
+    // Not once another of ours went.
+    const ours = this._reactions(msg).filter((r) => r.address === null)
+    const last = ours.at(-1)
+    if (last?.state === 'failed') {
+      wrongs.push(says('your ' + last.emoji + ' failed: try again', colors.failed))
+    }
+    const sender = msg.state === 'received' ? messenger.sender(msg) : null
+    const trust = sender === null ? null : messenger.trust(msg)
+    if (sender !== null && trust === 'suspect') {
+      const name = displayName(sender)
+      const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
+      wrongs.push(says(explain(trust, name, msg, sender), colors.irc, names))
+    }
+    // Said by the message box already where the chat is open too.
+    const chat = privacy(messenger, contact, this._via(contact)).word
+    if (wentPrivate(messenger, contact, msg) === false && chat !== 'not private') {
+      wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
+    }
+    return wrongs
+  }
+
+  // The reactions used most, in one row a thumb hits; the others, and a field for
+  // any emoji, behind the last. On the message itself over LoRa; elsewhere a
+  // short text.
+  _picks(msg: Message): any {
+    const sheet = this._sheet
+    const pick = (glyph: string, onpress: () => void) =>
+      button(glyph, onpress, { ...style.reaction(), exact: true })
+    const react = (emoji: string) =>
+      pick(emoji, () => this._act(() => this.ui.messenger.react(msg, emoji)))
+    const row = (picks: any[]) => view({ flexDirection: 'row', gap: 6, maxWidth: 420 }, picks)
+    const more = pick(sheet.emoji ? '−' : '+', () => {
+      sheet.emoji = !sheet.emoji
+      this._renderDetail(this.ui.selected!)
+    })
+    const first = row([...EMOJI.slice(0, FIRST).map(react), more])
+    if (!sheet.emoji) return first
+    const rest = EMOJI.slice(FIRST).map(react)
+    // As many across as above, so they line up.
+    while (rest.length <= FIRST) rest.push(view({ flex: 1 }))
+    return view({ gap: 6 }, [first, row(rest)])
+  }
+
+  // Sending one that failed again, each way it can go.
+  _again(contact: Contact, msg: Message): any[] {
+    if (msg.state !== 'failed') return []
     const actions = []
+    const tall = { paddingVertical: 12 }
     // Retrying a node the radio doesn't know would only fail again.
-    if (msg.state === 'failed' && msg.reason !== 'NO_NODE') {
+    if (msg.reason !== 'NO_NODE') {
       actions.push(
         button(
-          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
+          this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry by radio',
           () => this._act(() => this.ui.messenger.retry(msg)),
-          chip(colors.text)
+          { ...chip(colors.text), ...tall }
         )
       )
     }
-    if (msg.state === 'failed') {
-      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
-        actions.push(
-          button(
-            this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
-            () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
-            chip(colors.irc)
-          )
+    if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
+      actions.push(
+        button(
+          this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
+          () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
+          { ...chip(colors.irc), ...tall }
         )
-      }
+      )
     }
-    actions.push(button('↩️ reply', () => this._reply(msg), chip(colors.accent)))
+    return actions
+  }
+
+  _actions(msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const actions = []
+    // As tall as reply beside them.
+    const side = { ...chip(colors.soft), paddingVertical: 12 }
+    // One that failed is to be sent again first.
+    const look = msg.state === 'failed' ? chip(colors.accent) : primary()
+    const wide = { flexGrow: 1, alignItems: 'center', paddingVertical: 11, fontSize: 14 }
+    actions.push(button('reply', () => this._reply(msg), { ...look, ...wide }))
     // Any message of theirs can be translated, or shown as written again:
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
-    if (!mine && report === null && translator !== null && translator.state === 'on') {
+    if (
+      !mine &&
+      parseReport(msg.text) === null &&
+      translator !== null &&
+      translator.state === 'on'
+    ) {
       const english = translator.translation(this._question(msg))
       if (english === null) {
         actions.push(
           button(
             'translate',
             () => this._act(() => translator.translate(this._question(msg))),
-            chip(colors.text)
+            side
           )
         )
       } else if (english !== this._question(msg) && !this.ui.originals) {
@@ -1467,40 +1606,129 @@ export default class Thread {
               this._shown = ''
               this.render()
             },
-            chip(colors.text)
+            side
           )
         )
       }
     }
-    if (msg.state === 'received') {
-      // Any emoji: the common ones a tap away, anything else typed. On the
-      // message itself over LoRa; elsewhere a short text.
-      const picks = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6 })
-      for (const emoji of EMOJI) {
-        picks.appendChild(
-          button(emoji, () => this._act(() => this.ui.messenger.react(msg, emoji)), {
-            ...chip(colors.muted),
-            fontSize: 16
-          })
-        )
-      }
-      this._detail.appendChild(label('react'))
-      this._detail.appendChild(picks)
-      this._detail.appendChild(this._emoji)
-    }
     actions.push(
-      button(
-        'copy',
-        () => this._act(() => Clipboard.setString(this._question(msg))),
-        chip(colors.muted)
-      )
+      button('copy', () => this._act(() => Clipboard.setString(this._question(msg))), side)
     )
+    const urls = links(msg.text)
     if (urls.length > 0 && msg.text.trim() !== urls[0]) {
       const all = urls.join('\n')
-      actions.push(
-        button('copy link', () => this._act(() => Clipboard.setString(all)), chip(colors.muted))
+      actions.push(button('copy link', () => this._act(() => Clipboard.setString(all)), side))
+    }
+    return actions
+  }
+
+  // Everything known of a message, a row each.
+  _facts(contact: Contact, msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const row = (name: string, value: string, color: string = colors.text) =>
+      view({ flexDirection: 'row', gap: 10 }, [
+        text(style.say(name), { color: colors.muted, fontSize: 12, width: 64 }),
+        text(value, { color, fontSize: 12, flex: 1 })
+      ])
+    const rows: any[] = []
+    const now = this.ui.messenger.now()
+    // Held by a relay and come in long after: it's where it was written.
+    const late = msg.late === true ? ' · reached you later' : ''
+    rows.push(row('when', style.say(dayLabel(msg.time, now) + ' ' + clock(msg.time) + late)))
+    rows.push(row('from', mine ? style.say('you') : (msg.from ?? displayName(contact))))
+    if (msg.source !== undefined) rows.push(row('sent by', msg.source))
+    const sender = mine ? null : this.ui.messenger.sender(msg)
+    // Under a nick or a radio's name in a channel: whose it is, if you saved
+    // them, a tap from their info.
+    if (contact.channel && sender?.saved) {
+      // Something says it isn't from them: only that the nick is theirs.
+      const doubt = doubted(sender, msg)
+      const name = displayName(sender)
+      const whose = doubt
+        ? row('nick of', name + ' ›')
+        : row('contact', name + ', in your contacts ›', colors.accent)
+      whose.style = { ...whose.style, cursor: 'pointer' }
+      rows.push(press(whose, () => this.ui.showInfo(sender)))
+      const names = doubt ? [] : otherNames(sender, msg.from)
+      if (names.length > 0) rows.push(row('also', names.join(' · ')))
+    }
+    if (sender !== null) {
+      // One you never met has no key to go by, but how it's known is as true.
+      const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
+      const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
+      if (proven !== null) {
+        const name = displayName(sender)
+        const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
+        rows.push(row('who', style.say(explain(proven, name, msg, sender), names)))
+      }
+    }
+    if (!mine && msg.automated !== undefined) {
+      rows.push(row('auto', style.say('looks automated: ' + automatedWhy(msg.automated))))
+    }
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
+    const report = mine ? null : parseReport(msg.text)
+    if (report === null && english !== null && english !== this._question(msg)) {
+      rows.push(row(mine ? 'sent' : 'original', msg.text))
+    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
+      rows.push(row(mine ? 'sent' : 'wrote', msg.text))
+    }
+    if (report !== null) {
+      rows.push(row('signal', reportSignal(report)))
+      // Every radio it came through too, as they sent it.
+      rows.push(row('report', msg.text))
+    }
+    // In full, as its card doesn't say it. A radio's or channel's is only to
+    // copy: a channel's holds its key.
+    const urls = links(msg.text)
+    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
+      rows.push(row('link', lines(url, this._linkWidth()).join('\n')))
+    }
+    rows.push(
+      row(
+        'path',
+        style.say(this._path(msg) + (msg.address ? ' · ' + msg.address : ''), [msg.address ?? '']),
+        pathColor(msg.via)
+      )
+    )
+    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
+      const names = who.map((r) =>
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+      )
+      rows.push(
+        row(
+          emoji,
+          style.say(
+            names.join(', '),
+            who.map((r) => r.from ?? '')
+          )
+        )
       )
     }
+    const lock = privacyOf(this.ui.messenger, contact, msg)
+    rows.push(
+      row(
+        lock.locked ? 'private' : 'open',
+        style.say(lock.says, [displayName(contact)]),
+        lockColor(lock.locked)
+      )
+    )
+    rows.push(
+      row(
+        'state',
+        style.say(msg.state + ' · ' + meaning(msg)),
+        msg.state === 'failed' ? colors.failed : colors.text
+      )
+    )
+    return rows
+  }
+
+  // Whether to hear from them again, in a public chat: apart from what's done
+  // every day, so it isn't tapped by mistake.
+  _judging(contact: Contact, msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const actions: any[] = []
     // Anyone in a public chat can be muted, here where lines are judged;
     // someone you know in a place, shown always.
     const { messenger } = this.ui
@@ -1524,7 +1752,7 @@ export default class Thread {
         )
       }
     }
-    this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
+    return actions
   }
 
   // Do something with the open message, then put its details away.
@@ -1534,19 +1762,130 @@ export default class Thread {
     this.render()
   }
 
-  _message(contact: Contact, msg: Message): any {
+  // Whether a message in a channel goes on from the one over it: the same
+  // person soon after, with nothing new to say of either. One name does.
+  _goesOn(contact: Contact, before: Message, msg: Message): boolean {
+    if (!style.message.quiet || !contact.channel || msg.state !== 'received') return false
+    // Either way: one from another device's history comes in after newer ones.
+    if (Math.abs(msg.time - before.time) > TOGETHER || before.state !== 'received') return false
+    if (this._reactedAlone(contact, msg)) return this._reactedAlone(contact, before)
+    // A tap on it opens the link, so it needs the way to its details beside its name.
+    if (links(msg.text).length > 0 && !this._plain(contact, msg)) return false
+    return (
+      !this._reactedAlone(contact, before) &&
+      this._says(contact, msg) === this._says(contact, before)
+    )
+  }
+
+  // All that's said over a message in a channel but its time, worked out once
+  // a redraw. Its network shows from its path and the name it came under.
+  _says(contact: Contact, msg: Message): string {
+    let says = this._saying.get(msg)
+    if (says === undefined) this._saying.set(msg, (says = this._saysNow(contact, msg)))
+    return says
+  }
+
+  _saysNow(contact: Contact, msg: Message): string {
+    const { messenger } = this.ui
+    return [
+      this._named(contact, msg),
+      msg.from,
+      msg.via,
+      // Two who go by one name are two.
+      messenger.sender(msg)?.id ?? senderKey(msg),
+      msg.source,
+      this._doubts(contact, msg),
+      contact.places.length > 0 ? this._path(msg) : '',
+      wentPrivate(messenger, contact, msg)
+    ].join('\u0000')
+  }
+
+  // Whether something about who sent it has to be said beside their name.
+  _doubts(contact: Contact, msg: Message): string {
+    const { messenger } = this.ui
+    // Every contact is gone through for a stranger's name: once a redraw.
+    const stranger = messenger.standing(contact, msg) === 'stranger' && msg.from !== null
+    let looks = stranger ? this._alikes.get(msg.from!) : null
+    if (looks === undefined) {
+      looks = messenger.lookalike(contact, msg)
+      this._alikes.set(msg.from!, looks)
+    }
+    return [
+      looks === null ? '' : displayName(looks),
+      changed(messenger.trust(msg), msg) ?? '',
+      msg.automated === undefined ? '' : 'automated'
+    ].join('')
+  }
+
+  // A reaction to a message that isn't here, in a look where one is a line
+  // of its own rather than a message.
+  _reactedAlone(contact: Contact, msg: Message): boolean {
+    return (
+      style.message.quiet &&
+      contact.channel &&
+      contact.places.length === 0 &&
+      msg.state === 'received' &&
+      msg.repeats === undefined &&
+      msg.source === undefined &&
+      loneReaction(msg.text) !== null &&
+      this._reactions(msg).length === 0 &&
+      this._doubts(contact, msg) === ''
+    )
+  }
+
+  // That line: who, and the emoji. The rest is a tap away.
+  _aloneLine(contact: Contact, msg: Message, goesOn: boolean): any {
+    const selected = this._open !== null && this._open.id === msg.id
+    const small = { color: colors.muted, fontSize: 12, lineHeight: 18 }
+    return press(
+      view(
+        {
+          flexDirection: 'row',
+          gap: 5,
+          paddingHorizontal: 6,
+          paddingVertical: 3,
+          marginTop: goesOn ? CLOSER : 0,
+          alignSelf: 'flex-start',
+          maxWidth: '85%',
+          borderRadius: 8,
+          backgroundColor: selected ? colors.panel : colors.ground,
+          cursor: 'pointer'
+        },
+        [
+          view({ flexShrink: 1 }, [
+            text(this.ui.calledIn(contact, msg, this._named(contact, msg)).name, small, 1)
+          ]),
+          text(style.say('reacted ' + loneReaction(msg.text)), small),
+          this._lockOf(msg)
+        ]
+      ),
+      () => this._toggle(msg),
+      () => this._hold(msg)
+    )
+  }
+
+  // A line's own lock, where it isn't the chat's: filled by `_lockLines`.
+  _lockOf(msg: Message): any {
+    const lock = view({ display: 'none' })
+    this._locks.set(msg.id, { node: lock, locked: null })
+    return lock
+  }
+
+  // `goesOn`: from the message over it (`_goesOn`), so under the same name.
+  _message(contact: Contact, msg: Message, goesOn = false): any {
+    if (this._reactedAlone(contact, msg)) return this._aloneLine(contact, msg, goesOn)
     const mine = msg.state !== 'received'
     const failed = msg.state === 'failed'
+    // Theirs in a channel begin with who, where that's what is read first.
+    const nameFirst = style.message.quiet && contact.channel && !mine
 
     // Yours on the right, theirs on the left, as in other messengers; whose
     // it is shows by the side, and in a channel theirs carry a name.
-    const head = [text(clock(msg.time), { color: colors.muted, fontSize: 11 })]
+    const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
+    const head = nameFirst ? [] : [time]
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
-    // Filled by `_lockLines`.
-    const lock = view({ display: 'none' })
-    this._locks.set(msg.id, { node: lock, locked: null })
-    head.push(lock)
+    head.push(this._lockOf(msg))
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -1560,15 +1899,18 @@ export default class Thread {
       if (contact.channel) {
         const { name: from, network } = this.ui.calledIn(contact, msg, this._named(contact, msg))
         const name = text(from, {
-          color: known ? colors.accent : colors.text,
-          fontSize: 11,
+          color: known ? colors.accent : nameFirst ? colors.soft : colors.text,
+          fontSize: nameFirst ? 12 : 11,
           fontWeight: 'bold'
         })
         const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
         const who =
           network === null
             ? [name]
-            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.muted)]
+            : [
+                view({ flexShrink: 1 }, [name]),
+                view({ opacity: nameFirst ? 0.6 : 1 }, [networkMark(network, colors.muted)])
+              ]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
@@ -1591,7 +1933,7 @@ export default class Thread {
       }
       // Another key or login than theirs before; tapping the message says more.
       const change = changed(proven, msg)
-      if (change !== null) head.push(text(change, { color: colors.muted, fontSize: 11 }))
+      if (change !== null) head.push(text(style.say(change), { color: colors.muted, fontSize: 11 }))
       // Canned-looking: said, never hidden; why is in the details.
       if (msg.automated !== undefined) {
         head.push(text(style.say('looks automated'), { color: colors.muted, fontSize: 11 }))
@@ -1600,7 +1942,9 @@ export default class Thread {
     // The path is in the details. In a channel with a bridged place it's on
     // every message, as they mix.
     if (contact.places.length > 0) {
-      head.push(text('[' + this._path(msg) + ']', { color: pathColor(msg.via), fontSize: 11 }))
+      head.push(
+        text(style.say('[' + this._path(msg) + ']'), { color: pathColor(msg.via), fontSize: 11 })
+      )
     }
     // A stranger's links are words until the reader opens them up: no tap
     // that opens a page, no preview fetched, which would tell their server
@@ -1642,8 +1986,8 @@ export default class Thread {
     const look = style.message
     const bar = look.bar(mine, failed)
     // Theirs in Bulgarian shows in English once translated; the original is
-    // in its details, on hold.
-    // Ours sent translated shows what we typed, and says so; what went out is in its details, on hold, like
+    // in its details.
+    // Ours sent translated shows what we typed, and says so; what went out is in its details, like
     // the original of theirs.
     const english = mine
       ? (msg.wrote ?? null)
@@ -1658,10 +2002,12 @@ export default class Thread {
     // On its way: said where it will be, and with room kept for it, so what's
     // being read doesn't move when it comes.
     const coming = report === null && this._coming(msg)
-    if (translated || coming) {
+    // In a quiet look its details say so, with the original.
+    if ((translated || coming) && !style.message.quiet) {
       const word = coming ? 'translating' : 'translated'
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
+    if (nameFirst) head.push(time)
     // Where a tap opens the link, the way to reply, react and see details
     // is here to see; holding anywhere on the message does the same.
     if (urls.length > 0 && !plain && !failed) {
@@ -1731,6 +2077,12 @@ export default class Thread {
       },
       head
     )
+    // Under the same name, with nothing over it: gone, not left with no one to
+    // destroy it.
+    if (goesOn && !look.under && msg.file === undefined) {
+      top.destroy()
+      this._locks.delete(msg.id)
+    }
     let said = body
     if (both) {
       const under = coming
@@ -1760,10 +2112,10 @@ export default class Thread {
           ]
     // Over the message; or under it, where no name is there to say whose it is.
     const under = look.under && !contact.channel
-    const above = under ? [] : [top]
+    const above = under || goesOn ? [] : [top]
     const answers = (name: string, said: string, paddingHorizontal: number) =>
       text(
-        '↩️ ' + name + ': ' + said,
+        ANSWERS + ' ' + name + ': ' + said,
         {
           color: colors.muted,
           fontSize: 12,
@@ -1818,7 +2170,10 @@ export default class Thread {
         if (opens !== undefined) this._openLink(opens, contact, msg)
         else this._toggle(msg)
       },
-      () => this._hold(msg)
+      () => this._hold(msg),
+      // Swiped left, it's answered, and slides back.
+      () => this._reply(msg),
+      true
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
@@ -1836,7 +2191,9 @@ export default class Thread {
               this._unlocked.add(msg.id)
               this.render()
             },
-            { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
+            look.quiet
+              ? { color: colors.accent, fontSize: 12, paddingHorizontal: 14, paddingVertical: 4 }
+              : { ...chip(colors.muted), fontSize: 11, alignSelf: 'flex-start' }
           )
         ]
       : [...new Set(urls.slice(0, 2))].flatMap((url) => {
@@ -1857,7 +2214,12 @@ export default class Thread {
           return this._card(kind, channels.map((c) => c.name).join(', '), mine, open, hold)
         })
     if (ask !== null) cards.unshift(this._invitation(contact, msg, ask))
-    const whole = { gap: 6, alignSelf: mine ? 'flex-end' : 'flex-start', width: '85%' }
+    const whole = {
+      gap: 6,
+      alignSelf: mine ? 'flex-end' : 'flex-start',
+      width: '85%',
+      marginTop: goesOn ? CLOSER : 0
+    }
     const shared = this._shared(contact, msg)
     if (shared !== null) cards.push(shared)
     const choices = this.ui.messenger.choices(msg)
@@ -1931,7 +2293,11 @@ export default class Thread {
     const said = this._sharedSays(contact, msg)
     if (said === null) return null
     if (said.id === null) {
-      return text(said.words, { color: colors.muted, fontSize: 12, paddingHorizontal: 18 })
+      return text(style.say(said.words), {
+        color: colors.muted,
+        fontSize: 12,
+        paddingHorizontal: 18
+      })
     }
     const { id } = said
     const open = () => this.ui.showRadio(id)
@@ -2178,9 +2544,7 @@ export default class Thread {
     if (picturing) {
       const inside =
         preview === null
-          ? view({ width: 232, height: 174, alignItems: 'center', justifyContent: 'center' }, [
-              text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
-            ])
+          ? placeholder({ width: 232, height: 174, borderRadius: style.corner.panel - 4 })
           : image(preview.image!, preview.turn, 232, 174, 'contain')
       const from = text(where, { color: colors.muted, fontSize: 11, width: 232 }, 1)
       return press(
@@ -2195,7 +2559,10 @@ export default class Thread {
     const about = view({ flex: 1, gap: 3 }, [
       text(where, { color: colors.muted, fontSize: 11 }, 1),
       preview === null
-        ? text(style.say('loading preview'), { color: colors.muted, fontSize: 12 }, 1)
+        ? view({ gap: 7, paddingTop: 4 }, [
+            placeholder({ width: '90%', height: 10, borderRadius: 5 }),
+            placeholder({ width: '60%', height: 10, borderRadius: 5 })
+          ])
         : text(preview.title!, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 2)
     ])
     if (preview?.description) {
@@ -2214,7 +2581,10 @@ export default class Thread {
       },
       [about]
     )
-    if (preview?.image) {
+    if (preview === null) {
+      const square = { width: 56, height: 56, borderRadius: style.corner.panel / 2 }
+      row.insertBefore(placeholder(square), about)
+    } else if (preview.image) {
       row.insertBefore(image(preview.image, preview.turn, 56, 56, 'cover'), about)
     }
     return press(row, open, hold)
@@ -2256,7 +2626,10 @@ export default class Thread {
     }[ask]
     const words = view({ gap: 3, cursor: 'pointer' }, [
       text(
-        mine ? 'you asked ' + name + ' to connect on ekho' : name + ' asked to connect on ekho',
+        style.say(
+          mine ? 'you asked ' + name + ' to connect on ekho' : name + ' asked to connect on ekho',
+          [name]
+        ),
         {
           color: colors.text,
           fontSize: 13,
@@ -2266,7 +2639,7 @@ export default class Thread {
       ...(how === null
         ? []
         : [
-            text(how, {
+            text(style.say(how, [name, ...askNames(messenger, msg)]), {
               color: ask === 'yes' ? colors.accent : colors.muted,
               fontSize: 11,
               lineHeight: 16
@@ -2319,7 +2692,7 @@ export default class Thread {
         cursor: 'pointer'
       },
       [
-        text(what, { color: colors.lora, fontSize: 11 }, 1),
+        text(style.say(what), { color: colors.lora, fontSize: 11 }, 1),
         text(name, { color: colors.text, fontSize: 13, fontWeight: 'bold' }, 1)
       ]
     )
@@ -2346,7 +2719,10 @@ export default class Thread {
         children
       )
     const about = text(
-      (kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name,
+      style.say((kind === 'audio' ? 'sound' : 'video') + ' · ' + site(url) + ' · ' + name, [
+        site(url),
+        name
+      ]),
       {
         color: colors.muted,
         fontSize: 11
@@ -2359,7 +2735,7 @@ export default class Thread {
     if (playing?.id !== id) {
       return press(
         card([
-          text('▶ play ' + (kind === 'audio' ? 'sound' : 'video'), {
+          text(style.say('▶ play ' + (kind === 'audio' ? 'sound' : 'video')), {
             color: colors.accent,
             fontSize: 13,
             fontWeight: 'bold'
@@ -2539,6 +2915,8 @@ export default class Thread {
       ...(msg.state === 'received'
         ? [this._named(contact, msg), this.ui.messenger.trust(msg), this.ui.messenger.canOpen(msg)]
         : []),
+      // And what's said beside their name, which saving someone can change.
+      contact.channel && msg.state === 'received' ? this._says(contact, msg) : '',
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',
@@ -2599,7 +2977,7 @@ export default class Thread {
     this._replying.style = { flexDirection: 'row', alignItems: 'center', gap: 8 }
     this._replying.appendChild(
       text(
-        '↩️ replying to ' + this.ui.messenger.replyTo(msg).slice(3, -2),
+        style.say(ANSWERS + ' replying to ') + this.ui.messenger.replyTo(msg).slice(3, -2),
         {
           color: colors.soft,
           fontSize: 12,
@@ -2657,7 +3035,13 @@ export default class Thread {
         remove
       ])
     )
-    this._added.appendChild(text(how, { color: colors.muted, fontSize: 11, lineHeight: 16 }, 3))
+    this._added.appendChild(
+      text(
+        style.say(how, [this.ui.called(contact).name]),
+        { color: colors.muted, fontSize: 11, lineHeight: 16 },
+        3
+      )
+    )
   }
 
   // What's in the brackets: `lora · 2 hops`, `lora · direct`, `irc`.
@@ -2709,6 +3093,7 @@ export default class Thread {
     this._route.style = { ...this._route.style, color: lockColor(lock.locked) }
     this._privacy.text = [lock.says, why, across ? DIRECTLY : goes(via)]
       .filter((line) => line !== '')
+      .map((line) => style.say(line, [this.ui.called(contact).name]))
       .join('\n')
     const look = style.composer.told(lock.locked)
     this._told.children[0].style = look.bar
@@ -2810,7 +3195,10 @@ export default class Thread {
     this._askedAt = messenger.now()
     const { word } = style.composer.send(true, colors.accent)
     this.say(
-      'not private any more: ' + word + ' again to send it over ' + pathName(this._via(contact))
+      'not private any more: ' +
+        word +
+        ' again to send it over ' +
+        (this._via(contact) === 'lora' ? 'the radio' : pathName(this._via(contact)))
     )
     this.render()
     return true
@@ -2922,7 +3310,7 @@ export default class Thread {
       press(
         view(look.box, [
           view(look.bar),
-          view(look.words, [text(label, look.label), text(line, look.line)])
+          view(look.words, [text(style.say(label), look.label), text(line, look.line)])
         ]),
         () => {
           if (tr!.state === 'failed') this._fetchTranslator()
@@ -3089,9 +3477,7 @@ export default class Thread {
     return {
       key: [contact.id, node, nick, one.label].join(' '),
       face: () =>
-        saved === null
-          ? avatar(nameSeed(nick ?? node ?? one.label), 32, { name: one.label })
-          : this.ui.face(saved, 32),
+        saved === null ? avatar(nameSeed(nick ?? node ?? one.label), 32) : this.ui.face(saved, 32),
       label: one.label,
       about: one.known ?? '',
       lit,
@@ -3115,9 +3501,9 @@ export default class Thread {
     this.renderCompose()
   }
 
-  // A note above the box, or none.
-  say(note: string | null): void {
-    this._noteText.text = note ?? ''
+  // A note above the box, or none. `names`: what in it is shown as it is.
+  say(note: string | null, names: string[] = []): void {
+    this._noteText.text = note === null ? '' : style.say(note, names)
     this._note.style = { ...this._note.style, display: note === null ? 'none' : 'flex' }
   }
 
@@ -3128,7 +3514,9 @@ export default class Thread {
       this.renderCompose()
     }
     if (asked.name === 'usage') return this.say('use it as ' + asked.usage)
-    if (asked.name === 'unknown') return this.say(asked.command + " isn't supported · " + USAGE)
+    if (asked.name === 'unknown') {
+      return this.say(asked.command + " isn't supported · " + USAGE, [asked.command, USAGE])
+    }
 
     // Too long: the counter is already red.
     const line = asked.name === 'me' ? this._filled(this._input.value) : this._input.value
@@ -3162,7 +3550,7 @@ export default class Thread {
       }
       const mesh = messenger.channel
       if (mesh !== null && channel.toLowerCase() === mesh.id.toLowerCase()) {
-        return this.say(channel + ' is the mesh channel: hide it in settings')
+        return this.say(channel + ' is the mesh channel: hide it in settings, radio')
       }
       const joined = messenger.contacts.get(channel) !== null
       if (joined === (asked.name === 'join')) {
@@ -3173,11 +3561,13 @@ export default class Thread {
       return done()
     }
 
-    const asking = this.ui.whois(asked.nick, (info) =>
-      this.say(whoisText(asked.nick, info) + '\ntap to close')
-    )
+    const asking = this.ui.whois(asked.nick, (info) => {
+      // What someone says of themselves, word for word.
+      const said = whoisText(asked.nick, info)
+      this.say(said, [said])
+    })
     if (!asking) return this.say("whois needs IRC, which isn't connected")
-    this.say('whois ' + asked.nick + '…')
+    this.say('whois ' + asked.nick + '…', [asked.nick])
     done()
   }
 
@@ -3188,7 +3578,7 @@ export default class Thread {
     if (files.length === 0) return true
     const why = this.ui.whyNoFile(contact)
     if (why !== null) {
-      this.say("files can't go to them: " + why)
+      this.say(why.words, why.names)
       return false
     }
     this._adding = []
@@ -3243,7 +3633,8 @@ export default class Thread {
 // Something that happened, not something said. In a room it's all there is, so
 // each says when.
 function happened(contact: Contact, msg: Message): any {
-  const words = contact.fleet === null ? msg.text : clock(msg.time) + '  ' + msg.text
+  const said = style.say(msg.text, [displayName(contact)])
+  const words = contact.fleet === null ? said : clock(msg.time) + '  ' + msg.text
   return text(words, {
     color: contact.fleet === null ? colors.muted : colors.soft,
     fontSize: contact.fleet === null ? 11 : 13,
@@ -3262,10 +3653,10 @@ function afresh(msg: Message): any {
 }
 
 // Where who can read it changes, with the lock: a bar across the chat once
-// others can, green when private again.
+// others can, green when only they can.
 function turn(now: string, sealed: boolean): any {
   const look = style.turn(sealed)
-  const words = now + (sealed ? ' · private again' : ' · not private')
+  const words = now + (sealed ? ' · private' : ' · not private')
   return view(look.box, [
     view(look.edge),
     view(look.row, [
@@ -3277,6 +3668,9 @@ function turn(now: string, sealed: boolean): any {
     view(look.edge)
   ])
 }
+
+// Before what's answered: as text, or a phone draws it as an emoji's box.
+const ANSWERS = '↩\uFE0E'
 
 const DIRECTLY = 'goes straight to their phone over the internet · direct connection'
 
@@ -3361,6 +3755,11 @@ const EARLY = 20
 const PADDING = 16
 // How soon after SEND asks another tap is taken for the same one.
 const QUICK = 600
+// How soon after another a message still goes on from it, and how much nearer it
+// is drawn: the list leaves 14 between messages.
+const TOGETHER = 5 * 60_000
+const CLOSER = -10
+
 // How many messages a conversation shows on opening, and how many more
 // scrolling to its top adds.
 const PAGE = 40
@@ -3469,6 +3868,7 @@ function pathName(via: Via, link?: LinkKind): string {
 
 // How a message came or went, after 'over'.
 function over(msg: Message, via: Via = msg.via): string {
+  if (via === 'lora') return 'the radio'
   if (via !== 'log' || msg.link === 'bluetooth') return pathName(via, msg.link)
   return msg.link === 'direct' ? 'a direct connection' : 'a link between your phones'
 }

@@ -8,7 +8,7 @@ Talking to someone doesn't make them a contact. Open them (tap their name, or th
 
 ## Your profile and pictures
 
-In **settings › you › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
+In **settings › profile** you set a picture, a name and a line about you (up to 140 letters). Tap **change picture** to pick one from your phone, drag the square over the part you want, and tap a colour under it if you'd like it in ekho's style: green, blue, purple, pink, orange or gold. **none** keeps it as it is. Only a small square copy is shared, and where and when the photo was taken stays on your phone. Press **save**.
 
 Your saved contacts get it privately: straight from your phone when you're close by over Bluetooth, or over Nostr when you share a relay. When you change it, they get the new one the next time either way reaches them. People in your private radio channels who use ekho see your name and picture, not the line about you, unless you turn that off in the channel's info (see [[Channels]]). Nobody else sees it unless you make it public: IRC, the radio and places keep showing your nick, radio name or place name, listed under **how others see you**.
 
@@ -23,11 +23,11 @@ Turn on **show my profile to everyone** on the same screen, and people who use e
 
 You see theirs the same way: their picture in chats, and their name and line on their info, marked **from their public profile**. Anyone can pick any name and picture, so it doesn't tell you who somebody is. Public profiles don't show on a linked Mac yet.
 
-Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone. Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
+Their profiles work the same way for you. A saved contact's picture shows in chats and on their info, with their own words and where it came from (**from their phone** or **from them over nostr**). Someone you met in person shows by the name in their profile, unless you gave them one of your own; then theirs shows under it as **their name: …**, as it does for anyone you haven't met. Everyone else shows their **signal**: a small pattern of falling light drawn from who they are, the same on every phone (soft bars in the calm look). Someone you met in person is drawn from their phone's key, so a stranger using their nick looks different; anyone else from their nick or radio. Channels and places get one too, in their path's colour, unless someone set a private channel's picture (see [[Channels]]). You can give a [[machine|Machines]] of yours, or an ntfy topic you follow, a picture too. Until you pick a picture, yours is your own signal. A linked Mac shows the same pictures, and your own, as your phone has them; you change yours on the phone.
 
 ## When something about a message changed
 
-Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more:
+Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more; what's wrong shows first:
 
 - **their radio's key changed.** Normal after a radio is reset or replaced. It shows once, on the first message with the new key.
 - **not their usual login.** On IRC, it was sent from another account than the one they gave you when you added them in person, or without logging in. This shows in channels too, on servers that say who's logged in (most modern ones do).
@@ -61,13 +61,13 @@ Nobody is added until they say yes, and an ekho contact someone already has is n
 
 When someone who isn't in your contacts writes to you first, on the radio or IRC, their message waits under **message requests** at the top of chats instead of among your chats, with one quiet notification for all of them. Open one to read it. Reply and it becomes a normal chat; **save to contacts** saves them; **delete** removes them and what they sent.
 
-Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › muted**.
+Someone in a private radio channel with you isn't a stranger, so their message comes in as a normal chat, marked with the channel you share. If you'd rather not hear from them, **mute and delete** removes the chat and drops anything more they send privately. Undo it in **settings › messages › muted**.
 
 ## Tap a name
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.
 
-Hold a message in a channel for its details. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
+Tap a message in a channel, then **details**. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
@@ -84,7 +84,7 @@ Some IRC servers have a gateway that brings in people from other networks, and e
 
 Nobody on IRC itself has one, nor anyone in a chat where everyone is on the same network. Their info says it in words, **on MeshCore**, and has the whole nick, which is still what messages go to. Notifications show the whole nick too. Anyone can type such an ending, so the icon says where someone seems to be, not who they are.
 
-Rather see names as they come? Turn **icons** off in [[Settings]].
+Rather see names as they come? Turn **icons** off in **settings › look**.
 
 ## One person, two paths
 
@@ -93,7 +93,7 @@ The same person often shows up twice: as their radio node, and as their IRC nick
 1. Open one of them, type the other's name, nick or node under **same person as…**, and tap them.
 2. They're now one contact, reached on both paths, in one conversation.
 3. In channels, their lines from either nick or node show under one name: the name you gave them, else the name they gave in person or in their profile.
-4. From then on, the same message from them over both paths within two minutes shows once. Tap it to see that it came both ways.
+4. From then on, the same message from them over both paths within two minutes shows once. Tap it, then **details**, to see that it came both ways.
 
 It works for people in Bitchat places too: join someone there with their nick or radio, or two people from two places with each other. Bitchat gives everyone a new key in each place, so join them once per place. Got it wrong? **not them**, beside the place in their info, takes it off again (on the phone).
 

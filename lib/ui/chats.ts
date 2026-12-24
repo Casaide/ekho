@@ -224,7 +224,7 @@ export default class Chats {
         text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 3),
         ...(line.warning === undefined
           ? []
-          : [text(line.warning, { color: colors.failed, fontSize: 12 })])
+          : [text(style.say(line.warning), { color: colors.failed, fontSize: 12 })])
       ])
     ]
     if (line.action !== null) {
@@ -284,7 +284,7 @@ export default class Chats {
       wanted.unshift(this._requestsRow)
     }
     if (contacts.length === 0 && this.requests) {
-      this._empty.text = 'no message requests'
+      this._empty.text = style.say('no message requests')
       wanted.push(this._empty)
     } else if (contacts.length === 0) wanted.push(this._start)
     this._rows = rows
@@ -322,7 +322,10 @@ export default class Chats {
           this.requests
             ? [
                 text(style.say('‹ chats'), { color: colors.text, fontSize: 13 }),
-                text('· message requests · ' + count, { color: colors.muted, fontSize: 13 })
+                text(style.say('· message requests · ') + count, {
+                  color: colors.muted,
+                  fontSize: 13
+                })
               ]
             : [
                 text(style.say('message requests · ') + count, {
@@ -416,13 +419,13 @@ export default class Chats {
                 ? view({})
                 : view({ flexDirection: 'row', gap: 4 }, [
                     text('·', { color: tag.color, fontSize: 11 }),
-                    text(tag.name, { color: tag.color, fontSize: 11 })
+                    text(style.say(tag.name), { color: tag.color, fontSize: 11 })
                   ]),
               view({ flex: 1 }),
               this.ui.isPinned(contact)
                 ? view({ alignSelf: 'center' }, [glyph('pin', colors.soft)])
                 : view({}),
-              text(msg ? when(msg.time, messenger.now()) : '', look.time)
+              text(msg ? style.say(when(msg.time, messenger.now())) : '', look.time)
             ]),
             // Nothing said yet: the name alone, level with the face.
             ...(msg === null

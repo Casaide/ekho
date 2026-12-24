@@ -71,13 +71,13 @@ test('what else someone goes by, each with where, without the name already said'
     nicks: ['maya', 'maya_'],
     nostr: 'a'.repeat(64)
   })
-  t.deepStrictEqual(otherNames(maya, 'maya'), ['maya_ on irc', '!a7c3e91f on lora', 'nostr'])
+  t.deepStrictEqual(otherNames(maya, 'maya'), ['maya_ on irc', '!a7c3e91f on the radio', 'nostr'])
 
   maya.alias = 'Sis'
   t.deepStrictEqual(otherNames(maya, 'maya_'), [
     'Maya K',
     'maya on irc',
-    '!a7c3e91f on lora',
+    '!a7c3e91f on the radio',
     'nostr'
   ])
   t.deepStrictEqual(otherNames(contacts.add({ nick: 'ivan' }), 'ivan'), [])

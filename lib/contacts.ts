@@ -302,7 +302,7 @@ export function displayName(contact: Contact): string {
 // the private ways to them, which have no name.
 export function otherNames(contact: Contact, but: string | null = null): string[] {
   const names = contact.nicks.filter((nick) => nick !== but).map((nick) => nick + ' on irc')
-  for (const node of contact.nodes) names.push(node + ' on lora')
+  for (const node of contact.nodes) names.push(node + ' on the radio')
   for (const place of contact.geo) {
     if (place.name !== but) names.push(place.name + ' in bitchat #' + place.cell)
   }

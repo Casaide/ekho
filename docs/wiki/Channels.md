@@ -10,7 +10,7 @@ Your channels are among your chats. To find one, tap the search on **chats**: be
 ## Radio channels
 
 - **Your radio's channels** each have a chat of their own, everyone in range included. They're hidden until you switch on **show radio channel messages** in **settings** › **radio**; under it, tap a channel to hide or show just that one. Direct messages always arrive. Showing or hiding one never changes which IRC channel it's paired with.
-- **Paired with IRC:** a channel paired with one of your radio's channels shows "radio channel 2 and irc", and its messages go over LoRa when radios are around. One with no radio channel is IRC only.
+- **Paired with IRC:** a channel paired with one of your radio's channels shows "radio channel 2 and irc", and its messages go by radio when radios are around. One with no radio channel is IRC only.
 
 ## Private radio channels
 

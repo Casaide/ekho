@@ -66,10 +66,11 @@ import { wayState } from './lib/way-state.ts'
 import type { Ways } from './lib/way-state.ts'
 import Notifier, { notificationId } from './lib/notifier.ts'
 import { rulesFor } from './lib/wake.ts'
-import { signalFile } from './lib/signal-image.ts'
+import { signalFile, SIZE } from './lib/signal-image.ts'
 import { qrFile } from './lib/qr-image.ts'
 import { seedOf } from './lib/sigil.ts'
 import { colors } from './lib/ui/kit.ts'
+import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
@@ -489,9 +490,11 @@ let askedUnrestricted: boolean = saved?.askedUnrestricted ?? false
 let waking: Waking | null = null
 // Someone's picture for a notification, or their signal as it shows in chats.
 function facePicture(contact: Contact): string | null {
+  const { bars } = style.avatar(SIZE)
+  const ground = bars ? colors.well : colors.ground
   return (
     shownUi?.picture(contact) ??
-    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, colors.ground)
+    signalFile(path.join(DATA, 'pictures'), seedOf(contact), colors.accent, ground, { soft: bars })
   )
 }
 async function loadSenders(): Promise<SenderPush> {
@@ -1813,7 +1816,7 @@ ui.on('developer', (on) => {
 })
 // Profiles: yours and your contacts', in a file of their own, started only
 // once the window shows. If anything here throws, profiles stay off for
-// this run and everyone shows initials; the rest of ekho carries on.
+// this run and everyone shows their signal; the rest of ekho carries on.
 const profilesStore = new Store(path.join(DATA, 'profiles.json'))
 try {
   profiling = new Profiling(messenger, {

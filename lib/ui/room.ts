@@ -47,7 +47,7 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     return {
       tag: { name: 'ntfy', color: colors.ntfy },
       reach: 'ntfy topic',
-      info: contact.id + ' · ntfy topic on ' + host + ' · the server reads it',
+      info: 'ntfy topic on ' + host + ' · the server reads it',
       paths: [{ network: 'ntfy', address: contact.id, color: colors.ntfy }],
       why: 'it goes to this ntfy topic.'
     }
@@ -61,14 +61,15 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
         : messenger.radioChannelKey(index) === 'private'
     const reach =
       index !== null
-        ? 'lora only'
+        ? 'radio only'
         : messenger.channelsKnown && !messenger.mirrored
           ? 'not on your radio'
           : 'waiting for your radio'
     return {
       tag: null,
       reach,
-      info: (priv ? 'private radio channel · ' : 'radio channel · ') + reach,
+      info:
+        (priv ? 'private radio channel' : 'radio channel') + (index === null ? ' · ' + reach : ''),
       paths:
         index === null
           ? []
@@ -87,7 +88,9 @@ export function roomOf(messenger: Messenger, contact: Contact): Room {
     paths.push({ network: 'bitchat', address: messenger.placeName(cell), color: colors.geo })
   }
   // Neither yet: none of the radio's can be paired.
-  const names = paths.map((p) => p.network).filter((n, i, all) => all.indexOf(n) === i)
+  const names = paths
+    .map((p) => (p.network === 'lora' ? 'radio' : p.network))
+    .filter((n, i, all) => all.indexOf(n) === i)
   const reach =
     names.length === 0
       ? 'waiting for your radio'

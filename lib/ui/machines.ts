@@ -197,7 +197,7 @@ export default class MachinesScreen {
           this.ui.face(contact),
           view({ flex: 1, gap: 3 }, [
             text(displayName(contact), { color: colors.text, fontSize: 14, fontWeight: 'bold' }, 1),
-            text(words, { color: fine ? colors.muted : colors.failed, fontSize: 11 })
+            text(style.say(words), { color: fine ? colors.muted : colors.failed, fontSize: 11 })
           ])
         ]
       ),
@@ -367,7 +367,7 @@ const SHORT: Record<MachineStatus, string> = {
 
 export function fact(name: string, value: string): any {
   return view({ flexDirection: 'row', gap: 10 }, [
-    text(name, { color: colors.muted, fontSize: 12, width: 64 }),
+    text(style.say(name), { color: colors.muted, fontSize: 12, width: 64 }),
     text(value, { color: colors.text, fontSize: 12, flex: 1 }, 1)
   ])
 }

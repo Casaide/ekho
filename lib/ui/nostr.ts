@@ -95,6 +95,20 @@ export default class NostrScreen {
 
     const relays = this.ui.setup.relays
     content.appendChild(label('relays'))
+    if (relays.length > 1) {
+      content.appendChild(
+        text(
+          style.say(
+            'each message goes to all of these at once, none first. to someone you keep to one relay, only there.'
+          ),
+          {
+            color: colors.muted,
+            fontSize: 12,
+            lineHeight: 18
+          }
+        )
+      )
+    }
     if (relays.length === 0) {
       content.appendChild(
         text(

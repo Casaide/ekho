@@ -3,7 +3,7 @@ import b4a from 'b4a'
 import theme from '../theme.ts'
 import Fingers from '../fingers.ts'
 import type { Shift } from '../fingers.ts'
-import sigil, { COLUMNS, ROWS, LIGHT } from '../sigil.ts'
+import sigil, { COLUMNS, ROWS, LIGHT, BAR_LIGHT, TRACK_LIGHT, bars } from '../sigil.ts'
 import type Link from '../link.ts'
 import style from './style.ts'
 import LetGo from './let-go.ts'
@@ -518,12 +518,13 @@ export function setSwipeBack(fn: () => void): void {
 //
 // `onhold`, if given, runs when a finger rests on it, instead of the tap;
 // `onswipe`, when it's swiped to the left: it follows the finger, then
-// slides away, or back if let go short.
+// slides away, or back if let go short. With `stays` it slides back either way.
 export function press(
   node: any,
   onpress: () => void,
   onhold?: () => void,
-  onswipe?: () => void
+  onswipe?: () => void,
+  stays = false
 ): any {
   const dim = (opacity: number) => (node.style = { ...node.style, opacity })
   // Where a swiped row is, sideways.
@@ -542,7 +543,7 @@ export function press(
         setTimeout(onhold, 0)
       }),
     drag: onswipe && ((dx) => shift(node, at, dx)),
-    left: onswipe && (() => slide(node, at, -SLIDE, () => onswipe!())),
+    left: onswipe && (() => slide(node, at, stays ? 0 : -SLIDE, () => onswipe!())),
     back: onswipe && (() => slide(node, at, 0))
   })
   return node
@@ -874,8 +875,9 @@ export function rule(color = colors.line): any {
   return view({ height: 1, backgroundColor: color })
 }
 
-// One path or setting as a row: its name, what it is, and its state on the
-// right, green when on or in use. Tapping it does `onpress`, if given.
+// One path or setting as a row: its name with what it is under it, and its
+// state on the right, green when on or in use. Tapping it does `onpress`, if
+// given.
 export function pathRow(
   name: string,
   detail: string,
@@ -891,15 +893,20 @@ export function pathRow(
     {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      paddingVertical: 12,
+      gap: 14,
+      paddingVertical: 11,
       cursor: onpress ? 'pointer' : 'auto'
     },
     [
       ...(lead === null ? [] : [lead]),
-      text(style.say(name), { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
-      text(style.say(detail, names), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
-      text(style.say(state), { color: on ? colors.accent : colors.muted, fontSize: 12 })
+      view({ flex: 1, gap: 3 }, [
+        text(style.say(name), { color, fontSize: 15, fontWeight: 'bold' }),
+        text(style.say(detail, names), { color: colors.soft, fontSize: 12 }, 2)
+      ]),
+      text(style.say(state), {
+        color: on ? colors.accent : colors.muted,
+        fontSize: state === '›' ? 18 : 12
+      })
     ]
   )
   return onpress ? press(row, onpress) : row
@@ -1007,6 +1014,23 @@ export function label(value: string, exact: boolean | string[] = false): any {
   return text(look.words, look.style)
 }
 
+// A heading over a group of rows, and a few words about it under that.
+export function section(title: string, hint: string | null = null): any {
+  const look = style.section(title)
+  return view({ gap: 3, marginTop: 18 }, [
+    text(look.words, look.title),
+    ...(hint === null ? [] : [text(style.say(hint), look.hint)])
+  ])
+}
+
+// Rows that belong together, with a line between each two.
+export function group(rows: any[]): any {
+  return view(
+    style.group.box(),
+    rows.flatMap((row, i) => (i === 0 ? [row] : [view(style.group.divider()), row]))
+  )
+}
+
 // bare-native 0.3.8's image view on macOS and iOS doesn't record its own
 // size, so a picture filling it is drawn at no size, leaving a blank box.
 // Recorded here until it's fixed upstream (lib/image/darwin.js, ios.js).
@@ -1022,20 +1046,17 @@ export function fitOnApple(image: any): void {
 
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
-// accent for people and a path's colour for a channel. In a look with letters,
-// the first of `name` instead.
+// accent for people and a path's colour for a channel. As soft bars in a look
+// that has them.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string; name?: string } = {}
+  opts: { picture?: string | null; color?: string } = {}
 ): any {
-  const { box, letter } = style.avatar(size)
+  const look = style.avatar(size)
+  const { box } = look
   const color = opts.color ?? colors.accent
-  const first = letter ? initial(opts.name ?? '') : ''
-  const face =
-    first === ''
-      ? signal(seed, size, color)
-      : [text(first, { color, fontSize: Math.round(size * 0.42), fontWeight: 'bold' })]
+  const face = look.bars ? softSignal(seed, size, color) : signal(seed, size, color)
   if (!opts.picture) return view(box, face)
 
   // bare-native doesn't clip children, so the picture is sized to the box
@@ -1050,12 +1071,6 @@ export function avatar(
     for (const cell of face) node.appendChild(cell)
   })
   return node
-}
-
-// The first letter or digit of a name, or its first sign where it has none.
-export function initial(name: string): string {
-  const letter = /[\p{L}\p{N}]/u.exec(name)?.[0] ?? [...name.trim()][0] ?? ''
-  return letter.toUpperCase()
 }
 
 // The signal's cells, placed in a box `size` across: a faint grid, the lit
@@ -1089,6 +1104,33 @@ export function signal(seed: string, size: number, color: string): any[] {
         : {})
     })
   })
+}
+
+// The signal as five round-ended bars, each on a faint track, placed in the
+// middle of a circle `size` across. In whole points, so the bars are evenly
+// apart at any size.
+export function softSignal(seed: string, size: number, color: string): any[] {
+  const inner = size - 2
+  const step = Math.round((inner * 0.64) / COLUMNS)
+  const width = Math.round(step * 0.7)
+  const height = step * COLUMNS - (step - width)
+  const start = Math.round((inner - height) / 2)
+  const bar = (column: number, top: number, bottom: number, opacity: number) =>
+    view({
+      position: 'absolute',
+      left: start + column * step,
+      top: start + top,
+      width,
+      height: bottom - top,
+      borderRadius: width / 2,
+      backgroundColor: color,
+      opacity
+    })
+  const at = (row: number) => Math.round((row * height) / ROWS)
+  return bars(seed).flatMap((lit, i) => [
+    bar(i, 0, height, TRACK_LIGHT),
+    ...(lit === null ? [] : [bar(i, at(lit.top), at(lit.top + lit.length), BAR_LIGHT)])
+  ])
 }
 
 // A dot that glows in the accent when on.
@@ -1146,6 +1188,42 @@ export function drop(node: any): void {
   step()
 }
 
+// Where something on its way will be: a plain shape that slowly dims and
+// lights, all of them together, as each change of style lays the window out
+// again. They rest after a while, as what never comes shouldn't keep a phone
+// drawing.
+const BREATH = 1400
+const BREATHS = 8
+const awaited = new Map<any, number>()
+let breathing = false
+
+export function placeholder(shape: object): any {
+  const node = view({ ...shape, backgroundColor: colors.line })
+  node.coming = true
+  awaited.set(node, Date.now() + BREATH * BREATHS)
+  if (!breathing) {
+    breathing = true
+    setTimeout(breathe, 80)
+  }
+  return node
+}
+
+function breathe(): void {
+  const now = Date.now()
+  const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
+  for (const [node, until] of awaited) {
+    if (node.destroyed) {
+      awaited.delete(node)
+      continue
+    }
+    const done = now >= until
+    if (done) awaited.delete(node)
+    node.style = { ...node.style, opacity: done ? 1 : opacity }
+  }
+  breathing = awaited.size > 0
+  if (breathing) setTimeout(breathe, 80)
+}
+
 export function ago(ms: number): string {
   if (ms === Infinity) return 'not heard'
   if (ms < 60_000) return 'just now'
@@ -1159,13 +1237,11 @@ export function clock(ms: number): string {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
 }
 
-// A message time in a list: the clock today, `yday`, or the date.
+// A message time in a list: the clock today, `yesterday`, or the date.
 export function when(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return clock(ms)
-  if (days === 1) return 'yday'
-  const d = new Date(ms)
-  return d.getDate() + '/' + (d.getMonth() + 1)
+  return days === 1 ? 'yesterday' : date(ms, now)
 }
 
 // `── today ──` and friends, between days in a thread.
@@ -1173,8 +1249,20 @@ export function dayLabel(ms: number, now: number): string {
   const days = dayIndex(now) - dayIndex(ms)
   if (days === 0) return 'today'
   if (days === 1) return 'yesterday'
-  return new Date(ms).toDateString().toLowerCase()
+  return WEEKDAYS[new Date(ms).getDay()] + ' ' + date(ms, now)
 }
+
+// `22 Dec`, and the year when it isn't this one. The month in letters: which
+// number is the day differs by country.
+export function date(ms: number, now: number): string {
+  const d = new Date(ms)
+  const year = d.getFullYear()
+  const day = d.getDate() + ' ' + MONTHS[d.getMonth()]
+  return year === new Date(now).getFullYear() ? day : day + ' ' + year
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function dayIndex(ms: number): number {
   const d = new Date(ms)

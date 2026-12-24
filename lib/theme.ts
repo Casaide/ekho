@@ -16,7 +16,7 @@ export interface Colors {
   // Row dividers, a shade fainter than section lines.
   faint: string
   edge: string
-  // Behind someone's initials.
+  // Behind someone's signal.
   well: string
   text: string
   soft: string
