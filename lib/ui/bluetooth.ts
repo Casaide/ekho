@@ -66,7 +66,7 @@ export default class BluetoothScreen {
     const problem = this.ui.bluetoothProblem()
     if (problem !== null) {
       content.appendChild(
-        text(problem + " · turn it on in your phone's settings", {
+        text(style.say(problem + " · turn it on in your phone's settings"), {
           color: colors.failed,
           fontSize: 12
         })

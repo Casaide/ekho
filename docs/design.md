@@ -588,7 +588,7 @@ Most pieces exist; nobody has one phone app with one contact per person across n
 
 [Off-Grid Messenger Mockups](https://claude.ai/artifact/764MRSiCRXhoQuWgTLqC2b): dark, monospace, phosphor-green accent for LoRa and your own messages, amber for IRC, red for failures. Screens: chats, conversation (log style, route and state on every line, reactions, retry and send via IRC on failure), contact (linked node and nick), radio (T1000-E status, root key, LoRa and IRC paths), IRC setup (server, nick, password, NickServ log), and a three-pane desktop layout.
 
-**The log is for developers.** What ekho did, with times, is kept for whoever builds it, not shown to people using it: no log in onboarding, settings or the IRC screen until the app's name at the foot of settings is tapped seven times, as Android does for its own developer options. Seven more hide it again. It's kept per device (`developer` in the saved state).
+**The log is for developers.** What ekho did, with times, is kept for whoever builds it, not shown to people using it: no log in onboarding, settings or the IRC screen until the app's name in settings, about is tapped seven times, as Android does for its own developer options. Seven more hide it again. It's kept per device (`developer` in the saved state).
 
 ## Settings
 

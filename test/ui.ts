@@ -4776,6 +4776,28 @@ test('long details stay where they were scrolled to as lines come in', async (t)
   ui.render()
   await until(() => sheet().box !== null && sheet().box !== box)
   t.equal(sheet().box.contentOffset.y, 60, 'however busy')
+  // Shorter now, so it ends above that place: the reader isn't held at its end.
+  let shorter: any = null
+  Object.defineProperty(scroller, 'contentOffset', {
+    ...real,
+    set(value) {
+      if (this === ui._thread._list) return real.set!.call(this, value)
+      shorter = this
+      real.set!.call(this, { y: Math.min(value.y, 30) })
+    }
+  })
+  stream.serve(':pat!u@h PRIVMSG #hills :four\r\n')
+  ui.render()
+  // Drawn for the line, and by the test: the last of those is the one to scroll.
+  let last: any = null
+  while (last !== shorter || last === null) {
+    last = shorter
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  await until(() => shorter.contentOffset.y === 30)
+  shorter.contentOffset = { y: 5 }
+  await until(() => sheet().box === shorter)
+  t.equal(shorter.contentOffset.y, 5, 'where the reader went')
   await tap('hide details')
   await tap('details ›')
   await until(() => sheet().box !== null)

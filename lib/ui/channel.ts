@@ -83,8 +83,9 @@ export default class ChannelScreen {
     detach(this._name)
     clear(content)
     const what = this.ui.channel
-    this._title.text =
+    this._title.text = style.say(
       what === null ? 'new private channel' : 'of' in what ? 'add people' : 'a radio channel'
+    )
     if (what === null) this._making()
     else if ('of' in what) this._sharing(what.of)
     else this._offered(what)
