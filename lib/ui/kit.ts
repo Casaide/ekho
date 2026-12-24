@@ -69,10 +69,8 @@ export function roomy(t: any): any {
   t._layout.measure = (...args: number[]) => {
     const { width, height } = measure(...args)
     if (t._leading >= 0) return { width, height }
-    // The line height is a whole number of pixels, so a point of it isn't
-    // quite a point of the screen's: from the height of all of them.
-    const lines = Math.round(height / t.style.lineHeight)
-    const pixel = height / (lines * t._lineHeight)
+    // The most a pixel can be: the line height was rounded to a whole one.
+    const pixel = t.style.lineHeight / (t._lineHeight - 0.5)
     return { width, height: height + Math.ceil(-t._leading * pixel) }
   }
   return t

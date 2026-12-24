@@ -27,7 +27,7 @@ test("a long message's box holds every line Android draws", (t) => {
     const { width, height } = text._layout.measure(300, 0, 0, 0)
     t.equal(width, 200)
     t.ok(height * density >= lines * line, 'all of the last line')
-    t.ok(height * density < lines * line + density, 'and no more')
+    t.ok(height * density < (lines + 1) * line, 'and no line more')
   }
 
   const short = roomy(measured(2, 2 * 60))
