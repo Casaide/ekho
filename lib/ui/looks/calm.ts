@@ -45,8 +45,8 @@ export function sentence(words: string, exact: string[] = []): string {
 }
 
 // Calm: for people used to other messengers. The system's font, words written
-// as sentences, messages in bubbles with the time under them, faces in circles
-// with a letter, and nothing glowing. What it doesn't say is as in Signal.
+// as sentences, messages in bubbles with the time under them, faces in circles,
+// signals as soft bars, and nothing glowing. What it doesn't say is as in Signal.
 export default {
   ...signal,
   name: 'calm',
@@ -118,7 +118,7 @@ export default {
   avatar(size: number) {
     const look = signal.avatar(size)
     const box = { ...look.box, borderRadius: size / 2, borderColor: colors.well }
-    return { box, letter: true }
+    return { box, bars: true }
   },
 
   row(unread: boolean) {

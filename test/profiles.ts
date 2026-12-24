@@ -451,7 +451,7 @@ function screens(t: any, opts: { linked?: boolean; width?: number; height?: numb
   return { c, nostr, messenger, ui, profiling, picked, cropped, given, small }
 }
 
-test('a saved contact shows the picture and words they sent; a stranger shows letters', (t) => {
+test('a saved contact shows the picture and words they sent; a stranger shows their signal', (t) => {
   const { c, messenger, ui, profiling } = screens(t)
   const ana = messenger.addContact({ name: 'Ana', nostr: ANA, saved: true })
   const stranger = messenger.addContact({ name: 'Ivan', nostr: IVAN })

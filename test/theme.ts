@@ -2,7 +2,7 @@ import tap from 'bare-tap'
 import theme, { themes, looks, find, findLook, starting } from '../lib/theme.ts'
 import style, { wear } from '../lib/ui/style.ts'
 import { sentence } from '../lib/ui/looks/calm.ts'
-import { thumb, offsetAt, initial } from '../lib/ui/kit.ts'
+import { thumb, offsetAt } from '../lib/ui/kit.ts'
 
 const { test } = tap
 
@@ -85,14 +85,6 @@ test("the calm look writes the app's words as sentences", (t) => {
   t.equal(sentence('ekho is off. ntfy too'), 'ekho is off. ntfy too')
   t.equal(sentence('включи'), 'Включи')
   t.equal(sentence(''), '')
-})
-
-test('a face without a picture has the first letter of a name', (t) => {
-  t.equal(initial('ana'), 'A')
-  t.equal(initial('#hills'), 'H')
-  t.equal(initial('👾 root'), 'R')
-  t.equal(initial('👾'), '👾')
-  t.equal(initial(''), '')
 })
 
 test('the scrollbar is as long as the share shown, and follows the offset', (t) => {

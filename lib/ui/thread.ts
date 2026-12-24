@@ -837,7 +837,7 @@ export default class Thread {
     this._private.style = {
       display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
     }
-    // Their picture or initials beside their name, redrawn only when it changes.
+    // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
       this._faceKey = faceKey
@@ -3414,9 +3414,7 @@ export default class Thread {
     return {
       key: [contact.id, node, nick, one.label].join(' '),
       face: () =>
-        saved === null
-          ? avatar(nameSeed(nick ?? node ?? one.label), 32, { name: one.label })
-          : this.ui.face(saved, 32),
+        saved === null ? avatar(nameSeed(nick ?? node ?? one.label), 32) : this.ui.face(saved, 32),
       label: one.label,
       about: one.known ?? '',
       lit,

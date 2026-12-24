@@ -2040,10 +2040,9 @@ export default class Ui extends EventEmitter {
   // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
     const picture = this.picture(contact)
-    const { name } = this.called(contact)
-    if (!contact.channel) return avatar(seedOf(contact), size, { picture, name })
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
     const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-    return avatar(seedOf(contact), size, { color, picture, name })
+    return avatar(seedOf(contact), size, { color, picture })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's
