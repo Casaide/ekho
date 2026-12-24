@@ -225,6 +225,8 @@ export default {
         left: 8,
         bottom: 8,
         width: 290,
+        // Whatever room is left, as with the keyboard up: a list gives way.
+        maxHeight: '96%',
         paddingVertical: 6,
         backgroundColor: colors.well,
         borderWidth: 1,
@@ -233,7 +235,7 @@ export default {
     },
     // A long list, as tall as so many of its rows, scrolling past a few.
     list(rows: number) {
-      return { height: Math.min(rows * 46, 322) }
+      return { height: Math.min(rows * 46, 322), flexShrink: 1 }
     },
     // Over what a row opened: the way back, its name, and a line under them.
     head() {

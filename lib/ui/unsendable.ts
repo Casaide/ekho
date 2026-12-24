@@ -6,13 +6,23 @@ import { whatConnects, namesIn } from './contact.ts'
 export interface Unsendable {
   // Beside what can't be done, before it's tapped.
   short: string
-  // Why, and what to do about it.
+  // Why.
   words: string
   // Those in the words, shown as they are.
   names: string[]
-  // The one thing that helps, where it's a tap away. `done`: nothing left to
-  // do here after it, as they have to say yes.
-  action: { label: string; done: boolean; go: () => void } | null
+  // The one thing that helps, where it's a tap away.
+  action: Action | null
+}
+
+interface Action {
+  label: string
+  // What it does, to read before tapping it.
+  about: string
+  // The message it answers.
+  id?: number
+  // Nothing left to do here after it, as they have to say yes.
+  done: boolean
+  go: () => void
 }
 
 // What nothing here helps with.
@@ -38,6 +48,7 @@ export function unsendable(ui: Ui, contact: Contact, why: NoFile | 'off'): Unsen
     names: [name],
     action: {
       label: 'save to contacts',
+      about: '',
       done: false,
       go: () => ui.messenger.save(contact, true)
     }
@@ -51,6 +62,9 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
   const says = (words: string) => ({ short: 'connect first', words, names: [name], action: null })
   const needs = 'to send ' + name + ' photos and files, connect on ekho first.'
 
+  if (messenger.isBridge(contact)) {
+    return says(name + " passes on what everyone on irc says, so photos and files can't go to it.")
+  }
   if (!messenger.canConnect(contact)) {
     return says(needs + ' add each other in person when you next meet.')
   }
@@ -59,16 +73,27 @@ function unconnected(ui: Ui, contact: Contact): Unsendable {
   const ask = messenger.asking(contact)
   if (ask !== null) {
     return {
-      ...says(name + ' wants to connect on ekho. ' + whatConnects(messenger, ask)),
+      ...says(needs + ' they asked you to.'),
       names: [name, ...namesIn(messenger, ask)],
-      action: { label: 'connect', done: true, go: () => messenger.connect(contact, ask) }
+      action: {
+        label: 'connect',
+        about: whatConnects(messenger, ask),
+        id: ask.id,
+        done: true,
+        go: () => messenger.connect(contact, ask)
+      }
     }
   }
   if (messenger.asked(contact)) {
     return says(needs + " you've asked: it's up to them to say yes.")
   }
   return {
-    ...says(needs + " this asks them with a short message. you'll see each other's profile too."),
-    action: { label: 'ask to connect', done: true, go: () => messenger.connect(contact) }
+    ...says(needs),
+    action: {
+      label: 'ask to connect',
+      about: "this asks them with a short message. you'll see each other's profile too.",
+      done: true,
+      go: () => messenger.connect(contact)
+    }
   }
 }

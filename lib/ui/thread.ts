@@ -3512,7 +3512,7 @@ export default class Thread {
     if (files.length === 0) return true
     const why = this.ui.whyNoFile(contact)
     if (why !== null) {
-      this.say(why.words, [this.ui.called(contact).name])
+      this.say(why.words, why.names)
       return false
     }
     this._adding = []

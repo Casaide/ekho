@@ -1148,24 +1148,39 @@ export function drop(node: any): void {
 }
 
 // Where something on its way will be: a plain shape that slowly dims and
-// lights, paint only. It rests after a while, as what never comes shouldn't
-// keep a phone drawing.
+// lights, all of them together, as each change of style lays the window out
+// again. They rest after a while, as what never comes shouldn't keep a phone
+// drawing.
 const BREATH = 1400
 const BREATHS = 8
+const awaited = new Map<any, number>()
+let breathing = false
 
 export function placeholder(shape: object): any {
   const node = view({ ...shape, backgroundColor: colors.line })
   node.coming = true
-  const from = Date.now()
-  const step = () => {
-    if (node.destroyed) return
-    const t = (Date.now() - from) / BREATH
-    const done = t >= BREATHS
-    node.style = { ...node.style, opacity: done ? 1 : 0.7 + 0.3 * Math.cos(t * 2 * Math.PI) }
-    if (!done) setTimeout(step, 50)
+  awaited.set(node, Date.now() + BREATH * BREATHS)
+  if (!breathing) {
+    breathing = true
+    setTimeout(breathe, 80)
   }
-  step()
   return node
+}
+
+function breathe(): void {
+  const now = Date.now()
+  const opacity = 0.7 + 0.3 * Math.cos((now / BREATH) * 2 * Math.PI)
+  for (const [node, until] of awaited) {
+    if (node.destroyed) {
+      awaited.delete(node)
+      continue
+    }
+    const done = now >= until
+    if (done) awaited.delete(node)
+    node.style = { ...node.style, opacity: done ? 1 : opacity }
+  }
+  breathing = awaited.size > 0
+  if (breathing) setTimeout(breathe, 80)
 }
 
 export function ago(ms: number): string {

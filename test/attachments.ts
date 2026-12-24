@@ -1,3 +1,4 @@
+import { invite } from '../lib/connect.ts'
 import tap from 'bare-tap'
 import fs from 'bare-fs'
 import os from 'bare-os'
@@ -435,6 +436,44 @@ test('who a photo cannot go to is said on its line, and a tap says why and what 
   ui.setup.nostr = false
   ui.render()
   t.ok(says('turn on nostr in settings'))
+})
+
+test('someone who walks out of reach with the menu open is not sent to unasked', async (t: any) => {
+  const { ana } = couple(t)
+  let near = true
+  ana.attachments._near = () => near
+  ana.picks.push(new Uint8Array(5000))
+  ana.ui._thread._toggleMenu()
+  near = false
+  ana.ui.render()
+  await press(ana.ui, 'send a file')
+  t.ok(shows(ana).some((s: string) => s.includes("you'll each see the other's internet address")))
+  t.equal(ana.picks.length, 1, 'nothing picked yet')
+  t.equal(ana.contact.direct, null)
+})
+
+test('a yes from the menu answers the asking it shows', async (t: any) => {
+  const { ana } = couple(t)
+  const { messenger, ui } = ana
+  const joe = messenger.contacts.add({ nick: 'joe' })
+  let ask: any = {
+    id: 1,
+    contact: joe.id,
+    text: invite({ key: '11'.repeat(32), code: 'aaaaaaaaaa' })
+  }
+  const said: any[] = []
+  messenger.asking = () => ask
+  messenger.connect = (who: any, to: any) => {
+    said.push(to)
+    return who
+  }
+  ui.select(joe)
+  ui._thread._toggleMenu()
+  await press(ui, 'send a file')
+  ask = { ...ask, id: 2 }
+  ui.render()
+  await press({ root: ui._thread.menu.root, render: () => ui.render() }, 'connect')
+  t.deepStrictEqual(said, [ask])
 })
 
 test('only a saved contact can offer one, and deleting them ends it', async (t: any) => {

@@ -18,10 +18,11 @@ const NAMES = {
 }
 
 // What can be sent and chosen for the messages you write in a chat, over the
-// conversation just above the message box: a photo, a file, a position, and the language they go
-// out in. One line each, and another is another line in `_options`. Only one
-// that opens a list has an arrow. One that can't be done here says so on its
-// line, and why on a tap. A tap anywhere else puts it all away.
+// conversation just above the message box: a photo, a file, a position, and
+// the language they go out in. One line each, and another is another line in
+// `_options`. Only one that opens a list has an arrow. One that can't be done
+// here says so on its line, and why on a tap. A tap anywhere else puts it all
+// away.
 export default class MessageOptions {
   ui: Ui
   root: any
@@ -38,7 +39,7 @@ export default class MessageOptions {
     this.ui = ui
     this.open = false
     this._page = 'options'
-    this._top = view({})
+    this._top = view({ flexShrink: 0 })
     this._list = scroll({}, { flex: 1 })
     this._frame = view({ display: 'none' }, [this._list])
     this._key = ''
@@ -101,8 +102,12 @@ export default class MessageOptions {
     if (attachments !== null && !contact.channel && contact.machine === null) {
       const why = this.ui.whyNoFile(contact)
       const sends = (page: 'photo' | 'file', icon: Kind) => {
-        const asks = why !== null || attachments.connects(contact)
-        const onpress = () => (asks ? this._turn(page) : this._send(contact, page))
+        // Asked at the tap: they may have walked out of reach since it was drawn.
+        const onpress = () => {
+          const asks = this.ui.whyNoFile(contact) !== null || attachments.connects(contact)
+          if (asks) this._turn(page)
+          else this._send(contact, page)
+        }
         rows.push(row(NAMES[page], { icon, shut: why?.short, onpress }))
       }
       if (attachments.takes) sends('photo', 'camera')
@@ -148,12 +153,13 @@ export default class MessageOptions {
 
   _why({ words, names, action }: Unsendable): Part {
     if (action === null) return note(words, names, null)
+    const all = words + ' ' + action.about
     const onpress = () => {
       action.go()
       if (action.done) this.show(false)
       else this.render()
     }
-    return note(words, names, { label: action.label, onpress })
+    return note(all.trim(), names, { label: action.label, id: action.id, onpress })
   }
 
   _languages(contact: Contact): Part[] {
@@ -223,10 +229,10 @@ function heading(label: string, onpress: () => void): Part {
 function note(
   words: string,
   names: string[],
-  action: { label: string; onpress: () => void } | null
+  action: { label: string; id?: number; onpress: () => void } | null
 ): Part {
   return {
-    key: words + (action?.label ?? ''),
+    key: [words, action?.label, action?.id].join(),
     node: () =>
       view(style.menu.note(), [
         text(style.say(words, names), style.menu.words()),

@@ -3,11 +3,11 @@ import style from './style.ts'
 import type { Marked } from '../networks.ts'
 
 // Icons drawn from views rather than glyphs, so they look the same on every
-// phone: `settings` three sliders, `options` three
-// small dots (a message's, never the app's), `info` an i in a ring, `attach` a plus,
-// `clear` a cross, `map` a place's marker, `centre` a sight, `people`
-// someone's head and shoulders, `camera`, `file` a page, `language` a globe. Each sits in the same square target, so a bar keeps its
-// shape from screen to screen.
+// phone: `settings` three sliders, `options` three small dots (a message's,
+// never the app's), `info` an i in a ring, `attach` a plus, `clear` a cross,
+// `map` a place's marker, `centre` a sight, `people` someone's head and
+// shoulders, `camera`, `file` a page, `language` a globe. Each sits in the same
+// square target, so a bar keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
   | 'options'

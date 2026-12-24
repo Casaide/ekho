@@ -3603,7 +3603,6 @@ function hiddenText(node: any, value: string): boolean {
   return (node.children ?? []).some((child: any) => hiddenText(child, value))
 }
 
-// Every piece of text under a node, in order.
 // Every node under one that `is`.
 function nodes(node: any, is: (node: any) => boolean): any[] {
   const under = (node.children ?? []).flatMap((child: any) => nodes(child, is))
@@ -3616,6 +3615,7 @@ function arrows(node: any): string[] {
   return lines.flatMap((line) => texts(line))
 }
 
+// Every piece of text under a node, in order.
 function texts(node: any): string[] {
   const found: string[] = []
   if (typeof node.text === 'string') found.push(node.text)
@@ -4066,6 +4066,12 @@ test('options by the text pick the language a chat goes out in, shown before it 
     ['translate to', "don't translate", '✓', 'Bulgarian', 'German'],
     'its choices, by name'
   )
+  // As with the keyboard up on a small phone.
+  menu.show(true, 560)
+  await tap('translate to', menu.root)
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(menu._panel.measure().y >= 0, 'its way back stays on the screen')
+  t.ok(menu._frame.measure().height > 46, 'over a shorter list')
   ui.select(hills)
   t.notOk(menu.open, 'another chat puts it away')
   ui.select(travel)
