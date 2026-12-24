@@ -47,32 +47,54 @@ test('someone seen has the icon of the one network they are on', (t) => {
 
 test('a line in a channel has the icon of the network it was written on', (t) => {
   const line = (via: string, from: string) => ({ via, from }) as never
-  t.deepStrictEqual(calledIn(line('irc', 'fern|mc'), 'fern|mc', false), {
+  t.deepStrictEqual(calledIn(line('irc', 'fern|mc'), 'fern|mc', { nick: true }), {
     name: 'fern',
     network: 'meshcore'
   })
-  t.deepStrictEqual(calledIn(line('irc', 'fern|mc'), 'Fern', false), {
+  t.deepStrictEqual(calledIn(line('irc', 'fern|mc'), 'Fern'), {
     name: 'Fern',
     network: 'meshcore'
   })
-  t.deepStrictEqual(calledIn(line('lora', 'Ridge'), 'Ridge', false), {
+  t.deepStrictEqual(calledIn(line('lora', 'Ridge'), 'Ridge'), {
     name: 'Ridge',
     network: 'meshtastic'
   })
-  t.deepStrictEqual(calledIn(line('irc', 'ana'), 'ana', false), { name: 'ana', network: null })
+  t.deepStrictEqual(calledIn(line('irc', 'ana'), 'ana', { nick: true }), {
+    name: 'ana',
+    network: null
+  })
   t.deepStrictEqual(
-    calledIn(line('irc', 'ana'), 'Ana_Pocket|mt', false),
+    calledIn(line('irc', 'ana'), 'Ana_Pocket|mt', { nick: true }),
     { name: 'Ana_Pocket|mt', network: null },
     'no icon, so the name stays whole'
   )
-  t.deepStrictEqual(calledIn(line('irc', 'kit|ns'), 'kit|ns', false), {
+  t.deepStrictEqual(calledIn(line('irc', 'kit|ns'), 'kit|ns', { nick: true }), {
     name: 'kit',
     network: 'nostr'
   })
   t.deepStrictEqual(
-    calledIn(line('irc', 'kit|ns'), 'kit', true),
+    calledIn(line('irc', 'kit|ns'), 'kit', { bridged: true }),
     { name: 'kit', network: 'bitchat' },
     'copied from a place linked into the channel'
   )
-  t.equal(calledIn(line('geo', 'kit'), 'kit', true).network, 'bitchat', 'as said there')
+  t.equal(
+    calledIn(line('geo', 'kit'), 'kit', { bridged: true }).network,
+    'bitchat',
+    'as said there'
+  )
+  t.deepStrictEqual(
+    calledIn(line('irc', 'kit|bc'), 'kit|bc', { nick: true, bridged: true }),
+    { name: 'kit|bc', network: null },
+    'someone else of that name, told apart from who is in the place'
+  )
+  t.deepStrictEqual(
+    calledIn(line('irc', 'rowan|mc'), 'rowan|mt', { nick: true }),
+    { name: 'rowan', network: 'meshcore' },
+    'from another nick of theirs'
+  )
+  t.deepStrictEqual(
+    calledIn(line('irc', 'lena|mc'), 'Lena|mc', { nick: false }),
+    { name: 'Lena|mc', network: 'meshcore' },
+    'a name you gave stays as you wrote it'
+  )
 })

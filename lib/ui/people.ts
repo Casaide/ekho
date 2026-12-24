@@ -82,8 +82,13 @@ export function writerRow(ui: Ui, { who, msg }: Writer): any {
   return press(row, () => ui.showInfo(messenger.placePerson(msg)))
 }
 
+// Someone only on IRC goes by their nick, its ending and all.
+function wholeName(person: Person): string {
+  return person.nodes.length === 0 ? (person.nicks[0]?.nick ?? person.name) : person.name
+}
+
 function seenAs(ui: Ui, person: Person): Called {
-  return ui.networkIcons ? calledSeen(person) : { name: person.name, network: null }
+  return ui.networkIcons ? calledSeen(person) : { name: wholeName(person), network: null }
 }
 
 // The picture on the public profile of someone on IRC, or null.
@@ -103,7 +108,7 @@ export function contactOf(ui: Ui, person: Person): Contact | null {
 // we've seen them on. It doesn't save them to contacts.
 export function addPerson(ui: Ui, person: Person): Contact {
   return ui.messenger.addContact({
-    name: person.name,
+    name: wholeName(person),
     nodes: person.nodes.map((n) => n.id),
     nicks: person.nicks.map((n) => n.nick)
   })

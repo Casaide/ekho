@@ -73,17 +73,16 @@ export default class Find {
 
     // Rebuild only when what's listed changed, not for every event.
     const person = (p: Person) =>
-      p.name + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.length
+      p.name + p.nodes.map((n) => Math.round(n.heard / 60_000)) + p.nicks.map((n) => n.nick)
+    const row = (c: Contact) => c.id + Object.values(this.ui.called(c)).join()
     const key = [
       query,
       this._limit,
       found.close.map(person).join(),
-      this.ui
-        .closeBy()
-        .map((c) => c.id)
-        .join(),
+      this.ui.closeBy().map(row).join(),
       found.people.slice(0, this._limit).map(person).join(),
-      found.saved.map((c) => c.id + displayName(c)).join(),
+      found.saved.map(row).join(),
+      this.ui.networkIcons,
       found.rooms.map((r) => r.name + r.users + r.joined).join()
     ].join('|')
     if (key === this._key) return

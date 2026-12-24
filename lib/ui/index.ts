@@ -1388,7 +1388,12 @@ export default class Ui extends EventEmitter {
   calledIn(channel: Contact, msg: Message, name = msg.from!): Called {
     const mixed = roomOf(this.messenger, channel).paths.some((p) => p.network === 'irc')
     if (!this.networkIcons || !mixed) return { name, network: null }
-    return calledIn(msg, name, channel.places.length > 0)
+    const sender = this.messenger.sender(msg)
+    const nick =
+      name === msg.from
+        ? msg.via === 'irc'
+        : sender !== null && sender.alias === null && sender.nicks.includes(name)
+    return calledIn(msg, name, { nick, bridged: channel.places.length > 0 })
   }
 
   isPinned(contact: Contact): boolean {

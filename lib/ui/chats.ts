@@ -3,7 +3,7 @@ import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
 import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
-import { displayName, onlyInPlaces } from '../contacts.ts'
+import { onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
 import { allPrivate } from './privacy.ts'
 import Find from './find.ts'
@@ -326,8 +326,8 @@ export default class Chats {
     const msg = messenger.thread(contact).at(-1)
     return [
       contact.id,
-      displayName(contact),
-      this.ui.networkIcons,
+      Object.values(this.ui.called(contact)).join(),
+      msg?.from && contact.channel ? Object.values(this.ui.calledIn(contact, msg)).join() : '',
       this.ui.picture(contact),
       msg ? msg.id + msg.state + msg.via + when(msg.time, messenger.now()) : '',
       messenger.unread(contact),
@@ -385,7 +385,7 @@ export default class Chats {
           ]),
           view({ flex: 1, gap: 3 }, [
             view({ flexDirection: 'row', alignItems: 'baseline', gap: 8 }, [
-              text(name, look.name, 1),
+              text(name, { ...look.name, flexShrink: 1 }, 1),
               ...(network === null ? [] : [networkMark(network)]),
               ...(code === '' ? [] : [text(code, { color: colors.geo, fontSize: 11 })]),
               ...(allPrivate(messenger, contact)

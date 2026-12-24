@@ -1551,13 +1551,17 @@ export default class Thread {
           fontSize: 11,
           fontWeight: 'bold'
         })
+        const row = { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }
+        const who =
+          network === null
+            ? [name]
+            : [view({ flexShrink: 1 }, [name]), networkMark(network, colors.muted)]
         // Their name opens their info, where two of them can be joined into one person.
         head.push(
           this.ui.messenger.canOpen(msg)
-            ? press(view({ cursor: 'pointer' }, [name]), () => this._sender(msg))
-            : name
+            ? press(view({ ...row, cursor: 'pointer' }, who), () => this._sender(msg))
+            : view(row, who)
         )
-        if (network !== null) head.push(networkMark(network, colors.muted))
       }
       // One machine sends for several things: which this is.
       if (msg.source !== undefined) {
@@ -2003,7 +2007,7 @@ export default class Thread {
   _saidBy(contact: Contact, msg: Message): string {
     if (msg.state !== 'received') return 'you'
     return contact.channel
-      ? this.ui.calledIn(contact, msg, this._named(contact, msg)).name
+      ? this._named(contact, msg)
       : (msg.source ?? this.ui.called(contact).name)
   }
 
@@ -2615,7 +2619,9 @@ export default class Thread {
     const files = this._adding
     const connects = this.ui.attachments?.connects(contact) === true
     const key =
-      files.length === 0 ? '' : [filesLine(files), displayName(contact), connects].join('\u0000')
+      files.length === 0
+        ? ''
+        : [filesLine(files), this.ui.called(contact).name, connects].join('\u0000')
     if (key === this._addedKey) return
     this._addedKey = key
     clear(this._added)

@@ -46,13 +46,19 @@ export function calledSeen(person: Person): Called {
   return { name: person.name, network: only(of(person.nodes, nicks)) }
 }
 
-// A received line in a channel, `name` being who it shows as from: the
-// network it was written on. `bridged`: a place is copied into the channel, so
-// who the bridge marks as on Nostr is on Bitchat.
-export function calledIn(msg: Message, name: string, bridged: boolean): Called {
+// A received line in a channel, `name` being who it shows as from, and `nick`
+// whether that's a nick: the network it was written on. `bridged`: a place is
+// copied into the channel, so who the bridge marks as on Nostr is on Bitchat,
+// and who it marks as on Bitchat, someone else, keeps their ending.
+export function calledIn(
+  msg: Message,
+  name: string,
+  { nick = false, bridged = false } = {}
+): Called {
   const from = msg.via === 'irc' ? networkOf(msg.from!) : WRITTEN[msg.via]
+  if (bridged && msg.via === 'irc' && from === 'bitchat') return { name, network: null }
   const network = marked(bridged && from === 'nostr' ? 'bitchat' : (from ?? 'irc'))
-  return { name: network !== null && networkOf(name) === from ? bare(name) : name, network }
+  return { name: network !== null && nick ? bare(name) : name, network }
 }
 
 const WRITTEN: Partial<Record<Message['via'], Network>> = { lora: 'meshtastic', geo: 'bitchat' }
