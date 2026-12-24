@@ -47,6 +47,8 @@ Either comes in green, blue, purple or pink.
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-calm.png" width="260" alt="A conversation in the calm look, in blue: messages in rounded bubbles"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-lumen.png" width="260" alt="The same conversation in the signal look, in blue">
 
+**icons** puts a small mark of the network someone is on after their name, instead of the ending a gateway gives them on IRC (see [[People]]). Turned off, names show whole, such as `lena|mt`. Each device has its own switch.
+
 Long lists have ekho's own scrollbar, a thin bar in your colour at the right edge. On a phone it shows while the list moves; on a desktop it stays, faint, and you can drag it or click above or below it to jump.
 
 ## Messages

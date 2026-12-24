@@ -212,6 +212,20 @@ export default class Settings {
 
     content.appendChild(label('look'))
     content.appendChild(lookPicker(this.ui))
+    const icons = this.ui.networkIcons
+    content.appendChild(
+      pathRow(
+        'icons',
+        icons
+          ? 'the network someone is on, by their name'
+          : 'names show as they come, such as lena|mt',
+        icons ? 'on' : 'off',
+        icons ? colors.accent : colors.muted,
+        () => this.ui.setNetworkIcons(!icons),
+        null,
+        ['lena|mt']
+      )
+    )
 
     if (this.ui.developer) {
       content.appendChild(label('developer'))

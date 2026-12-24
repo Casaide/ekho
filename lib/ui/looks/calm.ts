@@ -11,7 +11,9 @@ const NAMES: Record<string, string> = {
   tls: 'TLS',
   nostr: 'Nostr',
   bluetooth: 'Bluetooth',
-  bitchat: 'Bitchat'
+  bitchat: 'Bitchat',
+  meshtastic: 'Meshtastic',
+  meshcore: 'MeshCore'
 }
 // These begin with a small letter wherever they are.
 const SMALL = /^(ekho|ntfy)\b/
@@ -64,7 +66,7 @@ export default {
     under: true,
     size: 16,
     line: 22,
-    letter: 9,
+    letter: 10,
     align: () => 'left',
     fits: true,
     inset: 0,

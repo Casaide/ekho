@@ -36,6 +36,7 @@ const parts: Record<string, Check> = {
   translate: boolean,
   originals: boolean,
   loadLinks: boolean,
+  networkIcons: boolean,
   where: object,
   // What the screen showed as on, and the phone's status on a linked device.
   shown: (v) => array(v) && (v as unknown[]).every(string),

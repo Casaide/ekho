@@ -102,6 +102,17 @@ tap 24 60
 shot chats-long-back
 adb shell settings put secure show_ime_with_hard_keyboard 0
 
+# Long messages open, in both looks: every line to the last, however tall
+# Android draws them.
+machine=machine:$(sed -n "s/^BOX = '\(.*\)'/\1/p" scripts/demo-state.py)
+aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
+for look in calm signal; do
+  start --long --look=$look "$machine"
+  shot "long-link-$look"
+  start --long --look=$look "$aiko"
+  shot "long-words-$look"
+done
+
 start --no-places
 shot chats
 tap 313 56

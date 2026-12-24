@@ -183,7 +183,7 @@ if '--long' in sys.argv:
     threads = {c['id']: threads[c['id']] for c in contacts}
     plan = 'the plan for saturday, so nobody waits in the cold: we meet by the car park and walk up together'
     threads[aiko['id']].append(msg(aiko['id'], plan + ' again' * 60, 'nostr', 'received', 3, address=AIKO, key=AIKO))
-    threads[box['id']].append(msg(box['id'], 'going by the gauges:\n' + '\n'.join(['- a line'] * 20), 'ntfy-private', 'received', 2, key=BOX))
+    threads[box['id']].append(msg(box['id'], 'going by the gauges:\n' + '\n'.join(['- a line'] * 20) + '\n\nhttps://home.example.org/gauges/' + '01RainQ7mW' * 6 + '?last=line', 'ntfy-private', 'received', 2, key=BOX))
     threads[tomas['id']].append(msg(tomas['id'], 'typing quietly, the giant pylon hums\n\nso I moved it\n\nhappy again', 'lora', 'received', 1, hops=0))
 
 # A contact sends a link, its preview kept by docs/screenshots/previews.ts.
