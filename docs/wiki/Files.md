@@ -42,6 +42,18 @@ If ekho is closed when a file is offered to you, a notification says so, as long
 
 Only people in your contacts can offer you files. A file's name is whatever they called it, so open only what you expect.
 
+## Find what was shared
+
+Everything the two of you shared is in one place. In a private chat, tap their name, then **Photos, files and links**.
+
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-shared.png" width="230" alt="The photos shared in a chat, in a grid"> <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-shared-links.png" width="230" alt="The links shared in a chat, with their titles">
+
+- The latest is first. Tap a photo to see it large, a file to open it, or a link to go to its page.
+- The speech bubble beside a file or a link takes you to its message in the chat. For a photo, it's at the top once the photo is open, or hold the photo.
+- Links from someone who isn't in your contacts take you to the chat, where you choose to show them.
+
+A photo you haven't downloaded yet is under **Files**.
+
 ## How it travels
 
 - **Close by,** over Bluetooth. It's slow: fine for a photo, long for a film.

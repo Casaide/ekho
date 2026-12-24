@@ -156,8 +156,18 @@ shot() {
         cp "$from" "$home/.ekho/photos/$key-${rest#*:}.jpg"
       done
       ;;
+    # The same picture seven times, each cut and lit another way.
+    *--shared*)
+      mkdir "$home/.ekho/photos"
+      for n in 0 1 2 3 4 5 6; do
+        photo=$home/.ekho/photos/in-$(printf "$n%.0s" $(seq 32))
+        convert docs/screenshots/demo-hut.jpg -modulate $((75 + n * 8)),$((130 - n * 15)),$((100 + n * 6)) \
+          -crop $((336 - n * 20))x$((336 - n * 20))+$((n * 45))+$((n * 10)) +repage -resize 336x336! "$photo.jpg"
+        cp "$photo.jpg" "$photo-336x336.jpg"
+      done
+      ;;
   esac
-  case $state in *--link* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
+  case $state in *--link* | *--shared* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
   Xvfb $display -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -229,6 +239,9 @@ shot docs/screenshots/phone-files.png 390x844 '' '--files irc:jules'
 # Photos in a chat, one of theirs and one of ours, and one large.
 shot docs/screenshots/phone-photos.png 390x844 '' '--photos irc:jules'
 shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
+# All that was shared in a chat, from its info: photos, and links.
+shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
+shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 218,90' '--shared irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"

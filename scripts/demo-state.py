@@ -286,6 +286,25 @@ if '--photos' in sys.argv:
             'key': id * 2, 'encryption': id * 2, 'folder': None, 'state': is_, 'at': now, 'moved': now,
             'told': True, 'said': now, 'saving': None, 'saved': 'x' if is_ == 'done' else None, 'problem': None
         })
+# `--shared`: photos, files and links in one chat, for the page with them all.
+if '--shared' in sys.argv:
+    jules['saved'] = True
+    jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
+    shared = [('in', 'IMG_%d.jpg' % (2041 + n), 3_400_000) for n in range(7)]
+    shared += [('in', 'ridge map.pdf', 4_200_000), ('in', 'walk on saturday.gpx', 86_000)]
+    for n, (way, name, size) in enumerate(shared):
+        id = ('%d' % n) * 32
+        here = n != 8
+        m = msg(jules['id'], '📎 ' + name, 'nostr', 'received', 290 - n)
+        m['file'] = {'id': id, 'name': name, 'size': size}
+        threads[jules['id']].append(m)
+        records.append({
+            'id': id, 'contact': jules['id'], 'way': way, 'name': name, 'size': size, 'have': size if here else 0,
+            'key': id * 2, 'encryption': id * 2, 'folder': None, 'state': 'done' if here else 'offered', 'at': now, 'moved': now,
+            'told': True, 'said': now, 'saving': None, 'saved': 'x' if here else None, 'problem': None
+        })
+    for n, link in enumerate(['forecast.example.net/ridge', 'trails.example.org/ridge-hut']):
+        threads[jules['id']].append(msg(jules['id'], 'https://' + link, 'nostr', 'received', 200 - n))
 if '--records' in sys.argv:
     print(json.dumps(records))
     sys.exit()
