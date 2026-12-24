@@ -133,6 +133,8 @@ Between people using ekho they show the same way over Nostr, Bluetooth and direc
 
 IRC has no replies, so there that text is all that goes, written the way people on IRC asked for. ekho recognises it and shows a reply or a reaction where it can tell which message is meant. Where it can't, it shows the text.
 
+Someone's reaction to what you said notifies you. One to their own message doesn't, such as a ✅ from a machine on something that's done.
+
 Tap the line above a reply to go to the message it answers, which lights up for a moment.
 
 ## Mentions
