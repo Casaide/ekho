@@ -541,6 +541,17 @@ ekho's identity lives on one phone: its keys, who was met in person, and the cha
 
 What JS can't catch is a native abort: a JNI call left with a Java exception pending, or a Java exception on a broadcast receiver's thread. So addons keep every Java call inside a try, and every PR boots the Linux build with every saved state in `test/boot/` (none, current, first run, an old save, damaged, wrong types at the top and inside), all at once. Before a store release the APK boots on an Android emulator with the same states (Actions › APK › Run workflow): about 15 minutes, so it isn't run for every PR or tester build.
 
+## Telling people about updates
+
+One line at the top of chats says a newer ekho is out, with what's new a tap away and a button to get it (`lib/updates.ts`, `lib/ui/whats-new.ts`). After an update, the same place says so once, with what's new in this one. Nothing pops up, and nothing is fetched or installed without a tap. A line put away stays away, the next release waits at least a day after that, and settings keep both.
+
+- **How ekho hears.** Each release signs a Nostr event (kind 30078) and gives it to the four relays every ekho starts with; ekho asks its own relays for it over the sockets its messages use, so no new server sees anyone's address. A relay can tell from the question that this is ekho. Asking GitHub was the alternative: it would see everyone's address. With Nostr off, or only relays of one's own, nothing is heard.
+- **Whose word.** Only the release job's key counts. Its public half is written into the app as it's built (`lib/release.json`, by `scripts/release-notice.ts`), so there's no key to paste, and a release made without one listens for nothing. A new key is heard only from the first ekho built with it. A relay can hold back the newest, never make one up; an older version is never offered.
+- **What's in it.** The version, the release notes cut to 4,000 characters, and which platforms it's out for, as a Mac build can fail alone. A release with nothing to notice is told to nobody.
+- **From Google Play.** Google reviews each release first, so a copy Play installed goes by Play's own word, and **update** opens Play's own prompt (`packages/bare-play-update-android`): it downloads while ekho goes on, and a **restart** button puts it in place. That's Google's library, fetched as the addon is built; it asks the Play Store app on the phone.
+- **From App Lounge or Aurora,** which take from Play but can't be asked, the line waits a day after the release and opens the store. Anything else gets the APK, or the Mac app, from GitHub in the browser.
+- **A linked device** has no relays, so its phone passes the signed event on in `around` (`Hub.release`), and each device works out what it means for itself.
+
 ## Building it on Bare
 
 One Bare codebase covers phone and desktop.

@@ -124,7 +124,9 @@ function title(value: string): any {
 }
 
 function drawn(notes: string): any[] {
-  return linesOf(notes).map(({ kind, lead, text: said }) => {
+  // The screen's own name says the first one.
+  const lines = linesOf(notes).filter((l) => l.kind !== 'heading' || l.text !== "What's new")
+  return lines.map(({ kind, lead, text: said }) => {
     if (kind === 'heading') return label(said.toLowerCase())
     return view({ gap: 2, paddingVertical: 4 }, [
       ...(lead === ''

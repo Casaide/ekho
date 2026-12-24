@@ -56,6 +56,18 @@ Long lists have ekho's own scrollbar, a thin bar in the theme's colour at the ri
 
 - **privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
 
+- **what's new**: what changed in this version, and in a newer one if it's out.
+
+## Updates
+
+When a newer ekho is out, one line at the top of your chats says so. Tap **what's new** to read what changed, **update** to get it, or the cross to put it away: it won't come back for that version. After an update, the same place tells you once what's new.
+
+- **From Google Play:** it downloads while you keep using ekho, then **restart** finishes it.
+- **From another store:** ekho opens the store. The line comes a day after the release, as stores take a while.
+- **From GitHub, and on a Mac:** the new version downloads in your browser; open it to install.
+
+ekho hears of updates over Nostr, so with Nostr off only copies from Google Play do. A linked Mac hears from your phone.
+
 ## Version
 
 The last line says which version of ekho this is, for example **ekho 0.62.0**. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to this page.
