@@ -157,6 +157,8 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 const FIRST = 6
 // As tall as its details get before they scroll.
 const FACTS = 240
+// How wide and tall a button in the line over or under a message is.
+const LINE = [40, 32] as const
 
 // What shows of a tapped message, by its id: every reaction, and its details.
 interface Sheet {
@@ -1769,7 +1771,7 @@ export default class Thread {
     // Either way: one from another device's history comes in after newer ones.
     if (Math.abs(msg.time - before.time) > TOGETHER || before.state !== 'received') return false
     if (this._reactedAlone(contact, msg)) return this._reactedAlone(contact, before)
-    // A tap on it opens the link, so it needs the way to its details beside its name.
+    // A tap on it opens the link, so it needs the buttons beside its name.
     if (links(msg.text).length > 0 && !this._plain(contact, msg)) return false
     return (
       !this._reactedAlone(contact, before) &&
@@ -2008,16 +2010,13 @@ export default class Thread {
       head.push(text(style.say(word), { color: colors.muted, fontSize: 11 }))
     }
     if (nameFirst) head.push(time)
-    // Where a tap opens the link, the way to reply, react and see details
-    // is here to see; holding anywhere on the message does the same.
+    // Where a tap opens the link, reacting and replying are here to see;
+    // holding anywhere on the message has them too, with the rest. No one reacts
+    // to their own.
     if (urls.length > 0 && !plain && !failed) {
-      const more = press(
-        view({ paddingHorizontal: 10, paddingVertical: 4, cursor: 'pointer' }, [
-          text('•••', { color: colors.soft, fontSize: 11 })
-        ]),
-        () => this._hold(msg)
-      )
-      head.push(more)
+      const does = [icon('reply', () => this._reply(msg), colors.soft, ...LINE)]
+      if (!mine) does.unshift(icon('react', () => this._hold(msg), colors.soft, ...LINE))
+      head.push(view({ flexDirection: 'row' }, does))
     }
     // Both: the Bulgarian as it was sent, and the English under it.
     const both = (translated || coming) && this.ui.originals
@@ -2750,7 +2749,9 @@ export default class Thread {
     return card([
       playing.player,
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-        view({ flex: 1 }, [about]),
+        // The player keeps its own touches, so what's under it stands for the
+        // message.
+        press(view({ flex: 1, paddingVertical: 8, cursor: 'pointer' }, [about]), hold, hold),
         ...(this._waiting.has(url)
           ? []
           : [button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 })]),
