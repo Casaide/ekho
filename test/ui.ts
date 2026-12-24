@@ -4315,11 +4315,18 @@ test('options by the text pick the language a chat goes out in, shown before it 
     ['translate to', "don't translate", '✓', 'Bulgarian', 'German'],
     'its choices, by name'
   )
-  // As with the keyboard up on a small phone.
-  menu.show(true, 560)
+  // With little room over the message box. Counted from the window's own height:
+  // a Mac makes one no taller than its screen.
+  const { height } = ui.root.measure()
+  const inside = () => {
+    const { y, height } = menu._panel.measure()
+    return y >= 8 && y + height <= menu.root.measure().height - 8
+  }
+  menu.show(true, height - 130)
   await tap('translate to', menu.root)
   await new Promise((r) => setTimeout(r, 100))
-  t.ok(menu._panel.measure().y >= 0, 'its way back stays on the screen')
+  t.equal(menu.root.measure().height, 130)
+  t.ok(inside(), 'its way back stays on the screen')
   t.ok(menu._frame.measure().height > 46, 'over its list')
   const sam = messenger.contacts.add({ nick: 'sam' })
   const why = { short: 'no', words: 'why not, at length. '.repeat(20), names: [] }
@@ -4327,9 +4334,10 @@ test('options by the text pick the language a chat goes out in, shown before it 
   ui.attachments = { takes: false, connects: () => true, offered: () => false } as never
   ui.whyNoFile = () => ({ ...why, action })
   ui.select(sam)
-  menu.show(true, 560)
+  menu.show(true, height - 170)
   await tap('send a file', menu.root)
   await new Promise((r) => setTimeout(r, 100))
+  t.ok(inside())
   const panel = menu._panel.measure()
   const foot = menu._foot.measure()
   t.ok(foot.height > 30 && foot.y + foot.height <= panel.y + panel.height, 'the button stays in it')
