@@ -70,8 +70,9 @@ export default class ControlsScreen {
   _log: string | null
   _from: number
   _drawn: string
-  // The pieces drawn, by what each shows, to be used again while that's the
+  // The room drawn, and its pieces, by what each shows, to be used again while that's the
   // same: a tap, or one value changing, draws only its own piece anew.
+  _room: string | null
   _pieces: Map<string, any>
   _next: Map<string, any>
 
@@ -88,6 +89,7 @@ export default class ControlsScreen {
     this._log = null
     this._from = 0
     this._drawn = ''
+    this._room = null
     this._pieces = new Map()
     this._next = new Map()
     // As wide as reads well, on a big screen.
@@ -153,7 +155,14 @@ export default class ControlsScreen {
       things.map((t) => [t, [...t.runs], [...t.about.events]])
     ])
     if (drawn === this._drawn) return
-    this._drawn = drawn
+    // Until it's all drawn, it isn't.
+    this._drawn = ''
+    // Another room's buttons are never used again: they run what's in that one.
+    if (this._room !== contact.id) {
+      this._room = contact.id
+      this._pieces = new Map()
+      clear(this._list)
+    }
     this._next = new Map()
     const face = [contact.id, displayName(contact), this.ui.picture(contact)]
     fill(this._face, [this._piece('face', face, () => this.ui.face(contact, 36))])
@@ -178,12 +187,17 @@ export default class ControlsScreen {
     })
     fill(this._list, wanted)
     this._pieces = this._next
+    this._drawn = drawn
   }
 
   // One piece of it: the one drawn before, while it shows the same.
   _piece(kind: string, shows: unknown, make: () => any): any {
-    const key = kind + ' ' + JSON.stringify(shows)
-    const node = this._pieces.get(key) ?? make()
+    const said = kind + ' ' + JSON.stringify(shows)
+    // Two that show the same are two.
+    let key = said
+    for (let n = 2; this._next.has(key); n++) key = said + ' ' + n
+    const before = this._pieces.get(key)
+    const node = before === undefined || before.destroyed ? make() : before
     this._next.set(key, node)
     return node
   }
@@ -350,8 +364,6 @@ export default class ControlsScreen {
     // Another record began meanwhile, shorter than the page shown.
     if (this._from >= lines.length) this._from = 0
     let day = dayLabel(now, now)
-    // The same said twice at once is two lines.
-    const same = new Map<string, number>()
     for (const one of lines.slice(this._from, this._from + LINES)) {
       const its = dayLabel(one.at, now)
       if (its !== day) {
@@ -360,10 +372,7 @@ export default class ControlsScreen {
         )
       }
       day = its
-      const said = JSON.stringify(one)
-      const nth = (same.get(said) ?? 0) + 1
-      same.set(said, nth)
-      parts.push(this._piece('logged', [key, nth, one], () => logged(one)))
+      parts.push(this._piece('logged', [key, one], () => logged(one)))
     }
     // A page at a time: each new line draws the screen again.
     const turn = (words: string, by: number) =>

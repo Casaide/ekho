@@ -2007,7 +2007,8 @@ export default class Ui extends EventEmitter {
   _changed(): void {
     if (this.page !== 'controls' || !this.compact) this.schedule()
     if (this.page !== 'controls' || this._room !== null) return
-    const wait = Math.max(0, this._roomDrawn + ROOM - Date.now())
+    // No longer than that, whatever the clock does.
+    const wait = Math.min(ROOM, Math.max(0, this._roomDrawn + ROOM - Date.now()))
     this._room = setTimeout(() => {
       this._room = null
       this._roomDrawn = Date.now()

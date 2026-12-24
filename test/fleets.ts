@@ -844,6 +844,7 @@ test('a press shows at once, and only what changed is drawn anew', async (t) => 
   }
   const wifi = holding('wifi')
   const photos = holding('photos')
+  const name = holding('attic computer')
   t.ok(wifi !== null && photos !== null)
   // What a tap does, with no redraw of the test's own after it.
   const tap = async (words: string) => {
@@ -860,7 +861,7 @@ test('a press shows at once, and only what changed is drawn anew', async (t) => 
   await tap('lights')
   t.ok(holding('lights …'), 'running, not asked')
   t.ok(holding('wifi') === wifi, 'the rest of it is as it was')
-  t.notOk(holding('attic computer').destroyed)
+  t.ok(holding('attic computer') === name)
   t.ok(photos.destroyed, 'the pressed one is drawn anew')
 
   // What it answers and what changes by it, in a room that never stops saying
@@ -884,6 +885,46 @@ test('a press shows at once, and only what changed is drawn anew', async (t) => 
   say('state', { key: puzzle, state: JSON.stringify({ wifi: 'up' }), ts: 0 })
   await until(() => holding('photos') === null)
   t.ok(holding('attic computer') && holding('restart photos …'))
+})
+
+test('the same machine in two rooms is run in the one looked at, and its log draws again', async (t: any) => {
+  const about = describes(JSON.stringify(ATTIC), 'attic')
+  const thing = { key: 'c', online: true, described: true, about, old: null, runs: new Map() }
+  const day = 86_400_000
+  const noon = new Date(2026, 5, 20, 12).getTime()
+  // By the room's clock, which may be set back: a day can come twice.
+  const at = [noon, noon - day, noon, noon - day, noon - day]
+  const log = at.map((at) => ({ text: 'moved', detail: '', failed: false, at }))
+  const ran: string[] = []
+  const messenger = new Messenger({ now: () => noon })
+  const ui = new Ui(messenger, {} as never, { compact: true }) as any
+  ui.fleets = {
+    error: null,
+    identity: null,
+    role: () => 'user',
+    shown: () => 'user',
+    connecting: () => false,
+    things: () => [{ ...thing, state: { photos: 'up' } }],
+    log: () => log,
+    run: (room: string) => ran.push(room) > 0
+  }
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const rooms = ['a', 'b'].map((k) => messenger.addFleet(k.repeat(64), 'room ' + k))
+  for (const room of rooms) {
+    ui.select(room)
+    await press(ui, 'lights')
+  }
+  t.deepStrictEqual(ran, ['a'.repeat(64), 'b'.repeat(64)])
+
+  await press(ui, 'everything it reported ›')
+  log.unshift({ text: 'solved', detail: '', failed: false, at: noon })
+  ui.render()
+  const shown = texts(ui._controls.root)
+  t.ok(shown.includes('solved'))
+  t.equal(shown.filter((s) => s === 'moved').length, 5)
 })
 
 test('a log has all a thing reported, asked for again after a restart', async (t) => {
