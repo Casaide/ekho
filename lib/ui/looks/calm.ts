@@ -88,6 +88,11 @@ export default {
     bar: () => null
   },
 
+  reaction() {
+    const look = signal.reaction()
+    return { ...look, borderRadius: 23, borderColor: colors.theirs, backgroundColor: colors.theirs }
+  },
+
   title(size = 24) {
     return {
       prompt: { color: colors.accent, fontSize: size, fontWeight: 'bold' },

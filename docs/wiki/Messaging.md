@@ -94,7 +94,7 @@ A message that came both ways (`lora + irc`) is not private, since one copy cros
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-failed.png" width="230" align="right" alt="A conversation, and a message that failed">
 
-ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
+ekho marks only what matters while you read, so a quiet conversation has no labels at all. Tap a message, then **details**, for the rest: which way it went, who can read it, and whether it reached you later than it was written. A late message sits where it was written, not at the end.
 
 | Label                                   | Meaning                                                                                                                                                                    |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +109,7 @@ ekho marks only what matters while you read, so a quiet conversation has no labe
 | `irc` beside a channel in **chats**     | The channel is IRC only: your radio has no channel for it.                                                                                                                 |
 | `failed ·` before a chat's last message | That message didn't go. Open the chat and tap it.                                                                                                                          |
 
-Tap a message for the rest: the path it took, how many hops, and why it failed.
+Tap one that failed to see why, and to send it again.
 
 <br clear="right">
 
@@ -121,7 +121,13 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 ## Replies and reactions
 
-Hold a message, or its preview or picture, for its details and actions: reply, react, copy, translate. A message with a link opens the link on a tap, so it has a **•••** beside its time for the same.
+<img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-message.png" width="230" align="right" alt="A message tapped: reactions in a row, and reply under them">
+
+Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them are **reply**, **copy** and, for a translated message, **show original**. Everything known about the message is behind **details**: when it came and which way, who can read it, and who reacted.
+
+To reply without opening anything, swipe the message left.
+
+A message with a link opens the link on a tap, so it has a **•••** beside its time for the same. Holding a message, its preview or its picture opens it too.
 
 Over LoRa they're real ones: a reply shows what it answers above it, a reaction sits under the message. They're sent the way the Meshtastic app sends its own, so people using it get them as replies and reactions, and theirs show here.
 

@@ -154,6 +154,8 @@ shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,745' '' --pick=none
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
+# A message tapped, to react and reply to.
+shot docs/screenshots/phone-message.png 390x844 '110,305' '#hiking' "$translations"
 shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' "$translations"
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'

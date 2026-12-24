@@ -27,7 +27,7 @@ Their profiles work the same way for you. A saved contact's picture shows in cha
 
 ## When something about a message changed
 
-Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more:
+Saving someone is up to you, and so is trusting them: ekho puts no mark on your contacts or their messages. It only says when something isn't as it was, in a few words beside the message's time. Tap the message for more; what's wrong shows first:
 
 - **their radio's key changed.** Normal after a radio is reset or replaced. It shows once, on the first message with the new key.
 - **not their usual login.** On IRC, it was sent from another account than the one they gave you when you added them in person, or without logging in. This shows in channels too, on servers that say who's logged in (most modern ones do).
@@ -67,7 +67,7 @@ Someone in a private radio channel with you isn't a stranger, so their message c
 
 Tap the name above anyone's message in a channel to open them: your conversation with them, and their info.
 
-Hold a message in a channel for its details. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
+Tap a message in a channel, then **details**. If it's from one of your contacts under a nick or a radio's name, they say whose it is, what else they go by and how ekho knows; tap their name there for their info.
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 

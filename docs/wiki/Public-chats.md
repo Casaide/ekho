@@ -13,7 +13,7 @@ Places, IRC channels and radio channels are open to anyone, so ekho keeps spam o
 
 ## Looks automated
 
-Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message to see why, for example **said "how is your day going" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. Messages from a contact that came with a key or IRC login they gave you in person are never marked. It works in conversations too, not just public chats.
+Some people answer with canned replies: the same question again and again, or two answers a few seconds apart. ekho marks those lines **looks automated** beside the name. Nothing is hidden, and it's about the line, not the person: someone real can have an auto-reply on. Tap the message, then **details**, to see why, for example **said "how is your day going" 4 times in their last 20 lines**, **said this word for word 30 minutes ago** or **answered in 3 s, again**. Messages from a contact that came with a key or IRC login they gave you in person are never marked. It works in conversations too, not just public chats.
 
 ## Signal reports
 
@@ -21,7 +21,7 @@ When someone asks "do you hear me?", radio apps and test bots answer with a line
 
 ## Mute
 
-Hold a message and tap **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
+Tap a message, then **details**, then **mute**: everything from that person is hidden in every public chat on that path (their key in a place, their nick on IRC, their radio). Their messages already in the chat are hidden too. **settings** › **muted** lists who you muted, with **unmute**.
 
 In a place, everyone gets a new key, so even a friend looks like a stranger. Hold their message and tap **always show**, and they're never hidden there.
 

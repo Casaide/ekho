@@ -145,6 +145,8 @@ const { Clipboard, TextFragment, WebView } = native
 
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
+// How many of them show at once.
+const FIRST = 6
 
 // What a state means, for the details of a message.
 export function meaning(msg: Message): string {
@@ -251,6 +253,8 @@ export default class Thread {
   _width: number
   _detail: any
   _open: Message | null
+  // Of the open message: whether every reaction shows, and its details.
+  _sheet: { id: number | null; emoji: boolean; facts: boolean }
   // The message being answered, and the line saying so above the box.
   _replyTo: Message | null
   _replying: any
@@ -388,6 +392,7 @@ export default class Thread {
     // A message's details, when one is tapped.
     this._detail = view({ display: 'none' })
     this._open = null
+    this._sheet = { id: null, emoji: false, facts: false }
     this._replyTo = null
     this._replying = view({ display: 'none' })
     this._adding = []
@@ -1331,9 +1336,13 @@ export default class Thread {
   _toggle(msg: Message): void {
     this._open = this._open !== null && this._open.id === msg.id ? null : msg
     this._emoji.value = ''
-    this._renderDetail(this.ui.selected!)
+    // Drawn again whole: the message it's for is marked.
+    this.render()
   }
 
+  // What to do with a message: react and reply first, then the rest. What it is,
+  // how it came and who can read it are a tap further, in its details; only
+  // what's wrong with it shows at once.
   _renderDetail(contact: Contact): void {
     detach(this._emoji)
     clear(this._detail)
@@ -1341,137 +1350,156 @@ export default class Thread {
     // Gone from this thread (another conversation, or joined away).
     if (msg === null || !this.ui.messenger.thread(contact).some((m) => m.id === msg.id)) {
       this._open = null
+      this._sheet = { id: null, emoji: false, facts: false }
       this._detail.style = { display: 'none' }
       return
     }
-
-    const mine = msg.state !== 'received'
-    const row = (name: string, value: string, color: string = colors.text) =>
-      view({ flexDirection: 'row', gap: 10 }, [
-        text(name, { color: colors.muted, fontSize: 12, width: 56 }),
-        text(value, { color, fontSize: 12, flex: 1 })
-      ])
+    if (this._sheet.id !== msg.id) this._sheet = { id: msg.id, emoji: false, facts: false }
+    const sheet = this._sheet
 
     this._detail.style = {
       padding: 14,
-      gap: 8,
+      paddingBottom: 6,
+      gap: 10,
       backgroundColor: colors.panel,
       borderWidth: 1,
       borderColor: colors.line
     }
+    for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
+    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
+    if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
+    const buttons = (nodes: any[]) => {
+      if (nodes.length === 0) return
+      this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, nodes))
+    }
+    buttons(this._again(contact, msg))
+    buttons(this._actions(msg))
+    if (sheet.facts) {
+      this._detail.appendChild(view({ gap: 8, paddingTop: 4 }, this._facts(contact, msg)))
+      buttons(this._judging(contact, msg))
+    }
+    const tall = { paddingVertical: 10 }
     this._detail.appendChild(
-      view({ flexDirection: 'row', alignItems: 'center' }, [
-        view({ flex: 1 }, [label('message')]),
-        link('close', () => this._toggle(msg))
+      view({ flexDirection: 'row', justifyContent: 'space-between' }, [
+        press(
+          view({ cursor: 'pointer', ...tall }, [
+            text(style.say(sheet.facts ? 'hide details' : 'details ›'), {
+              color: colors.muted,
+              fontSize: 13
+            })
+          ]),
+          () => {
+            sheet.facts = !sheet.facts
+            this._renderDetail(contact)
+          }
+        ),
+        press(
+          view({ cursor: 'pointer', ...tall }, [
+            text(style.say('close'), { color: colors.muted, fontSize: 13 })
+          ]),
+          () => this._toggle(msg)
+        )
       ])
     )
-    const now = this.ui.messenger.now()
-    // Held by a relay and come in long after: it's where it was written.
-    const late = msg.late === true ? ' · reached you later' : ''
-    this._detail.appendChild(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
-    this._detail.appendChild(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
-    if (msg.source !== undefined) this._detail.appendChild(row('sent by', msg.source))
-    const sender = mine ? null : this.ui.messenger.sender(msg)
-    // Under a nick or a radio's name in a channel: whose it is, if you saved
-    // them, a tap from their info.
-    if (contact.channel && sender?.saved) {
-      // Something says it isn't from them: only that the nick is theirs.
-      const doubt = doubted(sender, msg)
-      const name = displayName(sender)
-      const whose = doubt
-        ? row('nick of', name + ' ›')
-        : row('contact', name + ', in your contacts ›', colors.accent)
-      whose.style = { ...whose.style, cursor: 'pointer' }
-      this._detail.appendChild(press(whose, () => this.ui.showInfo(sender)))
-      const names = doubt ? [] : otherNames(sender, msg.from)
-      if (names.length > 0) this._detail.appendChild(row('also', names.join(' · ')))
-    }
-    if (sender !== null) {
-      // One you never met has no key to go by, but how it's known is as true.
-      const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
-      const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
-      if (proven !== null) {
-        this._detail.appendChild(row('who', explain(proven, displayName(sender), msg, sender)))
-      }
-    }
-    if (!mine && msg.automated !== undefined) {
-      this._detail.appendChild(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
-    }
-    const english = mine
-      ? (msg.wrote ?? null)
-      : (this.ui.translator?.translation(this._question(msg)) ?? null)
-    const report = mine ? null : parseReport(msg.text)
-    if (report === null && english !== null && english !== this._question(msg)) {
-      this._detail.appendChild(row(mine ? 'sent' : 'original', msg.text))
-    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
-      this._detail.appendChild(row(mine ? 'sent' : 'wrote', msg.text))
-    }
-    if (report !== null) {
-      this._detail.appendChild(row('signal', reportSignal(report)))
-      // Every radio it came through too, as they sent it.
-      this._detail.appendChild(row('report', msg.text))
-    }
-    // In full, as its card doesn't say it. A radio's or channel's is only to
-    // copy: a channel's holds its key.
-    const urls = links(msg.text)
-    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
-      this._detail.appendChild(row('link', lines(url, this._linkWidth()).join('\n')))
-    }
-    this._detail.appendChild(
-      row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
-    )
-    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
-      const names = who.map((r) =>
-        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
-      )
-      this._detail.appendChild(row(emoji, names.join(', ')))
-    }
-    const lock = privacyOf(this.ui.messenger, contact, msg)
-    this._detail.appendChild(
-      row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked))
-    )
-    this._detail.appendChild(
-      row(
-        'state',
-        msg.state + ' · ' + meaning(msg),
-        msg.state === 'failed' ? colors.failed : colors.text
-      )
-    )
+  }
 
+  // What matters before anything is done with it: that it failed and why, that
+  // it may not be from who it says, and that it's open where the chat is private.
+  _wrongs(contact: Contact, msg: Message): any[] {
+    const { messenger } = this.ui
+    const says = (words: string, color: string, names: string[] = []) =>
+      text(style.say(words, names), { color, fontSize: 13, lineHeight: 18 })
+    const wrongs = []
+    if (msg.state === 'failed') wrongs.push(says(meaning(msg), colors.failed))
+    if (this._reactions(msg).some((r) => r.address === null && r.state === 'failed')) {
+      wrongs.push(says('your reaction failed: try again', colors.failed))
+    }
+    const sender = msg.state === 'received' ? messenger.sender(msg) : null
+    if (sender !== null && doubted(sender, msg)) {
+      const trust = messenger.trust(msg)
+      const name = displayName(sender)
+      if (trust !== null) wrongs.push(says(explain(trust, name, msg, sender), colors.irc, [name]))
+    }
+    if (lineLock(messenger, contact, msg, this._via(contact)) === false) {
+      wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
+    }
+    return wrongs
+  }
+
+  // The reactions used most, in one row a thumb hits; the others, and a field for
+  // any emoji, behind the last. On the message itself over LoRa; elsewhere a
+  // short text.
+  _picks(msg: Message): any {
+    const sheet = this._sheet
+    const pick = (glyph: string, onpress: () => void) =>
+      button(glyph, onpress, { ...style.reaction(), exact: true })
+    const react = (emoji: string) =>
+      pick(emoji, () => this._act(() => this.ui.messenger.react(msg, emoji)))
+    const row = (picks: any[]) => view({ flexDirection: 'row', gap: 6, maxWidth: 420 }, picks)
+    const more = pick(sheet.emoji ? '−' : '+', () => {
+      sheet.emoji = !sheet.emoji
+      this._renderDetail(this.ui.selected!)
+    })
+    const first = row([...EMOJI.slice(0, FIRST).map(react), more])
+    if (!sheet.emoji) return first
+    const rest = EMOJI.slice(FIRST).map(react)
+    // As many across as above, so they line up.
+    while (rest.length <= FIRST) rest.push(view({ flex: 1 }))
+    return view({ gap: 6 }, [first, row(rest)])
+  }
+
+  // Sending one that failed again, each way it can go.
+  _again(contact: Contact, msg: Message): any[] {
+    if (msg.state !== 'failed') return []
     const actions = []
+    const tall = { paddingVertical: 12 }
     // Retrying a node the radio doesn't know would only fail again.
-    if (msg.state === 'failed' && msg.reason !== 'NO_NODE') {
+    if (msg.reason !== 'NO_NODE') {
       actions.push(
         button(
           this.ui.messenger.sealed(msg) ? 'retry privately' : 'retry on lora',
           () => this._act(() => this.ui.messenger.retry(msg)),
-          chip(colors.text)
+          { ...chip(colors.text), ...tall }
         )
       )
     }
-    if (msg.state === 'failed') {
-      if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
-        actions.push(
-          button(
-            this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
-            () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
-            chip(colors.irc)
-          )
+    if (contact.nicks.length > 0 && bytes(msg.text) <= LONGEST_IRC && !holdsKey(msg.text)) {
+      actions.push(
+        button(
+          this.ui.messenger.sealed(msg) ? 'send via irc · not private' : 'send via irc',
+          () => this._act(() => this.ui.messenger.sendViaIrc(msg)),
+          { ...chip(colors.irc), ...tall }
         )
-      }
+      )
     }
-    actions.push(button('↩️ reply', () => this._reply(msg), chip(colors.accent)))
+    return actions
+  }
+
+  _actions(msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const actions = []
+    // As tall as reply beside them.
+    const side = { ...chip(colors.soft), paddingVertical: 12 }
+    // One that failed is to be sent again first.
+    const look = msg.state === 'failed' ? chip(colors.accent) : primary()
+    const wide = { flexGrow: 1, alignItems: 'center', paddingVertical: 11, fontSize: 14 }
+    actions.push(button('reply', () => this._reply(msg), { ...look, ...wide }))
     // Any message of theirs can be translated, or shown as written again:
     // people mix English and Bulgarian, in either alphabet.
     const translator = this.ui.translator
-    if (!mine && report === null && translator !== null && translator.state === 'on') {
+    if (
+      !mine &&
+      parseReport(msg.text) === null &&
+      translator !== null &&
+      translator.state === 'on'
+    ) {
       const english = translator.translation(this._question(msg))
       if (english === null) {
         actions.push(
           button(
             'translate',
             () => this._act(() => translator.translate(this._question(msg))),
-            chip(colors.text)
+            side
           )
         )
       } else if (english !== this._question(msg) && !this.ui.originals) {
@@ -1485,40 +1513,109 @@ export default class Thread {
               this._shown = ''
               this.render()
             },
-            chip(colors.text)
+            side
           )
         )
       }
     }
-    if (msg.state === 'received') {
-      // Any emoji: the common ones a tap away, anything else typed. On the
-      // message itself over LoRa; elsewhere a short text.
-      const picks = view({ flexDirection: 'row', flexWrap: 'wrap', gap: 6 })
-      for (const emoji of EMOJI) {
-        picks.appendChild(
-          button(emoji, () => this._act(() => this.ui.messenger.react(msg, emoji)), {
-            ...chip(colors.muted),
-            fontSize: 16
-          })
-        )
-      }
-      this._detail.appendChild(label('react'))
-      this._detail.appendChild(picks)
-      this._detail.appendChild(this._emoji)
-    }
     actions.push(
-      button(
-        'copy',
-        () => this._act(() => Clipboard.setString(this._question(msg))),
-        chip(colors.muted)
-      )
+      button('copy', () => this._act(() => Clipboard.setString(this._question(msg))), side)
     )
+    const urls = links(msg.text)
     if (urls.length > 0 && msg.text.trim() !== urls[0]) {
       const all = urls.join('\n')
-      actions.push(
-        button('copy link', () => this._act(() => Clipboard.setString(all)), chip(colors.muted))
-      )
+      actions.push(button('copy link', () => this._act(() => Clipboard.setString(all)), side))
     }
+    return actions
+  }
+
+  // Everything known of a message, a row each.
+  _facts(contact: Contact, msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const row = (name: string, value: string, color: string = colors.text) =>
+      view({ flexDirection: 'row', gap: 10 }, [
+        text(name, { color: colors.muted, fontSize: 12, width: 64 }),
+        text(value, { color, fontSize: 12, flex: 1 })
+      ])
+    const rows: any[] = []
+    const now = this.ui.messenger.now()
+    // Held by a relay and come in long after: it's where it was written.
+    const late = msg.late === true ? ' · reached you later' : ''
+    rows.push(row('when', dayLabel(msg.time, now) + ' ' + clock(msg.time) + late))
+    rows.push(row('from', mine ? 'you' : (msg.from ?? displayName(contact))))
+    if (msg.source !== undefined) rows.push(row('sent by', msg.source))
+    const sender = mine ? null : this.ui.messenger.sender(msg)
+    // Under a nick or a radio's name in a channel: whose it is, if you saved
+    // them, a tap from their info.
+    if (contact.channel && sender?.saved) {
+      // Something says it isn't from them: only that the nick is theirs.
+      const doubt = doubted(sender, msg)
+      const name = displayName(sender)
+      const whose = doubt
+        ? row('nick of', name + ' ›')
+        : row('contact', name + ', in your contacts ›', colors.accent)
+      whose.style = { ...whose.style, cursor: 'pointer' }
+      rows.push(press(whose, () => this.ui.showInfo(sender)))
+      const names = doubt ? [] : otherNames(sender, msg.from)
+      if (names.length > 0) rows.push(row('also', names.join(' · ')))
+    }
+    if (sender !== null) {
+      // One you never met has no key to go by, but how it's known is as true.
+      const known = sender.saved && msg.notice !== true && !doubted(sender, msg)
+      const proven = this.ui.messenger.trust(msg) ?? (known ? 'unproven' : null)
+      if (proven !== null) {
+        rows.push(row('who', explain(proven, displayName(sender), msg, sender)))
+      }
+    }
+    if (!mine && msg.automated !== undefined) {
+      rows.push(row('auto', 'looks automated: ' + automatedWhy(msg.automated)))
+    }
+    const english = mine
+      ? (msg.wrote ?? null)
+      : (this.ui.translator?.translation(this._question(msg)) ?? null)
+    const report = mine ? null : parseReport(msg.text)
+    if (report === null && english !== null && english !== this._question(msg)) {
+      rows.push(row(mine ? 'sent' : 'original', msg.text))
+    } else if (this.ui.messenger.askStands(contact, msg) !== null) {
+      rows.push(row(mine ? 'sent' : 'wrote', msg.text))
+    }
+    if (report !== null) {
+      rows.push(row('signal', reportSignal(report)))
+      // Every radio it came through too, as they sent it.
+      rows.push(row('report', msg.text))
+    }
+    // In full, as its card doesn't say it. A radio's or channel's is only to
+    // copy: a channel's holds its key.
+    const urls = links(msg.text)
+    for (const url of urls.filter((u) => !opensHere(u) && !holdsKey(u))) {
+      rows.push(row('link', lines(url, this._linkWidth()).join('\n')))
+    }
+    rows.push(
+      row('path', this._path(msg) + (msg.address ? ' · ' + msg.address : ''), pathColor(msg.via))
+    )
+    for (const [emoji, who] of byEmoji(this._reactions(msg))) {
+      const names = who.map((r) =>
+        r.address !== null ? r.from : r.state === 'failed' ? 'you, but it failed: try again' : 'you'
+      )
+      rows.push(row(emoji, names.join(', ')))
+    }
+    const lock = privacyOf(this.ui.messenger, contact, msg)
+    rows.push(row(lock.locked ? 'private' : 'open', lock.says, lockColor(lock.locked)))
+    rows.push(
+      row(
+        'state',
+        msg.state + ' · ' + meaning(msg),
+        msg.state === 'failed' ? colors.failed : colors.text
+      )
+    )
+    return rows
+  }
+
+  // Whether to hear from them again, in a public chat: apart from what's done
+  // every day, so it isn't tapped by mistake.
+  _judging(contact: Contact, msg: Message): any[] {
+    const mine = msg.state !== 'received'
+    const actions: any[] = []
     // Anyone in a public chat can be muted, here where lines are judged;
     // someone you know in a place, shown always.
     const { messenger } = this.ui
@@ -1542,7 +1639,7 @@ export default class Thread {
         )
       }
     }
-    this._detail.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
+    return actions
   }
 
   // Do something with the open message, then put its details away.
@@ -1952,7 +2049,10 @@ export default class Thread {
         if (opens !== undefined) this._openLink(opens, contact, msg)
         else this._toggle(msg)
       },
-      () => this._hold(msg)
+      () => this._hold(msg),
+      // Swiped left, it's answered, and slides back.
+      () => this._reply(msg),
+      true
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)

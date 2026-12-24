@@ -518,12 +518,13 @@ export function setSwipeBack(fn: () => void): void {
 //
 // `onhold`, if given, runs when a finger rests on it, instead of the tap;
 // `onswipe`, when it's swiped to the left: it follows the finger, then
-// slides away, or back if let go short.
+// slides away, or back if let go short. With `stays` it slides back either way.
 export function press(
   node: any,
   onpress: () => void,
   onhold?: () => void,
-  onswipe?: () => void
+  onswipe?: () => void,
+  stays = false
 ): any {
   const dim = (opacity: number) => (node.style = { ...node.style, opacity })
   // Where a swiped row is, sideways.
@@ -542,7 +543,7 @@ export function press(
         setTimeout(onhold, 0)
       }),
     drag: onswipe && ((dx) => shift(node, at, dx)),
-    left: onswipe && (() => slide(node, at, -SLIDE, () => onswipe!())),
+    left: onswipe && (() => slide(node, at, stays ? 0 : -SLIDE, () => onswipe!())),
     back: onswipe && (() => slide(node, at, 0))
   })
   return node

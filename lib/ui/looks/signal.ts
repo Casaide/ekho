@@ -73,6 +73,22 @@ export default {
     }
   },
 
+  // One reaction to pick, in a row of them.
+  reaction() {
+    return {
+      color: colors.text,
+      fontSize: 20,
+      flex: 1,
+      height: 46,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1,
+      borderColor: colors.edge,
+      borderRadius: 6,
+      backgroundColor: colors.well
+    }
+  },
+
   // A screen's title, `~/chats`: the prompt in the accent.
   title(size = 22) {
     return {

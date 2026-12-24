@@ -10,7 +10,7 @@ import { displayName } from '../lib/contacts.ts'
 import { roomOf } from '../lib/ui/room.ts'
 import { allPrivate, privacy, privacyOf, lineLock } from '../lib/ui/privacy.ts'
 import { addPerson, personRow } from '../lib/ui/people.ts'
-import { wrapped } from '../lib/ui/thread.ts'
+import { meaning, wrapped } from '../lib/ui/thread.ts'
 import { PRIVACY } from '../lib/ui/settings.ts'
 import Marks from '../lib/ui/marks.ts'
 import appMenu from '#app-menu'
@@ -3425,12 +3425,12 @@ test('who wrote it: nothing on an ordinary line, met or not, and what is known o
   t.equal(shown.filter((s) => s === 'Maya').length, 1, 'named once, at the top')
 
   const [proven, line] = messenger.thread(maya)
-  ui._thread._toggle(proven)
+  openDetails(ui, proven)
   t.ok(
     texts(ui.root).some((s) => s.startsWith('From Maya: signed by their Nostr key')),
     'the proven one says so in its details'
   )
-  ui._thread._toggle(line)
+  openDetails(ui, line)
   t.ok(
     texts(ui.root).some((s) => s.startsWith('From the nick of Maya')),
     'the other how it is known'
@@ -3456,17 +3456,17 @@ test("a contact's line in a channel: its details say whose it is, how that is kn
   ui.render()
 
   const [hers, pats] = messenger.thread(town)
-  const details = () => texts(ui._thread._detail)
-  ui._thread._toggle(pats)
+  const said = () => texts(ui._thread._detail)
+  openDetails(ui, pats)
   t.notOk(
-    details().some((s) => /contacts|From the/.test(s)),
+    said().some((s) => /contacts|From the/.test(s)),
     'nothing about a stranger'
   )
 
-  ui._thread._toggle(hers)
-  t.ok(details().includes('mk_1'), 'the nick it came from')
-  t.ok(details().includes('maya on irc'), 'what else they go by')
-  t.ok(details().includes('From the nick of Maya.'), 'how it is known, though never met')
+  openDetails(ui, hers)
+  t.ok(said().includes('mk_1'), 'the nick it came from')
+  t.ok(said().includes('maya on irc'), 'what else they go by')
+  t.ok(said().includes('From the nick of Maya.'), 'how it is known, though never met')
   const whose = pressable(ui._thread._detail, 'Maya, in your contacts ›')
   whose.emit('pointerdown', { x: 5, y: 5 })
   whose.emit('pointerup', { x: 5, y: 5 })
@@ -3481,11 +3481,11 @@ test("a contact's line in a channel: its details say whose it is, how that is kn
   maya.logins = [{ server: 'irc', account: 'maya', nick: 'mk_1', since: 0 }]
   hers.proof = { via: 'irc', kind: 'server', key: 'zed', server: 'irc' }
   ui._thread._open = null
-  ui._thread._toggle(hers)
-  t.ok(details().includes('Maya ›'), 'whose nick it is')
-  t.ok(details().some((s) => s.startsWith('Sent logged in to the server as zed')))
+  openDetails(ui, hers)
+  t.ok(said().includes('Maya ›'), 'whose nick it is')
+  t.ok(said().some((s) => s.startsWith('Sent logged in to the server as zed')))
   t.notOk(
-    details().some((s) => /in your contacts|on irc$/.test(s)),
+    said().some((s) => /in your contacts|on irc$/.test(s)),
     'but not that it is her'
   )
 })
@@ -3547,7 +3547,7 @@ test('a canned-looking line: "looks automated", still shown, and why on a tap', 
   t.equal(shown.filter((s) => s === 'looks automated').length, 1, 'only the line that gave it away')
   t.ok(shown.includes('Ок! Как върви денят ти?'), 'still shown')
 
-  ui._thread._toggle(messenger.thread(them).at(-1)!)
+  openDetails(ui, messenger.thread(them).at(-1)!)
   t.ok(
     texts(ui.root).includes(
       'looks automated: said "как върви денят ти" 3 times in their last 20 lines'
@@ -3580,10 +3580,10 @@ test('a signal report shows as one quiet line, with the numbers and radios on a 
   t.notOk(shown.includes(sent + '\n'), 'not the numbers as sent')
   t.ok(shown.includes('nice one'), 'one with more to say stays as written')
 
-  ui._thread._toggle(messenger.thread(hills)[0])
-  const details = texts(ui.root)
-  t.ok(details.includes('-113 dBm, SNR -1 dB, from the last radio it came through'))
-  t.ok(details.includes(sent), 'as it was sent, every radio in it')
+  openDetails(ui, messenger.thread(hills)[0])
+  const about = texts(ui.root)
+  t.ok(about.includes('-113 dBm, SNR -1 dB, from the last radio it came through'))
+  t.ok(about.includes(sent), 'as it was sent, every radio in it')
 
   // Another, as the same one again would fold into the first.
   stream.serve(
@@ -3659,6 +3659,8 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
 
   ui._thread._toggle(first)
   ui._thread._hold(first)
+  t.notOk(texts(ui.root).includes('mute kuku#1111'), 'not beside reply')
+  openDetails(ui, first)
   t.ok(texts(ui.root).includes('mute kuku#1111'))
   t.ok(texts(ui.root).includes('always show'))
   ui._thread._act(() => messenger.mute(first))
@@ -4228,6 +4230,120 @@ test('a message that is only a link shows a way to its details, and holding its 
   t.equal(opened.length, 1)
 })
 
+// A message's details, behind what to do with it.
+function openDetails(ui: any, msg: any): void {
+  ui._thread._hold(msg)
+  ui._thread._sheet.facts = true
+  ui.render()
+}
+
+test('a tapped message is there to react and reply to; its details are a tap further', async (t) => {
+  const { messenger, ui, hills, stream, tap } = hillside(t)
+  stream.serve(':ivo!u@h PRIVMSG #hills :anyone up the hill?\r\n')
+  const [msg] = messenger.thread(hills)
+  ui._thread._toggle(msg)
+  const sheet = () => texts(ui._thread._detail)
+  for (const what of ['👍', '🙏', '+', 'reply', 'copy', 'details ›', 'close']) {
+    t.ok(sheet().includes(what), what)
+  }
+  for (const what of ['when', 'path', 'state', 'mute ivo', '📡']) {
+    t.notOk(sheet().includes(what), 'no ' + what + ' at once')
+  }
+
+  await tap('details ›')
+  for (const what of ['when', 'path', 'state', 'mute ivo', 'reply']) t.ok(sheet().includes(what))
+  await tap('hide details')
+  t.notOk(sheet().includes('state'))
+
+  await tap('+')
+  t.ok(sheet().includes('📡'), 'every reaction')
+  t.ok(ui._thread._emoji.parent !== null, 'and a field for any other')
+  await tap('details ›')
+  await tap('close')
+  t.equal(ui._thread._open, null)
+
+  ui._thread._toggle(msg)
+  t.notOk(sheet().includes('📡'), 'starts afresh')
+  t.notOk(sheet().includes('state'))
+  await tap('👍')
+  t.equal(ui._thread._open, null, 'one tap reacts, and puts it away')
+  t.equal(ui._thread._reactions(msg)[0].emoji, '👍')
+})
+
+test('what is wrong with a message shows without its details', (t) => {
+  const { messenger, ui, hills } = hillside(t)
+  const msg = messenger.send(hills, 'hello')
+  const sheet = () => texts(ui._thread._detail)
+  ui._thread._toggle(msg)
+  t.notOk(sheet().includes('👍'), 'no reacting to your own')
+  t.ok(sheet().includes('reply'))
+  ui._thread._act(() => {})
+
+  msg.state = 'failed'
+  ui._thread._toggle(msg)
+  t.ok(sheet().includes(meaning(msg)), 'that it failed, and why')
+  t.ok(sheet().includes('retry on lora'))
+
+  // Someone else's login, under the nick of a contact you met.
+  const maya = messenger.addContact({ name: 'Maya', nicks: ['maya'], saved: true })
+  messenger.met(maya, {})
+  maya.logins = [{ server: 'irc', account: 'maya', nick: 'maya', since: 0 }]
+  const line = { ...msg, id: 999, state: 'received', from: 'maya', address: 'maya' }
+  line.proof = { via: 'irc', kind: 'server', key: 'zed', server: 'irc' }
+  messenger.thread(hills).push(line)
+  ui._thread._toggle(line)
+  t.ok(sheet().some((s) => s.startsWith('Sent logged in to the server as zed')))
+})
+
+test('swiping a message to the left answers it, and it slides back', async (t) => {
+  const { messenger, ui, hills, stream } = hillside(t)
+  stream.serve(':ivo!u@h PRIVMSG #hills :anyone up the hill?\r\n')
+  const [msg] = messenger.thread(hills)
+  ui.render()
+  const drag = async (to: number, drift = 0) => {
+    const bubble = pressable(ui._thread._list, 'anyone up the hill?')
+    bubble.emit('pointerdown', { x: 200, y: 10 })
+    bubble.emit('pointermove', { x: 200 + to / 2, y: 10 + drift })
+    bubble.emit('pointermove', { x: 200 + to, y: 10 + drift })
+    bubble.emit('pointerup', { x: 200 + to, y: 10 + drift })
+    // Slid back, however slow the machine.
+    // Drawn anew meanwhile, it's in its place too.
+    const back = () => bubble.destroyed || (bubble.style.transform?.[0].translateX ?? 0) === 0
+    for (let i = 0; i < 100 && !back(); i++) await new Promise((r) => setTimeout(r, 20))
+    await new Promise((r) => setTimeout(r, 50))
+    return back()
+  }
+  t.ok(await drag(-40), 'slides back')
+  t.equal(ui._thread._replyTo, null, 'let go short: nothing')
+  await drag(-100, 90)
+  t.equal(ui._thread._replyTo, null, 'mostly down: the list scrolling')
+
+  t.ok(await drag(-120), 'back in its place')
+  t.equal(ui._thread._replyTo, msg)
+  t.equal(ui._thread._open, null, 'with nothing opened')
+})
+
+function hillside(t: any) {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const hills = messenger.contacts.get('#hills')!
+  ui.select(hills)
+  const tap = async (label: string) => {
+    const node = pressable(ui._thread._detail, label)
+    node.emit('pointerdown', { x: 5, y: 5 })
+    node.emit('pointerup', { x: 5, y: 5 })
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  return { messenger, ui, hills, stream, tap }
+}
+
 test('a card stands in for its link, once there is something to show', async (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   const known = new Map<string, any>()
@@ -4277,6 +4393,8 @@ test('a card stands in for its link, once there is something to show', async (t)
   await tap('the ridge today')
   t.deepStrictEqual(opened, [], 'the words are no link now')
   const details = () => texts(ui._thread._detail)
+  t.notOk(details().includes(video), 'not at once')
+  openDetails(ui, messenger.thread(hills)[0])
   t.ok(details().includes(video), 'its address is in the details')
   t.ok(details().includes('copy link'))
   ui._thread._act(() => {})
@@ -4294,7 +4412,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   draw()
   t.ok(has('meshtastic.org'))
   t.notOk(has('add=true'), "a channel's key is not on show while its card loads")
-  ui._thread._hold(keyed)
+  openDetails(ui, keyed)
   t.notOk(
     details().some((s) => s.includes('add=true')),
     'nor in its details'
@@ -6084,7 +6202,7 @@ test('a message that came late, or both ways, says so only in its details', (t) 
   ui.render()
   const said = () => texts(ui.root).join(' | ')
   t.notOk(/late|bluetooth \+ nostr/.test(said()))
-  thread._hold(messenger.thread(lena)[0])
+  openDetails(ui, messenger.thread(lena)[0])
   t.ok(said().includes('reached you later'))
   t.ok(said().includes('bluetooth + nostr'))
 })

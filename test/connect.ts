@@ -329,6 +329,8 @@ test('asking to connect shows as a card on both sides, and says once they say ye
   )
   const [line] = ana.messenger.thread(toBo)
   ui._thread._hold(line)
+  ui._thread._sheet.facts = true
+  ui.render()
   t.ok(texts(ui._thread._detail).includes(line.text), 'which is in its details')
 
   deliver(ana, bo)
