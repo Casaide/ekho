@@ -85,8 +85,8 @@ test('only the key ekho came with can tell of a release', (t) => {
   ekho.take(told('0.83.0', { by: EVE }))
   ekho.take({ ...told('0.83.0', { by: EVE }), pubkey: KEY })
   ekho.take({ ...told('0.83.0'), content: '{"version":"9.0.0","notes":"","on":["android"]}' })
-  for (const junk of [null, 'hi', [], {}, { ...told('0.83.0'), tags: null, sig: 3 }])
-    ekho.take(junk)
+  const junk = [null, 'hi', [], {}, { ...told('0.83.0'), tags: null, sig: 3 }]
+  for (const event of junk) ekho.take(event)
   t.equal(ekho.event, null)
   t.equal(ekho.notice, null)
 })
