@@ -330,6 +330,20 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   await until(() => _feed._list.contentOffset.y > before && atEnd())
   t.ok(atEnd())
 
+  // One before it opened and put away again: still at the end, so it follows.
+  const [first] = _feed._cards.keys()
+  for (let i = 0; i < 2; i++) {
+    const { height } = _list.content.measure()
+    _feed._toggle(first)
+    await until(() => _list.content.measure().height !== height)
+  }
+  await until(() => _feed._stick)
+  for (let i = 0; i < 5; i++) ntfy.hear(ALERTS, 'later ' + i)
+  const { height } = _list.content.measure()
+  ui.render()
+  await until(() => _list.content.measure().height !== height && atEnd())
+  t.ok(atEnd(), 'followed again')
+
   // Earlier ones go in above what's shown.
   await scrolled(_feed)
   const at = _feed._reading(300)
@@ -342,6 +356,21 @@ test('it opens at the newest, and stays there as more come', async (t: any) => {
   ui.select(alerts)
   await until(atEnd)
   t.ok(atEnd(), 'opened anew, at the newest again')
+})
+
+test('a whole page of earlier alerts leaves the reader where they were', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 100; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)
+  ui.select(alerts)
+  const { _feed } = ui as any
+  await scrolled(_feed)
+  _feed._list.contentOffset = { y: 0 }
+  await until(() => _feed._list.contentOffset.y === 0)
+  const at = _feed._reading(0)
+  const from = () => _feed._cards.get(at.id).measure().y - _feed._list.contentOffset.y
+  await touch(ui.root, 'show earlier alerts')
+  await until(() => _feed._list.contentOffset.y > 1000 && Math.abs(from() - at.from) < 1)
+  t.ok(Math.abs(from() - at.from) < 1, 'the same alert where it was')
 })
 
 test('a flood while reading further up is not all drawn', async (t: any) => {

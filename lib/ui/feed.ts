@@ -31,8 +31,8 @@ import style from './style.ts'
 const { Clipboard } = native
 
 // `~/alerts`: an ntfy topic, as a feed of its alerts, the newest at the end, as
-// in every chat. There's no message box, as nobody's there to talk to: posting to the topic is in its
-// details (contact.ts).
+// in every chat. There's no message box, as nobody's there to talk to: posting
+// to the topic is in its details (contact.ts).
 export default class Feed {
   ui: Ui
   root: any
@@ -44,6 +44,7 @@ export default class Feed {
   _faceKey: string
   _list: any
   _earlier: any
+  _pad: any
   // The topic last drawn, how many of its latest alerts are shown, and the one
   // opened with a tap.
   _topic: string | null
@@ -62,6 +63,7 @@ export default class Feed {
   // Where the list was put last, until when that settles, and how often it's
   // still tried.
   _put: number
+  _placing: boolean
   _quiet: number
   _tries: number
   _timer: ReturnType<typeof setTimeout> | null
@@ -82,6 +84,7 @@ export default class Feed {
       fontSize: 12,
       textAlign: 'center'
     })
+    this._pad = view({ height: 6 })
     this._topic = null
     this._page = PAGE
     this._open = null
@@ -92,6 +95,7 @@ export default class Feed {
     this._stick = true
     this._anchor = null
     this._put = 0
+    this._placing = false
     this._quiet = 0
     this._tries = 0
     this._timer = null
@@ -209,9 +213,13 @@ export default class Feed {
         )
       )
     }
+    // Its list leaves out the space under the last one (`_reach`).
+    if (Bare.platform === 'android') wanted.push(this._pad)
 
-    if (reading) this._anchor ??= this._reading(this._list.contentOffset.y)
-    else this._anchor = null
+    if (!reading) this._anchor = null
+    else if (this._anchor === null || !recent.some((msg) => msg.id === this._anchor!.id)) {
+      this._anchor = this._reading(this._list.contentOffset.y)
+    }
     this._cards = new Map(recent.map((msg, i) => [msg.id, built.get(keys[i])]))
     this._built = built
     this._fill(wanted)
@@ -224,7 +232,7 @@ export default class Feed {
     const keep = new Set(wanted)
     for (const child of [...content.children]) {
       if (keep.has(child)) continue
-      if (child === this._earlier) detach(child)
+      if (child === this._earlier || child === this._pad) detach(child)
       else child.destroy()
     }
     wanted.forEach((node, i) => {
@@ -261,24 +269,33 @@ export default class Feed {
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
     if (!there()) {
       this._quiet = Date.now() + 300
-      this._put = y
+      // It says so at once, from as far as it could go: not the reader's.
+      this._placing = true
       this._list.contentOffset = { y }
+      this._placing = false
       this._put = this._list.contentOffset.y
     }
-    if (there() || this._tries-- === 0) this._anchor = null
-    else this._timer = setTimeout(() => this._place(), 50)
+    if (!there() && this._tries-- > 0) {
+      this._timer = setTimeout(() => this._place(), 50)
+      return
+    }
+    this._anchor = null
+    this._stick ||= this._atEnd(this._list.contentOffset.y)
   }
 
   // By the reader, unless it's where it was just put: from there, then.
   _scrolled(y: number): void {
-    const moved = Math.abs(y - this._put) >= 1
-    if (!moved) return
+    if (this._placing || Math.abs(y - this._put) < 1) return
+    this._anchor = null
     // Going to the end only ever goes down, so up is the reader's finger.
     if (Date.now() < this._quiet && y > this._put - 4) return
     this._put = y
     this._drop()
-    this._anchor = null
-    this._stick = y >= this._reach() - NEAR
+    this._stick = this._atEnd(y)
+  }
+
+  _atEnd(y: number): boolean {
+    return y >= this._reach() - NEAR
   }
 
   // How far down the list can be scrolled. Android's leaves out the padding
@@ -366,11 +383,13 @@ export default class Feed {
     const first = title ?? said
     const open = this._open === msg.id
 
-    const when = [
-      ...(loud ? [how] : []),
-      ...(mine ? [msg.state === 'sending' ? 'posting…' : 'from you'] : []),
-      clock(msg.time)
-    ].join(' · ')
+    const when = style.say(
+      [
+        ...(loud ? [how] : []),
+        ...(mine ? [msg.state === 'sending' ? 'posting…' : 'from you'] : []),
+        clock(msg.time)
+      ].join(' · ')
+    )
     const card = view(
       {
         gap: 6,

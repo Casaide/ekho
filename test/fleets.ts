@@ -952,9 +952,18 @@ test('back from a room goes where it was opened from, whatever was over it', asy
   ui.goBack()
   t.ok(ui.page === 'thread' && ui.selected!.id === lena.id, 'back to who it was opened over')
 
-  ui.linking = { ...ui.linking, role: 'linked' }
   ui.select(lab)
+  ui.showInfo(lena)
+  ui.select(lena)
+  ui.goBack()
+  t.ok(ui.page === 'controls' && ui.reading === lab.id, 'and it is what is open')
+
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.render()
   t.equal(ui.page, 'thread', 'a linked device has only its log')
+  ui.goBack()
+  ui.select(lab)
+  t.equal(ui.page, 'thread')
 })
 
 test('beside the chats on a desktop, a room and its log swap places', async (t) => {

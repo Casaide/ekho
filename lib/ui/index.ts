@@ -244,12 +244,13 @@ const PAGES = [
 export type Page = (typeof PAGES)[number]
 
 // The two screens at the bottom of the stack: chats, the home, and settings.
-// What someone, or a room of machines, opens on.
-const CHAT: Page[] = ['thread', 'controls']
 const TABS: Page[] = ['chats', 'settings']
 
+// What someone, or a room of machines, opens on.
+const CHAT: Page[] = ['thread', 'controls']
+
 // Where being moved to the new look is said (`_placeMoved`).
-const MOVED_ON: Page[] = [...TABS, 'thread']
+const MOVED_ON: Page[] = [...TABS, ...CHAT]
 
 // Being woken while ekho is closed, as the devices screen shows it: where
 // it stands, the push app in use, and those installed.
@@ -1020,8 +1021,8 @@ export default class Ui extends EventEmitter {
       this.selected = contact
       this.emit('select', contact)
     }
+    if (CHAT.includes(this.page)) this.reading = contact.id
     if (this.page !== 'thread') return
-    this.reading = contact.id
     if (this._thread.shows(contact)) this._thread.keep()
     else this._thread.opened()
     this.messenger.markRead(contact)
@@ -2191,6 +2192,8 @@ export default class Ui extends EventEmitter {
     if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
       this.page = this.tab
     }
+    // Linked to a phone since, or found to be only now: that's who controls it.
+    if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
     this.device.render()
     this.form.render()
