@@ -244,6 +244,8 @@ const PAGES = [
 export type Page = (typeof PAGES)[number]
 
 // The two screens at the bottom of the stack: chats, the home, and settings.
+// What someone, or a room of machines, opens on.
+const CHAT: Page[] = ['thread', 'controls']
 const TABS: Page[] = ['chats', 'settings']
 
 // Where being moved to the new look is said (`_placeMoved`).
@@ -878,6 +880,7 @@ export default class Ui extends EventEmitter {
     const login = this.form.kept()
     this._log.close()
     this._thread.close()
+    this._feed.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
@@ -1026,7 +1029,7 @@ export default class Ui extends EventEmitter {
 
   // This screen, to come back to.
   _here(): Below {
-    const about = ['thread', 'contact', 'controls'].includes(this.page)
+    const about = CHAT.includes(this.page) || this.page === 'contact'
     const contact = about ? (this.selected?.id ?? null) : null
     return {
       page: this.page,
@@ -1048,7 +1051,7 @@ export default class Ui extends EventEmitter {
 
   // From a list beside what's open: nothing it was over is below it.
   pick(contact: Contact): void {
-    if (!this.compact && (this.page === 'contact' || this.page === 'thread')) {
+    if (!this.compact && (this.page === 'contact' || CHAT.includes(this.page))) {
       this._history = []
       this.page = this.tab
     }
@@ -1074,7 +1077,16 @@ export default class Ui extends EventEmitter {
       this.page = below?.page ?? this.tab
       if (below?.link !== undefined) this.link = below.link
       if (below?.channel !== undefined) this.channel = below.channel
-      if (below?.page === 'thread' && below.contact !== contact.id) this._history.push(below)
+      if (below && CHAT.includes(below.page) && below.contact !== contact.id) {
+        this._history.push(below)
+      }
+    }
+    // One in place of the other, never over it: a room's log is over its
+    // controls, and both go by who's selected.
+    const first = this.controlled(contact) ? 'controls' : 'thread'
+    if (CHAT.includes(this.page)) {
+      this.page = first
+      while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
     this._thread.opened()
     this._feed.opened()
@@ -1083,6 +1095,18 @@ export default class Ui extends EventEmitter {
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {
       this.nearby?.glance()
     }
+    this.open(first)
+  }
+
+  // Whether it's a room of machines controlled from here: that's what it opens
+  // on.
+  controlled(contact: Contact): boolean {
+    return contact.fleet !== null && this.fleets !== null && this.linking.role !== 'linked'
+  }
+
+  // What happened in a room, over its controls.
+  openLog(): void {
+    this._thread.opened()
     this.open('thread')
   }
 
@@ -1935,6 +1959,10 @@ export default class Ui extends EventEmitter {
   setFleets(fleets: Fleets): void {
     this.fleets = fleets
     fleets.on('change', () => this.schedule())
+    // One opened as ekho started, before there was anything to control it by.
+    if (this.page === 'thread' && this.selected !== null && this.controlled(this.selected)) {
+      this.select(this.selected)
+    }
     this.schedule()
   }
 
@@ -2156,11 +2184,11 @@ export default class Ui extends EventEmitter {
     // One deleted no longer exists.
     if (this.selected !== null) {
       this.selected = this.messenger.contacts.get(this.selected.id)
-      if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
+      if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
         this._down()
       }
     }
-    if (this.selected === null && ['thread', 'contact', 'controls'].includes(this.page)) {
+    if (this.selected === null && (CHAT.includes(this.page) || this.page === 'contact')) {
       this.page = this.tab
     }
 
@@ -2180,7 +2208,7 @@ export default class Ui extends EventEmitter {
     // What goes where. Views move only when this changes: moving a view
     // cancels a touch on it.
     const side =
-      split && (this.info ?? this.wide) && this.page === 'thread' && this.selected !== null
+      split && (this.info ?? this.wide) && CHAT.includes(this.page) && this.selected !== null
     const detail = TABS.includes(this.page) ? null : this._screenFor(this.page)
     const layout: [any, any[]][] = split
       ? [

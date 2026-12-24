@@ -79,7 +79,7 @@ function pictures(node: any): string[] {
   return [...own, ...(node.children ?? []).flatMap(pictures)]
 }
 
-test('a topic is a feed: newest first, titles apart, and no message box', (t) => {
+test('a topic is a feed: the newest at the end, titles apart, and no message box', (t) => {
   const { ntfy, messenger, ui, alerts } = setup(t)
   ui.select(alerts)
   t.ok(texts(ui.root).some((s) => s.startsWith('nothing yet')))
@@ -98,8 +98,8 @@ test('a topic is a feed: newest first, titles apart, and no message box', (t) =>
 
   const shown = texts(ui.root)
   const at = (value: string) => shown.indexOf(value)
-  t.ok(at('⚠️ Freezer') !== -1 && at('⚠️ Freezer') < at('from an older ekho'))
-  t.ok(at('from an older ekho') < at('Backup'))
+  t.ok(at('Backup') !== -1 && at('Backup') < at('from an older ekho'))
+  t.ok(at('from an older ekho') < at('⚠️ Freezer'))
   t.ok(shown.includes('warm'), 'its words under its title')
   t.ok(shown.some((s) => s.startsWith('urgent · ')))
   t.notOk(shown.includes('SEND'))
@@ -274,7 +274,7 @@ test('only as many pictures are drawn as a phone has memory for', (t) => {
     ntfy.hear(ALERTS, 'cam', Date.now() - (3 - n) * 1000, { body: 'cam', file })
   }
   ui.select(alerts)
-  t.deepStrictEqual(pictures(ui.root), ['/tmp/3.png', '/tmp/2.png'], 'the newest')
+  t.deepStrictEqual(pictures(ui.root), ['/tmp/2.png', '/tmp/3.png'], 'the newest')
   const url = 'https://ntfy.example.org/file/3.png'
   for (let i = 0; i < 5; i++) {
     const file = { name: '3.png', url, type: 'image/png' }
@@ -293,20 +293,58 @@ test('what is being read stays put when alerts come, however many there are', as
     const { _feed } = ui as any
     await scrolled(_feed)
     const at = _feed._reading(300)
-    let top = 300
-    for (const ago of [0, 30_000]) {
-      const before = top
+    // The second was sent before all the others, so it goes in above.
+    for (const ago of [0, 200_000]) {
+      const { height } = _feed._list.content.measure()
       ntfy.hear(ALERTS, 'another', Date.now() - ago)
       ui.render()
-      await until(() => _feed._list.contentOffset.y > before)
-      top = _feed._list.contentOffset.y
-      t.ok(top > before, count + ' alerts')
-      t.ok(Math.abs(_feed._cards.get(at.id).measure().y - top - at.from) < 1, 'the same one there')
+      await until(() => _feed._list.content.measure().height !== height)
+      const from = () => _feed._cards.get(at.id).measure().y - _feed._list.contentOffset.y
+      await until(() => Math.abs(from() - at.from) < 1)
+      t.ok(Math.abs(from() - at.from) < 1, 'the same one there, of ' + count)
     }
   }
 })
 
-test('a flood while reading further down is not all drawn', async (t: any) => {
+test('it opens at the newest, and stays there as more come', async (t: any) => {
+  const { ntfy, ui, alerts } = setup(t)
+  for (let i = 0; i < 50; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (99 - i) * 1000)
+  ui.select(alerts)
+  const { _feed } = ui as any
+  const { _list } = _feed
+  const atEnd = () =>
+    _list.content.measure().height > 1000 && Math.abs(_feed._reach() - _list.contentOffset.y) < 1
+  await until(atEnd)
+  t.ok(atEnd())
+  const before = _list.contentOffset.y
+  ntfy.hear(ALERTS, 'another')
+  ntfy.hear(ALERTS, 'and another')
+  ntfy.hear(ALERTS, 'a third', undefined, { title: 'A third', body: 'taller' })
+  ui.render()
+  await until(() => _list.contentOffset.y > before && atEnd())
+  t.ok(atEnd(), 'the newest in view')
+
+  // The last opens into view; those before are where they were.
+  const last = [..._feed._cards.keys()].at(-1)
+  _feed._toggle(last)
+  await until(() => _feed._list.contentOffset.y > before && atEnd())
+  t.ok(atEnd())
+
+  // Earlier ones go in above what's shown.
+  await scrolled(_feed)
+  const at = _feed._reading(300)
+  await touch(ui.root, 'show earlier alerts')
+  const from = () => _feed._cards.get(at.id).measure().y - _list.contentOffset.y
+  await until(() => _list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
+  t.ok(_list.contentOffset.y > 300 && Math.abs(from() - at.from) < 1)
+
+  ui.goBack()
+  ui.select(alerts)
+  await until(atEnd)
+  t.ok(atEnd(), 'opened anew, at the newest again')
+})
+
+test('a flood while reading further up is not all drawn', async (t: any) => {
   const { ntfy, ui, alerts } = setup(t)
   for (let i = 0; i < 40; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - 50_000 + i)
   ui.select(alerts)
@@ -349,7 +387,7 @@ test('an alert in Bulgarian shows both with originals on', (t) => {
   t.ok(texts(ui.root).includes('няма ток\npower is out'))
 })
 
-// Laid out, which takes a slow machine a while, then read from further down.
+// Laid out, which takes a slow machine a while, then read from further up.
 async function scrolled(feed: any): Promise<void> {
   await until(() => feed._list.content.measure().height > 1000)
   await until(() => {
