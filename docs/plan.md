@@ -140,6 +140,7 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Android's share menu: words, links and files from other apps, into a chat's message box; checked on an emulator (`scripts/share-android.sh`), not yet on a phone
 - [ ] People and chats right in Android's share menu
 - [x] Photos shown in the chat, sent or got, and large with a tap; not yet on a phone
+- [x] A private chat's photos, files and links in one place, from their info; not yet on a phone
 - [x] A file offered while ekho is closed is told, by the listener for Nostr messages
 - [ ] Sending from a linked Mac, and a picker on Linux
 

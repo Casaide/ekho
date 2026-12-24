@@ -44,6 +44,10 @@ jobs:
       - if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkitgtk-6.0-4
       - run: npm run test:${{ matrix.part }} -- --platform ${{ matrix.platform }}
+      # Its long chats leave GTK so much to restyle that every screen's test
+      # after them in one run takes twice as long.
+      - if: matrix.part == 'core'
+        run: npm run test:gallery -- --platform ${{ matrix.platform }}
       # ekho must never die on start: the built app, booted with old, damaged
       # and wrong-typed saved state (test/boot/).
       - if: matrix.platform == 'linux' && matrix.part == 'core'

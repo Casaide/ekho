@@ -24,7 +24,8 @@ import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
 import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
 import type { Privacy } from './privacy.ts'
-import { parts, links, site, media, lines, without } from '../links.ts'
+import { opensHere } from '../gallery.ts'
+import { parts, links, site, media, fileName, lines, without } from '../links.ts'
 import type { Media } from '../links.ts'
 import { parseLink } from '../radio-link.ts'
 import { PIN, parsePosition, saysShared } from '../position.ts'
@@ -1180,7 +1181,8 @@ export default class Thread {
     }
     const y = Math.max(0, Math.min(this._reach(), node.measure().y - this._anchor!.from))
     const there = () => Math.abs(y - this._list.contentOffset.y) < 1
-    if (!there()) this._scroll(y)
+    // Nowhere yet, before it's first laid out: a Mac ends the app if sent there.
+    if (!there() && !Number.isNaN(y)) this._scroll(y)
     if (there() || this._tries-- === 0) {
       this._anchor = null
       return
@@ -1257,26 +1259,37 @@ export default class Thread {
   // From a reply to the message it answers, however far up: brought into view
   // unless it's all there already, and lit for a moment.
   _leadTo(msg: Message): void {
-    const contact = this.ui.selected!
-    const thread = this._lines(contact)
-    const at = thread.indexOf(this._reacted.lines.get(msg) ?? msg)
+    const node = this._views.get(this._lineOf(msg)?.id ?? -1)
+    if (node !== undefined && this._inView(node)) this._light(node)
+    else this.goTo(msg)
+  }
+
+  // A message brought into view and lit, from here or another screen.
+  goTo(msg: Message): void {
+    const line = this._lineOf(msg)
     // Gone since: only so many are kept.
-    if (at === -1) return
-    msg = thread[at]
-    const node = this._views.get(msg.id)
-    if (node === undefined || !this._inView(node)) {
-      this._drop()
-      while (this._page < thread.length - at) this._page += PAGE
-      this._shown = ''
-      this._stick = false
-      this._settling = 0
-      this._late = false
-      this.render()
-      // Gone to once it's laid out (`_stay`), with some of what came before
-      // it above.
-      this._anchor = { id: msg.id, from: this._viewHeight / 4 }
-    }
-    this._light(this._views.get(msg.id))
+    if (line === null) return
+    const thread = this._lines(this.ui.selected!)
+    this._drop()
+    while (this._page < thread.length - thread.indexOf(line)) this._page += PAGE
+    this._shown = ''
+    this._stick = false
+    this._settling = 0
+    this._late = false
+    // As if drawn already: a chat just opened would go to its end.
+    this._kept = true
+    this.render()
+    // Gone to once it's laid out (`_stay`), with some of what came before
+    // it above.
+    this._anchor = { id: line.id, from: this._viewHeight / 4 }
+    this._light(this._views.get(line.id))
+  }
+
+  // The line a message is, or for an emoji shown on another, that one. By id:
+  // a linked device gets every message anew from the phone.
+  _lineOf({ id }: Message): Message | null {
+    const msg = this.ui.messenger.thread(this.ui.selected!).find((m) => m.id === id)
+    return msg === undefined ? null : (this._reacted.lines.get(msg) ?? msg)
   }
 
   _inView(node: any): boolean {
@@ -3952,20 +3965,6 @@ function lockColor(locked: boolean): string {
   return locked ? colors.accent : colors.irc
 }
 
-// The file a link names, as written: `100%.mp3` is fine in a message, but
-// not as a URI escape, which would throw.
-function fileName(url: string): string {
-  const last = url
-    .replace(/[?#].*$/, '')
-    .split('/')
-    .pop()!
-  try {
-    return decodeURIComponent(last)
-  } catch {
-    return last
-  }
-}
-
 // The page a sound or video plays in: the player filling it, on the card's
 // colour. Android reads the page as a data URL, so it's escaped as one there.
 function page(url: string, kind: Media, how = 'autoplay', head = ''): string {
@@ -4033,9 +4032,4 @@ function pathColor(via: Via): string {
 // What a position's card is headed.
 function pinned({ about }: { about: number }): string {
   return about > 0 ? PIN + ' rough area' : PIN + ' position'
-}
-
-// A radio's link, a radio channel's, or a position: ekho shows it itself.
-function opensHere(url: string): boolean {
-  return parseLink(url) !== null || parseChannels(url) !== null || parsePosition(url) !== null
 }

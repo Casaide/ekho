@@ -20,6 +20,7 @@ import { NETWORKS } from '../networks.ts'
 import { networkMark, glyph, pushpin } from './icons.ts'
 import { personRow, writerRow, contactOf, addPerson } from './people.ts'
 import { roomOf } from './room.ts'
+import { sharedWith } from './gallery.ts'
 import PicturePick from './picture.ts'
 import { switchRow } from './radio.ts'
 import { standing } from '../agreements.ts'
@@ -49,6 +50,7 @@ import {
   press,
   lock,
   group,
+  pathRow,
   avatar,
   topBar,
   titled,
@@ -761,6 +763,7 @@ export default class ContactScreen {
     )
 
     this._first(contact, name)
+    this._shared(contact)
 
     if (this._editing) {
       if (givenKey(contact) !== null) this._givePicture(contact)
@@ -811,12 +814,14 @@ export default class ContactScreen {
 
     // Known from Bitchat places alone, there's no writing to them but there.
     const placed = onlyInPlaces(contact)
+    const closeBy = this._closeBy(contact)
     // In order only where there's more than one.
     const ways = contact.channel
       ? roomOf(messenger, contact).paths.length
       : contact.nodes.length +
         contact.nostr.length +
         contact.nicks.length +
+        (closeBy === null ? 0 : 1) +
         (contact.fleet === null ? 0 : 1) +
         (contact.machine === null ? 0 : 1)
     if (!placed && ways > 0) {
@@ -912,6 +917,10 @@ export default class ContactScreen {
       if (isPlace(contact)) this._wrote(contact)
       else if (!isTopic(contact)) this._present(contact)
     } else {
+      // First, as it's tried before the rest while they're close by.
+      if (closeBy !== null) {
+        rows.push(row('bluetooth', style.say(closeBy), 'private', colors.ble))
+      }
       for (const node of contact.nodes) {
         const since = messenger.heard.since(node)
         rows.push(
@@ -1100,6 +1109,22 @@ export default class ContactScreen {
     if (connects) this._connecting(contact, name)
   }
 
+  // The photos, files and links in the chat with someone, a tap away.
+  _shared(contact: Contact): void {
+    if (contact.channel || contact.fleet !== null) return
+    const { photos, files, links } = sharedWith(this.ui, contact)
+    const counts = [counted(photos, 'photo'), counted(files, 'file'), counted(links, 'link')]
+    const has = counts.filter((words) => words !== '')
+    if (has.length === 0) return
+    this._body.content.appendChild(
+      group([
+        pathRow('photos, files and links', has.join(' · '), '›', colors.text, () =>
+          this.ui.showGallery()
+        )
+      ])
+    )
+  }
+
   // Who's in a channel now, as IRC says.
   _present(contact: Contact): void {
     const { content } = this._body
@@ -1245,6 +1270,23 @@ export default class ContactScreen {
         button('ask to connect', connect, primary())
       )
     }
+  }
+
+  // How Bluetooth stands with someone met in person, the only people it
+  // reaches; null where it never could. A linked device goes by its phone's.
+  _closeBy(contact: Contact): string | null {
+    if (!contact.saved || contact.conversations.length === 0) return null
+    const { nearby, setup, linking } = this.ui
+    const now = this.ui.closeBy().includes(contact)
+    if (linking.role === 'linked') {
+      // Last said by the phone: true now only while it's there to say.
+      const known = now && linking.online
+      return known ? 'close to your phone now' : 'through your phone'
+    }
+    if (nearby === null) return null
+    if (!setup.bluetooth) return 'off in settings'
+    if (nearby.radio === 'unsupported') return "this device can't"
+    return now ? 'close by now' : (this.ui.bluetoothProblem() ?? "when you're close by")
   }
 
   // Connecting directly over the internet, once they say yes too.
@@ -1497,6 +1539,11 @@ function act(words: string, onpress: () => void, color: string, names: string[] 
     ]),
     onpress
   )
+}
+
+// `3 photos`, or nothing for none.
+function counted({ length }: unknown[], one: string): string {
+  return length === 0 ? '' : length + ' ' + one + (length === 1 ? '' : 's')
 }
 
 // A switch in a group, which has the box around it.

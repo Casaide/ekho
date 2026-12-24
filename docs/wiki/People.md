@@ -167,6 +167,6 @@ If you run a Nostr relay of your own, you and a saved contact can keep your priv
 
 ## Online or offline
 
-Under a person's name, in their conversation and in search, ekho says **Online** or **Offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
+Under a person's name, in their conversation and in search, ekho says **Online** or **Offline**: online means their radio was heard lately, their nick is in one of your channels, or their phone is close by over Bluetooth or connected directly. Tap their name for their info, which lists how ekho reaches them, each path with when it last saw them. For someone added in person that begins with Bluetooth, which carries your messages first while your phones are connected close by. Nostr can't tell who's there, so someone only it reaches shows offline, but you can still write: it keeps your message until they're back.
 
 In a channel, the names of people you saved are in the main colour, so you can pick them out. That's the name you know, not proof it's them.

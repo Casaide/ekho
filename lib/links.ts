@@ -101,6 +101,20 @@ export function media(url: string): Media | null {
   return MEDIA[path.slice(dot + 1).toLowerCase()] ?? null
 }
 
+// The file a link names, as written: `100%.mp3` is fine in a message, but
+// not as a URI escape, which would throw.
+export function fileName(url: string): string {
+  const last = url
+    .replace(/[?#].*$/, '')
+    .split('/')
+    .pop()!
+  try {
+    return decodeURIComponent(last)
+  } catch {
+    return last
+  }
+}
+
 // What a page says about itself, from its Open Graph tags or its title.
 export interface Preview {
   url: string
