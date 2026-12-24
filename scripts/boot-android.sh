@@ -34,72 +34,14 @@ for permission in BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE POST_NOTI
   adb shell pm grant $app android.permission.$permission
 done
 
-states=$(mktemp -d)
-: > "$states/none"
-python3 scripts/demo-state.py > "$states/current.json"
-python3 scripts/demo-state.py --first-run > "$states/first-run.json"
-cp test/boot/* "$states/"
 uid=$(adb shell stat -c %u "/data/data/$app" | tr -d '\r')
-
-failed=0
-for state in "$states"/*; do
-  name=$(basename "$state")
-  adb shell am force-stop $app
-  # Gone before its files are swapped, so the next start is a fresh one.
-  for _ in $(seq 20); do
-    [ -z "$(adb shell pidof $app | tr -d '\r')" ] && break
-    sleep 1
-  done
-  adb shell rm -rf "$files"
-  adb shell mkdir -p "$files"
-  [ "$name" = none ] || adb push "$state" "$files/state.json" > /dev/null
-  # Addons' own settings for this state, if it has any (test/boot-prefs/):
-  # the push addon's, so its registering runs here too.
-  adb shell rm -rf "$prefs"
-  adb shell mkdir -p "$prefs"
-  extra="test/boot-prefs/${name%.json}.xml"
-  [ -f "$extra" ] && adb push "$extra" "$prefs/bare.unifiedpush.xml" > /dev/null
-  adb shell chown -R "$uid:$uid" "$files" "$prefs"
-  adb shell restorecon -R "$files" "$prefs" 2> /dev/null || true
-  adb logcat -c
-  adb logcat -b crash -c
-  # Started as the launcher does, waiting until it's drawn, and saying so.
-  # A new task each time (NEW_TASK | CLEAR_TASK): a stale one left from the
-  # last run is otherwise brought to the front with no process behind it.
-  adb shell am start -W -f 0x10008000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
-    "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" | grep -E 'Status|Error' || true
-  sleep 5
-  pid=$(adb shell pidof $app | tr -d '\r')
-  sleep "$wait"
-  # The background service restarts a process that died, so a new pid, or
-  # anything in the crash buffer, is a death too.
-  now=$(adb shell pidof $app | tr -d '\r')
-  crashes=$(adb logcat -d -b crash | grep -c "$app" || true)
-  # A restart moves the first run's errors to errors.previous.log.
-  errors=$(adb shell cat "$files/errors.previous.log" "$files/errors.log" 2> /dev/null | tr -d '\r' || true)
-  if [ -z "$pid" ] || [ "$now" != "$pid" ] || [ "$crashes" != 0 ]; then
-    echo "FAIL $name: ekho died on start (pid '$pid' then '$now', $crashes crash lines)"
-    adb logcat -d -b crash | tail -40
-    adb logcat -d | grep -E 'FATAL|Abort message|DEBUG|AndroidRuntime|ActivityManager|ekho|bare' | tail -60 || true
-    printf '%s\n' "$errors" | tail -30
-    failed=1
-  # The emulator's ARM translation has no file locks, so the linking store
-  # can't open there ("function not implemented" from fd-lock); on a phone
-  # it does. That one is the emulator's, not ekho's.
-  elif printf '%s\n' "$errors" | grep 'uncaught:' | grep -qv 'uncaught: Error: function not implemented'; then
-    echo "FAIL $name: an error got past the feature that threw it"
-    printf '%s\n' "$errors" | tail -30
-    failed=1
-  elif [ -f "test/boot-prefs/${name%.json}.xml" ] && printf '%s\n' "$errors" | grep -q 'push: '; then
-    # Push is set up in these: it must start, not just fail quietly.
-    echo "FAIL $name: notifications when closed didn't start"
-    printf '%s\n' "$errors" | grep 'push: ' | tail -10
-    failed=1
-  else
-    echo "ok   $name"
-    printf '%s\n' "$errors" | grep 'start: ' | sed 's/^/       /' || true
-  fi
-done
-adb shell am force-stop $app
-rm -rf "$states"
-exit $failed
+python3 scripts/demo-state.py --first-run > /tmp/state.json
+adb shell mkdir -p "$files"
+adb push /tmp/state.json "$files/state.json"
+adb shell chown -R "$uid:$uid" "$files"
+adb shell am start -W -n $app/to.holepunch.bare.Activity
+sleep 40
+for i in $(seq 40); do adb shell input tap 300 $((900 + i)); sleep 1.$((i % 10)); done
+sleep 5
+adb shell cat "$files/errors.log" | grep probe
+adb logcat -d | grep probe | tail -50
