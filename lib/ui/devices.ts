@@ -101,7 +101,7 @@ export default class Devices {
         say('which push app should wake ekho?', colors.muted)
         row(
           waking.apps.map((a) =>
-            button(a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+            button(a.name, () => actions.usePushApp(a.id), { ...chip(colors.accent), exact: true })
           )
         )
         break
@@ -165,7 +165,10 @@ export default class Devices {
           waking.apps.length === 0
             ? [button('find a push app', () => actions.openUrl(PUSH_APPS), primary())]
             : waking.apps.map((a) =>
-                button(a.name, () => actions.usePushApp(a.id), chip(colors.accent))
+                button(a.name, () => actions.usePushApp(a.id), {
+                  ...chip(colors.accent),
+                  exact: true
+                })
               )
         )
         break

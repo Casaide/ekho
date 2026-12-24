@@ -26,6 +26,7 @@ import {
   topBar,
   titled
 } from './kit.ts'
+import style from './style.ts'
 
 const { Clipboard } = native
 
@@ -299,7 +300,7 @@ export default class Feed {
         paddingHorizontal: INSIDE,
         borderWidth: 1,
         borderColor: how === 'urgent' ? colors.failed : colors.line,
-        borderRadius: 8,
+        borderRadius: Math.max(8, style.corner.panel),
         backgroundColor: colors.panel,
         cursor: 'pointer'
       },

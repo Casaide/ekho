@@ -10,15 +10,20 @@ import LetGo from './let-go.ts'
 import dimmed from '#dimmed'
 
 const { View, Text, TextInput, ScrollView, ActivityIndicator, Image } = native
-export const { colors, font } = theme
+export const { colors } = theme
 
-// Whether the theme on now makes lit things glow.
+// Whether the look on now makes lit things glow.
 export function glows(): boolean {
-  return theme.current.theme.glow
+  return theme.current.look.glow
 }
 
-// The small set of pieces every screen is built from, in the mockups' style:
-// dark, monospace, boxes with one-point borders.
+// The font of the look on now; undefined is the system's own.
+export function font(): string | undefined {
+  return theme.current.look.font
+}
+
+// The small set of pieces every screen is built from, in the look on now
+// (style.ts).
 
 // Old views are let go of in time, where that has a limit (let-go.ts). What
 // each holds: a box and its background, or the words with their styles too,
@@ -38,7 +43,7 @@ export function view(style: object, children: any[] = []): any {
 export function text(value: string, style: object, lines = 0): any {
   letGo?.add(WORDS)
   const t = new Text(value)
-  t.style = { fontFamily: font, ...(lines ? lined(value, style) : {}), ...style }
+  t.style = { fontFamily: font(), ...(lines ? lined(value, style) : {}), ...style }
   if (lines) {
     t.numberOfLines = lines
     // bare-native pads a text on Android by half of what its line height adds
@@ -46,6 +51,17 @@ export function text(value: string, style: object, lines = 0): any {
     // its own box when it's measured again without being placed. The line
     // height alone leaves the room it needs.
     if (Bare.platform === 'android') t._pad = () => {}
+  }
+  return t
+}
+
+// A text in a box fitted to it, with a point to spare: a box rounded down to
+// whole pixels wraps its line once more than measured.
+export function fitted(t: any): any {
+  const measure = t._layout.measure
+  t._layout.measure = (...args: number[]) => {
+    const { width, height } = measure(...args)
+    return { width: width + 1, height }
   }
   return t
 }
@@ -67,7 +83,7 @@ export function input(
 ): any {
   const i = new TextInput(opts)
   dimPlaceholder(i)
-  i.placeholder = placeholder
+  i.placeholder = style.say(placeholder)
   i.autoCapitalize = 'none'
   i.autoCorrect = false
   i.style = field()
@@ -106,7 +122,7 @@ const FIELD_LINE = 18
 
 // A text field's look; `box` is the same for a view holding text.
 export function field(): object {
-  return { fontFamily: font, fontSize: 13, color: colors.text, ...box() }
+  return { fontFamily: font(), fontSize: 13, color: colors.text, ...box() }
 }
 
 export function box(): object {
@@ -114,7 +130,7 @@ export function box(): object {
     backgroundColor: colors.panel,
     borderWidth: 1,
     borderColor: colors.edge,
-    borderRadius: 6,
+    borderRadius: style.corner.panel,
     padding: 10
   }
 }
@@ -381,7 +397,7 @@ export function chip(color: string): { color: string } & object {
     paddingVertical: 8,
     borderWidth: 1,
     borderColor: color,
-    borderRadius: 4
+    borderRadius: style.corner.button
   }
 }
 
@@ -400,17 +416,24 @@ export function primary(): { color: string } & object {
 }
 
 // A label in a box that acts on a tap or click. Pointer events arrive on
-// views, so the text sits inside one.
+// views, so the text sits inside one. `exact`: someone's words or a name, shown
+// as they are in every look.
 export function button(
   label: string,
   onpress: () => void,
-  style: { color: string; fontSize?: number; fontWeight?: string; [key: string]: unknown },
+  own: {
+    color: string
+    fontSize?: number
+    fontWeight?: string
+    exact?: boolean
+    [key: string]: unknown
+  },
   onhold?: () => void
 ): any {
-  const { color, fontSize = 12, fontWeight = 'normal', ...box } = style
+  const { color, fontSize = 12, fontWeight = 'normal', exact = false, ...box } = own
   return press(
     view({ alignSelf: 'flex-start', ...box, cursor: 'pointer' }, [
-      text(label, { color, fontSize, fontWeight })
+      text(exact ? label : style.say(label), { color, fontSize, fontWeight })
     ]),
     onpress,
     onhold
@@ -418,10 +441,10 @@ export function button(
 }
 
 // Plain text that acts on a tap, for links in running text: ‹, info, edit.
-export function link(label: string, onpress: () => void, style: object = {}): any {
+export function link(label: string, onpress: () => void, own: object = {}): any {
   return press(
     view({ cursor: 'pointer', paddingVertical: 4 }, [
-      text(label, { color: colors.muted, fontSize: 13, ...style })
+      text(style.say(label), { color: colors.muted, fontSize: 13, ...own })
     ]),
     onpress
   )
@@ -836,7 +859,9 @@ export function pathRow(
   state: string,
   color: string,
   onpress?: () => void,
-  lead: any = null
+  lead: any = null,
+  // What it is starts with a name, shown as it is.
+  exact = false
 ): any {
   const on = state === 'in use' || state === 'ready' || state === 'on' || state.startsWith('shown')
   const row = view(
@@ -849,9 +874,9 @@ export function pathRow(
     },
     [
       ...(lead === null ? [] : [lead]),
-      text(name, { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
-      text(detail, { color: colors.soft, fontSize: 12, flex: 1 }, 2),
-      text(state, { color: on ? colors.accent : colors.muted, fontSize: 12 })
+      text(style.say(name), { color, fontSize: 13, fontWeight: 'bold', width: 84 }),
+      text(exact ? detail : style.say(detail), { color: colors.soft, fontSize: 12, flex: 1 }, 2),
+      text(style.say(state), { color: on ? colors.accent : colors.muted, fontSize: 12 })
     ]
   )
   return onpress ? press(row, onpress) : row
@@ -893,12 +918,20 @@ export function barButton(label: string, onpress: () => void): any {
   })
 }
 
-// `~/chats`: a path-like heading, the prefix muted.
+// `~/chats`: a path-like heading.
 export function heading(prefix: string, name: string): any {
   const look = style.title()
   return view({ flexDirection: 'row', alignItems: 'baseline' }, [
-    text(prefix, look.prompt),
-    text(name, look.name)
+    text(style.path(prefix), look.prompt),
+    text(style.say(name), look.name)
+  ])
+}
+
+// `~/settings/radio`: where a screen under another is, and its name.
+export function crumbs(before: string, name: string): any {
+  return view({ flexDirection: 'row' }, [
+    text(style.path(before), { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
+    text(style.say(name), { color: colors.text, fontSize: 18, fontWeight: 'bold' })
   ])
 }
 
@@ -944,10 +977,11 @@ export function lock(locked: boolean, size = 12): any {
   ])
 }
 
-// `// section`: a muted comment line above a group, with room above it so
-// groups read apart.
-export function label(value: string): any {
-  return text('// ' + value, { color: colors.muted, fontSize: 11, marginTop: 10 })
+// `// section`: a muted line above a group, with room above it so groups read
+// apart. `exact`: it starts with someone's name.
+export function label(value: string, exact = false): any {
+  const look = style.label(value, exact)
+  return text(look.words, look.style)
 }
 
 // bare-native 0.3.8's image view on macOS and iOS doesn't record its own
@@ -965,14 +999,20 @@ export function fitOnApple(image: any): void {
 
 // A square with someone's picture when there is one, else their signal: five
 // columns of falling light drawn from `seed` (lib/sigil.ts), in `color`, the
-// accent for people and a path's colour for a channel.
+// accent for people and a path's colour for a channel. In a look with letters,
+// the first of `name` instead.
 export function avatar(
   seed: string,
   size = 38,
-  opts: { picture?: string | null; color?: string } = {}
+  opts: { picture?: string | null; color?: string; name?: string } = {}
 ): any {
-  const box = style.avatar(size).box
-  const face = signal(seed, size, opts.color ?? colors.accent)
+  const { box, letter } = style.avatar(size)
+  const color = opts.color ?? colors.accent
+  const first = letter ? initial(opts.name ?? '') : ''
+  const face =
+    first === ''
+      ? signal(seed, size, color)
+      : [text(first, { color, fontSize: Math.round(size * 0.42), fontWeight: 'bold' })]
   if (!opts.picture) return view(box, face)
 
   // bare-native doesn't clip children, so the picture is sized to the box
@@ -987,6 +1027,12 @@ export function avatar(
     for (const cell of face) node.appendChild(cell)
   })
   return node
+}
+
+// The first letter or digit of a name, or its first sign where it has none.
+export function initial(name: string): string {
+  const letter = /[\p{L}\p{N}]/u.exec(name)?.[0] ?? [...name.trim()][0] ?? ''
+  return letter.toUpperCase()
 }
 
 // The signal's cells, placed in a box `size` across: a faint grid, the lit
@@ -1047,7 +1093,7 @@ export function status(label: any, wheel: any, link: Link, value: string): void 
   label.text = value
   label.style = {
     color: link.state === 'failed' ? colors.failed : colors.muted,
-    fontFamily: font,
+    fontFamily: font(),
     fontSize: 12,
     flex: 1
   }

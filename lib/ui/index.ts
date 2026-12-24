@@ -25,7 +25,9 @@ import { parseChannels } from '../channel-link.ts'
 import { isWhois } from '../irc.ts'
 import type { Whois } from '../irc.ts'
 import { fresh } from '../setup.ts'
-import { apply } from '../theme.ts'
+import theme from '../theme.ts'
+import type { LookName } from '../theme.ts'
+import { wear } from './style.ts'
 import type { Setup as Choices, Server } from '../setup.ts'
 import {
   avatar,
@@ -42,7 +44,7 @@ import {
 } from './kit.ts'
 import { DeviceCard, IrcForm } from './parts.ts'
 import { roomOf } from './room.ts'
-import { onlyInPlaces, waysTo } from '../contacts.ts'
+import { displayName, onlyInPlaces, waysTo } from '../contacts.ts'
 import { isPlace, isTopic, PREFER } from '../messenger.ts'
 import type { Status } from '../messenger.ts'
 import type { Via } from '../types.ts'
@@ -380,6 +382,8 @@ export default class Ui extends EventEmitter {
   publics: PublicProfiles | null
   // The theme on, by name (lib/theme.ts).
   theme: string
+  // The look on, by name.
+  look: LookName
   // Developer options (the log) shown: hidden from everyone else, turned on
   // by tapping the app's name in settings seven times.
   developer: boolean
@@ -499,6 +503,8 @@ export default class Ui extends EventEmitter {
       phone?: Phone | null
       // The theme by name; the first one when not given.
       theme?: string
+      // The look by name; the same.
+      look?: string
       developer?: boolean
       version?: string
     } = {}
@@ -580,7 +586,9 @@ export default class Ui extends EventEmitter {
     this._redraw = () => this.render()
     this._found = () => this.schedule()
     setSwipeBack(() => this.swipeBack())
-    this.theme = apply(opts.theme).name
+    wear(opts.theme, opts.look)
+    this.theme = theme.current.theme.name
+    this.look = theme.current.look.name
     this.developer = opts.developer ?? false
     this.version = opts.version === undefined || opts.version === UNRELEASED ? null : opts.version
     this._taps = 0
@@ -753,16 +761,32 @@ export default class Ui extends EventEmitter {
     this.render()
   }
 
-  // Switch to a theme by name, and build every screen again in it: each
-  // reads the colours as it's built. Where you are stays: the page, the open
-  // conversation, what IRC listed. `theme` tells whoever saves it.
+  // Another colour, by name. `theme` tells whoever saves it.
   setTheme(name: string): void {
-    this.theme = apply(name).name
+    this._wear(name, this.look)
+    this.emit('theme', this.theme)
+  }
+
+  // Another look, by name. `look` tells whoever saves it.
+  setLook(name: string): void {
+    this._wear(this.theme, name)
+    this.emit('look', this.look)
+  }
+
+  // Put them on, and build every screen again in them: each reads the colours
+  // and the look as it's built. Where you are stays: the page and how far down
+  // settings, the open conversation, what IRC listed, the step of the first run.
+  _wear(colour: string, look: string): void {
+    wear(colour, look)
+    this.theme = theme.current.theme.name
+    this.look = theme.current.look.name
     const old = [...this._screens(), this.device, this.form, this.linkCard]
     const channels = this._setup.channels
     const joined = this._setup.joined
     const requests = this._chats.requests
     const drafts = this._thread.drafts()
+    const settings = this._settings.at
+    const first = this._onboarding.kept()
     this._log.close()
     this._thread.close()
     clear(this.root)
@@ -773,8 +797,9 @@ export default class Ui extends EventEmitter {
     this._setup.channels = channels
     this._setup.joined = joined
     this._chats.requests = requests
-    this.emit('theme', this.theme)
+    this._onboarding.restore(first)
     this.render()
+    this._settings.at = settings
   }
 
   // Navigation.
@@ -1879,9 +1904,10 @@ export default class Ui extends EventEmitter {
   // topic's, irc's when the radio can't reach it.
   face(contact: Contact, size = 38): any {
     const picture = this.picture(contact)
-    if (!contact.channel) return avatar(seedOf(contact), size, { picture })
+    const name = displayName(contact)
+    if (!contact.channel) return avatar(seedOf(contact), size, { picture, name })
     const color = roomOf(this.messenger, contact).tag?.color ?? colors.lora
-    return avatar(seedOf(contact), size, { color, picture })
+    return avatar(seedOf(contact), size, { color, picture, name })
   }
 
   // Your own signal, as the people you meet see it: drawn from your phone's

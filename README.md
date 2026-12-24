@@ -100,9 +100,10 @@ ekho is new, and still being tested. Get the latest from the [releases page](htt
 
 Then ekho asks a few things, all of which you can skip or change later:
 
-1. **Ways to reach people.** Private messages over the internet and Bluetooth are on. Add a radio or an IRC server if you have one.
-2. **You.** A name and a picture, for people you save and people in your private channels.
-3. **A friend.** If they're next to you, add each other in person.
+1. **How ekho should look.** Like a terminal or like other messengers, in one of four colours.
+2. **Ways to reach people.** Private messages over the internet and Bluetooth are on. Add a radio or an IRC server if you have one.
+3. **You.** A name and a picture, for people you save and people in your private channels.
+4. **A friend.** If they're next to you, add each other in person.
 
 A radio pairs with one phone at a time, so disconnect it from the Meshtastic app first. The [guide](https://github.com/Casaide/ekho/wiki/Getting-started) has each step.
 

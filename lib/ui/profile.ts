@@ -101,7 +101,8 @@ export class ProfileForm {
     this.root.appendChild(
       view({ alignItems: 'center', gap: 8, paddingVertical: 6 }, [
         avatar(this.ui.ownSeed(), 120, {
-          picture: picked ? this._preview : shown
+          picture: picked ? this._preview : shown,
+          name: this._name.value
         }),
         view({ flexDirection: 'row', gap: 16 }, [
           link(shown !== null || picked ? 'change picture' : 'add picture', () => this.pick.open()),
@@ -129,6 +130,27 @@ export class ProfileForm {
     this.root.appendChild(filled)
     this.root.appendChild(label('about you · ' + ABOUT + ' letters'))
     this.root.appendChild(this._about)
+  }
+
+  // What's been put in and not saved, to build it again in another look.
+  kept() {
+    return {
+      loaded: this._loaded,
+      name: this._name.value as string,
+      about: this._about.value as string,
+      suggested: this._suggested,
+      picture: this._picture,
+      preview: this._preview
+    }
+  }
+
+  restore(kept: ReturnType<ProfileForm['kept']>): void {
+    this._loaded = kept.loaded
+    this._name.value = kept.name
+    this._about.value = kept.about
+    this._suggested = kept.suggested
+    this._picture = kept.picture
+    this._preview = kept.preview
   }
 
   // Whether anything was typed or picked, worth saving.
@@ -223,7 +245,10 @@ export default class ProfileScreen {
       if (mine !== null) {
         content.appendChild(
           view({ alignItems: 'center', gap: 6, paddingVertical: 6 }, [
-            avatar(this.ui.ownSeed(), 120, { picture: profiling.mine() }),
+            avatar(this.ui.ownSeed(), 120, {
+              picture: profiling.mine(),
+              name: profiling.profiles.mine?.name ?? this.ui.suggestedName()?.name ?? ''
+            }),
             text(mine.name, { color: colors.text, fontSize: 14, fontWeight: 'bold' }),
             ...(mine.about ? [text(mine.about, { color: colors.soft, fontSize: 12 })] : [])
           ])

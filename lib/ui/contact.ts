@@ -51,6 +51,7 @@ import {
   barButton,
   dayLabel
 } from './kit.ts'
+import style from './style.ts'
 
 // People listed under a channel; the contacts tab has everyone.
 const HERE = 40
@@ -108,7 +109,11 @@ export default class ContactScreen {
       () => (this.pick.cropping ? this.pick.cancel() : leave()),
       opts.side ? '×' : undefined
     )
-    this._where = text('~/contacts/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' })
+    this._where = text(style.path('~/contacts/'), {
+      color: colors.muted,
+      fontSize: 18,
+      fontWeight: 'bold'
+    })
     // Narrow beside a conversation: the name alone, cut short to fit.
     if (opts.side) this._where.style = { display: 'none' }
     this._crumb = text(
@@ -277,10 +282,10 @@ export default class ContactScreen {
       const saved = held?.saved ? held : null
       const sender = 'nostr:' + member.key
       const muted = saved === null && messenger.muted().some((s) => s.key === sender)
+      const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
       const face = saved
         ? this.ui.face(saved)
-        : avatar('key:' + member.key, 38, { picture: profiling.member(member) })
-      const called = saved ? displayName(saved) : member.name || shortNpub(member.key)
+        : avatar('key:' + member.key, 38, { picture: profiling.member(member), name: called })
       content.appendChild(
         press(
           view({ flexDirection: 'row', gap: 12, paddingVertical: 8, cursor: 'pointer' }, [
@@ -615,11 +620,9 @@ export default class ContactScreen {
     // way to the conversation.
     this._back.style = { ...this._back.style, display: 'flex' }
     this._crumb.text = name
-    this._where.text = isTopic(contact)
-      ? '~/ntfy/'
-      : contact.channel
-        ? '~/channels/'
-        : '~/contacts/'
+    this._where.text = style.path(
+      isTopic(contact) ? '~/ntfy/' : contact.channel ? '~/channels/' : '~/contacts/'
+    )
 
     clear(this._editButton)
     const edit = contact.machine === null ? 'edit' : 'rename'
@@ -694,7 +697,7 @@ export default class ContactScreen {
     if (this._editing) {
       // A machine has one name, yours to change; a person's own stays theirs.
       const machine = contact.machine !== null
-      this._alias.placeholder = machine ? 'name' : 'alias, optional'
+      this._alias.placeholder = style.say(machine ? 'name' : 'alias, optional')
       this._alias.value = (machine ? contact.name : contact.alias) ?? ''
       content.appendChild(label((machine ? 'name' : 'alias') + ' · press done to save'))
       content.appendChild(this._alias)
@@ -716,18 +719,22 @@ export default class ContactScreen {
       color: string,
       end: any = null
     ) => {
-      const stands = text(seen, { color: colors.muted, fontSize: 11, flex: end === null ? 0 : 1 })
+      const stands = text(style.say(seen), {
+        color: colors.muted,
+        fontSize: 11,
+        flex: end === null ? 0 : 1
+      })
       const line = view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
         text(String(order++), { color: colors.muted, fontSize: 12 }),
-        text(network, { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
+        text(style.say(network), { color, fontSize: 12, fontWeight: 'bold', width: 56 }),
         text(address, { color: colors.text, fontSize: 12, flex: 1 }, 1),
         ...(end === null ? [stands] : [])
       ])
       const under = { flexDirection: 'row', alignItems: 'center', gap: 10 }
-      return view({ padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 6 }, [
-        line,
-        ...(end === null ? [] : [view(under, [stands, end])])
-      ])
+      return view(
+        { padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: style.corner.panel },
+        [line, ...(end === null ? [] : [view(under, [stands, end])])]
+      )
     }
     // Joined by mistake: taken off again, on the phone if that's linked.
     const separable = canTakeOff(contact) && contact.nodes.length + contact.nicks.length > 0
@@ -853,7 +860,7 @@ export default class ContactScreen {
                 padding: 10,
                 borderWidth: 1,
                 borderColor: colors.line,
-                borderRadius: 6,
+                borderRadius: style.corner.panel,
                 backgroundColor: colors.panel
               },
               [text(said, { color: colors.text, fontSize: 12 })]
@@ -885,9 +892,10 @@ export default class ContactScreen {
         if (!placed) {
           content.appendChild(
             text(
-              '// ' +
+              style.label(
                 name +
-                " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread.",
+                  " doesn't need this app. your messages reach them in whatever client they already use, and their replies land here in one thread."
+              ).words,
               { color: colors.muted, fontSize: 11, lineHeight: 17 }
             )
           )
@@ -989,7 +997,7 @@ export default class ContactScreen {
     const { content } = this._body
     const { messenger } = this.ui
     const joined = !placed || contact.geo.length > 1
-    content.appendChild(label(name + ' in bitchat places'))
+    content.appendChild(label(name + ' in bitchat places', true))
     for (const { cell, key, name: called } of contact.geo) {
       const town = messenger.placeName(cell)
       const line = [
@@ -1048,7 +1056,7 @@ export default class ContactScreen {
     // As shown: a tap says yes only to what they could read.
     const ask = messenger.asking(contact)
     if (ask !== null) {
-      content.appendChild(label(name + ' wants to connect on ekho'))
+      content.appendChild(label(name + ' wants to connect on ekho', true))
       content.appendChild(says(whatConnects(messenger, ask)))
     }
     const asked = messenger.asked(contact)
@@ -1135,7 +1143,7 @@ export default class ContactScreen {
             this._same.value = ''
             this.ui.messenger.join(contact, open())
           },
-          chip(colors.soft)
+          { ...chip(colors.soft), exact: true }
         )
       )
     }
@@ -1238,7 +1246,7 @@ export function whatConnects(messenger: Messenger, ask: Message): string {
 }
 
 function says(words: string): any {
-  return text(words, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(words), { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }
 
 // The choices of what notifies you, and what each does.

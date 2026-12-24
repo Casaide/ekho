@@ -162,8 +162,9 @@ shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translation
 shot docs/screenshots/phone-language.png 390x844 '26,764 100,725' '#hiking' "$translations"
 shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,725 100,551 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
-# The same conversation in each theme but the first, for the wiki.
+# The same conversation in another colour, and in the other look, for the wiki.
 shot docs/screenshots/phone-lumen.png 390x844 '' '!a7c3e91f --theme=lumen'
+shot docs/screenshots/phone-calm.png 390x844 '' '!a7c3e91f --theme=lumen --look=calm'
 
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.
@@ -171,8 +172,8 @@ shot docs/screenshots/phone-onboarding.png 390x844 '' --first-run
 # Each step and the taps that reach it: get started, the radio's and IRC's
 # set up from the ways page, next on it, and linking from the welcome.
 n=0
-for step in 'welcome:' 'ways:77,436' 'radio:77,436 329,323' 'irc:77,436 329,400' \
-  'you:77,436 53,486' 'link:195,581'; do
+for step in 'welcome:' 'look:77,436' 'ways:77,436 53,474' 'radio:77,436 53,474 329,323' \
+  'irc:77,436 53,474 329,400' 'you:77,436 53,474 53,486'; do
   shot "$home/$n-${step%%:*}.png" 390x844 "${step#*:}" --first-run
   n=$((n + 1))
 done

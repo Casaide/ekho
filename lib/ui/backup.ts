@@ -18,6 +18,7 @@ import {
   input,
   lines
 } from './kit.ts'
+import style from './style.ts'
 import { titleBar } from './radio.ts'
 
 const { Clipboard } = native
@@ -194,5 +195,5 @@ function phrase(placeholder: string): any {
 }
 
 function note(value: string, color = colors.soft): any {
-  return text(value, { color, fontSize: 12, lineHeight: 18 })
+  return text(style.say(value), { color, fontSize: 12, lineHeight: 18 })
 }

@@ -17,7 +17,7 @@ import {
   text,
   press
 } from './kit.ts'
-import { themes } from '../theme.ts'
+import { lookPicker } from './look.ts'
 import { Echo } from './echo.ts'
 import style from './style.ts'
 import { statusEcho, toneColor, isLive } from './status.ts'
@@ -27,8 +27,16 @@ import { statusEcho, toneColor, isLive } from './status.ts'
 export const PRIVACY = 'https://cassidy.casa/ekho/privacy'
 
 // A way to send as a row, led by the logo: all three arcs lit in use, two
-// ready, one while loading, none and faded when off.
-function way(name: string, detail: string, state: string, color: string, onpress: () => void): any {
+// ready, one while loading, none and faded when off. `exact`: its detail is a
+// name.
+function way(
+  name: string,
+  detail: string,
+  state: string,
+  color: string,
+  onpress: () => void,
+  exact = false
+): any {
   const echo = new Echo(24)
   const lit =
     state === 'in use'
@@ -42,7 +50,7 @@ function way(name: string, detail: string, state: string, color: string, onpress
     dim: lit === 0 ? 0.6 : 1,
     glow: state === 'in use'
   })
-  return pathRow(name, detail, state, color, onpress, echo)
+  return pathRow(name, detail, state, color, onpress, echo, exact)
 }
 
 // `‹ ~/settings`, from the button on chats: every path in the order messages try them, each opening its
@@ -63,6 +71,20 @@ export default class Settings {
     ])
   }
 
+  // How far down it is, to be put back there when it's built again: once more
+  // when it's laid out, as before that there's nowhere to scroll to.
+  get at(): number {
+    return this._body.contentOffset.y
+  }
+
+  set at(y: number) {
+    if (y === 0) return
+    this._body.contentOffset = { y }
+    this._body.content.once('layout', () => {
+      if (!this._body.destroyed) this._body.contentOffset = { y }
+    })
+  }
+
   render(): void {
     const content = this._body.content
     clear(content)
@@ -77,12 +99,15 @@ export default class Settings {
       echo,
       view({ flex: 1, gap: 4 }, [
         // Only what's up now can be said to send.
-        text(live && line.loading === undefined ? 'sending over ' + line.head : line.head, {
-          color: tone,
-          fontSize: 15,
-          fontWeight: 'bold'
-        }),
-        text(line.loading ?? line.why, { color: colors.soft, fontSize: 12 }, 2)
+        text(
+          style.say(live && line.loading === undefined ? 'sending over ' + line.head : line.head),
+          {
+            color: tone,
+            fontSize: 15,
+            fontWeight: 'bold'
+          }
+        ),
+        text(style.say(line.loading ?? line.why), { color: colors.soft, fontSize: 12 }, 2)
       ]),
       ...(line.action === null ? [] : [text('›', { color: colors.accent, fontSize: 16 })])
     ])
@@ -101,7 +126,9 @@ export default class Settings {
         mine === null ? 'add a picture and name' : mine.name || 'your picture',
         '›',
         colors.text,
-        () => this.ui.open('profile')
+        () => this.ui.open('profile'),
+        null,
+        !!mine?.name
       )
     )
 
@@ -171,16 +198,8 @@ export default class Settings {
       )
     )
 
-    // Each colour's name in itself, so the list shows what you'd get.
-    content.appendChild(label('colour'))
-    for (const theme of themes) {
-      const on = theme.name === this.ui.theme
-      content.appendChild(
-        pathRow(theme.name, theme.about, on ? 'on' : 'try', theme.colors.accent, () => {
-          if (!on) this.ui.setTheme(theme.name)
-        })
-      )
-    }
+    content.appendChild(label('look'))
+    content.appendChild(lookPicker(this.ui))
 
     if (this.ui.developer) {
       content.appendChild(label('developer'))
@@ -281,7 +300,8 @@ export default class Settings {
   _path(name: string, state: string, keeper: string | null): any {
     const role = this.ui.role(name)
     if (name === 'lora') {
-      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'))
+      const named = this.ui.radio.state === 'on'
+      return way('radio', this._radio(), role, colors.lora, () => this.ui.open('radio'), named)
     }
     if (name === 'irc') {
       return way('irc', this._irc(keeper), this._ircRole(), colors.irc, () => this.ui.open('setup'))

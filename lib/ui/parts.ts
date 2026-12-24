@@ -16,6 +16,7 @@ import {
   pathRow,
   press
 } from './kit.ts'
+import style from './style.ts'
 import { server } from '../setup.ts'
 import { NOBODY } from './role.ts'
 import type { Role } from './role.ts'
@@ -59,7 +60,7 @@ export class DeviceCard {
         padding: 14,
         borderWidth: 1,
         borderColor: colors.line,
-        borderRadius: 6,
+        borderRadius: style.corner.panel,
         backgroundColor: colors.panel
       },
       [

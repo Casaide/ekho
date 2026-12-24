@@ -1,31 +1,65 @@
 import tap from 'bare-tap'
-import theme, { themes, find, apply } from '../lib/theme.ts'
-import { thumb, offsetAt } from '../lib/ui/kit.ts'
+import theme, { themes, looks, find, findLook } from '../lib/theme.ts'
+import style, { wear } from '../lib/ui/style.ts'
+import { sentence } from '../lib/ui/looks/calm.ts'
+import { thumb, offsetAt, initial } from '../lib/ui/kit.ts'
 
 const { test } = tap
 
-test('every theme names the same colours, and the first is the default', (t) => {
-  const keys = Object.keys(themes[0].colors).sort()
+test('every colour has the same names in every look, and the first is the default', (t) => {
+  const keys = Object.keys(themes[0].looks.signal).sort()
   for (const each of themes) {
-    t.deepStrictEqual(Object.keys(each.colors).sort(), keys, each.name + ' has every colour')
-    t.ok(each.about.length > 0, each.name + ' says what it looks like')
+    for (const look of looks) {
+      const colors = each.looks[look.name]
+      t.deepStrictEqual(Object.keys(colors).sort(), keys, each.name + ' in ' + look.name)
+    }
   }
   t.equal(find(null).name, 'phosphor')
   t.equal(find('from a later version').name, 'phosphor', 'an unknown name gets the default')
   t.equal(find('lumen').name, 'lumen')
+  t.equal(findLook(null).name, 'signal')
+  t.equal(findLook('from a later version').name, 'signal')
 })
 
-test('applying a theme changes the one set of colours every screen reads', (t) => {
-  const { colors } = theme
-  t.teardown(() => apply(null))
+test('a colour and a look change the one set every screen reads', (t) => {
+  const { colors, current } = theme
+  t.teardown(() => wear(null))
 
-  t.equal(apply('lumen').name, 'lumen')
-  t.equal(colors.ground, find('lumen').colors.ground)
-  t.equal(theme.current.theme.glow, true, 'lumen glows')
+  wear('lumen')
+  t.equal(colors.ground, find('lumen').looks.signal.ground)
+  t.equal(current.look.glow, true, 'signal glows')
+  t.equal(style.say('turn on irc'), 'turn on irc')
 
-  apply('phosphor')
+  wear('lumen', 'calm')
+  t.equal(colors.ground, find('lumen').looks.calm.ground)
+  t.equal(current.look.glow, false)
+  t.equal(style.say('turn on irc'), 'Turn on IRC')
+
+  wear('phosphor')
   t.equal(colors.ground, '#0A0D0C', 'back to the first look')
-  t.equal(theme.current.theme.glow, true, 'phosphor glows too')
+  t.equal(style.name, 'signal')
+})
+
+test("the calm look writes the app's words as sentences", (t) => {
+  t.equal(sentence('no radio, irc off'), 'No radio, IRC off')
+  t.equal(sentence('failed. tap to retry'), 'Failed. Tap to retry')
+  t.equal(sentence('lora radio'), 'LoRa radio')
+  t.equal(sentence('+ add someone'), '+ Add someone')
+  t.equal(sentence('via irc.example.net'), 'Via irc.example.net', 'not in an address')
+  t.equal(sentence('join #irc'), 'Join #irc', "nor a channel's name")
+  t.equal(sentence('#hikers'), '#hikers')
+  t.equal(sentence('!a7c3e91f'), '!a7c3e91f')
+  t.equal(sentence('ekho is off. ntfy too'), 'ekho is off. ntfy too')
+  t.equal(sentence('включи'), 'Включи')
+  t.equal(sentence(''), '')
+})
+
+test('a face without a picture has the first letter of a name', (t) => {
+  t.equal(initial('ana'), 'A')
+  t.equal(initial('#hills'), 'H')
+  t.equal(initial('👾 root'), 'R')
+  t.equal(initial('👾'), '👾')
+  t.equal(initial(''), '')
 })
 
 test('the scrollbar is as long as the share shown, and follows the offset', (t) => {

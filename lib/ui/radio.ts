@@ -17,8 +17,10 @@ import {
   fitOnApple,
   back,
   topBar,
-  titled
+  titled,
+  crumbs
 } from './kit.ts'
+import style from './style.ts'
 
 const { Clipboard, Image } = native
 
@@ -192,15 +194,7 @@ export default class RadioScreen {
 
 // `‹ ~/settings/radio`: back, and where this screen is.
 export function titleBar(backButton: any, name: string): any {
-  return topBar([
-    backButton,
-    titled(
-      view({ flexDirection: 'row' }, [
-        text('~/settings/', { color: colors.muted, fontSize: 18, fontWeight: 'bold' }),
-        text(name, { color: colors.text, fontSize: 18, fontWeight: 'bold' })
-      ])
-    )
-  ])
+  return topBar([backButton, titled(crumbs('~/settings/', name))])
 }
 
 // What a radio channel shares: its IRC channel, or that it stays on the
@@ -221,15 +215,18 @@ export function switchRow(title: string, what: string, on: boolean, onpress: () 
         padding: 12,
         borderWidth: 1,
         borderColor: colors.line,
-        borderRadius: 6,
+        borderRadius: style.corner.panel,
         cursor: 'pointer'
       },
       [
         view({ flex: 1, gap: 4 }, [
-          text(title, { color: colors.text, fontSize: 13 }),
-          text(what, { color: colors.soft, fontSize: 11, lineHeight: 16 })
+          text(style.say(title), { color: colors.text, fontSize: 13 }),
+          text(style.say(what), { color: colors.soft, fontSize: 11, lineHeight: 16 })
         ]),
-        text(on ? 'on' : 'off', { color: on ? colors.accent : colors.muted, fontSize: 12 })
+        text(style.say(on ? 'on' : 'off'), {
+          color: on ? colors.accent : colors.muted,
+          fontSize: 12
+        })
       ]
     ),
     onpress
@@ -237,7 +234,7 @@ export function switchRow(title: string, what: string, on: boolean, onpress: () 
 }
 
 function note(value: string): any {
-  return text(value, { color: colors.muted, fontSize: 11, lineHeight: 16 })
+  return text(style.say(value), { color: colors.muted, fontSize: 11, lineHeight: 16 })
 }
 
 function detail(name: string, value: string): any {

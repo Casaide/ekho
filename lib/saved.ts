@@ -61,6 +61,7 @@ const parts: Record<string, Check> = {
     object(v.irc) &&
     Object.values(v.irc).every((nicks: any) => array(nicks) && nicks.every(string)),
   theme: string,
+  look: string,
   developer: boolean,
   cleared: object,
   writesIn: (v) => object(v) && Object.values(v).every((c) => c === undefined || string(c)),

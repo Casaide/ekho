@@ -346,6 +346,7 @@ export default class ControlsScreen {
         ...chip(lit ? colors.text : colors.hint),
         borderColor: lit ? colors.edge : colors.line,
         fontSize: 13,
+        exact: true,
         ...style
       }
     )
@@ -401,7 +402,7 @@ export default class ControlsScreen {
     if (wrong !== '') inside.appendChild(says(wrong, colors.failed))
     inside.appendChild(
       view({ flexDirection: 'row', gap: 8 }, [
-        button(asked.label, () => this._yes(asked), { ...primary(), fontSize: 13 }),
+        button(asked.label, () => this._yes(asked), { ...primary(), fontSize: 13, exact: true }),
         button('cancel', () => this.cancel(), { ...chip(colors.muted), fontSize: 13 })
       ])
     )

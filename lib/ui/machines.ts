@@ -254,7 +254,9 @@ export function standing(ui: Ui, contact: Contact): any[] {
     button(words, () => void machines.use(machines.app() ?? machines.apps()[0].id), primary())
   const pick = machines
     .apps()
-    .map((a) => button(a.name, () => void machines.use(a.id), chip(colors.accent)))
+    .map((a) =>
+      button(a.name, () => void machines.use(a.id), { ...chip(colors.accent), exact: true })
+    )
   const find = button(
     'find a push app',
     () => ui.actions.openUrl(PUSH_APPS),
