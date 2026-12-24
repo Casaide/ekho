@@ -174,6 +174,8 @@ export default class Files extends EventEmitter {
   _tick: ReturnType<typeof setInterval>
   _closed: boolean
   _swept: Promise<void>
+  // Being copied from where they were picked.
+  _copying: Set<Promise<FileRecord>>
   _discarding: Set<Promise<void>>
 
   constructor(root: string, place: Place, opts: FilesOptions = {}) {
@@ -193,6 +195,7 @@ export default class Files extends EventEmitter {
     this._shown = 0
     this._tick = setInterval(() => this.check(), opts.every ?? 15_000)
     this._closed = false
+    this._copying = new Set()
     this._discarding = new Set()
 
     // Picked, but ekho closed before all of it was copied.
@@ -241,9 +244,12 @@ export default class Files extends EventEmitter {
   // Offer a file the user picked: copied first, then said. Rejects with
   // EMPTY or NO_SPACE before anything shows.
   async offer(contact: string, picked: Picked): Promise<FileRecord> {
+    const copying = this._offer(contact, picked)
+    this._copying.add(copying)
     try {
-      return await this._offer(contact, picked)
+      return await copying
     } finally {
+      this._copying.delete(copying)
       picked.close()
     }
   }
@@ -434,6 +440,8 @@ export default class Files extends EventEmitter {
     const runs = [...this._runs.values()]
     for (const run of runs) this._halt(run)
     await Promise.all(runs.map((run) => run.done))
+    // Each stops at its next chunk.
+    await Promise.allSettled(this._copying)
     await this._swept
     await Promise.all(this._discarding)
   }
