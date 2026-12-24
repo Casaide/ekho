@@ -501,7 +501,7 @@ test('a long line is split by bytes, never through a letter', (t) => {
 })
 
 test('says the real names a server gives, a channel at a time', (t) => {
-  const { stream, irc } = client()
+  const { stream, irc } = client({ channels: ['#one', '#two', '#three'] })
   const reals: unknown[] = []
   irc.on('realname', (r) => reals.push(r))
 
@@ -513,6 +513,15 @@ test('says the real names a server gives, a channel at a time', (t) => {
   t.deepStrictEqual(stream.lines, ['WHO #one', 'WHO #two'])
   stream.serve(':s 315 dom #two :End\r\n')
   t.equal(stream.lines.length, 2)
+  irc.who('#left')
+  t.equal(stream.lines.length, 2, "not for one we aren't in")
+  irc.who('#one')
+  irc.who('#two')
+  stream.serve(':s 263 dom WHO :Try again later\r\n')
+  t.equal(stream.lines.at(-1), 'WHO #two', 'one put off holds up no other')
+  irc.who('#three')
+  stream.serve(':s 403 dom #two :No such channel\r\n')
+  t.equal(stream.lines.at(-1), 'WHO #three')
   stream.serve(':cy!u@h JOIN #one cy :Cy\r\n:di!u@h JOIN #one\r\n:cy!u@h SETNAME :Cyrus\r\n')
 
   t.deepStrictEqual(reals, [

@@ -1540,7 +1540,8 @@ export default class Ui extends EventEmitter {
   // to ask; `then` gets the answer, null when there was none.
   whois(nick: string, then: (info: Whois | null) => void): boolean {
     const done = (info: Whois | null) => {
-      this.publics?.seen(nick, info?.realname ?? null)
+      // Only of someone around: who has the nick later isn't known.
+      if (info !== null && this.online(nick)) this.publics?.seen(nick, info.realname)
       if (info !== null) this._radios.set(nick.toLowerCase(), whoisRadio(info))
       then(info)
     }
@@ -1824,13 +1825,21 @@ export default class Ui extends EventEmitter {
 
   // The public profile of someone who hasn't sent you one: by their Nostr key,
   // else by the nick they have on IRC. Never by a nick for someone whose key
-  // is known, as anyone can take a nick.
-  publicOf(contact: Contact): Shown | null {
-    if (this.publics === null || contact.channel) return null
+  // is known, as anyone can take a nick. The relays aren't asked for a contact's
+  // unless `ask`, as when their info is open, so that opening ekho doesn't tell
+  // them who your contacts are; and never for one kept to a single relay.
+  publicOf(contact: Contact, { ask = !contact.saved }: { ask?: boolean } = {}): Shown | null {
+    if (this.publics === null || contact.channel || contact.onlyRelay) return null
     if (contact.machine !== null || contact.fleet !== null) return null
-    const [find, by] = contact.nostr.length > 0 ? ['of', contact.nostr] : ['ofNick', contact.nicks]
-    for (const one of by as string[]) {
-      const found = this.publics[find as 'of' | 'ofNick'](one)
+    // What they sent you, a picture or none, is what they want you to see.
+    if (this.profiling?.from(contact)) return null
+    for (const key of contact.nostr) {
+      const found = this.publics.of(key, { ask })
+      if (found !== null) return found
+    }
+    if (contact.nostr.length > 0) return null
+    for (const nick of contact.nicks) {
+      const found = this.publics.ofNick(nick)
       if (found !== null) return found
     }
     return null

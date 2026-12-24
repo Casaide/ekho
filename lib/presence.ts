@@ -90,6 +90,11 @@ export default class Presence extends EventEmitter {
     this.emit('change')
   }
 
+  // Every nick in our channels.
+  nicks(): string[] {
+    return [...this._channels.values()].flatMap((members) => [...members])
+  }
+
   joined(channel: string, nick: string): void {
     const members = this._channels.get(channel) ?? new Set()
     members.add(nick)

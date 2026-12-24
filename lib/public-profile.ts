@@ -21,7 +21,6 @@ const NICKS = 8
 
 // What we don't write ourselves, as another app may have put it there.
 function fields(content: string): Record<string, any> {
-  if (content.length > CONTENT) return {}
   try {
     const value = JSON.parse(content)
     return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {}
@@ -65,6 +64,7 @@ export function isWritten(content: string): boolean {
 // refused, as other apps allow more; a picture that's a link is passed over,
 // since fetching it would tell its server our address.
 export function read(content: string): PublicProfile | null {
+  if (content.length > CONTENT) return null
   const said = fields(content)
   const name = cut(line(said.name), (s) => b4a.byteLength(s) <= NAME)
   const about = cut(line(said.about), (s) => [...s].length <= ABOUT)

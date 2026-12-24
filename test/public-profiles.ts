@@ -184,12 +184,15 @@ test('turned off while a relay was away, it is taken down there once back, after
 test('a relay that never answers holds up the others only until the next check', async (t) => {
   const [a, b] = [new Relay(), new Relay()]
   b.silent = true
-  const publics = new PublicProfiles(ME)
+  const c = clock()
+  const publics = new PublicProfiles(ME, { now: c.now })
   publics.attach('wss://a', a.connect())
   publics.attach('wss://b', b.connect())
   publics.publish(profile('Dom'))
+  publics.check()
   await settle()
   t.equal(a.says(keyOf(ME)), null, 'b may hold what another app wrote')
+  c.tick(60_000)
   publics.check()
   await settle()
   t.equal(a.says(keyOf(ME)).name, 'Dom')
@@ -209,6 +212,73 @@ test('a relay that refuses it for good is not asked again; one that puts it off 
   await settle()
   t.equal(a.of('EVENT').length, 1)
   t.equal(b.says(keyOf(ME)).name, 'Dom')
+})
+
+test('until ekho knows your profile, what is out there is left as it is', async (t) => {
+  const relay = new Relay()
+  const first = new PublicProfiles(ME)
+  first.attach('wss://a', relay.connect())
+  first.publish(profile('Dom'))
+  await settle()
+  const next = new PublicProfiles(ME, { saved: JSON.parse(JSON.stringify(first)) })
+  const sent = relay.frames.length
+  next.attach('wss://a', relay.connect())
+  next.check()
+  await settle()
+  t.equal(relay.frames.length, sent)
+})
+
+test('a relay that never takes it is left alone after a few tries', async (t) => {
+  const relay = new Relay()
+  relay.refuse = 'error: too large'
+  const publics = new PublicProfiles(ME)
+  publics.attach('wss://a', relay.connect())
+  publics.publish(profile('Dom'))
+  for (let i = 0; i < 8; i++) {
+    await settle(5)
+    publics.check()
+  }
+  t.equal(relay.of('EVENT').length, 4)
+  relay.refuse = null
+  publics.publish(profile('Dominic'))
+  await settle()
+  t.equal(relay.says(keyOf(ME)).name, 'Dominic', 'a new one is offered')
+})
+
+test('a relay that hangs up on it keeps bringing messages', async (t) => {
+  const relay = new Relay()
+  const publics = new PublicProfiles(ME)
+  publics.publish(profile('Dom'))
+  let sent = 0
+  for (let i = 0; i < 8; i++) {
+    const socket = relay.connect()
+    const write = socket.write
+    socket.write = (frame: string) => {
+      if (!frame.startsWith('["EVENT"')) return write(frame)
+      sent++
+      socket.emit('close')
+    }
+    publics.attach('wss://a', socket)
+    await settle(5)
+  }
+  t.equal(sent, 4)
+})
+
+test('leaving a relay takes it down there, and nowhere else', async (t) => {
+  const [a, b] = [new Relay(), new Relay()]
+  const publics = new PublicProfiles(ME)
+  publics.attach('wss://a', a.connect())
+  publics.attach('wss://b', b.connect())
+  publics.publish(profile('Dom'))
+  await settle()
+  publics.leave('wss://a')
+  publics.check()
+  await settle()
+  t.deepStrictEqual(a.says(keyOf(ME)), {})
+  t.equal(b.says(keyOf(ME)).name, 'Dom')
+  publics.attach('wss://a', a.connect())
+  await settle()
+  t.equal(a.says(keyOf(ME)).name, 'Dom', 'back, once it is one of yours again')
 })
 
 test("someone's is asked for when shown, together with others, and not again for a while", async (t) => {
@@ -260,6 +330,15 @@ test("a relay can't make up someone's profile, or bring back an older one", asyn
     const odd = new Relay()
     odd.events.set(keyOf(ANA), shape)
     publics.attach('wss://odd' + i, odd.connect())
+  }
+  const odd = new Relay().connect()
+  publics.attach('wss://frames', odd)
+  for (const frame of [
+    '["OK","public-",false,{"toString":1,"valueOf":1}]',
+    '["public-"]',
+    '"public-"'
+  ]) {
+    odd.emit('data', frame)
   }
   publics.of(keyOf(ANA))
   await asked()
@@ -329,7 +408,9 @@ test('a nick shows a profile only when each names the other, on that server', as
   t.equal(publics.ofNick('walker'), null)
   t.equal(publics.ofNick('Ana[m]'), null)
   publics.seen('Ana[m]', realname(keyOf(ANA)))
-  publics.seen('Ana[m]', null)
+  publics.around(() => ['ana{m}', 'petar'])
+  t.equal(publics.ofNick('Ana[m]')!.name, 'Ana', 'still around')
+  publics.around(() => ['petar'])
   t.equal(publics.ofNick('Ana[m]'), null, 'left')
 })
 
@@ -402,6 +483,28 @@ test("someone you haven't connected with shows by their public profile", async (
   ui.render()
   t.ok(texts(ui.root).includes('for friends'))
   t.notOk(texts(ui.root).some((s) => s.startsWith('from their public profile')))
+  t.equal(ui.picture(ana), null, 'without a picture too')
+})
+
+test("opening ekho doesn't ask relays about your contacts, only opening one's info does", async (t) => {
+  const relay = new Relay([signed(ANA, write(profile('Ana'))), signed(EVE, write(profile('Eve')))])
+  const { messenger, ui } = screens(t, relay)
+  const ana = messenger.addContact({ name: 'ana', nostr: keyOf(ANA), saved: true })
+  const eve = messenger.addContact({ name: 'eve', nostr: keyOf(EVE), saved: true })
+  eve.onlyRelay = { url: 'wss://x' } as never
+  ui.picture(ana)
+  ui.picture(eve)
+  await asked()
+  t.equal(relay.of('REQ').length, 0)
+  t.equal(ui.publicOf(eve, { ask: true }), null)
+  ui.publicOf(ana, { ask: true })
+  await asked()
+  t.deepStrictEqual(
+    relay.of('REQ').map((f) => f[2].authors),
+    [[keyOf(ANA)]],
+    'never one kept to one relay'
+  )
+  t.equal(ui.publicOf(ana)!.name, 'Ana')
 })
 
 test('a nick says nothing of somebody whose key you know', async (t) => {

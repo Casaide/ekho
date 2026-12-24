@@ -211,8 +211,9 @@ export default class Irc extends EventEmitter {
 
   // Everyone in a channel by their real name, each a `realname` event.
   // One channel is asked about at a time, so a server doesn't take joining
-  // many as a flood.
+  // many as a flood. Nothing for one we aren't in.
   who(channel: string): void {
+    if (!this._ours(channel)) return
     this._whos.push(channel)
     if (this._whos.length === 1) this._send('WHO ' + channel)
   }
@@ -492,8 +493,17 @@ export default class Irc extends EventEmitter {
         return this._real(msg.params[5], (msg.params[7] ?? '').replace(/^\d+ ?/, ''))
 
       case '315':
-        this._whos.shift()
-        if (this._whos.length > 0) this._send('WHO ' + this._whos[0])
+        return this._nextWho()
+
+      // Not now, or not at all, in place of an answer.
+      case '263':
+      case '421':
+        if (msg.params[1]?.toUpperCase() === 'WHO') this._nextWho()
+        return
+
+      case '403':
+      case '442':
+        if (msg.params[1]?.toLowerCase() === this._whos[0]?.toLowerCase()) this._nextWho()
         return
 
       case 'PART':
@@ -537,6 +547,11 @@ export default class Irc extends EventEmitter {
       case '318':
         return this._onwhois(msg)
     }
+  }
+
+  _nextWho(): void {
+    this._whos.shift()
+    if (this._whos.length > 0) this._send('WHO ' + this._whos[0])
   }
 
   _real(nick: string | null, realname: string | undefined): void {

@@ -520,7 +520,7 @@ export default class ContactScreen {
   // What someone who hasn't sent you a profile shows everyone.
   _public(contact: Contact, name: string): void {
     this.ui.askReal(contact)
-    const found = this.ui.publicOf(contact)
+    const found = this.ui.publicOf(contact, { ask: true })
     if (found === null) return
     const { content } = this._body
     if (found.name !== '' && found.name !== name) {

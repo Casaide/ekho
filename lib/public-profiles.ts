@@ -23,6 +23,9 @@ const BATCH = 50
 const AGAIN = 60 * 60 * 1000
 // The most kept, of people and of nicks: anyone can make any number of either.
 const KEEP = 500
+// How often a relay is sent one it doesn't take, a check apart, before it's
+// left alone until it's connected to again.
+const TRIES = 4
 // A relay saying one of these won't take it however often it's asked.
 const FINAL = ['invalid:', 'blocked:', 'pow:', 'restricted:']
 
@@ -43,9 +46,13 @@ interface Relay {
   // When it was asked for ours, null while it isn't; and whether it answered.
   asked: number | null
   answered: boolean
+  // It took too long, and isn't waited for.
+  late: boolean
   // The one of ours it holds, and one on its way to it.
   has: string | null
   going: string | null
+  // How often it was sent that one, and one it won't be sent again.
+  tries: number
   refused: string | null
   // Its open questions about others.
   subs: Set<string>
@@ -73,9 +80,12 @@ export default class PublicProfiles extends EventEmitter {
   event: Event | null
 
   _secret: Uint8Array
-  // Ours to publish, null for none.
-  _wish: PublicProfile | null
+  // Ours to publish, null to take it down, undefined until we're told: what's
+  // out there is left as it is.
+  _wish: PublicProfile | null | undefined
   _relays: Map<string, Relay>
+  // Relays that hung up as ours was on its way, which, and how often.
+  _hungUp: Map<string, { id: string; times: number }>
   // The newest of each key, null when it says nothing.
   _found: Map<string, { at: number; id: string; profile: Shown | null }>
   // When each was last asked for.
@@ -97,8 +107,9 @@ export default class PublicProfiles extends EventEmitter {
     this.event = opts.saved?.event ?? null
 
     this._secret = secret
-    this._wish = null
+    this._wish = undefined
     this._relays = new Map()
+    this._hungUp = new Map()
     this._found = new Map()
     this._asked = new Map()
     this._due = new Set()
@@ -118,14 +129,26 @@ export default class PublicProfiles extends EventEmitter {
       socket,
       asked: null,
       answered: false,
+      late: false,
       has: null,
       going: null,
+      tries: 0,
       refused: null,
       subs: new Set(),
       off: () => {}
     }
     const ondata = (data: any) => this._ondata(relay, data)
-    const onclose = () => this.detach(url)
+    const hung = this._hungUp.get(url)
+    if (hung !== undefined && hung.times >= TRIES) relay.refused = hung.id
+    const onclose = () => {
+      // Perhaps because of it: never at the cost of the messages it brings.
+      if (relay.going !== null) {
+        const before = this._hungUp.get(url)
+        const times = before?.id === relay.going ? before.times + 1 : 1
+        this._hungUp.set(url, { id: relay.going, times })
+      }
+      this.detach(url)
+    }
     socket.on('data', ondata)
     socket.on('close', onclose)
     relay.off = () => {
@@ -151,6 +174,17 @@ export default class PublicProfiles extends EventEmitter {
     this._relays.delete(url)
   }
 
+  // Take ours down from a relay we're leaving, while it's still attached.
+  leave(url: string): void {
+    const relay = this._relays.get(url)
+    if (relay === undefined || this.event === null || !isWritten(this.event.content)) return
+    const { id, content, tags, created_at: at } = this.event
+    const empty = this._signed(PROFILE, erase(content), tags, Math.max(this._seconds(), at + 1))
+    relay.socket.write(JSON.stringify(['EVENT', this._deleting(id)]))
+    relay.socket.write(JSON.stringify(['EVENT', empty]))
+    this.detach(url)
+  }
+
   // Ours for anyone to read from now on, or null to take it down.
   publish(profile: PublicProfile | null): void {
     this._wish = profile
@@ -160,18 +194,23 @@ export default class PublicProfiles extends EventEmitter {
   // Ask again what a relay put off or never answered.
   check(): void {
     for (const relay of this._relays.values()) {
-      relay.going = null
-      if (!relay.answered) relay.asked = null
+      if (relay.going !== null) {
+        if (relay.tries >= TRIES) relay.refused = relay.going
+        relay.going = null
+      }
+      if (relay.answered || relay.asked === null || this.now() - relay.asked < ANSWER) continue
+      relay.late = true
+      relay.asked = null
     }
-    this._settle(true)
+    this._settle()
   }
 
-  // Someone's by their Nostr key, asked for when it's not known or a while
-  // ago; null until it's here, and when they have none.
-  of(key: string): Shown | null {
+  // Someone's by their Nostr key, asked for (unless `ask` is false) when it's
+  // not known or a while ago; null until it's here, and when they have none.
+  of(key: string, { ask = true }: { ask?: boolean } = {}): Shown | null {
     if (key === this.publicKey) return null
     const asked = this._asked.get(key)
-    if (asked === undefined || this.now() - asked >= AGAIN) {
+    if (ask && (asked === undefined || this.now() - asked >= AGAIN)) {
       this._due.add(key)
       this._soon()
     }
@@ -205,6 +244,14 @@ export default class PublicProfiles extends EventEmitter {
     if (key !== undefined) this._nicks.set(ircLower(to), key)
   }
 
+  // Only the nicks still around: whoever has another next may be somebody else.
+  // `here` gives them, asked only when there's any to forget.
+  around(here: () => Iterable<string>): void {
+    if (this._nicks.size === 0) return
+    const lowered = new Set([...here()].map(ircLower))
+    for (const nick of [...this._nicks.keys()]) if (!lowered.has(nick)) this._nicks.delete(nick)
+  }
+
   // Off IRC: who holds which nick isn't known.
   forgetNicks(): void {
     this._nicks.clear()
@@ -212,9 +259,8 @@ export default class PublicProfiles extends EventEmitter {
 
   // Ours made to match what's wished for, and given to each relay that lacks
   // it. What the relays hold is read first, so another app's isn't lost.
-  // `late`: go on without those that didn't answer.
-  _settle(late = false): void {
-    if (this._wish === null && this.event === null) return
+  _settle(): void {
+    if (this._wish === undefined || (this._wish === null && this.event === null)) return
     const relays = [...this._relays.values()]
     for (const relay of relays) {
       if (relay.asked !== null) continue
@@ -225,8 +271,7 @@ export default class PublicProfiles extends EventEmitter {
     }
     const answered = relays.filter((relay) => relay.answered)
     if (answered.length === 0) return
-    const waiting = relays.some((r) => !r.answered && this.now() - r.asked! < ANSWER)
-    if (waiting && !late) return
+    if (relays.some((relay) => !relay.answered && !relay.late)) return
 
     this._sign()
     if (this.event === null) return
@@ -235,6 +280,7 @@ export default class PublicProfiles extends EventEmitter {
       const { id } = this.event
       if ([relay.has, relay.going, relay.refused].includes(id)) continue
       relay.going = id
+      relay.tries++
       relay.socket.write(frame)
     }
   }
@@ -242,37 +288,33 @@ export default class PublicProfiles extends EventEmitter {
   // A new one, if the last doesn't say what's wished for.
   _sign(): void {
     const before = this.event
+    if (this._wish === undefined) return
     if (this._wish === null && (before === null || !isWritten(before.content))) return
     const content =
       this._wish === null
         ? erase(before!.content)
         : write(this._wish, before === null ? '' : before.content)
     if (before !== null && sameFields(before.content, content)) return
-    this.event = pure.finalizeEvent(
-      {
-        kind: PROFILE,
-        created_at: Math.max(this._seconds(), (before?.created_at ?? 0) + 1),
-        tags: before?.tags ?? [],
-        content
-      },
-      this._secret
-    )
+    const at = Math.max(this._seconds(), (before?.created_at ?? 0) + 1)
+    this.event = this._signed(PROFILE, content, before?.tags ?? [], at)
+    for (const relay of this._relays.values()) relay.tries = 0
     this.emit('change')
     if (this._wish !== null || before === null) return
     // Taken down: relays are asked to delete it too, not only replace it.
-    const gone = pure.finalizeEvent(
-      {
-        kind: DELETE,
-        created_at: this._seconds(),
-        tags: [
-          ['e', before.id],
-          ['k', String(PROFILE)]
-        ],
-        content: ''
-      },
-      this._secret
-    )
-    for (const relay of this._relays.values()) relay.socket.write(JSON.stringify(['EVENT', gone]))
+    const gone = JSON.stringify(['EVENT', this._deleting(before.id)])
+    for (const relay of this._relays.values()) relay.socket.write(gone)
+  }
+
+  _deleting(id: string): Event {
+    const tags = [
+      ['e', id],
+      ['k', String(PROFILE)]
+    ]
+    return this._signed(DELETE, '', tags, this._seconds())
+  }
+
+  _signed(kind: number, content: string, tags: string[][], at: number): Event {
+    return pure.finalizeEvent({ kind, created_at: at, tags, content }, this._secret)
   }
 
   _seconds(): number {
@@ -322,7 +364,10 @@ export default class PublicProfiles extends EventEmitter {
     }
     if (!Array.isArray(msg)) return
     const [type, id] = msg
-    if (type === 'OK') return this._onok(relay, id, msg[2] === true, String(msg[3] ?? ''))
+    if (type === 'OK') {
+      const reason = typeof msg[3] === 'string' ? msg[3] : ''
+      return this._onok(relay, id, msg[2] === true, reason)
+    }
     if (id === MINE) return this._onmine(relay, type, msg[2])
     if (!relay.subs.has(id)) return
     if (type === 'EVENT') return this._onprofile(msg[2])

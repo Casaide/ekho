@@ -994,14 +994,16 @@ function tellPublic(): void {
   const mine = profiling?.profiles.mine ?? null
   if (mine === null) return
   const { name, about, picture } = mine
-  const irc = canConnect(setup) ? [ircAddress(ircLower(setup.nick), setup.server.host)] : []
+  const irc =
+    wanted.irc && canConnect(setup) ? [ircAddress(ircLower(setup.nick), setup.server.host)] : []
   publics.publish({ name, about, picture, irc })
 }
 
 // Your real name on IRC, changed at once: by connecting again where the
-// server takes it no other way.
+// server takes it no other way. One still connecting is told once it's on.
 function tellRealname(): void {
-  if (irc !== null && !irc.goBy(ircRealname() ?? setup.nick)) {
+  const real = ircRealname() ?? setup.nick
+  if (irc !== null && irc.realname !== real && !irc.goBy(real)) {
     ircLink.stop()
     ircTurn.now()
   }
@@ -1029,20 +1031,20 @@ function wireIrc(current: Irc): void {
   current.on('join', (e: { nick: string; channel: string }) => presence.joined(e.channel, e.nick))
   current.on('part', (e: { nick: string; channel: string }) => presence.parted(e.channel, e.nick))
   current.on('quit', (e: { nick: string }) => presence.quit(e.nick))
-  current.on('rename', (e: { from: string; to: string }) => presence.renamed(e.from, e.to))
+  current.on('rename', (e: { from: string; to: string }) => {
+    // First, while the old nick is still known.
+    if (e.from && e.to) publics?.renamed(e.from, e.to)
+    presence.renamed(e.from, e.to)
+  })
   // Whose public profile is whose. Channels with more people than this aren't
   // asked for them all.
   const several = 200
   current.on('names', (channel: string, nicks: string[]) => {
     if (publics !== null && setup.nostr && nicks.length <= several) current.who(channel)
   })
-  // A nick just come: whoever had it before may be someone else.
-  current.on('join', (e: { nick: string }) => publics?.seen(e.nick, null))
   current.on('realname', (e: { nick: string; realname: string }) => {
     publics?.seen(e.nick, e.realname)
   })
-  current.on('quit', (e: { nick: string }) => publics?.seen(e.nick, null))
-  current.on('rename', (e: { from: string; to: string }) => publics?.renamed(e.from, e.to))
   current.on('close', () => publics?.forgetNicks())
   // Most often back in a moment (whoIsOnIrc).
   current.on('close', () => presence.dropIrc())
@@ -1085,7 +1087,10 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
 
   // Every line the server sends, so the log reads like a terminal. Lines we
   // send aren't logged, as they carry the password.
-  current.on('line', (line: string) => log.info('irc <', line))
+  // Nor who's in a channel by real name, a line each.
+  current.on('line', (line: string) => {
+    if (!/^:\S+ 352 /.test(line)) log.info('irc <', line)
+  })
   current.on('reclaim', (account: string) => {
     log.warn('irc: ' + account + ' is held by an old connection; reclaiming it')
     detail(account + ' is held by an old connection, reclaiming it')
@@ -1117,6 +1122,8 @@ function openIrc(detail: (text: string) => void): Promise<Irc> {
     current.once('ready', () => {
       irc = current
       messenger.setIrc(current)
+      // Changed while it was connecting.
+      if (current.realname !== (ircRealname() ?? setup.nick)) setTimeout(tellRealname, 0)
       if (register) current.register()
       current.list()
       resolve(current)
@@ -1523,9 +1530,9 @@ const ui = new Ui(
       setup.nick = nick
       if (geo !== null) geo.nick = nick || null
       setup.password = password
-      tellPublic()
       registering = register
       want('irc', true)
+      tellPublic()
       // New details: close what's open and start over with them, here or on
       // the linked device that holds the nick.
       ircLink.stop()
@@ -1592,6 +1599,7 @@ const ui = new Ui(
     addRelay: useRelay,
 
     removeRelay(url: string) {
+      guard('public profile', () => publics?.leave(url))
       setup.relays = setup.relays.filter((r) => r !== url)
       // Nobody can be kept to one that's gone. Said while it's still there.
       onlyRelays?.drop(url)
@@ -1609,6 +1617,7 @@ const ui = new Ui(
       ircTurn.want(false)
       // A keeper logs out too.
       linker.keep(keepSetup())
+      tellPublic()
     },
 
     setPaths(paths) {
@@ -2327,6 +2336,7 @@ function tellLinked() {
   })
 }
 presence.on('change', tellLinked)
+presence.on('change', () => publics?.around(() => presence.nicks()))
 messenger.on('contacts', tellLinked)
 // Who the radio can lock messages to changed. The feed keeps all it's told, so
 // not for anything else a status says.
