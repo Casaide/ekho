@@ -515,7 +515,8 @@ export default class Chats {
   _remove(contact: Contact): void {
     const { name } = this.ui.called(contact)
     const was = this.ui.cleared[contact.id]
-    // Open beside the list, on a desktop: it closes, and undoing opens it.
+    // Open beside the list, on a desktop: it closes, and undoing opens it unless
+    // another was meanwhile.
     const open = !this.ui.compact && this.ui.selected?.id === contact.id
     this.ui.clear(contact)
     clear(this._removed)
@@ -534,7 +535,7 @@ export default class Chats {
       () => {
         this._removed.style = { display: 'none' }
         this.ui.putBack(contact, was)
-        if (open) this.ui.select(contact)
+        if (open && this.ui.selected === null) this.ui.select(contact)
       },
       { color: colors.accent, fontWeight: 'bold', fontSize: 14 }
     )

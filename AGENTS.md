@@ -164,7 +164,7 @@ Don't relitigate these without the user.
 - **ESM with explicit `.ts` imports** (`import Heard from './heard.ts'`), and `import type` for types.
 - **CommonJS dependencies are default-imported, then destructured** (`import native from 'bare-native'; const { View } = native`). Don't rely on named imports from CJS.
 - **Holepunch JS house style** (full guide in `.claude/skills/js-house-style`; apply its review checklist to every change): small single-purpose modules; `(required, opts = {})` constructors; all fields declared in the constructor; no async in constructors; no defensive guards (caller bugs crash; operational failures surface as `failed` states or `error` events); `b4a`, never the `Buffer` global; `bare-events` for emitters.
-- **State it plainly, never scare.** A path is only a path: say how a message goes and who can read it, as facts. No warning colours or bars around it, no alarm, and no pushing people towards another path.
+- **State it plainly, never scare.** A path is only a path: say how a message goes and who can read it, as facts. No warning colours or bars around it (the one bar where a chat stops being private, decision 3, stays), no alarm, and no pushing people towards another path.
 - **Two looks, signal and calm** (`lib/theme.ts`, `lib/ui/looks/`): check a new screen in both. Put the app's own words through `style.say` (calm makes sentences of them), never a name, an address or a message.
 - **Formatting:** `prettier-config-holepunch` (no semicolons, single quotes, 100 columns, no trailing commas). Lint with `lunte`.
 - **Tests:** `bare-native-test` running `bare-tap` tests (`npm test`). Test the public API the way a user of the module calls it; never pin misuse behaviour.

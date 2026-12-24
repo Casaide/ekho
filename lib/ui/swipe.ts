@@ -217,8 +217,8 @@ export default class Swipe {
 // The button at `x` on a row moved by `at`. A Mac draws a row where it's moved
 // to but still sends it the clicks where it was, buttons beside it and all.
 export function under(x: number, width: number, at: number, acts: Act[]): Act | null {
-  const from = x - (width + at)
-  return at < 0 && from > 0 ? (acts[Math.floor(from / BUTTON)] ?? null) : null
+  const from = x - (width - BUTTON * acts.length)
+  return at < 0 && x > width + at ? (acts[Math.floor(from / BUTTON)] ?? null) : null
 }
 
 // What one does: its icon over its name.

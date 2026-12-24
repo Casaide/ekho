@@ -1743,6 +1743,7 @@ test('a click beside a row moved aside, on a Mac, is on the button there', (t) =
   t.equal(under(230, 380, -160, acts)!.name, 'pin')
   t.equal(under(370, 380, -160, acts)!.name, 'remove')
   t.equal(under(370, 380, 0, acts), null, 'in its place')
+  t.equal(under(290, 380, -200, acts)!.name, 'pin', 'still sliding: the buttons stay put')
 })
 
 test('the scrollbar is out of the way of a chat swiped open', async (t) => {
@@ -1795,7 +1796,7 @@ test('a chat swiped open stays open as a line comes in', async (t) => {
 })
 
 test('undoing the removal of the chat open beside the list opens it again', async (t) => {
-  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const messenger = new Messenger({ ircChannels: ['#sofia', '#varna'] })
   const ui = new Ui(messenger, actions(), { compact: false })
   t.teardown(() => clearTimeout(ui._chats._forget!))
   const sofia = messenger.contacts.get('#sofia')!
@@ -1805,6 +1806,12 @@ test('undoing the removal of the chat open beside the list opens it again', asyn
   t.equal(ui.selected, null)
   await tapped(pressable(ui._chats._removed, 'undo'))
   t.equal(ui.selected, sofia)
+
+  ui._chats._remove(sofia)
+  const varna = messenger.contacts.get('#varna')!
+  ui.select(varna)
+  await tapped(pressable(ui._chats._removed, 'undo'))
+  t.equal(ui.selected, varna, 'but not over one opened since')
 })
 
 test('a message request swiped right goes back to chats', async (t) => {
