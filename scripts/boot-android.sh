@@ -41,7 +41,7 @@ adb push /tmp/state.json "$files/state.json"
 adb shell chown -R "$uid:$uid" "$files"
 adb shell am start -W -n $app/to.holepunch.bare.Activity
 sleep 40
-for i in $(seq 40); do adb shell input tap 300 $((900 + i)); sleep 1.$((i % 10)); done
+for i in $(seq 40); do adb shell input tap 300 $((900 + i)); sleep 4.$((i % 10)); done
 sleep 5
 adb shell cat "$files/errors.log" | grep probe
 adb logcat -d | grep probe | tail -50
