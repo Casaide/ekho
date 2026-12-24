@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
-import { isReaction } from '../reactions.ts'
+import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
 import { codeOf, roomOf } from './room.ts'
@@ -348,7 +348,7 @@ export default class Chats {
     // A report first: its name is only known in the brackets it came in.
     const said = msg?.state === 'received' ? withoutReport(msg.text) : (msg?.text ?? '')
     // `Ana reacted 👍 to “see you…”`, and in a chat of two, only yours says who.
-    const reacted = isReaction(said)
+    const reacted = isReaction(said) || loneReaction(said) !== null
     const theirs = msg?.from && contact.channel ? msg.from + (reacted ? ' ' : ': ') : ''
     const preview =
       msg === null

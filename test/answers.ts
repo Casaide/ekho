@@ -503,6 +503,69 @@ test('in a list or a notification a reaction is said in words', (t) => {
   t.equal(brief('✈️'), '✈️', 'an emoji alone is a message')
 })
 
+test("a radio's reaction to an irc line the bridge said on the mesh shows on that line", (t) => {
+  const { messenger, room, say, hear, quiet } = bridged()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const ivo = { from: '!0b1a6000', name: 'Ivo', emoji: true }
+  say('petar', 'https://example.com/snow')
+  hear('petar: https://example.com/snow', { ...irc, id: 51 })
+  hear('😅', { ...ivo, id: 52, reply: 51 })
+  const [link] = messenger.thread(room)
+  t.equal(messenger.thread(room).length, 1)
+  t.deepStrictEqual(
+    link.reactions!.map((r) => r.emoji),
+    ['😅']
+  )
+
+  quiet()
+  const ours = messenger.send(room, 'who is up there today?')
+  t.equal(ours.via, 'irc')
+  hear('who is up there today?', { ...irc, id: 53 })
+  hear('👍', { ...ivo, id: 54, reply: 53 })
+  t.equal(ours.reactions!.length, 1, 'ours too')
+
+  say('petar', 'ok')
+  say('maria', 'ok')
+  hear('ok', { ...irc, id: 55 })
+  hear('👍', { ...ivo, id: 56, reply: 55 })
+  const last = messenger.thread(room).at(-1)!
+  t.equal(last.text, '↩️ 👍', 'whose it is not known: a line of its own')
+  t.equal(brief(last.text), 'reacted 👍')
+})
+
+test('a line the bridge said on the mesh is only ever kept with the one it is', (t) => {
+  const { messenger, room, say, hear } = bridged()
+  const irc = { from: '!0000b41d', name: 'irc' }
+  const find = (id: number) => messenger.thread(room).filter((m) => m.repeated?.includes(id))
+  say('petar', 'the hut has power again')
+  say('maria', 'petar said the hut has power again, great')
+  hear('the hut has power again', { ...irc, id: 61 })
+  t.deepStrictEqual(
+    find(61).map((m) => m.from),
+    ['petar'],
+    'the whole line, not a part of another'
+  )
+
+  say('dom[m]', 'ok')
+  hear('dom[m]: ok', { ...irc, id: 62 })
+  t.equal(find(62).length, 1)
+
+  messenger.mute(messenger.thread(room)[0])
+  say('petar', 'see you there')
+  say('maria', 'see you there')
+  hear('see you there', { ...irc, id: 63 })
+  t.equal(find(63).length, 0, "one hidden may be the one, so it isn't maria's")
+})
+
+test('an answer by radio to a message not here is taken beside one also sent in a log', (t) => {
+  const { messenger, hear } = setup()
+  hear('hi', { id: 11 })
+  const lena = messenger.contacts.byNode(LENA)!
+  messenger.thread(lena)[0].copies = 1
+  hear('yes', { id: 12, reply: 99 })
+  t.equal(messenger.thread(lena).at(-1)!.text, 'yes')
+})
+
 test('the same answer to two messages, seen on irc first, stays with each', (t) => {
   const { messenger, room, say, hear } = bridged()
   say('Lena_hill|mt', 'coming on friday then?')

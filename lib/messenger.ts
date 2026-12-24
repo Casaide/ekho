@@ -218,6 +218,22 @@ function same(text: string): string {
   return text.trim().replace(/\s+/g, ' ')
 }
 
+// Whether what a bridge's radio said is a line from IRC, with who said it
+// before it or not, or a part of one too long for a packet.
+function repeats(text: string, nick: string, line: string): 'whole' | 'part' | null {
+  const [heard, whole] = [same(text), same(line)]
+  const starts = [nick + ': ', '<' + nick + '> ', '[' + nick + '] ', '(' + nick + ') ']
+  const named = starts.find((start) => heard.toLowerCase().startsWith(start.toLowerCase()))
+  const words = named === undefined ? heard : heard.slice(named.length)
+  if (heard === whole || words === whole) return 'whole'
+  return words.length >= PART && whole.includes(words) ? 'part' : null
+}
+
+// How much of a line is surely a part of it, and the most packets one is kept
+// with.
+const PART = 20
+const REPEATS = 4
+
 // The long name of the motaba bridge's radio, which repeats IRC lines onto
 // the mesh.
 const BRIDGE = 'irc'
@@ -3042,7 +3058,7 @@ export default class Messenger extends EventEmitter {
     // named "irc". While we're on IRC we have each line already, with who
     // said it, so the radio's copy is skipped; without IRC it's the only way
     // to see them, and kept.
-    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return
+    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return this._repeated(m)
 
     const contact = m.direct
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
@@ -3072,6 +3088,28 @@ export default class Messenger extends EventEmitter {
       ...(m.direct ? this._lockOf(contact, m) : {}),
       ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  // An IRC line, ours too, that the bridge's radio said on the mesh: people
+  // there react and reply to that packet, so it's kept with the line. Only
+  // where it can be just one line.
+  _repeated(m: RadioMessage): void {
+    const contact = this._roomFor(m.channel ?? 0)
+    if (contact === null || !m.id) return
+    const since = this.now() - TWIN_WINDOW
+    const lines: Message[] = []
+    const parts: Message[] = []
+    // One hidden here may be the one.
+    for (const line of [...this.thread(contact), ...this.hidden(contact)]) {
+      if (line.time < since || line.via !== 'irc' || line.state === 'failed') continue
+      const how = repeats(m.text, line.from ?? this.irc?.nick ?? '', line.text)
+      if (how === 'whole') lines.push(line)
+      if (how === 'part') parts.push(line)
+    }
+    const [line, other] = lines.length > 0 ? lines : parts
+    if (line === undefined || other !== undefined || !this.thread(contact).includes(line)) return
+    line.repeated = [...(line.repeated ?? []), m.id].slice(-REPEATS)
+    this.emit('update', line)
   }
 
   // A channel message whose copy the bridge had on IRC first, as while no radio
@@ -3138,7 +3176,11 @@ export default class Messenger extends EventEmitter {
   }
 
   _byPacket(contact: Contact, packet: number): Message | null {
-    return latest(this.thread(contact), -Infinity, (m) => packetOf(m) === packet)
+    return latest(
+      this.thread(contact),
+      -Infinity,
+      (m) => packetOf(m) === packet || m.repeated?.includes(packet) === true
+    )
   }
 
   // Someone's emoji on a message: shown on it, once each, a few from any

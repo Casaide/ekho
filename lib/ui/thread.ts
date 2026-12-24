@@ -9,7 +9,7 @@ import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
 import { isPlace, isWaiting, SEALED } from '../messenger.ts'
-import { isEmoji } from '../reactions.ts'
+import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
 import { answer, read } from 'anypath/replies'
@@ -1664,9 +1664,12 @@ export default class Thread {
     // Asking to connect: a card says it, and how it stands.
     const ask = this.ui.messenger.askStands(contact, msg)
     const shownText = ask !== null ? '' : translated && !both ? unlinked(english!) : sent
+    // On a message that isn't here: a quiet line, as there's none to put it on.
+    const lone = mine ? null : loneReaction(msg.text)
+    const quiet = report !== null ? reportLine(report) : lone !== null ? 'reacted ' + lone : null
     const body =
-      report !== null
-        ? text(reportLine(report), { color: colors.muted, fontSize: 12, lineHeight: 18 })
+      quiet !== null
+        ? text(quiet, { color: colors.muted, fontSize: 12, lineHeight: 18 })
         : plain
           ? text(shownText, { color: colors.text, ...words(), flexShrink: 1 })
           : this._body(shownText)
