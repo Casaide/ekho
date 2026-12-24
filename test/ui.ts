@@ -4342,6 +4342,48 @@ test('an open message in a private chat, and a reaction of ours that failed, are
   t.notOk(sheet().includes('not private'), 'the message box says it of an open chat')
 })
 
+test('long details stay where they were scrolled to as lines come in', async (t) => {
+  const { messenger, ui, hills, stream, tap } = hillside(t)
+  stream.serve(':ivo!u@h PRIVMSG #hills :https://example.test/' + 'far/'.repeat(90) + '\r\n')
+  const sheet = () => ui._thread._sheet
+  await until(() => ui._thread._list.measure().height > 0)
+  ui._thread._hold(messenger.thread(hills)[0])
+  await tap('details ›')
+  await until(() => sheet().box !== null)
+  await until(() => {
+    sheet().box.contentOffset = { y: 60 }
+    return sheet().box.contentOffset.y === 60
+  })
+  for (const text of ['one', 'two']) {
+    const before = sheet().box
+    stream.serve(':pat!u@h PRIVMSG #hills :' + text + '\r\n')
+    ui.render()
+    await until(() => sheet().box !== null && sheet().box !== before)
+    t.equal(sheet().box.contentOffset.y, 60, 'after ' + text)
+  }
+  await tap('hide details')
+  await tap('details ›')
+  await until(() => sheet().box !== null)
+  t.equal(sheet().box.contentOffset.y, 0, 'from the top once opened again')
+})
+
+test('a sheet left open is not in the way of back in another chat', (t) => {
+  const alerts = 'https://ntfy.example.org/alerts'
+  const ntfy = new FakeNtfy()
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [alerts] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const lena = messenger.contacts.add({ nick: 'lena', saved: true })
+  ui.select(lena)
+  ui._thread._toggle(messenger.send(lena, 'hi'))
+  ui.select(messenger.contacts.get(alerts)!)
+  ui.goBack()
+  t.notOk(ui.selected?.id === alerts && ui.page === 'thread', 'one back leaves the topic')
+})
+
 test('swiping a message to the left answers it, and it slides back', async (t) => {
   const { messenger, ui, hills, stream } = hillside(t)
   stream.serve(':ivo!u@h PRIVMSG #hills :anyone up the hill?\r\n')

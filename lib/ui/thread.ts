@@ -155,9 +155,18 @@ interface Sheet {
   id: number | null
   emoji: boolean
   facts: boolean
+  // How far down its details are scrolled, and the box they scroll in.
+  down: number
+  box: any
 }
 
-const closed = (): Sheet => ({ id: null, emoji: false, facts: false })
+const closed = (): Sheet => ({
+  id: null,
+  emoji: false,
+  facts: false,
+  down: 0,
+  box: null
+})
 
 // What a state means, for the details of a message.
 export function meaning(msg: Message): string {
@@ -1188,6 +1197,8 @@ export default class Thread {
   }
 
   opened(): void {
+    // Not still open under another chat, where back would seem to do nothing.
+    this._open = null
     this.menu.show(false)
     this.offers.reset()
     this._page = PAGE
@@ -1362,6 +1373,10 @@ export default class Thread {
   // how it came and who can read it are a tap further, in its details; only
   // what's wrong with it shows at once.
   _renderDetail(contact: Contact): void {
+    // Drawn anew under the reader, as a line comes in: where they were in it.
+    const { box: was } = this._sheet
+    if (was !== null && !was.destroyed) this._sheet.down = was.contentOffset.y
+    this._sheet.box = null
     detach(this._emoji)
     clear(this._detail)
     const msg = this._open
@@ -1404,6 +1419,8 @@ export default class Thread {
           ]),
           () => {
             sheet.facts = !sheet.facts
+            sheet.box = null
+            sheet.down = 0
             this._renderDetail(contact)
           }
         ),
@@ -1428,8 +1445,27 @@ export default class Thread {
       const long = scroll({}, { height: FACTS })
       long.content.appendChild(facts)
       box.appendChild(long)
+      this._down(sheet, long)
     })
     buttons(this._judging(contact, msg))
+  }
+
+  // To where the reader was in the details, once there's that much to scroll:
+  // it's laid out at the end of this turn, and Android's can take longer. Until
+  // then another redraw keeps the place it was going to.
+  _down(sheet: Sheet, long: any, tries = 10): void {
+    if (sheet.down === 0) {
+      sheet.box = long
+      return
+    }
+    setTimeout(() => {
+      if (long.destroyed) return
+      long.contentOffset = { y: sheet.down }
+      if (tries > 0 && Math.abs(long.contentOffset.y - sheet.down) > 1) {
+        return this._down(sheet, long, tries - 1)
+      }
+      sheet.box = long
+    }, 16)
   }
 
   // What matters before anything is done with it: that it failed and why, that
@@ -1997,6 +2033,12 @@ export default class Thread {
       },
       head
     )
+    // Under the same name, with nothing over it: gone, not left with no one to
+    // destroy it.
+    if (goesOn && !look.under && msg.file === undefined) {
+      top.destroy()
+      this._locks.delete(msg.id)
+    }
     let said = body
     if (both) {
       const under = coming
