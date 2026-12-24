@@ -6,8 +6,9 @@ import type { Marked } from '../networks.ts'
 // phone: `settings` three sliders, `options` three small dots (a message's,
 // never the app's), `info` an i in a ring, `attach` a plus, `clear` a cross,
 // `map` a place's marker, `centre` a sight, `people` someone's head and
-// shoulders, `camera`, `file` a page, `language` a globe,
-// `react` a smiling face, `reply` an arrow back. Each sits in the same square target, so a bar keeps its shape from screen to screen.
+// shoulders, `camera`, `file` a page, `language` a globe, `react` a smiling
+// face, `reply` an arrow back. In a bar each sits in the same square target, so
+// it keeps its shape from screen to screen.
 export type Kind =
   | 'settings'
   | 'options'

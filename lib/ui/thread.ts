@@ -1767,7 +1767,7 @@ export default class Thread {
     // Either way: one from another device's history comes in after newer ones.
     if (Math.abs(msg.time - before.time) > TOGETHER || before.state !== 'received') return false
     if (this._reactedAlone(contact, msg)) return this._reactedAlone(contact, before)
-    // A tap on it opens the link, so it needs the way to its details beside its name.
+    // A tap on it opens the link, so it needs the buttons beside its name.
     if (links(msg.text).length > 0 && !this._plain(contact, msg)) return false
     return (
       !this._reactedAlone(contact, before) &&
@@ -2745,7 +2745,9 @@ export default class Thread {
     return card([
       playing.player,
       view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
-        view({ flex: 1 }, [about]),
+        // The player keeps its own touches, so what's under it stands for the
+        // message.
+        press(view({ flex: 1, paddingVertical: 8, cursor: 'pointer' }, [about]), hold, hold),
         ...(this._waiting.has(url)
           ? []
           : [button('■ stop', () => this._stop(url), { ...chip(colors.muted), fontSize: 11 })]),

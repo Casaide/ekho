@@ -4505,8 +4505,8 @@ test('a message that is only a link shows how to react and reply, and holding it
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
   }
+  messenger.save(messenger.contacts.add({ nick: 'ivo' }), true)
   stream.serve(':ivo!u@h PRIVMSG #hills :https://example.test/ridge\r\n')
-  stream.serve(':ivo!u@h PRIVMSG #hills :none here either\r\n')
   const [ours, , theirs] = messenger.thread(hills)
   ui.render()
   const details = () => texts(ui._thread._detail).some((s) => s.includes('reply'))
@@ -4805,6 +4805,9 @@ test('a card stands in for its link, once there is something to show', async (t)
   openDetails(ui, messenger.thread(hills)[0])
   t.ok(details().includes(video), 'its address is in the details')
   t.ok(details().includes('copy link'))
+  ui._thread._act(() => {})
+  await tap('video · example.test · clip.mp4')
+  t.ok(details().includes('copy'), 'under the player is a way to them, with no words to tap')
   ui._thread._act(() => {})
 
   const page = 'https://example.test/hut'
