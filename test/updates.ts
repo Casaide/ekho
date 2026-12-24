@@ -282,6 +282,12 @@ test('the line over chats offers it, opens what is new, and goes when put away',
   t.ok(!shows(ui, 'is out'))
   ui.open('settings')
   t.ok(shows(ui, 'ekho 0.83.0 is out'), 'still in settings')
+  ui.open('about')
+  t.ok(shows(ui, 'ekho 0.83.0 is out'), 'and on the screen it leads to')
+  await press(ui, "what's new")
+  t.equal(ui.page, 'whats-new')
+  ui.goBack()
+  t.equal(ui.page, 'about')
 })
 
 // Whether what's on screen has some words, skipping what's hidden.

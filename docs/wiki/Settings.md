@@ -65,7 +65,7 @@ Long lists have ekho's own scrollbar, a thin bar in your colour at the right edg
 
 - **what's new**: what changed in this version, and in a newer one if it's out.
 - **privacy**: ekho's privacy policy, in your browser: what ekho sends, and who sees it.
-- **version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **about** too. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to that page.
+- **version**: under it, which ekho this is, for example **ekho 0.62.0**. Settings says it beside **about** too, unless a newer one is out. Say it when you report a problem. Tap it seven times for developer options, which add ekho's connection log to that page.
 
 ## Updates
 
