@@ -8,7 +8,7 @@ import { roomLine } from './controls.ts'
 import { standing as relayStanding } from '../only-relay.ts'
 import { changed, doubted, explain, signed } from '../trust.ts'
 import { roomOf, codeOf, bridgedPlaces } from './room.ts'
-import { isPlace, isWaiting, SEALED } from '../messenger.ts'
+import { isPlace, isWaiting, senderKey, SEALED } from '../messenger.ts'
 import { isEmoji, loneReaction } from '../reactions.ts'
 import { question } from 'anypath/choices'
 import { withoutSource } from 'anypath/source'
@@ -880,6 +880,9 @@ export default class Thread {
       ...thread.filter((m) => m.state === 'received').map((m) => this._named(contact, m)),
       ...thread.filter((m) => m.file !== undefined).map((m) => this._fileKey(contact, m)),
       ...thread.slice(-this._page).map((m) => this._mentioned(m)),
+      ...thread
+        .slice(-this._page)
+        .map((m) => (contact.channel && m.state === 'received' ? this._says(contact, m) : '')),
       ...thread.map((m) => this._stands(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
@@ -1545,8 +1548,11 @@ export default class Thread {
   // person soon after, with nothing new to say of either. One name does.
   _goesOn(contact: Contact, before: Message, msg: Message): boolean {
     if (!style.message.quiet || !contact.channel || msg.state !== 'received') return false
-    if (msg.time - before.time > TOGETHER || before.state !== 'received') return false
+    // Either way: one from another device's history comes in after newer ones.
+    if (Math.abs(msg.time - before.time) > TOGETHER || before.state !== 'received') return false
     if (this._reactedAlone(contact, msg)) return this._reactedAlone(contact, before)
+    // A tap on it opens the link, so it needs the way to its details beside its name.
+    if (links(msg.text).length > 0 && !this._plain(contact, msg)) return false
     return (
       !this._reactedAlone(contact, before) &&
       this._says(contact, msg) === this._says(contact, before)
@@ -1560,7 +1566,8 @@ export default class Thread {
     return [
       name,
       network,
-      messenger.sender(msg)?.id,
+      // Two who go by one name are two.
+      messenger.sender(msg)?.id ?? senderKey(msg),
       msg.source,
       this._doubts(contact, msg),
       contact.places.length > 0 ? this._path(msg) : '',
@@ -1585,10 +1592,12 @@ export default class Thread {
     return (
       style.message.quiet &&
       contact.channel &&
+      contact.places.length === 0 &&
       msg.state === 'received' &&
       msg.repeats === undefined &&
       msg.source === undefined &&
       loneReaction(msg.text) !== null &&
+      this._reactions(msg).length === 0 &&
       this._doubts(contact, msg) === ''
     )
   }
@@ -1615,12 +1624,20 @@ export default class Thread {
           view({ flexShrink: 1 }, [
             text(this.ui.calledIn(contact, msg, this._named(contact, msg)).name, small, 1)
           ]),
-          text('reacted ' + loneReaction(msg.text), small)
+          text('reacted ' + loneReaction(msg.text), small),
+          this._lockOf(msg)
         ]
       ),
       () => this._toggle(msg),
       () => this._hold(msg)
     )
+  }
+
+  // A line's own lock, where it isn't the chat's: filled by `_lockLines`.
+  _lockOf(msg: Message): any {
+    const lock = view({ display: 'none' })
+    this._locks.set(msg.id, { node: lock, locked: null })
+    return lock
   }
 
   // `goesOn`: from the message over it (`_goesOn`), so under the same name.
@@ -1637,10 +1654,7 @@ export default class Thread {
     const head = named ? [] : [time]
     // The lock by the message box says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
-    // Filled by `_lockLines`.
-    const lock = view({ display: 'none' })
-    this._locks.set(msg.id, { node: lock, locked: null })
-    head.push(lock)
+    head.push(this._lockOf(msg))
     if (!mine) {
       // By the person, where they're one: a nick and a node joined into one
       // contact show under one name, the one they were given.
@@ -2645,6 +2659,8 @@ export default class Thread {
       ...(msg.state === 'received'
         ? [this._named(contact, msg), this.ui.messenger.trust(msg), this.ui.messenger.canOpen(msg)]
         : []),
+      // And what's said beside their name, which saving someone can change.
+      contact.channel && msg.state === 'received' ? this._says(contact, msg) : '',
       msg.wrote,
       this._open !== null && this._open.id === msg.id ? 'open' : '',
       this._original.has(msg.id) ? 'original' : '',

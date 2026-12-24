@@ -968,6 +968,44 @@ test('a busy channel in calm: one name over what someone says in one go', (t) =>
   t.ok(names('ivo') === 3, 'a reaction to something not here never names what comes next')
   t.ok(texts(ui._thread.root).includes('reacted 👍'), 'and is a line of its own')
   t.ok(shown.includes('bring poles'))
+
+  // From another device's history, long before what's over it.
+  say('eva', 'now', 1000)
+  const sofia = messenger.contacts.get('#sofia')!
+  const late = { ...messenger.thread(sofia).at(-1)!, id: 9_000_001, time: now - 3 * 3600_000 }
+  messenger.thread(sofia).push({ ...late, text: 'hours ago' })
+  t.equal(names('eva'), 2, 'an old line says when it was')
+
+  // Saving someone whose name a stranger has: said of all their lines.
+  stream.serve(':petra!u@host PRIVMSG dom :hi\r\n')
+  const petra = messenger.contacts.byNick('petra')!
+  petra.alias = 'eva'
+  messenger.save(petra, true)
+  say('eva', 'me again', 1000)
+  names('eva')
+  t.ok(
+    texts(ui._thread.root).some((s: string) => s.startsWith('Not your')),
+    'a warning is never lost to the name over it'
+  )
+})
+
+test('two with one name in a channel are never shown as one', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#sofia'] })
+  const ui = new Ui(messenger, actions(), { compact: true, look: 'calm' })
+  t.teardown(() => new Ui(new Messenger(), actions(), { compact: true }))
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'dom' }))
+  stream.serve(':irc.example.net 001 dom :Welcome\r\n')
+  stream.serve(':mira!u@host PRIVMSG #sofia :hello\r\n')
+  const room = messenger.contacts.get('#sofia')!
+  const [first] = messenger.thread(room)
+  for (const [i, address] of ['!11111111', '!22222222'].entries()) {
+    messenger
+      .thread(room)
+      .push({ ...first, id: 9_000_000 + i, via: 'lora', from: 'Base', address, text: 'from ' + i })
+  }
+  ui.select(room)
+  t.equal(texts(ui._thread.root).filter((s: string) => s === 'Base').length, 2)
 })
 
 test('moved to the new look: said until answered, and undo puts the old one back', async (t) => {
