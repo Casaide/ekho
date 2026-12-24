@@ -45,7 +45,7 @@ export default class Composer {
     this._label = text(send.word, send.label)
     this._send = press(view({}, [this._label]), onsend)
     this._options = press(view({ display: 'none' }), onoptions)
-    this._options.icon = 'options'
+    this._options.icon = 'attach'
     this._optionsColor = ''
     this._focused = false
     this._ready = false
@@ -111,7 +111,7 @@ export default class Composer {
     if (color === this._optionsColor) return
     this._optionsColor = color
     clear(this._options)
-    this._options.appendChild(glyph('options', color))
+    this._options.appendChild(glyph('attach', color))
   }
 
   _focus(on: boolean): void {
