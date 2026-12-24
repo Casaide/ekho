@@ -1826,7 +1826,12 @@ export default class Ui extends EventEmitter {
   }
 
   _around(contact: Contact): boolean {
-    if (contact.fleet !== null) return (this.fleets?.role(contact.fleet) ?? null) !== null
+    if (contact.fleet !== null) {
+      const { fleets } = this
+      if (fleets === null) return false
+      if (fleets.role(contact.fleet) !== null) return true
+      return fleets.connecting(contact.fleet) && fleets.things(contact.fleet).some((t) => t.online)
+    }
     // Nobody can be seen from here without the phone.
     if (this.linking.role === 'linked') {
       if (!this._phoneShows()) return false

@@ -91,7 +91,14 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
   const follows: any[] = []
   let tell: any = null
   let send: any = null
-  const at = { epoch: 'one', role: 'user', answers: true, state: {} as object }
+  const at = {
+    epoch: 'one',
+    role: 'user',
+    answers: true,
+    lets: true,
+    caps: JSON.stringify(PUZZLE),
+    state: {} as object | null
+  }
   const server = testnet.createNode().createServer((conn: any) => {
     conns.push(conn)
     conn.on('error', () => {})
@@ -100,9 +107,10 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
       attestation({ proof }) {
         const info = IdentityKey.verify(proof, null, { expectedDevice: conn.remotePublicKey })
         said.push(b4a.toString(info.identityPublicKey, 'hex'))
+        if (!at.lets) return
         send.hello({ role: at.role })
         send.subsystem(describe())
-        send.state({ key: puzzle, state: JSON.stringify(at.state), ts: 0 })
+        if (at.state !== null) send.state({ key: puzzle, state: JSON.stringify(at.state), ts: 0 })
       },
       invoke(m) {
         asked.push([m.name, JSON.parse(m.args)])
@@ -137,7 +145,7 @@ async function room(t: any, opts: any = {}, record: any[] | null = null) {
     online: true,
     appId: 'tile-puzzle',
     appVersion: '1',
-    caps: JSON.stringify(PUZZLE),
+    caps: at.caps,
     ...own
   })
   await server.listen(keyPair)
@@ -373,7 +381,7 @@ test('no answer says it may have run, and is never run again by itself', async (
   t.equal(asked.length, 1)
 })
 
-test('cut off, nothing old is shown or run, and it comes back as the same person', async (t) => {
+test('cut off, nothing is run, and it comes back as the same person', async (t) => {
   const { fleets, key, thing, at, said, conns, asked } = await room(t)
   at.answers = false
   at.state = { playing: true }
@@ -385,16 +393,11 @@ test('cut off, nothing old is shown or run, and it comes back as the same person
   fleets.on('change', () => {
     if (fleets.role(key) !== null || gone !== null) return
     const [now] = fleets.things(key)
-    gone = [
-      now.online,
-      now.state,
-      now.runs.get('reset')!.state,
-      fleets.run(key, thing, 'reset', {})
-    ]
+    gone = [now.old, now.runs.get('reset')!.state, fleets.run(key, thing, 'reset', {})]
   })
   conns[0].destroy()
   await until(() => gone !== null)
-  t.deepStrictEqual(gone, [false, {}, 'unknown', false])
+  t.deepStrictEqual(gone, ['all', 'unknown', false])
 
   await until(() => fleets.role(key) === 'user')
   t.equal(asked.length, 1, 'not run again')
@@ -622,6 +625,65 @@ test('words that are not any say so, and break nothing else', async (t) => {
   fleets.use([key])
   await until(() => fleets.role(key) === 'user')
   t.ok(fleets.toJSON()!.words !== 'not the words', 'with no room left, the next makes new ones')
+})
+
+test('what was last known stays as it is while it connects again', async (t) => {
+  const { fleets, key, thing, at, say, puzzle, describe } = await room(t)
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, {} as never, { compact: true })
+  ui.setFleets(fleets)
+  const contact = messenger.addFleet(key, 'the lab')
+  t.equal(ui.reachLine(contact), 'not connected')
+  fleets.use([key])
+  t.equal(ui.reachLine(contact), 'connecting')
+  at.state = { photos: 'stopped' }
+  at.caps = JSON.stringify(ATTIC)
+  await until(() => fleets.things(key)[0]?.state.photos === 'stopped')
+
+  // Every look at it from here on, as ekho leaves the screen and comes back.
+  const seen = new Set<string>()
+  const look = () => {
+    const [{ online, state }] = fleets.things(key)
+    seen.add([online, state.photos, ui.reachLine(contact), ui.isOnline(contact)].join())
+  }
+  fleets.on('change', look)
+  fleets.onScreen(false)
+  look()
+  fleets.onScreen(true)
+  look()
+  t.notOk(fleets.run(key, thing, 'restart-photos', {}), 'nothing is run by it')
+  await until(() => fleets.role(key) === 'user' && fleets.things(key)[0].old === null)
+  look()
+  t.deepStrictEqual([...seen], ['true,stopped,photos: stopped,true'])
+
+  // Off meanwhile, it says so once told.
+  say('subsystem', describe({ online: false }))
+  await until(() => !fleets.things(key)[0].online)
+  t.equal(ui.reachLine(contact), 'attic computer is off')
+})
+
+test('what nobody says again is not known any more', async (t) => {
+  const { fleets, key, at, conns } = await room(t, { remember: 300, settle: 100 })
+  at.state = { playing: true }
+  fleets.use([key])
+  await until(() => fleets.things(key)[0]?.state.playing === true)
+  // Back, its Master Control says who's there but not how it is.
+  at.state = null
+  conns[0].destroy()
+  await until(() => fleets.role(key) === null)
+  await until(() => fleets.role(key) === 'user')
+  t.equal(fleets.things(key)[0].state.playing, true)
+  await until(() => fleets.things(key)[0].old === null)
+  t.ok(fleets.things(key)[0].online)
+  t.deepStrictEqual(fleets.things(key)[0].state, {})
+
+  // Nothing answers any more.
+  at.lets = false
+  conns.at(-1).destroy()
+  t.ok(fleets.things(key)[0].online)
+  await until(() => !fleets.things(key)[0].online)
+  t.equal(fleets.role(key), null)
+  t.notOk(fleets.connecting(key))
 })
 
 test('off screen it lets go, and comes back', async (t) => {

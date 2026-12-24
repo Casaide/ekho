@@ -105,7 +105,9 @@ export default class ControlsScreen {
     const things = fleets.things(contact.fleet)
     this._title.text = displayName(contact)
     this._sub.text = standing(this.ui, contact)
-    this._sub.style = { ...this._sub.style, color: role === null ? colors.failed : colors.muted }
+    const connecting = fleets.connecting(contact.fleet)
+    const color = role === null && !connecting ? colors.failed : colors.muted
+    this._sub.style = { ...this._sub.style, color }
 
     // Redrawn only as it changes: a tap isn't lost to a line elsewhere.
     const drawn = JSON.stringify([
@@ -113,6 +115,7 @@ export default class ControlsScreen {
       displayName(contact),
       this.ui.picture(contact),
       role,
+      connecting,
       fleets.error,
       fleets.identity,
       this._open,
@@ -128,7 +131,7 @@ export default class ControlsScreen {
     clear(content)
     if (fleets.error !== null) {
       content.appendChild(says('controls did not start: ' + fleets.error, colors.failed))
-    } else if (role === null) {
+    } else if (role === null && !connecting) {
       content.appendChild(says('nothing can be run until it answers. ekho keeps trying.'))
     }
     if (role === 'pending') this._waiting(contact, content)
@@ -171,7 +174,7 @@ export default class ControlsScreen {
     const top = view({ gap: 5 }, [
       text(about.name, { color: colors.text, fontSize: 17, fontWeight: 'bold', lineHeight: 23 })
     ])
-    if (!online) top.appendChild(says(role === null ? 'not known' : 'off'))
+    if (!online) top.appendChild(says(thing.old === null ? 'off' : 'not known'))
     if (wrong.length > 0) {
       top.appendChild(
         view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
@@ -189,7 +192,7 @@ export default class ControlsScreen {
     const box = view({ gap: 16, paddingTop: 14, paddingBottom: 18 }, [top])
     for (const one of bars) box.appendChild(bar(one.label + part(one.progress), one.progress ?? 0))
 
-    const can = online && (role === 'admin' || role === 'user')
+    const can = online && thing.old === null && (role === 'admin' || role === 'user')
     const run = (command: Command, label: string, style: object = {}) =>
       this._button(contact, thing, command, label, can, style)
     const at = (row: Row) => about.commands.filter((c) => c.on === row.name)
@@ -370,8 +373,13 @@ export default class ControlsScreen {
 // How it stands with a room, under its name.
 export function standing(ui: Ui, contact: Contact): string {
   if (ui.linking.role === 'linked') return 'controlled from your phone'
-  if (ui.fleets === null || ui.fleets.error !== null) return "can't be controlled here"
-  const role = ui.fleets?.role(contact.fleet!) ?? null
+  const { fleets } = ui
+  if (fleets === null || fleets.error !== null) return "can't be controlled here"
+  const role = fleets.role(contact.fleet!)
+  // What it was last known as, while ekho connects again.
+  if (role === null && fleets.connecting(contact.fleet!)) {
+    return fleets.things(contact.fleet!).some((t) => t.online) ? 'connected' : 'connecting'
+  }
   if (role === null) return 'not connected'
   return role === 'pending' ? 'waiting to be let in' : 'connected'
 }
@@ -384,6 +392,7 @@ export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: bool
   const now = ui.messenger.now()
   const wrong = ui
     .fleets!.things(contact.fleet!)
+    .filter((t) => t.online || t.old === null)
     .flatMap((t) => (t.online ? faults(stands(t.about, t.state), now) : [t.about.name + ' is off']))
   if (wrong.length === 0) return { words, wrong: false }
   // It has little room there.
