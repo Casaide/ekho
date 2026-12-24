@@ -11,7 +11,7 @@ import built from '../lib/release.json' with { type: 'json' }
 import { clean } from '../lib/saved.ts'
 import Messenger from '../lib/messenger.ts'
 import Ui from '../lib/ui/index.ts'
-import { themes } from '../lib/theme.ts'
+import { looks, themes } from '../lib/theme.ts'
 import { clock, press } from './helpers.ts'
 
 const { test } = tap
@@ -228,18 +228,27 @@ test('the line over chats offers it, opens what is new, and goes when put away',
   const { updates: ekho } = updates()
   ui.setUpdates(ekho)
 
-  for (const theme of themes) {
-    ui.setTheme(theme.name)
-    ui.open('chats')
-    t.ok(!shows(ui, 'is out'))
-    ekho.take(told('0.83.0'))
-    ui.render()
-    t.ok(shows(ui, 'ekho 0.83.0 is out'))
-    t.ok(shows(ui, 'from GitHub'), 'where it comes from, before the tap')
-    ekho.event = null
-    ;(ekho as any)._out = null
-    ui.render()
+  for (const look of looks) {
+    ui.setLook(look.name)
+    const calm = look.name === 'calm'
+    for (const theme of themes) {
+      ui.setTheme(theme.name)
+      ui.open('chats')
+      t.ok(!shows(ui, 'is out'))
+      ekho.take(told('0.83.0'))
+      ui.render()
+      t.ok(shows(ui, 'ekho 0.83.0 is out'))
+      t.ok(shows(ui, calm ? 'From GitHub' : 'from GitHub'), 'where it comes from, before the tap')
+      ekho.event = null
+      ;(ekho as any)._out = null
+      ui.render()
+    }
   }
+  t.teardown(() => {
+    ui.setTheme(themes[0].name)
+    ui.setLook(looks[0].name)
+  })
+  ui.setLook('signal')
 
   // Play can say so before a relay says what's new in it.
   ekho.source = 'play'

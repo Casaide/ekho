@@ -47,13 +47,13 @@ export function newsLine(ui: Ui, notice: Notice): any {
     ...(notes === '' ? [] : ["what's new ›"])
   ]
   const words = view({ gap: 2, ...(notes === '' ? {} : { cursor: 'pointer' }) }, [
-    text(says(notice), { color: colors.text, fontSize: 13 }, 1),
+    text(style.say(says(notice)), { color: colors.text, fontSize: 13 }, 1),
     ...(small.length === 0
       ? []
       : [
           view(
             { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-            small.map((words) => text(words, { color: colors.muted, fontSize: 11 }))
+            small.map((words) => text(style.say(words), { color: colors.muted, fontSize: 11 }))
           )
         ])
   ])
@@ -68,7 +68,9 @@ export function newsLine(ui: Ui, notice: Notice): any {
     },
     [
       view({ flex: 1 }, [notes === '' ? words : press(words, () => ui.open('whats-new'))]),
-      ...(kind === 'out' || kind === 'ready' ? [getIt(ui, notice)] : []),
+      ...(kind === 'out' || kind === 'ready'
+        ? [getIt(ui, notice, { ...chip(colors.accent), alignSelf: 'center' })]
+        : []),
       ...(kind === 'downloading' ? [] : [away(ui)])
     ]
   )
@@ -92,7 +94,7 @@ export function says({ kind, version, percent }: Notice): string {
   return 'ekho ' + version + ' is out'
 }
 
-function getIt(ui: Ui, { kind }: Notice, look: object = chip(colors.accent)): any {
+function getIt(ui: Ui, { kind }: Notice, look: object): any {
   return button(kind === 'ready' ? 'restart' : 'update', () => ui.actions.update(), look as any)
 }
 
@@ -131,7 +133,7 @@ export default class WhatsNew {
       content.appendChild(title(says({ ...out, percent: 0 })))
       if (out.kind !== 'downloading') {
         const how = out.kind === 'ready' ? RESTART : HOW[updates.source!]
-        content.appendChild(text(how, { color: colors.soft, fontSize: 13 }))
+        content.appendChild(text(style.say(how), { color: colors.soft, fontSize: 13 }))
       }
       if (out.kind !== 'downloading') content.appendChild(getIt(this.ui, out, primary()))
       for (const line of drawn(out.notes)) content.appendChild(line)
@@ -151,7 +153,12 @@ export default class WhatsNew {
 }
 
 function title(value: string): any {
-  return text(value, { color: colors.text, fontSize: 16, fontWeight: 'bold', paddingTop: 6 })
+  return text(style.say(value), {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: 'bold',
+    paddingTop: 6
+  })
 }
 
 function drawn(notes: string): any[] {
