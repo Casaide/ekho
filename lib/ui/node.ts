@@ -216,7 +216,7 @@ export function named(user: NodeUser): string {
 
 // Said instead of offering a bridge's radio.
 export const BRIDGES =
-  "this is the radio of a bridge to irc. it speaks for everyone there, so it can't be added to one person."
+  "this is the radio of a gateway to irc. it speaks for everyone there, so it can't be added to one person."
 
 // Someone you know, and how, met in person first; null for a stranger.
 export function whose(contact: Contact): string | null {

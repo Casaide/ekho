@@ -189,6 +189,9 @@ public class Check {
     told.add(new Sealed(ana, 14, "↩️ \"Bo: no end", now), me, names, ids, files, had, muted, now);
     expect("not an answer", told.talks.get(7).lines.peekLast().equals("↩️ \"Bo: no end"));
 
+    told.add(new Sealed(ana, 14, "↩️ \"Bo|mt: snow\": " + link, now), me, names, ids, files, had, muted, now);
+    expect("a reply that's only a channel", told.talks.get(7).lines.peekLast().equals("↩️ Bo: a radio channel"));
+
     String emoji = "x".repeat(299) + "👋👋";
     told.clear();
     told.add(new Sealed(ana, 14, emoji, now), me, names, ids, files, had, muted, now);

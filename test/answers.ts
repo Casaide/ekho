@@ -499,7 +499,7 @@ test("a reply and a reaction seen on irc first become the radio's too", (t) => {
 test('in a list or a notification a reaction is said in words', (t) => {
   t.equal(brief('↩️ "Hill|mt: Check": ✅'), 'reacted ✅ to “Check”')
   t.equal(brief('↩️ "Hill|mt: snow up...": ❤️'), 'reacted ❤️ to “snow up…”')
-  t.equal(brief('↩️ "Hill|mt: snow up...": how deep?'), '↩️ Hill|mt: how deep?')
+  t.equal(brief('↩️ "Hill|mt: snow up...": how deep?'), '↩️ Hill: how deep?')
   t.equal(brief('✈️'), '✈️', 'an emoji alone is a message')
 })
 

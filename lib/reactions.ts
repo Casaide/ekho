@@ -1,4 +1,5 @@
 import { read } from 'anypath/replies'
+import { bare } from './nicks.ts'
 
 // Only emoji, and few: anything else is words. A number is one only as a
 // keycap, so a code is never taken for a reaction.
@@ -15,11 +16,11 @@ export function isReaction(text: string): boolean {
 
 // An answer as it's read in a list or a notification: a reaction in words, and
 // a reply without the words it quotes. The Android listener does the same
-// (Told.java).
-export function withoutQuote(text: string): string {
+// (Told.java). `tidy` is what else is done to its words.
+export function withoutQuote(text: string, tidy: (text: string) => string): string {
   const quoted = read(text)
-  if (quoted === null) return text
+  if (quoted === null) return tidy(text)
   const { name, words, answer } = quoted
-  if (!isEmoji(answer)) return '↩️ ' + name + ': ' + answer
-  return 'reacted ' + answer + ' to “' + words.replace(/\.\.\.$/, '…') + '”'
+  if (!isEmoji(answer)) return '↩️ ' + tidy(bare(name)) + ': ' + tidy(answer)
+  return 'reacted ' + answer + ' to “' + tidy(words.replace(/\.\.\.$/, '…')) + '”'
 }

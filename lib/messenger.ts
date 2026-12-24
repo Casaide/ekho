@@ -3058,14 +3058,18 @@ export default class Messenger extends EventEmitter {
   _heardToo(contact: Contact, m: RadioMessage): boolean {
     if (m.direct || !m.id || m.emoji || contact.nicks.length === 0) return false
     if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
-    const words = same(m.text)
+    const theirs = same(m.text)
     const answered = m.reply ? this._byPacket(contact, m.reply) : null
     // On IRC a reply quotes what it answers: the same answer to something else
     // is another line.
     const said = (text: string) => {
       const quoted = m.reply ? readReply(text) : null
       if (quoted === null) return text
-      const fits = answered === null || quotedAs(quoted.words).includes(this._quotable(answered))
+      // Links are quoted as ekho does (`_quotable`) or as they are.
+      const forms = quotedAs(quoted.words)
+      const fits =
+        answered === null ||
+        [this._quotable(answered), words(answered.text)].some((form) => forms.includes(form))
       return fits ? quoted.answer : text
     }
     const copy = recent(
@@ -3076,7 +3080,7 @@ export default class Messenger extends EventEmitter {
         line.via === 'irc' &&
         /\|mt$/i.test(line.from!) &&
         bridgedAs(m.name, line.from!) &&
-        same(said(line.text)) === words
+        same(said(line.text)) === theirs
     )
     if (copy === undefined) return false
     const { text, name: from, from: address, id: packet, hops } = m

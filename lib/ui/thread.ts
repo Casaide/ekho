@@ -148,7 +148,7 @@ const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', 
 export function meaning(msg: Message): string {
   if (msg.state === 'received') return 'received over ' + over(msg)
   if (msg.bridged !== undefined) {
-    return 'you wrote this in ' + msg.bridged + '; the bridge copied it here'
+    return 'you wrote this in ' + msg.bridged + '; the gateway copied it here'
   }
   if (msg.via === 'log') {
     if (msg.state === 'delivered') return 'one of their devices has it'
@@ -747,7 +747,7 @@ export default class Thread {
           text(
             'this place and the irc channel ' +
               channel +
-              ' are joined by a bridge, a bot on the irc server: everything said in one shows in the other.',
+              ' are joined by a gateway, a bot on the irc server: everything said in one shows in the other.',
             { color: colors.soft, fontSize: 12, lineHeight: 18 }
           ),
           text(
@@ -2628,7 +2628,7 @@ export default class Thread {
       // Off the radio, always said; otherwise only when it goes against the route.
       if (room.tag !== null || via !== messenger.route()) why = room.why
       if (contact.places.length > 0 && via !== 'geo') {
-        why = 'the bridge passes it on to ' + bridgedPlaces(messenger, contact) + '.'
+        why = 'the gateway passes it on to ' + bridgedPlaces(messenger, contact) + '.'
       }
     } else if (!SEALED.includes(via)) {
       const sealed = contact.nostr.length > 0 || contact.conversations.length > 0

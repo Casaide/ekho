@@ -2825,6 +2825,11 @@ test('each path says whether it is private: a lock, one word, and who can read i
   t.equal(privacy(messenger, ivan, 'irc').locked, false)
   t.equal(privacy(messenger, ivan, 'irc').word, 'not private')
   t.ok(privacy(messenger, sofia, 'irc').says.includes('everyone in the channel'))
+  const says = (nick: string) =>
+    privacy(messenger, messenger.addContact({ name: nick, nicks: [nick] }), 'irc').says
+  t.equal(says('petar'), 'the irc server can read it.', 'no gateway where there is none')
+  t.ok(says('hill|mt').endsWith('and so can the gateway that passes it on to their radio.'))
+  t.ok(says('blank|ns').endsWith('and so can the gateway that passes it on to them.'))
   t.equal(privacy(messenger, sofia, 'ntfy').locked, false)
   t.equal(privacy(messenger, sofia, 'geo').locked, false)
 
@@ -3031,7 +3036,7 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
   const offer = texts(ui.root)
   t.ok(
     offer.includes(
-      'this place and the irc channel #town are joined by a bridge, a bot on the irc server: everything said in one shows in the other.'
+      'this place and the irc channel #town are joined by a gateway, a bot on the irc server: everything said in one shows in the other.'
     ),
     'what bridged means, where it is offered'
   )
@@ -3055,8 +3060,8 @@ test('a place a bridge copies onto a channel says so in plain words, and joins i
     'yours go over irc'
   )
   t.ok(
-    room.some((v) => v.includes('the bridge passes it on to bitchat #sx2ty')),
-    'and the bridge passes them on, said on tapping the line'
+    room.some((v) => v.includes('the gateway passes it on to bitchat #sx2ty')),
+    'and the gateway passes them on, said on tapping the line'
   )
   t.ok(room.includes('irc and bitchat'), 'its header says both, plainly')
 
@@ -6651,7 +6656,7 @@ test("a link a bridge's radio repeats is never added to the bridge", (t) => {
   // Nor is the bridge added to whoever sends its link.
   const mallory = messenger.addContact({ nicks: ['mallory'] })
   ui.openLink(contactLink({ ...POCKET, id: '!00000def' }), mallory)
-  t.ok(has('the radio of a bridge'))
+  t.ok(has('the radio of a gateway'))
   t.notOk(has('add to'))
   t.equal(messenger.addRadio(mallory, '!00000def'), false)
 })

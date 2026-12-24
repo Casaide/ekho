@@ -114,7 +114,7 @@ A radio pairs with one phone at a time, so disconnect it from the Meshtastic app
 No. Without one, ekho uses the internet and Bluetooth. With one, it works with no internet at all. Any Meshtastic radio with Bluetooth does, such as the Seeed T1000-E.
 
 **Who can read my messages?**
-A green lock means only the people in the chat. An open orange one means others could: an IRC server, a bridge, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
+A green lock means only the people in the chat. An open orange one means others could: an IRC server, a gateway, or anyone listening on a public channel. A direct message by radio is locked to the other person's radio when both have Meshtastic 2.5 or later. ekho checks that for each person and says private only then. See [Private or not](https://github.com/Casaide/ekho/wiki/Messaging#private-or-not).
 
 **Do messages arrive while ekho is closed?**
 Left in the background, ekho keeps listening. Swiped away, or closed by Android to save memory:

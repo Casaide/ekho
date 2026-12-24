@@ -735,7 +735,7 @@ export default class ContactScreen {
         content.appendChild(label('bitchat places in this chat'))
         content.appendChild(
           text(
-            'a bridge, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the bridge passes it on.',
+            'a gateway, a bot on the irc server, passes messages between these places and this channel, so you see each one once. what you write goes through the channel, and the gateway passes it on.',
             { color: colors.muted, fontSize: 11, lineHeight: 16 }
           )
         )
