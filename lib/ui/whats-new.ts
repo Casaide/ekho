@@ -29,11 +29,12 @@ const PLACES: Record<Source, string> = {
   github: 'GitHub'
 }
 const HOW: Record<Source, string> = {
-  play: 'Updates come from Google Play, like for your other apps. It asks you first.',
-  store: 'Updates come from the app store you got ekho from. This opens it.',
+  play: 'Updates come from Google Play, as for your other apps. It asks you first.',
+  store: 'Updates come from the app store you got ekho from. A tap on update opens it.',
   github:
-    'Updates come from GitHub. This downloads the new one in your browser; open it to install.'
+    'Updates come from GitHub. A tap on update downloads the new one in your browser, and you open it from there.'
 }
+const RESTART = 'It has downloaded. A restart closes ekho for a moment to put it in place.'
 
 // One line over your chats: a newer ekho, or that this one is new. A tap on
 // the words says what's new, the button gets it, and the cross puts it away.
@@ -128,8 +129,9 @@ export default class WhatsNew {
     clear(content)
     if (out !== null) {
       content.appendChild(title(says({ ...out, percent: 0 })))
-      if (out.kind === 'out') {
-        content.appendChild(text(HOW[updates.source!], { color: colors.soft, fontSize: 13 }))
+      if (out.kind !== 'downloading') {
+        const how = out.kind === 'ready' ? RESTART : HOW[updates.source!]
+        content.appendChild(text(how, { color: colors.soft, fontSize: 13 }))
       }
       if (out.kind !== 'downloading') content.appendChild(getIt(this.ui, out, primary()))
       for (const line of drawn(out.notes)) content.appendChild(line)
