@@ -4322,6 +4322,10 @@ test('options by the text pick the language a chat goes out in, shown before it 
     const { y, height } = menu._panel.measure()
     return y >= 8 && y + height <= menu.root.measure().height - 8
   }
+  menu.show(true, height - 90)
+  await new Promise((r) => setTimeout(r, 100))
+  t.ok(inside(), 'the options')
+  t.ok(menu._frame.measure().height < 2 * 46, 'which scroll')
   menu.show(true, height - 130)
   await tap('translate to', menu.root)
   await new Promise((r) => setTimeout(r, 100))
