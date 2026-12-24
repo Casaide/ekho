@@ -550,6 +550,10 @@ export default class Thread {
       this._mark(this._input.value)
     })
     this.menu = new MessageOptions(this.ui)
+    // Back to writing: the keyboard takes the room the options were in.
+    this._input.on('focus', () => {
+      if (this.menu.open) this.menu.show(false)
+    })
     this.offers = new Offers()
     this._composer = new Composer(
       this._input,
