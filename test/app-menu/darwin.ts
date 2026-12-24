@@ -4,8 +4,9 @@ import AppKitApplication from 'bare-app-kit/application'
 // is focused, as macOS does. False with none for it.
 export default function command(key: string): boolean {
   const { mainMenu } = AppKitApplication
-  for (const { submenu } of mainMenu?.items ?? []) {
-    const at = submenu.items.findIndex((item: any) => item.keyEquivalent === key)
+  for (const item of mainMenu?.items ?? []) {
+    const submenu = item.submenu!
+    const at = submenu.items.findIndex((command: any) => command.keyEquivalent === key)
     if (at === -1) continue
     submenu.update()
     submenu.performActionForItemAtIndex(at)
