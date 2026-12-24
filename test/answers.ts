@@ -424,6 +424,47 @@ test("a radio's reaction that a bridge writes on irc shows on its message", (t) 
   t.deepStrictEqual([on(dots), on(long)], [[], ['🔥']])
 })
 
+test("a radio's line seen on irc first is still answered the radio's way", (t) => {
+  const messenger = new Messenger({ mesh: true, ircChannel: '#hills' })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  const radio = new FakeRadio()
+  messenger.setRadio(radio as never)
+  messenger.setRadioChannels([{ index: 0, name: '', role: 1, private: false }])
+  const room = messenger.channel!
+  const say = (nick: string, text: string) =>
+    stream.serve(':' + nick + '!u@h PRIVMSG #hills :' + text + '\r\n')
+  const hear = (text: string, more: object = {}) =>
+    radio.emit('message', {
+      from: LENA,
+      name: 'Lena@hill',
+      text,
+      snr: 5,
+      rssi: -90,
+      hops: 1,
+      direct: false,
+      channel: 0,
+      reply: null,
+      emoji: false,
+      ...more
+    })
+  // No radio heard for a while, so IRC's copy counts, and comes first.
+  say('Lena_hill|mt', 'anyone up?')
+  hear('anyone up?', { id: 41 })
+  t.equal(messenger.thread(room).length, 1, 'one line')
+  const [line] = messenger.thread(room)
+  t.equal(line.from, 'Lena@hill')
+  messenger.react(line, '👍')
+  const sent = radio.sent.at(-1)!
+  t.equal(sent.text, '👍')
+  t.deepStrictEqual(sent.opts.reply, { id: 41, emoji: true })
+  t.equal(line.reactions!.length, 1)
+
+  hear('anyone up?', { id: 42 })
+  t.equal(messenger.thread(room).length, 2, 'said again: another line')
+})
+
 test('from a linked device, what a reply over nostr answers goes with it', async (t) => {
   const { nostr, messenger: phone, ivo, from } = overNostr()
   from('see you at six', 'c')

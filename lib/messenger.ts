@@ -3024,6 +3024,8 @@ export default class Messenger extends EventEmitter {
     // A channel that's hidden.
     if (contact === null) return
 
+    if (this._heardToo(contact, m)) return
+
     const answered = m.reply ? this._byPacket(contact, m.reply) : null
     const emoji = m.reply && m.emoji === true && isEmoji(m.text)
     if (emoji && answered !== null) return this._onreaction(contact, answered, m)
@@ -3044,6 +3046,32 @@ export default class Messenger extends EventEmitter {
       ...(m.direct ? this._lockOf(contact, m) : {}),
       ...(answered === null ? {} : { reply: this._quote(answered, m.reply!) })
     })
+  }
+
+  // A channel message whose copy the bridge had on IRC first, as while no radio
+  // was heard yet: that line is it, now as our radio has it. Else it would show
+  // twice, and be answered in words though a radio could be told which it is.
+  _heardToo(contact: Contact, m: RadioMessage): boolean {
+    if (m.direct || !m.id || m.reply || contact.nicks.length === 0) return false
+    if (this._muted.has(senderKey({ via: 'lora', address: m.from } as Message))) return false
+    const words = same(m.text)
+    const copy = recent(
+      this.thread(contact),
+      this.now(),
+      (line) =>
+        line.state === 'received' &&
+        line.via === 'irc' &&
+        /\|mt$/i.test(line.from!) &&
+        same(line.text) === words &&
+        (unmarked(line.from!) === unmarked(m.name) || bridgedAs(m.name, line.from!))
+    )
+    if (copy === undefined) return false
+    Object.assign(copy, { via: 'lora', from: m.name, address: m.from, packet: m.id, hops: m.hops })
+    // What IRC said of who sent it was of the bridge.
+    delete copy.proof
+    delete copy.unnamed
+    this.emit('update', copy)
+    return true
   }
 
   // How a radio message to us alone came: locked to our radio or not, if ours
