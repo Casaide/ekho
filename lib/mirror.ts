@@ -52,7 +52,7 @@ export default class Mirror extends EventEmitter {
     messenger: Messenger,
     feed: Log<Entry>,
     outbox: Log<Command>,
-    opts: { applied?: number; start?: number } = {}
+    opts: { applied?: number; start?: number; drops?: boolean } = {}
   ) {
     super()
     this.messenger = messenger
@@ -70,8 +70,8 @@ export default class Mirror extends EventEmitter {
     this._onappend = () => this.update()
     this._tail = Promise.resolve()
 
-    // Until it says so.
-    messenger.drops = false
+    // As it last said.
+    messenger.drops = opts.drops === true
     messenger.relay = (command: Command) => {
       // A phone too old to do it would skip it, and the change here would
       // be undone without a word: said instead.

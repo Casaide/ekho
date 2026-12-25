@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import Devices, { keepsIrc } from './devices.ts'
-import type { Device, Past, Remote, Saved } from './devices.ts'
+import type { Cleared, Device, Past, Remote, Saved } from './devices.ts'
 import Hub from './hub.ts'
 import Keep from './keep.ts'
 import type { Around } from './hub.ts'
@@ -18,6 +18,8 @@ import type { Profile } from './profiles.ts'
 
 // How much the feed grows before it starts anew, in bytes.
 const MOST = 16 * 1024 * 1024
+
+const SETTLED = 10 * 60_000
 
 // Fewer entries read of a history aren't worth clearing.
 const TRIM_LEAST = 1000
@@ -79,9 +81,11 @@ export default class Linker extends EventEmitter {
   _pushed: Map<string, string>
   // How much the feed grows before it starts anew, in bytes.
   most: number
+  // How long after a device has read past a start what's before may go.
+  settled: number
   _restarting: boolean
   // The history followed of each device that keeps IRC, by its swarm key.
-  _histories: Map<string, { core: any; ref: { from?: number }; carriers: RemoteCarrier[] }>
+  _histories: Map<string, { core: any; ref: Cleared; carriers: RemoteCarrier[] }>
   // Undoes what following each linked device set up, by its swarm key.
   _stops: Map<string, Stops>
   // As a linked device, before its outbox is open: what was done here, to
@@ -93,7 +97,13 @@ export default class Linker extends EventEmitter {
     messenger: Messenger,
     dir: string,
     saved: Saved | null,
-    opts: { name?: string; bootstrap?: unknown[]; save?: () => boolean; most?: number } = {}
+    opts: {
+      name?: string
+      bootstrap?: unknown[]
+      save?: () => boolean
+      most?: number
+      settled?: number
+    } = {}
   ) {
     super()
     this.messenger = messenger
@@ -112,6 +122,7 @@ export default class Linker extends EventEmitter {
     this._sleep = Promise.resolve()
     this._pushed = new Map()
     this.most = opts.most ?? MOST
+    this.settled = opts.settled ?? SETTLED
     this._restarting = false
     this._histories = new Map()
     this._stops = new Map()
@@ -143,6 +154,7 @@ export default class Linker extends EventEmitter {
       this.error = null
       this._detach(device.swarm)
       this._attach(device)
+      this.devices.sweep()
       this.emit('renewed', device.name)
       this.emit('change')
     })
@@ -321,16 +333,20 @@ export default class Linker extends EventEmitter {
   // The feed grows with all that's said and heard. Every so often it starts
   // anew with the whole state, and what's before the last time it did goes. Not
   // while a device that reads it hasn't come that far: Hypercore clears what
-  // proves the feed's length with it, so one behind could never catch up. By the
-  // next time rather than at once, as one that lost power may have lost the end
-  // of what it read.
+  // proves the feed's length with it, so one behind could never catch up. Nor just after
+  // it has, as one that loses power then may lose the end of what it read.
   _grown(hub: Hub, feed: any): void {
     if (this._restarting || hub !== this.hub || feed !== this.devices.feed) return
     const { bytes, size } = this.devices.saved.feedFrom ?? { bytes: 0, size: 0 }
     if (feed.byteLength - bytes < Math.max(this.most, 4 * size)) return
     // Undefined on one too old to say.
     const { start } = hub
-    if (!this._readers().every((d) => d.starts !== undefined && d.starts >= start)) return
+    const now = Date.now()
+    const past = (d: Device) =>
+      d.starts !== undefined &&
+      d.starts >= start &&
+      (start === 0 || Math.abs(now - (d.startsAt ?? 0)) >= this.settled)
+    if (!this._readers().every(past)) return
     this._restarting = true
     this._restart(hub, feed)
       .catch((err) => this.devices.emit('warning', err))
@@ -355,22 +371,21 @@ export default class Linker extends EventEmitter {
   }
 
   // What's been read of the history of devices that keep IRC, gone here and,
-  // once told, there: but from what they last said of their carriers, read
-  // again at each start.
+  // once told, there: but for what they last said of their carriers, read again
+  // at each start.
   async trim(): Promise<void> {
     for (const [swarm, { core, ref, carriers }] of this._histories) {
       const read = Math.min(...carriers.map((c) => c.read))
       const from = ref.from ?? 0
       if (read - from < TRIM_LEAST) continue
-      const said = new Set(carriers.map((c) => c.network))
-      let to = read
-      while (said.size > 0 && to > from) {
-        const record = await core.get(--to, { wait: false }).catch(() => null)
-        if (record?.type === 'carrier') said.delete(record.via)
+      const left = new Set(carriers.map((c) => c.network))
+      const said = { ...ref.said }
+      for (let i = read - 1; left.size > 0 && i >= from; i--) {
+        const record = await core.get(i, { wait: false }).catch(() => null)
+        if (record?.type === 'carrier' && left.delete(record.via)) said[record.via] = i
       }
-      // Saved first: read again from before, it would wait for what's gone.
-      if (said.size > 0 || !this.devices.save()) continue
-      await this.devices.trim(core, ref, to)
+      ref.said = said
+      if (!(await this.devices.trim(core, ref, read, Object.values(said)))) continue
       // The time before's: should this phone lose power, and the end of what it
       // read, it must still find that there.
       if (from > 0) this.kept.read(swarm, b4a.toString(core.key, 'hex'), from)
@@ -409,7 +424,9 @@ export default class Linker extends EventEmitter {
     hub.on('start', (key: any, at: any) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
       if (device === undefined || !(at >= (device.starts ?? 0))) return
+      if (at === device.starts) return
       device.starts = at
+      device.startsAt = Date.now()
       this.emit('change')
     })
     hub.on('channel', (name: string, join: boolean) => this.emit('channel', name, join))
@@ -502,11 +519,17 @@ export default class Linker extends EventEmitter {
       caps: this.messenger.ircCarrier.caps,
       start: ref.read
     }
-    const remote = new RemoteCarrier(remoteName(device), 'irc', history as never, asks, {
-      ...options,
-      // Replicating with it now: what it last said of its IRC is current.
-      reachable: () => history.peers.length > 0
-    })
+    const remote = new RemoteCarrier(
+      remoteName(device),
+      'irc',
+      sinceSaid(history, ref, 'irc') as never,
+      asks,
+      {
+        ...options,
+        // Replicating with it now: what it last said of its IRC is current.
+        reachable: () => history.peers.length > 0
+      }
+    )
     const reach = () => remote.emit('update')
     history.on('peer-add', reach)
     history.on('peer-remove', reach)
@@ -519,7 +542,7 @@ export default class Linker extends EventEmitter {
     const push = new RemoteCarrier(
       'push via ' + device.name,
       'push',
-      history as never,
+      sinceSaid(history, ref, 'push') as never,
       asks,
       options
     )
@@ -548,12 +571,18 @@ export default class Linker extends EventEmitter {
     const history = await this._history(device, past, stops, done)
     const asks = await this.devices.asksOf(device)
     if (this._stops.get(device.swarm) !== stops) return
-    const remote = new RemoteCarrier(remoteName(device), 'irc', history as never, asks, {
-      self: b4a.toString(this.devices.keep.key, 'hex'),
-      caps: this.messenger.ircCarrier.caps,
-      start: past.read,
-      reachable: () => false
-    })
+    const remote = new RemoteCarrier(
+      remoteName(device),
+      'irc',
+      sinceSaid(history, past, 'irc') as never,
+      asks,
+      {
+        self: b4a.toString(this.devices.keep.key, 'hex'),
+        caps: this.messenger.ircCarrier.caps,
+        start: past.read,
+        reachable: () => false
+      }
+    )
     let stuck: ReturnType<typeof setTimeout> | null = null
     const wait = () => {
       if (stuck !== null) clearTimeout(stuck)
@@ -635,7 +664,8 @@ export default class Linker extends EventEmitter {
     feed.on('peer-remove', peers)
     const mirror = new Mirror(this.messenger, this.devices.hubFeed!, this.devices.outbox, {
       applied: link.applied,
-      start: link.start
+      start: link.start,
+      drops: link.drops
     })
     this.mirror = mirror
     for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
@@ -651,7 +681,10 @@ export default class Linker extends EventEmitter {
       link.synced = true
       this.emit('change')
     })
-    mirror.on('around', (around: Around) => this.emit('around', around))
+    mirror.on('around', (around: any) => {
+      link.drops = around.drops === true
+      this.emit('around', around)
+    })
     mirror.on('where', (spots: unknown) => this.emit('where', spots))
     mirror.on('release', (event: unknown) => this.emit('release', event))
     mirror.on('whois', (nick: string, info: unknown) => this.emit('whois', nick, info))
@@ -685,6 +718,23 @@ export default class Linker extends EventEmitter {
 // The path a linked device's IRC is, here.
 function remoteName(device: Device): string {
   return 'irc via ' + device.name
+}
+
+// A history as a carrier here reads it: before what's gone, only where the
+// carrier last spoke of itself, which is all it looks for there.
+function sinceSaid(core: any, ref: Cleared, network: string): object {
+  return {
+    get length() {
+      return core.length
+    },
+    on: (event: string, listener: () => void) => core.on(event, listener),
+    off: (event: string, listener: () => void) => core.off(event, listener),
+    get(index: number) {
+      if (index >= (ref.from ?? 0)) return core.get(index)
+      const at = ref.said?.[network]
+      return at === undefined ? Promise.resolve(null) : core.get(at)
+    }
+  }
 }
 
 function noop() {}

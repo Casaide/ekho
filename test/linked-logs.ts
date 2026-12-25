@@ -1,6 +1,7 @@
 import tap from 'bare-tap'
 import os from 'bare-os'
 import path from 'bare-path'
+import fs from 'bare-fs'
 import b4a from 'b4a'
 import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
@@ -8,6 +9,7 @@ import Hub from '../lib/hub.ts'
 import type { Entry } from '../lib/hub.ts'
 import Devices from '../lib/devices.ts'
 import type { Device, Saved } from '../lib/devices.ts'
+import AlwaysOn from '../lib/always-on.ts'
 import Linker from '../lib/linker.ts'
 import Mirror from '../lib/mirror.ts'
 import type { Command } from '../lib/types.ts'
@@ -63,7 +65,7 @@ function connect(a: Devices, b: Devices): () => void {
 // A phone that starts its feed anew every `most` bytes.
 async function phoneOf(t: any, most: number) {
   const { messenger, say } = talking()
-  const phone = new Linker(messenger, dir(), null, { most })
+  const phone = new Linker(messenger, dir(), null, { most, settled: 0 })
   t.teardown(() => phone.destroy())
   await phone.ready()
   phone.devices.need('linked')
@@ -207,65 +209,147 @@ test('a Mac unlinked deletes its copy of the feed', async (t) => {
   await left.close()
 })
 
-test('the history an always-on device keeps is cleared on both once read, but for its last word', async (t) => {
-  const { phone } = await phoneOf(t, 1_000_000)
-  const pi = new Devices(dir())
-  await pi.ready()
-  t.teardown(() => pi.destroy())
-  const history = pi.history as any
-  const state = (via: string) => ({
-    type: 'carrier',
-    at: 1,
-    via,
-    state: 'on',
-    caps: phone.messenger.ircCarrier.caps,
-    peers: []
-  })
-  const line = { type: 'sent', at: 1, sent: { id: 1 }, ask: null }
-  await history.append([state('irc'), state('push')])
-  await history.append(Array.from({ length: 1500 }, () => line))
-  await history.append([state('irc'), state('push'), line])
-  const last = 1502
+test('a Mac linked again, with a copy too old to go on from, has every message', async (t) => {
+  const { phone, say } = await phoneOf(t, 5_000)
+  const other = await macOf(t, phone, 'laptop')
+  const laptop = await other.start()
+  t.teardown(connect(phone.devices, laptop.linker.devices))
 
+  // As an ekho before left it on unlinking: a copy it says nothing of.
+  const at = dir()
+  const mac = new Devices(at)
+  await mac.ready()
+  t.teardown(() => mac.destroy())
+  t.teardown(connect(phone.devices, mac))
+  say('line 0')
+  t.ok(await until(() => heard(laptop.messenger).length === 1))
+  const given: any = await phone.devices._answer({ swarm: hex(mac.keyPair.publicKey) } as never)
+  const copied = (await mac.remoteLog(given)) as any
+  t.ok(await until(() => copied.length > 0 && copied.contiguousLength === copied.length))
+  const { length } = copied
+  await copied.close()
+  await mac.destroy()
+
+  for (let i = 1; (phone.devices.saved.feedFrom?.cleared ?? 0) <= length && i < 300; i++) {
+    say('line ' + i + ' ' + 'x'.repeat(300))
+    await settle()
+  }
+  t.ok(phone.devices.saved.feedFrom!.cleared > length)
+
+  // What linking does before it follows the feed.
+  const again = new Devices(at, mac.saved)
+  await again.ready()
+  t.teardown(() => again.destroy())
+  t.teardown(connect(phone.devices, again))
+  await again.forgetCopy(given.key)
+  const feed = (await again.remoteLog(given)) as any
+  t.ok(await until(() => feed.length === phone.devices.feed.length))
+})
+
+test('a Mac just past a start has a while before what’s before it goes', async (t) => {
+  const { phone, say } = await phoneOf(t, 5_000)
+  phone.settled = 60_000
+  const { start, device } = await macOf(t, phone, 'mac')
+  const mac = await start()
+  t.teardown(connect(phone.devices, mac.linker.devices))
+  const on = async (done: () => boolean) => {
+    for (let i = 0; !done() && i < 200; i++) {
+      say('line ' + i + ' ' + 'x'.repeat(300))
+      await settle()
+    }
+  }
+  await on(() => device.starts! > 0)
+  t.ok(device.starts! > 0)
+  for (let i = 0; i < 40; i++) say('more ' + i + ' ' + 'x'.repeat(300))
+  await phone.hub!.flushed()
+  await settle()
+  t.equal(phone.devices.saved.feedFrom!.cleared, 0)
+  device.startsAt! -= 60_000
+  await on(() => phone.devices.saved.feedFrom!.cleared > 0)
+  t.ok(phone.devices.saved.feedFrom!.cleared > 0)
+})
+
+test('an always-on device’s history is cleared on both once read, and how it is stays known', async (t) => {
+  const { phone } = await phoneOf(t, 1_000_000)
+  const at = dir()
+  const before = new Devices(path.join(at, 'p2p'))
+  await before.ready()
+  const { saved } = before
   const device: Device = {
     name: 'pi',
-    swarm: hex(pi.keyPair.publicKey),
-    outbox: { key: hex(pi.outbox.key), encryption: pi.saved.outbox },
+    swarm: hex(before.keyPair.publicKey),
+    outbox: { key: hex(before.outbox.key), encryption: saved.outbox },
     done: 0,
     keeps: ['irc'],
-    history: { key: hex(history.key), encryption: pi.saved.history!, read: 0 },
+    history: { key: hex(before.history.key), encryption: saved.history!, read: 0 },
     asks: { name: 'ab', encryption: 'ab'.repeat(32) }
   }
+  const { asks, ...given }: any = await phone.devices._answer(device)
+  saved.hub = { ...given, applied: 0, asks: { ...asks, done: 0 } }
+  await before.destroy()
+  fs.writeFileSync(
+    path.join(at, 'keeper.json'),
+    JSON.stringify({ link: saved, applied: 0, setup: null })
+  )
+
+  const pi = new AlwaysOn(at, () => {
+    throw new Error('no IRC here')
+  })
+  t.teardown(() => pi.destroy())
+  await pi.ready()
   phone.devices.saved.devices.push(device)
   phone.devices.emit('linked', device)
-  t.teardown(connect(phone.devices, pi))
-  t.ok(await until(() => device.history!.read === 1505))
-  t.ok(await until(() => phone.pushes.get('pi')!.read === 1505))
+  t.teardown(connect(phone.devices, pi.devices))
 
-  await phone.trim()
-  t.equal(device.history!.from, last)
-  await phone.kept.flushed()
-  const keep = phone.devices.keep as any
-  const quiet = keep.length
-  const more = Array.from({ length: 1500 }, () => line)
-  await history.append([...more, state('irc'), state('push')])
-  t.ok(await until(() => device.history!.read === 3007))
-  t.ok(await until(() => phone.pushes.get('pi')!.read === 3007))
-  await phone.trim()
-  t.equal(device.history!.from, 3005)
-  await phone.kept.flushed()
-  t.equal(keep.length, quiet + 1, 'the always-on device is told the time after')
-  const told = await keep.get(keep.length - 1)
-  t.deepStrictEqual(told, { type: 'read', to: device.swarm, core: hex(history.key), at: last })
+  const history = pi.devices.history as any
+  const line = { type: 'sent', at: 1, sent: { id: 1 }, ask: null }
+  const lines = async () => {
+    await history.append(Array.from({ length: 1500 }, () => line))
+    // What it says of its push comes on its own time.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const { length } = history
+    t.ok(await until(() => device.history!.read === length))
+    t.ok(await until(() => phone.pushes.get('pi')?.read === length))
+    await phone.trim()
+    t.equal(device.history!.from, length, 'gone from the phone')
+    return length
+  }
+  const first = await lines()
+  const push = phone.pushes.get('pi')!
+  const { state } = push
+  t.ok(state === 'off' || device.history!.said!.push !== undefined)
+  t.equal(await history.has(10), true, 'not from the device yet')
+  await lines()
+  t.ok(await until(() => history.contiguousLength === 0), 'and now from there')
+  t.equal(await history.has(first - 1), false)
+  t.equal(await history.has(first), true)
 
-  await settle()
-  const [ref] = [...phone._histories.values()]
-  t.equal(await ref.core.has(3004), false, 'not fetched again')
-  t.equal(await ref.core.has(3005), true)
+  const [{ core }] = [...phone._histories.values()]
+  t.equal(await core.has(first), false, 'not fetched again')
+  const { said } = device.history!
+  t.ok(said!.irc !== undefined && said!.push !== undefined)
+  t.equal(await core.has(said!.irc), true)
 
-  // Followed again, as after a restart: how its IRC is, is still known.
+  // Followed again, as after a restart.
   phone.devices.emit('renewed', device)
-  t.ok(await until(() => phone.pushes.get('pi')?.state === 'on'))
+  t.ok(await until(() => phone.pushes.get('pi') !== undefined && phone.pushes.get('pi') !== push))
+  t.ok(await until(() => (phone.pushes.get('pi') as any)._resumed))
+  t.equal(phone.pushes.get('pi')!.state, state)
+  await history.append(line)
+  t.ok(await until(() => device.history!.read === history.length), 'and goes on')
+
+  // It starts another: the one before is read, so it goes.
+  const old = device.history!.key
+  phone.devices._renewed(device.swarm, {
+    fresh: 1,
+    history: { key: 'cd'.repeat(32), encryption: 'cd'.repeat(32) },
+    past: [{ key: old, encryption: device.history!.encryption, length: history.length }]
+  })
+  t.ok(await until(() => phone.devices.saved.goneKeys === undefined))
+  const left = phone.devices.store.get({ key: b4a.from(old, 'hex') })
+  await left.ready()
+  t.equal(await (left as any).has(said!.irc), false)
+  await left.close()
 })
 
 test('a start a Mac never sent, or an odd one, changes nothing', async (t) => {

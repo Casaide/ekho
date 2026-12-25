@@ -286,6 +286,10 @@ export default class Hub extends EventEmitter {
   open(feed: Log<Entry>, feedKey: string): Promise<unknown> {
     this.feed = feed
     this.start = 0
+    // Before anything is written to it.
+    this._tail = this._tail.then(async () => {
+      if (feed.length > 0) this.start = (await feed.get(feed.length - 1)).start ?? 0
+    })
     this._writing.clear()
     this.profiles?.feed(feedKey)
     return this.ready()

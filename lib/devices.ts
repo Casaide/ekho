@@ -25,8 +25,15 @@ export interface Remote {
   encryption: string
 }
 
+// What's before `from` of a history is gone here, but for `said`: where each
+// carrier last spoke of itself, by its network.
+export interface Cleared {
+  from?: number
+  said?: { [network: string]: number }
+}
+
 // A history a device started afresh from: read from `read` up to `length`.
-export type Past = Remote & { read: number; length: number }
+export type Past = Remote & Cleared & { read: number; length: number }
 
 // A core that can fork: Hypercore says so, then closes it.
 interface Forks {
@@ -48,8 +55,7 @@ export interface Device {
   // Of one that keeps paths: its history core (what they did,
   // lib/linker.ts) and how far it's been read, and the core this device
   // asks it for sends in, made for it alone.
-  // What's before `from` is gone here.
-  history?: Remote & { read: number; from?: number }
+  history?: Remote & Cleared & { read: number }
   // Ones before it with lines still to read, oldest first.
   past?: Past[]
   asks?: { name: string; encryption: string }
@@ -58,6 +64,8 @@ export interface Device {
   // Of one that reads the feed: it can go on from where that starts anew, and
   // the last such start it has read past. Missing up to v0.91.
   starts?: number
+  // When it said so.
+  startsAt?: number
   // Its history forked from the copy here: not read again, as Hypercore
   // won't, until it says it has new cores or links again.
   forked?: boolean
@@ -120,6 +128,8 @@ export interface Saved {
         start?: number
         from?: number
         synced?: boolean
+        // Whether the hub can delete a chat at once, as it last said.
+        drops?: boolean
         ble?: string
         asks?: Remote & { done: number }
       })
@@ -156,6 +166,9 @@ const OPEN = 10 * 60 * 1000
 
 // How long until waking the network is tried again.
 const RETRY = 5 * 1000
+
+// How long closing waits for what's being deleted.
+const CLOSE = 10_000
 
 // How long until giving the disk its space back is tried again: it writes all
 // that's left once more, so not at every start of a phone that's full.
@@ -242,6 +255,7 @@ export default class Devices extends EventEmitter {
   // The network going quiet and coming back, one after the other.
   _turning: Promise<void>
   _sweeping: Promise<void>
+  _closing: boolean
   save: () => boolean
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
@@ -303,6 +317,7 @@ export default class Devices extends EventEmitter {
     this._retrying = null
     this._turning = Promise.resolve()
     this._sweeping = Promise.resolve()
+    this._closing = false
     this.save = opts.save ?? (() => true)
 
     this._needLinks()
@@ -579,6 +594,7 @@ export default class Devices extends EventEmitter {
     this.saved.outbox = outboxKey
     this.saved.history = historyKey
     delete this.saved.fresh
+    this._leavePast(this.saved.past ?? [])
     delete this.saved.past
     this.outbox = outbox
     this.history = history
@@ -590,14 +606,23 @@ export default class Devices extends EventEmitter {
       applied: 0,
       start: 0
     }
-    // The same phone's as before: not to be deleted after all.
     this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
+    // What an always-on device reads of the phone is never cleared.
+    if (opts.keeps === undefined) await this.forgetCopy(feed.key)
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this._needLinks()
     this.emit('change')
     this._replicateAll()
     await this._follow()
+  }
+
+  // The same phone linked to as before: a copy of its feed left from then may end
+  // before where that now begins, and could never go on.
+  async forgetCopy(key: string): Promise<void> {
+    const old = this.store.get({ key: b4a.from(key, 'hex') })
+    await old.ready()
+    await old.purge()
   }
 
   // Another device's core, as this one reads it: its history or its asks.
@@ -619,15 +644,24 @@ export default class Devices extends EventEmitter {
     this._ranges.set(core, core.download({ start, end: -1 }))
   }
 
-  // What's before `to` of a device's core, read and done with, gone here.
-  async trim(core: any, ref: { from?: number }, to: number): Promise<void> {
-    if (to <= (ref.from ?? 0)) return
+  // What's before `to` of a device's core, read and done with, gone here, but for
+  // the entries in `keep`. Whether it is.
+  async trim(core: any, ref: { from?: number }, to: number, keep: number[] = []): Promise<boolean> {
+    if (to <= (ref.from ?? 0)) return false
+    ref.from = to
+    // Saved first: read again from before, it would wait for what's gone.
+    if (!this.save()) return false
     // Asked for from there on only, or it all comes again.
     this._download(core, to)
-    ref.from = to
-    await core.clear(0, to)
+    let start = 0
+    for (const index of [...keep].sort((a, b) => a - b)) {
+      await core.clear(start, index)
+      start = index + 1
+    }
+    await core.clear(start, to)
     this.saved.loose ??= 0
     this.emit('change')
+    return true
   }
 
   // The same of this device's own feed.
@@ -708,14 +742,17 @@ export default class Devices extends EventEmitter {
     if (device.asks !== undefined) this._leave('asks-' + device.asks.name)
   }
 
+  // Histories of its own a device started afresh from.
+  _leavePast(past: Remote[]): void {
+    for (const { encryption } of past) this._leave(ownName('history', encryption))
+  }
+
   _leave(name: string): void {
     this.saved.gone = [...(this.saved.gone ?? []), name]
   }
 
   // Delete the cores nobody reads any more, and give the disk their space
   // back, which deleting alone doesn't. What fails is tried again another run.
-  // Not waited for on closing: the store sees to that, and asleep it would
-  // never be done.
   sweep(): Promise<void> {
     const failed = (err: unknown): void => {
       this.emit('warning', err)
@@ -727,7 +764,7 @@ export default class Devices extends EventEmitter {
   async _sweep(): Promise<void> {
     await this._purge()
     const { loose } = this.saved
-    if (loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
+    if (this._closing || loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
     this.saved.loose = Date.now()
     if (!this.save()) return
     await this.store.storage.compact({ reclaim: true })
@@ -745,14 +782,23 @@ export default class Devices extends EventEmitter {
       ...gone.map((name) => ({ name })),
       ...theirs.map((key) => ({ key: b4a.from(key, 'hex') }))
     ]
+    const kept = new Set<string>()
     for (const which of cores) {
-      const core = this.store.get(which)
-      await core.ready()
-      await core.purge()
+      // One that fails is tried again another time, and keeps no other.
+      try {
+        const core = this.store.get(which as never) as any
+        await core.ready()
+        await core.purge()
+      } catch (err) {
+        kept.add('name' in which ? which.name : b4a.toString(which.key, 'hex'))
+        this.emit('warning', err)
+      }
     }
     this.saved.loose = 0
-    this.saved.gone = this.saved.gone?.filter((name) => !gone.includes(name))
-    this.saved.goneKeys = this.saved.goneKeys?.filter((key) => !theirs.includes(key))
+    this.saved.gone = this.saved.gone?.filter((name) => kept.has(name) || !gone.includes(name))
+    this.saved.goneKeys = this.saved.goneKeys?.filter(
+      (key) => kept.has(key) || !theirs.includes(key)
+    )
     if (this.saved.gone?.length === 0) delete this.saved.gone
     if (this.saved.goneKeys?.length === 0) delete this.saved.goneKeys
     this.emit('change')
@@ -825,7 +871,9 @@ export default class Devices extends EventEmitter {
     // saved state put back after the hub heard of a later one.
     this.saved.fresh = Math.max((this.saved.fresh ?? 0) + 1, Math.floor(Date.now() / 1000))
     const old = { ...remote(this.history, this.saved.history!), length: readable }
-    this.saved.past = [...(this.saved.past ?? []), old].slice(-PAST_MAX)
+    const past = [...(this.saved.past ?? []), old]
+    this.saved.past = past.slice(-PAST_MAX)
+    this._leavePast(past.slice(0, -PAST_MAX))
     this.saved.history = random()
     this.emit('change')
   }
@@ -859,10 +907,16 @@ export default class Devices extends EventEmitter {
     const { history } = device
     const at = said.past.findIndex((p) => p.key === history.key)
     const since = at === -1 ? [] : said.past.slice(at)
-    const left = since.map((p, i) => ({ ...p, read: i === 0 ? history.read : 0 }))
+    const left = since.map((p, i) =>
+      i === 0 ? { ...history, length: p.length } : { ...p, read: 0 }
+    )
+    const before = [history, ...(device.past ?? [])]
     device.past = [...(device.past ?? []), ...left]
       .filter((p) => p.read < p.length)
       .slice(-PAST_MAX)
+    // Those with nothing left to read.
+    const reads = new Set(device.past.map((p) => p.key))
+    this.leaveTheirs(before.map((p) => p.key).filter((key) => !reads.has(key)))
     device.history = { ...said.history, read: 0 }
     device.fresh = said.fresh
     delete device.forked
@@ -874,7 +928,8 @@ export default class Devices extends EventEmitter {
     if (this.saved.hub !== null) {
       this.swarm.leave(b4a.from(this.saved.hub.topic, 'hex'))
       this._drop(this.saved.hub.swarm)
-      this.leaveTheirs([this.saved.hub.key])
+      const { key, asks } = this.saved.hub
+      this.leaveTheirs(asks === undefined ? [key] : [key, asks.key])
     }
     this.saved.hub = null
     this.hubFeed = null
@@ -898,6 +953,7 @@ export default class Devices extends EventEmitter {
   }
 
   async destroy(): Promise<void> {
+    this._closing = true
     this.close()
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
@@ -911,6 +967,9 @@ export default class Devices extends EventEmitter {
         await this.swarm.destroy()
       }
     } finally {
+      // Closed under a compaction, RocksDB ends the process. Not waited for
+      // for good: asleep, what's left to delete never is.
+      await within(this._sweeping, CLOSE)
       await this.store.close()
     }
   }
@@ -1102,3 +1161,11 @@ function isHex(value: unknown): value is string {
 }
 
 function noop() {}
+
+// Resolves once it's done, or after `ms`.
+async function within(doing: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+  await Promise.race([doing, late])
+  clearTimeout(timer!)
+}

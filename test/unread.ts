@@ -233,6 +233,29 @@ test('it closes while asleep with something left to delete', async (t) => {
   t.pass('closed')
 })
 
+test('it closes with a compaction under way, awake or asleep', async (t) => {
+  for (const asleep of [false, true]) {
+    const phone = new Devices(dir())
+    phone.on('warning', () => {})
+    await phone.ready()
+    const { storage } = phone.store
+    const compact = storage.compact.bind(storage)
+    const started = new Promise<void>((resolve) => {
+      storage.compact = (opts: unknown) => {
+        resolve()
+        return compact(opts)
+      }
+    })
+    for (let i = 0; i < 100; i++) await phone.feed.append({ i, text: 'x'.repeat(50_000) } as never)
+    phone.freshFeed()
+    phone.sweep()
+    await started
+    if (asleep) await phone.suspend()
+    await phone.destroy()
+  }
+  t.pass('closed')
+})
+
 test('the last device forgotten leaves no old place to be found at', async (t) => {
   const phone = new Linker(talking().messenger, dir(), null)
   t.teardown(() => phone.destroy())

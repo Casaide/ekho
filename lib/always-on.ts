@@ -106,7 +106,11 @@ export default class AlwaysOn extends EventEmitter {
       : { link: null, applied: 0, setup: null }
 
     this.devices = new Devices(path.join(dir, 'p2p'), this._state.link, {
-      bootstrap: opts.bootstrap
+      bootstrap: opts.bootstrap,
+      save: () => {
+        this._saveNow()
+        return true
+      }
     })
     this.keeping = null
     this.client = null
@@ -197,6 +201,7 @@ export default class AlwaysOn extends EventEmitter {
     keeping.on('push', (setup: PushSetup | null) => this._push(setup))
     this._follow(keeping.setup)
     this._push(keeping.push)
+    this.devices.sweep()
     await keeping.update()
   }
 
