@@ -20,6 +20,7 @@ export type Kind =
   | 'centre'
   | 'people'
   | 'camera'
+  | 'photos'
   | 'file'
   | 'language'
   | 'message'
@@ -346,6 +347,46 @@ export function glyph(kind: Kind, color = style.icon().color): any {
         borderColor: color,
         borderRadius: 3
       })
+    ])
+  }
+  if (kind === 'photos') {
+    // A picture in its frame: hills, and the sun over them.
+    const at = (style: object) => view({ position: 'absolute', ...style })
+    const hill = (left: number, top: number, size: number) =>
+      at({
+        left,
+        top,
+        width: size,
+        height: size,
+        backgroundColor: color,
+        transform: [{ rotate: '45deg' }]
+      })
+    return view({ width: 20, height: 20 }, [
+      view(
+        {
+          position: 'absolute',
+          left: 1,
+          top: 2,
+          width: 18,
+          height: 16,
+          borderWidth: 1.5,
+          borderColor: color,
+          borderRadius: 3,
+          overflow: 'hidden'
+        },
+        [
+          at({
+            left: 9.5,
+            top: 2.5,
+            width: 3,
+            height: 3,
+            borderRadius: 1.5,
+            backgroundColor: color
+          }),
+          hill(1.5, 8, 7),
+          hill(8, 10, 6)
+        ]
+      )
     ])
   }
   if (kind === 'file') {

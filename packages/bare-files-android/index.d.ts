@@ -18,6 +18,9 @@ declare namespace files {
 
 declare const files: {
   pick(): Promise<files.Picked | null>
+  // Photos the user has, none if they cancelled, and how many couldn't be
+  // opened.
+  photos(): Promise<{ files: files.Picked[]; left: number }>
   // A photo taken now in the phone's camera app.
   take(): Promise<files.Picked | null>
   // What was shared since last asked, once.

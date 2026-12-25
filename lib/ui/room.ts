@@ -18,8 +18,8 @@ export interface Room {
   info: string
   // Its info's paths, in the order tried.
   paths: { network: string; address: string; color: string }[]
-  // Why it goes the way it does, said on tapping the lock by the
-  // message box, when the radio can't reach it.
+  // Why it goes the way it does, said on tapping the lock at the
+  // top of the chat, when the radio can't reach it.
   why: string
 }
 

@@ -10,7 +10,13 @@ Send a file of any size, a photo, a film, a map, to someone in your contacts. It
 2. Choose it. ekho makes a copy to send from, so you need room for it, and about 200 MB to spare. The copy goes once they have it.
 3. If it's a photo, it shows in your chat. They see its name and size, and choose **Download** or **No thanks**. Nothing is sent before they say yes.
 
-If **Take a photo** and **Send a file** are dimmed, they can't go to that person yet. Tap one to see why, and what to do: save them to your contacts, or ask them to connect on ekho.
+If **Send photos** and **Send a file** are dimmed, they can't go to that person yet. Tap one to see why, and what to do: save them to your contacts, or ask them to connect on ekho.
+
+## Send photos you have
+
+On Android, tap the plus, then **Send photos**. Your phone's own photo picker opens: choose up to 20, and they're sent in one go. ekho sees only the ones you choose, and never asks for access to your photos.
+
+Each photo is a message of its own, and they choose **Download** for each. On a Mac, use **Send a file**.
 
 ## Take a photo and send it
 

@@ -22,7 +22,7 @@ import { withoutSource } from 'anypath/source'
 import { answer, read } from 'anypath/replies'
 import type { AskStands } from '../messenger.ts'
 import { isRadioRoom } from '../radio-rooms.ts'
-import { privacy, privacyOf, lineLock, wentPrivate, allPrivate } from './privacy.ts'
+import { privacy, privacyOf, lineLock, wentPrivate } from './privacy.ts'
 import type { Privacy } from './privacy.ts'
 import { opensHere } from '../gallery.ts'
 import { parts, links, site, media, fileName, lines, without } from '../links.ts'
@@ -100,6 +100,7 @@ import {
   bytes,
   back,
   lock as padlock,
+  Reads,
   topBar,
   titled,
   primary,
@@ -272,9 +273,7 @@ export default class Thread {
   // Beside the name, the network they're on, and which is drawn.
   _network: any
   _networkOf: Marked | null
-  // The lock by it, as in chats: every way it has is private.
   _code: any
-  _private: any
   _controls: any
   _about: any
   _sub: any
@@ -286,11 +285,9 @@ export default class Thread {
   // Who asked to connect and was put off, until ekho starts again.
   _later: Set<string>
   _list: any
-  // By the message box: ekho's lock, and `private` or `not private`.
-  _lock: any
-  _lockAs: boolean | null
-  _route: any
-  // Who can read it and why it goes that way, shown on tapping the line.
+  // In the bar at the top: ekho's lock, and `private` or `not private`.
+  _reads: Reads
+  // Who can read it and why it goes that way, under the bar on tapping that.
   _told: any
   // What it says as drawn, so it's drawn again only when that changes.
   _toldAs: string
@@ -428,7 +425,6 @@ export default class Thread {
     this._network = view({ display: 'none' })
     this._networkOf = null
     this._code = text('', { color: colors.geo, fontSize: 13 }, 1)
-    this._private = view({}, [padlock(true, 13)])
     this._sub = text('', { color: colors.muted, fontSize: 11 }, 1)
     this._face = view({})
     this._faceKey = ''
@@ -445,9 +441,7 @@ export default class Thread {
       this._shown = ''
       this.ui.schedule()
     })
-    this._lock = view({})
-    this._lockAs = null
-    this._route = text('', { color: colors.muted, ...style.composer.route().word })
+    this._reads = new Reads(() => this._explainRoute())
     this._told = view({ display: 'none' })
     this._toldAs = ''
     this._explained = null
@@ -617,14 +611,7 @@ export default class Thread {
       () => this._toggleMenu()
     )
     this._composer.root.on('layout', ({ height }: { height: number }) => this.offers.over(height))
-    // Private or not, beside its lock; the info says the rest.
-    const route = style.composer.route()
-    this._composer.route.appendChild(
-      press(view(route.box, [this._lock, this._route, glyph('info', colors.muted)]), () =>
-        this._explainRoute()
-      )
-    )
-    const above = [this._told, this._replying, this._added, this._note, this._preview]
+    const above = [this._replying, this._added, this._note, this._preview]
     for (const node of above) this._composer.above.appendChild(node)
     this._grow()
 
@@ -642,8 +629,7 @@ export default class Thread {
               view({ flexDirection: 'row', alignItems: 'center', gap: 8 }, [
                 view({ flexShrink: 1 }, [this._title]),
                 this._network,
-                this._code,
-                this._private
+                this._code
               ]),
               this._sub
             )
@@ -651,8 +637,10 @@ export default class Thread {
           () => this.ui.toggleInfo()
         ),
         this._controls,
+        this._reads.root,
         this._about
       ]),
+      this._told,
       this._request,
       this._list,
       this._detail,
@@ -901,9 +889,6 @@ export default class Thread {
     const code = codeOf(contact)
     if (this._code.text !== code) this._code.text = code
     restyle(this._code, { display: code === '' ? 'none' : 'flex' })
-    restyle(this._private, {
-      display: allPrivate(this.ui.messenger, contact) ? 'flex' : 'none'
-    })
     // Their picture or their signal beside their name, redrawn only when it changes.
     const faceKey = contact.id + (this.ui.picture(contact) ?? '')
     if (this._faceKey !== faceKey) {
@@ -919,8 +904,11 @@ export default class Thread {
     // A room has things to run, and nobody to write to.
     const room = contact.fleet !== null
     restyle(this._controls, { display: this.ui.controlled(contact) ? 'flex' : 'none' })
-    // Its info is a tap on its name, as everyone's is.
-    restyle(this._about, { display: room ? 'none' : 'flex' })
+    // Its info is a tap on its name, as everyone's is: that's enough on a small
+    // screen too, where the name needs the room.
+    const small = this.ui.compact && this._width < SMALL
+    restyle(this._about, { display: room || small ? 'none' : 'flex' })
+    restyle(this._reads.root, { display: room ? 'none' : 'flex' })
     restyle(this._composer.root, { display: room ? 'none' : 'flex' })
     restyle(this._sub, {
       color:
@@ -1646,7 +1634,7 @@ export default class Thread {
       const names = [name, msg.proof?.key ?? '', ...sender.logins.map((l) => l.account)]
       wrongs.push(says(explain(trust, name, msg, sender), colors.irc, names))
     }
-    // Said by the message box already where the chat is open too.
+    // Said at the top already where the chat is open too.
     const chat = privacy(messenger, contact, this._via(contact)).word
     if (wentPrivate(messenger, contact, msg) === false && chat !== 'not private') {
       wrongs.push(says('not private: ' + privacyOf(messenger, contact, msg).says, colors.irc))
@@ -2150,7 +2138,7 @@ export default class Thread {
     // it is shows by the side, and in a channel theirs carry a name.
     const time = text(clock(msg.time), { color: colors.muted, fontSize: 11 })
     const head = nameFirst ? [] : [time]
-    // The lock by the message box says it for the whole chat; a line
+    // The lock at the top says it for the whole chat; a line
     // carries its own only when it differs, a private one in an open chat.
     head.push(this._lockOf(msg))
     if (!mine) {
@@ -3370,17 +3358,12 @@ export default class Thread {
     const across = via === 'log' && messenger.across.has(contact.id)
     const lock = privacy(messenger, contact, via)
     this._drawn = { id: contact.id, locked: lock.locked }
-    if (this._lockAs !== lock.locked) {
-      this._lockAs = lock.locked
-      clear(this._lock)
-      this._lock.appendChild(padlock(lock.locked, 11))
-    }
-    const word = style.say(lock.word)
-    if (this._route.text !== word) this._route.text = word
-    restyle(this._route, { color: lockColor(lock.locked) })
+    this._reads.show(lock.locked, lock.word)
     this._tell(contact, lock, [lock.more, why], across ? DIRECTLY : goes(via))
     restyle(this._told, {
       ...style.composer.told().box,
+      paddingHorizontal: 18,
+      backgroundColor: colors.panel,
       display: this._explained === contact.id ? 'flex' : 'none'
     })
   }
@@ -3510,7 +3493,7 @@ export default class Thread {
     return true
   }
 
-  // The lock on the route line, said in words, or put away again.
+  // The lock at the top, said in words, or put away again.
   _explainRoute(): void {
     const contact = this.ui.selected
     if (contact === null) return
@@ -3720,11 +3703,12 @@ export default class Thread {
       color: asCommand ? colors.irc : colors.text,
       fontSize: INPUT_SIZE,
       paddingLeft: INPUT_LEFT,
-      // Room for the count in the corner.
       paddingRight: INPUT_RIGHT,
       paddingVertical: INPUT_PAD,
       height: lines * INPUT_LINE + 2 * INPUT_PAD
     }
+    // A desktop's one line has the room beside it.
+    this._composer.setRoom(value !== '' && (lines > 1 || !this._input.multiline))
     this._styleSend()
   }
 
@@ -4090,9 +4074,11 @@ const UNSEEN = 700
 
 const INPUT_SIZE = 15
 const INPUT_LINE = 20
-const INPUT_PAD = 7
+const INPUT_PAD = 10
 const INPUT_LEFT = 8
-const INPUT_RIGHT = 92
+const INPUT_RIGHT = 4
+// Narrower than this, a phone has no room for both a name and the info.
+const SMALL = 360
 // A character's width in the input's monospace font, by its size: a little
 // over the font's own, so the box grows as a line wraps, never after.
 const INPUT_CHAR = 0.62

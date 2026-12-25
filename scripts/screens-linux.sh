@@ -208,10 +208,10 @@ shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 # Notes to yourself, written there and then.
-shot docs/screenshots/phone-notes.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,770 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,770 type:Ask_Lena_about_the_solar_controller 340,815" ''
+shot docs/screenshots/phone-notes.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
 # One tapped, and who could read it in each chat it could go to.
-shot docs/screenshots/phone-notes-note.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
-shot docs/screenshots/phone-notes-share.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
+shot docs/screenshots/phone-notes-note.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
+shot docs/screenshots/phone-notes-share.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
 # Where they're kept, with a relay picked to copy them to.
 shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28 195,224' ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
@@ -223,15 +223,15 @@ shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
 # A machine that asks, and is answered.
 shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4
 # Who can read a message by radio, on tapping the lock.
-shot docs/screenshots/phone-radio-private.png 390x844 '60,812' '!a7c3e91f'
+shot docs/screenshots/phone-radio-private.png 390x844 '306,30' '!a7c3e91f'
 # The radio, and its code for others to scan.
 shot docs/screenshots/phone-radio.png 390x844 '332,32 100,330' ''
 shot docs/screenshots/phone-radio-share.png 390x844 '332,32 100,330 45,293' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
-shot docs/screenshots/phone-private.png 390x844 '150,764 type:see_you_tonight' "$anna"
-shot docs/screenshots/phone-not-private.png 390x844 '60,812 150,764 type:thanks,_nice_node' 'irc:jules'
+shot docs/screenshots/phone-private.png 390x844 '150,815 type:see_you_tonight' "$anna"
+shot docs/screenshots/phone-not-private.png 390x844 '306,30 150,815 type:thanks,_nice_node' 'irc:jules'
 # Asked by someone from IRC to connect.
 shot docs/screenshots/phone-connect.png 390x844 '' '--asked irc:jules'
 # A radio's link in a chat, and whose it is on tapping its card.
@@ -245,7 +245,7 @@ shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
 shot docs/screenshots/phone-position.png 390x844 '' "--position --map $aiko"
 shot docs/screenshots/phone-position-map.png 390x844 '100,329' "--position --map $aiko"
-shot docs/screenshots/phone-position-send.png 390x844 '26,764 100,699' "--map #mesh"
+shot docs/screenshots/phone-position-send.png 390x844 '26,815 100,747' "--map #mesh"
 # A contact asks to connect directly.
 shot docs/screenshots/phone-direct.png 390x844 '' '--direct irc:jules'
 # A contact asks to keep to a relay of their own.
@@ -269,9 +269,9 @@ shot docs/screenshots/phone-translate-both.png 390x844 '' '#hiking --originals' 
 # A private channel's details, with the picture shared in it.
 shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
-shot docs/screenshots/phone-options.png 390x844 '26,764' '#hiking' "$translations"
-shot docs/screenshots/phone-language.png 390x844 '26,764 100,699' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,764 100,699 100,515 150,764 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
+shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
+shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'

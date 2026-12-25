@@ -25,7 +25,8 @@ import {
   back,
   topBar,
   titled,
-  heading,
+  Reads,
+  crumbs,
   clock,
   when,
   dayIndex,
@@ -131,9 +132,8 @@ export default class NotesScreen {
     ])
     this._composer.above.appendChild(this._above)
     this._composer.above.appendChild(this._full)
-    this._composer.route.appendChild(
-      text(style.say('only you can read this'), { color: colors.accent, fontSize: 12 })
-    )
+    const reads = new Reads(() => this.ui.open('notes-info'))
+    reads.show(true, 'only you')
 
     this._list.on('layout', ({ height }: { height: number }) => (this._viewHeight = height))
     // Secrets are only where a screen lock keeps them.
@@ -141,7 +141,8 @@ export default class NotesScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.goBack()),
-        press(titled(heading('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        press(titled(crumbs('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        reads.root,
         icon('search', () => this.search(!this.searching)),
         icon('info', () => this.ui.open('notes-info'))
       ]),
@@ -449,6 +450,7 @@ export default class NotesScreen {
       paddingVertical: PAD,
       height: Math.min(MOST_LINES, lines) * LINE + 2 * PAD
     }
+    this._composer.setRoom(this._input.value !== '' && lines > 1)
   }
 
   _earlier(): void {
@@ -520,8 +522,8 @@ const PATIENCE = 10_000
 
 const SIZE = 15
 const LINE = 20
-const PAD = 7
+const PAD = 10
 const LEFT = 8
-const RIGHT = 60
+const RIGHT = 4
 const CHAR = 0.62
 const MOST_LINES = 8

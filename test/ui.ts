@@ -3848,7 +3848,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
   window.show()
   t.teardown(() => window.hide())
 
-  // How it goes is by the message box, which a topic, a feed, has none of.
+  // How it goes is at the top, but for a topic, a feed, which has no message box.
   const kinds: [string, string, string | null, string | null, string[]][] = [
     ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
@@ -3981,7 +3981,7 @@ test('each path says whether it is private: a lock, one word, and who can read i
 
   ui.select(sofia)
   const shown = texts(ui.root)
-  t.ok(shown.includes('not private'), 'said by the message box')
+  t.ok(shown.includes('not private'), 'said at the top')
   t.notOk(
     shown.some((v) => v.includes('🔓') || v.includes('🔒')),
     "with ekho's own lock, not an emoji"
@@ -4315,17 +4315,17 @@ test('a radio chat says private when both radios have keys, and only a new key i
   const ana = messenger.contacts.byNode(node)!
   const ui = new Ui(messenger, actions(), { compact: true })
   ui.select(ana)
-  t.equal(ui._thread._route.text, "can't tell yet", 'our radio has not said of itself')
+  t.equal(ui._thread._reads._word.text, "can't tell yet", 'our radio has not said of itself')
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: null as never })
   radio.emit('keys')
   ui.render()
-  t.equal(ui._thread._route.text, 'not private')
+  t.equal(ui._thread._reads._word.text, 'not private')
   t.ok(told(ui._thread).some((line) => line.includes('your radio has no key')))
 
   radio.users.set(radio.id, { ...POCKET, id: radio.id, key: '2'.repeat(64) })
   ui.render()
-  t.equal(ui._thread._route.text, 'private')
+  t.equal(ui._thread._reads._word.text, 'private')
   t.ok(told(ui._thread)[1].startsWith('only you and Ana can read it'))
   t.notOk(told(ui._thread).join(' ').includes('in person'), 'nothing more to do')
   t.notOk(texts(ui.root).some((s) => s.includes('⚠')))
@@ -4573,11 +4573,14 @@ test('the message box: send lights once there is something to send, the cross cl
   t.equal(composer._clear.style.display, 'none', 'nothing to clear yet')
   const empty = lit()
   t.equal(texts(composer.root).filter((v: string) => v === 'SEND').length, 1, 'send says so')
-  const row = composer._send.parent
-  t.ok(
-    texts(row).some((v: string) => v === "can't tell yet"),
-    'how it goes sits in the row with send, not on a line of its own'
-  )
+  t.notOk(texts(composer.root).includes("can't tell yet"), 'only what is needed to write')
+  t.ok(texts(ui.root).includes("can't tell yet"), 'how it goes is at the top')
+  const wait = () => new Promise((r) => setTimeout(r, 50))
+  for (let i = 0; i < 100 && !(composer.root.measure().height > 0); i++) await wait()
+  const box = thread._input.measure()
+  const send = composer._send.measure()
+  t.ok(composer.root.measure().height < 65, 'one line')
+  t.ok(box.width > 200 && box.pageX + box.width <= send.pageX, 'the text has the room, then send')
 
   thread._input.value = 'on my way'
   thread._input.emit('change', 'on my way')
@@ -4589,7 +4592,7 @@ test('the message box: send lights once there is something to send, the cross cl
   )
 
   const cross = composer._clear
-  t.equal(cross.style.display, 'flex', 'a cross to clear it, in the corner of the text')
+  t.equal(cross.style.display, 'flex', 'a cross to clear it')
   cross.emit('pointerdown', { x: 5, y: 5 })
   cross.emit('pointerup', { x: 5, y: 5 })
   await new Promise((r) => setTimeout(r, 50))
@@ -5317,7 +5320,7 @@ test('an open message in a private chat, and a reaction of ours that failed, are
 
   ui.select(tomas)
   thread._toggle(theirs(tomas, 'irc'))
-  t.notOk(sheet().includes('not private'), 'the message box says it of an open chat')
+  t.notOk(sheet().includes('not private'), 'the top of the chat says it of an open one')
 })
 
 test('long details stay where they were scrolled to as lines come in', async (t) => {
@@ -5838,16 +5841,12 @@ test('a chat has a lock when every way it has is private', (t) => {
   lena.nicks = ['lena']
   t.notOk(allPrivate(messenger, lena), 'not with irc as a way too')
 
-  // By their name inside the chat too.
   const ui = new Ui(messenger, actions(), { compact: true })
-  const shown = () => ui._thread._private.style.display === 'flex'
   ui.select(lena)
-  t.notOk(shown())
   lena.nicks = []
   ui.render()
-  t.ok(shown())
-  t.equal(ui._thread._route.text, 'private', 'nostr is off, and still the only way to them')
-  t.ok(told(ui._thread)[0].endsWith('nostr'), 'so the message box says the same')
+  t.equal(ui._thread._reads._word.text, 'private', 'nostr is off, and still the only way to them')
+  t.ok(told(ui._thread)[0].endsWith('nostr'), 'and so say the words for it')
   t.equal(messenger.send(lena, 'hi').via, 'nostr', 'and it is what fails')
 })
 
@@ -6896,7 +6895,7 @@ test('a name mentioned has its colour while the message is typed', async (t) => 
   stream.serve(':irc.example.net 001 ana :Welcome\r\n')
   stream.serve(':lena!u@h PRIVMSG #hills :hi\r\n')
   const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
-  const window = new Window(380, 800)
+  const window = new Window(480, 800)
   window.content(ui.root)
   window.show()
   t.teardown(() => window.hide())
@@ -7126,21 +7125,21 @@ function twoWays(t: any) {
   return { messenger, ui, nostr, stream, thread, lena, tomas, type, relays, later, said }
 }
 
-test('the message box and send say private or not, before it goes', (t) => {
+test('the lock at the top and send say private or not, before it goes', (t) => {
   const { ui, thread, tomas, type, relays } = twoWays(t)
   const send = () => thread._composer._send.style.backgroundColor
   type('hi')
-  t.equal(thread._route.text, 'private')
+  t.equal(thread._reads._word.text, 'private')
   t.equal(send(), colors.accent)
   relays(false)
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(send(), colors.irc)
   relays(true)
   t.equal(send(), colors.accent)
 
   ui.select(tomas)
   type('hi')
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(send(), colors.irc)
   t.deepStrictEqual(
     told(thread),
@@ -7396,9 +7395,9 @@ test('a private message is not quoted where others can read it, nor retried ther
 test('what the screen last said counts, though the way has changed since', (t) => {
   const { thread, type, nostr, messenger, lena, said } = twoWays(t)
   nostr.relay(false)
-  t.equal(thread._route.text, 'private', 'not drawn again yet')
+  t.equal(thread._reads._word.text, 'private', 'not drawn again yet')
   type('the door code is 4821')
-  t.equal(thread._route.text, 'not private', 'typing draws it')
+  t.equal(thread._reads._word.text, 'not private', 'typing draws it')
   thread._send()
   t.deepStrictEqual(said(), [], 'and it was typed as private')
 
@@ -7416,11 +7415,11 @@ test('what the screen last said counts, though the way has changed since', (t) =
 test('/msg is over irc wherever it is typed, and the box says so', (t) => {
   const { thread, type } = twoWays(t)
   type('/msg lena hi')
-  t.equal(thread._route.text, 'not private')
+  t.equal(thread._reads._word.text, 'not private')
   t.equal(thread._composer._send.style.backgroundColor, colors.irc)
   t.ok(told(thread).some((line) => line.includes('/msg always goes over irc')))
   thread._clearDraft()
-  t.equal(thread._route.text, 'private')
+  t.equal(thread._reads._word.text, 'private')
 })
 
 test('a private reply sent over irc after all loses the words it answers', (t) => {

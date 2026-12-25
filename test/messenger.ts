@@ -51,6 +51,26 @@ function hearIvan(radio: FakeRadio) {
   })
 }
 
+test('a node not heard for a while changes the way, and says so by itself', (t) => {
+  const { c, radio, messenger, ivan } = setup()
+  hearIvan(radio)
+  messenger.checkHeard()
+  t.equal(messenger.routeFor(ivan), 'lora')
+
+  let said = 0
+  messenger.on('status', () => said++)
+  c.tick(30_000)
+  messenger.checkHeard()
+  t.equal(said, 0, 'still heard: nothing to say')
+
+  c.tick(31_000)
+  messenger.checkHeard()
+  t.equal(messenger.routeFor(ivan), 'irc')
+  t.equal(said, 1)
+  messenger.checkHeard()
+  t.equal(said, 1, 'once')
+})
+
 test('with no nodes heard, sends over IRC', (t) => {
   const { radio, stream, messenger, ivan } = setup()
 

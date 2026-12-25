@@ -4,6 +4,7 @@ import { TYPE } from './files.ts'
 import type Files from './files.ts'
 import type { FileRecord, Picked } from './files.ts'
 import type Messenger from './messenger.ts'
+import { called } from './photos.ts'
 import type { default as Photos, Photo } from './photos.ts'
 import type { Contact, LinkKind, Message } from './types.ts'
 
@@ -12,10 +13,19 @@ import type { Contact, LinkKind, Message } from './types.ts'
 // ekho, or not in your contacts.
 export type NoFile = 'linked' | 'computer' | 'channel' | 'machine' | 'unconnected' | 'unsaved'
 
+// Photos the user chose, and how many more couldn't be opened.
+export interface Chosen {
+  files: Picked[]
+  left: number
+}
+
 export interface AttachmentsOptions {
   // Ask the user for a file: null if they'd rather not. Without it, this
   // device sends none.
   pick?: (() => Promise<Picked | null>) | null
+  // Ask them for photos they have, several at once: none if they'd rather not.
+  // Without it, photos are picked as files.
+  choose?: (() => Promise<Chosen>) | null
   // Have them take a photo now, the same way. Without it, there's no camera
   // to ask here.
   take?: (() => Promise<Picked | null>) | null
@@ -46,6 +56,7 @@ export default class Attachments extends EventEmitter {
 
   _messenger: Messenger
   _pick: (() => Promise<Picked | null>) | null
+  _choose: (() => Promise<Chosen>) | null
   _take: (() => Promise<Picked | null>) | null
   _open: (ref: string) => void
   _near: (contact: Contact) => boolean
@@ -64,6 +75,7 @@ export default class Attachments extends EventEmitter {
 
     this._messenger = messenger
     this._pick = opts.pick ?? null
+    this._choose = opts.choose ?? null
     this._take = opts.take ?? null
     this._open = opts.open ?? noop
     this._near = opts.near ?? (() => false)
@@ -121,6 +133,11 @@ export default class Attachments extends EventEmitter {
     this._known()
   }
 
+  // Whether photos can be chosen here, apart from files.
+  get chooses(): boolean {
+    return this._choose !== null
+  }
+
   // Whether a photo can be taken here.
   get takes(): boolean {
     return this._take !== null
@@ -165,27 +182,51 @@ export default class Attachments extends EventEmitter {
     return this._ask(contact, this._take!)
   }
 
+  // Have the user choose photos they have, for whoever's to be offered them
+  // then, one after another. Rejects with NOBODY as `send` does.
+  async choose(contact: Contact): Promise<Chosen & { to: Contact | null }> {
+    const { picked, to } = await this._whose(contact, this._choose!)
+    const { files, left } = picked
+    // None chosen is no failure, whoever it was for.
+    if (to === null && files.length > 0) {
+      for (const file of files) file.close()
+      throw new Error('NOBODY')
+    }
+    const now = Date.now()
+    return { to, files: files.map((f, n) => ({ ...f, name: called(f.name, now, n) })), left }
+  }
+
   async _ask(contact: Contact, ask: () => Promise<Picked | null>): Promise<boolean> {
+    const { picked, to } = await this._whose(contact, ask)
+    if (picked === null) return false
+    if (to === null) {
+      picked.close()
+      throw new Error('NOBODY')
+    }
+    await this.offer(to, picked)
+    return true
+  }
+
+  // What the user picks, and who it's for by then: null when it can't go to
+  // them any more.
+  async _whose<T>(
+    contact: Contact,
+    ask: () => Promise<T>
+  ): Promise<{ picked: T; to: Contact | null }> {
     let { id } = contact
     // Joined with someone while they choose: it's theirs.
     const merged = (from: any, to: any) => {
       if (from === id) id = to
     }
     this._messenger.on('merged', merged)
-    let picked: Picked | null
+    let picked: T
     try {
       picked = await ask()
     } finally {
       this._messenger.off('merged', merged)
     }
-    if (picked === null) return false
     const now = this._messenger.contacts.get(id)
-    if (now === null || this.why(now) !== null) {
-      picked.close()
-      throw new Error('NOBODY')
-    }
-    await this.offer(now, picked)
-    return true
+    return { picked, to: now === null || this.why(now) !== null ? null : now }
   }
 
   // Offer one the user chose already, here or in another app. Rejects as
