@@ -1,4 +1,4 @@
 import { part } from './part.ts'
 
-part.of = 2
+part.of = 4
 part.take = 0

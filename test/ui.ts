@@ -6699,7 +6699,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   const reading = thread._reading(100)
   // On a slow machine the page and its layout take longer: waited for.
   const back = () => thread._reading(thread._list.contentOffset.y)
-  const there = () => thread._views.size === 80 && back().id === reading.id
+  const kept = () => back().id === reading.id && Math.abs(back().from - reading.from) < 2
+  const there = () => thread._views.size === 80 && kept()
   for (let i = 0; i < 100 && !there(); i++) await wait(50)
   t.equal(thread._views.size, 80, 'near the top, a page more')
   t.equal(back().id, reading.id, 'at the same message')

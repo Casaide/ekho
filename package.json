@@ -43,7 +43,9 @@
     "test:gallery": "bare-native-test test/gallery.ts --out test/native --timeout 900000",
     "test:screens": "bare-native-test test/ui.ts --out test/native --timeout 900000",
     "test:screens-1": "bare-native-test test/screens-1.ts --out test/native --timeout 900000",
-    "test:screens-2": "bare-native-test test/screens-2.ts --out test/native --timeout 900000"
+    "test:screens-2": "bare-native-test test/screens-2.ts --out test/native --timeout 900000",
+    "test:screens-3": "bare-native-test test/screens-3.ts --out test/native --timeout 900000",
+    "test:screens-4": "bare-native-test test/screens-4.ts --out test/native --timeout 900000"
   },
   "repository": {
     "type": "git",
