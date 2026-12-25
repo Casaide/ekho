@@ -31,6 +31,7 @@ A wrong passphrase, or a file that's damaged, says so and changes nothing. Going
 - Your settings: paths, relays, channels, places and topics, and your IRC login
 - Your keys, so contacts still know messages are yours
 - Your profile and pictures
+- Your [[Notes]], and what was written since if they're copied to your relay
 
 People you met in person don't have to be met again. Your chats over Bluetooth, or connected directly, go on once your phones next connect, and what they wrote since the backup comes in then. They need this version of ekho or a later one.
 

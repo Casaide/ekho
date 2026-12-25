@@ -2,6 +2,7 @@
 
 - [[Getting started]]
 - [[Messaging]]
+- [[Notes]]
 - [[Settings]]
 - [[Troubleshooting]]
 

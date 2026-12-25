@@ -198,6 +198,10 @@ translations=--translations=$PWD/scripts/demo-translations.json
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
+# Notes to yourself, written there and then.
+shot docs/screenshots/phone-notes.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,770 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,770 type:Ask_Lena_about_the_solar_controller 340,815" ''
+# Where they're kept, with a relay to copy them to.
+shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28' ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'

@@ -536,12 +536,23 @@ How the two sides stay in step: each says where it is (`offer`, `stop` from the 
 
 Why not Hyperdrive or a shared blob store: a file has one writer and one name, and one core each means deleting one is deleting a folder. Why not the mailbox this section used to plan: what it was for, telling someone privately and finding each other, Nostr and direct connections do now.
 
+## Notes to yourself
+
+Something to remember goes in ekho as easily as a message, and stays private. It looks like a chat with yourself, but it isn't one: a chat keeps its last 500 messages and a message can't be changed, and nothing here may be one tap away from being sent.
+
+- **Kept as records** (`lib/notes.ts`): each note is a sealed record in an anypath room with nobody else in it, so a change replaces it, a deleted one stays deleted, and the newest wins whichever way it comes back. They're in `notes.json`, saved as they're written. ekho never deletes one by itself: past 20,000 it says so rather than drop the oldest.
+- **A key of their own**, made at random the first time ekho starts with notes, before any is written, so every backup from then on has it. It isn't worked out from the Nostr key: whoever got that one can't read the notes, and the relay can't tell whose they are.
+- **A copy on one relay**, off until it's picked. Only relays the user added are offered: the public ones ekho starts with may drop what they hold, and are read by anyone. It needs a backup first, as without the key the copy opens for nobody. The relay sees an address, and the notes' number, sizes and dates. No other path carries them.
+- **Only the phone has them.** A linked device shows no way in, and the always-on device is never given any.
+- **On screen** (`lib/ui/notes.ts`, `lib/ui/notes-info.ts`): opened from an icon at the top of chats rather than a row in the list, so the list never shows what's in them. Links are underlined and open from a button, with no preview fetched.
+- **Secrets** (passwords, codes) come later, under a second key the phone's fingerprint or screen lock releases. Until then notes are as safe as ekho's other files: in its own folder, which other apps can't read.
+
 ## Backup and restore
 
 ekho's identity lives on one phone: its keys, who was met in person, and the chats. Moving from the APK to Play means removing ekho (they're signed by different keys), and a lost phone means starting again. So everything goes into one file, locked with a passphrase, and comes back from it.
 
 - **The file** (`lib/backup.ts`): argon2id makes the key from the passphrase (128 MB, 4 passes, both written in the file so they can go up later), and libsodium's secretstream encrypts it in pieces, so one that's changed, missing or cut off is noticed. Its start says it's an ekho backup and nothing else. The suggested passphrase is eight of the 64 words used in person, 48 bits, each guess costing what opening it does. A test holds a file made by the first version, which every later one must open.
-- **What's in it** (`lib/restore.ts`): `state.json`, `profiles.json` and `rooms.json` as they'd be saved then. Left out: linked devices and the push app's address, which belong to the install; files on their way; and everything made or fetched again (previews, translations, models, the map).
+- **What's in it** (`lib/restore.ts`): `state.json`, `profiles.json`, `rooms.json` and `notes.json` as they'd be saved then. Left out: linked devices and the push app's address, which belong to the install; files on their way; and everything made or fetched again (previews, translations, models, the map).
 - **Logs are never copied.** A Hypercore written on from an old copy forks, and the other side closes it for good. So the linking store with every log in it stays out, and a restored phone, whose store is new, writes a new log in each conversation. How far it had read the others' logs does come along, so what they wrote since the backup comes in. Fetching our old log back from the other phone was rejected: phones may hold different lengths of it, and going on from the shorter one forks it.
 - **Telling the others** (`lib/logbook.ts`): on each link to a contact's phone, Bluetooth or direct, both say which log they write in each conversation they share. The link already proved whose phone it is by the key they got in person, so a log said there is as proven as one handed over (`how: 'sent'`). It's only taken for a conversation they already have together, and never if it's someone else's.
 - **Said anew.** What contacts were told since the backup is newer than anything in it. So the direct key goes up a generation, which tells everyone agreed with again, and your announced keys get a number above any since.

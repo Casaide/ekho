@@ -17,6 +17,7 @@ Message people over whatever works: a LoRa radio, the internet or Bluetooth. Eac
 
 - [[Getting started]]: install, and the first run
 - [[Messaging]]: which way a message goes, who can read it, what the labels mean
+- [[Notes]]: write to yourself, kept on your phone and copied to a relay of yours if you like
 - [[Settings]]: every way to send, and the rest
 - [[Troubleshooting]]
 

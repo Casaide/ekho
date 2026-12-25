@@ -1,0 +1,320 @@
+import tap from 'bare-tap'
+import EventEmitter from 'bare-events'
+import native from 'bare-native'
+import Messenger from '../lib/messenger.ts'
+import Notes, { LONGEST, backedUp } from '../lib/notes.ts'
+import { fresh } from '../lib/setup.ts'
+import Ui from '../lib/ui/index.ts'
+import { clock, press, settle, texts } from './helpers.ts'
+
+const { test } = tap
+const { Window } = native
+
+const URL = 'wss://relay.example.test'
+const OTHER = 'wss://other.example.test'
+
+// A relay that keeps the newest under each name, and its socket.
+class Relay extends EventEmitter {
+  events: any[]
+  sockets: Set<any>
+
+  constructor() {
+    super()
+    this.events = []
+    this.sockets = new Set()
+  }
+
+  connect(): any {
+    const socket = new EventEmitter() as any
+    const say = (frame: unknown) =>
+      queueMicrotask(() => {
+        if (this.sockets.has(socket)) socket.emit('data', JSON.stringify(frame))
+      })
+    this.sockets.add(socket)
+    socket.write = (data: string) => {
+      const [type, a, b] = JSON.parse(data)
+      if (type === 'REQ') {
+        for (const event of this.events) {
+          if (b.authors.includes(event.pubkey) && event.created_at >= (b.since ?? 0)) {
+            say(['EVENT', a, event])
+          }
+        }
+        say(['EOSE', a])
+      }
+      if (type === 'EVENT') {
+        const name = (e: any) => e.pubkey + e.tags[0][1]
+        this.events = this.events.filter((e) => name(e) !== name(a))
+        this.events.push(a)
+        say(['OK', a.id, true, ''])
+      }
+    }
+    socket.close = () => {
+      this.sockets.delete(socket)
+      socket.emit('close')
+    }
+    return socket
+  }
+}
+
+const again = (notes: Notes, now: () => number) =>
+  new Notes({ now, saved: JSON.parse(JSON.stringify(notes)) })
+const said = (notes: Notes) => notes.list().map((note) => note.text)
+
+test('notes: written, changed, taken away and put back, and there after a restart', (t) => {
+  const c = clock(Date.now())
+  const notes = new Notes({ now: c.now })
+  let changes = 0
+  notes.on('change', () => changes++)
+  const stove = notes.add('open the damper')
+  c.tick(5000)
+  const aerial = notes.add('868 MHz\n5 dBi')
+  t.deepStrictEqual(said(notes), ['open the damper', '868 MHz\n5 dBi'])
+  t.equal(changes, 2)
+
+  c.tick(5000)
+  notes.edit(stove.id, 'open the damper first')
+  t.deepStrictEqual(said(notes), ['open the damper first', '868 MHz\n5 dBi'], 'it keeps its place')
+  t.equal(notes.get(stove.id)!.edited, c.now())
+  t.equal(notes.get(aerial.id)!.edited, null)
+
+  const gone = notes.remove(aerial.id)
+  t.deepStrictEqual(said(again(notes, c.now)), ['open the damper first'])
+  notes.putBack(gone)
+  t.deepStrictEqual(said(again(notes, c.now)), ['open the damper first', '868 MHz\n5 dBi'])
+})
+
+test('notes: what was deleted is gone from what is saved', (t) => {
+  const notes = new Notes()
+  const { id } = notes.add('a')
+  const size = JSON.stringify(notes).length
+  notes.edit(id, 'x'.repeat(LONGEST))
+  t.ok(JSON.stringify(notes).length > size + LONGEST, 'the longest fits')
+  notes.remove(id)
+  t.ok(JSON.stringify(notes).length <= size)
+})
+
+test('notes: found by every word, whatever the case', (t) => {
+  const notes = new Notes()
+  notes.add('Hut stove: open the damper')
+  notes.add('Hut wifi is on the fridge')
+  const found = (words: string) => notes.find(words).map((note) => note.text)
+  t.equal(found('hut').length, 2)
+  t.deepStrictEqual(found('DAMPER hut'), ['Hut stove: open the damper'])
+  t.deepStrictEqual(found('hut boat'), [])
+})
+
+test('notes: copied to the relay picked, and to no other', async (t) => {
+  const c = clock(Date.now())
+  const notes = new Notes({ now: c.now })
+  notes.add('before')
+  t.equal(notes.waiting, 0, 'nothing waits for a relay that is not there')
+  const relay = new Relay()
+  const other = new Relay()
+  notes.attach(OTHER, other.connect())
+  notes.setRelay(URL)
+  t.equal(notes.waiting, 1)
+  notes.attach(OTHER, other.connect())
+  const socket = relay.connect()
+  notes.attach(URL, socket)
+  notes.add('after')
+  await settle()
+  await settle()
+  t.equal(relay.events.length, 2)
+  t.equal(notes.waiting, 0)
+  t.equal(other.events.length, 0)
+  t.notOk(/before|after/.test(JSON.stringify(relay.events)), 'sealed')
+
+  socket.close()
+  notes.detach(URL)
+  notes.add('offline')
+  t.equal(notes.waiting, 1)
+  const later = again(notes, c.now)
+  t.equal(later.waiting, 1, 'known after a restart, with no connection')
+  later.attach(URL, relay.connect())
+  await settle()
+  await settle()
+  t.equal(later.waiting, 0)
+
+  later.setRelay(null)
+  later.add('not for it')
+  await settle()
+  t.equal(relay.events.length, 3)
+  t.equal(later.waiting, 0)
+})
+
+test('notes: a backup is enough, however old, to have them all back from the relay', async (t) => {
+  const c = clock(Date.now())
+  const notes = new Notes({ now: c.now })
+  notes.setRelay(URL)
+  const first = notes.add('first')
+  const backup = JSON.parse(JSON.stringify(backedUp(notes.toJSON())))
+  t.notOk(notes.backed, 'not until it is made')
+  notes.setBacked()
+
+  const relay = new Relay()
+  notes.attach(URL, relay.connect())
+  c.tick(90 * 24 * 60 * 60 * 1000)
+  notes.edit(first.id, 'first, changed')
+  const gone = notes.add('gone')
+  for (let i = 0; i < 30; i++) notes.add('note ' + i)
+  notes.remove(gone.id)
+  for (let i = 0; i < 40 && notes.waiting > 0; i++) await settle()
+
+  const restored = new Notes({ now: c.now, saved: backup })
+  t.ok(restored.backed)
+  t.deepStrictEqual(said(restored), ['first'])
+  restored.attach(URL, relay.connect())
+  for (let i = 0; i < 20 && restored.list().length < 31; i++) await settle()
+  t.deepStrictEqual(said(restored).sort(), said(notes).sort())
+})
+
+test('notes: a newer file is left for the ekho that wrote it, a wrong one refused', (t) => {
+  t.throws(() => new Notes({ saved: { format: 2 } as never }), /newer/)
+  t.throws(() => new Notes({ saved: { format: 1, secret: 'ab' } as never }))
+  t.throws(() => new Notes({ saved: [] as never }))
+})
+
+function screen(t: any, relays: string[] = []) {
+  const messenger = new Messenger()
+  const notes = new Notes()
+  const opened: string[] = []
+  const actions = {
+    openUrl: (url: string) => opened.push(url),
+    copyNotes: (url: string | null) => notes.setRelay(url)
+  }
+  const setup = { ...fresh(), relays }
+  const ui = new Ui(messenger, actions as never, { compact: true, setup, look: 'calm' })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  return { messenger, notes, ui, opened }
+}
+
+function type(ui: Ui, words: string): void {
+  ui._notes._input.value = words
+  ui._notes._input.emit('change', words)
+}
+
+const shown = (ui: Ui) => texts(ui.root).join('\n')
+
+test('notes: the way in shows once they load, and never on a linked device', (t) => {
+  const { ui, notes } = screen(t)
+  const display = () => ui._chats._notes.style.display
+  ui.render()
+  t.equal(display(), 'none')
+  ui.setNotes(notes)
+  ui.render()
+  t.equal(display(), 'flex')
+  ui.showNotes()
+  t.equal(ui.page, 'notes')
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.render()
+  t.equal(ui.page, 'chats', 'linked while they are open')
+  t.equal(display(), 'none')
+})
+
+test('notes: written, changed, deleted and put back on the screen', async (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  ui.showNotes()
+  t.ok(/nobody else sees it/i.test(shown(ui)))
+  type(ui, '  Ask Lena about the solar controller \n')
+  await press(ui, 'Save')
+  t.deepStrictEqual(said(notes), ['Ask Lena about the solar controller'])
+  t.equal(ui._notes._input.value, '')
+  t.notOk(/nobody else sees it/i.test(shown(ui)))
+  await press(ui, 'Save')
+  t.equal(notes.list().length, 1, 'nothing typed, nothing saved')
+
+  ui._notes._open = notes.list()[0].id
+  ui.render()
+  await press(ui, 'Edit')
+  t.equal(ui._notes._input.value, 'Ask Lena about the solar controller')
+  type(ui, 'Ask Lena')
+  await press(ui, 'Save')
+  t.deepStrictEqual(said(notes), ['Ask Lena'])
+  t.ok(/edited/i.test(shown(ui)))
+
+  ui._notes._open = notes.list()[0].id
+  ui.render()
+  await press(ui, 'Delete')
+  t.deepStrictEqual(said(notes), [])
+  await press(ui, 'Undo')
+  t.deepStrictEqual(said(notes), ['Ask Lena'])
+})
+
+test('notes: back closes what is open on them first, and what is typed stays', (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  const { id } = notes.add('one')
+  ui.showNotes()
+  ui._notes._open = id
+  ui.goBack()
+  t.equal(ui.page, 'notes')
+  type(ui, 'half a')
+  ui.goBack()
+  t.equal(ui.page, 'chats')
+  ui.showNotes()
+  t.equal(ui._notes._input.value, 'half a')
+  ui.setLook('signal')
+  t.equal(ui._notes._input.value, 'half a', 'and through another look')
+  t.ok(shown(ui).includes('SAVE'))
+})
+
+test('notes: too long for one is said, and not saved', (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  ui.showNotes()
+  type(ui, 'x'.repeat(LONGEST + 1))
+  t.ok(/too long for one note/i.test(shown(ui)))
+  ui._notes.save()
+  t.equal(notes.list().length, 0)
+  t.equal(ui._notes._input.value.length, LONGEST + 1)
+})
+
+test('notes: many are shown some at a time, and search looks through all', async (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  notes.add('the oldest one')
+  for (let i = 0; i < 60; i++) notes.add('note number ' + i)
+  ui.showNotes()
+  t.notOk(shown(ui).includes('the oldest one'))
+  await press(ui, 'Show earlier')
+  t.ok(shown(ui).includes('the oldest one'))
+  ui._notes.search(true)
+  ui._notes._find.value = 'oldest'
+  ui._notes._find.emit('change', 'oldest')
+  t.ok(shown(ui).includes('the oldest one'))
+  t.notOk(shown(ui).includes('note number 5'))
+})
+
+test('notes: a relay is offered once there is a backup, and only your own', async (t) => {
+  const { ui, notes } = screen(t, ['wss://nos.lol', URL])
+  ui.setNotes(notes)
+  ui.backups = { on() {}, cancel() {}, shown: '' } as never
+  ui.showNotes()
+  t.ok(shown(ui).includes('Only on this device'))
+  ui.open('notes-info')
+  t.ok(/make a backup first/i.test(shown(ui)))
+  t.notOk(shown(ui).includes('relay.example.test'))
+  notes.setBacked()
+  ui.render()
+  t.ok(shown(ui).includes('relay.example.test'))
+  t.notOk(shown(ui).includes('nos.lol'))
+  await press(ui, 'relay.example.test')
+  t.equal(notes.relay, URL)
+  ui.back()
+  t.ok(shown(ui).includes('Copied to your relay'))
+})
+
+test('notes: words shared from another app go in the box', (t) => {
+  const { ui, notes } = screen(t)
+  ui.setNotes(notes)
+  ui.receive({ text: 'from a page', cut: false, files: [], left: 0 } as never)
+  t.equal(ui.page, 'share')
+  ui.shareToNotes()
+  t.equal(ui.page, 'notes')
+  t.equal(ui._notes._input.value, 'from a page')
+  t.equal(notes.list().length, 0, 'saved only with a tap')
+})

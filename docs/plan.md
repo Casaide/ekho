@@ -169,6 +169,13 @@ In place of the mailbox first planned here: see docs/design.md (Files).
 - [x] Conversations met in person go on both ways after a restore
 - [ ] Tried from the APK to Play on a phone, with a Bluetooth conversation going on after; then the steps go in the wiki
 
+## Notes to yourself
+
+- [x] Notes on a page of their own, in the backup, copied to a relay of yours if you pick one
+- [ ] Tried on a phone: copied to a private relay, and all back after restoring an old backup
+- [ ] Secrets among them, behind the phone's fingerprint or screen lock
+- [ ] On a linked Mac, and a way to add one from a command
+
 ## Telling people about updates
 
 - [x] A line in chats when a newer ekho is out, told over Nostr, and what's new after updating

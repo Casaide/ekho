@@ -10,7 +10,7 @@ import type { Part } from './backup.ts'
 // without clashing with what others already have. Pictures are in the
 // profiles and rooms, and shown from a copy made of them; previews,
 // translations and the map are made or fetched again.
-const FILES = ['state.json', 'profiles.json', 'rooms.json']
+const FILES = ['state.json', 'profiles.json', 'rooms.json', 'notes.json']
 const LEFT = ['p2p', 'files']
 
 // Where a restore waits for the next start, and what it replaced.
