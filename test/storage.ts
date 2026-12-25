@@ -108,6 +108,7 @@ test('it says what each kind and each chat takes', async (t) => {
   t.equal(pictured, 1)
   t.equal(previews, 1200)
   t.deepStrictEqual(languages, { 'bg-en': 3000 })
+  t.equal(storage.sizes!.linked, 5)
   t.ok(total >= 9200)
   t.equal(chats['irc:ana'].photos, 5000)
   t.equal(chats['irc:ana'].previews, 500)

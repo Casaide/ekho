@@ -1939,7 +1939,7 @@ test('storage says what is kept for linked devices, never more than there is', (
     '900 KB',
     'for linked devices',
     '2 MB',
-    'keeps your chats the same on each',
+    'what this device shares with them',
     '1.1 MB'
   ]) {
     t.ok(shown().includes(words), words)

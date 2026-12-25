@@ -83,6 +83,7 @@ const parts: Record<string, Check> = {
     ['total', 'free', 'photos', 'pictured', 'previews', 'files'].every((k) =>
       Number.isFinite(v[k])
     ) &&
+    (v.linked === undefined || Number.isFinite(v.linked)) &&
     object(v.languages) &&
     Object.values(v.languages as object).every(Number.isFinite) &&
     object(v.chats) &&

@@ -173,8 +173,8 @@ export default class StorageScreen {
         row('messages', 'the words in your chats', messages, colors.irc),
         ...(linked === 0
           ? []
-          : [row('for linked devices', 'keeps your chats the same on each', linked, colors.lora)]),
-        row("ekho's own files", 'they grow and shrink by themselves', rest, colors.muted)
+          : [row('for linked devices', 'what this device shares with them', linked, colors.ble)]),
+        row("ekho's own files", 'what it needs to run', rest, colors.muted)
       ])
     )
 
