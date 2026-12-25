@@ -1466,12 +1466,13 @@ export default class Thread {
 
     this._detail.style = {
       padding: 14,
-      paddingBottom: 8,
+      paddingBottom: 4,
       gap: 10,
-      backgroundColor: colors.panel,
-      borderWidth: 1,
-      borderColor: colors.line
+      backgroundColor: colors.panel
     }
+    // A line over it alone: the message box under it has its own.
+    const edge = { position: 'absolute', top: 0, left: 0, right: 0, height: 1 }
+    this._detail.appendChild(view({ ...edge, backgroundColor: colors.line }))
     if (sheet.facts) this._detail.appendChild(this._details(contact, msg))
     for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
     if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
@@ -1616,14 +1617,14 @@ export default class Thread {
   }
 
   // Those side by side, the first filled in the colour the message box's own
-  // send has for it.
+  // send has for it, the other in its outline: amber is one others can read.
   _again(contact: Contact, msg: Message): any[] {
     return this._ways(contact, msg).map(({ word, locked, send }, i) => {
       const color = lockColor(locked)
       const look =
         i === 0
           ? { ...primary(), backgroundColor: color, borderColor: color }
-          : { ...chip(colors.text), borderColor: colors.edge }
+          : chip(locked ? colors.text : colors.irc)
       return button(word, () => this._act(send), {
         ...look,
         ...WIDE,
