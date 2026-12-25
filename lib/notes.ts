@@ -66,8 +66,9 @@ export interface NotesJSON {
 export function backedUp(saved: NotesJSON, open: string | null = null): NotesJSON {
   const { relay } = saved
   const vault =
-    saved.vault === null
-      ? null
+    // One this ekho can't read goes as it is.
+    !isVault(saved.vault)
+      ? saved.vault
       : { ...saved.vault, name: null, sealed: null, open, backed: open !== null }
   return { ...saved, vault, backed: true, named: relay, astray: relay === null, relays: {} }
 }

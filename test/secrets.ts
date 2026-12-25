@@ -3,7 +3,7 @@ import EventEmitter from 'bare-events'
 import native from 'bare-native'
 import b4a from 'b4a'
 import Messenger from '../lib/messenger.ts'
-import Notes, { backedUp } from '../lib/notes.ts'
+import Notes, { backedUp, newId } from '../lib/notes.ts'
 import Secrets, { LONGEST } from '../lib/secrets.ts'
 import type { Lock } from '../lib/secrets.ts'
 import { fresh } from '../lib/setup.ts'
@@ -37,8 +37,9 @@ class Phone implements Lock {
   async seal(name: string, data: Uint8Array, title: string) {
     await settle()
     this.asked.push(title)
-    if (!this.willing) return null
+    // Its key is made before the finger is asked for.
     this.keys.set(name, b4a.from(data))
+    if (!this.willing) return null
     return b4a.from(name)
   }
 
@@ -326,6 +327,53 @@ test('secrets: with a new key since, those from before are locked to it', async 
   t.equal(await secrets.read(secrets.list()[0].id), '4471')
 })
 
+test('secrets: one that is no secret stops nothing', async (t) => {
+  const { notes, secrets, phone, file } = await ready()
+  secrets.add('garage', '4471')
+  const [good] = notes.bodies()
+  // Whoever has the notes' key can write any of these.
+  for (const locked of [5, null, 'not base64!', '']) {
+    notes.put({ ...good, id: newId(), locked } as never)
+  }
+  for (const words of [{}, 5, true, ['a']]) secrets.add('odd', words as never)
+  for (const { id, name } of secrets.list().filter((s) => s.name === 'odd' || s.id !== good.id)) {
+    try {
+      await secrets.read(id)
+      t.fail(name)
+    } catch (err) {
+      t.equal((err as { code: string }).code, 'DAMAGED')
+    }
+  }
+  phone.keys.clear()
+  secrets.check()
+  await secrets.setUp()
+  t.ok(secrets.older)
+  t.ok(await secrets.recover(file.vault))
+  t.equal(await secrets.read(good.id), '4471')
+})
+
+test('secrets: no key is left on the phone that is not in use, and one in use stays', async (t) => {
+  const { notes, secrets, phone } = await ready()
+  const before = notes.vault!
+  t.ok(await secrets.setUp())
+  t.equal(notes.vault, before)
+  phone.keys.clear()
+  secrets.check()
+  phone.willing = false
+  t.notOk(await secrets.setUp())
+  t.equal(phone.keys.size, 0)
+  phone.willing = true
+  t.ok(await secrets.setUp())
+  t.deepStrictEqual([...phone.keys.keys()], [notes.vault!.name])
+})
+
+test('secrets: a vault a newer ekho wrote goes in a backup as it is', async (t) => {
+  const { notes } = await ready()
+  const vault = { v: 2, open: 'aa' }
+  const again = new Notes({ saved: { ...saved(notes), vault } as never })
+  t.deepStrictEqual(backedUp(again.toJSON()).vault as unknown, vault)
+})
+
 test('secrets: a vault that is not one is left out, and what is locked stays', async (t) => {
   const { notes, secrets, phone, file } = await ready()
   secrets.add('garage', '4471')
@@ -417,8 +465,18 @@ test('secrets: a passphrase that guards them is longer, and copied as one is', a
   t.ok(/at least 24/.test(shown(ui)))
   await press(ui, 'Copy')
   t.equal(phone.copied, 'my own passphrase')
+  t.ok(/clears it in a minute/i.test(shown(ui)))
   phone.keys.clear()
   secrets.check()
   ui.render()
   t.ok(/can't be opened with this backup/i.test(shown(ui)))
+
+  // Started again with a new key: those from before are said too.
+  secrets.add('garage', '4471')
+  await secrets.setUp()
+  ui.render()
+  t.ok(/locked with a key from before/i.test(shown(ui)))
+  secrets.remove(secrets.list()[0].id)
+  ui.render()
+  t.notOk(/key from before/i.test(shown(ui)))
 })

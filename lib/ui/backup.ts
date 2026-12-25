@@ -51,6 +51,8 @@ export default class BackupScreen {
   // The words we put there, to change while nobody has.
   _given: string
   _short: boolean
+  // They're on the clipboard for a minute, as a secret is.
+  _copied: boolean
   // What's on it, as `Backups.shown` says.
   _shown: string | null
 
@@ -62,6 +64,7 @@ export default class BackupScreen {
     this._words = phrase('a passphrase')
     this._given = ''
     this._short = false
+    this._copied = false
     this._shown = null
     this.root = view({ flex: 1 }, [titleBar(this._back, 'backup'), this._body])
   }
@@ -71,8 +74,9 @@ export default class BackupScreen {
     const backups = this.ui.backups!
     this._back.style = { ...this._back.style, display: this.ui.compact ? 'flex' : 'none' }
     if (this._words.value === this._given) this._words.value = this._given = backups.suggestion()
-    const lost = this._lost()
-    const shown = [backups.shown, this._short, lost, this._least()].join()
+    const older = this.ui.secrets?.older === true
+    const now = [this._short, this._copied, this._lost(), older, this._least()]
+    const shown = [backups.shown, ...now].join()
     if (shown === this._shown) return
     this._shown = shown
     detach(this._words)
@@ -104,10 +108,12 @@ export default class BackupScreen {
         })
       ])
     )
+    if (this._copied) content.appendChild(note('copied. ekho clears it in a minute.'))
     content.appendChild(
       note('write these words down, or use your own. without them nobody can open the backup.')
     )
     if (this._lost()) content.appendChild(note(LACKS))
+    else if (this.ui.secrets?.older === true) content.appendChild(note(OLDER))
     if (backups.making) content.appendChild(note('backing up…', colors.muted))
     else content.appendChild(button('back up', () => this.make(), primary()))
     if (this._short) {
@@ -119,7 +125,7 @@ export default class BackupScreen {
         note('saved in your downloads: ' + backups.made, colors.accent, [backups.made])
       )
       content.appendChild(note('it opens with: ' + backups.opens, colors.text, [backups.opens!]))
-      if (backups.lacking && !this._lost()) content.appendChild(note(LACKS))
+      if (backups.lacking && !this._lost()) content.appendChild(note(NOT_NOW))
     }
   }
 
@@ -135,11 +141,14 @@ export default class BackupScreen {
 
   // As a secret is where there's a way to, as it opens them all.
   _copy(said: string): void {
-    if (this.ui.secrets === null) Clipboard.setString(said)
-    else this.ui.secrets.copy(said)
+    if (this.ui.secrets === null) return Clipboard.setString(said)
+    this.ui.secrets.copy(said)
+    this._copied = true
+    this.render()
   }
 
   make(): void {
+    this._copied = false
     this._short = normal(this._words.value).length < this._least()
     if (!this._short) void this.ui.backups!.make(this._words.value)
     this.ui.render()
@@ -151,6 +160,12 @@ const LONGER = 24
 
 const LACKS =
   "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."
+
+const OLDER =
+  'some of your secrets are locked with a key from before, which this backup won\'t have. keep the older backup too, or get that key back from it first: open secrets and tap "get an older key from a backup".'
+
+const NOT_NOW =
+  "your secrets can't be opened with this one: their key couldn't be had just now. back up again to try once more."
 
 // Picking a backup, its passphrase, and what happens next: in settings, and
 // on the first run (`first`), where there's nothing yet to replace.

@@ -20,6 +20,9 @@ if (lock.ready()) {
   const opened = await lock.open('my key', sealed, 'Open your secrets')
 }
 
+lock.has('my key') // whether it's still there, asking for nothing: taking the screen lock off ends it
+lock.forget('my key')
+
 lock.copy('hunter2', 60_000) // not shown as it's copied, cleared after a minute
 lock.hide(view, true) // no screenshots while it's on
 ```

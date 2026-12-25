@@ -2023,7 +2023,9 @@ function startNotes() {
   if (secrets.standing === 'restored') setTimeout(lockSecrets, 2000)
 }
 function lockSecrets() {
-  if (!ui.visible || secrets!.standing !== 'restored') return
+  let restored = false
+  guard('secrets', () => (restored = secrets!.standing === 'restored'))
+  if (!ui.visible || !restored) return
   secrets!.setUp().catch((err) => console.warn('secrets: ' + (err as Error).message))
 }
 function makeNotes(): Notes {

@@ -166,11 +166,14 @@ public class LockBridge {
   }
 
   private static byte[] sealed(Cipher cipher, byte[] data) throws Exception {
-    byte[] body = cipher.doFinal(data);
-    byte[] all = Arrays.copyOf(cipher.getIV(), IV + body.length);
-    System.arraycopy(body, 0, all, IV, body.length);
-    Arrays.fill(data, (byte) 0);
-    return all;
+    try {
+      byte[] body = cipher.doFinal(data);
+      byte[] all = Arrays.copyOf(cipher.getIV(), IV + body.length);
+      System.arraycopy(body, 0, all, IV, body.length);
+      return all;
+    } finally {
+      Arrays.fill(data, (byte) 0);
+    }
   }
 
   private static byte[] opened(Cipher cipher, byte[] data) throws Exception {

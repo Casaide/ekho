@@ -7,6 +7,7 @@
 #   hidden   the window is kept out of screenshots while they're on it
 #   copied   pasted at first, and nothing is left to paste after a minute
 #   gone     the screen lock taken off, ekho says the key is no longer there
+#   back     the key taken from the backup, and the secret opens again
 #
 #   sh scripts/secrets-android.sh build/ekho.apk
 # Needs adb and an emulator image that allows `adb root`.
@@ -51,14 +52,13 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     if said and re.search(sys.argv[2], said.group(1)):
         a, b, c, d = map(int, re.findall(r"\d+", re.search(r"bounds=\"([^\"]*)\"", node).group(1)))
         print((a + c) // 2, (b + d) // 2)
-        break
 ' "$1" "$2"
 }
 
 # press <attribute> <pattern>: waits for it to show, ten tries.
 press() {
   for _ in $(seq 10); do
-    at=$(middle "$1" "$2")
+    at=$(middle "$1" "$2" | head -1)
     [ -n "$at" ] && adb shell input tap $at && return 0
     sleep 1
   done
@@ -67,6 +67,13 @@ press() {
   shot stuck
   adb logcat -d | grep -iE "Biometric|Keystore|bare" | cut -c1-250 | tail -40 || true
   return 1
+}
+
+# tab <notes|secrets>: the half of the page, whose title says one of them too.
+tab() {
+  at=$(middle text "^$1\$" | tail -1)
+  adb shell input tap $at
+  sleep 2
 }
 
 shows() {
@@ -149,13 +156,12 @@ vault() {
 }
 
 # The page's icon has no words: it's right of the title.
-at=$(middle text 'chats$')
+at=$(middle text 'chats$' | head -1)
 adb shell input tap 697 "${at#* }"
 sleep 2
 check 'not hidden: notes' "$([ "$(secure)" = 0 ] && echo 1 || echo 0)"
 shot notes
-press text '^secrets$'
-sleep 2
+tab secrets
 shot secrets-new
 check 'hidden: secrets' "$(secure)"
 
@@ -174,6 +180,7 @@ check 'backup: declined, and why' "$(shows 'needs your fingerprint or screen loc
 press text '^back up$'
 unlock
 check 'backup: made' "$(shows '^saved in your downloads')"
+words=$(adb shell cat /sdcard/ui.xml | grep -o 'it opens with: [^"]*' | head -1 | sed 's/it opens with: //')
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
@@ -201,7 +208,7 @@ unlock
 press text '^copy$'
 sleep 1
 
-press text '^notes$'
+tab notes
 press text '^write a note$'
 adb shell input keyevent 279
 check 'copied: pasted' "$(shows '^sesame$')"
@@ -216,14 +223,28 @@ sleep 1
 check 'copied: gone after a minute' "$(none sesame)"
 
 adb shell locksettings clear --old $pin
-adb shell input keyevent KEYCODE_BACK
-press text '^secrets$'
+tab secrets
 check 'gone: said, and a screen lock is asked for' "$(shows '^set a screen lock again')"
 adb shell locksettings set-pin $pin
-press text '^notes$'
-press text '^secrets$'
+tab notes
+tab secrets
 check 'gone: said' "$(shows "isn't on this phone any more")"
 check 'gone: a backup is the way back' "$(shows '^get it from a backup$')"
+
+press text '^get it from a backup$'
+sleep 5
+shot picker
+press text '^ekho-backup'
+press text '^the passphrase'
+adb shell input text "$(echo "$words" | sed 's/ /%s/g')"
+sleep 1
+shot passphrase
+press text '^get the key$'
+unlock
+check 'back: the key, from the backup' "$(shows '^tap to open$')"
+press text '^tap to open$'
+unlock
+check 'back: the secret opens' "$(shows '^sesame$')"
 
 check 'nothing crashed' "$([ "$(adb logcat -d -b crash | grep -c "$app" || true)" = 0 ] && echo 1 || echo 0)"
 if [ $failed = 1 ]; then
