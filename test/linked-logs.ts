@@ -128,6 +128,9 @@ test('a feed a Mac keeps up with is cleared on both, and nothing is missed', asy
   t.ok(await until(() => (mac.linker.devices.saved.hub!.from ?? 0) > 0), 'and on the Mac')
   await settle()
   t.equal(await (phone.devices.feed as any).has(0), false)
+  const held = phone.held()
+  t.ok(held.bytes > 0 && held.bytes < (phone.devices.feed as any).byteLength)
+  t.equal(held.old, null)
   t.equal(await mac.linker.devices.hubFeed.has(0), false, 'not fetched again')
 })
 
@@ -189,6 +192,7 @@ test('with a Mac on an older ekho linked, nothing is cleared', async (t) => {
   await settle()
   await phone.hub!.flushed()
   t.equal(phone.devices.saved.feedFrom, undefined)
+  t.equal(phone.held().old, 'mac', 'and which one it is can be said')
   t.equal(await (phone.devices.feed as any).has(0), true)
 })
 
@@ -311,8 +315,9 @@ test('an always-on device’s history is cleared on both once read, and how it i
     t.ok(await until(() => device.history!.read === length))
     t.ok(await until(() => phone.pushes.get('pi')?.read === length))
     await phone.trim()
-    t.equal(device.history!.from, length, 'gone from the phone')
-    return length
+    t.equal(device.history!.from, length - 1, 'gone from the phone, but the last')
+    t.ok(phone.held().bytes < history.byteLength / 10, 'and not counted')
+    return length - 1
   }
   const first = await lines()
   const push = phone.pushes.get('pi')!
@@ -325,7 +330,7 @@ test('an always-on device’s history is cleared on both once read, and how it i
   t.equal(await history.has(first), true)
 
   const [{ core }] = [...phone._histories.values()]
-  t.equal(await core.has(first), false, 'not fetched again')
+  t.equal(await core.has(first - 5), false, 'not fetched again')
   const { said } = device.history!
   t.ok(said!.irc !== undefined && said!.push !== undefined)
   t.equal(await core.has(said!.irc), true)

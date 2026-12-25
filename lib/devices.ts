@@ -29,6 +29,8 @@ export interface Remote {
 // carrier last spoke of itself, by its network.
 export interface Cleared {
   from?: number
+  // About how many bytes that was.
+  freed?: number
   said?: { [network: string]: number }
 }
 
@@ -97,7 +99,7 @@ export interface Saved {
   goneKeys?: string[]
   // As the hub: how big the feed was once it last started anew, what that
   // took, in bytes, and up to which entry it's gone.
-  feedFrom?: { bytes: number; size: number; cleared: number }
+  feedFrom?: { bytes: number; size: number; cleared: number; freed?: number }
   // Deleted, with the disk's space not given back yet: when that was last
   // tried, or 0.
   loose?: number
@@ -127,6 +129,7 @@ export interface Saved {
         // `from` is gone here.
         start?: number
         from?: number
+        freed?: number
         synced?: boolean
         // Whether the hub can delete a chat at once, as it last said.
         drops?: boolean
@@ -589,6 +592,8 @@ export default class Devices extends EventEmitter {
 
     // Linked to another before: that one is let go only now.
     if (this.saved.hub !== null) this.unlink()
+    // What an always-on device reads of the phone is never cleared.
+    if (opts.keeps === undefined) await this.forgetCopy(feed.key)
     this._leave(ownName('outbox', this.saved.outbox))
     this._leave(ownName('history', this.saved.history!))
     this.saved.outbox = outboxKey
@@ -607,8 +612,6 @@ export default class Devices extends EventEmitter {
       start: 0
     }
     this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
-    // What an always-on device reads of the phone is never cleared.
-    if (opts.keeps === undefined) await this.forgetCopy(feed.key)
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this._needLinks()
@@ -646,15 +649,16 @@ export default class Devices extends EventEmitter {
 
   // What's before `to` of a device's core, read and done with, gone here, but for
   // the entries in `keep`. Whether it is.
-  async trim(core: any, ref: { from?: number }, to: number, keep: number[] = []): Promise<boolean> {
+  async trim(core: any, ref: Cleared, to: number, keep: number[] = []): Promise<boolean> {
     if (to <= (ref.from ?? 0)) return false
+    ref.freed = freed(core, ref.from ?? 0, ref.freed, to)
     ref.from = to
     // Saved first: read again from before, it would wait for what's gone.
     if (!this.save()) return false
     // Asked for from there on only, or it all comes again.
     this._download(core, to)
     let start = 0
-    for (const index of [...keep].sort((a, b) => a - b)) {
+    for (const index of keep.filter((k) => k < to).sort((a, b) => a - b)) {
       await core.clear(start, index)
       start = index + 1
     }
@@ -668,6 +672,7 @@ export default class Devices extends EventEmitter {
   async trimFeed(to: number): Promise<void> {
     const { feedFrom } = this.saved
     if (feedFrom === undefined || to <= feedFrom.cleared) return
+    feedFrom.freed = freed(this.feed, feedFrom.cleared, feedFrom.freed, to)
     feedFrom.cleared = to
     // Known first, so no device too old for it is linked to what's left.
     if (!this.save()) return
@@ -794,7 +799,7 @@ export default class Devices extends EventEmitter {
         this.emit('warning', err)
       }
     }
-    this.saved.loose = 0
+    if (kept.size < cores.length) this.saved.loose = 0
     this.saved.gone = this.saved.gone?.filter((name) => kept.has(name) || !gone.includes(name))
     this.saved.goneKeys = this.saved.goneKeys?.filter(
       (key) => kept.has(key) || !theirs.includes(key)
@@ -967,8 +972,8 @@ export default class Devices extends EventEmitter {
         await this.swarm.destroy()
       }
     } finally {
-      // Closed under a compaction, RocksDB ends the process. Not waited for
-      // for good: asleep, what's left to delete never is.
+      // Closed just as cores are deleted and compacted, RocksDB has ended the
+      // process. Not waited for for good: asleep, what's left never is.
       await within(this._sweeping, CLOSE)
       await this.store.close()
     }
@@ -1158,6 +1163,12 @@ function random(): string {
 // A 32-byte key, hex.
 function isHex(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+}
+
+// About how many bytes are gone once entries `from` to `to` are too, taking
+// those left to be of a size.
+function freed(core: any, from: number, before = 0, to: number): number {
+  return Math.round(before + ((core.byteLength - before) * (to - from)) / (core.length - from))
 }
 
 function noop() {}

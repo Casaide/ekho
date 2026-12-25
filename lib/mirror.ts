@@ -68,7 +68,7 @@ export default class Mirror extends EventEmitter {
 
     this._applying = false
     this._closed = false
-    this._onappend = () => this.update()
+    this._onappend = () => this.update().catch(unlessClosed)
     this._tail = Promise.resolve()
 
     // As it last said.
@@ -87,11 +87,7 @@ export default class Mirror extends EventEmitter {
       }
       this._tail = this._tail.then(() => outbox.append(writeCommand(command)))
     }
-<<<<<<< HEAD
     feed.on('append', this._onappend)
-=======
-    feed.on('append', () => this.update().catch(unlessClosed))
->>>>>>> origin/main
   }
 
   // Apply what's new in the feed. Resolves once caught up.

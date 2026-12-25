@@ -288,7 +288,8 @@ export default class Hub extends EventEmitter {
     this.start = 0
     // Before anything is written to it.
     this._tail = this._tail.then(async () => {
-      if (feed.length > 0) this.start = (await feed.get(feed.length - 1)).start ?? 0
+      const last = feed.length > 0 ? await feed.get(feed.length - 1) : null
+      this.start = last?.start ?? 0
     })
     this._writing.clear()
     this.profiles?.feed(feedKey)

@@ -119,12 +119,19 @@ export default class StorageScreen {
 
   _all(content: any, sizes: Sizes): void {
     const spoken = Object.values(sizes.languages).reduce((all, n) => all + n, 0)
-    const rest = sizes.total - sizes.photos - sizes.previews - spoken - sizes.files
+    const left = sizes.total - sizes.photos - sizes.previews - spoken - sizes.files
+    const said = Object.values(sizes.chats).reduce((all, chat) => all + chat.messages, 0)
+    // Counted by what's in them, not by their files: never more than there is.
+    const messages = Math.min(said, left)
+    const linked = Math.min(sizes.linked?.bytes ?? 0, left - messages)
+    const rest = left - messages - linked
     const kinds: [number, string][] = [
       [sizes.photos, colors.accent],
       [sizes.previews, colors.nostr],
       [spoken, colors.geo],
       [sizes.files, colors.ntfy],
+      [messages, colors.accent],
+      [linked, colors.lora],
       [rest, colors.muted]
     ]
     content.appendChild(
@@ -142,6 +149,7 @@ export default class StorageScreen {
     const { storage } = this.ui
     const waiting = this._waiting()
     const names = waiting === null ? [] : [waiting.who]
+    const old = sizes.linked?.old ?? null
     content.appendChild(
       group([
         row('photos in chats', counted(sizes.pictured, 'photo'), sizes.photos, colors.accent),
@@ -164,7 +172,22 @@ export default class StorageScreen {
         ...(waiting === null
           ? []
           : [row('files being sent', waiting.words, sizes.files, colors.ntfy, null, names)]),
-        row('messages and the rest', '', rest, colors.muted)
+        row('messages', 'the words in your chats', messages, colors.accent),
+        ...(linked === 0
+          ? []
+          : [
+              row(
+                'for linked devices',
+                old === null
+                  ? "goes once they've read it"
+                  : `shrinks once ekho on ${old} is updated`,
+                linked,
+                colors.lora,
+                null,
+                old === null ? [] : [old]
+              )
+            ]),
+        row("ekho's own files", 'they grow and shrink by themselves', rest, colors.muted)
       ])
     )
 

@@ -331,39 +331,63 @@ export default class Linker extends EventEmitter {
   }
 
   // The feed grows with all that's said and heard. Every so often it starts
-  // anew with the whole state, and what's before the last time it did goes. Not
+  // anew with the whole state, and what's before goes. Not
   // while a device that reads it hasn't come that far: Hypercore clears what
   // proves the feed's length with it, so one behind could never catch up. Nor just after
   // it has, as one that loses power then may lose the end of what it read.
   _grown(hub: Hub, feed: any): void {
     if (this._restarting || hub !== this.hub || feed !== this.devices.feed) return
-    const { bytes, size } = this.devices.saved.feedFrom ?? { bytes: 0, size: 0 }
-    if (feed.byteLength - bytes < Math.max(this.most, 4 * size)) return
-    // Undefined on one too old to say.
-    const { start } = hub
-    const now = Date.now()
-    const past = (d: Device) =>
-      d.starts !== undefined &&
-      d.starts >= start &&
-      (start === 0 || Math.abs(now - (d.startsAt ?? 0)) >= this.settled)
-    if (!this._readers().every(past)) return
+    const { bytes, size, cleared } = this.devices.saved.feedFrom ?? {
+      bytes: 0,
+      size: 0,
+      cleared: 0
+    }
+    const old = hub.start > cleared
+    if (!old && feed.byteLength - bytes < Math.max(this.most, 4 * size)) return
+    if (!this._past(hub.start)) return
     this._restarting = true
-    this._restart(hub, feed)
-      .catch((err) => this.devices.emit('warning', err))
-      .finally(() => (this._restarting = false))
+    const done = old ? this._clear(hub.start) : this._restart(hub, feed)
+    done.catch((err) => this.devices.emit('warning', err)).finally(() => (this._restarting = false))
+  }
+
+  // Whether every device that reads the feed has been past there a while.
+  _past(start: number): boolean {
+    const now = Date.now()
+    return this._readers().every((d) => {
+      // One too old to say.
+      if (d.starts === undefined || d.starts < start) return false
+      return start === 0 || Math.abs(now - (d.startsAt ?? 0)) >= this.settled
+    })
+  }
+
+  async _clear(start: number): Promise<void> {
+    await this.devices.trimFeed(start)
+    await this.devices.sweep()
   }
 
   async _restart(hub: Hub, feed: any): Promise<void> {
     const { saved } = this.devices
-    await this.devices.trimFeed(hub.start)
     await hub.flushed()
     const before = feed.byteLength
     await hub.restart()
     if (feed !== this.devices.feed) return
-    const cleared = saved.feedFrom?.cleared ?? 0
-    saved.feedFrom = { bytes: feed.byteLength, size: feed.byteLength - before, cleared }
+    const size = feed.byteLength - before
+    saved.feedFrom = { cleared: 0, ...saved.feedFrom, bytes: feed.byteLength, size }
     this.emit('change')
-    await this.devices.sweep()
+  }
+
+  // About how many bytes are kept here for linked devices to read, or of theirs,
+  // and one whose ekho is too old for that to be cleared.
+  held(): { bytes: number; old: string | null } {
+    const { saved, feed, hubFeed } = this.devices
+    const readers = this._readers()
+    let bytes = 0
+    if (hubFeed !== null) bytes += hubFeed.byteLength - (saved.hub?.freed ?? 0)
+    if (readers.length > 0) bytes += (feed as any).byteLength - (saved.feedFrom?.freed ?? 0)
+    for (const { core, ref } of this._histories.values()) {
+      bytes += core.byteLength - (ref.freed ?? 0)
+    }
+    return { bytes, old: readers.find((d) => d.starts === undefined)?.name ?? null }
   }
 
   _readers(): Device[] {
@@ -374,23 +398,29 @@ export default class Linker extends EventEmitter {
   // once told, there: but for what they last said of their carriers, read again
   // at each start.
   async trim(): Promise<void> {
-    for (const [swarm, { core, ref, carriers }] of this._histories) {
-      const read = Math.min(...carriers.map((c) => c.read))
-      const from = ref.from ?? 0
-      if (read - from < TRIM_LEAST) continue
-      const left = new Set(carriers.map((c) => c.network))
-      const said = { ...ref.said }
-      for (let i = read - 1; left.size > 0 && i >= from; i--) {
-        const record = await core.get(i, { wait: false }).catch(() => null)
-        if (record?.type === 'carrier' && left.delete(record.via)) said[record.via] = i
-      }
-      ref.said = said
-      if (!(await this.devices.trim(core, ref, read, Object.values(said)))) continue
-      // The time before's: should this phone lose power, and the end of what it
-      // read, it must still find that there.
-      if (from > 0) this.kept.read(swarm, b4a.toString(core.key, 'hex'), from)
+    for (const swarm of [...this._histories.keys()]) {
+      await this._trim(swarm).catch((err) => this.devices.emit('warning', err))
     }
     await this.devices.sweep()
+  }
+
+  async _trim(swarm: string): Promise<void> {
+    const { core, ref, carriers } = this._histories.get(swarm)!
+    const read = Math.min(...carriers.map((c) => c.read))
+    const from = ref.from ?? 0
+    if (read - from < TRIM_LEAST) return
+    const left = new Set(carriers.map((c) => c.network))
+    const said = { ...ref.said }
+    for (let i = read - 1; left.size > 0 && i >= from; i--) {
+      const record = await core.get(i, { wait: false }).catch(() => null)
+      if (record?.type === 'carrier' && left.delete(record.via)) said[record.via] = i
+    }
+    ref.said = said
+    // The last one read stays: Hypercore checks what's on its way against it.
+    if (!(await this.devices.trim(core, ref, read - 1, Object.values(said)))) return
+    // The time before's: should this phone lose power, and the end of what it
+    // read, it must still find that there.
+    if (from > 0) this.kept.read(swarm, b4a.toString(core.key, 'hex'), from)
   }
 
   // A feed and a history nobody reads, as an ekho before this one wrote for
