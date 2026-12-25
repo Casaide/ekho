@@ -5017,10 +5017,13 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
   lena.nodes = []
   again()
   t.notOk(sheet().includes('retry by radio'), 'they have no radio')
+  const line = () => texts(thread._list).find((s) => s.startsWith('failed'))
+  t.equal(line(), 'failed · tap to retry', 'the line offers no more than there is')
 
   Object.assign(msg, { via: 'lora', reason: 'NO_NODE' })
   again()
   t.deepStrictEqual(main(), ['send via irc'], 'the only way left')
+  t.equal(line(), 'failed · tap to send via irc')
 
   msg.text = 'far '.repeat(200)
   again()
@@ -5030,6 +5033,19 @@ test('one thing to do with a message stands out, whatever its state', (t) => {
   again()
   t.deepStrictEqual(main(), ['reply'])
   t.equal(sheet().at(-1), 'close', 'close is always the last')
+})
+
+test('a linked device offers the radio for what the phone sent by it', (t) => {
+  const { messenger, ui, hills } = hillside(t)
+  const msg = Object.assign(messenger.send(hills, 'hello')!, { via: 'lora', state: 'failed' })
+  // The phone's radio has a channel this device pairs with nothing.
+  Object.defineProperty(messenger, 'channelsKnown', { value: true })
+  const sheet = () => texts(ui._thread._detail)
+  ui._thread._toggle(msg)
+  t.notOk(sheet().includes('retry by radio'))
+  messenger.mirrored = true
+  ui.render()
+  t.ok(sheet().includes('retry by radio'))
 })
 
 test('opening what to do with a message puts the keyboard away', (t) => {

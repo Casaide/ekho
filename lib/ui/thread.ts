@@ -156,6 +156,10 @@ const REASONS: Record<string, string> = {
 
 const { Clipboard, Keyboard, TextFragment, WebView } = native
 
+// A way to send a message that failed again: what its button says, whether only
+// the two of you, or those in the channel, can read it, and what sends it.
+type Way = { word: string; locked: boolean; send: () => void }
+
 // The reactions offered first; any other can be typed.
 const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '✅', '👎', '📡']
 // How many of them show at once.
@@ -969,6 +973,8 @@ export default class Thread {
       // A picture often comes later, and saving someone puts a ring round theirs.
       ...thread.slice(-this._page).map((m) => this._lineFace(contact, m)),
       ...thread.map((m) => this._stands(contact, m)),
+      // The radio's channels, or someone's radio, may be known only later.
+      ...thread.slice(-this._page).map((m) => this._todo(contact, m)),
       ...this.ui.messenger.hidden(contact).map((m) => m.id + ':' + m.after),
       ...positions,
       // Saving someone, or getting their key, opens up their links.
@@ -1576,13 +1582,12 @@ export default class Thread {
     return view({ gap: 6 }, [row(rest), first])
   }
 
-  // Sending one that failed again, each way it can go, side by side: the way it
-  // was going first, filled in the colour the message box's own send has for it.
-  _again(contact: Contact, msg: Message): any[] {
+  // Each way one that failed can go again, the way it was going first.
+  _ways(contact: Contact, msg: Message): Way[] {
     if (msg.state !== 'failed') return []
     const { messenger } = this.ui
     const sealed = messenger.sealed(msg)
-    const ways: { word: string; locked: boolean; send: () => void }[] = []
+    const ways: Way[] = []
     if (this._retries(contact, msg)) {
       ways.push({
         word: sealed ? 'retry privately' : isPlace(contact) ? 'retry' : 'retry by radio',
@@ -1599,7 +1604,21 @@ export default class Thread {
       if (msg.via === 'irc') ways.unshift({ ...way, word: 'retry via irc' })
       else ways.push(way)
     }
-    return ways.map(({ word, locked, send }, i) => {
+    return ways
+  }
+
+  // What a tap on one that failed is for, said beside it.
+  _todo(contact: Contact, msg: Message): string {
+    const ways = this._ways(contact, msg)
+    if (ways.length === 0) return ''
+    if (ways.length > 1) return ' · tap to retry or use irc'
+    return ways[0].word.startsWith('send') ? ' · tap to send via irc' : ' · tap to retry'
+  }
+
+  // Those side by side, the first filled in the colour the message box's own
+  // send has for it.
+  _again(contact: Contact, msg: Message): any[] {
+    return this._ways(contact, msg).map(({ word, locked, send }, i) => {
       const color = lockColor(locked)
       const look =
         i === 0
@@ -1621,6 +1640,8 @@ export default class Thread {
     if (msg.reason === 'NO_NODE') return false
     if (messenger.sealed(msg) || isPlace(contact) || isRadioRoom(contact)) return true
     if (!contact.channel) return contact.nodes.length > 0
+    // The phone pairs its radio's channels: here, what it sent says there's one.
+    if (messenger.mirrored && msg.via === 'lora') return true
     return !messenger.channelsKnown || messenger.radioChannel(contact) !== null
   }
 
@@ -2106,16 +2127,10 @@ export default class Thread {
     // A file says how it stands itself.
     if (mine && msg.file === undefined) {
       // Failed says what to do; why is in the details.
-      const todo =
-        msg.reason === 'NO_NODE' && !holdsKey(msg.text)
-          ? 'tap to send via irc'
-          : contact.machine !== null || isPlace(contact) || msg.via === 'irc' || holdsKey(msg.text)
-            ? 'tap to retry'
-            : 'tap to retry or use irc'
       head.push(
         text(
           failed
-            ? style.say('failed · ' + todo)
+            ? style.say('failed' + this._todo(contact, msg))
             : msg.bridged !== undefined
               ? style.say('yours · copied from ' + msg.bridged, [msg.bridged])
               : isWaiting(msg)
@@ -3073,6 +3088,7 @@ export default class Thread {
       msg.text.length,
       msg.state,
       msg.reason,
+      this._todo(contact, msg),
       msg.file === undefined ? '' : this._fileKey(contact, msg),
       msg.also,
       msg.link,
