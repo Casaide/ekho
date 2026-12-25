@@ -1169,7 +1169,12 @@ export default class Ui extends EventEmitter {
       this._history = []
       this.page = this.tab
     }
-    this.select(contact)
+    this.goTo(contact)
+  }
+
+  // From a tap: its page at once, and what's in it straight after.
+  goTo(contact: Contact): void {
+    this.select(contact, true)
   }
 
   // From a notification, or as ekho starts: in its place at once, with
@@ -1180,7 +1185,7 @@ export default class Ui extends EventEmitter {
     this._still = false
   }
 
-  select(contact: Contact | null): void {
+  select(contact: Contact | null, soon = false): void {
     // Nothing to write to them alone: who they are, and where they're met.
     if (contact !== null && onlyInPlaces(contact)) return this.showInfo(contact)
     // Over whoever's info or chat what was shared was opened from.
@@ -1212,8 +1217,12 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened(contact)
-    this._feed.opened()
+    // Only the screen it's on has anything to wait for: what the others hold
+    // is still theirs.
+    const feed = isTopic(contact)
+    this._thread.opened(contact, soon && first === 'thread' && !feed)
+    if (feed) this._feed.opened(contact, soon)
+    if (first === 'controls') this._controls.opened(contact, soon)
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
     if (this.messenger.routeFor(contact) === 'log' && !this.closeBy().includes(contact)) {

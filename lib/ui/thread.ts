@@ -89,6 +89,7 @@ import {
   font,
   fitted,
   clear,
+  cover,
   placeholder,
   detach,
   restyle,
@@ -347,6 +348,10 @@ export default class Thread {
   // How many more to a screenful, just opened.
   _filling: boolean
   _laying: ReturnType<typeof setTimeout> | null
+  // The chat a tap just opened, whose page shows with nothing in it yet, and
+  // what's over the list until a screenful is (`_bring`).
+  _opening: string | null
+  _cover: any
   _earlier: any
   _pad: any
   _contentHeight: number
@@ -470,6 +475,8 @@ export default class Thread {
     this._page = 0
     this._filling = false
     this._laying = null
+    this._opening = null
+    this._cover = cover()
     this._earlier = link('show earlier messages', () => this.earlier(), {
       color: colors.accent,
       fontSize: 12,
@@ -616,7 +623,7 @@ export default class Thread {
     this._grow()
 
     this._about = icon('info', () => this.ui.toggleInfo())
-    this._controls = button('controls', () => this.ui.select(this.ui.selected), chip(colors.accent))
+    this._controls = button('controls', () => this.ui.goTo(this.ui.selected!), chip(colors.accent))
     this.root = view({ flex: 1 }, [
       topBar([
         this._back,
@@ -642,7 +649,7 @@ export default class Thread {
       ]),
       this._told,
       this._request,
-      this._list,
+      view({ flex: 1 }, [this._list, this._cover]),
       this._detail,
       this._composer.root,
       this.offers.root,
@@ -920,7 +927,6 @@ export default class Thread {
     })
     this._renderRequest(contact)
 
-    this._reacted = this.ui.messenger.reactions(contact)
     // A reply belongs to its conversation.
     if (this._replyTo !== null && this._replyTo.contact !== contact.id) this._replyTo = null
     this._renderRoute(contact)
@@ -935,6 +941,10 @@ export default class Thread {
       for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
+    if (this._opening !== contact.id) this._opening = null
+    restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    if (this._opening !== null) return this._layLater(FRAME)
+    this._reacted = this.ui.messenger.reactions(contact)
     // Left while it was still filling in: on with it.
     if (this._page > 0 && this._page < PAGE) this._layLater(LAY_NEXT)
     this._renderLines(contact)
@@ -1167,13 +1177,15 @@ export default class Thread {
       const contact = this.ui.selected
       // Left for another screen, or being scrolled: once it's back, or stops.
       if (contact === null || this.ui.page !== 'thread' || !this.shows(contact)) return
+      if (this._list.destroyed) return
+      if (this._opening !== null) return this._bring(contact)
       if (this._rest !== null && !this._stick) return
       this._lay(contact)
     }, wait)
   }
 
   _lay(contact: Contact): void {
-    if (this._page >= PAGE || this._list.destroyed) return
+    if (this._page >= PAGE) return
     if (whenUntouched(() => this._layLater(0))) return
     const filling = this._filling
     this._filling = false
@@ -1184,6 +1196,25 @@ export default class Thread {
     this._faces.clear()
     this._renderLines(contact)
     if (this._page < PAGE) this._layLater(filling ? LAY_FIRST : LAY_NEXT)
+  }
+
+  // A chat whose page a tap just opened: its latest messages, a few a turn so
+  // the page slides in meanwhile, and seen once they fill the screen.
+  _bring(contact: Contact): void {
+    this._reacted = this.ui.messenger.reactions(contact)
+    const thread = this._lines(contact)
+    this._page += BRING
+    if (this._page >= this._screenful(contact, thread)) {
+      this._opening = null
+      if (this._page + LAY >= thread.length) this._page = PAGE
+    }
+    this._saying.clear()
+    this._alikes.clear()
+    this._faces.clear()
+    this._renderLines(contact)
+    if (this._opening !== null) return this._layLater(0)
+    restyle(this._cover, { display: 'none' })
+    if (this._page < PAGE) this._layLater(LAY_FIRST)
   }
 
   // Each line's lock is against the chat's, which follows the route. That
@@ -1327,13 +1358,20 @@ export default class Thread {
     this._kept = !this._stick
   }
 
-  opened(contact: Contact): void {
+  opened(contact: Contact, soon = false): void {
     // Not still open under another chat, where back would seem to do nothing.
     this._open = null
     this.menu.show(false)
     this.offers.reset()
+    const here = this.shows(contact)
+    const drawn = here && this._opening === null
+    // Left before any of it was seen: from its start again.
+    if (this._opening !== null && !soon) this._page = 0
     // The one last here is still drawn, and used again.
-    if (this.shows(contact)) this._page = Math.min(PAGE, this._page)
+    if (drawn) this._page = Math.min(PAGE, this._page)
+    this._opening = soon && !drawn ? contact.id : null
+    // Not after what was still to come in the last one.
+    if (this._opening !== null) this._unlay()
     this._shown = ''
   }
 
@@ -1362,6 +1400,8 @@ export default class Thread {
     // Gone since: only so many are kept.
     if (line === null) return
     const thread = this._lines(this.ui.selected!)
+    // Drawn now, if a tap on the chat had yet to.
+    this._opening = null
     this._drop()
     this._page = Math.max(PAGE, this._page)
     while (this._page < thread.length - thread.indexOf(line)) this._page += PAGE
@@ -1419,13 +1459,17 @@ export default class Thread {
     this._toBottom()
   }
 
+  _unlay(): void {
+    if (this._laying !== null) clearTimeout(this._laying)
+    this._laying = null
+  }
+
   // No longer shown anywhere (a theme change built a new one): nothing
   // pending may touch its views.
   close(): void {
     if (this._rest !== null) clearTimeout(this._rest)
     this._rest = null
-    if (this._laying !== null) clearTimeout(this._laying)
-    this._laying = null
+    this._unlay()
     this._drop()
     this._unlight()
     if (this._typing !== null) clearTimeout(this._typing)
@@ -3826,7 +3870,7 @@ export default class Thread {
       messenger.send(them, asked.text, { via: 'irc' })
       this.say(null)
       done()
-      return this.ui.select(them)
+      return this.ui.goTo(them)
     }
 
     if (asked.name === 'join' || asked.name === 'part') {
@@ -4063,6 +4107,10 @@ const FEW = 6
 const LAY = 5
 const LAY_FIRST = 150
 const LAY_NEXT = 30
+// A page a tap opened: the wait for it to show first, then how many messages a
+// turn, until they fill the screen.
+const FRAME = 16
+const BRING = 3
 // The least a message takes, one going on from the last or not, and what each
 // more line of words adds; how wide a letter is, and how tall the list until
 // it's known.

@@ -259,6 +259,56 @@ test('it opens on as many as fill the screen, and the rest are laid above them',
   t.equal(_feed._cards.size, 40)
 })
 
+test('a tapped feed shows its page first, then its alerts', async (t: any) => {
+  const { ntfy, messenger, ui, alerts } = setup(t)
+  for (let i = 0; i < 50; i++) ntfy.hear(ALERTS, 'alert ' + i, Date.now() - (50 - i) * 1000)
+  const { _feed } = ui as any
+  const covered = () => _feed._cover.style.display !== 'none'
+  ui.pick(alerts)
+  t.ok(covered(), 'with nothing in it yet')
+  t.equal(_feed._cards.size, 0)
+  await until(() => !covered())
+  t.ok(_feed._cards.size >= 8, 'shown with ' + _feed._cards.size)
+  t.ok(texts(_feed._list).includes('alert 49'))
+  await until(() => _feed._cards.size === 40)
+
+  // Another chat between, and back: it's still drawn, and so is the chat.
+  const ana = messenger.addContact({ alias: 'ana', nicks: ['ana'] })
+  const { _thread } = ui as any
+  const settled = () => _thread._opening === null && _thread._laying === null
+  ui.back()
+  ui.pick(ana)
+  await until(settled)
+  ui.back()
+  ui.pick(alerts)
+  t.notOk(covered(), 'the feed is still there')
+  ui.back()
+  ui.pick(ana)
+  t.equal(_thread._opening, null, 'and the chat')
+  t.equal(_thread._page, 40)
+
+  // Left with only some of it brought in, for a feed, and back.
+  const bo = messenger.addContact({ alias: 'bo', nicks: ['bo'] })
+  ui.back()
+  ui.pick(bo)
+  _thread._page = 3
+  ui.back()
+  ui.pick(alerts)
+  ui.back()
+  ui.pick(bo)
+  t.equal(_thread._page, 40, 'not the few there were')
+
+  // The last feed's list still moving under a finger as another opens.
+  const other = messenger.followTopic('https://ntfy.example.org/other')
+  for (let i = 0; i < 90; i++) ntfy.hear(other.id, 'more ' + i, Date.now() - (90 - i) * 1000)
+  ui.back()
+  ui.pick(other)
+  _feed._scrolled(100)
+  await until(() => !covered())
+  t.ok(_feed._stick, 'at its end')
+  await until(() => _feed._cards.size === 40)
+})
+
 test("an alert can't hide where its links go", async (t: any) => {
   const { ntfy, ui, alerts, previews } = setup(t)
   const file = (name: string, url: string) => ({ name, url, type: 'image/png' })

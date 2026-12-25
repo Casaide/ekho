@@ -652,6 +652,22 @@ export function swipeable(node: any): any {
   return node
 }
 
+// Over a list while it fills with what was just opened: what it held before is
+// neither seen nor tapped, and taking that away needn't be waited for.
+export function cover(): any {
+  return swipeable(
+    view({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      display: 'none',
+      backgroundColor: colors.ground
+    })
+  )
+}
+
 // A finger on something pressable. A redraw rebuilds the view under it and
 // the tap is lost, so redraws wait until it lifts (`whenUntouched`). A touch
 // that never ends, on a view gone some other way, stops counting after a

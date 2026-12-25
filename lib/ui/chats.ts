@@ -549,7 +549,7 @@ export default class Chats {
     this.ui.clear(contact)
     this._tell('removed ' + name + '. nothing in it is deleted.', name, () => {
       this.ui.putBack(contact, was)
-      if (open && this.ui.selected === null) this.ui.select(contact)
+      if (open && this.ui.selected === null) this.ui.goTo(contact)
     })
   }
 
