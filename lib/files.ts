@@ -737,6 +737,7 @@ export default class Files extends EventEmitter {
       before = start
       for (let i = start; i < end; i++) if (await core.has(i)) before++
       if (run.stopped) return false
+      if (wrong) break
       // False when it's closed: never taken as having arrived.
       const arrived = await core.download({ start, end }).done()
       if (run.stopped) return false
