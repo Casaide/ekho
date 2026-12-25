@@ -112,8 +112,10 @@ import {
   topBar,
   titled,
   primary,
-  avatar
+  avatar,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 
 // The most a LoRa text can hold (bare-meshtastic's MAX_PAYLOAD is 233 bytes),
 // with room to spare, and what motaba passes on to the mesh from IRC.
@@ -1586,8 +1588,10 @@ export default class Thread {
     const { box: was } = this._sheet
     if (was !== null && !was.destroyed) this._sheet.down = was.contentOffset.y
     this._sheet.box = null
-    detach(this._emoji)
-    clear(this._detail)
+    redraw(this._detail, [this._emoji], (content) => this._drawDetail(content, contact))
+  }
+
+  _drawDetail(content: Content, contact: Contact): void {
     const msg = this._open
     // Gone from this thread (another conversation, or joined away).
     if (msg === null || !this.ui.messenger.thread(contact).some((m) => m.id === msg.id)) {
@@ -1607,15 +1611,15 @@ export default class Thread {
     }
     // A line over it alone: the message box under it has its own.
     const edge = { position: 'absolute', top: 0, left: 0, right: 0, height: 1 }
-    this._detail.appendChild(view({ ...edge, backgroundColor: colors.line }))
-    if (sheet.facts) this._detail.appendChild(this._details(contact, msg))
-    for (const node of this._wrongs(contact, msg)) this._detail.appendChild(node)
-    if (msg.state === 'received' && sheet.emoji) this._detail.appendChild(this._emoji)
-    if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
+    content.appendChild(view({ ...edge, backgroundColor: colors.line }))
+    if (sheet.facts) content.appendChild(this._details(contact, msg))
+    for (const node of this._wrongs(contact, msg)) content.appendChild(node)
+    if (msg.state === 'received' && sheet.emoji) content.appendChild(this._emoji)
+    if (msg.state === 'received') content.appendChild(this._picks(msg))
     const again = this._again(contact, msg)
-    if (again.length > 0) this._detail.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
+    if (again.length > 0) content.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
     for (const row of this._actions(contact, msg, again.length === 0)) {
-      this._detail.appendChild(this._row(row))
+      content.appendChild(this._row(row))
     }
   }
 

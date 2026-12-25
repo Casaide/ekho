@@ -42,7 +42,6 @@ import {
   chip,
   primary,
   clear,
-  detach,
   label,
   ago,
   back,
@@ -56,8 +55,10 @@ import {
   titled,
   barButton,
   dayLabel,
-  date
+  date,
+  redraw
 } from './kit.ts'
+import type { Content } from './kit.ts'
 import style from './style.ts'
 
 // People listed under a channel; the contacts tab has everyone.
@@ -78,6 +79,8 @@ export default class ContactScreen {
   _crumb: any
   _where: any
   _body: any
+  // What's on it, while it's drawn.
+  _page: Content
   _alias: any
   // "Same person as": the search, what it found, and for whom.
   _same: any
@@ -164,6 +167,7 @@ export default class ContactScreen {
     ])
 
     this._body = scroll({ padding: 18, gap: 14 })
+    this._page = this._body.content
     this._editButton = view({})
     this._pin = view({})
 
@@ -202,7 +206,7 @@ export default class ContactScreen {
   // Only where its key keeps others out; a linked device leaves that to the
   // phone.
   _picture(contact: Contact, name: string): void {
-    const content = this._body.content
+    const content = this._page
     const { sharing, messenger } = this.ui
     const set = this.ui.profiling?.roomSetBy(contact) ?? null
     if (set !== null) {
@@ -280,7 +284,7 @@ export default class ContactScreen {
   _givePicture(contact: Contact): void {
     const { profiling, linking } = this.ui
     if (profiling === null || !profiling.has(contact) || linking.role === 'linked') return
-    const content = this._body.content
+    const content = this._page
     if (this.pick.error !== null) {
       content.appendChild(text(style.say(this.pick.error), { color: colors.failed, fontSize: 11 }))
     }
@@ -295,7 +299,7 @@ export default class ContactScreen {
   _members(contact: Contact): void {
     const { sharing, messenger, profiling } = this.ui
     if (!sharing?.has(contact.id) || profiling === null) return
-    const content = this._body.content
+    const content = this._page
     const members = sharing.members(contact.id)
     const count =
       members.length === 0
@@ -400,7 +404,7 @@ export default class ContactScreen {
   _leave(contact: Contact, name: string): void {
     const index = this._slot(contact)
     if (index === null) return
-    const { content } = this._body
+    const content = this._page
     const leaving = this._leaving?.of === contact.id ? this._leaving : null
     const step = (next: ContactScreen['_leaving']) => {
       this._leaving = next
@@ -449,7 +453,7 @@ export default class ContactScreen {
   // name you, so there it's every message or none.
   _notify(contact: Contact): void {
     const { messenger } = this.ui
-    const content = this._body.content
+    const content = this._page
     const now = messenger.notifies(contact)
     const choices: Notify[] = isTopic(contact) ? ['all', 'none'] : ['all', 'names', 'none']
     content.appendChild(label('notify me about'))
@@ -469,14 +473,6 @@ export default class ContactScreen {
       )
     )
     content.appendChild(says(NOTIFY[now].what))
-  }
-
-  // Writing to a topic, here rather than under its alerts: it's seldom done,
-  // and nobody's there to talk to. What's drawn so far goes above it.
-  _posting(content: any): void {
-    if (this._poster.parent === null) return content.appendChild(this._poster)
-    const above = content.children.filter((node: any) => node !== this._poster)
-    above.forEach((node: any, i: number) => content.insertChild(node, i))
   }
 
   // Words shared from another app, to post once they're looked over.
@@ -521,7 +517,7 @@ export default class ContactScreen {
     const radio = this.ui.radioOf(nick)
     if (radio === null || contact.nodes.includes(radio.id)) return
     if (this.ui.isOwn(radio.id)) return
-    const { content } = this._body
+    const content = this._page
     if (!this.ui.takesMessages(radio)) {
       content.appendChild(
         says(nick + ' is the radio ' + radio.id + ", which doesn't take messages.", [nick])
@@ -571,7 +567,7 @@ export default class ContactScreen {
     this.ui.askReal(contact)
     const found = this.ui.publicOf(contact, { ask: true })
     if (found === null) return
-    const { content } = this._body
+    const content = this._page
     if (found.name !== '' && found.name !== name) {
       content.appendChild(
         text(style.say('their name: ' + found.name, [found.name]), {
@@ -599,7 +595,7 @@ export default class ContactScreen {
   // The keys got from meeting them, or from adding a machine: a plain list.
   // Nothing for anyone else, as having none is nothing against them.
   _proofs(contact: Contact, name: string): void {
-    const content = this._body.content
+    const content = this._page
     if (contact.verified === null) return
     content.appendChild(label('keys of ' + name, [name]))
     for (const proof of contact.proofs.filter((p) => p.retired === undefined)) {
@@ -700,21 +696,22 @@ export default class ContactScreen {
     this._editButton.appendChild(barButton(this._editing ? 'done' : 'edit', () => this._edit()))
     this._renderPin(contact)
 
-    if (this._editing && this._alias.value.trim() === this._named) {
+    if (this._editing && this._alias.value === this._named) {
       this._named = this._alias.value = named(contact)
     }
-    detach(this._alias)
-    detach(this._link)
-    detach(this._same)
-    detach(this._matches)
     if (this._for !== contact) {
       this._same.value = ''
       this.pick.error = null
     }
     this._for = contact
-    const content = this._body.content
-    if (!isTopic(contact) || this.pick.cropping) detach(this._poster)
-    for (const node of [...content.children]) if (node !== this._poster) node.destroy()
+    const kept = [this._alias, this._link, this._same, this._matches, this._poster]
+    redraw(this._body.content, kept, (content) => this._draw(content, contact))
+  }
+
+  _draw(content: Content, contact: Contact): void {
+    this._page = content
+    const { messenger } = this.ui
+    const { name, network } = this.ui.called(contact)
     // Picked for a channel, and another's details opened meanwhile.
     if (this.pick.cropping && this._picking !== contact) this.pick.cancel()
     if (this.pick.show(this._body)) {
@@ -775,7 +772,11 @@ export default class ContactScreen {
       this._members(contact)
       this._notify(contact)
     }
-    if (isTopic(contact)) this._posting(content)
+    if (isTopic(contact)) {
+      // Writing to it, here rather than under its alerts: it's seldom done, and
+      // nobody's there to talk to.
+      content.appendChild(this._poster)
+    }
 
     // What they say about themselves, to saved contacts, and where it came
     // from: a picture from someone you haven't met could be anyone's.
@@ -1049,7 +1050,7 @@ export default class ContactScreen {
 
   // What takes something away, at the end of the page.
   _last(words: string, onpress: () => void, names: string[] = []): void {
-    this._body.content.appendChild(
+    this._page.appendChild(
       view({ marginTop: 14 }, [group([act(words, onpress, colors.failed, names)])])
     )
   }
@@ -1083,7 +1084,7 @@ export default class ContactScreen {
   // What this page is opened for most, side by side under the name.
   _first(contact: Contact, name: string): void {
     const { messenger } = this.ui
-    const { content } = this._body
+    const content = this._page
     const does: any[] = []
     const rows: any[] = []
     // Known from Bitchat places alone, there's no writing to them but there.
@@ -1130,7 +1131,7 @@ export default class ContactScreen {
     const counts = [counted(photos, 'photo'), counted(files, 'file'), counted(links, 'link')]
     const has = counts.filter((words) => words !== '')
     if (has.length === 0) return
-    this._body.content.appendChild(
+    this._page.appendChild(
       group([
         pathRow('photos, files and links', has.join(' · '), '›', colors.text, () =>
           this.ui.showGallery()
@@ -1141,7 +1142,7 @@ export default class ContactScreen {
 
   // Who's in a channel now, as IRC says.
   _present(contact: Contact): void {
-    const { content } = this._body
+    const content = this._page
     const here = this.ui.presence.inChannel(contact.id)
     const count = here.length === 0 ? 'nobody' : here.length + ' · tap to message'
     content.appendChild(label('here now · ' + count))
@@ -1160,7 +1161,7 @@ export default class ContactScreen {
 
   // Who wrote in a place: nothing names those only reading.
   _wrote(contact: Contact): void {
-    const { content } = this._body
+    const content = this._page
     const wrote = this.ui.messenger.wrote(contact)
     content.appendChild(
       label('wrote here · ' + (wrote.length === 0 ? 'nobody yet' : wrote.length + ' · tap to open'))
@@ -1181,7 +1182,7 @@ export default class ContactScreen {
   // on a linked device the phone does that.
   _places(contact: Contact, name: string, placed: boolean): void {
     if (contact.geo.length === 0) return
-    const { content } = this._body
+    const content = this._page
     const { messenger } = this.ui
     const joined = !placed || contact.geo.length > 1
     content.appendChild(label(name + ' in bitchat places', true))
@@ -1244,7 +1245,7 @@ export default class ContactScreen {
   // saying yes to them.
   _connecting(contact: Contact, name: string): void {
     const { messenger } = this.ui
-    const { content } = this._body
+    const content = this._page
     // As shown: a tap says yes only to what they could read.
     const ask = messenger.asking(contact)
     const connect = () => {
