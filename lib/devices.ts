@@ -74,6 +74,16 @@ export interface Saved {
   feed: string
   outbox: string
   history?: string
+  // The feed is named for its key, as one started afresh is.
+  named?: boolean
+  // Where linked devices find this one, hex, when it isn't by its feed: one
+  // started afresh since they were linked.
+  topic?: string
+  // Names of cores nobody reads any more, still to be deleted.
+  gone?: string[]
+  // Deleted, with the disk's space not given back yet: when that was last
+  // tried, or 0.
+  loose?: number
   // And for its keep core (lib/keep.ts).
   keep?: string
   // How many times this device's history was started afresh, as after it
@@ -133,6 +143,13 @@ const OPEN = 10 * 60 * 1000
 
 // How long until waking the network is tried again.
 const RETRY = 5 * 1000
+
+// How long closing waits for what's being deleted.
+const CLOSE = 10_000
+
+// How long until giving the disk its space back is tried again: it writes all
+// that's left once more, so not at every start of a phone that's full.
+const COMPACT_RETRY = 24 * 60 * 60 * 1000
 
 // The P2P side of linking devices: a Corestore with this device's feed and
 // outbox, a Hyperswarm to reach the others, and blind-pairing to link one by
@@ -212,6 +229,9 @@ export default class Devices extends EventEmitter {
   _retrying: ReturnType<typeof setTimeout> | null
   // The network going quiet and coming back, one after the other.
   _turning: Promise<void>
+  _sweeping: Promise<void>
+  _closing: boolean
+  _save: () => boolean
 
   // `bootstrap`: DHT nodes to use instead of the public ones, and `linger`:
   // how long the network is kept, and `retry`: how long until waking it is
@@ -225,6 +245,7 @@ export default class Devices extends EventEmitter {
       linger?: number
       retry?: number
       strangers?: StrangersOptions
+      save?: () => boolean
     } = {}
   ) {
     super()
@@ -239,12 +260,14 @@ export default class Devices extends EventEmitter {
     this.keyPair = crypto.keyPair(seed)
     this.swarm = null
     this.pairing = null
-    // Named for the version: version 1's cores were in the clear.
-    this.feed = this.store.get({
-      name: 'feed-' + VERSION,
-      valueEncoding: 'json',
-      encryption: { key: b4a.from(this.saved.feed, 'hex') }
-    })
+    // The first is named for the version: version 1's cores were in the clear.
+    this.feed = this.saved.named
+      ? this._own('feed', this.saved.feed)
+      : this.store.get({
+          name: 'feed-' + VERSION,
+          valueEncoding: 'json',
+          encryption: { key: b4a.from(this.saved.feed, 'hex') }
+        })
     this.outbox = this._own('outbox', this.saved.outbox)
     this.history = this._own('history', this.saved.history)
     this.keep = this.store.get({
@@ -267,6 +290,9 @@ export default class Devices extends EventEmitter {
     this._retry = opts.retry ?? RETRY
     this._retrying = null
     this._turning = Promise.resolve()
+    this._sweeping = Promise.resolve()
+    this._closing = false
+    this._save = opts.save ?? (() => true)
 
     this._needLinks()
   }
@@ -390,7 +416,7 @@ export default class Devices extends EventEmitter {
     await this.outbox.ready()
     await this.history.ready()
     await this.keep.ready()
-    if (this.saved.devices.length > 0) this.swarm.join(this.feed.discoveryKey)
+    if (this.saved.devices.length > 0) this.swarm.join(this._topic())
     if (this.saved.hub !== null) await this._follow()
   }
 
@@ -435,7 +461,7 @@ export default class Devices extends EventEmitter {
         used = true
         this.saved.devices = [...this.saved.devices.filter((d) => d.swarm !== device.swarm), device]
         this._needLinks()
-        this.swarm.join(this.feed.discoveryKey)
+        this.swarm.join(this._topic())
         this._replicateAll()
         // Used up, so shown no more. Still listened on until it runs out, to
         // answer again, and to tell any other device no rather than nothing.
@@ -530,6 +556,8 @@ export default class Devices extends EventEmitter {
 
     // Linked to another before: that one is let go only now.
     if (this.saved.hub !== null) this.unlink()
+    this._leave(ownName('outbox', this.saved.outbox))
+    this._leave(ownName('history', this.saved.history!))
     this.saved.outbox = outboxKey
     this.saved.history = historyKey
     delete this.saved.fresh
@@ -579,26 +607,100 @@ export default class Devices extends EventEmitter {
   // One of this device's own cores, by its encryption key: a new key is a new
   // core.
   _own(kind: string, encryption: string): any {
-    const key = b4a.from(encryption, 'hex')
-    const name = b4a.toString(crypto.hash([b4a.from('ekho core name'), key]), 'hex').slice(0, 32)
     return this.store.get({
-      name: kind + '-' + name,
+      name: ownName(kind, encryption),
       valueEncoding: 'json',
-      encryption: { key }
+      encryption: { key: b4a.from(encryption, 'hex') }
     })
+  }
+
+  // Whether a linked device reads the feed: one that keeps IRC never does.
+  get read(): boolean {
+    return this.saved.devices.some((d) => !keepsIrc(d))
+  }
+
+  // Where linked devices find this one: the same for as long as any is linked,
+  // whatever feed it writes.
+  _topic(): Uint8Array {
+    const { topic } = this.saved
+    return topic === undefined ? this.feed.discoveryKey : b4a.from(topic, 'hex')
+  }
+
+  // A new, empty feed for the next device linked, which reads it from its
+  // start. The one before goes with the next `sweep`.
+  freshFeed(): void {
+    const { feed, named, devices } = this.saved
+    if (devices.length > 0) this.saved.topic = b4a.toString(this._topic(), 'hex')
+    else delete this.saved.topic
+    this._leave(named ? ownName('feed', feed) : 'feed-' + VERSION)
+    this.saved.feed = random()
+    this.saved.named = true
+    this.feed = this._own('feed', this.saved.feed)
+    this.emit('change')
+  }
+
+  // The same for this device's own history.
+  freshHistory(): void {
+    this._leave(ownName('history', this.saved.history!))
+    this.saved.history = random()
+    this.history = this._own('history', this.saved.history)
+    this.emit('change')
+  }
+
+  _leave(name: string): void {
+    this.saved.gone = [...(this.saved.gone ?? []), name]
+  }
+
+  // Delete the cores nobody reads any more, and give the disk their space
+  // back, which deleting alone doesn't. What fails is tried again another run.
+  sweep(): Promise<void> {
+    const failed = (err: unknown): void => {
+      this.emit('warning', err)
+    }
+    this._sweeping = this._sweeping.then(() => this._sweep()).catch(failed)
+    return this._sweeping
+  }
+
+  async _sweep(): Promise<void> {
+    await this._purge()
+    const { loose } = this.saved
+    if (this._closing || loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
+    this.saved.loose = Date.now()
+    if (!this._save()) return
+    await this.store.storage.compact({ reclaim: true })
+    delete this.saved.loose
+    this.emit('change')
+  }
+
+  async _purge(): Promise<void> {
+    const gone = [...(this.saved.gone ?? [])]
+    // Known to be gone first: one deleted and then opened again by its name
+    // would fork for whoever has the old one.
+    if (gone.length === 0 || !this._save()) return
+    for (const name of gone) {
+      const core = this.store.get({ name })
+      await core.ready()
+      await core.purge()
+    }
+    this.saved.loose = 0
+    this.saved.gone = this.saved.gone!.filter((name) => !gone.includes(name))
+    if (this.saved.gone.length === 0) delete this.saved.gone
+    this.emit('change')
   }
 
   // What a device being linked is given.
   async _answer(device: Device): Promise<object> {
+    const asks = keepsIrc(device) ? await this.asksOf(device) : null
+    await this.feed.ready()
+    // Read at once, as the feed may be another by the next moment.
     const shared = {
-      topic: b4a.toString(this.feed.discoveryKey, 'hex'),
+      topic: b4a.toString(this._topic(), 'hex'),
       swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
       ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
     }
-    if (!keepsIrc(device)) {
+    if (asks === null) {
       return { ...shared, key: b4a.toString(this.feed.key, 'hex'), encryption: this.saved.feed }
     }
-    const asks = await this.asksOf(device)
     return {
       ...shared,
       key: b4a.toString(this.keep.key, 'hex'),
@@ -633,7 +735,11 @@ export default class Devices extends EventEmitter {
   forget(device: Device): void {
     this.saved.devices = this.saved.devices.filter((d) => d !== device)
     this._drop(device.swarm)
-    if (this.saved.devices.length === 0) this.swarm.leave(this.feed.discoveryKey)
+    if (this.saved.devices.length === 0) {
+      this.swarm.leave(this._topic())
+      // The next one linked is told where.
+      delete this.saved.topic
+    }
     this._needLinks()
     this.emit('change')
   }
@@ -720,6 +826,7 @@ export default class Devices extends EventEmitter {
   }
 
   async destroy(): Promise<void> {
+    this._closing = true
     this.close()
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
@@ -733,6 +840,9 @@ export default class Devices extends EventEmitter {
         await this.swarm.destroy()
       }
     } finally {
+      // Closed under a compaction, RocksDB ends the process. Not waited for
+      // for good: asleep, what's left to delete never is.
+      await within(this._sweeping, CLOSE)
       await this.store.close()
     }
   }
@@ -775,6 +885,13 @@ export default class Devices extends EventEmitter {
   }
 }
 
+// What one of this device's own cores is called, by its encryption key.
+function ownName(kind: string, encryption: string): string {
+  const key = b4a.from(encryption, 'hex')
+  const name = crypto.hash([b4a.from('ekho core name'), key])
+  return kind + '-' + b4a.toString(name, 'hex').slice(0, 32)
+}
+
 // What a code keys: the invite's seed, and the key the invite is for, whose
 // discovery key both sides look for each other on, where anyone can see it.
 // Argon2id, a moment and 64 MB for each code tried: without it, all of them
@@ -815,6 +932,9 @@ function fresh(): Saved {
     version: VERSION,
     seed: random(),
     feed: random(),
+    // One of its own even where a state was lost and the store wasn't: written
+    // again from its start, an old feed forks for whoever has it.
+    named: true,
     outbox: random(),
     devices: [],
     hub: null
@@ -913,3 +1033,11 @@ function isHex(value: unknown): value is string {
 }
 
 function noop() {}
+
+// Resolves once it's done, or after `ms`.
+async function within(doing: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+  await Promise.race([doing, late])
+  clearTimeout(timer!)
+}

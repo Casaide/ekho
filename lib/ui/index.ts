@@ -67,6 +67,7 @@ import LookSettings from './look-settings.ts'
 import About from './about.ts'
 import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
+import StorageScreen from './storage.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
@@ -97,7 +98,11 @@ import type Attachments from '../attachments.ts'
 import type { Photo } from '../photos.ts'
 import PhotoScreen from './photo.ts'
 import GalleryScreen from './gallery.ts'
+import NotesScreen from './notes.ts'
+import NotesInfo from './notes-info.ts'
+import type Notes from '../notes.ts'
 import type Backups from '../backups.ts'
+import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
@@ -148,6 +153,8 @@ export interface UiActions {
   setNostr(on: boolean): void
   // Nostr relays, as wss:// URLs.
   addRelay(url: string): void
+  // Your notes, copied to this relay from now on, or to none.
+  copyNotes(url: string | null): void
   removeRelay(url: string): void
   // ntfy topics, as URLs.
   followTopic(url: string): void
@@ -232,6 +239,7 @@ const PAGES = [
   'radio',
   'devices',
   'backup',
+  'storage',
   'messages',
   'look',
   'about',
@@ -243,6 +251,8 @@ const PAGES = [
   'channel',
   'photo',
   'gallery',
+  'notes',
+  'notes-info',
   'places',
   'map',
   'bluetooth',
@@ -266,6 +276,8 @@ const CHAT: Page[] = ['thread', 'controls']
 
 // Every screen about whoever is selected.
 const ABOUT: Page[] = [...CHAT, 'contact', 'gallery']
+
+const NOTES: Page[] = ['notes', 'notes-info']
 
 // Where being moved to the new look is said (`_placeMoved`).
 const MOVED_ON: Page[] = [...TABS, ...CHAT]
@@ -383,6 +395,10 @@ export default class Ui extends EventEmitter {
   looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
+  // What ekho takes on the disk; the app sets it once it starts.
+  storage: Storage | null
+  // Your notes, once they've loaded; null on a linked device.
+  notes: Notes | null
   radioInfo: RadioInfo
   // The radio's battery, or the phone's radio's when linked; null while
   // there's none to say.
@@ -461,6 +477,8 @@ export default class Ui extends EventEmitter {
   reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Shown without sliding in (`arrive`).
+  _still: boolean
   // The radio behind each IRC nick a whois was asked about, by nick
   // lowercase, null when it isn't one; and when each not answered yet was
   // asked about.
@@ -505,6 +523,7 @@ export default class Ui extends EventEmitter {
   _radio!: RadioScreen
   _devices!: Devices
   _backup!: BackupScreen
+  _storage!: StorageScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
@@ -512,6 +531,8 @@ export default class Ui extends EventEmitter {
   _node!: NodeScreen
   _photo!: PhotoScreen
   _gallery!: GalleryScreen
+  _notes!: NotesScreen
+  _notesInfo!: NotesInfo
   _channel!: ChannelScreen
   _places!: PlacesScreen
   _map!: MapScreen
@@ -594,6 +615,8 @@ export default class Ui extends EventEmitter {
     this.attachments = null
     this.looking = null
     this.backups = null
+    this.storage = null
+    this.notes = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
     this.setup = opts.setup ?? fresh()
@@ -636,6 +659,7 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.reading = null
     this._depth = 0
+    this._still = false
     this._pending = null
     this._gap = 0
     this._drawn = 0
@@ -691,6 +715,7 @@ export default class Ui extends EventEmitter {
       if (this.reading === from) this.reading = to
     })
     messenger.on('forgotten', (id: string) => this._thread.forget(id))
+    messenger.on('parted', (id: string) => this._chats.left(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -736,6 +761,7 @@ export default class Ui extends EventEmitter {
       this._thread.invalidate(url)
       this.schedule()
     })
+    this.previews?.on('cleared', () => this.schedule())
     this.previews?.on('held', () => {
       if (this.page === 'gallery') this.schedule()
     })
@@ -759,6 +785,7 @@ export default class Ui extends EventEmitter {
     // they were reading.
     const typing = Date.now() - this._returned > RETURNING
     if (height > 0 && typing && this._screenFor(this.page) === this._thread) this._thread.toEnd()
+    if (height > 0 && typing && this.page === 'notes' && !this._notes.searching) this._notes.toEnd()
   }
 
   // Every screen and the frame around them, built in the theme's colours.
@@ -778,6 +805,7 @@ export default class Ui extends EventEmitter {
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._backup = new BackupScreen(this)
+    this._storage = new StorageScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
@@ -785,6 +813,8 @@ export default class Ui extends EventEmitter {
     this._node = new NodeScreen(this)
     this._photo = new PhotoScreen(this)
     this._gallery = new GalleryScreen(this)
+    this._notes = new NotesScreen(this)
+    this._notesInfo = new NotesInfo(this)
     this._channel = new ChannelScreen(this)
     this._places = new PlacesScreen(this)
     this._map = new MapScreen(this)
@@ -926,14 +956,17 @@ export default class Ui extends EventEmitter {
     const settings = this._settings.at
     const first = this._onboarding.kept()
     const login = this.form.kept()
+    const writing = this._notes.kept()
     this._log.close()
     this._thread.close()
     this._feed.close()
+    this._notes.close()
     clear(this.root)
     for (const screen of old) if (!screen.root.destroyed) screen.root.destroy()
     this.root.style = { ...this.root.style, backgroundColor: colors.ground }
     this._build()
     this._thread.restore(drafts)
+    this._notes.restore(writing)
     this._setup.channels = channels
     this._setup.joined = joined
     this._chats.requests = requests
@@ -1016,6 +1049,10 @@ export default class Ui extends EventEmitter {
       this._controls.cancel()
       return true
     }
+    if (this.page === 'storage' && this._storage.chat !== null) {
+      this._storage.look(null)
+      return true
+    }
     if (this.page === 'share') this._unshare()
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
@@ -1034,6 +1071,7 @@ export default class Ui extends EventEmitter {
       return true
     }
     if (this.page === 'thread' && this._thread.dismiss()) return true
+    if (this.page === 'notes' && this._notes.dismiss()) return true
     if (TABS.includes(this.page)) this.open('chats')
     else this.back()
     return true
@@ -1080,7 +1118,7 @@ export default class Ui extends EventEmitter {
     if (CHAT.includes(this.page)) this.reading = contact.id
     if (this.page !== 'thread') return
     if (this._thread.shows(contact)) this._thread.keep()
-    else this._thread.opened()
+    else this._thread.opened(contact)
     this.messenger.markRead(contact)
   }
 
@@ -1112,6 +1150,14 @@ export default class Ui extends EventEmitter {
       this.page = this.tab
     }
     this.select(contact)
+  }
+
+  // From a notification, or as ekho starts: in its place at once, with
+  // nothing before it sliding away.
+  arrive(contact: Contact): void {
+    this._still = true
+    this.select(contact)
+    this._still = false
   }
 
   select(contact: Contact | null): void {
@@ -1146,7 +1192,7 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened()
+    this._thread.opened(contact)
     this._feed.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
@@ -1164,7 +1210,7 @@ export default class Ui extends EventEmitter {
 
   // What happened in a room, over its controls.
   openLog(): void {
-    this._thread.opened()
+    this._thread.opened(this.selected!)
     this.open('thread')
   }
 
@@ -1280,6 +1326,38 @@ export default class Ui extends EventEmitter {
   showPhoto(msg: Message, photo: Photo): void {
     this.looking = { msg, photo, away: this.page === 'gallery' }
     this.open('photo')
+  }
+
+  setNotes(notes: Notes): void {
+    this.notes = notes
+    const changed = () => {
+      if (NOTES.includes(this.page)) this.schedule()
+    }
+    notes.on('change', changed)
+    notes.on('update', changed)
+    this.schedule()
+  }
+
+  // A linked device has none: the phone's stay on the phone.
+  get keepsNotes(): boolean {
+    return this.notes !== null && this.linking.role !== 'linked'
+  }
+
+  showNotes(): void {
+    this._notes.opened()
+    this.open('notes')
+    this._notes.toEnd()
+  }
+
+  // Words from another app, into the box they're written in.
+  shareToNotes(): void {
+    const { text: words } = this.incoming!
+    this.incoming = null
+    this.tab = 'chats'
+    this.page = 'chats'
+    this._history = []
+    this._notes.addWords(words)
+    this.showNotes()
   }
 
   // The photos, files and links in a chat with someone.
@@ -1454,6 +1532,19 @@ export default class Ui extends EventEmitter {
     if (on) delete this.cleared[contact.id]
     this.emit('pin', contact)
     this.render()
+  }
+
+  // A channel, place or topic you left, joined again: its messages are back.
+  rejoin(id: string): void {
+    if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
+    else if (id.startsWith('#')) this.actions.toggleChannel(id)
+    else this.actions.followTopic(id)
+  }
+
+  // What ekho takes on the disk, counted anew.
+  showStorage(): void {
+    this._storage.opened()
+    this.open('storage')
   }
 
   // The language what you type in a chat goes out in; null as typed.
@@ -2302,6 +2393,8 @@ export default class Ui extends EventEmitter {
       this.page = this.tab
     }
     if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
+    // Linked to a phone since: its notes stay on it.
+    if (NOTES.includes(this.page) && !this.keepsNotes) this.page = this.tab
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
@@ -2343,7 +2436,8 @@ export default class Ui extends EventEmitter {
     const before = showing.children[0] ?? null
     this._place(layout)
     const after = showing.children[0] ?? null
-    if (after !== null && before !== null && after !== before && after !== this._hint) {
+    const moves = after !== null && before !== null && after !== before && after !== this._hint
+    if (moves && !this._still) {
       enter(after, this._history.length >= this._depth ? 1 : -1)
     }
     this._depth = this._history.length
@@ -2386,6 +2480,7 @@ export default class Ui extends EventEmitter {
       this._radio,
       this._devices,
       this._backup,
+      this._storage,
       this._nostr,
       this._ntfy,
       this._machines,
@@ -2393,6 +2488,8 @@ export default class Ui extends EventEmitter {
       this._node,
       this._photo,
       this._gallery,
+      this._notes,
+      this._notesInfo,
       this._channel,
       this._places,
       this._map,
@@ -2419,6 +2516,7 @@ export default class Ui extends EventEmitter {
       radio: this._radio,
       devices: this._devices,
       backup: this._backup,
+      storage: this._storage,
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,
@@ -2426,6 +2524,8 @@ export default class Ui extends EventEmitter {
       node: this._node,
       photo: this._photo,
       gallery: this._gallery,
+      notes: this._notes,
+      'notes-info': this._notesInfo,
       channel: this._channel,
       places: this._places,
       map: this._map,

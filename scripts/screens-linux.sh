@@ -168,6 +168,14 @@ shot() {
       ;;
   esac
   case $state in *--link* | *--shared* | *trail-weather*) node docs/screenshots/previews.ts "$home/.ekho" ;; esac
+  # As much on the disk as months of use: photos, previews and a language.
+  case $state in *--left*)
+    mkdir -p "$home/.ekho/models/bg-en" "$home/.ekho/previews"
+    for photo in "$home"/.ekho/photos/*.jpg; do head -c 1300000 /dev/zero >> "$photo"; done
+    head -c 9600000 /dev/zero > "$home/.ekho/previews/1.jpg"
+    head -c 31000000 /dev/zero > "$home/.ekho/models/bg-en/model.bin"
+    ;;
+  esac
   Xvfb $display -screen 0 $((w * scale + 200))x$((h * scale + 200))x24 > /dev/null 2>&1 &
   xvfb=$!
   sleep 1
@@ -198,6 +206,10 @@ translations=--translations=$PWD/scripts/demo-translations.json
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
 shot docs/screenshots/phone-settings.png 390x844 332,32 ''
+# Notes to yourself, written there and then.
+shot docs/screenshots/phone-notes.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,770 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,770 type:Ask_Lena_about_the_solar_controller 340,815" ''
+# Where they're kept, with a relay to copy them to.
+shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28' ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
 shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
 shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
@@ -244,6 +256,8 @@ shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:ju
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
 shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
+# What ekho takes on this device, and a chat's part of it.
+shot docs/screenshots/phone-storage.png 390x844 '332,32 scroll 150,620' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
 shot docs/screenshots/phone-message.png 390x844 '110,340' '#hiking' "$translations"

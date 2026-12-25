@@ -1,8 +1,7 @@
-import fs from 'bare-fs'
-import path from 'bare-path'
 import b4a from 'b4a'
 import encodeQR from 'qr'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { drawnFile } from './drawn-file.ts'
 
 // A QR code as an image file: drawn from views it takes over a thousand,
 // slow to put on screen.
@@ -53,15 +52,9 @@ export function qrImage(value: string): Uint8Array {
 // The same as a file in `dir`, made once; null when it can't be written.
 export function qrFile(dir: string, value: string): Code | null {
   const name = b4a.toString(sha256(b4a.from(value)), 'hex')
-  const source = path.join(dir, 'code-' + name + '.bmp')
   try {
     const image = qrImage(value)
-    if (!fs.existsSync(source)) {
-      fs.mkdirSync(dir, { recursive: true })
-      // Whole or not at all: half of one would be kept for good.
-      fs.writeFileSync(source + '.new', image)
-      fs.renameSync(source + '.new', source)
-    }
+    const source = drawnFile(dir, 'code-' + name + '.bmp', () => image)
     const size = new DataView(image.buffer, image.byteOffset).getInt32(18, true)
     return { source, squares: size / PIXELS }
   } catch (err) {

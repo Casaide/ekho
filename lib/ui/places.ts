@@ -17,6 +17,7 @@ import {
 } from './kit.ts'
 import { titleBar } from './radio.ts'
 import type { Found } from '../towns.ts'
+import { inPlace, leftRow } from './left.ts'
 import style from './style.ts'
 
 // `~/settings/places`: Bitchat's location channels you follow, each a
@@ -27,12 +28,15 @@ export default class PlacesScreen {
 
   _back: any
   _body: any
+  // What's listed, in order: what you follow, and what you left lately.
+  _rows: string[]
   _cell: any
   _typing: ReturnType<typeof setTimeout> | null
   _results: any
 
   constructor(ui: Ui) {
     this.ui = ui
+    this._rows = []
     this._back = back(() => this.ui.back())
     this._cell = input('+ type a town, or a bitchat code')
     this._cell.returnKeyType = 'done'
@@ -71,8 +75,11 @@ export default class PlacesScreen {
     )
 
     const places = this.ui.setup.places
+    const left = new Map(this.ui.messenger.parted().map((one) => [one.id, one]))
+    const gone = [...left.keys()].filter((id) => id.startsWith('geo:')).map((id) => id.slice(4))
+    this._rows = inPlace(this._rows, [...places, ...gone])
     content.appendChild(label('places'))
-    if (places.length === 0) {
+    if (this._rows.length === 0) {
       content.appendChild(
         text(
           style.say(
@@ -86,7 +93,11 @@ export default class PlacesScreen {
         )
       )
     }
-    for (const cell of places) {
+    for (const cell of this._rows) {
+      if (!places.includes(cell)) {
+        content.appendChild(leftRow(this.ui, left.get('geo:' + cell)!))
+        continue
+      }
       // By its name or town, with its code and size after.
       const name = this.ui.messenger.placeName(cell)
       const code = name === '#' + cell ? '' : ' · #' + cell + ' in bitchat'

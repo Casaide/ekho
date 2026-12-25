@@ -174,7 +174,7 @@ export class RestoreForm {
       add(label('its passphrase'))
       add(this._words)
       if (!this.first) {
-        add(note('this replaces the contacts, chats and settings ekho has now.', colors.irc))
+        add(note('this replaces the contacts, chats, settings and notes ekho has now.', colors.irc))
       }
       add(note('use a backup on one phone only: remove ekho from the old one first.'))
       if (backups.restoring === 'opening') add(note('opening it…', colors.muted))

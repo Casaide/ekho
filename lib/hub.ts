@@ -1,6 +1,6 @@
 import EventEmitter from 'bare-events'
 import type Messenger from './messenger.ts'
-import type { Status } from './messenger.ts'
+import type { SavedState, Status } from './messenger.ts'
 import type { Command, Contact, Message, RadioChannel } from './types.ts'
 import type { Log } from './mirror.ts'
 import type { Seen } from './presence.ts'
@@ -68,6 +68,8 @@ export interface Around extends Seen {
   // which would stop an older linked device: that one shows a machine as any
   // contact.
   machines?: boolean
+  // It takes `drop` (missing from an older phone).
+  drops?: boolean
   // And one that's on Nostr relays (missing from an older phone).
   relayMachines?: boolean
   // It takes `notify` (missing from an older phone).
@@ -87,7 +89,15 @@ export type Entry = { format?: number; next?: number } & (
     }
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
-  | { type: 'contacts'; contacts: Contact[] }
+  // `parted`: the channels, places and topics left whose messages are still
+  // here. `dropped`: those whose messages went. Neither is there from an ekho
+  // up to v0.90.
+  | {
+      type: 'contacts'
+      contacts: Contact[]
+      parted?: SavedState['parted']
+      dropped?: string[]
+    }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
@@ -112,7 +122,8 @@ export type Entry = { format?: number; next?: number } & (
 // link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
   messenger: Messenger
-  feed: Log<Entry>
+  // Null while no linked device reads one: then nothing is written.
+  feed: Log<Entry> | null
   // At most one `around` per this many milliseconds: IRC joins and parts in
   // a busy channel would otherwise fill the feed.
   every: number
@@ -129,6 +140,8 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  // Chats left whose messages went, not yet said.
+  _dropped: string[]
   _where: Record<string, Spot> | null
   _whereJson: string
   _release: { id: string } | null
@@ -143,7 +156,7 @@ export default class Hub extends EventEmitter {
 
   constructor(
     messenger: Messenger,
-    feed: Log<Entry>,
+    feed: Log<Entry> | null,
     // `feedKey`: the feed's key, hex, for which profiles it has.
     opts: { every?: number; profiles?: Profiles | null; feedKey?: string } = {}
   ) {
@@ -162,6 +175,7 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._dropped = []
     this._where = null
     this._whereJson = ''
     this._release = null
@@ -190,7 +204,17 @@ export default class Hub extends EventEmitter {
           this._append({ type: 'update', msg: { ...msg } })
         }
       ],
-      ['contacts', () => this._append({ type: 'contacts', contacts: messenger.contacts.all() })],
+      ['dropped', (id: string) => this._dropped.push(id)],
+      [
+        'contacts',
+        () =>
+          this._append({
+            type: 'contacts',
+            contacts: messenger.contacts.all(),
+            parted: messenger.savedParted(),
+            dropped: this._dropped.splice(0)
+          })
+      ],
       // Messages moved between conversations: the whole state again, with
       // only the profiles the feed doesn't have yet (each holds a picture).
       ['linked', () => this.snapshot({ profiles: false })],
@@ -251,10 +275,23 @@ export default class Hub extends EventEmitter {
     this._appendRelease()
   }
 
+  // Write to this feed from now on: a device that reads it is linked.
+  open(feed: Log<Entry>, feedKey: string): Promise<unknown> {
+    this.feed = feed
+    this._writing.clear()
+    this.profiles?.feed(feedKey)
+    return this.ready()
+  }
+
+  // Write no more: nobody reads it.
+  shut(): void {
+    this.feed = null
+  }
+
   // Number what isn't yet, and start the feed with the whole state if it's
   // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
-    if (this.feed.length > 0) {
+    if (this.feed !== null && this.feed.length > 0) {
       const last = await this.feed.get(this.feed.length - 1)
       this._next = Math.max(this._next, last.next ?? 1)
     }
@@ -265,6 +302,7 @@ export default class Hub extends EventEmitter {
         else this._next = Math.max(this._next, msg.ref + 1)
       }
     }
+    if (this.feed === null) return
     // Lines found at start to be our own echoes change what devices have.
     if (this.feed.length === 0 || unnumbered || this.messenger.rechecked > 0) this.snapshot()
     // Changed while no feed was being written, as before this ekho wrote
@@ -277,6 +315,7 @@ export default class Hub extends EventEmitter {
   // conversation, whatever it missed. Written when the feed starts, when a
   // device links, and when one asks.
   snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
+    if (this.feed === null) return
     for (const contact of this.messenger.contacts.all()) {
       for (const msg of this.messenger.thread(contact)) this._number(msg)
     }
@@ -386,6 +425,11 @@ export default class Hub extends EventEmitter {
       // Joined into someone here meanwhile: nobody new.
       if (nodes.length + nicks.length + geo.length === 0) return
       messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
+      return
+    }
+    if (command.type === 'drop') {
+      // Joined again since, or left anew: the device that asked has it back.
+      if (!messenger.dropParted(command.contact, command.at)) this.snapshot()
       return
     }
     if (command.type === 'machine') {
@@ -572,6 +616,7 @@ export default class Hub extends EventEmitter {
 
   // Each profile newer than the feed has, once.
   _appendProfiles(): void {
+    if (this.feed === null) return
     for (const { key, profile } of this.profiles?.unfed() ?? []) {
       if ((this._writing.get(key ?? '') ?? 0) >= profile.v) continue
       this._appendProfile(key, profile)
@@ -587,10 +632,12 @@ export default class Hub extends EventEmitter {
 
   // In order: each append waits for the one before.
   _append(entry: Entry): void {
+    const { feed } = this
+    if (feed === null) return
     entry.format = FORMAT
     entry.next = this._next
     const told = writeEntry(entry)
-    this._tail = this._tail.then(() => this.feed.append(told))
+    this._tail = this._tail.then(() => feed.append(told))
   }
 }
 
@@ -630,6 +677,11 @@ function valid(command: any): boolean {
     return (
       typeof command.contact === 'string' &&
       (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
+    )
+  }
+  if (command?.type === 'drop') {
+    return (
+      typeof command.contact === 'string' && (command.at === null || Number.isFinite(command.at))
     )
   }
   if (command?.type === 'forget') {

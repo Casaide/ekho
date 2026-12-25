@@ -84,6 +84,8 @@ public class NotificationsBridge {
 
           @Override
           public void onActivityResumed(Activity a) {
+            // On its way to the app, which isn't in front yet.
+            if (a instanceof OpenActivity) return;
             opened();
             // An ask that came while ekho was off screen: Android doesn't
             // start an activity for an app in the background.
@@ -288,25 +290,46 @@ public class NotificationsBridge {
   private static int tapped = -1;
   private static final Runnable gone = NotificationsBridge::gone;
 
+  // Said, before the app is in front, that one was: what's gone by then is
+  // that one, not to be guessed at.
+  private static boolean said = false;
+
   static void tapped(int id) {
     tapped = id;
+    // Running already: it hears now, so what's tapped is drawn before the app
+    // comes to the front, not after.
+    if (app != null) said = tell();
+  }
+
+  // The one that started the app, once, or -1.
+  public static synchronized int taken() {
+    int id = tapped;
+    tapped = -1;
+    if (id != -1) forget(id);
+    return id;
+  }
+
+  private static boolean tell() {
+    int id = taken();
+    if (id == -1) return false;
+    nativeOnOpen(id);
+    return true;
+  }
+
+  private static void forget(int id) {
+    synchronized (shown) {
+      shown.remove(Integer.valueOf(id));
+    }
   }
 
   // Back in front, or started, by a tap: which one was tapped.
   private static void opened() {
-    if (tapped == -1) {
-      // Android's own line for several, folded, only opens the app: they go
-      // with it, a moment later.
-      main.postDelayed(gone, 500);
-      return;
-    }
+    boolean told = tell() || said;
+    said = false;
     main.removeCallbacks(gone);
-    int id = tapped;
-    tapped = -1;
-    synchronized (shown) {
-      shown.remove(Integer.valueOf(id));
-    }
-    nativeOnOpen(id);
+    // Android's own line for several, folded, only opens the app: they go
+    // with it, a moment later.
+    if (!told) main.postDelayed(gone, 500);
   }
 
   // Of those gone since, and not swiped away, the latest.

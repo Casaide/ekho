@@ -525,9 +525,9 @@ export default {
         }
       }
     },
-    send(ready: boolean, color: string) {
+    send(ready: boolean, color: string, word = 'send') {
       return {
-        word: 'SEND',
+        word: word.toUpperCase(),
         box: {
           height: 40,
           paddingHorizontal: 18,

@@ -75,6 +75,18 @@ const parts: Record<string, Check> = {
     object(v) && array(v.contacts) && (v.threads === undefined || object(v.threads)),
   link: (v) => object(v) && (v.hub === undefined || v.hub === null || object(v.hub)),
   nostr: string,
+  // Links whose previews the user cleared (lib/previews.ts), and what ekho took
+  // on the disk when last counted (lib/storage.ts).
+  uncarded: (v) => array(v) && v.every(string),
+  storage: (v) =>
+    object(v) &&
+    ['total', 'free', 'photos', 'pictured', 'previews', 'files'].every((k) =>
+      Number.isFinite(v[k])
+    ) &&
+    object(v.languages) &&
+    Object.values(v.languages as object).every(Number.isFinite) &&
+    object(v.chats) &&
+    Object.values(v.chats).every(object),
   nostrSeen: (v) => object(v) && (v.since === null || Number.isInteger(v.since)) && seen(v.seen),
   // Your public profile as last published (lib/public-profiles.ts).
   public: (v) =>

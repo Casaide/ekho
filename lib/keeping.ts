@@ -1,5 +1,6 @@
 import EventEmitter from 'bare-events'
 import b4a from 'b4a'
+import { unlessClosed } from './closed.ts'
 import type { Log } from './mirror.ts'
 import type { Server } from './setup.ts'
 import { validPush } from './wakes.ts'
@@ -62,7 +63,7 @@ export default class Keeping extends EventEmitter {
 
     this._reading = false
 
-    log.on('append', () => this.update())
+    log.on('append', () => this.update().catch(unlessClosed))
   }
 
   // Read what's new. Resolves once caught up.

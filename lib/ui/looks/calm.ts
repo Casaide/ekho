@@ -209,10 +209,10 @@ export default {
 
   composer: {
     ...signal.composer,
-    send(ready: boolean, color: string) {
+    send(ready: boolean, color: string, word = 'send') {
       const look = signal.composer.send(ready, color)
       return {
-        word: 'Send',
+        word: sentence(word),
         box: { ...look.box, borderRadius: 20 },
         label: { ...look.label, fontSize: 14, letterSpacing: 0 }
       }

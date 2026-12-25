@@ -52,7 +52,20 @@ for state in "$states"/*; do
   done
   adb shell rm -rf "$files"
   adb shell mkdir -p "$files"
-  [ "$name" = none ] || adb push "$state" "$files/state.json" > /dev/null
+  case $name in
+    none) ;;
+    # Notes, and what's written about files, beside a state that's fine.
+    notes-*)
+      adb push "$states/current.json" "$files/state.json" > /dev/null
+      adb push "$state" "$files/notes.json" > /dev/null
+      ;;
+    files-*)
+      adb push "$states/current.json" "$files/state.json" > /dev/null
+      adb shell mkdir -p "$files/files"
+      adb push "$state" "$files/files/files.json" > /dev/null
+      ;;
+    *) adb push "$state" "$files/state.json" > /dev/null ;;
+  esac
   # Addons' own settings for this state, if it has any (test/boot-prefs/):
   # the push addon's, so its registering runs here too.
   adb shell rm -rf "$prefs"

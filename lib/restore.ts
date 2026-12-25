@@ -10,7 +10,7 @@ import type { Part } from './backup.ts'
 // without clashing with what others already have. Pictures are in the
 // profiles and rooms, and shown from a copy made of them; previews,
 // translations and the map are made or fetched again.
-const FILES = ['state.json', 'profiles.json', 'rooms.json']
+const FILES = ['state.json', 'profiles.json', 'rooms.json', 'notes.json']
 const LEFT = ['p2p', 'files']
 
 // Where a restore waits for the next start, and what it replaced.
@@ -37,6 +37,10 @@ const READY = 'ready'
 export function portable(saved: any, now = Date.now()): any {
   const state = JSON.parse(JSON.stringify(saved))
   state.link = null
+  state.storage = null
+  // Restored long after, a chat left just before would go at once: its messages
+  // stay instead, until deleted by hand.
+  delete state.messenger.parted
   state.wakeups = null
   state.shown = []
   state.phone = null
@@ -130,6 +134,9 @@ export function takeOver(dir: string): boolean {
     const next = path.join(from, name)
     // In place already, by a start that was cut short.
     if (names.includes(name) && !fs.existsSync(next)) continue
+    // A backup from before there were notes: these stay, as their key may be
+    // nowhere else.
+    if (name === 'notes.json' && !names.includes(name)) continue
     const now = path.join(dir, name)
     const aside = path.join(old, name)
     if (fs.existsSync(now) && !fs.existsSync(aside)) fs.renameSync(now, aside)
