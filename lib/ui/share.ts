@@ -91,7 +91,7 @@ export default class ShareScreen {
     const open = rows.filter((r) => r.why === null)
     const shut = rows.filter((r) => r.why !== null)
     for (const { contact } of open) add(this._row(contact, null))
-    if (shut.length > 0) add(label("can't take files"))
+    if (shut.length > 0) add(label(incoming.note === true ? "can't take this" : "can't take files"))
     for (const { contact, why } of shut) add(this._row(contact, why))
     if (rows.length === 0) {
       const words = typed === '' ? 'no chats yet' : 'nothing found'

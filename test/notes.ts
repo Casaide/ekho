@@ -585,6 +585,7 @@ test('notes: who could read one is said whole, and a channel key goes nowhere pu
 
   await send(invite(newChannel('trail crew')))
   t.ok(/it has a private channel in it/i.test(shown(ui)))
+  t.notOk(/can't take files/i.test(shown(ui)))
   t.notOk(/the irc server can read it/i.test(shown(ui)))
   ui.setLinking({ ...ui.linking, role: 'linked' })
   ui.render()
