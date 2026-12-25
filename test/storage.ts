@@ -88,6 +88,7 @@ async function setup(t: any) {
     pictures,
     photos: () => photos,
     free: async () => 12_000_000_000,
+    linked: () => 5,
     stop: async (pair) => stopped.push(pair)
   })
   return { dir, messenger, previews, photos, storage, stopped, asked: () => asked }

@@ -2762,6 +2762,7 @@ ui.storage = starts.run(
       pictures,
       photos: () => photos,
       free: () => free(DATA),
+      linked: () => linker.held(),
       sizes: saved?.storage ?? null,
       stop: stopTranslating
     }),
