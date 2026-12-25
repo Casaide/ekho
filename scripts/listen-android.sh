@@ -115,6 +115,14 @@ sleep 2
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 notice note-from-list 9
+echo "ICON before: $(adb shell pidof $app)"
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $app | tail -1 | tr -d '\r')" | sed 's/^/ICON /'
+sleep 6
+echo "ICON after: $(adb shell pidof $app)"
+adb shell dumpsys activity activities | grep -E "Hist +#.*$app" | sed 's/^/ICON /'
+echo "ICON shows friend: $(shows Friend)"
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell input tap $(shows '#hiking')
