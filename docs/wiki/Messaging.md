@@ -123,7 +123,7 @@ It goes by speed: lines from one person that come faster than anyone types. Shor
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-message.png" width="230" align="right" alt="A message tapped: reactions in a row, and reply under them">
 
-Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them is **Reply**, and beside it **Copy**, **Keep** (saves it to your [[Notes]]) and, for a translated message, **Original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
+Tap a message to react or reply. The reactions used most are in one row; **+** has more, and a field for any other emoji. Under them is **Reply**, and under that **Copy**, **Keep** (saves it to your [[Notes]]) and, for a translated message, **Original**. Everything known about the message is behind **Details**: when it came and which way, who can read it, and who reacted.
 
 To reply without opening anything, swipe the words of a message left.
 
