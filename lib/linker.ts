@@ -177,9 +177,10 @@ export default class Linker extends EventEmitter {
     try {
       await this.devices.join(code, this.name)
       this._hold()
-      this.hub?.close()
-      await this.hub?.flushed()
+      const { hub } = this
       this.hub = null
+      hub?.close()
+      await hub?.flushed().catch(noop)
       this.messenger.paths.off('update', this._onirc)
       this._tidy()
       for (const swarm of [...this._stops.keys()]) this._detach(swarm)

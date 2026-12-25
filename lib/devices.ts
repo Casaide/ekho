@@ -81,6 +81,9 @@ export interface Saved {
   topic?: string
   // Names of cores nobody reads any more, still to be deleted.
   gone?: string[]
+  // Deleted, with the disk's space not given back yet: when that was last
+  // tried, or 0.
+  loose?: number
   // And for its keep core (lib/keep.ts).
   keep?: string
   // How many times this device's history was started afresh, as after it
@@ -140,6 +143,10 @@ const OPEN = 10 * 60 * 1000
 
 // How long until waking the network is tried again.
 const RETRY = 5 * 1000
+
+// How long until giving the disk its space back is tried again: it writes all
+// that's left once more, so not at every start of a phone that's full.
+const COMPACT_RETRY = 24 * 60 * 60 * 1000
 
 // The P2P side of linking devices: a Corestore with this device's feed and
 // outbox, a Hyperswarm to reach the others, and blind-pairing to link one by
@@ -544,6 +551,8 @@ export default class Devices extends EventEmitter {
 
     // Linked to another before: that one is let go only now.
     if (this.saved.hub !== null) this.unlink()
+    this._leave(ownName('outbox', this.saved.outbox))
+    this._leave(ownName('history', this.saved.history!))
     this.saved.outbox = outboxKey
     this.saved.history = historyKey
     delete this.saved.fresh
@@ -638,7 +647,9 @@ export default class Devices extends EventEmitter {
   }
 
   // Delete the cores nobody reads any more, and give the disk their space
-  // back, which deleting alone doesn't. What fails is tried again next run.
+  // back, which deleting alone doesn't. What fails is tried again another run.
+  // Not waited for on closing: the store sees to that, and asleep it would
+  // never be done.
   sweep(): Promise<void> {
     const failed = (err: unknown): void => {
       this.emit('warning', err)
@@ -648,6 +659,17 @@ export default class Devices extends EventEmitter {
   }
 
   async _sweep(): Promise<void> {
+    await this._purge()
+    const { loose } = this.saved
+    if (loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
+    this.saved.loose = Date.now()
+    if (!this._save()) return
+    await this.store.storage.compact({ reclaim: true })
+    delete this.saved.loose
+    this.emit('change')
+  }
+
+  async _purge(): Promise<void> {
     const gone = [...(this.saved.gone ?? [])]
     // Known to be gone first: one deleted and then opened again by its name
     // would fork for whoever has the old one.
@@ -657,7 +679,7 @@ export default class Devices extends EventEmitter {
       await core.ready()
       await core.purge()
     }
-    await this.store.storage.compact({ reclaim: true })
+    this.saved.loose = 0
     this.saved.gone = this.saved.gone!.filter((name) => !gone.includes(name))
     if (this.saved.gone.length === 0) delete this.saved.gone
     this.emit('change')
@@ -665,16 +687,17 @@ export default class Devices extends EventEmitter {
 
   // What a device being linked is given.
   async _answer(device: Device): Promise<object> {
+    const asks = keepsIrc(device) ? await this.asksOf(device) : null
     await this.feed.ready()
+    // Read at once, as the feed may be another by the next moment.
     const shared = {
       topic: b4a.toString(this._topic(), 'hex'),
       swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
       ble: b4a.toString(this.bleKeyPair.publicKey, 'hex')
     }
-    if (!keepsIrc(device)) {
+    if (asks === null) {
       return { ...shared, key: b4a.toString(this.feed.key, 'hex'), encryption: this.saved.feed }
     }
-    const asks = await this.asksOf(device)
     return {
       ...shared,
       key: b4a.toString(this.keep.key, 'hex'),
@@ -804,7 +827,6 @@ export default class Devices extends EventEmitter {
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
     await this._turning
-    await this._sweeping
     if (this._retrying !== null) clearTimeout(this._retrying)
     this._retrying = null
     // With no socket, as after a wake that failed, the swarm refuses.
@@ -903,6 +925,9 @@ function fresh(): Saved {
     version: VERSION,
     seed: random(),
     feed: random(),
+    // One of its own even where a state was lost and the store wasn't: written
+    // again from its start, an old feed forks for whoever has it.
+    named: true,
     outbox: random(),
     devices: [],
     hub: null

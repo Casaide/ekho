@@ -180,6 +180,59 @@ test('nothing is deleted until it’s saved that it’s gone', async (t) => {
   t.equal(phone.saved.gone, undefined)
 })
 
+test('a feed that was deleted is never written again, even with the saved state lost', async (t) => {
+  const at = dir()
+  const { version, seed, outbox } = new Devices(dir()).saved
+  const old = { version, seed, outbox, feed: 'ab'.repeat(32), devices: [], hub: null }
+  const before = new Devices(at, old)
+  await before.ready()
+  await before.feed.append({ type: 'old' } as never)
+  const key = b4a.toString(before.feed.key, 'hex')
+  before.freshFeed()
+  await before.sweep()
+  await before.destroy()
+
+  const phone = new Devices(at)
+  t.teardown(() => phone.destroy())
+  await phone.ready()
+  t.notEqual(b4a.toString(phone.feed.key, 'hex'), key)
+})
+
+test('a disk too full to give space back is tried again a day later, not at each start', async (t) => {
+  const phone = new Devices(dir())
+  t.teardown(() => phone.destroy())
+  await phone.ready()
+  const { storage } = phone.store
+  const compact = storage.compact.bind(storage)
+  let tries = 0
+  storage.compact = () => {
+    tries++
+    return Promise.reject(new Error('No space left on device'))
+  }
+  phone.on('warning', () => {})
+  phone.freshHistory()
+  await phone.sweep()
+  await phone.sweep()
+  t.equal(tries, 1)
+  t.equal(phone.saved.gone, undefined, 'deleted all the same')
+
+  storage.compact = compact
+  phone.saved.loose! -= 25 * 60 * 60 * 1000
+  await phone.sweep()
+  t.equal(phone.saved.loose, undefined)
+})
+
+test('it closes while asleep with something left to delete', async (t) => {
+  const phone = new Devices(dir())
+  phone.on('warning', () => {})
+  await phone.ready()
+  await phone.store.storage.suspend()
+  phone.freshHistory()
+  phone.sweep()
+  await phone.destroy()
+  t.pass('closed')
+})
+
 test('the last device forgotten leaves no old place to be found at', async (t) => {
   const phone = new Linker(talking().messenger, dir(), null)
   t.teardown(() => phone.destroy())
@@ -222,6 +275,7 @@ test('what an ekho before wrote for nobody is deleted, and the disk has its spac
   t.equal(phone.history.length, 0)
   t.equal(phone.saved.topic, topic, 'found where it was')
   t.equal(phone.saved.gone, undefined, 'nothing left to delete')
+  t.equal(phone.saved.loose, undefined)
   t.equal(b4a.toString((await phone.store.get({ name: 'previews' }).get(0)) as never), 'kept')
   await phone.store.close()
   t.ok(size(at) < 1_000_000, 'small: ' + size(at))
