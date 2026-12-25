@@ -23,6 +23,14 @@ declare const files: {
   photos(): Promise<{ files: files.Picked[]; left: number }>
   // A photo taken now in the phone's camera app.
   take(): Promise<files.Picked | null>
+  // A folder on this phone to write to from now on, by its address: rejects
+  // with NOT_HERE for one that's elsewhere.
+  folder(): Promise<{ uri: string } | null>
+  release(folder: string): void
+  // A new file in it, by its address; `write` opens it too.
+  createIn(folder: string, name: string): string
+  read(uri: string): number
+  remove(uri: string): void
   // What was shared since last asked, once.
   shared(): files.Shared | null
   // Called when something is shared while the app runs.

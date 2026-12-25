@@ -4,7 +4,24 @@ Everything ekho has of yours in one locked file, to bring back on another phone 
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-backup.png" width="230" alt="The backup screen, with a suggested passphrase">
 
-## Back up
+At the top of the page is how old your last backup is.
+
+## Back up by itself
+
+On Android, ekho can save a backup once a day to a folder you pick. It's off until you do.
+
+1. Open settings, **Backup**, and tap **Pick a folder**. It has to be one on your phone, or on a card in it. Android doesn't give out Downloads itself, but a folder in it is fine.
+2. Tap **Show the words** once nobody else can see your screen, and write them down. ekho doesn't keep them, so it can't show them again, and nobody can reset them.
+3. Type them from your paper, and tap **Turn on**. The first backup is saved and checked right away.
+
+**Have that folder copied to your computer too**, with an app such as Syncthing. Left on the phone alone, a lost phone takes it along.
+
+- ekho saves one a day while it runs, and keeps the newest seven. If one can't be saved, the ones before stay, the page says why, and ekho tries again an hour later. After a week with none, a line above your chats says so.
+- **Check my words** tells you whether the words on your paper still open them. If you've lost them, **New words** starts over. Older files still need the old words.
+- If you begin keeping [secrets](Notes#secrets) after turning this on, tap **New words**, so your backups can open them too.
+- Messages you delete are still in the backups made before, until those are deleted. **Turn off** leaves the files where they are.
+
+## Back up by hand
 
 1. Open settings, **Backup**.
 2. Tap **Show the words** once nobody else can see your screen: anyone who sees them can open the backup. They're hidden again when you leave, and on Android screenshots don't work on this page.
@@ -12,7 +29,7 @@ Everything ekho has of yours in one locked file, to bring back on another phone 
 4. Tap **Back up**. The file is saved in your downloads, named `ekho-backup-` and the date and time. If you haven't written the words down yet, **Show the words** has them once more.
 5. Move it somewhere other than this phone: your computer, a drive, a USB stick.
 
-It's as it was when you made it, so make a new one now and then.
+It's as it was when you made it, so make a new one now and then, or have ekho do it.
 
 ## Restore
 

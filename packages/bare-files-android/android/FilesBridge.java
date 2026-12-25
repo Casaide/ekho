@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
@@ -71,6 +72,15 @@ public class FilesBridge {
     app.startActivity(intent);
   }
 
+  // The same for a folder to write to from then on.
+  public static void folder(int id) {
+    Intent intent = new Intent(app, FolderActivity.class);
+    intent.putExtra("id", id);
+    intent.putExtra("run", RUN);
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    app.startActivity(intent);
+  }
+
   // Brings the app itself to the front, starting it if it isn't running.
   static Intent launch(Context context) {
     Intent launch =
@@ -80,7 +90,8 @@ public class FilesBridge {
   }
 
   // `fd` is -1 when nothing was picked, -2 when it couldn't be opened, -3 when
-  // there's no camera app, -4 when the photo it took couldn't be read.
+  // there's no camera app, -4 when the photo it took couldn't be read, -5 when
+  // the folder isn't on this phone, -6 for a folder, whose address `name` is.
   static void done(int id, int fd, String name, long size) {
     if (registered) nativeOnPicked(id, fd, name, size);
   }
@@ -96,6 +107,66 @@ public class FilesBridge {
     for (Opened file : all.files) done(id, file.fd, file.name, file.size);
     for (int i = 0; i < all.left; i++) done(id, -2, null, -1);
     done(id, -1, null, -1);
+  }
+
+  // Android's own files, on the phone or a card in it. Others' may be anywhere
+  // online: writing there would wait for it.
+  private static final String STORAGE = "com.android.externalstorage.documents";
+  private static final int KEEP =
+      Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+
+  static void pickedFolder(int id, Uri folder) {
+    if (!STORAGE.equals(folder.getAuthority())) {
+      done(id, -5, null, -1);
+      return;
+    }
+    try {
+      app.getContentResolver().takePersistableUriPermission(folder, KEEP);
+      done(id, -6, folder.toString(), -1);
+    } catch (SecurityException e) {
+      done(id, -2, null, -1);
+    }
+  }
+
+  // Not written to any more.
+  public static void release(String folder) {
+    app.getContentResolver().releasePersistableUriPermission(Uri.parse(folder), KEEP);
+  }
+
+  // A new file in a folder the user picked: its address.
+  public static String createIn(String folder, String name) throws IOException {
+    Uri tree = Uri.parse(folder);
+    Uri at =
+        DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree));
+    Uri file =
+        DocumentsContract.createDocument(app.getContentResolver(), at, typeOf(name), name);
+    if (file == null) throw new IOException("Couldn't make a file in the folder");
+    return file.toString();
+  }
+
+  // One of those, open for reading.
+  public static int read(String uri) throws IOException {
+    return open(inFolder(uri), "r");
+  }
+
+  public static void remove(String uri) throws IOException {
+    DocumentsContract.deleteDocument(app.getContentResolver(), inFolder(uri));
+  }
+
+  private static boolean isInFolder(String uri) {
+    return STORAGE.equals(Uri.parse(uri).getAuthority());
+  }
+
+  private static Uri inFolder(String uri) {
+    if (!isInFolder(uri)) throw new IllegalArgumentException("Not a file in a folder");
+    return Uri.parse(uri);
+  }
+
+  private static int open(Uri uri, String mode) throws IOException {
+    ParcelFileDescriptor file = app.getContentResolver().openFileDescriptor(uri, mode);
+    if (file == null) throw new IOException("Couldn't open the file");
+    return file.detachFd();
   }
 
   // A file open for reading, its name and size as its owner says; `size` is
@@ -189,9 +260,7 @@ public class FilesBridge {
   }
 
   public static int write(String uri) throws IOException {
-    ParcelFileDescriptor file = app.getContentResolver().openFileDescriptor(mine(uri), "w");
-    if (file == null) throw new IOException("Couldn't open the file");
-    return file.detachFd();
+    return open(isInFolder(uri) ? inFolder(uri) : mine(uri), "w");
   }
 
   public static void commit(String uri) {

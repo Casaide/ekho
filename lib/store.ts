@@ -8,6 +8,9 @@ import b4a from 'b4a'
 // a start that can't read it: a damaged file, or a part of it that won't
 // load, is copied aside first (`state.json.<reason>-<time>`).
 export default class Store {
+  // Whether anything saved was put aside this run, in any of them.
+  static aside = false
+
   file: string
   damaged: boolean
   _sync: boolean
@@ -42,6 +45,7 @@ export default class Store {
     if (this._kept.has(reason) || !fs.existsSync(this.file)) return
     fs.copyFileSync(this.file, this.file + '.' + reason + '-' + Date.now())
     this._kept.add(reason)
+    Store.aside = true
   }
 
   save(data: unknown, opts: { sync?: boolean } = {}): void {

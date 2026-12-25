@@ -1,5 +1,6 @@
 import fs from 'bare-fs'
 import path from 'bare-path'
+import type { Chosen } from './backup-folder.ts'
 import type { Picked, Place, Saving } from './files.ts'
 
 // Where files are read from and saved to. Read this much at a time.
@@ -90,12 +91,23 @@ export class Folder implements Place {
   }
 }
 
+// One whose files are read again too: where backups are saved by themselves
+// (lib/backup-folder.ts).
+export class Shelf extends Folder {
+  read(ref: string): Picked {
+    return pickedAt(ref)
+  }
+}
+
 // The slice of bare-files-android this uses.
 export interface AndroidFiles {
   create(name: string): string
   write(uri: string): number
   commit(uri: string): void
   discard(uri: string): void
+  createIn(folder: string, name: string): string
+  read(uri: string): number
+  remove(uri: string): void
 }
 
 // Android's Downloads, where a file is hidden until it's whole.
@@ -129,5 +141,58 @@ export class Downloads implements Place {
 
   async discard(ref: string): Promise<void> {
     this.files.discard(ref)
+  }
+}
+
+// What a folder picked on Android is called, from its address: the path the
+// user knows it by.
+export function folderAt(uri: string): Chosen {
+  const id = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
+  const [on, ...rest] = id.split(':')
+  return { uri, name: rest.join(':') || 'memory card', here: on === 'primary' }
+}
+
+// A folder the user picked on Android, by its address.
+export class AndroidShelf implements Place {
+  files: AndroidFiles
+  uri: string
+
+  constructor(files: AndroidFiles, uri: string) {
+    this.files = files
+    this.uri = uri
+  }
+
+  async create(name: string): Promise<Saving> {
+    let ref: string
+    try {
+      ref = this.files.createIn(this.uri, name)
+    } catch (err) {
+      console.error('backup folder: ' + (err as Error).message)
+      throw new Error('NO_FOLDER')
+    }
+    let fd: number
+    try {
+      fd = this.files.write(ref)
+    } catch (err) {
+      this.files.remove(ref)
+      throw err
+    }
+    return {
+      ref,
+      write: (chunk) => writeAll(fd, chunk),
+      commit: async () => {
+        await finish(fd)
+        return ref
+      },
+      close: () => fs.closeSync(fd)
+    }
+  }
+
+  read(ref: string): Picked {
+    return pickedFrom(this.files.read(ref), 'backup', null)
+  }
+
+  async discard(ref: string): Promise<void> {
+    this.files.remove(ref)
   }
 }

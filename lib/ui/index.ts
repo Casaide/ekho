@@ -105,6 +105,7 @@ import type Secrets from '../secrets.ts'
 import type Notes from '../notes.ts'
 import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
+import type BackupFolder from '../backup-folder.ts'
 import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -126,7 +127,7 @@ import type { LinkState } from './linking.ts'
 
 export type { Channel } from './setup.ts'
 
-const { Keyboard } = native
+const { Clipboard, Keyboard } = native
 
 export interface UiActions {
   // A picture chosen by the user, cut square, small and as JPEG; null if
@@ -401,6 +402,8 @@ export default class Ui extends EventEmitter {
   looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
+  // Those saved by themselves, and when the last one was.
+  backupFolder: BackupFolder | null
   // What ekho takes on the disk; the app sets it once it starts.
   storage: Storage | null
   // Your notes, once they've loaded; null on a linked device.
@@ -627,6 +630,7 @@ export default class Ui extends EventEmitter {
     this.attachments = null
     this.looking = null
     this.backups = null
+    this.backupFolder = null
     this.storage = null
     this.notes = null
     this.secrets = null
@@ -1400,6 +1404,13 @@ export default class Ui extends EventEmitter {
     this._secrets.away()
     this._backup.hide()
     if (this.page === 'backup') this.render()
+  }
+
+  // What opens a backup, on the clipboard: as a secret is where there's a way
+  // to, as it opens them all.
+  copyWords(said: string): void {
+    if (this.secrets === null) Clipboard.setString(said)
+    else this.secrets.copy(said)
   }
 
   // Out of screenshots and the list of recent apps: secrets, and the words that
