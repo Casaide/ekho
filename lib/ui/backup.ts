@@ -254,7 +254,7 @@ const LACKS =
   "your secrets can't be opened with this backup: their key isn't on this phone. keep the backup you made before."
 
 const OLDER =
-  'some of your secrets are locked with a key from before, which this backup won\'t have. keep the older backup too, or get that key back from it: once this one is made, open secrets and tap "get an older key from a backup".'
+  'some of your secrets are locked with a key from before, which this backup won\'t have. keep the older backup too, or get that key back from it: after this backup, open secrets and tap "get an older key from a backup".'
 
 const NOT_NOW =
   "your secrets can't be opened with this one: their key couldn't be had just now. back up again to try once more."

@@ -478,7 +478,7 @@ export default class SecretsScreen {
         this._saidTimer()
         this.render()
       },
-      undo === null ? 4000 : 8000
+      undo === null && said.length < 50 ? 4000 : 8000
     )
     this.render()
   }
