@@ -1324,6 +1324,25 @@ export default class Ui extends EventEmitter {
     this._notes.toEnd()
   }
 
+  // A message kept among your notes, with whose it was.
+  keepMessage(msg: Message, text: string): void {
+    const notes = this.notes!
+    const from = this._whose(msg)
+    // A second tap keeps no second copy.
+    const there = notes.list().some((note) => note.text === text && note.from === from)
+    if (!there && notes.full) return this.say('no more notes fit. delete some to keep this.')
+    if (!there) notes.add(text, from)
+    this.say('saved to your notes')
+  }
+
+  _whose(msg: Message): string {
+    const contact = this.selected!
+    const chat = this.called(contact).name
+    if (msg.state !== 'received') return 'you, to ' + chat
+    if (!contact.channel || msg.from === null) return chat
+    return this.calledIn(contact, msg).name + ' in ' + chat
+  }
+
   // Words from another app, into the box they're written in.
   shareToNotes(): void {
     const { text: words } = this.incoming!

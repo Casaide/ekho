@@ -178,6 +178,9 @@ const QUIET = {
   gap: 4,
   cursor: 'pointer'
 } as const
+// How many of those leave the main button beside them room for its word, on a
+// narrow phone too.
+const FITTING = 4
 // How wide and tall a button in the line over or under a message is.
 const LINE = [40, 32] as const
 
@@ -1479,7 +1482,9 @@ export default class Thread {
     if (msg.state === 'received') this._detail.appendChild(this._picks(msg))
     const again = this._again(contact, msg)
     if (again.length > 0) this._detail.appendChild(this._row(again, { flexWrap: 'wrap', gap: 8 }))
-    this._detail.appendChild(this._row(this._actions(contact, msg, again.length === 0)))
+    for (const row of this._actions(contact, msg, again.length === 0)) {
+      this._detail.appendChild(this._row(row))
+    }
   }
 
   // No wider than a hand's reach where the window is.
@@ -1647,32 +1652,34 @@ export default class Thread {
   }
 
   // Answering it, and the everyday things to do with it. `first`: nothing comes
-  // before answering, so that's what stands out; else it's one of the rest.
-  _actions(contact: Contact, msg: Message, first: boolean): any[] {
+  // before answering, so that's what stands out; else it's one of the rest. In
+  // rows: one, unless there's too much beside it for its own word to fit.
+  _actions(contact: Contact, msg: Message, first: boolean): any[][] {
     const mine = msg.state !== 'received'
     const sheet = this._sheet
     // A drawing over its word, for what's not the main thing to do.
+    const actions: ((size: object) => any)[] = []
     const quiet = (kind: Kind, word: string, onpress: () => void, on = false) => {
       const color = on ? colors.accent : colors.soft
-      return press(
-        view({ ...(first ? { width: 60 } : { flex: 1 }), ...QUIET }, [
-          view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
-          text(style.say(word), { color, fontSize: 11 })
-        ]),
-        onpress
+      actions.push((size) =>
+        press(
+          view({ ...size, ...QUIET }, [
+            view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
+            text(style.say(word), { color, fontSize: 11 })
+          ]),
+          onpress
+        )
       )
     }
     const reply = () => this._reply(msg)
-    const actions = [
-      first
-        ? button('reply', reply, { ...primary(), ...WIDE, flex: 1, fontSize: 14, marginRight: 4 })
-        : quiet('reply', 'reply', reply)
-    ]
+    if (!first) quiet('reply', 'reply', reply)
     // A file is no words to translate or copy.
     if (msg.file === undefined) {
-      actions.push(
-        quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
-      )
+      quiet('copy', 'copy', () => this._act(() => Clipboard.setString(this._question(msg))))
+      if (this.ui.keepsNotes) {
+        const keep = () => this._act(() => this.ui.keepMessage(msg, this._question(msg)))
+        quiet('note', 'keep', keep)
+      }
       // Any message of theirs can be translated, or shown as written again:
       // people mix English and Bulgarian, in either alphabet.
       const { translator } = this.ui
@@ -1680,7 +1687,7 @@ export default class Thread {
         const english = translator.translation(this._question(msg))
         if (english === null) {
           const translate = () => this._act(() => translator.translate(this._question(msg)))
-          actions.push(quiet('language', 'translate', translate))
+          quiet('language', 'translate', translate)
         } else if (english !== this._question(msg) && !this.ui.originals) {
           const original = this._original.has(msg.id)
           const swap = () => {
@@ -1689,7 +1696,7 @@ export default class Thread {
             this._shown = ''
             this.render()
           }
-          actions.push(quiet('language', original ? 'english' : 'original', swap))
+          quiet('language', original ? 'english' : 'original', swap)
         }
       }
     }
@@ -1699,9 +1706,15 @@ export default class Thread {
       sheet.down = 0
       this._renderDetail(contact)
     }
-    actions.push(quiet('info', 'details', details, sheet.facts))
-    actions.push(quiet('clear', 'close', () => this._toggle(msg)))
-    return actions
+    quiet('info', 'details', details, sheet.facts)
+    quiet('clear', 'close', () => this._toggle(msg))
+
+    const even = () => actions.map((draw) => draw({ flex: 1 }))
+    if (!first) return [even()]
+    const main = { ...primary(), ...WIDE, flex: 1, fontSize: 14 }
+    if (actions.length > FITTING) return [[button('reply', reply, main)], even()]
+    const beside = actions.map((draw) => draw({ width: 60 }))
+    return [[button('reply', reply, { ...main, marginRight: 4 }), ...beside]]
   }
 
   // The links in a message, to copy without the words around them.

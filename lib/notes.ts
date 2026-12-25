@@ -19,6 +19,8 @@ export interface Note {
   // When it was written, and last changed (null if never), in ms.
   at: number
   edited: number | null
+  // Whose message it was, in words, for one saved from a chat.
+  from?: string
 }
 
 export interface NotesJSON {
@@ -148,8 +150,11 @@ export default class Notes extends EventEmitter {
     return this._rooms.records(ROOM).length >= MOST
   }
 
-  add(text: string): Note {
-    const note = { id: b4a.toString(random(16), 'hex'), text, at: this.now(), edited: null }
+  // `from`: whose message it was, if it's one saved from a chat.
+  add(text: string, from?: string): Note {
+    const id = b4a.toString(random(16), 'hex')
+    const note: Note = { id, text, at: this.now(), edited: null }
+    if (from !== undefined) note.from = from
     this._put(note)
     return note
   }
@@ -226,8 +231,8 @@ export default class Notes extends EventEmitter {
     return this.relay === null ? null : this._relays.refusal(this.relay)
   }
 
-  _put({ id, text, at, edited }: Note): void {
-    const body = { v: 1, text, at, ...(edited === null ? {} : { edited }) }
+  _put({ id, edited, ...rest }: Note): void {
+    const body = { v: 1, ...rest, ...(edited === null ? {} : { edited }) }
     this._rooms.put(ROOM, id, b4a.from(JSON.stringify(body)))
   }
 
@@ -257,9 +262,11 @@ export function length(text: string): number {
 function read({ slot, data }: RoomRecord): Note | null {
   if (data.byteLength === 0) return null
   try {
-    const { v, text, at, edited = null } = JSON.parse(b4a.toString(data))
+    const { v, text, at, edited = null, from } = JSON.parse(b4a.toString(data))
     if (v !== 1 || typeof text !== 'string' || !Number.isFinite(at)) return null
-    return { id: slot, text, at, edited: Number.isFinite(edited) ? edited : null }
+    const note: Note = { id: slot, text, at, edited: Number.isFinite(edited) ? edited : null }
+    if (typeof from === 'string') note.from = from
+    return note
   } catch {
     return null
   }

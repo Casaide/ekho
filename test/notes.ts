@@ -1,11 +1,12 @@
 import tap from 'bare-tap'
 import EventEmitter from 'bare-events'
 import native from 'bare-native'
+import Irc from '../lib/irc.ts'
 import Messenger from '../lib/messenger.ts'
 import Notes, { LONGEST, backedUp, length } from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
-import { clock, press, settle, texts } from './helpers.ts'
+import { FakeStream, clock, press, settle, texts } from './helpers.ts'
 
 const { test } = tap
 const { Window } = native
@@ -411,4 +412,72 @@ test('notes: a relay no longer in the settings is named, to add again', (t) => {
   ui.setup.relays = [URL]
   ui.back()
   t.notOk(/not copied now/i.test(shown(ui)), 'back, it goes on')
+})
+
+test('notes: a message kept from a chat, once, with whose it was', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const lena = messenger.addContact({ name: 'Lena', nicks: ['lena'] })
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  ui.setNotes(notes)
+  ui.select(lena)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':lena!u@h PRIVMSG maya :the key is under the pot\r\n')
+  stream.serve(':aiko!u@h PRIVMSG #hut :back at 9\r\n')
+  const [msg] = messenger.thread(lena)
+  ui._thread._toggle(msg)
+  await press(ui, 'Keep')
+  ui._thread._toggle(msg)
+  await press(ui, 'Keep')
+  t.equal(notes.list().length, 1, 'once')
+  t.deepStrictEqual(
+    [notes.list()[0].text, notes.list()[0].from],
+    ['the key is under the pot', 'Lena']
+  )
+  t.ok(/saved to your notes/i.test(shown(ui)))
+  ui.select(hut)
+  ui.keepMessage(messenger.thread(hut)[0], 'back at 9')
+  t.equal(again(notes, Date.now).list()[1].from, 'aiko in #hut')
+  notes.edit(notes.list()[0].id, 'under the pot')
+  t.equal(notes.list()[0].from, 'Lena', 'kept as it is changed')
+
+  ui.showNotes()
+  t.ok(shown(ui).includes('From Lena'))
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.select(lena)
+  ui._thread._toggle(msg)
+  t.notOk(shown(ui).includes('Keep'), 'a linked device has no notes')
+})
+
+test('notes: one sent to a chat only gets as far as its message box', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  messenger.addContact({ name: 'Lena', nicks: ['lena'] })
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  messenger.followPlace('u4pru')
+  messenger.followTopic('https://ntfy.example.test/hut')
+  ui.setNotes(notes)
+  const note = notes.add('back at 9\nwith the van')
+  ui.showNotes()
+  ui._notes._open = note.id
+  ui.render()
+  await press(ui, 'Send')
+  t.equal(ui.page, 'share')
+  t.ok(/the irc server can read it/i.test(shown(ui)), 'who can read it there, before it goes')
+  t.ok(/everyone in the channel can read it/i.test(shown(ui)))
+  t.ok(/anyone following this place can read it/i.test(shown(ui)), 'before it is connected too')
+  t.ok(/anyone following this topic can read it/i.test(shown(ui)))
+  t.notOk(/only you can read them/i.test(shown(ui)), 'not offered to itself')
+  ui.goBack()
+  t.equal(ui.page, 'notes')
+  t.equal(ui.incoming, null)
+
+  ui._notes._open = note.id
+  ui.render()
+  await press(ui, 'Send')
+  ui.shareWith(hut)
+  t.equal(ui.page, 'thread')
+  t.equal(ui._thread.drafts().get(hut.id)!.text, 'back at 9 with the van')
+  t.equal(messenger.thread(hut).length, 0, 'nothing is sent by itself')
+  t.equal(notes.list().length, 1)
 })

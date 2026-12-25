@@ -9,9 +9,11 @@ Tap the page at the top of chats to open them.
 - **Write one** in the box and tap **Save**. It can have several lines.
 - **Tap a note** to copy, edit or delete it, or to open a link in it. A deleted one can be put back for a few seconds.
 - **Search** with the glass at the top. It looks through every note.
+- **Keep a message**: tap it in its chat, then **Keep**. The note says whose it was.
+- **Send one to a chat**: tap it, then **Send**, and pick the chat. Each chat says who could read it there. It goes in the message box, and nothing is sent until you tap **Send** there.
 - **From another app**, share some words to ekho and pick **Notes**.
 
-Nothing in notes can be sent to anyone, and they're kept until you delete them. The chats list never shows what's in them.
+Nothing in notes goes to anyone by itself, and they're kept until you delete them. The chats list never shows what's in them.
 
 ## Where they're kept
 

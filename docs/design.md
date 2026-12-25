@@ -538,7 +538,7 @@ Why not Hyperdrive or a shared blob store: a file has one writer and one name, a
 
 ## Notes to yourself
 
-Something to remember goes in ekho as easily as a message, and stays private. It looks like a chat with yourself, but it isn't one: a chat keeps its last 500 messages and a message can't be changed, and nothing here may be one tap away from being sent.
+Something to remember goes in ekho as easily as a message, and stays private. It looks like a chat with yourself, but it isn't one: a chat keeps its last 500 messages and a message can't be changed, and nothing here may be one tap away from being sent. A note can be sent to a chat on purpose: pick **send** on it, then the chat, where each says who could read it there, and it lands in that chat's message box for SEND to decide. A message is kept the other way with one tap in its sheet, with whose it was.
 
 - **Kept as records** (`lib/notes.ts`): each note is a sealed record in an anypath room with nobody else in it, so a change replaces it, a deleted one stays deleted, and the newest wins whichever way it comes back. They're in `notes.json`, saved as they're written. ekho never deletes one by itself: past 20,000 it says so rather than drop the oldest.
 - **A key of their own**, made at random the first time ekho starts with notes, before any is written, so every backup from then on has it. It isn't worked out from the Nostr key: whoever got that one can't read the notes.

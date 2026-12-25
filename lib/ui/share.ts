@@ -3,6 +3,7 @@ import type { Contact } from '../types.ts'
 import type { Picked } from '../files.ts'
 import type { Shared } from '../shared.ts'
 import { displayName, onlyInPlaces } from '../contacts.ts'
+import { isPlace, isTopic } from '../messenger.ts'
 import { glyph, networkMark } from './icons.ts'
 import { size } from '../sizes.ts'
 import style from './style.ts'
@@ -21,11 +22,12 @@ import {
   topBar,
   heading
 } from './kit.ts'
-import { allPrivate } from './privacy.ts'
+import { allPrivate, privacy } from './privacy.ts'
 
-// `~/send to`: something shared from another app, and the chats it can go
-// to, the most recent first. Picking one puts it in that chat's message box,
-// where SEND still decides. Chats that can't take it are below, with why.
+// `~/send to`: something shared from another app, or a note of yours, and the
+// chats it can go to, the most recent first. Picking one puts it in that chat's
+// message box, where SEND still decides. Chats that can't take it are below,
+// with why.
 export default class ShareScreen {
   ui: Ui
   root: any
@@ -74,7 +76,7 @@ export default class ShareScreen {
 
     const listed = rows
       .map(({ contact: c, why }) =>
-        [c.id, displayName(c), why, this.ui.reachLine(c), this.ui.picture(c)].join('\u0000')
+        [c.id, displayName(c), why, this._line(c), this.ui.picture(c)].join('\u0000')
       )
       .join('|')
     const key = typed + '|' + listed
@@ -82,7 +84,8 @@ export default class ShareScreen {
     this._key = key
     clear(this._list.content)
     const add = (node: any) => this._list.content.appendChild(node)
-    if (typed === '' && this.ui.keepsNotes && incoming.files.length === 0) add(this._notes())
+    const words = incoming.files.length === 0 && incoming.note !== true
+    if (typed === '' && this.ui.keepsNotes && words) add(this._notes())
     const open = rows.filter((r) => r.why === null)
     const shut = rows.filter((r) => r.why !== null)
     for (const { contact } of open) add(this._row(contact, null))
@@ -119,6 +122,18 @@ export default class ShareScreen {
     )
   }
 
+  // How they're reached; for a note, which only you could read until now, who
+  // could read it there.
+  _line(contact: Contact): string {
+    const { messenger } = this.ui
+    if (this.ui.incoming!.note !== true) return this.ui.reachLine(contact)
+    if (allPrivate(messenger, contact) && contact.channel) return 'only people in it can read it'
+    // Those two go no other way, connected yet or not.
+    const only = isPlace(contact) ? 'geo' : isTopic(contact) ? 'ntfy' : null
+    const { who } = privacy(messenger, contact, only ?? messenger.routeFor(contact))
+    return who.replace(/\.$/, '')
+  }
+
   // Why it can't go to them, or null. Words can go to anyone.
   _why(contact: Contact): string | null {
     if (this.ui.incoming!.files.length === 0) return null
@@ -137,7 +152,7 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(style.say(why ?? this.ui.reachLine(contact)), { color: colors.muted, fontSize: 11 }, 1)
+        text(style.say(why ?? this._line(contact)), { color: colors.muted, fontSize: 11 }, 1)
       ])
     ])
     if (why !== null) {
