@@ -15,6 +15,11 @@ export function blocksOf(size: number): number {
   return Math.ceil(size / BLOCK)
 }
 
+// A connection a core goes over: whether all written to it so far has gone.
+export interface Stream {
+  flush(): Promise<boolean>
+}
+
 export interface Core {
   key: Uint8Array
   length: number
@@ -27,10 +32,7 @@ export interface Core {
   replicate(conn: unknown): unknown
   close(): Promise<void>
   on(event: 'download' | 'append', fn: () => void): void
-  on(
-    event: 'upload',
-    fn: (index: number, bytes: number, to: { stream: { flush(): Promise<boolean> } }) => void
-  ): void
+  on(event: 'upload', fn: (index: number, bytes: number, to: { stream: Stream }) => void): void
 }
 
 export async function open(

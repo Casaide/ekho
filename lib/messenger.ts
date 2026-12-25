@@ -291,7 +291,8 @@ export default class Messenger extends EventEmitter {
   // Someone's name and the private channel you share, by their Nostr key; null
   // for anyone in none with you. The app sets it once rooms start.
   roommate: (key: string) => { name: string; room: string } | null
-  // Saved lines found at start to be our own bridged echoes.
+  // Saved lines changed since: found at start to be our own bridged echoes, or
+  // a file that arrived. A feed that starts after says them all again.
   rechecked: number
 
   _threads: Map<string, Message[]>
@@ -4230,6 +4231,7 @@ export default class Messenger extends EventEmitter {
     const msg = this.thread(contact).find((m) => m.file?.id === id && m.state === 'sent')
     if (msg === undefined) return
     msg.state = 'delivered'
+    this.rechecked++
     this.emit('update', msg)
   }
 

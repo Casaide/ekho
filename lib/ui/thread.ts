@@ -1903,7 +1903,13 @@ export default class Thread {
       const { name, size: bytes } = msg.file
       rows.push(row('file', name + (bytes > 0 ? ' · ' + size(bytes) : '')), ...reacts)
       const record = this.ui.attachments?.of(msg) ?? null
-      const stands = record === null ? '' : standsNow(record, this._fileNow(contact, record))
+      const now = this._fileNow(contact, record)
+      const stands =
+        record !== null
+          ? standsNow(record, now)
+          : msg.state === 'delivered'
+            ? style.say(now.name + ' has it', [now.name])
+            : ''
       if (stands !== '') rows.push(row('state', stands))
       const straight = 'it goes straight between your phones, so only you two can open it'
       rows.push(row('private', style.say(straight), lockColor(true)))

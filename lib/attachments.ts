@@ -105,8 +105,7 @@ export default class Attachments extends EventEmitter {
     files.on('got', (record: any) => this._arrived(record))
     files.on('update', () => this.emit('update'))
     files.on('wake', (id) => this.emit('wake', id))
-    // Offered, but ekho closed before its line was saved.
-    // Or that they got it.
+    // Offered or got, but ekho closed before its line, or that, was saved.
     for (const record of files.records) {
       if (live(record)) this._line(record)
       else if (record.way === 'out' && record.state === 'done') this._arrived(record)

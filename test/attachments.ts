@@ -581,6 +581,10 @@ test('a photo of ours has how it goes on it, and nothing once it arrived', async
   // Long over, or on a linked device.
   ana.files.records = []
   t.ok(shows(ana).includes('delivered'))
+  ana.ui._thread._toggle(msg)
+  ana.ui._thread._sheet.facts = true
+  ana.ui._thread._renderDetail(ana.contact)
+  t.ok(sheet().includes('bo has it'))
 })
 
 test('a photo of ours is stopped from its corner', async (t: any) => {

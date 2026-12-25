@@ -90,7 +90,7 @@ export function word(r: FileRecord | null, state: State, now: Now): string {
     case undefined:
       return state === 'delivered' ? state : ''
     case 'packing':
-      return 'sending'
+      return 'getting ready'
     case 'offered':
       return 'not downloaded yet'
     case 'wanted':

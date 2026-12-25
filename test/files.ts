@@ -290,6 +290,42 @@ test('how far one got moves with it on both sides, and never ahead', async (t: a
   )
 })
 
+test('one that moves to a faster link is counted by what went over each', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const slow = await linker(t)
+  const fast = await linker(t)
+  const bytes = crypto.randomBytes(12_000_000)
+  await ann.files.offer('bob', picked(bytes))
+  await until(() => bob.files.records.length === 1)
+  bob.files.want(bob.only)
+  // What goes over the slow one goes a little at a time, over the fast one not
+  // until it's let out.
+  let out = () => {}
+  const held = new Promise<void>((resolve) => (out = resolve))
+  let asked = 0
+  await slow(ann, bob, 'bluetooth', (mine) => {
+    const flush = mine.flush.bind(mine)
+    mine.flush = async () => {
+      await settle(20)
+      return flush()
+    }
+  })
+  await until(() => ann.only.have > 0)
+  await fast(ann, bob, 'direct', (mine) => {
+    const flush = mine.flush.bind(mine)
+    mine.flush = async () => {
+      asked++
+      await held
+      return flush()
+    }
+  })
+  await until(() => asked > 0)
+  t.ok(ann.only.have < bytes.byteLength / 2, 'and what it was handed is not counted yet')
+  out()
+  await until(() => ann.only.state === 'done')
+  t.ok(b4a.equals(bob.place.saved.get('trip.jpg')!, bytes))
+})
+
 test('a no, a stop and a week of nothing end it on both sides', async (t: any) => {
   const { ann, bob } = pair(t)
   const bytes = crypto.randomBytes(50_000)

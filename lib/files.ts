@@ -4,7 +4,7 @@ import path from 'bare-path'
 import fs from 'bare-fs'
 import crypto from 'hypercore-crypto'
 import { BLOCK, blocksOf, discard, open, pack, sweep, unpack, whole } from './file-core.ts'
-import type { Core } from './file-core.ts'
+import type { Core, Stream } from './file-core.ts'
 import { SPARE } from './sizes.ts'
 import type { LinkKind } from './types.ts'
 
@@ -651,27 +651,32 @@ export default class Files extends EventEmitter {
 
   // Let them get it, for as long as it isn't stopped.
   async _give(run: Run, core: Core): Promise<void> {
-    const { record, link } = run
+    const { record } = run
     // Counted once it's off this phone, not when it's handed over: all of a
-    // photo is at once, and the count would then stand still while it goes.
-    let sent = record.have
-    let going = false
+    // photo is at once, and the count would then stand still while it goes. It
+    // moves a batch at a time, as each connection says all it had is gone:
+    // here, what each was handed since it was last asked.
+    const handed = new Map<Stream, number>()
+    let gone = record.have
+    let least = 0
+    const count = async (stream: Stream) => {
+      for (let bytes = handed.get(stream)!; bytes > 0; bytes = handed.get(stream)!) {
+        handed.set(stream, 0)
+        if (!(await stream.flush()) || run.stopped) break
+        gone = Math.max(gone + bytes, least)
+        this._across(run, Math.min(gone, record.size))
+      }
+      handed.delete(stream)
+    }
     core.on('upload', (index, bytes, { stream }) => {
       run.moved = this._now()
-      // They ask for no more than this ahead of what they have, which is all
-      // that says so once ekho was closed halfway.
-      sent = Math.max(sent + bytes, (index - WINDOW[link!.kind]) * BLOCK)
-      if (going) return
-      going = true
-      const count = async () => {
-        while (record.have < Math.min(sent, record.size)) {
-          const upTo = Math.min(sent, record.size)
-          if (!(await stream.flush()) || run.stopped) return
-          this._across(run, upTo)
-        }
-      }
-      // After this one is written, just below this in Hypercore.
-      queueMicrotask(() => count().finally(() => (going = false)))
+      // They ask for no more than this ahead of what they have, over whichever
+      // link: all that says how far they are once ekho was closed halfway.
+      least = Math.max(least, (index - WINDOW.direct) * BLOCK)
+      const counting = handed.has(stream)
+      handed.set(stream, (handed.get(stream) ?? 0) + bytes)
+      // Once this one is written, which Hypercore does right after saying so.
+      if (!counting) queueMicrotask(() => count(stream))
     })
     const closed = new Promise<void>((resolve) => (core as any).once('close', resolve))
     for (const link of this._links) {
