@@ -206,17 +206,17 @@ translations=--translations=$PWD/scripts/demo-translations.json
 # Every picture is in calm's blue but where it says otherwise.
 shot docs/screenshots/phone-chats.png 390x844 '' ''
 shot docs/screenshots/phone-feed.png 390x844 '' http://ntfy.example.net:7777/trail-weather
-shot docs/screenshots/phone-settings.png 390x844 332,32 ''
+shot docs/screenshots/phone-settings.png 390x844 362,28 ''
 # Notes to yourself, written there and then.
-shot docs/screenshots/phone-notes.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
+shot docs/screenshots/phone-notes.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,815 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,815 type:Ask_Lena_about_the_solar_controller 340,815" ''
 # One tapped, and who could read it in each chat it could go to.
-shot docs/screenshots/phone-notes-note.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
-shot docs/screenshots/phone-notes-share.png 390x844 "272,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
+shot docs/screenshots/phone-notes-note.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
+shot docs/screenshots/phone-notes-share.png 390x844 "278,28 150,815 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
 # Where they're kept, with a relay picked to copy them to.
-shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28 195,224' ''
-shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
-shot docs/screenshots/phone-map-areas.png 390x844 '312,28 356,145 200,250' '--map'
-shot docs/screenshots/phone-map-world.png 390x844 '312,28' '--no-places'
+shot docs/screenshots/phone-notes-info.png 390x844 '278,28 352,28 195,224' ''
+shot docs/screenshots/phone-map.png 390x844 '320,28' '--map'
+shot docs/screenshots/phone-map-areas.png 390x844 '320,28 356,145 200,250' '--map'
+shot docs/screenshots/phone-map-world.png 390x844 '320,28' '--no-places'
 shot docs/screenshots/phone-thread.png 390x844 '' '!a7c3e91f'
 # The same with the last message failed.
 shot docs/screenshots/phone-failed.png 390x844 '' '!a7c3e91f --failed'
@@ -225,8 +225,8 @@ shot docs/screenshots/phone-machine.png 390x844 '' machine:2f8bde4d1a07209355b4a
 # Who can read a message by radio, on tapping the lock.
 shot docs/screenshots/phone-radio-private.png 390x844 '306,30' '!a7c3e91f'
 # The radio, and its code for others to scan.
-shot docs/screenshots/phone-radio.png 390x844 '332,32 100,330' ''
-shot docs/screenshots/phone-radio-share.png 390x844 '332,32 100,330 45,293' ''
+shot docs/screenshots/phone-radio.png 390x844 '362,28 100,330' ''
+shot docs/screenshots/phone-radio-share.png 390x844 '362,28 100,330 45,293' ''
 # Private ways and one that isn't: the lines where that changes, and who can
 # read it, on tapping the lock.
 anna=nostr:$(printf 'c3%.0s' $(seq 32))
@@ -239,7 +239,7 @@ shot docs/screenshots/phone-radio-link.png 390x844 '100,408' '--radio-link irc:j
 # A private radio channel sent in a chat, and one just made, to hand on.
 aiko=nostr:$(sed -n "s/^AIKO = '\(.*\)'/\1/p" scripts/demo-state.py)
 shot docs/screenshots/phone-channel-link.png 390x844 '' "--channel-link $aiko"
-shot docs/screenshots/phone-channel-new.png 390x844 '332,32 100,330 100,670 150,140 type:rangers 45,237' ''
+shot docs/screenshots/phone-channel-new.png 390x844 '362,28 100,330 100,670 150,140 type:rangers 45,237' ''
 # A link a contact sent, as its preview.
 shot docs/screenshots/phone-link.png 390x844 '' "--link $aiko"
 # A position someone sent, on the map, and sending one.
@@ -259,9 +259,9 @@ shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805 72,183' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '362,28 200,805 72,183' '' --pick=none
 # What ekho takes on this device, and a chat's part of it.
-shot docs/screenshots/phone-storage.png 390x844 '332,32 scroll 150,620' '--shared --left'
+shot docs/screenshots/phone-storage.png 390x844 '362,28 scroll 150,620' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
 # A message tapped, to react and reply to.
 shot docs/screenshots/phone-message.png 390x844 '110,340' '#hiking' "$translations"
@@ -271,7 +271,7 @@ shot docs/screenshots/phone-room.png 390x844 '150,32' 'radio:private:trail_crew'
 # The options by the text, the languages to send in, and one picked: typed in English, going out in it.
 shot docs/screenshots/phone-options.png 390x844 '26,815' '#hiking' "$translations"
 shot docs/screenshots/phone-language.png 390x844 '26,815 100,747' '#hiking' "$translations"
-shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut_tomorrow' '#hiking' "$translations"
+shot docs/screenshots/phone-send-translated.png 390x844 '26,815 100,747 100,563 150,815 type:see_you_at_the_hut' '#hiking' "$translations"
 shot docs/screenshots/desktop.png 1240x780 '' '!a7c3e91f'
 # A channel with people from every network in it.
 shot docs/screenshots/phone-networks.png 390x844 '' '#mesh --networks'
@@ -291,7 +291,7 @@ fi
 # and where it's picked.
 shot docs/screenshots/phone-signal-chats.png 390x844 '' '--look=signal --theme=phosphor'
 shot docs/screenshots/phone-signal.png 390x844 '' '!a7c3e91f --look=signal --theme=phosphor'
-shot docs/screenshots/phone-look.png 390x844 '332,32 scroll 100,765' ''
+shot docs/screenshots/phone-look.png 390x844 '362,28 scroll 100,765' ''
 
 # The first run, from the welcome screen, then each step side by side. A
 # Linux build has no Bluetooth, so its row isn't among the paths here.
@@ -307,7 +307,7 @@ done
 
 shot store/play/1-chats.png 405x810 '' ''
 shot store/play/2-thread.png 405x810 '' "$anna"
-shot store/play/3-settings.png 405x810 347,32 ''
+shot store/play/3-settings.png 405x810 377,28 ''
 shot store/play/4-translate.png 405x810 '' '#hiking' "$translations"
 shot store/play/5-position.png 405x810 '100,322' "--position --map $aiko"
-shot store/play/6-channel.png 405x810 '347,32 100,330 100,655 150,140 type:rangers 45,237' ''
+shot store/play/6-channel.png 405x810 '377,28 100,330 100,655 150,140 type:rangers 45,237' ''

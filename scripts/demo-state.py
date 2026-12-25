@@ -306,6 +306,8 @@ if '--shared' in sys.argv:
         })
     for n, link in enumerate(['forecast.example.net/ridge', 'trails.example.org/ridge-hut']):
         threads[jules['id']].append(msg(jules['id'], 'https://' + link, 'nostr', 'received', 200 - n))
+    # In order, as ekho keeps them.
+    threads[jules['id']].sort(key=lambda m: m['time'])
 if '--records' in sys.argv:
     print(json.dumps(records))
     sys.exit()
