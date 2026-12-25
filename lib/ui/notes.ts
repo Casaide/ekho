@@ -24,7 +24,7 @@ import {
   topBar,
   titled,
   Reads,
-  heading,
+  crumbs,
   clock,
   when,
   dayIndex,
@@ -136,7 +136,7 @@ export default class NotesScreen {
     this.root = view({ flex: 1 }, [
       topBar([
         back(() => this.ui.goBack()),
-        press(titled(heading('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
+        press(titled(crumbs('~/', 'notes'), this._where), () => this.ui.open('notes-info')),
         reads.root,
         icon('search', () => this.search(!this.searching)),
         icon('info', () => this.ui.open('notes-info'))
