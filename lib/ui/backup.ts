@@ -258,7 +258,7 @@ export function least(ui: Ui): number {
 // The key to the secrets isn't there to put in one.
 export function keyless(ui: Ui): boolean {
   // No lock on this phone to have it from, or it's lost.
-  if (ui.secrets === null) return (ui.notes?.vault ?? null) !== null && ui.notes.vault.open === null
+  if (ui.secrets === null) return ui.notes?.vault?.open === null
   return ui.secrets.standing === 'gone'
 }
 
