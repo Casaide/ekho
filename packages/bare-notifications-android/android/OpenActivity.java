@@ -5,6 +5,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 
 // What a tapped notification opens: it keeps which one it was, for the app to
 // hear, and brings the app itself to the front, running or not. Going by which
@@ -19,26 +21,25 @@ public class OpenActivity extends Activity {
     int id = getIntent().getIntExtra("id", -1);
     if (state == null) NotificationsBridge.tapped(id);
     Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-    if (NotificationsBridge.alone()) {
-      // Not the launcher's intent, and with something in it: Android then knows
-      // another page is wanted, and doesn't show its picture of the last one
-      // first. It goes to the app's own screen, on top as it is.
-      Intent open = new Intent(OPEN).setComponent(launch.getComponent()).putExtra("id", id);
-      open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-      launch = open;
-    } else {
+    if (!NotificationsBridge.alone()) {
       launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+      open(launch);
+      return;
     }
-    startActivity(launch);
-    finish();
+    // Not the launcher's intent, and with something in it: Android then knows
+    // another page is wanted, and doesn't show its picture of the last one
+    // first. It goes to the app's own screen, on top as it is.
+    Intent intent = new Intent(OPEN).setComponent(launch.getComponent()).putExtra("id", id);
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    // The app draws on this thread, and has just been told: a turn for it to
+    // go to what was tapped, and one to lay it out. In front any sooner, it
+    // shows the page left last for a moment.
+    Handler main = new Handler(Looper.getMainLooper());
+    main.post(() -> main.post(() -> open(intent)));
   }
 
-  static PendingIntent of(Context context, int id) {
-    Intent intent =
-        new Intent(context, OpenActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra("id", id);
-    return PendingIntent.getActivity(
-        context, id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  private void open(Intent intent) {
+    startActivity(intent);
+    finish();
   }
 }
