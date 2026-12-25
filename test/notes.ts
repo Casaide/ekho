@@ -6,6 +6,7 @@ import Messenger from '../lib/messenger.ts'
 import Notes, { LONGEST, backedUp, length } from '../lib/notes.ts'
 import { fresh } from '../lib/setup.ts'
 import Ui from '../lib/ui/index.ts'
+import { invite, newChannel } from '../lib/channel-link.ts'
 import first from './notes-saved.ts'
 import { FakeStream, clock, press, settle, texts } from './helpers.ts'
 
@@ -540,4 +541,53 @@ test('notes: one sent to a chat only gets as far as its message box', async (t) 
   t.equal(ui._thread.drafts().get(hut.id)!.text, 'back at 9 with the van')
   t.equal(messenger.thread(hut).length, 0, 'nothing is sent by itself')
   t.equal(notes.list().length, 1)
+})
+
+test('notes: what a kept message says, and what is too long to keep', (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  const lena = messenger.addContact({ name: 'Lena', nicks: ['lena77'] })
+  messenger.save(lena, true)
+  ui.setNotes(notes)
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'maya' }))
+  stream.serve(':irc.example.net 001 maya :Welcome\r\n')
+  stream.serve(':lena77!u@h PRIVMSG #hut :back at 9\r\n')
+  ui.select(hut)
+  const [msg] = messenger.thread(hut)
+  ui.keepMessage(msg, msg.text)
+  t.equal(notes.list()[0].from, 'Lena in #hut', 'by the name the chat shows')
+
+  ui.keepMessage(msg, '\n'.repeat(LONGEST))
+  ui.keepMessage(msg, 'x'.repeat(20_000))
+  t.equal(notes.list().length, 1)
+  t.ok(/too long for a note/i.test(shown(ui)))
+})
+
+test('notes: who could read one is said whole, and a channel key goes nowhere public', async (t) => {
+  const { ui, messenger, notes } = screen(t)
+  const hut = messenger.addContact({ name: '#hut', nicks: ['#hut'], channel: true })
+  hut.places = ['u4pru']
+  messenger.addContact({ name: 'irc boris', nicks: ['boris'] })
+  const topic = messenger.followTopic('https://ntfy.example.test/hut')
+  ui.setNotes(notes)
+  const send = async (words: string) => {
+    ui._notes._send(notes.add(words))
+    await settle()
+  }
+  await send('back at 9')
+  t.ok(/and so can the server\. the gateway passes it on to bitchat/i.test(shown(ui)))
+  t.ok(shown(ui).includes('irc boris'))
+  ui.shareWith(topic)
+  await send('with the van')
+  ui.shareWith(topic)
+  t.equal(ui._contact._post.value, 'back at 9 with the van', 'after what is half written')
+
+  await send(invite(newChannel('trail crew')))
+  t.ok(/it has a private channel in it/i.test(shown(ui)))
+  t.notOk(/the irc server can read it/i.test(shown(ui)))
+  ui.setLinking({ ...ui.linking, role: 'linked' })
+  ui.render()
+  t.notEqual(ui.page, 'share', 'not once it is a linked device')
+  t.equal(ui.incoming, null)
 })

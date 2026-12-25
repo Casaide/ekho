@@ -23,6 +23,8 @@ import {
   heading
 } from './kit.ts'
 import { allPrivate, privacy } from './privacy.ts'
+import { bridgedPlaces } from './room.ts'
+import { holdsKey } from '../channel-link.ts'
 
 // `~/send to`: something shared from another app, or a note of yours, and the
 // chats it can go to, the most recent first. Picking one puts it in that chat's
@@ -130,13 +132,22 @@ export default class ShareScreen {
     if (allPrivate(messenger, contact) && contact.channel) return 'only people in it can read it'
     // Those two go no other way, connected yet or not.
     const only = isPlace(contact) ? 'geo' : isTopic(contact) ? 'ntfy' : null
-    const { who } = privacy(messenger, contact, only ?? messenger.routeFor(contact))
+    const via = only ?? messenger.routeFor(contact)
+    const { who } = privacy(messenger, contact, via)
+    // A gateway carries it on to those reading in the places linked to it.
+    const on = contact.places.length > 0 && via !== 'geo'
+    if (on) return who + ' the gateway passes it on to ' + bridgedPlaces(messenger, contact) + '.'
     return who.replace(/\.$/, '')
   }
 
-  // Why it can't go to them, or null. Words can go to anyone.
+  // Why it can't go to them, or null. Words can go to anyone, but for a note
+  // that lets whoever reads it into a private radio channel.
   _why(contact: Contact): string | null {
-    if (this.ui.incoming!.files.length === 0) return null
+    const { files, note, text: words } = this.ui.incoming!
+    if (note === true && holdsKey(words) && !allPrivate(this.ui.messenger, contact)) {
+      return "it has a private channel in it, which goes only where others can't read it"
+    }
+    if (files.length === 0) return null
     return this.ui.whyNoFile(contact)?.short ?? null
   }
 
@@ -152,7 +163,12 @@ export default class ShareScreen {
           ...(network === null ? [] : [networkMark(network)]),
           ...(allPrivate(this.ui.messenger, contact) ? [lock(true, 11)] : [])
         ]),
-        text(style.say(why ?? this._line(contact)), { color: colors.muted, fontSize: 11 }, 1)
+        // Who could read a note is said whole.
+        text(
+          style.say(why ?? this._line(contact), [name, displayName(contact)]),
+          { color: colors.muted, fontSize: 11 },
+          this.ui.incoming!.note === true ? 0 : 1
+        )
       ])
     ])
     if (why !== null) {

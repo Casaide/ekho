@@ -100,6 +100,7 @@ import GalleryScreen from './gallery.ts'
 import NotesScreen from './notes.ts'
 import NotesInfo from './notes-info.ts'
 import type Notes from '../notes.ts'
+import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
@@ -1331,6 +1332,7 @@ export default class Ui extends EventEmitter {
     // A second tap keeps no second copy.
     const there = notes.list().some((note) => note.text === text && note.from === from)
     if (!there && notes.full) return this.say('no more notes fit. delete some to keep this.')
+    if (length(text) > LONGEST_NOTE) return this.say("it's too long for a note")
     if (!there) notes.add(text, from)
     this.say('saved to your notes')
   }
@@ -1340,7 +1342,7 @@ export default class Ui extends EventEmitter {
     const chat = this.called(contact).name
     if (msg.state !== 'received') return 'you, to ' + chat
     if (!contact.channel || msg.from === null) return chat
-    return this.calledIn(contact, msg).name + ' in ' + chat
+    return this.calledIn(contact, msg, this._thread._named(contact, msg)).name + ' in ' + chat
   }
 
   // Words from another app, into the box they're written in.
@@ -2375,7 +2377,12 @@ export default class Ui extends EventEmitter {
     }
     if (this.page !== 'gallery' && this.page !== 'photo') this._gallery.left()
     // Linked to a phone since: its notes stay on it.
-    if (NOTES.includes(this.page) && !this.keepsNotes) this.page = this.tab
+    const noted =
+      NOTES.includes(this.page) || (this.page === 'share' && this.incoming?.note === true)
+    if (noted && !this.keepsNotes) {
+      this.incoming = null
+      this.page = this.tab
+    }
     // Linked to a phone since, or found to be only now: that's who controls it.
     if (this.page === 'controls' && !this.controlled(this.selected!)) this.page = 'thread'
 
