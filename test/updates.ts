@@ -220,10 +220,9 @@ test('notes are read without their Markdown', (t) => {
   t.ok(JSON.parse(long.content).notes.length <= 4000)
 })
 
-test('the line over chats offers it, opens what is new, and goes when put away', async (t) => {
-  let got = 0
+test('the line over chats offers it in every look and theme', (t) => {
   const messenger = new Messenger({ mesh: true })
-  const ui = new Ui(messenger, { update: () => got++, openUrl() {} } as any, { compact: true })
+  const ui = new Ui(messenger, { update() {}, openUrl() {} } as any, { compact: true })
   const window = new Window(320, 700)
   window.content(ui.root)
   const { updates: ekho } = updates()
@@ -246,6 +245,18 @@ test('the line over chats offers it, opens what is new, and goes when put away',
     }
   }
   t.teardown(() => wear(null))
+})
+
+test('the line over chats opens what is new, and goes when put away', async (t) => {
+  let got = 0
+  const messenger = new Messenger({ mesh: true })
+  const ui = new Ui(messenger, { update: () => got++, openUrl() {} } as any, { compact: true })
+  const window = new Window(320, 700)
+  window.content(ui.root)
+  const { updates: ekho } = updates()
+  ui.setUpdates(ekho)
+  t.teardown(() => wear(null))
+  ui.setLook('signal')
   ekho.take(told('0.83.0'))
   ui.render()
   t.ok(shows(ui, 'from GitHub'))
