@@ -61,7 +61,10 @@ export interface RadioState {
 
 export interface RadioMessage {
   from: string
+  // Their full name (lib/radio-names.ts), with their short one beside it, or
+  // their node's id while neither is known.
   name: string
+  short?: string
   text: string
   snr: number
   rssi: number
@@ -317,6 +320,9 @@ export interface Message {
   contact: string
   // Sender's name in a channel; null for our own messages and for direct ones.
   from: string | null
+  // Received over LoRa in a channel: their radio's short name, where `from` is
+  // its full one.
+  short?: string
   text: string
   via: Via
   state: State

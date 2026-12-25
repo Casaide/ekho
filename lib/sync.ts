@@ -6,6 +6,7 @@ import { extraOf, textPacket } from './answers.ts'
 import type { Extra } from './answers.ts'
 import { giving, heardUser, nodeNum } from './radio-link.ts'
 import { radioLock } from './radio-lock.ts'
+import { radioName } from './radio-names.ts'
 import type { NodeUser } from './radio-link.ts'
 import ChannelWriter from './channel-writer.ts'
 import type { ChannelKey } from './channel-link.ts'
@@ -85,7 +86,15 @@ export default function sync(
     }
   })
   const client = new Client(stream, { syncTimeout: NEVER })
-  client.on('message', (message: object) => Object.assign(message, extra))
+  client.on('message', (message: { from: string }) => {
+    Object.assign(message, extra)
+    // The client only gives short names.
+    const user = client.nodes.get(nodeNum(message.from))?.user
+    const called = user ? radioName(user) : null
+    if (called === null) return
+    const { name, short } = called
+    Object.assign(message, { name, ...(short === null ? {} : { short }) })
+  })
   const plain = client.send.bind(client)
   // Messages sent locked, by id, and whose radio each is for.
   const locked = new Map<number, string>()

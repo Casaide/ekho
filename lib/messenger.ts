@@ -30,6 +30,9 @@ import type { Mentioned } from 'anypath/mentions'
 import LoraCarrier from 'anypath/lora'
 import { size } from './sizes.ts'
 import { bare, bridgedAs, unmarked } from './nicks.ts'
+import type { Node } from './presence.ts'
+import type { RadioName } from './radio-names.ts'
+import { radioName } from './radio-names.ts'
 import { isEmoji, isReaction } from './reactions.ts'
 import { holdsKey } from './channel-link.ts'
 import type { Busy } from './busy.ts'
@@ -254,8 +257,8 @@ function repeats(text: string, nick: string, line: string): 'whole' | 'part' | n
 const PART = 20
 const REPEATS = 4
 
-// The long name of the motaba bridge's radio, which repeats IRC lines onto
-// the mesh.
+// What the motaba bridge's radios, which repeat IRC lines onto the mesh, have
+// for a short name, or for their only one.
 const BRIDGE = 'irc'
 
 // Where a line asking to connect has got to (Messenger.askStands).
@@ -361,6 +364,8 @@ export default class Messenger extends EventEmitter {
   hiddenKept: number
   _hidden: Map<string, Message[]>
   _muted: Map<string, string>
+  // Radios by id, as last told (`nameRadios`).
+  _radioNames: Map<string, RadioName>
   _always: Map<string, string>
   // When each new person from a private channel wrote, this last hour.
   _mates: number[]
@@ -469,6 +474,7 @@ export default class Messenger extends EventEmitter {
     this.hiddenKept = opts.hiddenKept ?? 200
     this._hidden = new Map()
     this._muted = new Map()
+    this._radioNames = new Map()
     this._always = new Map()
     this._mates = []
     this._answers = new Map()
@@ -1526,6 +1532,59 @@ export default class Messenger extends EventEmitter {
     this.emit('contacts')
   }
 
+  // The names radios go by, as they're known: whoever showed by their node's id
+  // or short name until now has their full one, on what they said before too.
+  // Those from under another name keep it: it's what they went by then.
+  nameRadios(nodes: Node[]): void {
+    const names = new Map<string, RadioName>()
+    for (const node of nodes) {
+      const called = radioName(node)
+      const known = this._radioNames.get(node.id)
+      if (called === null || (called.name === known?.name && called.short === known.short)) continue
+      this._radioNames.set(node.id, called)
+      names.set(node.id, called)
+    }
+    if (names.size === 0) return
+
+    const better = (node: string | null | undefined, from: string | null): RadioName | null => {
+      const called = node ? names.get(node) : undefined
+      if (called === undefined || called.name === from) return null
+      return from === node || from === called.short ? called : null
+    }
+    let changed = false
+    for (const thread of [...this._threads.values(), ...this._hidden.values()]) {
+      for (const msg of thread) {
+        const called = msg.via === 'lora' ? better(msg.address, msg.from) : null
+        if (called !== null) {
+          msg.from = called.name
+          if (called.short !== null) msg.short = called.short
+          changed = true
+        }
+        for (const reaction of msg.reactions ?? []) {
+          const theirs = better(reaction.address, reaction.from)
+          if (theirs === null) continue
+          reaction.from = theirs.name
+          changed = true
+        }
+      }
+    }
+    for (const contact of this.contacts.all()) {
+      // A name from their card or profile is their own.
+      if (contact.channel || contact.nostr.length > 0 || contact.conversations.length > 0) continue
+      const called = contact.nodes.map((node) => better(node, contact.name)).find((c) => c !== null)
+      if (called === undefined) continue
+      contact.name = called!.name
+      changed = true
+    }
+    for (const [key, name] of this._muted) {
+      const called = key.startsWith('lora:') ? better(key.slice(5), name) : null
+      if (called === null) continue
+      this._muted.set(key, called.name)
+      changed = true
+    }
+    if (changed) this.emit('contacts')
+  }
+
   // Give a contact a name of the user's choosing, or null to clear it. A
   // machine is renamed for good: what it first called itself is gone.
   rename(contact: Contact, alias: string | null): void {
@@ -1755,7 +1814,7 @@ export default class Messenger extends EventEmitter {
       ? [this.irc?.nick, this._mine.irc?.nick, this.geo?.nick, ...this.names()]
       : msg.from === null
         ? [...contact.nicks, contact.name]
-        : [msg.from]
+        : [msg.from, msg.short]
     return names.some((n) => n && (unmarked(n) === unmarked(name) || bridgedAs(n, name)))
   }
 
@@ -1934,6 +1993,9 @@ export default class Messenger extends EventEmitter {
   // A stranger whose name looks like a saved contact's: that contact.
   lookalike(contact: Contact, msg: Message): Contact | null {
     if (msg.from === null || this.standing(contact, msg) !== 'stranger') return null
+    // Said on the mesh by the bridge for someone on IRC: under the nick you
+    // may well know them by, from a radio you can't.
+    if (msg.via === 'lora' && msg.short?.toLowerCase() === BRIDGE) return null
     return this._alike(who(msg.from))
   }
 
@@ -3331,14 +3393,20 @@ export default class Messenger extends EventEmitter {
     this.emit('update', msg)
   }
 
-  _onradio(m: RadioMessage): void {
-    this._mark(m.from)
+  _onradio(heard: RadioMessage): void {
+    this._mark(heard.from)
+
+    // One our radio let go from its list since goes by the name we know.
+    const known = this._radioNames.get(heard.from)
+    const less = known !== undefined && [heard.from, known.short].includes(heard.name)
+    const m = less ? { ...heard, name: known.name, short: known.short ?? undefined } : heard
 
     // The bridge's own radio repeats IRC lines onto the mesh, from a node
-    // named "irc". While we're on IRC we have each line already, with who
+    // named "irc" for short. While we're on IRC we have each line already, with who
     // said it, so the radio's copy is skipped; without IRC it's the only way
     // to see them, and kept.
-    if (!m.direct && m.name.toLowerCase() === BRIDGE && this.ircUp()) return this._repeated(m)
+    const repeated = (m.short ?? m.name).toLowerCase() === BRIDGE
+    if (!m.direct && repeated && this.ircUp()) return this._repeated(m)
 
     const contact = m.direct
       ? (this.contacts.byNode(m.from) ?? this.contacts.add({ name: m.name, node: m.from }))
@@ -3356,6 +3424,7 @@ export default class Messenger extends EventEmitter {
       id: randomId(),
       contact: contact.id,
       from: m.direct ? null : m.name,
+      ...(m.direct || m.short === undefined ? {} : { short: m.short }),
       // On a message from before ekho was here: said, at least.
       text: emoji ? '↩️ ' + m.text : m.text,
       via: 'lora',
@@ -3424,10 +3493,11 @@ export default class Messenger extends EventEmitter {
         same(said(line.text)) === theirs
     )
     if (copy === undefined) return false
-    const { text, name: from, from: address, id: packet, hops } = m
+    const { text, name: from, from: address, id: packet, hops, short } = m
     // What it answers isn't here by its packet: its words still say it.
     const reply = answered === null ? {} : { text, reply: this._quote(answered, m.reply!) }
     Object.assign(copy, { via: 'lora', from, address, packet, hops, ...reply })
+    if (short !== undefined) copy.short = short
     // What IRC said of who sent it was of the bridge.
     delete copy.proof
     delete copy.unnamed

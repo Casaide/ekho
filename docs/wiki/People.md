@@ -71,6 +71,8 @@ Tap a message in a channel, then **Details**. If it's from one of your contacts 
 
 People in a Bitchat place open the same way. ekho knows them only by their key in that place, so there's no private chat with them: their info shows which place they're from, and **Open** takes you to its chat. A place's own details list everyone who **wrote here**, each a tap from their info.
 
+Someone on the radio goes by their radio's full name, the one they gave it, as they do in the Meshtastic app's list. Until your radio has heard it, ekho shows the short one (up to 4 characters), or the radio's ID; what they said before is renamed too once it has. A name too long for the line is cut; the message's **Details** have all of it.
+
 ## The icon after a name
 
 Some IRC servers have a gateway that brings in people from other networks, and ends their nicks with where they're from: `Rowan|mt`, `Rowan|mc`. ekho shows the name alone, with a small icon after it:

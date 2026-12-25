@@ -100,6 +100,22 @@ for (const look of ['calm', 'signal']) {
     ui.select(kit)
     await until(() => (ui._thread as any)._laying === null)
     await fits(look + ': a chat')
+    // As long a name as a radio can have (39 bytes), learned once its line is here.
+    const channel = messenger.channel!
+    const heard = { from: '!00000007', name: '!00000007', text: 'hello', snr: 1, rssi: -90 }
+    radio.emit('message', { ...heard, hops: 0, direct: false, channel: 0, id: 7 })
+    radio.emit('message', { ...heard, text: 'https://a.example', hops: 0, direct: false, id: 8 })
+    ui.select(channel)
+    await until(() => (ui._thread as any)._laying === null)
+    await fits(look + ': someone not named yet')
+    const tall = (ui._thread as any)._list.content.measure().height
+    const longName = 'Relay 🇧🇬 of Old Anna 🏔️ 42a'
+    messenger.nameRadios([{ id: '!00000007', longName, shortName: 'WHRA' }])
+    ui.render()
+    await until(() => (ui._thread as any)._laying === null)
+    await fits(look + ': someone with a long name')
+    t.ok(texts(ui.root).includes(longName))
+    t.equal((ui._thread as any)._list.content.measure().height, tall, 'and nothing moved')
     ui.showInfo(kit)
     await fits(look + ': about someone')
     // What's done most has a line of its own, and the rest share one.
