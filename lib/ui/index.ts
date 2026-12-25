@@ -1283,11 +1283,13 @@ export default class Ui extends EventEmitter {
       if (from === id) id = to
     }
     messenger.on('merged', merged)
+    let left = 0
     for (const file of files) {
       const now = messenger.contacts.get(id)
       // Deleted, or can't be sent any, since.
       if (now === null || this.attachments!.why(now) !== null) {
         file.close()
+        left++
         continue
       }
       try {
@@ -1297,6 +1299,14 @@ export default class Ui extends EventEmitter {
       }
     }
     messenger.off('merged', merged)
+    if (left === 0) return
+    const those = left + ' of ' + files.length + (left === 1 ? " wasn't" : " weren't")
+    const note = those + " sent: files can't go to them any more"
+    // Their chat may be gone, or another one open by now.
+    const here = messenger.contacts.get(id) !== null && this.selected?.id === id
+    if (here && this.page === 'thread') this.say(note)
+    else this.showError(note)
+    this.schedule()
   }
 
   _unsent({ message }: Error): void {

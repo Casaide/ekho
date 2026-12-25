@@ -217,6 +217,34 @@ test('photos you have are chosen together and sent, each by itself', async (t: a
   t.equal(ana.files.records.length, 3, 'none chosen, none sent')
 })
 
+test('photos left when they can no longer go to someone are said not to be sent', async (t: any) => {
+  const { ana } = couple(t)
+  let closed = 0
+  // While the first is copied, `then` happens.
+  const send = async (then: () => void) => {
+    const first = fromPicker('1.jpg', plainJpeg(10, 10))
+    const chunks = first.chunks
+    first.chunks = (async function* () {
+      then()
+      yield* chunks
+    })()
+    const more = () => fromPicker('2.jpg', plainJpeg(10, 10), () => void closed++)
+    await ana.ui.sendFiles(ana.contact, [first, more(), more()])
+  }
+  const NOTE = "2 of 3 weren't sent: files can't go to them any more"
+  await send(() => ana.messenger.save(ana.contact, false))
+  t.equal(closed, 2)
+  t.equal(ana.ui._thread._noteText.text, NOTE, 'in their chat')
+  t.equal(ana.ui._error, null)
+
+  ana.ui.say(null)
+  ana.messenger.save(ana.contact, true)
+  await send(() => ana.messenger.forget(ana.contact))
+  t.equal(closed, 4)
+  t.equal(ana.ui._error?.message, NOTE, 'with their chat gone, over whatever is open')
+  t.equal(ana.ui._thread._noteText.text, '')
+})
+
 test('photos chosen for someone gone meanwhile are let go of', async (t: any) => {
   const { ana } = couple(t)
   let closed = 0
