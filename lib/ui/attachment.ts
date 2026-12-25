@@ -1,9 +1,10 @@
 import { room } from '../files.ts'
 import type { Photo } from '../photos.ts'
 import type { FileRecord } from '../files.ts'
-import type { Message } from '../types.ts'
+import type { Message, State } from '../types.ts'
 import { size } from '../sizes.ts'
 import { image } from './image.ts'
+import { glyph } from './icons.ts'
 import { view, text, button, press, chip, colors } from './kit.ts'
 import style from './style.ts'
 
@@ -59,6 +60,8 @@ export function standing(r: FileRecord, now: Now): string {
       if (r.problem === 'save') return "couldn't save it"
       if (r.problem === 'broken') return 'the download is damaged. try again from the start'
       if (now.saving) return 'saving'
+      // All gone from here: they still have to save it and say so.
+      if (now.moving && r.way === 'out' && r.have >= r.size) return 'finishing'
       if (now.moving && r.have > 0) return share
       if (now.moving) return 'starting'
       if (now.connects) return r.way === 'in' ? ADDRESS : 'it goes straight to their phone, ' + EACH
@@ -79,6 +82,37 @@ export function standing(r: FileRecord, now: Now): string {
   }
 }
 
+// How one of ours stands, by its time, where a message's own word is. `state`
+// is what its message says, all there is on a linked device and once the file
+// is long over. Short, and with no name in it, so the line it's on never breaks.
+export function word(r: FileRecord | null, state: State, now: Now): string {
+  switch (r?.state) {
+    case undefined:
+      return state === 'delivered' ? state : ''
+    case 'packing':
+      return 'sending'
+    case 'offered':
+      return 'not downloaded yet'
+    case 'wanted':
+      return now.moving ? 'sending' : 'waiting'
+    case 'done':
+      return 'delivered'
+    case 'refused':
+      return 'declined'
+    case 'stopped':
+      return 'stopped'
+    case 'expired':
+      return 'not delivered'
+    default:
+      return 'failed'
+  }
+}
+
+export function wordColor(r: FileRecord | null, state: State): string {
+  if (r?.state === 'failed') return colors.failed
+  return r?.state === 'done' || (r === null && state === 'delivered') ? colors.accent : colors.muted
+}
+
 // The same as this look writes it.
 export function says(r: FileRecord, now: Now): string {
   return style.say(standing(r, now), [now.name])
@@ -88,6 +122,10 @@ export function says(r: FileRecord, now: Now): string {
 // (`progress`), so a tap on its buttons while it moves isn't lost.
 export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | null): string {
   const shown = photo?.file ?? ''
+  // One of ours changes in place, so it doesn't blink once it has arrived.
+  if (r?.way === 'out' && photo !== null) {
+    return ['ours', r.state === 'failed', connects(r, now), shown].join()
+  }
   return r === null
     ? 'none' + shown
     : [r.state, r.problem, now.saving, connects(r, now), shown].join()
@@ -97,6 +135,17 @@ export function attachmentKey(r: FileRecord | null, now: Now, photo: Photo | nul
 export function progress(node: any, r: FileRecord, now: Now): void {
   const words = says(r, now)
   if (node.words.text !== words) node.words.text = words
+  if (node.word) {
+    const stands = style.say(word(r, 'sent', now))
+    if (node.word.text !== stands) {
+      node.word.text = stands
+      node.word.style = { ...node.word.style, color: wordColor(r, 'sent') }
+    }
+  }
+  if (node.over) {
+    show(node.over.bar, moves(r))
+    show(node.over.stop, stops(r, now))
+  }
   if (node.across === null || node.have === r.have) return
   node.have = r.have
   node.across.style = { ...node.across.style, flex: r.have }
@@ -105,8 +154,10 @@ export function progress(node: any, r: FileRecord, now: Now): void {
 
 // A file in a chat: its name, how big it is, how far it got, and what can be
 // done with it. `r` is null on a linked device, and for one long over. A photo
-// that can be shown is, in place of its name. A tap anywhere but on its buttons
-// is on the message: a photo opens, and a long press has the rest.
+// that can be shown is, in place of its name, and one of ours has how it goes
+// on it. How ours stands is by its time (`word`), so nothing says it twice. A
+// tap anywhere but on its buttons is on the message: a photo opens, and a long
+// press has the rest.
 export function attachment(
   msg: Message,
   r: FileRecord | null,
@@ -115,56 +166,141 @@ export function attachment(
   doing: Doing,
   photo: Photo | null = null
 ): any {
+  if (photo !== null) return shownPhoto(msg, r, now, doing, photo)
   const { name, size: bytes } = msg.file!
-  const lines =
-    photo === null
-      ? [
-          view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
-            text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
-            ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
-          ])
-        ]
-      : [picture(photo)]
+  const lines = [
+    view({ flexDirection: 'row', alignItems: 'center', gap: 10 }, [
+      text(name, { color: colors.text, fontSize: 14, fontWeight: 'bold', flex: 1 }),
+      ...(bytes > 0 ? [text(size(bytes), { color: colors.soft, fontSize: 12 })] : [])
+    ])
+  ]
   const words = r === null ? (linked ? style.say('the file is on your phone') : '') : says(r, now)
-  let across: any = null
-  let left: any = null
-  if (r !== null && r.state === 'wanted') {
-    across = view({ flex: r.have, backgroundColor: colors.accent })
-    left = view({ flex: Math.max(0, r.size - r.have) })
-    lines.push(
-      view({ flexDirection: 'row', height: 3, backgroundColor: colors.line }, [across, left])
-    )
-  }
-  const bad = r !== null && (r.problem !== null || r.state === 'failed')
-  const said = text(words, {
-    color: bad ? colors.failed : colors.muted,
-    fontSize: 12,
-    lineHeight: 17
+  const bar = r?.state === 'wanted' ? track(r, 3, colors.line) : null
+  if (bar !== null) lines.push(bar.node)
+  const said = line(words, r)
+  if (words !== '' && !(r !== null && saidByTime(r))) lines.push(said)
+  const root = view({ ...panel(), gap: 8, padding: 12 })
+  // The buttons beside it, not in it, so a tap on one isn't one on this too.
+  const { more, reply } = doing
+  root.appendChild(press(view({ gap: 8, cursor: 'pointer' }, lines), more, more, reply, root))
+  const actions = r === null ? [] : choices(r, now, doing)
+  if (actions.length > 0) root.appendChild(row(actions))
+  return Object.assign(root, {
+    words: said,
+    across: bar?.across ?? null,
+    left: bar?.left ?? null,
+    have: r?.have ?? 0
   })
-  // One of theirs shown needs no words: opening it is on its own screen.
-  const shows = photo !== null && r?.way !== 'out'
-  if (words !== '' && !shows) lines.push(said)
-  const actions = r === null || shows ? [] : choices(r, now, doing)
+}
+
+// One of ours: how far it got along its foot, and a way to stop it in its
+// corner, both gone once it's over. Under it only what takes a yes. One of
+// theirs is only itself: opening it is on its own screen.
+function shownPhoto(msg: Message, r: FileRecord | null, now: Now, doing: Doing, photo: Photo): any {
+  const ours = r?.way === 'out' ? r : null
+  const { look, more, reply } = doing
   const root = view({
+    ...panel(),
     gap: 8,
-    ...(photo === null ? { padding: 12 } : { padding: 4, maxWidth: '100%', alignSelf: side(msg) }),
+    padding: 4,
+    maxWidth: '100%',
+    alignSelf: msg.state === 'received' ? 'flex-start' : 'flex-end',
+    ...(ours?.state === 'failed' ? { borderColor: colors.failed } : {})
+  })
+  const body = view({ cursor: 'pointer' }, [picture(photo)])
+  const stage = view({ alignSelf: 'flex-start' }, [press(body, look, more, reply, root)])
+  root.appendChild(stage)
+  if (ours === null) return Object.assign(root, { words: line('', r), across: null, have: 0 })
+
+  const bar = track(ours, 6, colors.ground)
+  bar.node.style = {
+    ...bar.node.style,
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 8,
+    borderRadius: 3,
+    overflow: 'hidden'
+  }
+  body.appendChild(bar.node)
+  const stop = press(
+    view({ position: 'absolute', top: 0, right: 0, padding: 6, cursor: 'pointer' }, [
+      view(
+        {
+          width: 30,
+          height: 30,
+          borderRadius: 15,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.ground
+        },
+        [glyph('clear', colors.text)]
+      )
+    ]),
+    doing.stop
+  )
+  stop.icon = 'stop'
+  stage.appendChild(stop)
+  const words = line(says(ours, now), ours)
+  if (connects(ours, now)) {
+    root.appendChild(words)
+    root.appendChild(row([button('connect', doing.connect, chip(colors.accent))]))
+  }
+  const over = { bar: bar.node, stop }
+  show(over.bar, moves(ours))
+  show(over.stop, stops(ours, now))
+  return Object.assign(root, {
+    words,
+    across: bar.across,
+    left: bar.left,
+    have: ours.have,
+    over
+  })
+}
+
+function panel(): object {
+  return {
     borderRadius: style.corner.panel,
     borderWidth: 1,
     borderColor: colors.edge,
     backgroundColor: colors.panel
-  })
-  // The buttons beside it, not in it, so a tap on one isn't one on this too.
-  const { look, more, reply } = doing
-  const body = view({ gap: 8, cursor: 'pointer' }, lines)
-  root.appendChild(press(body, photo === null ? more : look, more, reply, root))
-  if (actions.length > 0) {
-    root.appendChild(view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, actions))
   }
-  return Object.assign(root, { words: said, across, left, have: r?.have ?? 0 })
 }
 
-function side(msg: Message): string {
-  return msg.state === 'received' ? 'flex-start' : 'flex-end'
+function row(children: any[]): any {
+  return view({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, children)
+}
+
+function line(words: string, r: FileRecord | null): any {
+  const bad = r !== null && (r.problem !== null || r.state === 'failed')
+  return text(words, { color: bad ? colors.failed : colors.muted, fontSize: 12, lineHeight: 17 })
+}
+
+// How much is across, and what's left of it.
+function track(r: FileRecord, height: number, backgroundColor: string) {
+  const across = view({ flex: r.have, backgroundColor: colors.accent })
+  const left = view({ flex: Math.max(0, r.size - r.have) })
+  const node = view({ flexDirection: 'row', height, backgroundColor }, [across, left])
+  return { node, across, left }
+}
+
+function show(node: any, shown: boolean): void {
+  const display = shown ? 'flex' : 'none'
+  if (node.style.display !== display) node.style = { ...node.style, display }
+}
+
+function moves(r: FileRecord): boolean {
+  return r.state === 'wanted'
+}
+
+function stops(r: FileRecord, now: Now): boolean {
+  return !now.saving && (r.state === 'packing' || r.state === 'offered' || r.state === 'wanted')
+}
+
+// Whether what its card would say is all by its time already.
+function saidByTime(r: FileRecord): boolean {
+  if (r.way === 'in') return false
+  return !['packing', 'wanted', 'expired', 'failed'].includes(r.state)
 }
 
 function picture({ file, width, height }: Photo): any {
@@ -188,8 +324,7 @@ function choices(r: FileRecord, now: Now, { get, stop, connect, open }: Doing): 
     ]
   }
   if (r.state === 'done' && r.way === 'in') return [button('open', open, chip(colors.accent))]
-  if (now.saving) return []
-  if (r.state === 'packing' || r.state === 'offered' || r.state === 'wanted') {
+  if (stops(r, now)) {
     return [
       ...(r.problem === null ? [] : [button('try again', get, chip(colors.accent))]),
       ...(r.state === 'wanted' && connects(r, now)

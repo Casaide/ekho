@@ -26,7 +26,11 @@ export interface Core {
   download(range: { start: number; end: number }): { done(): Promise<boolean> }
   replicate(conn: unknown): unknown
   close(): Promise<void>
-  on(event: 'upload' | 'download' | 'append', fn: (index: number) => void): void
+  on(event: 'download' | 'append', fn: () => void): void
+  on(
+    event: 'upload',
+    fn: (index: number, bytes: number, to: { stream: { flush(): Promise<boolean> } }) => void
+  ): void
 }
 
 export async function open(

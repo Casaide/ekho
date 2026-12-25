@@ -62,7 +62,14 @@ import MessageOptions from './options.ts'
 import Offers from './offers.ts'
 import type { Offer } from './offers.ts'
 import { awayOf, placeOf } from './position.ts'
-import { attachment, attachmentKey, progress, says as standsNow } from './attachment.ts'
+import {
+  attachment,
+  attachmentKey,
+  progress,
+  says as standsNow,
+  word,
+  wordColor
+} from './attachment.ts'
 import { isPhoto } from '../photos.ts'
 import { size } from '../sizes.ts'
 import { image } from './image.ts'
@@ -2250,8 +2257,16 @@ export default class Thread {
     // where we are.
     const urls = links(msg.text)
     const plain = this._plain(contact, msg)
-    // A file says how it stands itself.
-    if (mine && msg.file === undefined) {
+    // One of ours says how it stands where any message does.
+    let stands: any = null
+    if (mine && msg.file !== undefined) {
+      const record = this.ui.attachments?.of(msg) ?? null
+      stands = text(style.say(word(record, msg.state, this._fileNow(contact, record))), {
+        color: wordColor(record, msg.state),
+        fontSize: 11
+      })
+      head.push(stands)
+    } else if (mine) {
       // Failed says what to do; why is in the details.
       head.push(
         text(
@@ -2468,6 +2483,7 @@ export default class Thread {
     )
     if (msg.file !== undefined) {
       const card = this._file(contact, msg)
+      card.word = stands
       this._files.set(msg, card)
       if (selected) card.style = { ...card.style, borderColor: colors.accent }
       // Its words aren't shown: its card is the message.
@@ -3212,7 +3228,7 @@ export default class Thread {
       contact.id,
       msg.id,
       msg.text.length,
-      msg.state,
+      this._fileState(msg) ?? msg.state,
       msg.reason,
       this._todo(contact, msg),
       msg.file === undefined ? '' : this._fileKey(contact, msg),
@@ -3256,6 +3272,13 @@ export default class Thread {
       .filter((p) => p !== null)
       .map((p) => this._placed(p))
       .join()
+  }
+
+  // A file's own state, while it's known, is written over what's drawn: that its
+  // message is delivered then too draws nothing anew.
+  _fileState(msg: Message): string | null {
+    if (msg.file === undefined || msg.state === 'received') return null
+    return (this.ui.attachments?.of(msg) ?? null) === null ? null : 'file'
   }
 
   _fileKey(contact: Contact, msg: Message): string {

@@ -276,10 +276,11 @@ if '--files' in sys.argv:
 if '--photos' in sys.argv:
     jules['saved'] = True
     jules['nostr'] = ['c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5']
-    for n, (way, name, is_) in enumerate([('in', 'IMG_2041.jpg', 'done'), ('out', 'IMG_0377.jpg', 'offered')]):
+    for n, (way, name, is_) in enumerate([('in', 'IMG_2041.jpg', 'done'), ('out', 'IMG_0377.jpg', 'done')]):
         id = ('%d' % (n + 3)) * 32
         m = msg(jules['id'], '📎 ' + name, 'nostr', 'received' if way == 'in' else 'sent', 9 - n)
         m['file'] = {'id': id, 'name': name, 'size': 3_400_000}
+        if way == 'out': m['state'] = 'delivered'
         threads[jules['id']].append(m)
         records.append({
             'id': id, 'contact': jules['id'], 'way': way, 'name': name, 'size': 3_400_000, 'have': 0,

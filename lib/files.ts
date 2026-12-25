@@ -153,7 +153,8 @@ interface Run {
 // screen, and what's out of date is answered with how it is, so whatever got
 // lost sorts itself out. An ending is never answered.
 //
-// Events: offered (record) for a new one, either way; update; moving when
+// Events: offered (record) for a new one, either way; got (record) when they
+// have all of ours; update; moving when
 // whether anything does may have changed; wake (contact) when the other side
 // is there now for one that's not over; warning (err).
 export default class Files extends EventEmitter {
@@ -516,6 +517,7 @@ export default class Files extends EventEmitter {
       const no = record.state === 'offered' ? 'refused' : 'stopped'
       this._end(record, is === 'got' ? 'done' : no)
       record.told = true
+      if (is === 'got') this.emit('got', record)
       return
     }
     if (record.state === 'offered') {
@@ -649,8 +651,28 @@ export default class Files extends EventEmitter {
 
   // Let them get it, for as long as it isn't stopped.
   async _give(run: Run, core: Core): Promise<void> {
-    const { record } = run
-    core.on('upload', (index) => this._across(run, Math.min((index + 1) * BLOCK, record.size)))
+    const { record, link } = run
+    // Counted once it's off this phone, not when it's handed over: all of a
+    // photo is at once, and the count would then stand still while it goes.
+    let sent = record.have
+    let going = false
+    core.on('upload', (index, bytes, { stream }) => {
+      run.moved = this._now()
+      // They ask for no more than this ahead of what they have, which is all
+      // that says so once ekho was closed halfway.
+      sent = Math.max(sent + bytes, (index - WINDOW[link!.kind]) * BLOCK)
+      if (going) return
+      going = true
+      const count = async () => {
+        while (record.have < Math.min(sent, record.size)) {
+          const upTo = Math.min(sent, record.size)
+          if (!(await stream.flush()) || run.stopped) return
+          this._across(run, upTo)
+        }
+      }
+      // After this one is written, just below this in Hypercore.
+      queueMicrotask(() => count().finally(() => (going = false)))
+    })
     const closed = new Promise<void>((resolve) => (core as any).once('close', resolve))
     for (const link of this._links) {
       if (link.contact === record.contact) core.replicate(link.conn)
@@ -680,8 +702,13 @@ export default class Files extends EventEmitter {
     }
     core.on('append', check)
     check()
+    // Those asked for now come in any order: all here before them, and how
+    // many of them are.
+    let before = 0
+    let came = 0
     core.on('download', () => {
       run.moved = this._now()
+      this._across(run, Math.min((before + ++came) * BLOCK, record.size))
     })
     let checked = -1
     let linked = false
@@ -701,6 +728,8 @@ export default class Files extends EventEmitter {
         core.replicate(link.conn)
       }
       const end = Math.min(start + window, blocks)
+      before = start
+      came = 0
       // False when it's closed: never taken as having arrived.
       const arrived = await core.download({ start, end }).done()
       if (run.stopped) return false

@@ -164,7 +164,12 @@ async function linker(t: any) {
     await b.destroy()
     await testnet.destroy()
   })
-  return async (ann: Phone, bob: Phone, kind: 'direct' | 'bluetooth' = 'direct') => {
+  return async (
+    ann: Phone,
+    bob: Phone,
+    kind: 'direct' | 'bluetooth' = 'direct',
+    before = (_mine: any) => {}
+  ) => {
     const keys = crypto.keyPair()
     const server = b.createServer()
     const theirs = new Promise<any>((resolve) => server.once('connection', resolve))
@@ -173,6 +178,7 @@ async function linker(t: any) {
     mine.on('error', () => {})
     const conn = await theirs
     conn.on('error', () => {})
+    before(mine)
     ann.files.add(mine, 'bob', kind)
     bob.files.add(conn, 'ann', kind)
     return async () => {
@@ -242,6 +248,46 @@ test('it goes on from where it was after the link drops and both restart', async
   await until(() => ann.only.state === 'done')
   t.ok(least > 4 * 1024 * 1024, 'not from the start')
   t.ok(b4a.equals(bob.place.saved.get('film.mp4')!, bytes))
+})
+
+test('how far one got moves with it on both sides, and never ahead', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  // No bigger than a photo: all of it is asked for at once.
+  const bytes = crypto.randomBytes(3_000_000)
+  await ann.files.offer('bob', picked(bytes))
+  await until(() => bob.files.records.length === 1)
+  const got: string[] = []
+  ann.files.on('got', (record) => got.push((record as FileRecord).id))
+  // What's handed to the connection stays there until it's let out.
+  let out = () => {}
+  const held = new Promise<void>((resolve) => (out = resolve))
+  const seen: number[] = []
+  bob.files.on('update', () => seen.push(bob.only.have))
+  bob.files.want(bob.only)
+  let asked = 0
+  await link(ann, bob, 'direct', (mine) => {
+    const flush = mine.flush.bind(mine)
+    mine.flush = async () => {
+      asked++
+      await held
+      return flush()
+    }
+  })
+  await until(() => asked > 0)
+  t.equal(ann.only.have, 0, 'not counted while it is still here')
+  out()
+  await until(() => ann.only.state === 'done')
+  t.equal(ann.only.have, bytes.byteLength)
+  t.deepStrictEqual(got, [ann.only.id], 'said once')
+  t.ok(
+    seen.some((have) => have > 0 && have < 1_500_000),
+    'not nothing, then all of it'
+  )
+  t.deepStrictEqual(
+    seen,
+    [...seen].sort((a, b) => a - b)
+  )
 })
 
 test('a no, a stop and a week of nothing end it on both sides', async (t: any) => {

@@ -4224,6 +4224,15 @@ export default class Messenger extends EventEmitter {
     })
   }
 
+  // They have all of one of ours: kept with its line, so it's still said once
+  // the file is long over, and on linked devices.
+  fileArrived(contact: Contact, id: string): void {
+    const msg = this.thread(contact).find((m) => m.file?.id === id && m.state === 'sent')
+    if (msg === undefined) return
+    msg.state = 'delivered'
+    this.emit('update', msg)
+  }
+
   // `paced`: received over IRC, and when says how fast it was written.
   _push(contact: Contact, msg: Message, paced = false): void {
     // On a linked device, the phone has said.
