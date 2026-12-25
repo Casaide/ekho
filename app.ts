@@ -75,6 +75,10 @@ import style from './lib/ui/style.ts'
 import appMenu from '#app-menu'
 import pkg from './package.json' with { type: 'json' }
 import Linker from './lib/linker.ts'
+import Storage from './lib/storage.ts'
+import Cleaner from './lib/cleaner.ts'
+import { dropAside, dropDrawn } from './lib/leftovers.ts'
+import { wanted as wantedBy } from './lib/wanted.ts'
 import { VERSION as LINK_VERSION } from './lib/devices.ts'
 import Waking from './lib/waking.ts'
 import Machines from './lib/machines.ts'
@@ -100,6 +104,7 @@ import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
+import ErrorFile from './lib/error-file.ts'
 import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
@@ -154,27 +159,14 @@ const DATA =
 
 // Warnings and errors also go to a file, with the run before's kept beside
 // it, so a run that died can still be read after (the boot test reads it).
-const errors = path.join(DATA, 'errors.log')
-try {
-  fs.mkdirSync(DATA, { recursive: true })
-  if (fs.existsSync(errors)) fs.renameSync(errors, path.join(DATA, 'errors.previous.log'))
-} catch {}
+const errors = new ErrorFile(DATA)
 log.on('entry', (entry: Entry) => {
-  if (entry.level === 'info') return
-  try {
-    fs.appendFileSync(errors, line(entry) + '\n')
-  } catch {}
+  if (entry.level !== 'info') errors.add(line(entry))
 })
 
 // The run before's warnings and errors, in the log screen too, so a run that
 // died can be read and copied in the app.
-try {
-  const before = path.join(DATA, 'errors.previous.log')
-  const lines = fs.existsSync(before)
-    ? b4a.toString(fs.readFileSync(before)).trim().split('\n').slice(-40)
-    : []
-  for (const entry of lines) if (entry !== '') log.info('run before: ' + entry)
-} catch {}
+for (const entry of errors.before(40)) log.info('run before: ' + entry)
 
 const store = new Store(path.join(DATA, 'state.json'))
 
@@ -186,6 +178,38 @@ starts.on('failed', (name: string, error: string) => {
   log.error('start: ' + name + ': ' + error)
   shownUi?.showError(starts.message())
 })
+
+// First, while nothing yet needs a screen that isn't there.
+//
+// Links open in the browser, through our own addon for each platform
+// (packages/), built for it alone. Elsewhere they're copied instead.
+const openUrl: ((url: string) => void) | null = await starts.wait(
+  'opening links',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-open-url-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-open-url-darwin')).default
+        : null,
+  null
+)
+
+// A notification when a message is for you and ekho isn't in front, on
+// Android and macOS. Each platform's is our own addon (packages/), built for
+// it alone; the other platforms' builds defer it.
+const notifications = await starts.wait(
+  'notifications',
+  async () =>
+    Bare.platform === 'android'
+      ? (await import('bare-notifications-android')).default
+      : Bare.platform === 'darwin'
+        ? (await import('bare-notifications-darwin')).default
+        : null,
+  null
+)
+
+// Where files are picked, read and saved: what a chat's photos show from.
+const downloads = await starts.wait('files', saving)
 
 // A saved part that won't load: the file is copied aside first, so nothing
 // is lost when that part starts empty and is saved again.
@@ -551,8 +575,6 @@ let askToNotify = () => {}
 let setupChanged = () => {}
 // Stop that service for good, as ekho is about to close.
 let endService = () => {}
-// Open a link in the browser: set where an addon for it exists.
-let openUrl: ((url: string) => void) | null = null
 // Play's own update prompt: set on Android, for a copy Play installed.
 let playUpdate: { start(): void; finish(): void } | null = null
 
@@ -569,9 +591,15 @@ const linker = part(
   () =>
     new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
       name: linkerName,
-      bootstrap
+      bootstrap,
+      save: () => saveNow({ sync: true })
     }),
-  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName, bootstrap })
+  () =>
+    new Linker(messenger, path.join(DATA, 'p2p'), null, {
+      name: linkerName,
+      bootstrap,
+      save: () => saveNow({ sync: true })
+    })
 )
 
 // Phones close by: conversations met in person as replicated logs (anypath's
@@ -873,9 +901,12 @@ function translatorFor(from: string, to: string, opts = {}) {
 }
 // Translations are kept between sessions, like previews, so each is done
 // once. With the store closed (it couldn't open), only for this session.
+const translations: Kept<string>[] = []
 function keptTranslations(pair: string): Kept<string> | null {
   try {
-    return new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+    const kept = new Kept<string>(linker.devices.store.get({ name: 'translations-' + pair }))
+    translations.push(kept)
+    return kept
   } catch (err) {
     log.warn('translations ' + pair + ': not kept: ' + (err as Error).message)
     return null
@@ -932,6 +963,8 @@ function state() {
     where,
     // What the screen shows as on, and the phone's status when linked to one.
     shown: ui.shown(),
+    uncarded: [...previews.cleared],
+    storage: ui.storage?.sizes ?? saved?.storage ?? null,
     phone: linker.linked ? ui.phoneNow() : null,
     seen: linker.linked ? presence.toJSON() : null,
     link: linker.devices.saved,
@@ -1442,6 +1475,59 @@ function ask(command: Command): void {
 const pictures = new Pictures(path.join(DATA, 'previews'))
 pictures.trim().catch((err: Error) => log.warn('previews: ' + err.message))
 
+// Kept between sessions in a Hyperbee of their own, beside the linking cores.
+const previews = new Previews(fetch, {
+  kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
+  save: (name, bytes) => pictures.save(name, bytes),
+  read: (name) => pictures.read(name),
+  cleared: saved?.uncarded ?? []
+})
+previews.on('cleared', () => save())
+
+// What a tap opened ekho for: a link, or a notification from while it was
+// closed. Known before anything is drawn, so ekho starts in that chat rather
+// than swap to it.
+const CHAT_LINK = 'anypath://chat/'
+let opener: string | null = null
+let tapped: number | null = null
+if (Bare.platform === 'android') {
+  guard('opening a link', () => (opener = heldLink()))
+  guard('notifications: opened', () => (tapped = tappedNote()))
+}
+// The link that opened ekho since last asked, once.
+function heldLink(): string | null {
+  return (openUrl as unknown as { opened: () => string | null } | null)?.opened() ?? null
+}
+function tappedNote(): number | null {
+  return (notifications as unknown as { opened: () => number | null } | null)?.opened() ?? null
+}
+// Whose chat a notification told while ekho was closed leads to: a machine's,
+// or a contact's over Nostr.
+function chatOf(url: string): Contact | null {
+  const key = url.slice(CHAT_LINK.length)
+  return messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
+}
+// The chat ekho starts in: the one tapped, or the one last open.
+function startsIn(): Contact | null {
+  if (!onboarded) return null
+  if (opener?.startsWith(CHAT_LINK)) {
+    const contact = chatOf(opener)
+    // Not here yet, as on a linked device: once linking says who's who.
+    if (contact === null) return null
+    opener = null
+    return contact
+  }
+  if (opener !== null) return null
+  if (tapped !== null) {
+    const contact = messenger.contacts.all().find((c) => notificationId(c.id) === tapped) ?? null
+    // A room opens on its controls, which aren't here yet.
+    if (contact === null || contact.fleet !== null) return null
+    tapped = null
+    return contact
+  }
+  return saved?.open ? messenger.contacts.get(saved.open) : null
+}
+
 const ui = new Ui(
   messenger,
   {
@@ -1761,13 +1847,7 @@ const ui = new Ui(
     before,
     developer,
     version: pkg.version,
-    // Kept between sessions in a Hyperbee of their own, beside the linking
-    // cores.
-    previews: new Previews(fetch, {
-      kept: new Kept<KeptPreview>(linker.devices.store.get({ name: 'previews' })),
-      save: (name, bytes) => pictures.save(name, bytes),
-      read: (name) => pictures.read(name)
-    })
+    previews
   }
 )
 
@@ -2170,7 +2250,7 @@ wireDirect()
 // Files in private chats: kept apart from the rest of the saved state, as
 // what's written about one has to be on the disk before the other side hears
 // it's here (lib/files.ts).
-const downloads = await starts.wait('files', saving)
+let photos: Photos | null = null
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
 function wireFiles({ place, pick, take, open }: Saved) {
   const folder = path.join(DATA, 'files')
@@ -2190,7 +2270,7 @@ function wireFiles({ place, pick, take, open }: Saved) {
   // Some of them wrong: left out, with all of it kept aside.
   if (complete && files.records.length < (records?.length ?? 0)) list.keep('files')
   const near = (contact: Contact) => ui.closeBy().includes(contact)
-  const photos = starts.run('photos', makePhotos, null)
+  photos = starts.run('photos', makePhotos, null)
   known = new Attachments(messenger, files, { pick, take, open, near, photos })
   known.on('photo', (id) => ui.pictured(id as string))
   known.on('warning', (err) => log.warn('photos: ' + (err as Error).message))
@@ -2220,6 +2300,11 @@ function makePhotos(): Photos {
   const makes = Bare.platform === 'android' || Bare.platform === 'darwin'
   return new Photos(dir, makes ? shrink : null, { free: () => free(DATA) })
 }
+
+// In its chat before the first pause here, so before anything shows, with its
+// photos to draw.
+const first = startsIn()
+if (first !== null) ui.arrive(first)
 
 // Everything saved, in one locked file, and one brought back: it waits in
 // ekho's folder and takes over at the next start (lib/restore.ts).
@@ -2268,8 +2353,6 @@ setInterval(() => {
   if (ui.page === 'controls') ui.schedule()
 }, 60_000)
 setInterval(() => guard('keeping to one relay', () => onlyRelays?.check()), 30_000)
-const reopen = onboarded && saved?.open ? messenger.contacts.get(saved.open) : null
-if (reopen) ui.select(reopen)
 
 // One link per relay the user added, each retried on its own. The carrier
 // answers the relay's auth and subscribes; a relay closing lets it retry.
@@ -2462,6 +2545,7 @@ function tellLinked() {
   linker.hub.around({
     answers: true,
     machines: true,
+    drops: true,
     relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,
@@ -2668,6 +2752,69 @@ Bare.on('exit', () => {
   languages.close()
 })
 
+// What ekho takes on the disk, for its page in settings.
+ui.storage = starts.run(
+  'storage',
+  () =>
+    new Storage(DATA, {
+      messenger,
+      previews,
+      pictures,
+      photos: () => photos,
+      free: () => free(DATA),
+      sizes: saved?.storage ?? null,
+      stop: stopTranslating
+    }),
+  null
+)
+ui.storage?.on('change', () => {
+  save()
+  ui.schedule()
+})
+// Its model goes: nothing is fetched again until someone asks for it.
+async function stopTranslating(pair: string): Promise<void> {
+  if (pair === 'bg-en') {
+    translate = false
+    await translator.stop()
+  } else {
+    const code = pair.slice('en-'.length)
+    for (const [id, to] of Object.entries(ui.writesIn)) if (to === code) delete ui.writesIn[id]
+    await languages.to(code).stop()
+  }
+  save()
+}
+
+// What nobody needs any more goes by itself (docs/design.md, Clean-up and storage). With
+// chats that couldn't be read, nothing: what they need isn't known.
+let needed: ReturnType<typeof wantedBy>
+const cleaner = new Cleaner({
+  'chats left': () => messenger.dropOld(),
+  previews: async () => {
+    needed = wantedBy(messenger.everything())
+    const { links, pictures: named } = await needed
+    await pictures.prune(await previews.prune(links, named))
+  },
+  translations: async () => {
+    const { words } = await needed
+    for (const kept of translations) await kept.prune((text) => words.has(text))
+  },
+  'drawn pictures': () => dropDrawn(path.join(DATA, 'pictures')),
+  'copies put aside': async () => {
+    await dropAside(DATA)
+    await dropAside(path.join(DATA, 'files'))
+  },
+  // Last, so its page opens on what's left.
+  storage: () => ui.storage?.count()
+})
+cleaner.on('failed', (name: string, err: Error) =>
+  log.warn('clean-up: ' + name + ': ' + err.message)
+)
+if (!chatsLost) {
+  cleaner.start()
+  messenger.on('forgotten', () => cleaner.run())
+}
+Bare.on('exit', () => cleaner.close())
+
 // Paused by the OS: linking sleeps too, unless something keeps ekho running
 // in the background (on Android, the foreground service below). Then it
 // stays up, so a linked Mac still gets the phone's messages while it's in
@@ -2743,19 +2890,6 @@ if (Bare.platform === 'android') {
     undefined
   )
 }
-
-// Links open in the browser, through our own addon for each platform
-// (packages/), built for it alone. Elsewhere they're copied instead.
-openUrl = await starts.wait(
-  'opening links',
-  async () =>
-    Bare.platform === 'android'
-      ? (await import('bare-open-url-android')).default
-      : Bare.platform === 'darwin'
-        ? (await import('bare-open-url-darwin')).default
-        : null,
-  null
-)
 
 // Where this copy came from, so where its updates do. One from Play is told of
 // them by Play, and gets them through its prompt.
@@ -2853,18 +2987,15 @@ if (fleets !== null) {
 // A machine's code scanned with the camera, or its link tapped, opens ekho:
 // asked about, never added by itself.
 if (Bare.platform === 'android' && openUrl !== null) {
-  const { opened } = openUrl as unknown as { opened: () => string | null }
   const look = () =>
     guard('opening a link', () => {
-      const url = opened()
+      const url = heldLink() ?? opener
+      opener = null
       if (url === null) return
       const invite = machineLink(url)
       if (invite !== null) return ui.addMachine(invite)
-      // A notification from while ekho was closed, tapped: a machine's, or a
-      // contact's over Nostr.
-      const key = url.slice('anypath://chat/'.length)
-      const contact = messenger.contacts.byMachine(key) ?? messenger.contacts.byNostr(key)
-      if (contact !== null && onboarded) ui.select(contact)
+      const contact = chatOf(url)
+      if (contact !== null && onboarded) ui.arrive(contact)
     })
   linked.then(look, look)
   Bare.on('resume', look)
@@ -2895,19 +3026,7 @@ if (Bare.platform === 'android') {
   }
 }
 
-// A notification when a message is for you and ekho isn't in front, on
-// Android and macOS. Each platform's is our own addon (packages/), built for
-// it alone; the other platforms' builds defer it.
-const notifications = await starts.wait(
-  'notifications',
-  async () =>
-    Bare.platform === 'android'
-      ? (await import('bare-notifications-android')).default
-      : Bare.platform === 'darwin'
-        ? (await import('bare-notifications-darwin')).default
-        : null,
-  null
-)
+// Its notifications, once there's somewhere to show them (above).
 messenger.names = () => [presence.self.nick, setup.nick, ...radioNames]
 messenger.who = (node) => presence.who(node)
 const notifier =
@@ -2932,15 +3051,16 @@ const notifier =
 if (notifications !== null && notifier !== null) {
   const open = (id: number) => {
     const contact = notifier.contact(id)
-    if (contact !== null) ui.select(contact)
+    if (contact !== null) ui.arrive(contact)
     else if (notifier.isRequests(id)) ui.showRequests(true)
     window.show()
   }
   guard('notifications: opened', () => {
     notifications.on('open', (id: number) => guard('notifications: opened', () => open(id)))
     if (Bare.platform !== 'android') return
-    // Tapped while ekho was closed.
-    const id = (notifications as unknown as { opened: () => number | null }).opened()
+    // Tapped while ekho was closed, and not a chat it could start in.
+    const id = tapped ?? tappedNote()
+    tapped = null
     if (id !== null) open(id)
   })
   ui.on('requests', () => notifier.clearRequests())

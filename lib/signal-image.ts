@@ -1,7 +1,6 @@
-import fs from 'bare-fs'
-import path from 'bare-path'
 import b4a from 'b4a'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { drawnFile } from './drawn-file.ts'
 import sigil, { BAR_LIGHT, COLUMNS, LIGHT, ROWS, TRACK_LIGHT, bars } from './sigil.ts'
 
 // Someone's signal as an image file, for where the system draws and views
@@ -101,15 +100,8 @@ export function signalFile(
 ): string | null {
   const drawn = seed + color + ground + (opts.soft === true ? 'soft' : '')
   const name = b4a.toString(sha256(b4a.from(drawn)), 'hex')
-  const file = path.join(dir, 'signal-' + name + '.bmp')
   try {
-    if (!fs.existsSync(file)) {
-      fs.mkdirSync(dir, { recursive: true })
-      // Whole or not at all: half of one would be kept for good.
-      fs.writeFileSync(file + '.new', signalImage(seed, color, ground, opts))
-      fs.renameSync(file + '.new', file)
-    }
-    return file
+    return drawnFile(dir, 'signal-' + name + '.bmp', () => signalImage(seed, color, ground, opts))
   } catch {
     return null
   }

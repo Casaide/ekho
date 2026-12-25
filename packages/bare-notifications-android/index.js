@@ -28,12 +28,13 @@ class Notifications extends EventEmitter {
     )
   }
 
-  // The one tapped before anyone listened, once, or null.
+  // The one tapped before anyone listened, as when it started the app, once,
+  // or null.
   opened() {
     this.ready()
-    const id = this._opened
+    const id = this._opened ?? binding.tapped()
     this._opened = null
-    return id
+    return id === -1 ? null : id
   }
 
   get granted() {

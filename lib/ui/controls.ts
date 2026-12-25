@@ -32,7 +32,8 @@ import {
   topBar,
   titled,
   clock,
-  dayLabel
+  dayLabel,
+  whenUntouched
 } from './kit.ts'
 import style from './style.ts'
 
@@ -76,6 +77,11 @@ export default class ControlsScreen {
   _room: string | null
   _pieces: Map<string, any>
   _next: Map<string, any>
+  // Just opened, the first of them are drawn at once and the rest a few at a
+  // time after: how many more this time, or null once it's all there; and the
+  // next time.
+  _left: number | null
+  _later: ReturnType<typeof setTimeout> | null
 
   constructor(ui: Ui) {
     this.ui = ui
@@ -93,6 +99,8 @@ export default class ControlsScreen {
     this._room = null
     this._pieces = new Map()
     this._next = new Map()
+    this._left = null
+    this._later = null
     // As wide as reads well, on a big screen.
     this._list = view({ maxWidth: 560 })
     this._body.content.appendChild(this._list)
@@ -163,7 +171,9 @@ export default class ControlsScreen {
       this._room = contact.id
       this._pieces = new Map()
       clear(this._list)
+      this._left = 0
     }
+    if (this._left !== null) this._left = AT_ONCE
     this._next = new Map()
     const face = [contact.id, displayName(contact), this.ui.picture(contact)]
     fill(this._face, [this._piece('face', face, () => this.ui.face(contact, 36))])
@@ -188,17 +198,32 @@ export default class ControlsScreen {
     })
     fill(this._list, wanted)
     this._pieces = this._next
+    if (this._left !== null && this._left < 0) return this._goOn()
+    this._left = null
     this._drawn = drawn
   }
 
-  // One piece of it: the one drawn before, while it shows the same.
+  // The rest of a room just opened, once what's first is in view.
+  _goOn(): void {
+    if (this._later !== null) return
+    this._later = setTimeout(() => {
+      this._later = null
+      if (this._body.destroyed || this.ui.page !== 'controls') return
+      if (!whenUntouched(() => this._goOn())) this.render()
+    }, 16)
+  }
+
+  // One piece of it: the one drawn before, while it shows the same. Null when
+  // it's for later, as everything new after it is.
   _piece(kind: string, shows: unknown, make: () => any): any {
     const said = kind + ' ' + JSON.stringify(shows)
     // Two that show the same are two.
     let key = said
     for (let n = 2; this._next.has(key); n++) key = said + ' ' + n
     const before = this._pieces.get(key)
-    const node = before === undefined || before.destroyed ? make() : before
+    const made = before !== undefined && !before.destroyed
+    if (!made && kind !== 'group' && this._left !== null && this._left-- <= 0) return null
+    const node = made ? before : make()
     this._next.set(key, node)
     return node
   }
@@ -565,6 +590,8 @@ export function roomLine(ui: Ui, contact: Contact): { words: string; wrong: bool
 
 // Lines of a log shown at once.
 const LINES = 30
+// Pieces of a room drawn as it opens, and in each turn after.
+const AT_ONCE = 8
 
 // What's wrong with a thing, named one by one up to this many.
 const MOST_NAMED = 3
@@ -775,7 +802,8 @@ function top(name: string, off: string | null, wrong: string, words: string[]): 
 }
 
 // A box's children made `wanted`, moving only what's out of place.
-function fill(box: any, wanted: any[]): void {
+function fill(box: any, pieces: any[]): void {
+  const wanted = pieces.filter((piece) => piece !== null)
   const keep = new Set(wanted)
   for (const child of [...box.children]) if (!keep.has(child)) child.destroy()
   wanted.forEach((node, i) => {

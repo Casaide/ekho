@@ -170,7 +170,7 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 - Pages show a small preview: their picture, title and the site the link goes to. YouTube links show the video's title and thumbnail.
 - A link to a picture shows the picture.
 - A link to a sound or video file (mp3, wav, ogg, m4a, mp4, webm and more) plays in the conversation. To someone in your contacts you can also send the file itself, with nothing to upload: see [[Files]].
-- Previews load three at a time, and are kept, so they don't load again.
+- Previews load three at a time, and are kept as long as a chat has the link, so they don't load again. To clear them, see [[Settings]], **Storage**.
 - Links, pictures and videos from people in your contacts show by themselves, however they reach you. Loading one tells its site your internet address, so for anyone else's, tap **Show link**. The same goes for a message under a contact's name when something about it changed, such as another IRC login than their usual one, or their radio's key. Someone you chose to **Always show** in a place counts as a contact here. To have every link wait for your tap, turn off **Load links** in **Settings** › **Messages**.
 - The latest two videos show their first frame, ready to play, and new ones do as they arrive, up to four at once. For older ones, or a link sent twice, tap **Play video**.
 - Only secure (`https`) links have previews.

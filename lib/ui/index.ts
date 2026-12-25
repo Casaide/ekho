@@ -67,6 +67,7 @@ import LookSettings from './look-settings.ts'
 import About from './about.ts'
 import Devices from './devices.ts'
 import BackupScreen from './backup.ts'
+import StorageScreen from './storage.ts'
 import NostrScreen from './nostr.ts'
 import NtfyScreen from './ntfy.ts'
 import Feed from './feed.ts'
@@ -102,6 +103,7 @@ import NotesInfo from './notes-info.ts'
 import type Notes from '../notes.ts'
 import { LONGEST as LONGEST_NOTE, length } from '../notes.ts'
 import type Backups from '../backups.ts'
+import type Storage from '../storage.ts'
 import type { FileRecord, Picked } from '../files.ts'
 import { drop } from '../shared.ts'
 import type { Shared } from '../shared.ts'
@@ -238,6 +240,7 @@ const PAGES = [
   'radio',
   'devices',
   'backup',
+  'storage',
   'messages',
   'look',
   'about',
@@ -393,6 +396,8 @@ export default class Ui extends EventEmitter {
   looking: { msg: Message; photo: Photo; away: boolean } | null
   // Backing up and restoring; null until it's started, and on a linked device.
   backups: Backups | null
+  // What ekho takes on the disk; the app sets it once it starts.
+  storage: Storage | null
   // Your notes, once they've loaded; null on a linked device.
   notes: Notes | null
   radioInfo: RadioInfo
@@ -473,6 +478,8 @@ export default class Ui extends EventEmitter {
   reading: string | null
   // How deep the screen last shown was, to slide the next one the right way.
   _depth: number
+  // Shown without sliding in (`arrive`).
+  _still: boolean
   // The radio behind each IRC nick a whois was asked about, by nick
   // lowercase, null when it isn't one; and when each not answered yet was
   // asked about.
@@ -517,6 +524,7 @@ export default class Ui extends EventEmitter {
   _radio!: RadioScreen
   _devices!: Devices
   _backup!: BackupScreen
+  _storage!: StorageScreen
   _nostr!: NostrScreen
   _ntfy!: NtfyScreen
   _machines!: MachinesScreen
@@ -608,6 +616,7 @@ export default class Ui extends EventEmitter {
     this.attachments = null
     this.looking = null
     this.backups = null
+    this.storage = null
     this.notes = null
     this.radioInfo = { longName: null, shortName: null, region: null, preset: null, channels: [] }
     this.battery = null
@@ -651,6 +660,7 @@ export default class Ui extends EventEmitter {
     this._history = []
     this.reading = null
     this._depth = 0
+    this._still = false
     this._pending = null
     this._gap = 0
     this._drawn = 0
@@ -706,6 +716,7 @@ export default class Ui extends EventEmitter {
       if (this.reading === from) this.reading = to
     })
     messenger.on('forgotten', (id: string) => this._thread.forget(id))
+    messenger.on('parted', (id: string) => this._chats.left(id))
     messenger.on('status', () => this.schedule())
     messenger.on('read', () => this.schedule())
     messenger.on('hidden', () => this.schedule())
@@ -751,6 +762,7 @@ export default class Ui extends EventEmitter {
       this._thread.invalidate(url)
       this.schedule()
     })
+    this.previews?.on('cleared', () => this.schedule())
     this.previews?.on('held', () => {
       if (this.page === 'gallery') this.schedule()
     })
@@ -794,6 +806,7 @@ export default class Ui extends EventEmitter {
     this._radio = new RadioScreen(this)
     this._devices = new Devices(this)
     this._backup = new BackupScreen(this)
+    this._storage = new StorageScreen(this)
     this._nostr = new NostrScreen(this)
     this._ntfy = new NtfyScreen(this)
     this._machines = new MachinesScreen(this)
@@ -1037,6 +1050,10 @@ export default class Ui extends EventEmitter {
       this._controls.cancel()
       return true
     }
+    if (this.page === 'storage' && this._storage.chat !== null) {
+      this._storage.look(null)
+      return true
+    }
     if (this.page === 'share') this._unshare()
     if (this.page === 'profile' && this._profile.form.pick.cropping) {
       this._profile.form.pick.cancel()
@@ -1102,7 +1119,7 @@ export default class Ui extends EventEmitter {
     if (CHAT.includes(this.page)) this.reading = contact.id
     if (this.page !== 'thread') return
     if (this._thread.shows(contact)) this._thread.keep()
-    else this._thread.opened()
+    else this._thread.opened(contact)
     this.messenger.markRead(contact)
   }
 
@@ -1134,6 +1151,14 @@ export default class Ui extends EventEmitter {
       this.page = this.tab
     }
     this.select(contact)
+  }
+
+  // From a notification, or as ekho starts: in its place at once, with
+  // nothing before it sliding away.
+  arrive(contact: Contact): void {
+    this._still = true
+    this.select(contact)
+    this._still = false
   }
 
   select(contact: Contact | null): void {
@@ -1168,7 +1193,7 @@ export default class Ui extends EventEmitter {
       this.page = first
       while (this._history.at(-1)?.contact === contact.id) this._history.pop()
     }
-    this._thread.opened()
+    this._thread.opened(contact)
     this._feed.opened()
     this.messenger.markRead(contact)
     // Nothing else reaches them now: look whether they're close by.
@@ -1186,7 +1211,7 @@ export default class Ui extends EventEmitter {
 
   // What happened in a room, over its controls.
   openLog(): void {
-    this._thread.opened()
+    this._thread.opened(this.selected!)
     this.open('thread')
   }
 
@@ -1528,6 +1553,19 @@ export default class Ui extends EventEmitter {
     if (on) delete this.cleared[contact.id]
     this.emit('pin', contact)
     this.render()
+  }
+
+  // A channel, place or topic you left, joined again: its messages are back.
+  rejoin(id: string): void {
+    if (id.startsWith('geo:')) this.actions.followPlace(id.slice(4))
+    else if (id.startsWith('#')) this.actions.toggleChannel(id)
+    else this.actions.followTopic(id)
+  }
+
+  // What ekho takes on the disk, counted anew.
+  showStorage(): void {
+    this._storage.opened()
+    this.open('storage')
   }
 
   // The language what you type in a chat goes out in; null as typed.
@@ -2424,7 +2462,8 @@ export default class Ui extends EventEmitter {
     const before = showing.children[0] ?? null
     this._place(layout)
     const after = showing.children[0] ?? null
-    if (after !== null && before !== null && after !== before && after !== this._hint) {
+    const moves = after !== null && before !== null && after !== before && after !== this._hint
+    if (moves && !this._still) {
       enter(after, this._history.length >= this._depth ? 1 : -1)
     }
     this._depth = this._history.length
@@ -2467,6 +2506,7 @@ export default class Ui extends EventEmitter {
       this._radio,
       this._devices,
       this._backup,
+      this._storage,
       this._nostr,
       this._ntfy,
       this._machines,
@@ -2502,6 +2542,7 @@ export default class Ui extends EventEmitter {
       radio: this._radio,
       devices: this._devices,
       backup: this._backup,
+      storage: this._storage,
       nostr: this._nostr,
       ntfy: this._ntfy,
       machines: this._machines,

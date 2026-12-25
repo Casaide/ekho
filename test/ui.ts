@@ -1283,6 +1283,12 @@ test('in the calm look every line of the app begins as a sentence', (t) => {
   small('what was shared')
   ui.showInfo(messenger.contacts.get('#hills')!)
   small('a channel')
+  const taken = { photos: 5_000_000, previews: 2_000_000, messages: 90_000 }
+  ui.storage = sized({ [lena.id]: taken }) as never
+  ui.showStorage()
+  small('storage')
+  ui._storage.look(lena.id)
+  small('what a chat takes')
   for (const page of [
     'radio',
     'setup',
@@ -1856,6 +1862,116 @@ test('a chat swiped off the list can be put back', async (t) => {
   t.equal(ui._chats._removed.style.display, 'none')
 })
 
+// What ekho takes, counted already, and what was asked of it.
+function sized(chats: object) {
+  const did: string[] = []
+  return {
+    did,
+    sizes: {
+      total: 64_000_000,
+      free: 12_000_000_000,
+      photos: 20_000_000,
+      pictured: 12,
+      previews: 9_000_000,
+      languages: { 'bg-en': 31_000_000 },
+      files: 0,
+      chats
+    },
+    count: async () => {},
+    clearPreviews: async () => void did.push('previews'),
+    clearChat: async (id: string) => void did.push('chat ' + id),
+    removeLanguage: async (pair: string) => void did.push('language ' + pair),
+    dropChat: async (id: string) => void did.push('drop ' + id)
+  }
+}
+
+test('storage says what ekho takes, chat by chat, and clears only what is tapped', async (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hut'] })
+  const ui = new Ui(messenger, actions(), { compact: true })
+  const ana = messenger.contacts.add({ nick: 'ana', name: 'ana', saved: true })
+  ui.open('settings')
+  t.notOk(texts(ui.root).includes('storage'), 'nothing to say yet')
+
+  const small = { photos: 0, previews: 0, messages: 900 }
+  const storage = sized({
+    [ana.id]: { photos: 20_000_000, previews: 1_000_000, messages: 40_000 },
+    '#hut': small
+  })
+  ui.storage = storage as never
+  ui.render()
+  t.ok(texts(ui.root).includes('64 MB'))
+  ui.showStorage()
+  const shown = texts(ui._storage.root)
+  for (const words of ['64 MB', '12 GB free on this device', '12 photos', 'Bulgarian to English']) {
+    t.ok(shown.includes(words), words)
+  }
+  t.ok(shown.includes('ana'))
+  t.notOk(shown.includes('#hut'), 'not worth listing')
+  await tapped(pressable(ui._storage.root, 'clear'))
+  await tapped(pressable(ui._storage.root, 'remove'))
+  t.deepStrictEqual(storage.did, ['previews', 'language bg-en'])
+
+  // Yours to say twice: photos you sent are nowhere else.
+  await tapped(pressable(ui._storage._body, 'ana'))
+  t.ok(texts(ui._storage.root).includes('21 MB'))
+  await tapped(pressable(ui._storage.root, 'clear photos and previews'))
+  t.equal(storage.did.length, 2)
+  await tapped(pressable(ui._storage.root, 'yes, clear them'))
+  t.equal(storage.did.at(-1), 'chat ' + ana.id)
+
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'storage')
+  t.ok(texts(ui._storage.root).includes('64 MB'), 'back to all of it')
+  t.ok(ui.goBack())
+  t.equal(ui.page, 'settings')
+})
+
+test('a topic you left stays where it was in the list, to undo, and in storage to delete', async (t) => {
+  const ntfy = new FakeNtfy()
+  const [alerts, builds] = ['https://ntfy.example.org/alerts', 'https://ntfy.example.org/builds']
+  const setup = { ...fresh(), ntfy: [alerts, builds] }
+  const messenger = new Messenger({ ntfy: ntfy as never, topics: [alerts, builds] })
+  const ui: any = new Ui(
+    messenger,
+    actions({
+      unfollowTopic(url: string) {
+        setup.ntfy = setup.ntfy.filter((one) => one !== url)
+        messenger.unfollowTopic(url)
+        ui.render()
+      },
+      followTopic(url: string) {
+        messenger.followTopic(url)
+        setup.ntfy = [...setup.ntfy, url]
+        ui.render()
+      }
+    }),
+    { compact: true, setup }
+  )
+  t.teardown(() => clearTimeout(ui._chats._forget!))
+  ntfy.hear(alerts, 'front door: opened')
+  ui.open('ntfy')
+
+  await tapped(pressable(ui._ntfy._body, 'unfollow'))
+  const left = 'you left alerts. its messages go in a week.'
+  const listed = () =>
+    texts(ui._ntfy._body).filter((words) => [left, alerts, builds].includes(words))
+  t.deepStrictEqual(listed(), [left, builds])
+  t.ok(texts(ui._chats._removed).includes(left), 'said under chats too')
+
+  const storage = sized({})
+  ui.storage = storage
+  ui.showStorage()
+  await tapped(pressable(ui._storage.root, 'delete now'))
+  t.deepStrictEqual(storage.did, [])
+  await tapped(pressable(ui._storage.root, 'yes, delete'))
+  t.deepStrictEqual(storage.did, ['drop ' + alerts])
+
+  ui.open('ntfy')
+  await tapped(pressable(ui._ntfy._body, 'undo'))
+  t.deepStrictEqual(listed(), [alerts, builds])
+  t.equal(messenger.thread(messenger.contacts.get(alerts)!).length, 1)
+})
+
 test('a request swiped open and dragged shut stays shut', async (t) => {
   const { messenger, ui, touch, at } = swiping(t)
   const stream = new FakeStream()
@@ -2103,7 +2219,7 @@ test('a paste over irc shows as one message, growing as its lines come', (t) => 
   t.notOk(texts(ui.root).includes('Packing list:'), 'not beside its first line alone')
 })
 
-test('a long conversation opens on its latest, and shows earlier ones on asking', (t) => {
+test('a long conversation opens on its latest, and shows earlier ones on asking', async (t) => {
   const messenger = new Messenger()
   const ui = new Ui(messenger, actions(), { compact: true })
   const window = new Window(380, 800)
@@ -2129,7 +2245,11 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   const shown = () => messenger.thread(ivan).filter((m) => thread._built.has(thread._key(ivan, m)))
 
   ui.select(ivan)
-  t.equal(shown().length, 40, 'the latest 40 on opening')
+  const first = shown().length
+  t.ok(first > 5 && first < 30, 'as many as fill the screen at once, on opening')
+  t.equal(shown().at(-1)!.text, 'message 119', 'the latest')
+  await until(() => shown().length === 40)
+  t.equal(shown().length, 40, 'then the latest 40')
   t.equal(shown()[0].text, 'message 80')
 
   thread.earlier()
@@ -2137,7 +2257,7 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   thread.earlier()
   t.equal(shown().length, 120, 'then the rest')
 
-  // Another conversation, and back: the latest again.
+  // Another screen, and back: the latest again, still drawn.
   ui.back()
   ui.select(ivan)
   t.equal(shown().length, 40)
@@ -2156,6 +2276,72 @@ test('a long conversation opens on its latest, and shows earlier ones on asking'
   ui.render()
   t.equal(thread._built.get(thread._key(ivan, messenger.thread(ivan).at(-2)!)), before, 'reused')
   t.equal(shown().at(-1)!.text, 'one more')
+})
+
+test('a chat gone to from a notification is there at once, and one tapped slides in', (t) => {
+  const messenger = new Messenger()
+  const ana = messenger.addContact({ name: 'Ana', nicks: ['ana'], saved: true })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const aside = () => ui._thread.root.style.transform?.[0].translateX ?? 0
+
+  ui.arrive(ana)
+  t.equal(ui.selected, ana)
+  t.equal(aside(), 0, 'in its place')
+  ui.back()
+  ui.select(ana)
+  t.ok(aside() > 0, 'on its way in')
+})
+
+test('a chat left while it fills in goes on once back, and keeps its place over a feed', async (t) => {
+  const topic = 'https://ntfy.example.net/alerts'
+  const messenger = new Messenger({
+    ircChannels: ['#hills'],
+    ntfy: new FakeNtfy() as never,
+    topics: [topic],
+    now: typing()
+  })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  for (let i = 0; i < 60; i++) stream.serve(':ivo!u@h PRIVMSG #hills :line ' + i + '\r\n')
+  const feed = messenger.contacts.get(topic)!
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const hills = messenger.contacts.get('#hills')!
+  const thread = ui._thread as any
+  ui.select(hills)
+  t.ok(thread._views.size < 40)
+  ui.toggleInfo()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  ui.goBack()
+  await until(() => thread._views.size === 40)
+  t.equal(thread._views.size, 40, 'all of its page')
+
+  await laid(ui)
+  thread._list.contentOffset = { y: 900 }
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  ui.select(feed)
+  ui.goBack()
+  ui.select(hills)
+  t.equal(thread._views.size, 40, 'as it was')
+})
+
+test('a list that can not be scrolled far enough yet is drawn where it is going', (t) => {
+  const messenger = new Messenger({ ircChannels: ['#hills'] })
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const { _list: list } = ui._thread as any
+  const drawn = () => list.content.style.transform?.[0]?.translateY ?? 0
+  list.nudge(120)
+  t.equal(drawn(), -120)
+  list.nudge(0)
+  t.equal(drawn(), 0)
 })
 
 test('a chat with nothing said yet is its name alone, with no empty line under it', (t) => {
@@ -4250,7 +4436,7 @@ function texts(node: any): string[] {
   return found
 }
 
-test('public chats: strangers hidden as a count to tap, links as words, mute and muted', (t) => {
+test('public chats: strangers hidden as a count to tap, links as words, mute and muted', async (t) => {
   const geo = new FakeGeo()
   const messenger = new Messenger({ geo: geo as never, places: ['sx8dc'] })
   const asked: string[] = []
@@ -4260,6 +4446,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }
@@ -4278,7 +4465,7 @@ test('public chats: strangers hidden as a count to tap, links as words, mute and
   for (let i = 0; i < 16; i++) geo.say('sx8dc', spammer, 'again ' + i, 'kuku')
   const place = messenger.contacts.get('geo:sx8dc')!
   ui.select(place)
-  ui.render()
+  await laid(ui)
 
   let shown = texts(ui.root)
   t.ok(shown.includes('2 hidden'), 'too fast: a quiet count')
@@ -4578,6 +4765,7 @@ test('with loading links off, even your own contacts wait for a tap', async (t) 
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }
@@ -4800,7 +4988,12 @@ test('options by the text pick the language a chat goes out in, shown before it 
 test('a page still being fetched shows the shape of its preview', (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'] })
   let preview: any = null
-  const previews = { get: () => preview, tried: () => preview !== null, on() {} }
+  const previews = {
+    get: () => preview,
+    cleared: new Set(),
+    tried: () => preview !== null,
+    on() {}
+  }
   const ui = new Ui(messenger, actions({}), { compact: true, previews: previews as never })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -4840,6 +5033,7 @@ test('a photo taken with the camera turned is stood upright in its preview', (t)
       image: '/nowhere/' + url.split('/').pop(),
       turn: turns[url.split('/').pop()!]
     }),
+    cleared: new Set(),
     tried: () => true,
     on() {}
   }
@@ -4875,6 +5069,7 @@ test('a message that is only a link shows how to react and reply, and holding it
   const opened: string[] = []
   const previews = {
     get: () => ({ site: 'example.test', title: 'A hut', description: null, image: null }),
+    cleared: new Set(),
     tried: () => true,
     on() {}
   }
@@ -5276,6 +5471,7 @@ test('a card stands in for its link, once there is something to show', async (t)
   const known = new Map<string, any>()
   const previews = {
     get: (url: string) => known.get(url) ?? null,
+    cleared: new Set(),
     tried: (url: string) => known.has(url),
     on() {}
   }
@@ -5381,7 +5577,7 @@ test('a card stands in for its link, once there is something to show', async (t)
 
 test("a contact's videos show without a tap, a stranger's or an open one's do not", (t) => {
   const messenger = new Messenger({ ircChannels: ['#hills'], now: typing() })
-  const previews = { get: () => null, tried: () => true, on() {} }
+  const previews = { get: () => null, cleared: new Set(), tried: () => true, on() {} }
   const ui = new Ui(messenger, actions(), { compact: true, previews: previews as never })
   const window = new Window(380, 800)
   window.content(ui.root)
@@ -6334,7 +6530,8 @@ test('translations coming in leave what is being read where it is', async (t) =>
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const thread = ui._thread as any
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   const end = () => thread._contentHeight - thread._viewHeight - thread._list.contentOffset.y
   t.ok(Math.abs(end()) < 2, 'opened at its end')
 
@@ -6492,7 +6689,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const thread = ui._thread as any
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   t.equal(thread._views.size, 40, 'its latest, on opening')
   t.notOk(asked.has('ред номер 62'))
 
@@ -6513,7 +6711,8 @@ test('scrolling back loads older messages in place, and translates what is reach
   // On a slow phone the list itself grows later than its layout: gone back to
   // the place until it's reached, over a redraw in between.
   ui.select(messenger.contacts.get('#hills')!)
-  await wait(700)
+  await laid(ui)
+  await wait(400)
   thread._list.contentOffset = { y: 100 }
   const before = thread._reading(100)
   const scroll = thread._scroll
@@ -6853,6 +7052,7 @@ test("a stranger's direct message loads nothing until its link is asked for", (t
       fetched.push(url)
       return null
     },
+    cleared: new Set(),
     tried: () => false,
     on: () => {}
   }
@@ -8914,3 +9114,12 @@ test('a network icon follows who someone turns out to be, and quotes keep the wh
   t.deepStrictEqual(marks(find.root), [])
   t.ok(texts(find.root).includes('fern|bc') && texts(find.root).includes('fern|mc'))
 })
+
+// The whole page of the chat just opened, drawn a few at a time.
+async function laid(ui: Ui): Promise<void> {
+  const thread = ui._thread as any
+  for (let i = 0; i < 250; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    if (thread._laying === null) return
+  }
+}

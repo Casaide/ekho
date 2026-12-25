@@ -332,6 +332,10 @@ state = {
     # An id with a space in it can be given with _ instead.
     'open': args[0].replace('_', ' ') if args else None,
 }
+# `--left`: a channel left two days ago, its messages here for five more.
+if '--left' in sys.argv:
+    threads['#ridge-walks'] = [msg('#ridge-walks', 'the gate is shut until friday, go round by the mill', 'irc', 'received', 3000 + n, sender='tomas') for n in range(40)]
+    state['messenger']['parted'] = {'#ridge-walks': {'at': now - 2 * 24 * 60 * minute, 'name': '#ridge-walks', 'alias': None, 'notify': None}}
 # `--theme=<name>`: the app in that colour (lib/theme.ts).
 theme = next((a[len('--theme='):] for a in sys.argv if a.startswith('--theme=')), None)
 if theme:
