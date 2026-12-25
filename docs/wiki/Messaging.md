@@ -4,7 +4,7 @@
 
 <img src="https://raw.githubusercontent.com/Casaide/ekho/main/docs/screenshots/phone-chats.png" width="230" align="right" alt="Chats: how messages go out on top, a mark on channels that are only on IRC, unread counts">
 
-The line at the top of **Chats** says how messages go out right now, such as `Radio · 4 radios heard`. Tap it for why, and what to do about it. **Settings** lists every path in the order ekho tries them and marks the one **In use**; tap one for its own screen.
+The line at the top of **Chats** says how messages go out right now, such as `Radio · Bluetooth`. Tap it for more, such as how many radios were heard and who's close by, and what to do if something is off. **Settings** lists every path in the order ekho tries them and marks the one **In use**; tap one for its own screen.
 
 1. **Bluetooth or a direct connection**, while one of their devices is linked with yours. Only with someone you added in person. See [[Bluetooth]] and [[People]].
 2. **Radio** (LoRa), while your radio has heard any other in the last 15 minutes and knows theirs.
