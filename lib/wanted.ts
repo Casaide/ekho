@@ -19,7 +19,8 @@ const AT_ONCE = 500
 export async function wanted(messages: Iterable<[string, Message]>): Promise<Wanted> {
   const all: Wanted = { links: new Set(), pictures: new Set(), words: new Set() }
   let read = 0
-  for (const [id, msg] of messages) {
+  // As they are now: one moved to another chat meanwhile would be missed.
+  for (const [id, msg] of [...messages]) {
     if (++read % AT_ONCE === 0) await new Promise((resolve) => setImmediate(resolve))
     for (const words of said(msg)) {
       all.words.add(words)

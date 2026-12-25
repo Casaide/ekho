@@ -270,7 +270,8 @@ export type AskStands = 'yes' | 'waiting' | 'open'
 // Events: message (msg, contact), update (msg), contacts, status, data (incoming, contact)
 // for data from a saved contact, left (contact) when you no longer keep to one
 // relay with them, and what's there may go unread, came (incoming, contact) for anything over
-// Nostr from someone known, before it's taken, parted (id) when a channel, place
+// Nostr from someone known, before it's taken, dropped (id) when the messages of a
+// chat you left went, parted (id) when a channel, place
 // or topic with messages is left.
 export default class Messenger extends EventEmitter {
   contacts: Contacts
@@ -307,6 +308,8 @@ export default class Messenger extends EventEmitter {
   _reacting: Map<number, { msg: Message; reaction: Reaction }>
   // Linked: whether the phone knows replies and reactions (lib/mirror.ts).
   answers: boolean
+  // And whether it takes `drop`.
+  drops: boolean
   // The IRC channel paired with the mesh channel, and the mesh channel's name.
   _meshIrc: string | null
   _channelName: string
@@ -436,6 +439,7 @@ export default class Messenger extends EventEmitter {
     this._rooms = new Map()
     this._reacting = new Map()
     this.answers = false
+    this.drops = true
     this.lora = new LoraCarrier(this.heard)
     this.ircCarrier = new IrcCarrier({ now: this.now })
     this.logs = null
@@ -2085,7 +2089,14 @@ export default class Messenger extends EventEmitter {
         this.contacts.add({ id, name: roomName(c), channel: true })
       }
       // Its IRC channel joined since: what it said goes there.
-      if (c.private === false && c.name) this._pour(roomId(c, this._channels), id)
+      if (c.private !== false || !c.name) continue
+      this._pour(roomId(c, this._channels), id)
+      // Or left since: what was heard by radio there comes back here.
+      const irc = '#' + c.name.toLowerCase()
+      for (const [left, thread] of [...this._threads]) {
+        if (left.toLowerCase() !== irc || this.contacts.get(left) !== null) continue
+        if (thread.some((msg) => msg.via === 'lora')) this._pour(left, id)
+      }
     }
     for (const c of this.contacts.all()) {
       if (c.id === MESH || !isRadioRoom(c)) continue
@@ -2672,17 +2683,12 @@ export default class Messenger extends EventEmitter {
     if (contact === null || contact === this.channel) return
     // Its places go back to being chats of their own.
     for (const cell of [...contact.places]) this.unlinkPlace(contact, cell)
-    // One conversation with a radio channel, which isn't left: it all stays, in
-    // that one's own once it's known which that is.
+    // One conversation with a radio channel, which isn't left: it all stays, for
+    // that one's own (`_openRooms`), or for when this is joined again.
     const heard = this.thread(contact).some((msg) => msg.via === 'lora')
     if (heard) this.contacts.remove(contact)
     else this._part(contact)
     this._pair()
-    const twin = this._channels.find(
-      (c) =>
-        c.role !== 0 && !c.private && c.name && '#' + c.name.toLowerCase() === name.toLowerCase()
-    )
-    if (heard && twin !== undefined) this._pour(contact.id, roomId(twin, this._channels))
     this.emit('contacts')
   }
 
@@ -2746,18 +2752,20 @@ export default class Messenger extends EventEmitter {
     return id.startsWith('#') ? id : id.slice(id.lastIndexOf('/') + 1)
   }
 
-  // The messages of a chat you left, gone now.
-  dropParted(id: string): void {
-    const left = this._parted.has(id) && this.contacts.get(id) === null
-    if (!left && !this.strays().some((stray) => stray.id === id)) return
+  // The messages of a chat you left, gone now: only as it was left `at`, if given
+  // (null: from before that was written down). Says whether they went.
+  dropParted(id: string, at?: number | null): boolean {
+    const was = this.contacts.get(id) === null ? this._parted.get(id) : undefined
+    if (was === undefined && !this.strays().some((stray) => stray.id === id)) return false
+    if (at !== undefined && at !== (was?.at ?? null)) return false
     this._lose(id)
     this.emit('contacts')
-    // Nothing else tells linked devices of one never written down as left.
-    if (!left) this.emit('linked')
-    this._ask({ type: 'drop', contact: id })
+    this._ask({ type: 'drop', contact: id, at: was?.at ?? null })
+    return true
   }
 
   _lose(id: string): void {
+    this.emit('dropped', id)
     this._parted.delete(id)
     this.emit('forgotten', id)
     this._threads.delete(id)
@@ -2918,18 +2926,16 @@ export default class Messenger extends EventEmitter {
     }
   }
 
-  // `parted`: what was left on the phone, by its word alone. A channel that's
-  // only missing from its list may be one it lost.
-  setContacts(contacts: Contact[], parted?: Record<string, Parted>): void {
+  // `parted` and `dropped`: what was left on the phone, and whose messages went,
+  // by its word alone. A channel that's only missing may be one it lost.
+  setContacts(contacts: Contact[], parted?: Record<string, Parted>, dropped: string[] = []): void {
     this.mirrored = true
     this._replace(contacts)
     this._keepChannel()
+    for (const id of dropped) if (this.contacts.get(id) === null) this._lose(id)
     if (parted !== undefined) {
       const before = this._parted
       this._parted = readParted(parted)
-      for (const id of before.keys()) {
-        if (!this._parted.has(id) && this.contacts.get(id) === null) this._lose(id)
-      }
       for (const [id, { at }] of this._parted) {
         // Not one from while this device was off.
         const now = !before.has(id) && this.now() - at < 60_000

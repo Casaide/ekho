@@ -109,9 +109,12 @@ test('a linked device lets go of what was left on the phone, and has it back', (
   const said: unknown[] = []
   mac.on('parted', (id) => said.push(id))
   // What the feed says (lib/hub.ts).
+  const dropped: string[] = []
+  phone.on('dropped', (id: any) => dropped.push(id))
   phone.on('contacts', () => {
     const [contacts, parted] = [phone.contacts.all(), phone.savedParted()]
-    mac.setContacts(JSON.parse(JSON.stringify(contacts)), JSON.parse(JSON.stringify(parted)))
+    const told = JSON.parse(JSON.stringify([contacts, parted, dropped.splice(0)]))
+    mac.setContacts(told[0], told[1], told[2])
   })
 
   // A place that goes into a channel isn't left.
@@ -141,30 +144,45 @@ test('a channel only missing on the phone is not taken as left', (t) => {
   mac.adopt(JSON.parse(JSON.stringify(phone)))
   mac.setContacts([], {})
   mac.setContacts([])
+  // Nor one left, once the phone says nothing of it any more.
+  const at = clock.at
+  mac.setContacts([], { '#hiking': { at, name: '#hiking', alias: null, notify: null } })
+  mac.setContacts([], {})
   clock.at += PARTED * 2
   mac.dropOld()
   t.equal(mac.toJSON().threads['#hiking'].length, 1)
 })
 
 test('deleted now on a linked device, it goes on the phone too', (t) => {
-  const { messenger: phone } = inHiking()
+  const { clock, messenger: phone } = inHiking()
   phone.removeChannel('#hiking')
   const mac = new Messenger()
   const asked: Command[] = []
   mac.relay = (command) => asked.push(command)
   mac.adopt(JSON.parse(JSON.stringify(phone)))
   mac.dropParted('#hiking')
-  t.deepStrictEqual(asked, [{ type: 'drop', contact: '#hiking' }])
+  const { at } = phone.parted()[0]
+  t.deepStrictEqual(asked, [{ type: 'drop', contact: '#hiking', at }])
   t.deepStrictEqual(mac.toJSON().threads, {})
 
+  let whole = 0
   const hub = new Hub(phone, null)
-  hub.run({ type: 'drop', contact: '#hiking' })
-  t.deepStrictEqual(phone.toJSON().threads, {})
-
-  // Only ever one that was left.
+  hub.snapshot = () => void whole++
+  // Joined again before it came: kept, and the one that asked has it back.
   phone.addChannel('#hiking')
-  hub.run({ type: 'drop', contact: '#hiking' })
-  t.ok(phone.contacts.get('#hiking'))
+  hub.run(asked[0])
+  t.equal(phone.thread(phone.contacts.get('#hiking')!).length, 1)
+  t.equal(whole, 1)
+  // Left anew since: another week.
+  clock.at += 1000
+  phone.removeChannel('#hiking')
+  hub.run(asked[0])
+  t.equal(phone.parted().length, 1)
+  t.equal(whole, 2)
+
+  hub.run({ type: 'drop', contact: '#hiking', at: clock.at })
+  t.deepStrictEqual(phone.toJSON().threads, {})
+  t.equal(whole, 2)
 })
 
 test('a mesh channel left, then shown again and used, is left no more', (t) => {
@@ -187,18 +205,55 @@ test('a mesh channel left, then shown again and used, is left no more', (t) => {
   t.equal(later.toJSON().threads['#meadow'].length, 1)
 })
 
+// A channel heard on IRC and by radio, as one conversation.
+function onBoth(opts = {}) {
+  const all = inHiking({ mesh: true, ...opts })
+  const { messenger } = all
+  messenger.thread(messenger.contacts.get('#hiking')!)[0].via = 'lora'
+  const said = (id: string) => messenger.toJSON().threads[id]?.length ?? 0
+  const channels = (index: number) =>
+    messenger.setRadioChannels([
+      { index, name: 'Hiking', role: index === 0 ? 1 : 2, private: false }
+    ])
+  return { ...all, said, channels }
+}
+
 test('leaving a radio channel’s side on IRC deletes nothing heard by radio', (t) => {
-  const { clock, messenger } = inHiking({ mesh: true })
-  const hiking = messenger.contacts.get('#hiking')!
-  messenger.thread(hiking)[0].via = 'lora'
-  messenger.setRadioChannels([{ index: 1, name: 'Hiking', role: 2, private: false }])
+  const { clock, messenger, said, channels } = onBoth()
+  channels(1)
   messenger.removeChannel('#hiking')
   t.deepStrictEqual(messenger.parted(), [])
   clock.at += PARTED * 2
   messenger.dropOld()
-  const room = messenger.contacts.all().find((c) => c.id.startsWith('radio:'))!
-  t.equal(messenger.thread(room).length, 1)
-  t.equal(messenger.thread(messenger.addChannel('#hiking')).length, 1, 'and back')
+  t.equal(said('radio:hiking'), 1)
+  messenger.addChannel('#hiking')
+  t.equal(said('#hiking'), 1, 'and back')
+})
+
+test('left before the radio says its channels, what it heard moves once it does', (t) => {
+  const { messenger, said, channels } = onBoth()
+  messenger.removeChannel('#hiking')
+  t.equal(said('#hiking'), 1)
+  channels(1)
+  messenger.showRoom('none', true)
+  t.equal(said('radio:hiking'), 1)
+  t.equal(said('#hiking'), 0)
+})
+
+test('left with the radio’s first channel of its name, it all goes to the chat that shows', (t) => {
+  const { messenger, said, channels } = onBoth()
+  channels(0)
+  messenger.removeChannel('#hiking')
+  t.equal(messenger.thread(messenger.channel!).length, 1)
+  t.equal(said('radio:hiking'), 0)
+})
+
+test('left with the radio’s channels hidden, it’s all there once joined again', (t) => {
+  const { messenger, said, channels } = onBoth({ mesh: false })
+  channels(1)
+  messenger.removeChannel('#hiking')
+  messenger.addChannel('#hiking')
+  t.equal(said('#hiking'), 1)
 })
 
 test('it says when the messages go', (t) => {
