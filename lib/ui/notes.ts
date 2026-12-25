@@ -5,7 +5,7 @@ import { LONGEST, length } from '../notes.ts'
 import { links, parts, site } from '../links.ts'
 import { shared } from '../shared.ts'
 import Composer from './composer.ts'
-import { icon } from './icons.ts'
+import { icon, labelled } from './icons.ts'
 import { wrapped } from './thread.ts'
 import style from './style.ts'
 import {
@@ -43,7 +43,7 @@ export interface Writing {
 
 // `~/notes`: what you write to yourself, like a chat with nobody else in it,
 // the newest at the end. A tap on a note is the way to copy, change or delete
-// it, or to pick a chat to send it to, where SEND still decides.
+// it, or to share it with a chat, where SEND still decides.
 export default class NotesScreen {
   ui: Ui
   root: any
@@ -312,17 +312,17 @@ export default class NotesScreen {
         this.render()
       }
     )
-    const quiet = { color: colors.accent, fontSize: 14 }
+    const beside = { width: 56 }
     return view({ alignItems: 'flex-end', gap: 4, paddingLeft: 40 }, [
       ...(note.from === undefined ? [] : [text(style.say('from', []) + ' ' + note.from, small, 1)]),
       bubble,
       text(style.say(time), small),
       ...(open
         ? [
-            view({ flexDirection: 'row', alignItems: 'center', gap: 18 }, [
-              link('delete', () => this._remove(note), quiet),
-              link('edit', () => this._edit(note), quiet),
-              link('send', () => this._send(note), quiet),
+            view({ flexDirection: 'row', alignItems: 'center', gap: 4 }, [
+              labelled('delete', 'delete', () => this._remove(note), beside),
+              labelled('edit', 'edit', () => this._edit(note), beside),
+              labelled('share', 'share', () => this._share(note), beside),
               button('copy', () => this._copy(note), primary())
             ]),
             ...[...new Set(urls)].slice(0, 3).map((url) =>
@@ -345,7 +345,7 @@ export default class NotesScreen {
   }
 
   // To pick a chat for it: it goes in that chat's message box, and SEND decides.
-  _send(note: Note): void {
+  _share(note: Note): void {
     this._open = null
     this.ui.receive({ ...shared({ text: note.text, files: [], left: 0 }, never), note: true })
   }

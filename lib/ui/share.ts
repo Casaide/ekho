@@ -26,7 +26,7 @@ import { allPrivate, privacy } from './privacy.ts'
 import { bridgedPlaces } from './room.ts'
 import { holdsKey } from '../channel-link.ts'
 
-// `~/send to`: something shared from another app, or a note of yours, and the
+// `~/share with`: something shared from another app, or a note of yours, and the
 // chats it can go to, the most recent first. Picking one puts it in that chat's
 // message box, where SEND still decides. Chats that can't take it are below,
 // with why.
@@ -49,7 +49,7 @@ export default class ShareScreen {
     this._shown = null
     this._key = null
     this.root = view({ flex: 1 }, [
-      topBar([back(() => this.ui.goBack()), heading('~/', 'send to')]),
+      topBar([back(() => this.ui.goBack()), heading('~/', 'share with')]),
       view({ paddingHorizontal: 18, paddingTop: 14, gap: 10 }, [this._what, this._find]),
       this._list
     ])

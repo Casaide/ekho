@@ -72,7 +72,7 @@ import { drop } from '../shared.ts'
 import { filesLine } from './share.ts'
 import { languageName } from '../languages.ts'
 import type Translator from '../translator.ts'
-import { icon, glyph, networkMark } from './icons.ts'
+import { icon, glyph, labelled, networkMark } from './icons.ts'
 import type { Kind } from './icons.ts'
 import style from './style.ts'
 import { why as automatedWhy } from '../automated.ts'
@@ -171,13 +171,6 @@ const REACH = 420
 // A button that takes the room there is, with its word in the middle; and one
 // that's only a drawing over its word. As tall as each other.
 const WIDE = { flexGrow: 1, alignItems: 'center', justifyContent: 'center', height: 46 } as const
-const QUIET = {
-  height: 46,
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 4,
-  cursor: 'pointer'
-} as const
 // How many of those leave the main button beside them room for its word, on a
 // narrow phone too.
 const FITTING = 4
@@ -1661,15 +1654,7 @@ export default class Thread {
     const actions: ((size: object) => any)[] = []
     const quiet = (kind: Kind, word: string, onpress: () => void, on = false) => {
       const color = on ? colors.accent : colors.soft
-      actions.push((size) =>
-        press(
-          view({ ...size, ...QUIET }, [
-            view({ height: 20, justifyContent: 'center' }, [glyph(kind, color)]),
-            text(style.say(word), { color, fontSize: 11 })
-          ]),
-          onpress
-        )
-      )
+      actions.push((size) => labelled(kind, word, onpress, size, color))
     }
     const reply = () => this._reply(msg)
     if (!first) quiet('reply', 'reply', reply)

@@ -202,7 +202,7 @@ shot docs/screenshots/phone-settings.png 390x844 332,32 ''
 shot docs/screenshots/phone-notes.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 150,770 type:Antenna_is_868_MHz,_5_dBi._Spare_in_the_loft 340,815 150,770 type:Ask_Lena_about_the_solar_controller 340,815" ''
 # One tapped, and who could read it in each chat it could go to.
 shot docs/screenshots/phone-notes-note.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107" ''
-shot docs/screenshots/phone-notes-send.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
+shot docs/screenshots/phone-notes-share.png 390x844 "272,28 150,770 type:Hut_stove:_open_the_damper_before_lighting_it 340,815 240,107 287,176" ''
 # Where they're kept, with a relay to copy them to.
 shot docs/screenshots/phone-notes-info.png 390x844 '272,28 352,28' ''
 shot docs/screenshots/phone-map.png 390x844 '312,28' '--map'
