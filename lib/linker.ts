@@ -4,7 +4,9 @@ import type { Device, Past, Remote, Saved } from './devices.ts'
 import recover from './recover.ts'
 import Hub from './hub.ts'
 import Keep from './keep.ts'
-import type { Around } from './hub.ts'
+import type { Around, Entry } from './hub.ts'
+import Live from './live.ts'
+import type { Hello } from './live.ts'
 import Mirror from './mirror.ts'
 import type Messenger from './messenger.ts'
 import type { LinkState } from './ui/linking.ts'
@@ -23,6 +25,9 @@ type Stops = (() => void)[]
 // How long a history a device started afresh from may take to bring the next
 // line, with the device there, before it's given up on.
 const STUCK = 30_000
+
+// How long a phone told to be live may be connected without saying so.
+const SILENT = 15_000
 
 // What Hypercore's closing a forked core is told as.
 const FORKED = 'forked'
@@ -44,8 +49,10 @@ const FORKED = 'forked'
 // and renewed (name), as the hub, when a linked device's
 // history can't be read, and when it started a new one.
 //
-// Nothing is written that nobody reads: the feed only while a device that reads
-// it is linked, and no history of this device's own.
+// Linked devices are told what the hub shows over a live connection to each
+// (lib/live.ts), kept nowhere. Nothing is written that nobody reads: the feed
+// only while a device is linked whose ekho is too old for that, and no history
+// of this device's own.
 //
 // History (anypath's): as the hub, each linked device that keeps IRC is a path of
 // its own here (`irc via pi`), read from its history core as replication
@@ -71,6 +78,12 @@ export default class Linker extends EventEmitter {
   // Yours and your contacts': as the hub, written to the feed as they
   // change; as linked, taken from it. Set before `ready`, once loaded.
   profiles: Profiles | null
+  // Live connections (lib/live.ts), the last opened last; and as a linked
+  // device, the one followed.
+  _lives: Set<Live>
+  _live: Live | null
+  _copying: Promise<void>
+  _save: (lasting: boolean) => boolean
   _sleep: Promise<void>
   _pushed: Map<string, string>
   // Undoes what following each linked device set up, by its swarm key.
@@ -86,11 +99,20 @@ export default class Linker extends EventEmitter {
     messenger: Messenger,
     dir: string,
     saved: Saved | null,
-    opts: { name?: string; bootstrap?: unknown[]; save?: () => boolean } = {}
+    // `save`: at once; `lasting`, on the disk for good, even if the battery goes.
+    opts: {
+      name?: string
+      bootstrap?: unknown[]
+      save?: (lasting: boolean) => boolean
+    } = {}
   ) {
     super()
     this.messenger = messenger
-    this.devices = new Devices(dir, saved, { bootstrap: opts.bootstrap, save: opts.save })
+    this._save = opts.save ?? (() => true)
+    this.devices = new Devices(dir, saved, {
+      bootstrap: opts.bootstrap,
+      save: () => this._save(true)
+    })
     this.name = opts.name ?? 'device'
     this.hub = null
     this.mirror = null
@@ -102,6 +124,9 @@ export default class Linker extends EventEmitter {
     this.error = null
     this.pushes = new Map()
     this.profiles = null
+    this._lives = new Set()
+    this._live = null
+    this._copying = Promise.resolve()
     this._sleep = Promise.resolve()
     this._pushed = new Map()
     this._stops = new Map()
@@ -122,6 +147,8 @@ export default class Linker extends EventEmitter {
       this._tellIrc()
       if (keepsIrc(device)) {
         this.emit('runner', device)
+      } else if (device.live === true) {
+        // Told all of it once it says hello.
       } else if (this.hub?.feed === null) {
         this._open(this.hub).catch((err) => this.devices.emit('warning', err))
       } else {
@@ -129,6 +156,7 @@ export default class Linker extends EventEmitter {
         this.hub?.snapshot()
       }
     })
+    this.devices.on('connection', (conn: any) => this._connected(conn))
     this.devices.on('renewed', (device: Device) => {
       if (this.hub === null) return
       this.error = null
@@ -189,6 +217,9 @@ export default class Linker extends EventEmitter {
       this.hub = null
       hub?.close()
       await hub?.flushed().catch(noop)
+      // Those of the devices linked to this one before.
+      const phone = this.devices.saved.hub!.swarm
+      for (const live of this._lives) if (live.key !== phone) live.close()
       this.messenger.paths.off('update', this._onirc)
       this.devices.recovered()
       this._tidy()
@@ -205,8 +236,10 @@ export default class Linker extends EventEmitter {
 
   async unlink(): Promise<void> {
     this.online = false
+    this.mirror?.listen(null)
     this.mirror?.close()
     this.mirror = null
+    this._live = null
     // Unlinked before the outbox opened: nothing waits for it any more.
     this.messenger.relay = null
     this._waiting = []
@@ -221,7 +254,7 @@ export default class Linker extends EventEmitter {
     this.error = null
     this.devices.forget(device)
     this._detach(device.swarm)
-    // Nobody reads the feed any more.
+    // Nobody reads the feed any more. Told live, it still had its key.
     if (!keepsIrc(device) && !this.devices.read) this._drop()
     // It still has all it was told, such as where to wake this phone.
     if (keepsIrc(device)) this.emit('forgot', device)
@@ -294,6 +327,7 @@ export default class Linker extends EventEmitter {
     this.hub?.close()
     await this.hub?.flushed()
     this.hub = null
+    this.mirror?.listen(null)
     this.messenger.paths.off('update', this._onirc)
     await this.kept.flushed()
     return this.devices.destroy()
@@ -313,7 +347,7 @@ export default class Linker extends EventEmitter {
   _tidy(): void {
     if (!this.devices.read && this.devices.feed.length > 0) this.devices.freshFeed()
     if (this.devices.history.length > 0) this.devices.freshHistory()
-    this.devices.sweep()
+    this._clear()
   }
 
   // Once, take back what the chats lost and the feed still has. That feed is
@@ -330,19 +364,49 @@ export default class Linker extends EventEmitter {
     await this.devices.sweep()
   }
 
-  // The last device that read the feed is gone: the feed goes too, once what
-  // was on its way there is written.
+  // The last device that read the feed is gone, or told live now: the feed goes
+  // too, once what was on its way there is written.
   _drop(): void {
     const written = this.hub?.flushed()
     this.hub?.shut()
     this.devices.freshFeed()
     Promise.resolve(written)
       .catch(noop)
+      .then(() => this._clear())
+  }
+
+  // Delete what nobody reads: copies of a hub's feed only once what the chats
+  // here are missing is out of them, and saved.
+  _clear(): void {
+    const failed = (err: unknown): void => {
+      this.devices.emit('warning', err)
+    }
+    this._copying = this._copying
+      .then(() => this._copied())
+      .catch(failed)
       .then(() => this.devices.sweep())
   }
 
+  async _copied(): Promise<void> {
+    for (const copy of [...(this.devices.saved.copies ?? [])]) {
+      const wanted = () => {
+        const { hub, copies } = this.devices.saved
+        // Linked to another by now: these are other chats.
+        return copies?.includes(copy) === true && (hub === null || hub.key === copy.key)
+      }
+      if (wanted()) await recover(await this.devices.copy(copy), this.messenger, wanted)
+      // Linked again meanwhile, and read once more.
+      if (this.devices.saved.copies?.includes(copy) !== true) continue
+      if (this._save(true)) this.devices.copied(copy)
+    }
+  }
+
   async _hub(): Promise<void> {
-    const hub = new Hub(this.messenger, null, { profiles: this.profiles })
+    const hub = new Hub(this.messenger, null, {
+      profiles: this.profiles,
+      numbers: this.devices.saved,
+      save: (lasting) => this._save(lasting)
+    })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
@@ -561,6 +625,93 @@ export default class Linker extends EventEmitter {
     stops.unshift(this.hub!.follow(outbox, device.swarm, device.done, onerror))
   }
 
+  // A connection to a linked device, or to the hub: a live one on it, if it's
+  // to a device that shows chats. One that keeps IRC never gets any.
+  _connected(conn: any): void {
+    const key = b4a.toString(conn.remotePublicKey, 'hex')
+    const { hub, devices } = this.devices.saved
+    const device = devices.find((d) => d.swarm === key)
+    if (conn.destroyed) return
+    if (hub !== null ? hub.swarm !== key : device === undefined || keepsIrc(device)) return
+
+    if (hub !== null) this._withHub(new Live(conn, key), conn)
+    // It opens it, once it knows it's linked: on the connection it was linked
+    // over that's after this.
+    else Live.await(conn, () => this._withDevice(conn, key))
+  }
+
+  _withDevice(conn: any, key: string): void {
+    const { hub } = this
+    const device = this.devices.saved.devices.find((d) => d.swarm === key)
+    if (device === undefined || keepsIrc(device)) return
+    const live = new Live(conn, key)
+    this._lives.add(live)
+    live.on('close', () => {
+      this._lives.delete(live)
+      hub?.bye(live.key, live)
+    })
+    live.on('hello', (hello: Hello) => {
+      // Hub no more, or another device by that key.
+      const linked = this.devices.saved.devices.find((d) => d.swarm === key)
+      if (linked !== undefined) this.hub?.hello(key, live, hello, linked.done)
+    })
+    live.on('behind', () => this.hub?.retell(live.key))
+    live.on('have', () => {
+      const device = this.devices.saved.devices.find((d) => d.swarm === live.key)
+      if (device === undefined || device.live === true) return
+      device.live = true
+      this.emit('change')
+      if (!this.devices.read) this._drop()
+    })
+  }
+
+  _withHub(live: Live, conn: any): void {
+    this._lives.add(live)
+    const silent = setTimeout(() => {
+      if (this.devices.saved.hub?.live !== true) return
+      this.error = 'your phone runs an older ekho: update it, or link this device again'
+      this.emit('change')
+    }, SILENT)
+    live.on('open', () => {
+      clearTimeout(silent)
+      this._listen(live)
+    })
+    conn.once('close', () => clearTimeout(silent))
+    live.on('close', () => {
+      this._lives.delete(live)
+      if (this._live === live) this._listen([...this._lives].findLast((l) => l.opened) ?? null)
+    })
+    live.on('state', (state: Entry) => this.mirror?.hear(live, state))
+    live.on('entry', (entry: Entry) => this.mirror?.hear(live, entry))
+  }
+
+  // Follow this connection to the hub, the last one opened, and tell it so.
+  _listen(live: Live | null): void {
+    const { mirror } = this
+    // Followed once there's something to follow it.
+    if (mirror === null) return
+    this._live = live
+    mirror.listen(live)
+    this._tellOnline()
+    if (live === null) return
+    mirror
+      .flushed()
+      .then(() => {
+        if (this._live !== live) return
+        const profiles: { [key: string]: number } = {}
+        for (const { key, profile } of this.profiles?.all() ?? []) profiles[key ?? ''] = profile.v
+        live.hello({ outbox: this.devices.outbox.length, ...this.devices.saved.told, profiles })
+      })
+      .catch(noop)
+  }
+
+  // Whether the phone is reachable: told over a live connection, or it's the
+  // only peer with its feed.
+  _tellOnline(): void {
+    this.online = this._live !== null || (this.devices.hubFeed?.peers.length ?? 0) > 0
+    this.emit('change')
+  }
+
   // Linked, with the outbox not open yet: what's done here waits for it.
   _hold(): void {
     this.messenger.relay = (command: Command) => {
@@ -572,16 +723,13 @@ export default class Linker extends EventEmitter {
   // the hub has only now written its whole state.
   async _mirror(catchUp = false): Promise<void> {
     const link = this.devices.saved.hub!
-    // Whether the phone is reachable: it's the only peer with its feed.
     const feed: any = this.devices.hubFeed
-    const peers = () => {
-      this.online = feed.peers.length > 0
-      this.emit('change')
-    }
-    feed.on('peer-add', peers)
-    feed.on('peer-remove', peers)
-    const mirror = new Mirror(this.messenger, this.devices.hubFeed!, this.devices.outbox, {
-      applied: link.applied
+    feed?.on('peer-add', () => this._tellOnline())
+    feed?.on('peer-remove', () => this._tellOnline())
+    const mirror = new Mirror(this.messenger, feed, this.devices.outbox, {
+      applied: link.applied,
+      synced: link.synced,
+      chats: link.chats
     })
     this.mirror = mirror
     for (const command of this._waiting.splice(0)) this.messenger.relay!(command)
@@ -591,6 +739,15 @@ export default class Linker extends EventEmitter {
     })
     mirror.on('older', () => {
       this.error = 'your phone runs an older ekho: update it, so what you change here reaches it'
+      this.emit('change')
+    })
+    mirror.on('taken', (chats: string | null) => this._taken(link, chats))
+    mirror.on('told', (chats: string, since: number) => {
+      this.devices.saved.told = { chats, since }
+    })
+    mirror.on('others', () => {
+      this.error =
+        'your phone lost its chats. those here are kept as they were: to follow it again, link this device again'
       this.emit('change')
     })
     mirror.on('synced', () => {
@@ -608,10 +765,23 @@ export default class Linker extends EventEmitter {
       link.applied = applied
       this.emit('change')
     })
+    this._listen([...this._lives].findLast((l) => l.opened) ?? null)
     await mirror.update()
     // Linked by an older ekho, or before the hub wrote its whole state on
     // linking: ask for it once.
-    if (catchUp && !link.synced) mirror.sync()
+    if (catchUp && !link.synced && !link.live) mirror.sync()
+  }
+
+  // A whole state from the hub was applied: it's told once that's saved, as it
+  // may delete its feed then.
+  _taken(link: NonNullable<Saved['hub']>, chats: string | null): void {
+    this.error = null
+    link.chats = chats
+    const first = link.live !== true
+    if (first) this.devices.leaveCopy()
+    if (!this._save(first)) return
+    this._live?.have()
+    if (first) this._clear()
   }
 }
 

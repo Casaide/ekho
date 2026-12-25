@@ -54,6 +54,9 @@ export interface Device {
   asks?: { name: string; encryption: string }
   // How far its outbox has been done.
   done: number
+  // It's told all it shows over a live connection (lib/live.ts), so reads no
+  // feed. Missing until it has been, or said when linking that it would be.
+  live?: boolean
   // Its history forked from the copy here: not read again, as Hypercore
   // won't, until it says it has new cores or links again.
   forked?: boolean
@@ -85,8 +88,19 @@ export interface Saved {
   // Where linked devices find this one, hex, when it isn't by its feed: one
   // started afresh since they were linked.
   topic?: string
+  // As a linked device: copies of a hub's feed read no more, which may hold
+  // messages the chats here are missing. Deleted once those are taken out.
+  copies?: Remote[]
+  // As a linked device told over a live connection: which chats it has, by
+  // their id, and up to which message. Kept once unlinked, for the same phone.
+  told?: { chats: string; since: number }
   // Names of cores nobody reads any more, still to be deleted.
   gone?: string[]
+  // Keys of copies of another device's cores, the same.
+  goneKeys?: string[]
+  // The next number for a message, as linked devices are told of them
+  // (lib/hub.ts).
+  next?: number
   // Deleted, with the disk's space not given back yet: when that was last
   // tried, or 0.
   loose?: number
@@ -101,6 +115,8 @@ export interface Saved {
   devices: Device[]
   // As a linked device: the hub's feed, and how far it's applied.
   // `synced` once a whole state from it has been applied, since linking.
+  // `live` once it was told over a live connection: the feed is read no more.
+  // `chats`: the id of the hub's chats then.
   // `ble`: the hub's Bluetooth key, hex, from hubs that send it.
   // `asks`: on a device that keeps IRC, what the hub wants sent, and how far
   // it's done.
@@ -113,6 +129,8 @@ export interface Saved {
         topic: string
         applied: number
         synced?: boolean
+        live?: boolean
+        chats?: string | null
         ble?: string
         asks?: Remote & { done: number }
       })
@@ -130,6 +148,9 @@ const REQUEST_MAX = 2048
 // And the most it may be as it comes, sealed with the code: that and what
 // sealing and signing add. Checked before it's opened.
 const SEALED_MAX = REQUEST_MAX + 512
+
+// How long after connecting the cores asked for on it may take to be opened.
+const SETTLE = 5_000
 
 // How many histories started afresh from are told of: one that starts afresh
 // that often has a worse problem.
@@ -211,7 +232,7 @@ export default class Devices extends EventEmitter {
   // What devices that keep IRC for this one are told.
   keep: Log<KeepEntry> & { key: Uint8Array }
   // The hub's feed (its keep core, on a device that keeps IRC), once linked
-  // to one and ready.
+  // to one and ready. Null once it's told over a live connection instead.
   hubFeed: any
   // Saved by a version that linked devices another way: they have to be
   // linked again, and every core is a new one.
@@ -220,6 +241,9 @@ export default class Devices extends EventEmitter {
   _member: any
   _expiry: ReturnType<typeof setTimeout> | null
   _replicating: WeakSet<object>
+  // When a device was last linked or connected to, and what ends waiting on it.
+  _met: number
+  _hurry: () => void
   // Connected while linking, and not known yet.
   _strangers: Strangers
   _bootstrap: unknown[] | undefined
@@ -286,6 +310,8 @@ export default class Devices extends EventEmitter {
     this._member = null
     this._expiry = null
     this._replicating = new WeakSet()
+    this._met = -Infinity
+    this._hurry = noop
     this._strangers = new Strangers(opts.strangers)
     this._bootstrap = opts.bootstrap
     this._needs = new Set()
@@ -536,7 +562,7 @@ export default class Devices extends EventEmitter {
         swarm: b4a.toString(this.keyPair.publicKey, 'hex'),
         ble: b4a.toString(this.bleKeyPair.publicKey, 'hex'),
         ...(opts.keeps === undefined
-          ? {}
+          ? { live: true }
           : { keeps: opts.keeps, history: remote(history, historyKey) })
       })
     )
@@ -577,6 +603,10 @@ export default class Devices extends EventEmitter {
       topic: feed.topic,
       applied: 0
     }
+    this._met = Date.now()
+    // The same hub again, whose feed is about to be read once more.
+    this.saved.goneKeys = this.saved.goneKeys?.filter((key) => key !== feed.key)
+    this.saved.copies = this.saved.copies?.filter((copy) => copy.key !== feed.key)
     if (isHex(feed.ble)) this.saved.hub.ble = feed.ble
     if (isRemote(feed.asks)) this.saved.hub.asks = { ...pick(feed.asks), done: 0 }
     this._needLinks()
@@ -620,9 +650,10 @@ export default class Devices extends EventEmitter {
     })
   }
 
-  // Whether a linked device reads the feed: one that keeps IRC never does.
+  // Whether a linked device reads the feed: one that keeps IRC never does, nor
+  // one told over a live connection.
   get read(): boolean {
-    return this.saved.devices.some((d) => !keepsIrc(d))
+    return this.saved.devices.some((d) => !keepsIrc(d) && d.live !== true)
   }
 
   // Where linked devices find this one: the same for as long as any is linked,
@@ -633,7 +664,7 @@ export default class Devices extends EventEmitter {
   }
 
   // A new, empty feed for the next device linked, which reads it from its
-  // start. The one before goes with the next `sweep`.
+  // start. The one before is deleted once nothing in it is missing.
   freshFeed(): void {
     const { feed, named, devices } = this.saved
     if (devices.length > 0) this.saved.topic = b4a.toString(this._topic(), 'hex')
@@ -679,6 +710,34 @@ export default class Devices extends EventEmitter {
     this.emit('change')
   }
 
+  // As a linked device told over a live connection from now on: the hub's feed
+  // is read no more.
+  leaveCopy(): void {
+    const hub = this.saved.hub!
+    hub.live = true
+    this.saved.copies = [...(this.saved.copies ?? []), pick(hub)]
+    this.hubFeed = null
+    this.emit('change')
+  }
+
+  // What's here of such a copy, as nobody brings the rest.
+  async copy(of: Remote): Promise<Log<Entry>> {
+    const core = this.store.get(open(of))
+    await core.ready()
+    return {
+      length: core.length,
+      get: (index: number) => core.get(index, { wait: false })
+    } as Log<Entry>
+  }
+
+  // Nothing in it is missing any more: it goes with the next `sweep`.
+  copied(of: Remote): void {
+    this.saved.copies = this.saved.copies!.filter((copy) => copy !== of)
+    if (this.saved.copies.length === 0) delete this.saved.copies
+    this.saved.goneKeys = [...(this.saved.goneKeys ?? []), of.key]
+    this.emit('change')
+  }
+
   _leave(name: string): void {
     this.saved.gone = [...(this.saved.gone ?? []), name]
   }
@@ -694,6 +753,8 @@ export default class Devices extends EventEmitter {
   }
 
   async _sweep(): Promise<void> {
+    if (this.saved.gone !== undefined || this.saved.goneKeys !== undefined) await this._calm()
+    if (this._closing) return
     await this._purge()
     const { loose } = this.saved
     if (this._closing || loose === undefined || Math.abs(Date.now() - loose) < COMPACT_RETRY) return
@@ -704,19 +765,42 @@ export default class Devices extends EventEmitter {
     this.emit('change')
   }
 
+  // Resolves once no connection is new, or on closing. Each end of a new one asks
+  // for the cores it knows, and one asked for while it's being deleted ends the
+  // connection: what's to be sent over it would wait for the next.
+  async _calm(): Promise<void> {
+    while (!this._closing) {
+      const left = this._met + SETTLE - Date.now()
+      if (left <= 0) return
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, left)
+        this._hurry = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    }
+  }
+
   async _purge(): Promise<void> {
     const gone = [...(this.saved.gone ?? [])]
+    const theirs = [...(this.saved.goneKeys ?? [])]
     // Known to be gone first: one deleted and then opened again by its name
     // would fork for whoever has the old one.
-    if (gone.length === 0 || !this._save()) return
-    for (const name of gone) {
-      const core = this.store.get({ name })
+    if (gone.length + theirs.length === 0 || !this._save()) return
+    for (const which of [
+      ...gone.map((name) => ({ name })),
+      ...theirs.map((key) => ({ key: b4a.from(key, 'hex') }))
+    ]) {
+      const core = this.store.get(which)
       await core.ready()
       await core.purge()
     }
     this.saved.loose = 0
-    this.saved.gone = this.saved.gone!.filter((name) => !gone.includes(name))
-    if (this.saved.gone.length === 0) delete this.saved.gone
+    this.saved.gone = this.saved.gone?.filter((name) => !gone.includes(name))
+    this.saved.goneKeys = this.saved.goneKeys?.filter((key) => !theirs.includes(key))
+    if (this.saved.gone?.length === 0) delete this.saved.gone
+    if (this.saved.goneKeys?.length === 0) delete this.saved.goneKeys
     this.emit('change')
   }
 
@@ -835,6 +919,7 @@ export default class Devices extends EventEmitter {
     if (this.saved.hub !== null) {
       this.swarm.leave(b4a.from(this.saved.hub.topic, 'hex'))
       this._drop(this.saved.hub.swarm)
+      if (this.hubFeed !== null && this.saved.hub.asks === undefined) this.leaveCopy()
     }
     this.saved.hub = null
     this.hubFeed = null
@@ -859,6 +944,7 @@ export default class Devices extends EventEmitter {
 
   async destroy(): Promise<void> {
     this._closing = true
+    this._hurry()
     this.close()
     if (this._letting !== null) clearTimeout(this._letting)
     this._letting = null
@@ -880,11 +966,14 @@ export default class Devices extends EventEmitter {
   }
 
   async _follow(): Promise<void> {
-    const feed = this.store.get(open(this.saved.hub!))
-    await feed.ready()
-    feed.download({ start: 0, end: -1 })
-    this.swarm.join(b4a.from(this.saved.hub!.topic, 'hex'))
-    this.hubFeed = feed
+    const hub = this.saved.hub!
+    if (hub.live !== true) {
+      const feed = this.store.get(open(hub))
+      await feed.ready()
+      feed.download({ start: 0, end: -1 })
+      this.hubFeed = feed
+    }
+    this.swarm.join(b4a.from(hub.topic, 'hex'))
   }
 
   // Whether a connection's key is a device linked to this one, by its swarm
@@ -899,9 +988,11 @@ export default class Devices extends EventEmitter {
   _replicate(conn: any): void {
     if (this._replicating.has(conn) || !this.knows(conn.remotePublicKey)) return
     this._replicating.add(conn)
+    this._met = Date.now()
     this._strangers.delete(conn)
     this.store.replicate(conn)
     this._tell(conn)
+    this.emit('connection', conn)
   }
 
   // Connections opened before a link was made, such as the pairing's own.
@@ -1005,6 +1096,7 @@ function request(data: Uint8Array): Device | null {
   }
   // Older versions send none; one that isn't a key is left out.
   if (isHex(asked.ble) && asked.ble !== asked.swarm) device.ble = asked.ble
+  if (asked.live === true) device.live = true
   // Only paths a device can keep; anything else is left out.
   if (Array.isArray(asked.keeps) && asked.keeps.includes('irc')) {
     if (!isRemote(asked.history)) return null
