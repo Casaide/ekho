@@ -127,7 +127,8 @@ test('an entry that can’t be read is passed over, and one that came twice is b
   first.msg.rumor = 'ab'.repeat(32)
   const twice = { ...first, msg: { ...first.msg, ref: 9_000 } }
   const odd = [null, {}, { type: 'state' }, { type: 'contacts' }, { type: 'message', msg: null }]
-  feed.values = [...odd, ...entries, twice].map((entry) => JSON.stringify(entry))
+  const bare = { type: 'message', contact: { id: 'gone' }, msg: { ref: 8_000, text: 'odd' } }
+  feed.values = [...odd, ...entries, bare, twice].map((entry) => JSON.stringify(entry))
   const get = feed.get.bind(feed)
   feed.get = async (i: number) => {
     if (i === 1) throw Object.assign(new Error('not JSON'), { code: 'DECODING_ERROR' })

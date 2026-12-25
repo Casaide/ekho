@@ -105,9 +105,9 @@ class Told {
   }
 }
 
-// Whether they share an address.
+// Whether they share an address. One as told long ago may lack a kind.
 function same(a: Contact, b: Contact): boolean {
   return (['nodes', 'nicks', 'nostr', 'ble'] as const).some((kind) =>
-    a[kind].some((one) => b[kind].includes(one))
+    (a[kind] ?? []).some((one) => (b[kind] ?? []).includes(one))
   )
 }
