@@ -90,7 +90,7 @@ test('one linked later has every message from before, then what comes', async (t
 
 test('once the last one is forgotten the feed goes, and the next starts a new one', async (t) => {
   const { stream, messenger } = talking()
-  const phone = new Linker(messenger, dir(), null)
+  const phone = new Linker(messenger, dir(), null, { recover: async () => {} })
   t.teardown(() => phone.destroy())
   await phone.ready()
   phone.devices.need('linked')
@@ -101,6 +101,8 @@ test('once the last one is forgotten the feed goes, and the next starts a new on
 
   phone.forget('mac')
   stream.serve(':ana!u@h PRIVMSG kai :are you up?\r\n')
+  t.ok(phone.devices.saved.old, 'once what is worth keeping is out of it')
+  t.ok(await until(() => phone.devices.saved.old === undefined))
   t.ok(await until(() => phone.devices.saved.gone === undefined), 'deleted')
   t.equal(phone.devices.feed.length, 0)
 
@@ -171,6 +173,7 @@ test('nothing is deleted until it’s saved that it’s gone', async (t) => {
   await phone.ready()
   const old = phone.feed
   phone.freshFeed()
+  phone.leaveOld(phone.saved.old![0])
   await phone.sweep()
   t.equal(old.length, 1, 'still there')
   t.equal(phone.saved.gone!.length, 1, 'to be deleted later')
@@ -189,6 +192,7 @@ test('a feed that was deleted is never written again, even with the saved state 
   await before.feed.append({ type: 'old' } as never)
   const key = b4a.toString(before.feed.key, 'hex')
   before.freshFeed()
+  before.leaveOld(before.saved.old![0])
   await before.sweep()
   await before.destroy()
 
@@ -289,6 +293,7 @@ test('what an ekho before wrote for nobody is deleted, and the disk has its spac
   t.teardown(() => phone.destroy())
   await phone.ready()
   phone.freshFeed()
+  phone.leaveOld(phone.saved.old![0])
   phone.freshHistory()
   await phone.sweep()
 

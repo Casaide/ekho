@@ -419,8 +419,8 @@ export interface Message {
   // On a linked device: the message's number in the feed of the device that
   // sent or received it, by which retries and updates name it.
   ref?: number
-  // The same, as the linked device first numbered its own message, before
-  // the feed had it.
+  // The same, as the linked device first numbered its own message: kept, so
+  // one still waiting there is known from it.
   local?: number
   // Over IRC, from a server that labels messages with accounts but named
   // none: its host. The server's word that the sender isn't logged in.

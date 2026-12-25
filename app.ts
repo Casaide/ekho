@@ -491,7 +491,7 @@ const messengerOpts = {
 const watching = new Watching(() => syncGeo())
 const messenger = part(
   'messages and contacts',
-  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null }),
+  () => new Messenger({ ...messengerOpts, state: saved?.messenger ?? null, linked: linkedAtStart }),
   () => {
     chatsLost = true
     return new Messenger({ ...messengerOpts, state: null })
@@ -592,13 +592,13 @@ const linker = part(
     new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
       name: linkerName,
       bootstrap,
-      save: () => saveNow({ sync: true })
+      save: (lasting) => saveNow({ sync: lasting })
     }),
   () =>
     new Linker(messenger, path.join(DATA, 'p2p'), null, {
       name: linkerName,
       bootstrap,
-      save: () => saveNow({ sync: true })
+      save: (lasting) => saveNow({ sync: lasting })
     })
 )
 
