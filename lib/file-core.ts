@@ -27,6 +27,7 @@ export interface Core {
   contiguousLength: number
   ready(): Promise<void>
   append(blocks: Uint8Array[]): Promise<unknown>
+  has(index: number): Promise<boolean>
   get(index: number, opts: { wait: false }): Promise<Uint8Array | null>
   download(range: { start: number; end: number }): { done(): Promise<boolean> }
   replicate(conn: unknown): unknown

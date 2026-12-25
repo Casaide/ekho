@@ -290,6 +290,35 @@ test('how far one got moves with it on both sides, and never ahead', async (t: a
   )
 })
 
+test('after a drop the count goes on from all that is here', async (t: any) => {
+  const { ann, bob } = pair(t)
+  const link = await linker(t)
+  await ann.files.offer('bob', picked(crypto.randomBytes(3_000_000)))
+  await until(() => bob.files.records.length === 1)
+  bob.files.want(bob.only)
+  // Dropped with half of it here, in no order.
+  let conn: any = null
+  const across = bob.files._across.bind(bob.files)
+  bob.files._across = (run, bytes) => {
+    across(run, bytes)
+    if (bob.only.have > 1_500_000) conn.destroy()
+  }
+  const drop = await link(ann, bob, 'direct', (mine) => (conn = mine))
+  await until(() => conn.destroyed)
+  await drop()
+  await settle(300)
+  const { have } = bob.only
+  t.ok(have < 3_000_000)
+
+  bob.files._across = across
+  const seen: number[] = []
+  bob.files.on('update', () => seen.push(bob.only.have))
+  await link(ann, bob)
+  await until(() => ann.only.state === 'done')
+  const next = seen.find((n) => n > have)!
+  t.ok(next < have + 500_000, 'not standing still until the end')
+})
+
 test('one that moves to a faster link is counted by what went over each', async (t: any) => {
   const { ann, bob } = pair(t)
   const slow = await linker(t)

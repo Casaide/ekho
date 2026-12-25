@@ -707,8 +707,8 @@ export default class Files extends EventEmitter {
     }
     core.on('append', check)
     check()
-    // Those asked for now come in any order: all here before them, and how
-    // many of them are.
+    // Those asked for now come in any order: all here before that, some of them
+    // from before a link dropped, and how many came since.
     let before = 0
     let came = 0
     core.on('download', () => {
@@ -733,8 +733,10 @@ export default class Files extends EventEmitter {
         core.replicate(link.conn)
       }
       const end = Math.min(start + window, blocks)
-      before = start
       came = 0
+      before = start
+      for (let i = start; i < end; i++) if (await core.has(i)) before++
+      if (run.stopped) return false
       // False when it's closed: never taken as having arrived.
       const arrived = await core.download({ start, end }).done()
       if (run.stopped) return false
