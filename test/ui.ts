@@ -5838,7 +5838,8 @@ test("the radio's battery shows on its card, and is said on chats once low", asy
         up = () => resolve({ close() {}, on() {} })
       })
   )
-  const ui = new Ui(new Messenger(), actions(), { radio, compact: true })
+  const messenger = new Messenger()
+  const ui = new Ui(messenger, actions(), { radio, compact: true })
   const window = new Window(380, 800)
   window.content(ui.root)
   window.show()
@@ -5860,12 +5861,11 @@ test("the radio's battery shows on its card, and is said on chats once low", asy
   ui.open('chats')
   t.notOk(texts(ui.root).some((s) => s.includes('battery')))
 
+  messenger.setRadio(new FakeRadio() as never)
+  messenger.heard.mark('!00000001')
   ui.setBattery({ level: 14, plugged: false, at: Date.now() - 3_600_000 })
   ui.render()
-  t.ok(
-    texts(ui.root).some((s) => s.includes('radio battery 14%')),
-    'low: said on chats'
-  )
+  t.ok(texts(ui.root).includes('radio battery 14%'), 'low: said on chats')
   ui.open('radio')
   t.ok(
     texts(ui.root).includes('14% · charge it soon · 1h ago'),
