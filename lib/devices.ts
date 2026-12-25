@@ -76,6 +76,9 @@ export interface Saved {
   history?: string
   // The feed is named for its key, as one started afresh is.
   named?: boolean
+  // The feed has nothing the chats are missing (lib/recover.ts): it was read
+  // for that, or written since private chats are kept whole.
+  recovered?: boolean
   // Where linked devices find this one, hex, when it isn't by its feed: one
   // started afresh since they were linked.
   topic?: string
@@ -635,6 +638,7 @@ export default class Devices extends EventEmitter {
     this._leave(named ? ownName('feed', feed) : 'feed-' + VERSION)
     this.saved.feed = random()
     this.saved.named = true
+    this.saved.recovered = true
     this.feed = this._own('feed', this.saved.feed)
     this.emit('change')
   }
@@ -935,6 +939,7 @@ function fresh(): Saved {
     // One of its own even where a state was lost and the store wasn't: written
     // again from its start, an old feed forks for whoever has it.
     named: true,
+    recovered: true,
     outbox: random(),
     devices: [],
     hub: null

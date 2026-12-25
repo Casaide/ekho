@@ -182,7 +182,7 @@ A channel line mentioning you notifies you, unless you set that channel to **Not
 
 A conversation opens on its latest 40 messages, so a busy channel opens quickly. Scroll up and older ones load as you go. Previews load for the messages on show.
 
-Private chats are kept whole, until you delete them. Channels, places, ntfy topics and message requests you haven't answered keep their newest 500 messages.
+Your phone keeps private chats whole. Channels, places, ntfy topics, machines and message requests you haven't answered keep their newest 500 messages, and so does every chat on a linked Mac.
 
 ## Tidy up
 

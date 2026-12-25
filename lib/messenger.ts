@@ -1822,10 +1822,47 @@ export default class Messenger extends EventEmitter {
   }
 
   // Nobody else may have what two people wrote. Public chats lose their old
-  // lines on purpose, and someone new who writes on must not fill the disk.
+  // lines on purpose, and a machine or someone new who writes on must not fill
+  // the disk.
   _keepsAll(id: string): boolean {
     const contact = this.contacts.get(id)
-    return contact !== null && !contact.channel && !this.isRequest(contact)
+    if (contact === null || contact.channel || contact.machine !== null) return false
+    return !this.isRequest(contact)
+  }
+
+  // Messages of a chat kept whole that were dropped from it, in the order they
+  // came (lib/recover.ts), back before the rest. Only one that was ever full had
+  // any dropped. Says how many it didn't have.
+  bringBack(contact: Contact, lines: Message[]): number {
+    const thread = this.thread(contact)
+    if (thread.length < this.keep) return 0
+    // Your answers may be among them, without which it looks like a request.
+    const answered = lines.some((m) => m.state !== 'received') && contact.machine === null
+    if (contact.channel || (!answered && !this._keepsAll(contact.id))) return 0
+    const here = new Set(thread.map((m) => m.ref))
+    const back = lines.filter((m) => !here.has(m.ref))
+    if (back.length === 0) return 0
+    for (const m of back) {
+      m.contact = contact.id
+      delete m.unseen
+      delete m.later
+      // What it waited for ended with the run it was sent in.
+      if (m.state === 'sending') {
+        m.state = 'failed'
+        m.reason = 'INTERRUPTED'
+      }
+      for (const r of m.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
+    }
+    const all = [...back, ...thread]
+    // Two chats made one since: each had its own dropped.
+    if (back.at(-1)!.time > thread[0].time) all.sort((a, b) => a.time - b.time)
+    this._threads.set(contact.id, all)
+    this._blocks.delete(contact.id)
+    // Read up to one that was dropped, or never: only what was here is unread.
+    const read = this._read.get(contact.id)
+    if (!all.some((m) => m.id === read)) this._read.set(contact.id, back.at(-1)!.id)
+    this.emit('contacts')
+    return back.length
   }
 
   _state(most: (id: string) => number): SavedState {
