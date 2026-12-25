@@ -44,6 +44,7 @@ import {
   FakeNostr,
   FakeNtfy,
   FakeRadio,
+  FakeNtfy,
   FakeStream,
   clock,
   noisePair,
@@ -2178,6 +2179,43 @@ test('a chat gone to from a notification is there at once, and one tapped slides
   ui.back()
   ui.select(ana)
   t.ok(aside() > 0, 'on its way in')
+})
+
+test('a chat left while it fills in goes on once back, and keeps its place over a feed', async (t) => {
+  const topic = 'https://ntfy.example.net/alerts'
+  const messenger = new Messenger({
+    ircChannels: ['#hills'],
+    ntfy: new FakeNtfy() as never,
+    topics: [topic],
+    now: typing()
+  })
+  const stream = new FakeStream()
+  messenger.setIrc(new Irc(stream as never, { nick: 'ana' }))
+  stream.serve(':irc.example.net 001 ana :Welcome\r\n')
+  for (let i = 0; i < 60; i++) stream.serve(':ivo!u@h PRIVMSG #hills :line ' + i + '\r\n')
+  const feed = messenger.contacts.get(topic)!
+  const ui = new Ui(messenger, actions(), { compact: true, setup: fresh() })
+  const window = new Window(380, 800)
+  window.content(ui.root)
+  window.show()
+  t.teardown(() => window.hide())
+  const hills = messenger.contacts.get('#hills')!
+  const thread = ui._thread as any
+  ui.select(hills)
+  t.ok(thread._views.size < 40)
+  ui.toggleInfo()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  ui.goBack()
+  await until(() => thread._views.size === 40)
+  t.equal(thread._views.size, 40, 'all of its page')
+
+  await laid(ui)
+  thread._list.contentOffset = { y: 900 }
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  ui.select(feed)
+  ui.goBack()
+  ui.select(hills)
+  t.equal(thread._views.size, 40, 'as it was')
 })
 
 test('a list that can not be scrolled far enough yet is drawn where it is going', (t) => {

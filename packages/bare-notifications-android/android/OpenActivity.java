@@ -42,4 +42,13 @@ public class OpenActivity extends Activity {
     startActivity(intent);
     finish();
   }
+
+  static PendingIntent of(Context context, int id) {
+    Intent intent =
+        new Intent(context, OpenActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("id", id);
+    return PendingIntent.getActivity(
+        context, id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
 }

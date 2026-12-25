@@ -214,6 +214,9 @@ const notifications = await starts.wait(
   null
 )
 
+// Where files are picked, read and saved: what a chat's photos show from.
+const downloads = await starts.wait('files', saving)
+
 // A saved part that won't load: the file is copied aside first, so nothing
 // is lost when that part starts empty and is saved again.
 function part<T>(name: string, start: () => T, fallback: () => T): T {
@@ -2161,14 +2164,9 @@ function knownName(by: string): string {
 }
 wireDirect()
 
-// In its chat before the first pause here, so before anything shows.
-const first = startsIn()
-if (first !== null) ui.arrive(first)
-
 // Files in private chats: kept apart from the rest of the saved state, as
 // what's written about one has to be on the disk before the other side hears
 // it's here (lib/files.ts).
-const downloads = await starts.wait('files', saving)
 if (downloads) starts.run('files', () => wireFiles(downloads), undefined)
 function wireFiles({ place, pick, take, open }: Saved) {
   const folder = path.join(DATA, 'files')
@@ -2218,6 +2216,11 @@ function makePhotos(): Photos {
   const makes = Bare.platform === 'android' || Bare.platform === 'darwin'
   return new Photos(dir, makes ? shrink : null, { free: () => free(DATA) })
 }
+
+// In its chat before the first pause here, so before anything shows, with its
+// photos to draw.
+const first = startsIn()
+if (first !== null) ui.arrive(first)
 
 // Everything saved, in one locked file, and one brought back: it waits in
 // ekho's folder and takes over at the next start (lib/restore.ts).

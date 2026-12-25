@@ -497,7 +497,10 @@ export default class Thread {
       // even while that settles: it's let go. Counted from where we put it, so
       // a slow drag adds up, and the least of it stops us going there again.
       const up = offset.y < this._put - 4
-      if (!this._placing && offset.y < this._put - 1) this._drop()
+      if (!this._placing && offset.y < this._put - 1) {
+        this._drop()
+        this._list.nudge(0)
+      }
       // Where we put it, now or last, isn't the reader moving on.
       if (!this._placing && Math.abs(offset.y - this._scrolled) >= 1) {
         this._anchor = null
@@ -927,9 +930,12 @@ export default class Thread {
 
     // Another conversation: what played in the last one stops.
     if (this._playingIn !== contact.id) {
+      this._page = 0
       for (const url of [...this._playing.keys()]) this._silence(url)
       this._playingIn = contact.id
     }
+    // Left while it was still filling in: on with it.
+    if (this._page > 0 && this._page < PAGE) this._layLater(LAY_NEXT)
     this._renderLines(contact)
   }
 
@@ -1324,7 +1330,7 @@ export default class Thread {
     this.menu.show(false)
     this.offers.reset()
     // The one last here is still drawn, and used again.
-    this._page = this.shows(contact) ? Math.min(PAGE, this._page) : 0
+    if (this.shows(contact)) this._page = Math.min(PAGE, this._page)
     this._shown = ''
   }
 
@@ -1440,7 +1446,8 @@ export default class Thread {
     this._timers = [setTimeout(() => this._chase(), this._tries >= TRIES ? 5 : 50)]
   }
 
-  // How far down the list can be scrolled.
+  // How far down the list can be scrolled: its padding too, on every platform,
+  // as `scroll` puts that on a view inside it.
   _reach(): number {
     return this._list.content.measure().height - this._viewHeight
   }

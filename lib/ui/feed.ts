@@ -178,6 +178,9 @@ export default class Feed {
       this._open = null
       this._stick = true
       this._layLater()
+    } else if (this._page < PAGE) {
+      // Left while it was still filling in: on with it.
+      this._layLater(LAY_NEXT)
     }
 
     const all = messenger.thread(contact)

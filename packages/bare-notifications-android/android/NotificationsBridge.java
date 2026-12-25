@@ -78,7 +78,7 @@ public class NotificationsBridge {
         new Application.ActivityLifecycleCallbacks() {
           @Override
           public void onActivityCreated(Activity a, Bundle b) {
-            if (!(a instanceof OpenActivity)) over++;
+            if (!(a instanceof OpenActivity)) over.add(a);
           }
 
           @Override
@@ -86,6 +86,8 @@ public class NotificationsBridge {
 
           @Override
           public void onActivityResumed(Activity a) {
+            // On its way to the app, which isn't in front yet.
+            if (a instanceof OpenActivity) return;
             opened();
             // An ask that came while ekho was off screen: Android doesn't
             // start an activity for an app in the background.
@@ -109,7 +111,7 @@ public class NotificationsBridge {
 
           @Override
           public void onActivityDestroyed(Activity a) {
-            if (!(a instanceof OpenActivity)) over--;
+            over.remove(a);
           }
         });
 
@@ -294,11 +296,11 @@ public class NotificationsBridge {
 
   // Activities begun since the app's own, which was there before this
   // listened, and still open: a picker or a question over it.
-  private static int over = 0;
+  private static final Set<Activity> over = new HashSet<>();
 
   // Running, with only its own screen there.
   static boolean alone() {
-    return app != null && over == 0;
+    return app != null && over.isEmpty();
   }
 
   // Said, before the app is in front, that one was: what's gone by then is
