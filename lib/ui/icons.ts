@@ -7,6 +7,7 @@ import type { Marked } from '../networks.ts'
 // else can go with a message), `clear` a cross, `map` a place's marker, `centre`
 // a sight, `people` someone's head and shoulders, `camera`, `file` a page,
 // `language` a globe, `react` a smiling face, `reply` an arrow back,
+// `copy` two pages,
 // `message` a bubble, `read` a tick, `unread` a dot. In a bar each sits in the
 // same square target, so it keeps its shape from screen to screen.
 export type Kind =
@@ -26,6 +27,7 @@ export type Kind =
   | 'unread'
   | 'react'
   | 'reply'
+  | 'copy'
 
 // The network someone is on, small enough to go after a name: Meshtastic a
 // node linked to two others, MeshCore a ring round its core, Bitchat a speech
@@ -346,6 +348,19 @@ export function glyph(kind: Kind, color = style.icon().color): any {
       view({ position: 'absolute', left: 2, top: 6.75, width: 14, height: 8, overflow: 'hidden' }, [
         at({ left: -8, top: 0, width: 22, height: 20, ...corner })
       ])
+    ])
+  }
+  // A page, and as much of the one behind it as shows.
+  if (kind === 'copy') {
+    const page = { position: 'absolute', borderWidth: 1.5, borderColor: color, borderRadius: 2.5 }
+    const behind = (width: number, height: number) =>
+      view({ position: 'absolute', left: 1, top: 1, width, height, overflow: 'hidden' }, [
+        view({ left: 0, top: 0, width: 11, height: 12, ...page })
+      ])
+    return view({ width: 18, height: 18 }, [
+      behind(11, 2.5),
+      behind(3.5, 12),
+      view({ left: 5.5, top: 4.5, width: 11.5, height: 12.5, ...page })
     ])
   }
   if (kind === 'centre') {

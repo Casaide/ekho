@@ -2757,7 +2757,7 @@ export default class Messenger extends EventEmitter {
   }
 
   // Try a failed message again on LoRa; one sent privately, only a private
-  // way.
+  // way, and one in a place there again.
   retry(msg: Message): void {
     const now = this.routeFor(this._of(msg))
     // In their log already: they'd see another there as a second message.
@@ -2767,7 +2767,7 @@ export default class Messenger extends EventEmitter {
       this.sendWaiting()
       return
     }
-    if (!this.sealed(msg)) msg.via = 'lora'
+    if (!this.sealed(msg)) msg.via = isPlace(this._of(msg)) ? 'geo' : 'lora'
     else if (SEALED.includes(now)) {
       msg.via = now
       // Only the radio says what it answers apart from the text.
