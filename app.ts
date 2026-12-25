@@ -3353,3 +3353,35 @@ if (service !== null) {
 }
 
 function noop() {}
+
+// Timing only, never merged.
+setTimeout(async () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const u = ui as any
+  let marks: string[] = []
+  let last = 0
+  ;(globalThis as any).MARK = (name: string) => {
+    marks.push(name + ' ' + (Date.now() - last))
+    last = Date.now()
+  }
+  const { contacts } = messenger
+  for (const round of [1, 2, 3]) {
+    for (const id of ['#hiking', 'friend', 'machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4']) {
+      const c = contacts.get(id)
+      if (c === null) continue
+      u.open('chats')
+      await wait(1500)
+      marks = []
+      const from = (last = Date.now())
+      u.select(c)
+      const drawn = Date.now()
+      await wait(0)
+      const next = Date.now()
+      console.error('BENCH ' + u.visible + ' ' + round + ' ' + c.name + ' ' + messenger.thread(c).length + ' msgs: select ' + (drawn - from) + ', laid out by ' + (next - from) + ' · ' + marks.slice(0, 11).join(', '))
+      await wait(2000)
+    }
+    u.open('chats')
+  }
+  ;(globalThis as any).MARK = undefined
+  console.error('BENCH done')
+}, 15000)

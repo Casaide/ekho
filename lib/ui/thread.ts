@@ -941,6 +941,7 @@ export default class Thread {
             ? colors.accent
             : colors.muted
     })
+    ;(globalThis as any).MARK?.('bar')
     this._renderRequest(contact)
 
     // A reply belongs to its conversation.
@@ -968,6 +969,7 @@ export default class Thread {
 
   // The messages alone.
   _renderLines(contact: Contact): void {
+    ;(globalThis as any).MARK?.('header')
     const thread = this._lines(contact)
     const now = this.ui.messenger.now()
     if (this._page === 0) this._start(contact, thread)
@@ -1136,7 +1138,9 @@ export default class Thread {
     wanted.push(this._pad)
     this._built = built
     this._views = views
+    ;(globalThis as any).MARK?.('built')
     this._fill(wanted)
+    ;(globalThis as any).MARK?.('filled')
     this._lockLines(contact)
     // Laid out at the end of this turn, before this.
     queueMicrotask(() => {
