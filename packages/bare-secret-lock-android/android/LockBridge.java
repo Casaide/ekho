@@ -118,7 +118,9 @@ public class LockBridge {
     try {
       key = store.getKey(name, null);
     } catch (UnrecoverableKeyException e) {
-      // As a key taken away with the screen lock is on some phones.
+      // Taken away with the screen lock, Android says so with no cause. Any other
+      // trouble it had has one, and may pass: the key is still there.
+      if (e.getCause() != null) throw e;
       return null;
     }
     if (key == null) return null;

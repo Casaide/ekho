@@ -87,8 +87,8 @@ export default class Secrets extends EventEmitter {
   async setUp(): Promise<boolean> {
     const { vault } = this._notes
     this.check()
-    // One that works is never replaced.
-    if (vault !== null && vault.sealed !== null && !this.gone) return true
+    // One that works is never replaced, nor one that only seemed lost.
+    if (vault !== null && vault.sealed !== null && this._there()) return true
     if (vault === null || vault.open === null) return this._hold(keys(), false)
     return this._hold({ public: vault.public, open: b4a.from(vault.open, 'hex') }, vault.backed)
   }
@@ -101,6 +101,15 @@ export default class Secrets extends EventEmitter {
     if (this._lock.has(vault.name!)) return
     this.gone = true
     this.emit('update')
+  }
+
+  // Whether the phone has the key, looked for again if it was lost.
+  _there(): boolean {
+    if (this.gone && this._lock.has(this._notes.vault!.name!)) {
+      this.gone = false
+      this.emit('update')
+    }
+    return !this.gone
   }
 
   // Whether some are locked with a key from before, which a backup made now

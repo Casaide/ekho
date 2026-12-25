@@ -218,8 +218,8 @@ export default class SecretsScreen {
     const add = (node: any) => this._list.appendChild(node)
     if (all.length > 0 && found.length === 0) add(words('nothing found'))
     for (const secret of found) add(this._row(secret, standing === 'open'))
-    const usable = standing === 'open' || standing === 'unbacked'
-    if (usable && !picking && backups?.picks && secrets.older) {
+    // They're locked to the key in use then, so a backup has that one first.
+    if (standing === 'open' && !picking && backups?.picks && secrets.older) {
       add(link('get an older key from a backup', () => this._pick(), quiet()))
     }
   }

@@ -215,14 +215,30 @@ test('secrets: a lock taken off loses the key, said, and a new one leaves the ol
 })
 
 test('secrets: a backup of one key does not count for the next', async (t) => {
-  const { notes, secrets } = await ready()
+  const { notes, secrets, phone } = await ready()
   const old = notes.vault!.public
-  secrets.gone = true
+  phone.keys.clear()
+  secrets.check()
   await secrets.setUp()
   notes.setBacked(null, old)
   t.equal(secrets.standing, 'unbacked')
   notes.setBacked(null, notes.vault!.public)
   t.equal(secrets.standing, 'open')
+})
+
+test('secrets: a key that only seemed lost is used again, never replaced', async (t) => {
+  const { notes, secrets, phone } = await ready()
+  secrets.add('garage', '4471')
+  const { keys } = phone
+  const before = notes.vault!
+  phone.keys = new Map()
+  secrets.check()
+  t.equal(secrets.standing, 'gone')
+  phone.keys = keys
+  t.ok(await secrets.setUp())
+  t.equal(secrets.standing, 'open')
+  t.equal(notes.vault, before)
+  t.equal(await secrets.read(secrets.list()[0].id), '4471')
 })
 
 async function screen(t: any) {
@@ -490,6 +506,24 @@ test('secrets: the page gets a lost key back from a backup, and nothing else of 
   t.equal(secrets.standing, 'open')
   t.equal(ui._secrets._phrase.value, '')
   t.ok(/the key is back/i.test(shown(ui)))
+})
+
+test('secrets: an older key is offered back only once a backup has the one in use', async (t) => {
+  const { ui, notes, secrets, phone } = await screen(t)
+  ui.setSecrets(secrets)
+  const backups = { picks: true, wrong: null, shown: '', cancel() {} }
+  ui.backups = Object.assign(new EventEmitter(), backups) as never
+  secrets.add('garage', '4471')
+  phone.keys.clear()
+  secrets.check()
+  await secrets.setUp()
+  ui.showNotes()
+  await press(ui, 'Secrets')
+  t.ok(/make a backup now/i.test(shown(ui)))
+  t.notOk(/get an older key/i.test(shown(ui)))
+  await backUp(notes, secrets)
+  ui.render()
+  t.ok(/get an older key/i.test(shown(ui)))
 })
 
 test('secrets: a passphrase that guards them is longer, and copied as one is', async (t) => {
