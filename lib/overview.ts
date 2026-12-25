@@ -19,6 +19,8 @@ export interface Overview {
   action: 'radio' | 'setup' | null
   // Worth saying before anything else: the radio's battery is low.
   warning?: string
+  // Its charge then, `14%`.
+  charge?: string
   // What's shown is from before, and these are still on their way.
   loading?: string
 }
@@ -66,13 +68,18 @@ function nodes(count: number): string {
 // The letters that fit beside the buttons on a phone 320 points across.
 const LINE = 17
 
-// The line in few enough words to be read whole on the narrowest phone: what
-// ekho is connected by, or that its radio's battery is low, never in place of
-// being offline. The rest is a tap away.
-export function connected(line: Overview): string {
-  if (line.warning !== undefined && line.tone !== 'off') return line.warning
-  if (line.head.length <= LINE) return line.head
+// The line in few enough words to be read whole on the narrowest phone: the
+// way messages go, or that there's none, and a low radio battery where it
+// fits beside that. The rest is a tap away.
+export function short(line: Overview): string {
   const ways = line.head.split(' · ')
+  const live = line.tone !== 'off' && line.tone !== 'busy'
+  if (live && line.charge !== undefined) {
+    if (line.tone === 'lora') return 'radio battery ' + line.charge
+    const both = ways[0] + ' · battery ' + line.charge
+    if (both.length <= LINE) return both
+  }
+  if (line.head.length <= LINE) return line.head
   return ways[0] + ', ' + (ways.length - 1) + ' more'
 }
 
@@ -91,13 +98,19 @@ function loading(line: Overview, held: string[]): Overview {
 
 function warned(line: Overview, battery: Battery | null = null): Overview {
   if (battery === null || !low(battery)) return line
-  return { ...line, warning: 'radio battery ' + said(battery) }
+  const charge = said(battery)
+  return { ...line, warning: 'radio battery ' + charge, charge }
 }
 
 function near(local: Local): Overview {
   const line = route(local)
   if (local.near === 0 || line.head.split(' · ').includes('bluetooth')) return line
   const who = local.near === 1 ? '1 contact close by' : local.near + ' contacts close by'
+  // Nothing else can send yet, or at all: bluetooth is what there is.
+  if (line.tone === 'busy' || line.tone === 'off') {
+    const why = line.tone === 'busy' ? line.why + ' connecting' : line.why
+    return { ...line, tone: 'other', head: 'bluetooth', why: why + ' · ' + who }
+  }
   return { ...line, head: line.head + ' · bluetooth', why: line.why + ' · ' + who }
 }
 

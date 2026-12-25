@@ -1,7 +1,7 @@
 import type Ui from './index.ts'
 import type { Contact } from '../types.ts'
 import { brief } from '../brief.ts'
-import { connected } from '../overview.ts'
+import { short } from '../overview.ts'
 import { isReaction, loneReaction } from '../reactions.ts'
 import { withoutReport } from '../signal-report.ts'
 import { onlyInPlaces } from '../contacts.ts'
@@ -244,7 +244,7 @@ export default class Chats {
     const color = toneColor(line)
     // Repainted in place, so the title doesn't move.
     paintStatus(this._mark, line, up)
-    this._line.text = style.say(connected(line))
+    this._line.text = style.say(short(line))
     this._line.style = { ...this._line.style, color }
     clear(this._radio)
     if (!this._why) {

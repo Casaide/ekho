@@ -175,8 +175,9 @@ test('the line under chats is read whole on a small phone, however ekho is conne
     ui.root.appendChild(wide)
     const cut: string[] = []
     for (const head of heads) {
-      for (const warning of [undefined, 'radio battery 20%']) {
-        line = { tone: 'other', head, why: '12 radios heard', action: null, warning }
+      for (const charge of [undefined, '20%']) {
+        const tone = head.startsWith('radio') ? 'lora' : 'other'
+        line = { tone, head, why: '12 radios heard', action: null, charge }
         ui.render()
         free.style = ui._chats._line.style
         free.text = ui._chats._line.text
