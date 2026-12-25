@@ -8,8 +8,9 @@ const DAY = 24 * 60 * 60 * 1000
 const DRAWN = /^(signal|code)-.*\.bmp(\.new)?$/
 
 // Copies put aside of what couldn't be read, with when (lib/store.ts,
-// lib/photos.ts).
-const ASIDE = /^(?:\w+\.json\.\w+|photos\.damaged)-(\d{13})$/
+// lib/photos.ts). Never your notes: a copy of those may hold the only key to
+// what's on your relay.
+const ASIDE = /^(?!notes\.json)(?:\w+\.json\.\w+|photos\.damaged)-(\d{13})$/
 
 // Drawn pictures older than a week.
 export async function dropDrawn(dir: string, now = Date.now()): Promise<void> {
