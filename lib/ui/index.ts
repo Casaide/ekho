@@ -739,6 +739,9 @@ export default class Ui extends EventEmitter {
       this._thread.invalidate(url)
       this.schedule()
     })
+    this.previews?.on('held', () => {
+      if (this.page === 'gallery') this.schedule()
+    })
     this.log.on('entry', () => {
       // Its log shows there to developers; a server says hundreds of lines.
       if (this.page === 'setup' && this.developer) this.schedule()

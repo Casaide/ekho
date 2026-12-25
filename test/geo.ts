@@ -533,3 +533,13 @@ test('someone opened again after renaming goes by the new name, cut to a sane le
   met(messenger, TOWN, KUKU)
   t.equal(kuku.name, 'x'.repeat(60) + '#cc3e', 'one you saved keeps the name you know')
 })
+
+test('one that failed in a place is tried there again, never by radio', (t) => {
+  const { geo, messenger } = setup()
+  const msg = messenger.send(messenger.contacts.get('geo:' + SOFIA)!, 'at the fountain')
+  Object.assign(msg, { state: 'failed', reason: 'GEO_OFFLINE' })
+  messenger.retry(msg)
+  t.equal(msg.via, 'geo')
+  t.equal(msg.state, 'sent')
+  t.equal(geo.sends.length, 2)
+})
