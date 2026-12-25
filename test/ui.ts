@@ -9243,6 +9243,8 @@ function sticksOut(root: any, width: number): string[] {
   const look = (node: any, x: number, room: number): void => {
     const own = node.style ?? {}
     if (own.display === 'none') return
+    // Words with a link in them are drawn as one.
+    if (node._layout === undefined) return
     const { left, width: wide } = node._layout.layout
     const words = texts(node).join(' ').slice(0, 60)
     if (x + left < -1 || x + left + wide > width + 1) found.push('past the side: ' + words)
