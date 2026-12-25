@@ -68,6 +68,8 @@ export interface Around extends Seen {
   // which would stop an older linked device: that one shows a machine as any
   // contact.
   machines?: boolean
+  // It takes `drop` (missing from an older phone).
+  drops?: boolean
   // And one that's on Nostr relays (missing from an older phone).
   relayMachines?: boolean
   // It takes `notify` (missing from an older phone).
@@ -88,8 +90,14 @@ export type Entry = { format?: number; next?: number } & (
   | { type: 'message'; contact: Contact; msg: Message }
   | { type: 'update'; msg: Message }
   // `parted`: the channels, places and topics left whose messages are still
-  // here. Not there from an ekho up to v0.90.
-  | { type: 'contacts'; contacts: Contact[]; parted?: SavedState['parted'] }
+  // here. `dropped`: those whose messages went. Neither is there from an ekho
+  // up to v0.90.
+  | {
+      type: 'contacts'
+      contacts: Contact[]
+      parted?: SavedState['parted']
+      dropped?: string[]
+    }
   | { type: 'status'; status: Status }
   | { type: 'around'; around: Around }
   | { type: 'whois'; nick: string; info: Whois | null }
@@ -132,6 +140,8 @@ export default class Hub extends EventEmitter {
   _aroundJson: string
   _aroundAt: number
   _aroundTimer: ReturnType<typeof setTimeout> | null
+  // Chats left whose messages went, not yet said.
+  _dropped: string[]
   _where: Record<string, Spot> | null
   _whereJson: string
   _release: { id: string } | null
@@ -165,6 +175,7 @@ export default class Hub extends EventEmitter {
     this._aroundJson = ''
     this._aroundAt = 0
     this._aroundTimer = null
+    this._dropped = []
     this._where = null
     this._whereJson = ''
     this._release = null
@@ -193,13 +204,15 @@ export default class Hub extends EventEmitter {
           this._append({ type: 'update', msg: { ...msg } })
         }
       ],
+      ['dropped', (id: string) => this._dropped.push(id)],
       [
         'contacts',
         () =>
           this._append({
             type: 'contacts',
             contacts: messenger.contacts.all(),
-            parted: messenger.savedParted()
+            parted: messenger.savedParted(),
+            dropped: this._dropped.splice(0)
           })
       ],
       // Messages moved between conversations: the whole state again, with
@@ -414,7 +427,11 @@ export default class Hub extends EventEmitter {
       messenger.addContact({ id: command.id, name: command.name, nodes, nicks, geo })
       return
     }
-    if (command.type === 'drop') return messenger.dropParted(command.contact)
+    if (command.type === 'drop') {
+      // Joined again since, or left anew: the device that asked has it back.
+      if (!messenger.dropParted(command.contact, command.at)) this.snapshot()
+      return
+    }
     if (command.type === 'machine') {
       const { key, name } = command
       const where = 'relays' in command ? { relays: command.relays } : { inbox: command.inbox }
@@ -662,7 +679,11 @@ function valid(command: any): boolean {
       (command.alias === null || (typeof command.alias === 'string' && command.alias.length <= 100))
     )
   }
-  if (command?.type === 'drop') return typeof command.contact === 'string'
+  if (command?.type === 'drop') {
+    return (
+      typeof command.contact === 'string' && (command.at === null || Number.isFinite(command.at))
+    )
+  }
   if (command?.type === 'forget') {
     return (
       typeof command.contact === 'string' &&

@@ -2545,6 +2545,7 @@ function tellLinked() {
   linker.hub.around({
     answers: true,
     machines: true,
+    drops: true,
     relayMachines: nostr !== null,
     notifies: true,
     me: messenger.mine.nostr,

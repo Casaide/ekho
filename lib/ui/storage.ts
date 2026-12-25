@@ -189,6 +189,7 @@ export default class StorageScreen {
 
   // Chats you left, until their messages go.
   _leftOnes(content: any, sizes: Sizes): void {
+    const { messenger } = this.ui
     const gone = this._gone()
     if (gone.length === 0) return
     content.appendChild(section('chats you left', 'join one again and its messages are back'))
@@ -199,9 +200,13 @@ export default class StorageScreen {
           const words = [name(called), text(style.say(when), { color: colors.soft, fontSize: 12 })]
           return line(view({ gap: 3 }, words), [
             ...(bytes === undefined ? [] : [amount(whole(bytes))]),
-            this._sure === id
-              ? this._act('yes, delete', () => this.ui.storage!.dropChat(id))
-              : act('delete now', () => this._ask(id))
+            ...(messenger.drops
+              ? [
+                  this._sure === id
+                    ? this._act('yes, delete', () => this.ui.storage!.dropChat(id))
+                    : act('delete now', () => this._ask(id))
+                ]
+              : [])
           ])
         })
       )
