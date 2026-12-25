@@ -188,7 +188,7 @@ Options:
 - `heard`: a `Heard` instance, which sets the "recently heard" window
 - `node`: our own node ID
 - `nostr`, `ntfy`, `geo`: anypath carriers for the other ways
-- `keep`: messages kept in each conversation, default 500
+- `keep`: messages kept in each channel, machine, room to control and unanswered request, default 500; a chat with one person is kept whole
 
 #### `messenger.setRadio(client)`, `messenger.setIrc(irc)`
 

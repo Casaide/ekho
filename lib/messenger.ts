@@ -14,6 +14,7 @@ import Contacts, {
   waysTo,
   onlyInPlaces,
   isPassing,
+  isPerson,
   type Address,
   type ContactEntry,
   type Named
@@ -1816,9 +1817,72 @@ export default class Messenger extends EventEmitter {
     return packetOf(msg)
   }
 
+  // All of it, to save: a chat with one person whole, however long, and the
+  // newest `keep` of any other.
   toJSON(): SavedState {
+    return this._state((id) => (this._keepsAll(id) ? Infinity : this.keep))
+  }
+
+  // The same with the newest `keep` of every chat, for a linked device.
+  recent(): SavedState {
+    return this._state(() => this.keep)
+  }
+
+  // Nobody else may have what two people wrote. Public chats lose their old
+  // lines on purpose, and a machine or someone new who writes on must not fill
+  // the disk.
+  _keepsAll(id: string): boolean {
+    const contact = this.contacts.get(id)
+    return contact !== null && isPerson(contact) && !this.isRequest(contact)
+  }
+
+  // Messages of a chat kept whole that were dropped from it, in the order they
+  // came (lib/recover.ts), back before the rest, or by date where two
+  // chats were `joined` in it, as each had its own dropped. Only one that was
+  // ever full had any dropped. Says how many it didn't have.
+  bringBack(contact: Contact, lines: Message[], joined = false): number {
+    const thread = this.thread(contact)
+    if (thread.length < this.keep || !isPerson(contact)) return 0
+    // Your answers may be among them, without which it looks like a request.
+    const answered = lines.some((m) => m.state !== 'received')
+    if (!answered && !this._keepsAll(contact.id)) return 0
+    // By its sender's name for it too: one that came twice, as after a run that
+    // ended before it was saved, has two numbers.
+    const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
+    const back: Message[] = []
+    for (const m of lines) {
+      const name = nameOf(m)
+      if (here.has(m.ref) || (name !== undefined && here.has(name))) continue
+      here.add(name)
+      back.push(m)
+    }
+    if (back.length === 0) return 0
+    for (const m of back) {
+      m.contact = contact.id
+      delete m.unseen
+      delete m.later
+      // What it waited for ended with the run it was sent in.
+      if (m.state === 'sending') {
+        m.state = 'failed'
+        m.reason = 'INTERRUPTED'
+      }
+      for (const r of m.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
+    }
+    // They go in among what was read, and what was here keeps its order: a late
+    // one is dated before those it came after.
+    const read = thread.findIndex((m) => m.id === this._read.get(contact.id)) + 1
+    const seen = [...back, ...thread.slice(0, read)]
+    if (joined) seen.sort((a, b) => a.time - b.time)
+    this._threads.set(contact.id, [...seen, ...thread.slice(read)])
+    this._blocks.delete(contact.id)
+    this._read.set(contact.id, seen.at(-1)!.id)
+    this.emit('contacts')
+    return back.length
+  }
+
+  _state(most: (id: string) => number): SavedState {
     const threads: Record<string, Message[]> = {}
-    for (const [id, thread] of this._threads) threads[id] = thread.slice(-this.keep)
+    for (const [id, thread] of this._threads) threads[id] = thread.slice(-most(id))
     return {
       contacts: this.contacts.all(),
       threads,
