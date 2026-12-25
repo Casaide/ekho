@@ -87,29 +87,22 @@ export default class Secrets extends EventEmitter {
   async setUp(): Promise<boolean> {
     const { vault } = this._notes
     this.check()
-    // One that works is never replaced, nor one that only seemed lost.
-    if (vault !== null && vault.sealed !== null && this._there()) return true
+    // One that works is never replaced.
+    if (vault !== null && vault.sealed !== null && !this.gone) return true
     if (vault === null || vault.open === null) return this._hold(keys(), false)
     return this._hold({ public: vault.public, open: b4a.from(vault.open, 'hex') }, vault.backed)
   }
 
   // Whether the phone still has the key: it goes with the screen lock, and
-  // what's written after would open for nobody but a backup's.
+  // what's written after would open for nobody but a backup's. One that only
+  // seemed lost is back.
   check(): void {
     const { vault } = this._notes
-    if (this.gone || vault === null || vault.sealed === null) return
-    if (this._lock.has(vault.name!)) return
-    this.gone = true
+    if (vault === null || vault.sealed === null) return
+    const gone = !this._lock.has(vault.name!)
+    if (gone === this.gone) return
+    this.gone = gone
     this.emit('update')
-  }
-
-  // Whether the phone has the key, looked for again if it was lost.
-  _there(): boolean {
-    if (this.gone && this._lock.has(this._notes.vault!.name!)) {
-      this.gone = false
-      this.emit('update')
-    }
-    return !this.gone
   }
 
   // Whether some are locked with a key from before, which a backup made now
@@ -126,12 +119,15 @@ export default class Secrets extends EventEmitter {
   // The key a backup had, brought back without the rest of it: the phone's
   // again if it's the one in use, and if it's one from before, what it opens
   // is locked to the one in use. Whether it was: not if the user would rather
-  // not. Throws OTHER_KEY if it opens nothing here.
+  // not. Throws OTHER_KEY if it opens nothing here, and UNBACKED if what it
+  // opens would be locked to a key no backup has.
   async recover({ public: mine, open }: { public: string; open: string }): Promise<boolean> {
+    this.check()
     const { vault } = this._notes
     const theirs = this._notes.bodies().filter((body) => body.to === mine)
     if (vault?.public !== mine && theirs.length === 0) throw coded('OTHER_KEY')
     if (vault?.public === mine && this.standing !== 'gone') return true
+    if (vault !== null && this.standing !== 'gone' && !vault.backed) throw coded('UNBACKED')
     const key = b4a.from(open, 'hex')
     if (this.standing === 'gone' || vault === null) {
       return this._hold({ public: mine, open: key }, true)
