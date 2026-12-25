@@ -4894,9 +4894,10 @@ test('a message that is only a link shows how to react and reply, and holding it
   messenger.send(hills, 'no link here')
   ui.select(hills)
 
-  const press = async (node: any, ms: number) => {
+  // A tap lets go at once: a machine busy meanwhile could make any wait a hold.
+  const press = async (node: any, ms = 0) => {
     node.emit('pointerdown', { x: 5, y: 5 })
-    await new Promise((r) => setTimeout(r, ms))
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms))
     node.emit('pointerup', { x: 5, y: 5 })
     await new Promise((r) => setTimeout(r, 50))
   }
@@ -4908,17 +4909,17 @@ test('a message that is only a link shows how to react and reply, and holding it
   const count = (kind: string) => icons(ui._thread._list, kind)
   t.equal(count('reply').length, 2, 'only where a tap opens the link')
   t.equal(count('react').length, 1, 'and only theirs can be reacted to')
-  await press(count('react')[0], 20)
+  await press(count('react')[0])
   t.ok(texts(ui._thread._detail).includes('👍'), 'the reactions, and the rest')
   t.equal(ui._thread._open, theirs)
   ui._thread._act(() => {})
   t.notOk(details())
-  await press(count('reply')[0], 20)
+  await press(count('reply')[0])
   t.equal(ui._thread._replyTo, ours, 'straight to a reply')
   t.notOk(details(), 'with nothing opened first')
   ui._thread._reply(null)
 
-  await press(pressable(ui.root, 'A hut'), 20)
+  await press(pressable(ui.root, 'A hut'))
   t.deepStrictEqual(opened, ['https://example.test/hut'], 'a tap on the card opens the link')
   await press(pressable(ui.root, 'A hut'), 700)
   t.ok(details(), 'holding it opens the same')
