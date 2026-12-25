@@ -1816,9 +1816,72 @@ export default class Messenger extends EventEmitter {
     return packetOf(msg)
   }
 
+  // All of it, to save: a chat with one person whole, however long, and the
+  // newest `keep` of any other.
   toJSON(): SavedState {
+    return this._state((id) => (this._keepsAll(id) ? Infinity : this.keep))
+  }
+
+  // The same with the newest `keep` of every chat, for a linked device.
+  recent(): SavedState {
+    return this._state(() => this.keep)
+  }
+
+  // Nobody else may have what two people wrote. Public chats lose their old
+  // lines on purpose, and a machine or someone new who writes on must not fill
+  // the disk.
+  _keepsAll(id: string): boolean {
+    const contact = this.contacts.get(id)
+    if (contact === null || contact.channel || contact.machine !== null) return false
+    return !this.isRequest(contact)
+  }
+
+  // Messages of a chat kept whole that were dropped from it, in the order they
+  // came (lib/recover.ts), back before the rest. Only one that was ever full had
+  // any dropped. Says how many it didn't have.
+  bringBack(contact: Contact, lines: Message[]): number {
+    const thread = this.thread(contact)
+    if (thread.length < this.keep) return 0
+    // Your answers may be among them, without which it looks like a request.
+    const answered = lines.some((m) => m.state !== 'received') && contact.machine === null
+    if (contact.channel || (!answered && !this._keepsAll(contact.id))) return 0
+    // By its sender's name for it too: one that came twice, as after a run that
+    // ended before it was saved, has two numbers.
+    const here = new Set(thread.flatMap((m) => [m.ref, nameOf(m)]))
+    const back: Message[] = []
+    for (const m of lines) {
+      const name = nameOf(m)
+      if (here.has(m.ref) || (name !== undefined && here.has(name))) continue
+      here.add(name)
+      back.push(m)
+    }
+    if (back.length === 0) return 0
+    for (const m of back) {
+      m.contact = contact.id
+      delete m.unseen
+      delete m.later
+      // What it waited for ended with the run it was sent in.
+      if (m.state === 'sending') {
+        m.state = 'failed'
+        m.reason = 'INTERRUPTED'
+      }
+      for (const r of m.reactions ?? []) if (r.state === 'sending') r.state = 'failed'
+    }
+    const all = [...back, ...thread]
+    // Two chats made one since: each had its own dropped.
+    if (back.at(-1)!.time > thread[0].time) all.sort((a, b) => a.time - b.time)
+    this._threads.set(contact.id, all)
+    this._blocks.delete(contact.id)
+    // Read up to one that was dropped, or never: only what was here is unread.
+    const read = this._read.get(contact.id)
+    if (!all.some((m) => m.id === read)) this._read.set(contact.id, back.at(-1)!.id)
+    this.emit('contacts')
+    return back.length
+  }
+
+  _state(most: (id: string) => number): SavedState {
     const threads: Record<string, Message[]> = {}
-    for (const [id, thread] of this._threads) threads[id] = thread.slice(-this.keep)
+    for (const [id, thread] of this._threads) threads[id] = thread.slice(-most(id))
     return {
       contacts: this.contacts.all(),
       threads,

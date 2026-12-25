@@ -327,7 +327,7 @@ export default class Hub extends EventEmitter {
       if (lines.length > 0) hidden[contact.id] = lines.slice(-HIDDEN_SENT)
     }
     this._hidden.clear()
-    this._append({ type: 'state', state: this.messenger.toJSON(), status, hidden })
+    this._append({ type: 'state', state: this.messenger.recent(), status, hidden })
     if (this._where !== null) this._appendWhere()
     else if (this._around !== null) this._append({ type: 'around', around: this._around })
     this._appendRelease()

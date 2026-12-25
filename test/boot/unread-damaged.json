@@ -1,0 +1,86 @@
+{
+  "onboarded": true,
+  "open": "!a7c3e91f",
+  "setup": {
+    "lora": true,
+    "irc": true,
+    "server": { "host": "irc.example.net", "port": 6697, "tls": true },
+    "nick": "maya",
+    "password": "",
+    "channels": ["#mesh", "#hilltops", "#hiking"],
+    "mesh": true,
+    "meshChannel": "#mesh",
+    "relays": ["wss://relay.example.net"],
+    "ntfy": ["https://ntfy.example.net/trail-weather"],
+    "places": ["u10j0"],
+    "bluetooth": true
+  },
+  "messenger": {
+    "contacts": [
+      {
+        "id": "!a7c3e91f",
+        "name": "Lena Novak",
+        "alias": "Lena",
+        "nodes": ["!a7c3e91f"],
+        "nicks": ["Lena_Novak|mt"],
+        "nostr": [],
+        "ble": [],
+        "conversations": [],
+        "channel": false,
+        "saved": true
+      }
+    ],
+    "threads": {
+      "!a7c3e91f": [
+        {
+          "id": 1000,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "hut trip, note 501",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "address": "!a7c3e91f",
+          "time": 1797000000000,
+          "ref": 501
+        },
+        {
+          "id": 1001,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "hut trip, note 502",
+          "via": "lora",
+          "state": "received",
+          "reason": null,
+          "address": "!a7c3e91f",
+          "time": 1797000060000,
+          "ref": 502
+        },
+        {
+          "id": 1002,
+          "contact": "!a7c3e91f",
+          "from": null,
+          "text": "hut trip, note 503",
+          "via": "lora",
+          "state": "delivered",
+          "reason": null,
+          "address": "!a7c3e91f",
+          "time": 1797000120000,
+          "ref": 503
+        }
+      ]
+    },
+    "read": { "!a7c3e91f": 1499 }
+  },
+  "link": {
+    "version": 3,
+    "seed": "2fb0e71c22ac0e93314ac1b44b866cf37540ec7e276cb7818335ec5989a6b0dc",
+    "feed": "4da7c0ab40a3826f130add5969fc6f93c4cf8babbaa70c83966f5e1554fef1a4",
+    "outbox": "90738be8e13196b531b41d62b76acfe5f9c16ed6e71c03176e4243dfa59d9ea1",
+    "history": "95c1b8b49bbecfb45598368a8c60363669ba6b543cd2a8232889cb16197ce03b",
+    "named": true,
+    "hub": null,
+    "devices": [],
+    "unread": { "name": 5 }
+  }
+}
