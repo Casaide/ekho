@@ -13,29 +13,18 @@ import android.os.Looper;
 // notification is gone once the app is back isn't enough: Android may take it
 // away only after.
 public class OpenActivity extends Activity {
-  private static final String OPEN = "bare.notifications.android.OPEN";
-
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     int id = getIntent().getIntExtra("id", -1);
     if (state == null) NotificationsBridge.tapped(id);
     Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-    if (!NotificationsBridge.alone()) {
-      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-      open(launch);
-      return;
-    }
-    // Not the launcher's intent, and with something in it: Android then knows
-    // another page is wanted, and doesn't show its picture of the last one
-    // first. It goes to the app's own screen, on top as it is.
-    Intent intent = new Intent(OPEN).setComponent(launch.getComponent()).putExtra("id", id);
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-    // The app draws on this thread, and has just been told: a turn for it to
-    // go to what was tapped, and one to lay it out. In front any sooner, it
-    // shows the page left last for a moment.
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    // A running app draws on this thread, and has just been told: a turn for it
+    // to go to what was tapped, and one to lay it out. In front any sooner, it
+    // shows the page left last for longer.
     Handler main = new Handler(Looper.getMainLooper());
-    main.post(() -> main.post(() -> open(intent)));
+    main.post(() -> main.post(() -> open(launch)));
   }
 
   private void open(Intent intent) {
