@@ -7,7 +7,7 @@ import type { Around } from './hub.ts'
 import Mirror from './mirror.ts'
 import type Messenger from './messenger.ts'
 import type { LinkState } from './ui/linking.ts'
-import { Recorder, RemoteCarrier } from 'anypath/history'
+import { RemoteCarrier } from 'anypath/history'
 import type { Record } from 'anypath/history'
 import b4a from 'b4a'
 import type { KeepSetup } from './keeping.ts'
@@ -42,8 +42,10 @@ const FORKED = 'forked'
 // (name, error) and renewed (name), as the hub, when a linked device's
 // history can't be read, and when it started a new one.
 //
-// History (anypath's): as the hub, this device records what its own paths do
-// into its history core, and each linked device that keeps IRC is a path of
+// Nothing is written that nobody reads: the feed only while a device that reads
+// it is linked, and no history of this device's own.
+//
+// History (anypath's): as the hub, each linked device that keeps IRC is a path of
 // its own here (`irc via pi`), read from its history core as replication
 // brings it, and sending through it by an asks core made for it.
 export default class Linker extends EventEmitter {
@@ -52,8 +54,6 @@ export default class Linker extends EventEmitter {
   name: string
   hub: Hub | null
   mirror: Mirror | null
-  // As the hub: what this device's own paths do, into its history core.
-  recorder: Recorder | null
   // As the hub: what devices that keep IRC are told.
   kept: Keep
   code: string | null
@@ -82,15 +82,14 @@ export default class Linker extends EventEmitter {
     messenger: Messenger,
     dir: string,
     saved: Saved | null,
-    opts: { name?: string; bootstrap?: unknown[] } = {}
+    opts: { name?: string; bootstrap?: unknown[]; save?: () => boolean } = {}
   ) {
     super()
     this.messenger = messenger
-    this.devices = new Devices(dir, saved, { bootstrap: opts.bootstrap })
+    this.devices = new Devices(dir, saved, { bootstrap: opts.bootstrap, save: opts.save })
     this.name = opts.name ?? 'device'
     this.hub = null
     this.mirror = null
-    this.recorder = null
     this.kept = new Keep(this.devices.keep)
     this.code = null
     this.codeKeeps = false
@@ -116,9 +115,14 @@ export default class Linker extends EventEmitter {
       this._detach(device.swarm)
       this._attach(device)
       this._tellIrc()
-      if (keepsIrc(device)) this.emit('runner', device)
-      // It starts from the whole state, whatever the feed held before.
-      else this.hub?.snapshot()
+      if (keepsIrc(device)) {
+        this.emit('runner', device)
+      } else if (this.hub?.feed === null) {
+        this._open(this.hub).catch((err) => this.devices.emit('warning', err))
+      } else {
+        // It starts from the whole state, whatever the feed held before.
+        this.hub?.snapshot()
+      }
     })
     this.devices.on('renewed', (device: Device) => {
       if (this.hub === null) return
@@ -149,6 +153,7 @@ export default class Linker extends EventEmitter {
 
   async ready(): Promise<void> {
     await this.devices.ready()
+    this._tidy()
     if (this.linked) await this._mirror(true)
     else await this._hub()
   }
@@ -173,10 +178,10 @@ export default class Linker extends EventEmitter {
       await this.devices.join(code, this.name)
       this._hold()
       this.hub?.close()
+      await this.hub?.flushed()
       this.hub = null
       this.messenger.paths.off('update', this._onirc)
-      this.recorder?.close()
-      this.recorder = null
+      this._tidy()
       for (const swarm of [...this._stops.keys()]) this._detach(swarm)
       this.emit('joined')
       await this._mirror()
@@ -206,6 +211,8 @@ export default class Linker extends EventEmitter {
     this.error = null
     this.devices.forget(device)
     this._detach(device.swarm)
+    // Nobody reads the feed any more.
+    if (!keepsIrc(device) && !this.devices.read) this._drop()
     // It still has all it was told, such as where to wake this phone.
     if (keepsIrc(device)) this.emit('forgot', device)
   }
@@ -277,19 +284,41 @@ export default class Linker extends EventEmitter {
     this.hub?.close()
     await this.hub?.flushed()
     this.hub = null
-    this.recorder?.close()
-    await this.recorder?.flushed()
-    this.recorder = null
     this.messenger.paths.off('update', this._onirc)
     await this.kept.flushed()
     return this.devices.destroy()
   }
 
+  // Have the hub write the feed, for the devices that read it.
+  async _open(hub: Hub): Promise<void> {
+    const { feed } = this.devices
+    await feed.ready()
+    // Forgotten again meanwhile.
+    if (feed !== this.devices.feed) return
+    await hub.open(feed, b4a.toString(feed.key, 'hex'))
+  }
+
+  // A feed and a history nobody reads, as an ekho before this one wrote for
+  // every device, linked or not.
+  _tidy(): void {
+    if (!this.devices.read && this.devices.feed.length > 0) this.devices.freshFeed()
+    if (this.devices.history.length > 0) this.devices.freshHistory()
+    this.devices.sweep()
+  }
+
+  // The last device that read the feed is gone: the feed goes too, once what
+  // was on its way there is written.
+  _drop(): void {
+    const written = this.hub?.flushed()
+    this.hub?.shut()
+    this.devices.freshFeed()
+    Promise.resolve(written)
+      .catch(noop)
+      .then(() => this.devices.sweep())
+  }
+
   async _hub(): Promise<void> {
-    const hub = new Hub(this.messenger, this.devices.feed, {
-      profiles: this.profiles,
-      feedKey: b4a.toString(this.devices.feed.key, 'hex')
-    })
+    const hub = new Hub(this.messenger, null, { profiles: this.profiles })
     this.hub = hub
     hub.on('done', (key: string, done: number) => {
       const device = this.devices.saved.devices.find((d) => d.swarm === key)
@@ -301,10 +330,10 @@ export default class Linker extends EventEmitter {
     hub.on('place', (...args: unknown[]) => this.emit('place', ...args))
     hub.on('topic', (...args: unknown[]) => this.emit('topic', ...args))
     hub.on('link', (...args: unknown[]) => this.emit('link', ...args))
-    this.recorder = new Recorder(this.messenger.paths, this.devices.history)
     this.messenger.paths.on('update', this._onirc)
     this._tellIrc()
-    await hub.ready()
+    if (this.devices.read) await this._open(hub)
+    else await hub.ready()
     await Promise.all(this.devices.saved.devices.map((device) => this._attach(device)))
   }
 

@@ -98,6 +98,7 @@ import showCrash from './lib/crash.ts'
 import plain from './lib/plain.ts'
 import Log, { line } from './lib/log.ts'
 import type { Entry } from './lib/log.ts'
+import ErrorFile from './lib/error-file.ts'
 import Towns from './lib/towns.ts'
 import townList from './lib/towns.txt' with { type: 'binary' }
 import Ground from './lib/ground.ts'
@@ -152,27 +153,14 @@ const DATA =
 
 // Warnings and errors also go to a file, with the run before's kept beside
 // it, so a run that died can still be read after (the boot test reads it).
-const errors = path.join(DATA, 'errors.log')
-try {
-  fs.mkdirSync(DATA, { recursive: true })
-  if (fs.existsSync(errors)) fs.renameSync(errors, path.join(DATA, 'errors.previous.log'))
-} catch {}
+const errors = new ErrorFile(DATA)
 log.on('entry', (entry: Entry) => {
-  if (entry.level === 'info') return
-  try {
-    fs.appendFileSync(errors, line(entry) + '\n')
-  } catch {}
+  if (entry.level !== 'info') errors.add(line(entry))
 })
 
 // The run before's warnings and errors, in the log screen too, so a run that
 // died can be read and copied in the app.
-try {
-  const before = path.join(DATA, 'errors.previous.log')
-  const lines = fs.existsSync(before)
-    ? b4a.toString(fs.readFileSync(before)).trim().split('\n').slice(-40)
-    : []
-  for (const entry of lines) if (entry !== '') log.info('run before: ' + entry)
-} catch {}
+for (const entry of errors.before(40)) log.info('run before: ' + entry)
 
 const store = new Store(path.join(DATA, 'state.json'))
 
@@ -567,9 +555,15 @@ const linker = part(
   () =>
     new Linker(messenger, path.join(DATA, 'p2p'), saved?.link ?? null, {
       name: linkerName,
-      bootstrap
+      bootstrap,
+      save: () => saveNow({ sync: true })
     }),
-  () => new Linker(messenger, path.join(DATA, 'p2p'), null, { name: linkerName, bootstrap })
+  () =>
+    new Linker(messenger, path.join(DATA, 'p2p'), null, {
+      name: linkerName,
+      bootstrap,
+      save: () => saveNow({ sync: true })
+    })
 )
 
 // Phones close by: conversations met in person as replicated logs (anypath's

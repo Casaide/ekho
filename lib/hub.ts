@@ -112,7 +112,8 @@ export type Entry = { format?: number; next?: number } & (
 // link), when it follows a place or topic, or links a place into a channel.
 export default class Hub extends EventEmitter {
   messenger: Messenger
-  feed: Log<Entry>
+  // Null while no linked device reads one: then nothing is written.
+  feed: Log<Entry> | null
   // At most one `around` per this many milliseconds: IRC joins and parts in
   // a busy channel would otherwise fill the feed.
   every: number
@@ -143,7 +144,7 @@ export default class Hub extends EventEmitter {
 
   constructor(
     messenger: Messenger,
-    feed: Log<Entry>,
+    feed: Log<Entry> | null,
     // `feedKey`: the feed's key, hex, for which profiles it has.
     opts: { every?: number; profiles?: Profiles | null; feedKey?: string } = {}
   ) {
@@ -251,10 +252,23 @@ export default class Hub extends EventEmitter {
     this._appendRelease()
   }
 
+  // Write to this feed from now on: a device that reads it is linked.
+  open(feed: Log<Entry>, feedKey: string): Promise<unknown> {
+    this.feed = feed
+    this._writing.clear()
+    this.profiles?.feed(feedKey)
+    return this.ready()
+  }
+
+  // Write no more: nobody reads it.
+  shut(): void {
+    this.feed = null
+  }
+
   // Number what isn't yet, and start the feed with the whole state if it's
   // new, messages came from before it, or saved lines changed at start.
   async ready(): Promise<unknown> {
-    if (this.feed.length > 0) {
+    if (this.feed !== null && this.feed.length > 0) {
       const last = await this.feed.get(this.feed.length - 1)
       this._next = Math.max(this._next, last.next ?? 1)
     }
@@ -265,6 +279,7 @@ export default class Hub extends EventEmitter {
         else this._next = Math.max(this._next, msg.ref + 1)
       }
     }
+    if (this.feed === null) return
     // Lines found at start to be our own echoes change what devices have.
     if (this.feed.length === 0 || unnumbered || this.messenger.rechecked > 0) this.snapshot()
     // Changed while no feed was being written, as before this ekho wrote
@@ -277,6 +292,7 @@ export default class Hub extends EventEmitter {
   // conversation, whatever it missed. Written when the feed starts, when a
   // device links, and when one asks.
   snapshot({ profiles = true }: { profiles?: boolean } = {}): void {
+    if (this.feed === null) return
     for (const contact of this.messenger.contacts.all()) {
       for (const msg of this.messenger.thread(contact)) this._number(msg)
     }
@@ -572,6 +588,7 @@ export default class Hub extends EventEmitter {
 
   // Each profile newer than the feed has, once.
   _appendProfiles(): void {
+    if (this.feed === null) return
     for (const { key, profile } of this.profiles?.unfed() ?? []) {
       if ((this._writing.get(key ?? '') ?? 0) >= profile.v) continue
       this._appendProfile(key, profile)
@@ -587,10 +604,12 @@ export default class Hub extends EventEmitter {
 
   // In order: each append waits for the one before.
   _append(entry: Entry): void {
+    const { feed } = this
+    if (feed === null) return
     entry.format = FORMAT
     entry.next = this._next
     const told = writeEntry(entry)
-    this._tail = this._tail.then(() => this.feed.append(told))
+    this._tail = this._tail.then(() => feed.append(told))
   }
 }
 
