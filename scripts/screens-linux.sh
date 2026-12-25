@@ -259,7 +259,7 @@ shot docs/screenshots/phone-photo.png 390x844 '100,250' '--photos irc:jules'
 shot docs/screenshots/phone-shared.png 390x844 '150,32 150,342' '--shared irc:jules'
 shot docs/screenshots/phone-shared-links.png 390x844 '150,32 150,342 325,82' '--shared irc:jules'
 # Backing up, with words of its own each time.
-shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805' '' --pick=none
+shot docs/screenshots/phone-backup.png 390x844 '332,32 200,805 72,183' '' --pick=none
 # What ekho takes on this device, and a chat's part of it.
 shot docs/screenshots/phone-storage.png 390x844 '332,32 scroll 150,620' '--shared --left'
 shot docs/screenshots/phone-translate.png 390x844 '' '#hiking' "$translations"
