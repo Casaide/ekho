@@ -3854,7 +3854,7 @@ test('every kind of channel says its own paths, the same in chats, its header, i
 
   // How it goes is by the message box, which a topic, a feed, has none of.
   const kinds: [string, string, string | null, string | null, string[]][] = [
-    ['geo:sx2ty', 'bitchat place', 'bitchat', 'goes over bitchat', ['bitchat', '#sx2ty']],
+    ['geo:sx2ty', 'bitchat place', '#sx2ty', 'goes over bitchat', ['bitchat', '#sx2ty']],
     ['https://ntfy.example.org/alerts', 'ntfy.example.org', 'ntfy', null, ['ntfy']],
     ['#sofia', 'irc only', 'irc', 'goes over irc', ['irc', '#sofia']]
   ]
@@ -3863,8 +3863,9 @@ test('every kind of channel says its own paths, the same in chats, its header, i
     ui.open('chats')
     const rows = texts(ui.root)
     const name = displayName(contact)
-    // After its name, and a place's code.
-    t.equal(rows[rows.indexOf('·', rows.indexOf(name)) + 1], tag, id + ': its mark in chats')
+    // After its name: for a place, on a phone, its code.
+    const after = rows.slice(rows.indexOf(name) + 1).find((words) => words !== '·')
+    t.equal(after, tag, id + ': its mark in chats')
 
     ui.select(contact)
     const thread = texts(ui.root)
