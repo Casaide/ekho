@@ -145,6 +145,8 @@ test('a month later their yes still counts', async (t) => {
   yes(bo)
   relay(bo, ana)
   t.deepStrictEqual(toBo.nostr, [BO])
+  ana.messenger.trim([toBo], ana.messenger.now() + 1000)
+  t.equal(ana.messenger.thread(toBo).length, 0, 'answered, it goes as any other')
 })
 
 test('only the code you sent is an answer', (t) => {

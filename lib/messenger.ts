@@ -2968,8 +2968,9 @@ export default class Messenger extends EventEmitter {
     const all = this.unread(contact) === 0
     const read = thread.findIndex((m) => m.id === this._read.get(contact.id))
     const now = this.now()
-    // A yes to it may still come.
-    const asks = before === Infinity ? [] : this._asks(contact).filter((m) => m.answered !== true)
+    // A yes to it may still come. Deleting it by hand calls it off.
+    const waits = before !== Infinity && this.canConnect(contact)
+    const asks = waits ? this._asks(contact).filter((m) => m.answered !== true) : []
     // Each came after those before it, whatever a clock that was behind says.
     let since = 0
     return thread.filter((m, i) => {
@@ -4589,9 +4590,9 @@ export default class Messenger extends EventEmitter {
     // On a linked device, the phone has said.
     if (msg.state === 'received' && this.relay === null) {
       this._noteKey(contact, msg)
-      // Asked again by someone you said yes to: your answer never came.
       // Dated by its sender, whose clock may be wrong, or long on its way.
       if (this.now() - msg.time > LATE) msg.came = this.now()
+      // Asked again by someone you said yes to: your answer never came.
       const ask = this._invitation(msg)
       if (ask !== null) {
         const me = msg.via === 'lora' ? this.node : (this.irc?.nick ?? this._mine.irc?.nick)
@@ -4978,8 +4979,6 @@ function sameLogin(a: Mine['irc'], b: Mine['irc']): boolean {
 
 function noop() {}
 
-// When a message was said: when its sender wrote it, if they said and it
-// came in late, else now.
 // When a message was written, or came, if its sender's date is well before that.
 function cameAt(msg: Message): number {
   return Math.max(msg.time, msg.came ?? 0)
@@ -4992,6 +4991,8 @@ function wentThere(msg: Message, before: number, still: Set<number>): boolean {
   return msg.state !== 'sending' && msg.state !== 'failed'
 }
 
+// When a message was said: when its sender wrote it, if they said and it
+// came in late, else now.
 function when(written: number | undefined, now: number): { time: number; late?: true } {
   if (written === undefined || now - written <= LATE) return { time: now }
   return { time: Math.max(0, written), late: true }
