@@ -1,6 +1,7 @@
 import EventEmitter from 'bare-events'
 import type Messenger from './messenger.ts'
 import { FORMAT } from './hub.ts'
+import { unlessClosed } from './closed.ts'
 import { readEntry, writeCommand } from './older.ts'
 import type { Entry } from './hub.ts'
 import type { Command } from './types.ts'
@@ -86,7 +87,11 @@ export default class Mirror extends EventEmitter {
       }
       this._tail = this._tail.then(() => outbox.append(writeCommand(command)))
     }
+<<<<<<< HEAD
     feed.on('append', this._onappend)
+=======
+    feed.on('append', () => this.update().catch(unlessClosed))
+>>>>>>> origin/main
   }
 
   // Apply what's new in the feed. Resolves once caught up.
