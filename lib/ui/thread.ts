@@ -899,6 +899,7 @@ export default class Thread {
     this._alikes.clear()
     this._faces.clear()
 
+    ;(globalThis as any).MARK?.('before')
     this._takeDraft(contact)
     restyle(this._back, { display: this.ui.compact ? 'flex' : 'none' })
     const { name, network } = this.ui.called(contact)
@@ -960,6 +961,7 @@ export default class Thread {
     }
     if (this._opening !== contact.id) this._opening = null
     restyle(this._cover, { display: this._opening === null ? 'none' : 'flex' })
+    ;(globalThis as any).MARK?.('box')
     if (this._opening !== null) return this._layLater(FRAME)
     this._reacted = this.ui.messenger.reactions(contact)
     // Left while it was still filling in: on with it.

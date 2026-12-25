@@ -3365,23 +3365,36 @@ setTimeout(async () => {
     last = Date.now()
   }
   const { contacts } = messenger
-  for (const round of [1, 2, 3]) {
-    for (const id of ['#hiking', 'friend', 'machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4']) {
+  const machine = 'machine:2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4'
+  for (const round of [1, 2, 3, 4, 5]) {
+    for (const id of ['#hiking', 'friend', machine]) {
       const c = contacts.get(id)
       if (c === null) continue
       u.open('chats')
-      await wait(1500)
+      await wait(1200)
       marks = []
       const from = (last = Date.now())
-      u.select(c)
-      const drawn = Date.now()
-      await wait(0)
-      const next = Date.now()
-      console.error('BENCH ' + u.visible + ' ' + round + ' ' + c.name + ' ' + messenger.thread(c).length + ' msgs: select ' + (drawn - from) + ', laid out by ' + (next - from) + ' · ' + marks.slice(0, 11).join(', '))
-      await wait(2000)
+      u.goTo(c)
+      const page = Date.now() - from
+      const first = marks.join(', ')
+      let worst = 0
+      while (u._thread._opening !== null) {
+        const at = Date.now()
+        await wait(1)
+        worst = Math.max(worst, Date.now() - at)
+      }
+      const filled = Date.now() - from
+      console.error('BENCH ' + round + ' ' + c.name + ' ' + messenger.thread(c).length + ' msgs: page ' + page + ' (' + first + '), messages by ' + filled + ', longest turn ' + worst)
+      await wait(1500)
+      const info = Date.now()
+      u.showInfo(c)
+      console.error('BENCH info ' + (Date.now() - info))
+      await wait(500)
+      u.goBack()
+      await wait(300)
     }
-    u.open('chats')
   }
   ;(globalThis as any).MARK = undefined
+  u.open('chats')
   console.error('BENCH done')
 }, 15000)
